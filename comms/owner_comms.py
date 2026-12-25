@@ -1596,6 +1596,26 @@ def held_mailing_ids() -> set[int]:
         return set(released.union(copies))
 
 
+def given(kind: str, source_id=None, source_key: str = "") -> dict | None:
+    """When a released communication had been given to everyone it goes to:
+    ``given_at`` is its release, or the day its letters were mailed if that is
+    later; None while they are not recorded as mailed (or were closed as not
+    sent). None instead of the dict when nothing was released. A letter that
+    later replaces a bounced email moves nothing: the email was the notice."""
+    comm = latest(kind, source_id, source_key)
+    release = release_of(comm) if comm is not None else None
+    if release is None:
+        return None
+    if release.mailing_id is None:
+        return {"given_at": release.released_at}
+    with system_access("owner communication mailing"):
+        event = MailingEvent.objects.filter(mailing_id=release.mailing_id).first()
+    if event is None or event.kind != MailingEventKind.MAILED or event.mailed_on is None:
+        return {"given_at": None}
+    mailed = timezone.make_aware(datetime.datetime.combine(event.mailed_on, datetime.time.min))
+    return {"given_at": max(release.released_at, mailed)}
+
+
 def source_status(kind: str, source_id=None, source_key: str = "") -> dict | None:
     comm = latest(kind, source_id, source_key)
     if comm is None:

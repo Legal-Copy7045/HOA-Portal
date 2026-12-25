@@ -6,12 +6,24 @@
   <div class="page-head">
     <div><h1>{{ obj.get_category_display }}</h1>
       <div class="meta">{% status obj.state obj.get_state_display %}<span>{% icon "home" %}{{ obj.lot.label }}</span>{% if not owner_view %}<span class="lot-ref">{{ obj.lot.lot_ref }}</span>{% endif %}<span>Observed {{ obj.observed_on|date:"M j, Y" }}</span>{% if obj.cure_by %}<strong>{% icon "clock" %}{% if owner_view %}Please fix by{% else %}Fix by{% endif %} {{ obj.cure_by|date:"M j, Y" }}</strong>{% endif %}</div></div>
-    {% if obj.noticed_at %}<div class="actions"><a class="btn secondary" href="{% url 'violation_letter' obj.pk %}">{% icon "download" %} Notice letter</a></div>{% if not owner_view %}{% send_document "violation_notice" obj.pk %}{% endif %}{% endif %}
+    {% if obj.noticed_at %}<div class="actions"><a class="btn secondary" href="{% url 'violation_letter' obj.pk %}">{% icon "download" %} Notice letter</a></div>{% if not owner_view and letters|length < 2 %}{% send_document "violation_notice" obj.pk %}{% endif %}{% endif %}
   </div>
   <div class="item-layout" data-testid="item-layout">
     <div class="item-top" data-testid="item-top">
       {% workflow_stages obj %}
+      {% if hearing %}<div class="notice" data-testid="hearing-set"><strong>Hearing:</strong> {{ hearing }}{% if owner_view %}<p class="small">You may come and tell the board your side. You can also answer in writing below; that doesn't cancel the hearing.</p>{% endif %}</div>{% endif %}
+      {% if letters|length > 1 %}<section class="card" data-testid="violation-letters"><h2>Letters{% if not owner_view %} to the owner{% endif %}</h2>
+        {% if not owner_view %}<p class="small muted">Owners with a login are emailed at once when a hearing is set and when the board decides. Send the letter to owners without one.</p>{% endif %}
+        {% for part, title in letters reversed %}<div class="stack"><a class="btn secondary" href="{% url 'violation_letter' obj.pk %}?letter={{ part }}">{% icon "download" %} {{ title }}</a>{% if not owner_view %}{% if part == "notice" %}{% send_document "violation_notice" obj.pk compact=True %}{% else %}{% send_document "violation_notice" obj.pk part=part compact=True %}{% endif %}{% endif %}</div>{% endfor %}
+      </section>{% endif %}
       {% if actions or own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
+    {% if hearing_step %}<section class="card" data-testid="hearing-form"><h2>{% if obj.state == "hearing" %}Change the hearing{% else %}Schedule a hearing{% endif %}</h2>
+      <form method="post" action="{% url 'violation_action' obj.pk 'schedule_hearing' %}" data-confirm="{{ hearing_step.confirm }}">{% csrf_token %}
+        <div class="field"><label for="hearing-at">Date and time<span class="required-mark" aria-hidden="true">*</span></label><input id="hearing-at" type="datetime-local" name="hearing_at" min="{{ hearing_from|date:'Y-m-d' }}T00:00" required aria-describedby="hearing-at-help"><p class="help" id="hearing-at-help">{{ hearing_from|date:"F j, Y" }} or later, so the owner gets the notice your rules ask for.</p></div>
+        <div class="field"><label for="hearing-place">Place<span class="required-mark" aria-hidden="true">*</span></label><input id="hearing-place" type="text" name="hearing_place" maxlength="200" required value="{{ obj.hearing_place }}"></div>
+        <div class="field"><label for="hearing-note">Note for the owner <span class="muted">(optional)</span></label><textarea id="hearing-note" name="note" rows="2"></textarea></div>
+        <div class="form-actions"><button type="submit">{% if obj.state == "hearing" %}Change the hearing{% else %}Schedule the hearing{% endif %}</button></div></form>
+    </section>{% endif %}
     </div>
     <div class="item-main">
       <section class="card prose">{{ obj.description|linebreaks }}</section>

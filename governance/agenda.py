@@ -2346,6 +2346,15 @@ def _result(decision, outcome, how, actor, resolution=None, executive_number="")
     )
 
 
+def adoption_day(decision, decided_at=None) -> datetime.date:
+    """The day the board decided: a meeting's day when its votes are typed in
+    later (as the vote record says, #683), else the day of the last act."""
+    moment = decided_at or timezone.now()
+    if decision.path == DecisionPath.MEETING and decision.meeting_id:
+        moment = min(moment, decision.meeting.starts_at)
+    return timezone.localdate(moment)
+
+
 def _close(decision, outcome, how, actor, request, *, apply_source: bool = True) -> None:
     """Record the outcome. ``apply_source=False`` (0.90.0): the board
     adopted sending the question to an owner vote, not the matter itself,
@@ -2353,9 +2362,9 @@ def _close(decision, outcome, how, actor, request, *, apply_source: bool = True)
     item = decision.item
     resolution, executive_number = None, ""
     if outcome == DecisionOutcome.ADOPTED:
-        today = timezone.localdate()
+        decided_on = adoption_day(decision)
         if item.private:
-            executive_number = _executive_number(today.year)
+            executive_number = _executive_number(decided_on.year)
         elif item.kind == MINUTES_KIND:
             # R2 (owner 2026-12-17): approving the previous minutes is the
             # minutes' own approval (governance.minutes_item), not a
@@ -2369,7 +2378,7 @@ def _close(decision, outcome, how, actor, request, *, apply_source: bool = True)
                 kind=ResolutionKind.POLICY if item.kind == "policy" else ResolutionKind.RESOLUTION,
                 title=item.title,
                 text=decision.text,
-                adopted_on=today,
+                adopted_on=decided_on,
                 votes_for=t["approvals"],
                 votes_against=t["objections"],
                 abstentions=t["abstentions"] + t["excluded"],
@@ -3204,11 +3213,23 @@ def _public_outcome_resolutions(meeting, content, actor, request) -> None:
     for outcome in content["outcomes"]:
         item = _items().get(pk=outcome.pop("item_id"))
         if item.resolution_id is None:
+            result = (
+                BoardDecisionResult.objects.filter(
+                    decision__item=item, outcome=DecisionOutcome.ADOPTED
+                )
+                .select_related("decision__meeting")
+                .order_by("-decided_at", "-pk")
+                .first()
+            )
             res = record_resolution(
                 kind=ResolutionKind.RESOLUTION,
                 title=PRIVATE_RESOLUTION_TITLE,
                 text=item.public_outcome_text,
-                adopted_on=timezone.localdate(),
+                adopted_on=(
+                    adoption_day(result.decision, result.decided_at)
+                    if result
+                    else timezone.localdate(min(meeting.starts_at, timezone.now()))
+                ),
                 meeting=meeting,
                 citation="Board decision in executive session",
                 actor=actor,

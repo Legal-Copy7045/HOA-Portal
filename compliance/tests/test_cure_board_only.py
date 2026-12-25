@@ -45,7 +45,7 @@ def test_manager_cannot_mark_cured_through_the_page(client, w):
     client.force_login(w["manager"])
     page = client.get(reverse("violation_detail", args=[w["v"].pk])).content.decode()
     assert "Mark cured" not in page
-    assert "Schedule hearing" in page  # the manager keeps the data-entry steps
+    assert "Schedule a hearing" in page  # the manager keeps the data-entry steps
     response = client.post(reverse("violation_action", args=[w["v"].pk, "mark_cured"]))
     assert response.status_code == 403
     assert _state(w["v"]) == "noticed"

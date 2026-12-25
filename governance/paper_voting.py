@@ -644,8 +644,9 @@ def amendment_letter_text(
         "To vote on paper, mark For or Against each amendment, sign the ballot, and send it "
         "back: scan the QR code on the ballot and send a photo of it, or email a scan of it, or "
         "mail it, as the ballot says. The first ballot received for your home counts; a later "
-        "one is kept but not counted. Only the independent teller checks and counts paper "
-        "ballots; for the most privacy, send the photo through the QR code.",
+        "one is kept but not counted. If your home votes online before the teller checks its "
+        "paper ballot, the online ballot counts. Only the independent teller checks and "
+        "counts paper ballots; for the most privacy, send the photo through the QR code.",
         f"To vote online instead, sign in at {settings.PORTAL_BASE_URL}/ and open Votes and "
         "surveys. If you can't sign in, or you need help to vote, please contact {contact} "
         "before voting closes."

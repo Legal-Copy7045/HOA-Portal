@@ -121,6 +121,8 @@ def owner_vote_result(vote) -> str:
         return counts
     if not out.get("quorum_met"):
         word = "no quorum"
+    elif out.get("voted_down"):
+        word = "voted down"
     elif out.get("meets_threshold"):
         word = f"{out.get('leading')} passed"
     else:
@@ -523,11 +525,18 @@ def ask_owner_vote(meeting, *, actor, request=None):
     if len(named) > 1:
         # 0.105.0 review BUG-002: refused before the board votes, as create_vote would.
         raise LiveMeetingError(vote_types.wording_refusal(named[0], item.title, item.motion_text))
-    if vote_types.BYLAWS in named:
-        # § 5306(a)(6)(ii): a Bylaws amendment is voted only at a noticed
-        # owners' meeting (0.104.0 review BUG-001: refused before the board votes).
+    at_meeting = next((k for k in named if k in vote_types.AT_MEETING), None)
+    if at_meeting is not None:
+        # An amendment (§ 5306(a)(6)(ii); Declaration § 13.1) or a removal
+        # (§ 5303(f)) is voted only at a noticed owners' meeting (0.104.0
+        # review BUG-001: refused before the board votes).
+        what = {
+            vote_types.BYLAWS: "A Bylaws amendment",
+            vote_types.DECLARATION: "A Declaration amendment",
+            vote_types.REMOVAL: "Removing a director",
+        }[at_meeting]
         raise LiveMeetingError(
-            "A Bylaws amendment is voted on only at a noticed owners' meeting: create the "
+            f"{what} is voted on only at a noticed owners' meeting: create the "
             "vote on Votes and surveys for that meeting."
         )
     for key in ("vote.quorum_percent", "vote.pass_percent"):

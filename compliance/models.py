@@ -50,6 +50,15 @@ class Violation(ScopedModel):
     state_changed_at = models.DateTimeField(default=timezone.now)
     noticed_at = models.DateTimeField(null=True, blank=True)
     cure_by = models.DateField(null=True, blank=True)
+    # The rules' own words when the notice went out (#682): a later change of the
+    # rule never rewrites a notice already given. ``notice_words_kept`` False:
+    # sent before they were kept.
+    notice_words_kept = models.BooleanField(default=False)
+    notice_citation = models.CharField(max_length=200, blank=True)
+    hearing_citation = models.CharField(max_length=200, blank=True)
+    # The hearing the owner was given notice of (None: only the step's note says).
+    hearing_at = models.DateTimeField(null=True, blank=True)
+    hearing_place = models.CharField(max_length=200, blank=True)
     follow_up_on = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 

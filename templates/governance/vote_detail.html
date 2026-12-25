@@ -36,10 +36,10 @@
           <form method="post" action="{% url 'vote_action' vote.pk 'cast' %}" data-confirm="Cast this ballot? It can't be changed afterwards."{% if vote.kind == "formal" and choices.lots|length == 1 and choices.lots.0.shared_note %} data-confirm-extra="{{ choices.lots.0.shared_note }}"{% endif %}>{% csrf_token %}
             {% if vote.kind == "formal" %}
               {% if choices.lots|length > 1 %}
-                <div class="alert info">{% icon "info" %}<span>You have {{ choices.lots|length }} homes still to vote for. A formal vote is one ballot per home: choose the home, cast its ballot, then come back for the next.</span></div>
-                <p><label for="lot">Ballot for<span class="required-mark" aria-hidden="true">*</span></label><select id="lot" name="lot" required>{% for lot in choices.lots %}<option value="{{ lot.pk }}"{% if lot.shared_note %} data-confirm-extra="{{ lot.shared_note }}"{% endif %}>{{ lot.label }}</option>{% endfor %}</select></p>
+                <div class="alert info">{% icon "info" %}<span>You have {{ choices.lots|length }} homes still to vote for (including any you hold a proxy for). A formal vote is one ballot per home: choose the home, cast its ballot, then come back for the next.</span></div>
+                <p><label for="lot">Ballot for<span class="required-mark" aria-hidden="true">*</span></label><select id="lot" name="lot" required>{% for lot in choices.lots %}<option value="{{ lot.pk }}"{% if lot.shared_note %} data-confirm-extra="{{ lot.shared_note }}"{% endif %}>{{ lot.label }}{% if lot.by_proxy %} (by proxy){% endif %}</option>{% endfor %}</select></p>
               {% else %}
-                <input type="hidden" name="lot" value="{{ choices.lots.0.pk }}"><p>Ballot for {{ choices.lots.0.label }}.</p>
+                <input type="hidden" name="lot" value="{{ choices.lots.0.pk }}"><p>Ballot for {{ choices.lots.0.label }}{% if choices.lots.0.by_proxy %} (by proxy){% endif %}.</p>
               {% endif %}
             {% endif %}
             <fieldset class="choices"><legend>Your choice<span class="required-mark" aria-hidden="true">*</span></legend>{% for o in vote.options.all %}<label class="choice"><input type="radio" name="option" value="{{ o.pk }}" required><span>{{ o.label }}</span></label>{% endfor %}</fieldset>
@@ -56,7 +56,7 @@
       {% if results %}
         <section class="card"><h2>Results</h2>
           {% for r in results.rows %}<div class="bar-row"><div class="bar-label"><span>{{ r.option.label }}</span><span class="muted">{{ r.count }} · {{ r.percent }}%</span></div><meter class="bar" min="0" max="100" value="{{ r.percent }}">{{ r.percent }}%</meter></div>{% endfor %}
-          <p class="muted small">{{ results.total }} ballot{{ results.total|pluralize }}.{% if results.outcome %} Turnout {{ results.outcome.turnout }}% of homes; quorum {{ results.outcome.quorum_met|yesno:"met,not met" }}; {% if results.outcome.leading == "tie" %}the leading options are tied, so nothing passes.{% elif results.outcome.leading %}leading option "{{ results.outcome.leading }}" {{ results.outcome.meets_threshold|yesno:"meets,does not meet" }} the pass threshold.{% endif %}{% endif %}</p>
+          <p class="muted small">{{ results.total }} ballot{{ results.total|pluralize }}.{% if results.outcome %} Turnout {{ results.outcome.turnout }}% of homes; quorum {{ results.outcome.quorum_met|yesno:"met,not met" }}; {% if results.outcome.leading == "tie" %}the leading options are tied, so nothing passes.{% elif results.outcome.voted_down %}the owners voted this down.{% elif results.outcome.leading %}leading option "{{ results.outcome.leading }}" {{ results.outcome.meets_threshold|yesno:"meets,does not meet" }} the pass threshold.{% endif %}{% if results.outcome.late_homes %} {{ results.outcome.late_homes }} home{{ results.outcome.late_homes|pluralize }} that got a first owner while voting was open voted and {{ results.outcome.late_homes|pluralize:"is,are" }} counted in the total.{% endif %}{% endif %}</p>
         </section>
       {% endif %}
     </div>

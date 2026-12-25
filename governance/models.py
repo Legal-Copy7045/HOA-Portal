@@ -425,6 +425,9 @@ class Vote(models.Model):
     # with the share when the vote opens.
     vote_type = models.CharField(max_length=32, default="general", db_default="general")
     threshold_basis = models.CharField(max_length=8, default="cast", db_default="cast")
+    # "Two-thirds" in the source, stored as 67%: counted as exactly 2/3
+    # (vote_types.TWO_THIRDS); fixed with the share when the vote opens.
+    pass_two_thirds = models.BooleanField(default=False, db_default=False)
     rules_citation = models.CharField(max_length=400, blank=True)
     eligible_lots = models.PositiveSmallIntegerField(null=True, blank=True)
     # D175 (owner 2026-12-07): homes with no owner when the vote opened, left
@@ -449,6 +452,12 @@ class Vote(models.Model):
 
         return LABELS.get(self.vote_type, "")
 
+    def votes_needed(self, base: int) -> int:
+        """The votes one choice needs out of ``base``, by the frozen share."""
+        from governance.vote_types import needed
+
+        return needed(self.pass_percent, base, two_thirds=self.pass_two_thirds)
+
     @property
     def rules_sentence(self) -> str:
         """The frozen quorum and pass rules in one plain sentence (b068,
@@ -462,19 +471,18 @@ class Vote(models.Model):
             # total * 100 >= quorum * eligible, so the smallest whole number.
             needed = -(-self.quorum_percent * self.eligible_lots // 100)
             quorum += f" ({needed} of {self.eligible_lots})"
+        share = "two-thirds" if self.pass_two_thirds else f"{self.pass_percent}%"
         if self.threshold_basis == "all":
             # G-02: measured against every home that can vote.
-            passing = f"at least {self.pass_percent}% of all homes that can vote"
+            passing = f"at least {share} of all homes that can vote"
             if self.eligible_lots:
-                from governance.vote_types import needed as _needed
-
-                passing += f" ({_needed(self.pass_percent, self.eligible_lots)})"
+                passing += f" ({self.votes_needed(self.eligible_lots)})"
         elif self.pass_percent == 50:
             passing = "at least half of the ballots cast"
         elif self.pass_percent >= 100:
             passing = "every ballot cast"
         else:
-            passing = f"at least {self.pass_percent}% of the ballots cast"
+            passing = f"at least {share} of the ballots cast"
         # A tie between the leading choices passes nothing (vote_results).
         return f"{quorum}; it passes when one choice gets {passing} and more than any other."
 
@@ -530,6 +538,8 @@ class Ballot(ScopedAppendOnlyModel):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
     cast_at = models.DateTimeField(default=timezone.now)
+    # Cast by the holder of the home's proxy for the vote's meeting.
+    by_proxy = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         constraints = [
@@ -797,6 +807,11 @@ class Election(models.Model):
     eligible_lots = models.PositiveSmallIntegerField(null=True, blank=True)
     # D175: homes with no owner when voting opened, left out of eligible_lots.
     homes_not_counted = models.PositiveSmallIntegerField(null=True, blank=True)
+    # The quorum rule when voting opened, fixed with the homes counted (68
+    # Pa.C.S. § 5309(a)(1)), and whether it was met when the count was certified
+    # (without it nobody is elected). Both empty on older elections.
+    quorum_percent = models.PositiveSmallIntegerField(null=True, blank=True)
+    quorum_met = models.BooleanField(null=True, blank=True)
     # When nominations close (0.60.0): set by the board when creating the
     # election, only ever moved later; voting cannot open before it. Older
     # elections have none (nominations close when voting opens).

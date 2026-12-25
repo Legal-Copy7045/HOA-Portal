@@ -5100,3 +5100,16 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Choices**: any owner of the requesting home is the requester. Someone on the association's records who owns no home (a tenant, a household member, the manager, a board member) is called what they are, not unknown. A From address the mail server did not confirm is matched to nobody, since anyone can write one. The note is worked out from today's records while the form waits and is not kept; the email itself keeps the address. A vendor's address reads as unknown: vendor records are not opened to ARC reviewers for this. An ARC reviewer checking the form does see the sender's name, home and tie to the community, even when the home has nothing to do with the request: they need it to judge the form, and the Inbox already shows them the sender's name.
 
 **Not chosen**: refusing or accepting a form by its sender. A person checks every form.
+
+## D-GOV-CHECK. Notices, votes, hearings and dates put right (governance check of 0.183.0, 2026-12-25)
+
+Issues #678, #679, #682 and #683, found by a read-only check against the Act and the recorded Declaration.
+
+- **Notice of a meeting** states the agenda, proposed amendments and the owners' votes and elections (68 Pa.C.S. § 5308(a)); it counts from the later of its release and the day its letters are marked mailed; a canceled or past meeting's waiting notice can't go out.
+- **Votes**: amending the Declaration and removing a director need a noticed owners' meeting, as a Bylaws amendment did (Declaration § 13.1, § 5303(f)). A proxy holder casts the home's ballot on the meeting's votes, as in elections. Two-thirds is exact for removals and capital improvements; an amendment set at 67% stays 67%, the words of § 5219(a)(1). A home that gets its first owner while a vote is open and votes joins the total.
+- **Elections** keep the quorum they opened with; homes that voted and homes represented at the meeting count; without a quorum nobody is elected, and the certified record says so.
+- **Violations**: a hearing has a date and place, checked against the rule; the owners are emailed at the hearing and at the decision, whatever their weekly summary, and each has a letter to send; an answer keeps the hearing. A notice keeps its day and its rule's words. A former owner can't open the buyer's letters.
+- **Dates**: votes typed in later take the meeting's day (resolution, its number, budget, published private outcome). A written consent is dated the day of its last signature, as before.
+- **Paper ballots** keep "the first ballot received counts" and now say that an online ballot cast before the teller checks the paper one counts, which is what the portal does.
+
+**Left as they were, for the owner or the association's lawyer**: whether homes with no owner count in amendment majorities (D175); a consent called unanimous with a director left out for their own matter; an earlier ARC approval after a size correction; the notice of a candidates' session; a vote cast before a recusal; a former officer signing in the office's place. Not built: the notice and 30 days for capital spending (§ 5303(b)).

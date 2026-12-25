@@ -3,7 +3,7 @@
   <h1>Send a photo of your signed ballot</h1>
   <p>{{ ballot.title }}</p>
   <p class="small">Reference <strong data-testid="photo-reference">{{ reference }}</strong>{% if deadline %}. It must arrive by {{ deadline|date:"F j, Y, g:i A" }}{% endif %}.</p>
-  <p class="small muted">Take a clear photo of the whole signed ballot page, or choose a PDF scan of it ({{ max_mb }} MB at most). Only the independent teller reads it. The first ballot received for your home counts; a later one is kept but not counted.</p>
+  <p class="small muted">Take a clear photo of the whole signed ballot page, or choose a PDF scan of it ({{ max_mb }} MB at most). Only the independent teller reads it. The first ballot received for your home counts; a later one is kept but not counted. If your home votes online before the teller checks its paper ballot, the online ballot counts.</p>
   <form method="post" action="{% url 'amendment_photo' %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}
     <p><label for="ballot-photo">Photo or scan of the signed ballot</label>
       <input id="ballot-photo" type="file" name="file" accept="image/jpeg,image/png,image/heic,image/heif,image/webp,.heic,.heif,.webp,application/pdf" capture="environment" required></p>

@@ -84,26 +84,30 @@ def violation_notice(key: str, user, *, final: bool = False) -> Document | None:
     from compliance import services
     from compliance.models import Violation
 
-    v = _scoped(Violation, user, _int(key))
-    if v is None or v.noticed_at is None:
+    # "12": the notice; "12-hearing" and "12-decision": those steps' letters.
+    pk, _, part = (key or "").partition("-")
+    part = part or "notice"
+    v = _scoped(Violation, user, _int(pk))
+    moment = services.letter_moment(v, part) if v is not None else None
+    if moment is None:
         return None
     from community.services import letter_owner_ids
 
     return Document(
         kind="violation_notice",
-        key=str(v.pk),
-        title="Violation notice",
-        filename="violation-notice.pdf",
+        key=str(v.pk) if part == "notice" else f"{v.pk}-{part}",
+        title=services.LETTERS[part],
+        filename=f"violation-{part}.pdf",
         lot=_lot(v.lot_id),
-        # The owners of record when the notice went out (SEC-001), the same
-        # people its letter names, also on the day of a sale.
-        people=letter_owner_ids(v.lot, v.noticed_at),
+        # The owners of record when it happened (SEC-001), the same people the
+        # letter names, also on the day of a sale.
+        people=letter_owner_ids(v.lot, moment),
         matter=v,
         area="violation",
         permission="violation.manage",
         page_url=reverse("violation_detail", args=[v.pk]),
         source_url="violation_letter",
-        render=lambda final=False: services.notice_letter(v),
+        render=lambda final=False: services.notice_letter(v, part),
     )
 
 

@@ -195,7 +195,7 @@ def test_after_days_without_a_run_everything_since_the_start_still_goes(w):
     User.objects.filter(pk=w["a"].pk).update(date_joined=now - timedelta(days=60))
     w["a"].refresh_from_db()
     with time_machine.travel(now - timedelta(days=40), tick=False):
-        w["record"]("Before go-live")
+        w["record"]("Before go-live", days_ago=40)
     with time_machine.travel(now - timedelta(days=12), tick=False):
         w["record"]("While the server was down", days_ago=12)
     w["record"]("Today")

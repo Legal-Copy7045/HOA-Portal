@@ -355,7 +355,7 @@ def since_lines(user, since: datetime.datetime | None) -> list[dict]:
             amendment__isnull=True,
         ):
             outcome = results(vote)["outcome"]
-            passed += bool(outcome and outcome["meets_threshold"])
+            passed += bool(outcome and outcome["meets_threshold"] and not outcome["voted_down"])
         if passed:
             add(f"{_plural(passed, 'vote', 'votes')} passed", "voting")
     imports = sum(

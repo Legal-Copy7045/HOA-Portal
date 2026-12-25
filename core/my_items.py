@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime
 from dataclasses import dataclass
 
-from django.db.models import F
+from django.db.models import F, Max
 from django.urls import reverse
 from django.utils import timezone
 
@@ -768,14 +768,27 @@ def items_for(user) -> list[Item]:
                     x.follow_up_on,
                 )
             )
-        for x in v.filter(state="responded"):
+        # One read for both: this runs on every page.
+        for x in v.filter(state__in=["responded", "hearing"]).annotate(
+            answered_at=Max("responses__created_at")
+        ):
             if own(x):
+                continue
+            answered = x.answered_at is not None and x.answered_at > x.state_changed_at
+            day = short_date(x.hearing_at) if x.hearing_at else ""
+            if x.state == "responded":
+                detail = "The owner responded"
+            elif x.hearing_at and x.hearing_at <= timezone.now():
+                detail = f"The hearing was {day}: record the board's decision"
+            elif answered:
+                detail = "The owner answered" + (f"; the hearing is {day}" if day else "")
+            else:
                 continue
             out.append(
                 Item(
                     "Violations",
                     f"{x} ({x.lot.label})",
-                    "The owner responded",
+                    detail,
                     reverse("violation_detail", args=[x.pk]),
                     "info",
                 )
@@ -1545,7 +1558,11 @@ def items_for(user) -> list[Item]:
             state__in=["noticed", "hearing"]
         ):
             if v.state == "hearing":
-                detail = "A hearing is scheduled: see the notice"
+                detail = (
+                    f"Hearing {short_date(v.hearing_at)}, {v.hearing_place}"
+                    if v.hearing_at
+                    else "A hearing is scheduled: see the notice"
+                )
             elif v.cure_by:
                 detail = f"Please fix by {short_date(v.cure_by)}"
             else:

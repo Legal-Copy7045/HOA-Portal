@@ -31,6 +31,17 @@ TYPES: tuple[tuple[str, str], ...] = (
 )
 LABELS = dict(TYPES)
 BYLAWS = "bylaws_amendment"
+DECLARATION = "declaration_amendment"
+REMOVAL = "director_removal"
+AMENDMENTS = (DECLARATION, BYLAWS)
+# Voted only at a noticed owners' meeting: Declaration § 13.1 ("at a meeting
+# of all Lot Owners after written notice"), 68 Pa.C.S. § 5306(a)(6)(ii) and
+# § 5303(f) ("at any meeting of the unit owners at which a quorum is present").
+AT_MEETING = (DECLARATION, BYLAWS, REMOVAL)
+# The share is "two-thirds" in the source (68 Pa.C.S. § 5303(f); Declaration
+# § 8.6). A rule holds whole percents, so for these types 67 means exactly 2/3.
+TWO_THIRDS = ("capital_improvement", REMOVAL)
+TWO_THIRDS_PERCENT = 67
 
 
 def rule_keys(vote_type: str) -> tuple[str, str | None]:
@@ -52,9 +63,15 @@ def threshold(vote_type: str) -> tuple[int | None, str, str]:
     return (None if percent is None else int(percent)), basis, cite
 
 
-def needed(percent: int, base: int) -> int:
-    """The smallest whole number of votes that is at least ``percent`` of ``base``."""
-    return -(-percent * base // 100)
+def is_two_thirds(vote_type: str, percent: int | None) -> bool:
+    """Whether this type's share, stored as a whole percent, means two-thirds."""
+    return vote_type in TWO_THIRDS and percent == TWO_THIRDS_PERCENT
+
+
+def needed(percent: int, base: int, *, two_thirds: bool = False) -> int:
+    """The smallest whole number of votes that is at least ``percent`` (or
+    exactly two-thirds) of ``base``."""
+    return -(-2 * base // 3) if two_thirds else -(-percent * base // 100)
 
 
 # 0.103 review BUG-005 (owner 2026-12-12, 0.104.0): a formal vote whose

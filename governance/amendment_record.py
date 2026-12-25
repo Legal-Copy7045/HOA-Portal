@@ -228,7 +228,16 @@ def instrument_paragraphs(ballot: AmendmentBallot) -> list:
                 (
                     "note",
                     f"Vote: {r['for']} For, {r['against']} Against, of {r['eligible']} homes; "
-                    f"{r['needed']} For needed ({r['pass_percent']}% of {r['basis']}).",
+                    f"{r['needed']} For needed ({r['pass_percent']}% of {r['basis']})"
+                    # A moved section needs the receiving document's majority too.
+                    + (
+                        f" and {r['also_needed']} For needed ({r['also_percent']}% of "
+                        f"{r['also_basis']}) for the "
+                        f"{AmendDocument(a.moves_to_document).label}"
+                        if r["also_needed"] is not None
+                        else ""
+                    )
+                    + ".",
                 )
             )
     paras += [
