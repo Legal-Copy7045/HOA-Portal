@@ -5,7 +5,7 @@
 {% for f in form.visible_fields %}
   {% if f.name|slice:":5" == "size_" %}{# shown under the kinds #}
   {% elif f.name == "project_types" or f.name == "locations" %}
-  <fieldset id="{{ f.auto_id }}" class="field choice-group{% if f.errors %} has-error{% endif %}" data-choice-group="{{ f.html_name }}" aria-describedby="{{ f.auto_id }}_helptext">
+  <fieldset id="{{ f.auto_id }}" class="field choice-group{% if f.errors %} has-error{% endif %}" data-choice-group="{{ f.html_name }}"{% if f.help_text or f.errors %} aria-describedby="{% if f.help_text %}{{ f.auto_id }}_helptext{% endif %}{% if f.errors %} {{ f.auto_id }}_error{% endif %}"{% endif %}>
     <legend>{{ f.label }}<span class="required-mark" aria-hidden="true">*</span></legend>
     {% if f.help_text %}<div class="help" id="{{ f.auto_id }}_helptext">{{ f.help_text }}</div>{% endif %}
     <div class="choice-grid">{% for opt in f %}<label class="choice tap-choice" for="{{ opt.id_for_label }}">{{ opt.tag }} <span>{{ opt.choice_label }}</span></label>{% endfor %}</div>

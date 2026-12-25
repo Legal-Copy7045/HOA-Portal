@@ -7,7 +7,7 @@
   {% volunteer_notice %}
 
   {% if asked %}<section class="card"><h2>Swap requests for you</h2><ul class="list">{% for s in asked %}<li><div class="grow"><div class="title">{{ s.turn.activity.title }}</div>
-    <div class="small muted">A neighbor asks to give you their {{ s.turn.starts_on|date:"M j" }} turn for your {{ s.target_turn.starts_on|date:"M j" }} turn · answer by {{ s.ends_at|date:"M j, g:i A" }}</div></div>
+    <div class="small muted">A neighbor asks to give you their {{ s.turn.starts_on|date:"M j" }} turn for your {{ s.target_turn.starts_on|date:"M j" }} turn · answer by {{ s.ends_at|deadline }}</div></div>
     <a class="btn small" href="{% url 'volunteer_swap' s.pk %}">Answer</a></li>{% endfor %}</ul></section>{% endif %}
 
   {% if calls %}<section class="card"><h2>Help wanted</h2><ul class="list">{% for v in calls %}{% include "operations/volunteering/_call_row.html" %}{% endfor %}</ul></section>{% endif %}

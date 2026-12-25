@@ -243,7 +243,7 @@
     init(node);
     // Other scripts that set up elements of the page listen for this.
     document.dispatchEvent(new CustomEvent("hoa:content-replaced", { detail: { root: node } }));
-    var focus = node.querySelector(".messages, .errorlist, [aria-invalid=true]") || node;
+    var focus = node.querySelector(".form-errors") || node.querySelector(".messages, .errorlist, [aria-invalid=true]") || node;
     if (!focus.hasAttribute("tabindex")) focus.setAttribute("tabindex", "-1");
     focus.focus({ preventScroll: false });
     return true;

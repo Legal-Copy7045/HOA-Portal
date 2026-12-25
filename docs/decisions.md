@@ -5114,3 +5114,17 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Choices**: any owner of the requesting home is the requester. Someone on the association's records who owns no home (a tenant, a household member, the manager, a board member) is called what they are, not unknown. A From address the mail server did not confirm is matched to nobody, since anyone can write one. The note is worked out from today's records while the form waits and is not kept; the email itself keeps the address. A vendor's address reads as unknown: vendor records are not opened to ARC reviewers for this. An ARC reviewer checking the form does see the sender's name, home and tie to the community, even when the home has nothing to do with the request: they need it to judge the form, and the Inbox already shows them the sender's name.
 
 **Not chosen**: refusing or accepting a form by its sender. A person checks every form.
+
+## D-OWNER-EASE. Owner pages made easier to use (2026-12-25)
+
+**Why**: every owner page was tried as an older owner on a phone, at 200% text, by keyboard and as a screen reader is given it (#719 to #722, 0.183.0).
+
+**Decided** (from the owner's standing wish for ease of use):
+- *A form with something to fix opens at the message naming it* (`toErrors` in `static/js/app.js`), for every form with the shared summary. A refused booking comes back filled in.
+- *Status labels*: a label still never wraps while it fits its row (0.88.0). One wider than its whole row on a phone, as with very large text, takes a second line instead of being cut off.
+- *Autopay's words say what it pays*: the regular charge, special assessment installments only when the owner includes them, never late fees or fines.
+- *An appeal shows its answer* ("Appeal denied"), worked out from the board's decision; the stored state is unchanged. A due date shows only while a decision is still to come.
+- *A midnight deadline is written as the end of the day before.* The time itself is unchanged.
+- *Fees and fines*: owners see what isn't charged as one list. The board keeps a card for each, with its setting.
+
+**Left as is**: the statement's print size, which D43 and D-ONE-SHEET set together with its table widths; the volunteering notice on every page (D-VOLUNTEER); the reporting basis on Budget and money (D139).

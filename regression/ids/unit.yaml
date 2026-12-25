@@ -25986,3 +25986,8 @@ UNIT-51402: "governance/tests/test_catch_up_part39.py::test_no_packet_is_made_ag
 UNIT-51403: "arc/tests/test_catch_up_part39.py::test_the_recused_homes_are_read_once_for_a_page"
 UNIT-51404: "governance/tests/test_catch_up_part39.py::test_what_is_built_for_a_sole_board_member_still_records_their_own_matter"
 UNIT-51405: "core/tests/test_server_updates.py::test_an_update_of_the_monitoring_alone_is_not_called_unchecked"
+UNIT-55101: "arc/tests/test_appeal_answer.py::test_a_decided_appeal_says_the_answer[denied]"
+UNIT-55102: "arc/tests/test_appeal_answer.py::test_a_decided_appeal_says_the_answer[approved]"
+UNIT-55103: "arc/tests/test_appeal_answer.py::test_a_decided_appeal_says_the_answer[with_conditions]"
+UNIT-55104: "arc/tests/test_appeal_answer.py::test_a_due_date_shows_only_until_the_decision"
+UNIT-55105: "arc/tests/test_appeal_answer.py::test_the_kinds_and_places_errors_are_read_out_with_their_group"

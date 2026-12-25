@@ -27,7 +27,7 @@
   {% if history %}
     <ol class="timeline">
       {% for e in history %}
-        <li><div class="what">{{ e|step_label }} <span class="muted small">→ {{ e.to_state|state_label }}</span></div>
+        <li><div class="what">{% with step=e|step_label now=e.to_state|state_label %}{{ step }}{% if step != now %} <span class="muted small">→ {{ now }}</span>{% endif %}{% endwith %}</div>
           <div class="when">{{ e.created_at|date:"M j, Y g:i A" }} · {% actor_label e.actor %}</div>
           {% if e.note %}<div class="note">{{ e.note }}</div>{% endif %}</li>
       {% endfor %}

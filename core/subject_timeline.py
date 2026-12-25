@@ -56,7 +56,7 @@ LABELS = {
 }
 SOURCES = {
     "activity": "Activity",
-    "step": "Workflow step",
+    "step": "Update",
     "file": "Document",
     "message": "Message",
     "money": "Payment or charge",
@@ -145,7 +145,7 @@ def _steps(workflow: str, obj) -> list[Entry]:
             e.created_at,
             "step",
             step_label(e),
-            f"Now {state_label(e.to_state)}",
+            "" if step_label(e) == state_label(e.to_state) else f"Now {state_label(e.to_state)}",
             who=e.actor,
             note=e.note,
         )

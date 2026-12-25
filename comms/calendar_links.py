@@ -249,7 +249,7 @@ def menu(item: CalendarItem, ics_url: str) -> dict:
         {"label": "Outlook (desktop)", "url": ics_url},
         {"label": "Other (.ics file)", "url": ics_url},
     ]
-    return {"online": online, "files": files, "note": NOTE if online else ""}
+    return {"online": online, "files": files, "note": NOTE if online else "", "title": item.title}
 
 
 def ics_response(item: CalendarItem):

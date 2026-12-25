@@ -19,6 +19,10 @@ def test_status_labels_stay_within_the_screen_and_never_wrap():
     rule = _last_rule(".status, .badge")
     assert "max-width: 100%" in rule and "white-space: nowrap" in rule
     assert "white-space: normal" not in _last_rule(".status")
+    # #720: on a phone a label takes a second line only when it is wider than its
+    # whole row (its width stays its one-line width otherwise).
+    assert "@media (max-width: 640px) { .status, .badge { white-space: normal;" in CSS
+    assert ".status, .badge { width: max-content; min-width: 0; }" in CSS
 
 
 def test_long_words_break_in_email_text_and_messages():
