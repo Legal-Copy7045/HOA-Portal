@@ -22,6 +22,8 @@ def test_the_board_turns_it_on_and_a_routine_bill_is_approved(world, as_, effect
     from documents.attachments import attach
     from ledger.models import Budget, BudgetLine, BudgetStatus
     from operations import services, standing
+    from operations.bill_models import BillReading, BillState
+    from operations.bill_reader import BillRead
     from operations.demo_files import text_pdf
     from operations.models import ExpenseCategory, Vendor
 
@@ -66,6 +68,10 @@ def test_the_board_turns_it_on_and_a_routine_bill_is_approved(world, as_, effect
         actor=manager,
     )
     attach(invoice, text_pdf("bill.pdf", ["Invoice BW-1"]), actor=manager)
+    said = BillRead(
+        vendor_name=vendor.name, invoice_number="BW-1", invoice_date=today, total_cents=52_000
+    )
+    BillReading.objects.create(state=BillState.READ, proposal=said.as_json(), invoice=invoice)
     services.INVOICE.apply(invoice, "submit", actor=manager)
     invoice.refresh_from_db()
     assert invoice.state == "approved"

@@ -123,7 +123,18 @@ def failed(send) -> None:
         row = StatementRun.objects.filter(send=send).first()
     if row is not None:
         period = paper_statements.current(paper_statements.start_of(row.period))
-        _tell_board(period, "the send to PostGrid stopped")
+        _tell_board(period, _send_stopped(row))
+
+
+def _send_stopped(row: StatementRun) -> str:
+    """Why a send that failed waits, and what to look at before printing."""
+    words = "the send to PostGrid stopped"
+    if service_send.to_check(row.mailing) is None:
+        return words
+    return (
+        f"{words}, and PostGrid may still mail some of the letters. Look at its dashboard "
+        "and cancel what is there before you print or send any"
+    )
 
 
 def _run_of(key: str) -> StatementRun | None:
@@ -328,7 +339,7 @@ def _open_run(period: dict) -> tuple[StatementRun, str] | None:
     end = service_send.end_step(last)
     if end is None or end.kind != ServiceSendStep.FAILED:
         return None
-    return row, "the send to PostGrid stopped"
+    return row, _send_stopped(row)
 
 
 def trouble(on: datetime.date | None = None) -> dict | None:

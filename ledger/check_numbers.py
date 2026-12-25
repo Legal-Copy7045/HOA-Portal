@@ -54,6 +54,20 @@ def bank_line_used(line) -> bool:
         )
 
 
+def bank_lines_used(line_ids) -> set[int]:
+    """``bank_line_used`` for a list, in one query for each kind of check."""
+    from ledger.models import DisbursementCheckEvent
+    from operations.models import VendorCheckEvent
+
+    ids = list(line_ids)
+    out: set[int] = set()
+    with system_access("bank lines that cleared a check"):
+        for events in (DisbursementCheckEvent, VendorCheckEvent):
+            rows = events.objects.filter(bank_transaction_id__in=ids)
+            out.update(rows.values_list("bank_transaction_id", flat=True))
+    return out
+
+
 def numbers_from(first: str, count: int) -> list[str]:
     """``count`` numbers from ``first`` up, keeping leading zeros."""
     first = (first or "").strip()

@@ -20,13 +20,23 @@ def _get(model, pk, error, what):
     return obj
 
 
-def _invoice(target_id, choice, note, actor, request) -> None:
+def _invoice_version(target_id: int) -> str:
+    """What an approval is of: the invoice on this expense line (D-EXPENSE-LINE)."""
+    from operations.models import Invoice
+
+    with system_access("the invoice's expense line now, compared with what the page showed"):
+        line = Invoice.objects.filter(pk=target_id).values_list("category_id", flat=True).first()
+    return str(line or "")
+
+
+def _invoice(target_id, choice, note, actor, request, seen="") -> None:
     from operations import services
     from operations.models import Invoice
 
     inv = _get(Invoice, target_id, services.OperationsError, "invoice")
     if choice == batch_decisions.APPROVE:
-        services.approve(inv, note=note, actor=actor, request=request)
+        line = int(seen) if seen.isdigit() else None
+        services.approve(inv, note=note, category_id=line, actor=actor, request=request)
     else:
         services.reject(inv, note=note, actor=actor, request=request)
 
@@ -92,7 +102,9 @@ def _capital_project(target_id, choice, note, actor, request, seen="") -> None:
     capital_projects.approve(project, actor=actor, request=request, seen=seen)
 
 
-batch_decisions.register("invoice", _invoice, label="Invoices", object_word="Reject")
+batch_decisions.register(
+    "invoice", _invoice, label="Invoices", object_word="Reject", version=_invoice_version
+)
 batch_decisions.register(
     "reimbursement",
     _reimbursement,

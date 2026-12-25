@@ -445,10 +445,13 @@ def auto_match() -> int:
     ``books.auto_match``."""
     if not rule("books.auto_match"):
         return 0
-    from ledger.bankfeeds import matching
+    from ledger.bankfeeds import matching, settle
     from ledger.bankfeeds.base import BankFeedError
 
-    lines = unhandled_lines()
+    # Not a line that names a vendor with an open bill: another vendor's payment of
+    # the same amount isn't it (D-BILL-SETTLE).
+    held = settle.held_for_person()
+    lines = [x for x in unhandled_lines() if x.pk not in held]
     if not lines:
         return 0
     # Every candidate, not the page's top three (BUG-002): a vendor payment

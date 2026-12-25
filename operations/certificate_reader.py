@@ -41,7 +41,7 @@ ITEM = "coi_gl"
 ANSWERS = frozenset({"coi_gl_carrier", "coi_gl_amount_cents", "coi_gl_expires"})
 SURE = 90  # a value the model is less sure of than this is unclear
 SHORTEST_DAYS = 30  # cover that runs out sooner is a person's to look at
-LONGEST_DAYS = 400  # a policy runs for a year
+LONGEST_DAYS = 400  # a policy runs for a year, from the end of the one before
 MAX_DOLLARS = 100_000_000
 
 UNREAD = "the portal couldn't read it"
@@ -130,13 +130,14 @@ def points(raw, *, vendor, answers: dict, today: datetime.date) -> list[str]:
     if ends is None or ends != vo._date(answers.get("coi_gl_expires")):
         out.append("the day it runs out isn't clearly the one the vendor entered")
     before = vo.coi_expires_on(vendor)
+    counted_from = max(today, before) if before else today
     if ends is not None and (
         ends < today + datetime.timedelta(days=SHORTEST_DAYS)
-        or ends > today + datetime.timedelta(days=LONGEST_DAYS)
+        or ends > counted_from + datetime.timedelta(days=LONGEST_DAYS)
         or (before is not None and ends <= before)
     ):
         out.append("the day it runs out isn't what a new certificate would show")
-    covered_until = max(today, before) if before else today
+    covered_until = before or today  # a lapse that is over is the board's to hear of too
     if starts is None or starts > covered_until + datetime.timedelta(days=1):
         out.append("it may leave days without cover before it starts")
     return out
@@ -181,6 +182,16 @@ def _read(submission) -> tuple[list[str], str]:
     return found, ai.current_model()
 
 
+def _conflicted(rnd, approval) -> bool:
+    """D65: nobody's own vendor is accepted on their word: not of whoever stands behind
+    the automation, nor of whoever asked for the certificate."""
+    from operations.models import Invoice
+    from operations.services import own_interest
+
+    bills = Invoice(vendor=rnd.vendor)
+    return any(own_interest(u, bills) for u in {*approval.people, rnd.created_by})
+
+
 def process(submission_id: int) -> str:
     """Read one submission and accept it, or hand it to the board; what it did."""
     with system_access("vendor certificate"):
@@ -200,6 +211,8 @@ def process(submission_id: int) -> str:
             vo._tell_board_submitted(submission.round, submission)
             return "off"
         found, model = _read(submission)
+        if _conflicted(submission.round, approval):
+            found.append("a board member behind this has a conflict of interest with the vendor")
         try:
             with transaction.atomic():
                 CertificateCheck.objects.create(

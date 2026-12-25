@@ -23,7 +23,7 @@ from operations import certificate_reader as reader
 from operations import standing
 from operations import vendor_onboarding as vo
 from operations.models import RoundStatus, Vendor, VendorProfile
-from operations.onboarding_models import CertificateCheck, OnboardingDecision
+from operations.onboarding_models import CertificateCheck, OnboardingDecision, VendorConflict
 from operations.standing_specs import CERTIFICATES
 from operations.tests.standing_helpers import turn_on
 from operations.tests.vendor_helpers import enable, fill_and_submit
@@ -334,3 +334,43 @@ def test_nobody_is_told_of_a_form_decided_while_it_was_read(w, monkeypatch):
     monkeypatch.setattr(ai, "read_certificate", meanwhile)
     mail.outbox.clear()
     assert process(sub) == "gone" and not mail.outbox
+
+
+def test_a_lapse_that_is_over_waits_for_the_board(w):
+    """The vendor went without cover, also when the new certificate starts today."""
+    ended = TODAY - datetime.timedelta(days=40)
+    Vendor.objects.filter(pk=w["vendor"].pk).update(insurance_expires_on=ended)
+    w["vendor"].refresh_from_db()
+    found = reader.points(
+        answer(starts_on=TODAY.isoformat()), vendor=w["vendor"], answers=TYPED, today=TODAY
+    )
+    assert found == ["it may leave days without cover before it starts"]
+
+
+def test_a_renewal_sent_months_early_is_a_normal_term(w):
+    """The board may have vendors asked long before the old certificate ends."""
+    old, new = TODAY + datetime.timedelta(days=90), TODAY + datetime.timedelta(days=455)
+    Vendor.objects.filter(pk=w["vendor"].pk).update(insurance_expires_on=old)
+    w["vendor"].refresh_from_db()
+    raw = answer(starts_on=old.isoformat(), ends_on=new.isoformat())
+    typed = dict(TYPED, coi_gl_expires=new.isoformat())
+    assert reader.points(raw, vendor=w["vendor"], answers=typed, today=TODAY) == []
+
+
+def test_the_reader_sends_with_the_key_it_checked(monkeypatch):
+    sent = {}
+    monkeypatch.setattr(ai, "only_on_a_paid_key", lambda: "checked-key")
+    monkeypatch.setattr(ai, "_generate_json", lambda *a, **k: sent.update(k) or {})
+    ai.read_certificate(b"%PDF-1.7 demo")
+    assert sent["key"] == "checked-key"
+
+
+def test_a_vendor_of_whoever_turned_it_on_waits_for_the_board(w):
+    """D65: nobody's own vendor is accepted under their approval."""
+    on(w)
+    _rnd, sub = submitted(w)
+    VendorConflict.objects.create(
+        vendor=w["vendor"], person=w["b2"].person, recorded_by=make_member(board=True)
+    )
+    assert process(sub) == "unclear"
+    assert "conflict of interest" in reader.unclear(sub)[0] and expires(w) == OLD
