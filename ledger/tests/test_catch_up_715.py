@@ -379,3 +379,22 @@ def test_the_sweep_gives_owners_the_same_with_and_without_a_loan(w, borrowed, ta
     rows = {r[0]: r[1] for r in work["working"]}
     assert rows.get("Less money borrowed from the reserve, not repaid yet", 0) == -borrowed
     assert rows.get("Plus money lent to operating, not repaid yet", 0) == borrowed
+
+
+def test_a_loan_keeps_none_of_the_reserves_own_money_in_operating(w, monkeypatch):
+    """$21,000 in the bank, $10,000 of it borrowed; $16,000 held for the reserve all moves."""
+    with _at(2027, 10, 1):
+        reserve_minimum.adopt(
+            amount_cents=9_000_000,
+            operating_minimum_cents=400_000,
+            resolution_ref="R-2",
+            effective_on=D(2027, 1, 1),
+            actor=w.board,
+        )
+        _lend(w, D(2027, 10, 1), 1_000_000)
+    monkeypatch.setattr(reserve_due, "owed_in_all", lambda on: 1_600_000)
+    monkeypatch.setattr(reserve_due, "owed", lambda on: 600_000)
+    with _at(2027, 11, 5):
+        work = year_end.sweep_working(2027)
+    assert (work["amount"], work["credit"]) == (1_600_000, 0)
+    assert not [row for row in work["working"] if "still" in row[0]]

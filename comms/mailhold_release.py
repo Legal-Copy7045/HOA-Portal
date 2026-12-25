@@ -767,15 +767,19 @@ def _sharing(person, address: str) -> list:
 
 def _recipient_problem(person, content: dict) -> str:
     """Why it can't go to its address now ("" when it can): judged for the
-    people it was for. An owner notice was for those it was emailed to."""
+    people it was for. An owner notice was for those it was emailed to; other
+    private mail only for the person it was kept under, never for whoever has
+    the address now."""
     from comms import owner_comms
 
     address, kind = content["to"], content.get("kind", "")
     first = _email_problem(person, address, kind)
     if not first or person is None:
         return first
-    people = _sharing(person, address)
     emailed = owner_comms.emailed(content.get("about") or "")
+    if not emailed and content.get("private", True):
+        return first
+    people = _sharing(person, address)
     if emailed:
         people = [p for p in people if p.pk in emailed]
         if people and person not in people:

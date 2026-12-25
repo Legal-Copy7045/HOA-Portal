@@ -158,7 +158,7 @@ def event_reminders(timestamp: int) -> int:
 
 
 # The first try is 5 minutes after the bounce was read; then 1, 2, 3 ... hours later, about a day.
-PAPER_RETRY = RetryStrategy(max_attempts=7, linear_wait=3600)
+PAPER_RETRY = RetryStrategy(max_attempts=7, wait=3600, linear_wait=3600)
 
 
 @app.task(queue="email", retry=PAPER_RETRY)

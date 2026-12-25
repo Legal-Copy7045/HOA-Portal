@@ -897,8 +897,12 @@ def _mailed_at(mailing: Mailing) -> datetime.datetime | None:
     if event is None or event.mailed_on is None:
         return None
     end = timezone.make_aware(datetime.datetime.combine(event.mailed_on, datetime.time.max))
+    from comms import print_mail
+
     with system_access("mailing status"):
         handed = ProviderMailing.objects.filter(mailing=mailing).values_list("sent_at", flat=True)
+        if handed and print_mail.none_sent(mailing):
+            handed = []  # the service mailed none: a person did, on ``mailed_on``
         return min(event.recorded_at, end, *handed)
 
 

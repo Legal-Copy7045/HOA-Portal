@@ -542,6 +542,23 @@ def test_a_co_owner_back_on_paper_gets_the_held_notice_there(production, people)
     assert pat.pk in _on_paper(comm) and sam.pk not in _on_paper(comm)
 
 
+@pytest.mark.parametrize("kind", ["statement", "account"])
+def test_held_private_mail_never_goes_to_the_addresss_next_holder(production, people, kind):  # noqa: F811
+    """The address was entered for the wrong owner and corrected during the hold."""
+    owner, other = people["owner"], people["other"]
+    _send(owner.email, kind=kind, about=("statement", 1))
+    with system_access("test"):
+        owner.person.email = "new@example.com"
+        owner.person.save()
+        ContactMethod.objects.create(
+            person=other.person, kind="email", value=owner.email, notices=True
+        )
+        Person.objects.filter(user=owner).update(user=None)
+    _decide_and_run(people["board"])
+    assert mail.outbox == []
+    assert list(_outcomes().values()) == [("skipped", "address_changed")]
+
+
 @pytest.mark.parametrize("why", ["new_address", "own_address_too"])
 def test_everyone_the_held_notice_was_for_gets_it(production, people, why):  # noqa: F811
     """Two shared an address; one has a new one since, or withdrew with one of their own."""
@@ -733,8 +750,15 @@ def test_a_letter_keeps_the_names_it_was_made_with(two_owners, how):
     assert len(letter["names"]) == 2
 
 
-def test_a_letter_mailed_after_one_left_names_the_other(two_owners):
+@pytest.mark.parametrize("refused_by_service", [False, True])
+def test_a_letter_mailed_after_one_left_names_the_other(two_owners, refused_by_service):
     w = two_owners
+    if refused_by_service:  # handed over first, and it mailed none
+        from comms.models import ProviderMailing, ProviderSettlement
+
+        with system_access("test"):
+            handed = ProviderMailing.objects.create(mailing=w.mailing, sent_by=w.board)
+            ProviderSettlement.objects.create(provider_mailing=handed, failed_pieces=1)
     _leave(w, w.pat)
     papermail.record_mailed(w.mailing, actor=w.board, mailed_on=timezone.localdate())
     [letter] = papermail.letters(w.mailing)

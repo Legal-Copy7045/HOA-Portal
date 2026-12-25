@@ -1418,10 +1418,19 @@ def mark_cleared(
     if check_status(check) != "issued":
         raise DisbursementError("Only an issued check can be marked cleared.")
     _refuse_payment(actor, [line], "clear", request)
+    from ledger.bankfeeds import matching
+
     with transaction.atomic(), system_access("clear check"):
+        # The matching lock first, as when a check is voided.
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         _lock(_CHECK_LOCK, 0)
         if check_status(check) != "issued":
             raise DisbursementError("Only an issued check can be marked cleared.")
+        if bank_transaction is not None:
+            try:
+                matching.refuse_taken(bank_transaction)
+            except matching.BankFeedError as exc:
+                raise DisbursementError(str(exc)) from exc
         from ledger import check_numbers
 
         if bank_transaction is not None and check_numbers.bank_line_used(bank_transaction):

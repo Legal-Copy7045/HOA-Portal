@@ -190,3 +190,35 @@ def test_a_bank_line_with_a_category_is_no_owners_payment_too(w):
     with pytest.raises(services.BankFeedError, match="already has a category"):
         owner_hints.confirm(line, lot_id=hint.lot_id, account_id=hint.account_id, actor=w["board"])
     assert owner_ledger.balance(lot.pk) == 0
+
+
+def test_a_voided_check_waits_for_nothing_at_the_bank(w):
+    """Not its reversal either: a deposit of the same amount is another matter."""
+    today = timezone.localdate()
+    _inv, check = _vendor_check(w, today - 2 * DAY)
+    assert [i.amount_cents for i in close._stale_check(today + 120 * DAY).items] == [-50_000]
+    event = vc.void_check(check, reason="Lost in the mail", actor=w["board"])
+    line = _line(w, today, 50_000, "DEPOSIT")
+    with pytest.raises(services.BankFeedError):
+        matching.confirm(line, kind="payment", object_id=event.reversal_id, actor=w["board"])
+    assert close._stale_check(today + 120 * DAY).items == []
+
+
+def test_a_check_marked_cleared_by_hand_is_not_stale(w):
+    today = timezone.localdate()
+    _inv, check = _vendor_check(w, today - 2 * DAY)
+    vc.mark_cleared(check, on=today, actor=w["board"])
+    assert close._stale_check(today + 120 * DAY).items == []
+
+
+@pytest.mark.parametrize("kind", ["vendor", "refund"])
+def test_a_bank_line_with_a_category_clears_no_check_too(w, kind):
+    today = timezone.localdate()
+    if kind == "vendor":
+        (_inv, check), clear, cents = _vendor_check(w, today - 2 * DAY), vc.mark_cleared, 50_000
+    else:
+        check, clear, cents = _refund_check(w)[2], disb.mark_cleared, 12_345
+    line = _line(w, today, -cents, "GREEN CO")
+    coding.code_line(line, GLCategory.objects.get(key="bank_fees"), actor=w["board"])
+    with pytest.raises((vc.VendorCheckError, disb.DisbursementError), match="has a category"):
+        clear(check, bank_transaction=line, actor=w["board"])

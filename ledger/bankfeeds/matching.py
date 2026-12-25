@@ -287,6 +287,7 @@ def named_by_reference(item: Candidate) -> bool:
 
 
 INVESTMENT_LINE = "This bank line belongs to an investment entry, so its money is in the books."
+MATCHED_LINE = "This bank line is already matched."
 CODED_LINE = (
     "This bank line already has a category, so its money is in the books. Undo the category "
     "first, then match it."
@@ -375,6 +376,14 @@ def refuse_coded(line: BankTransaction) -> None:
         raise BankFeedError(INVESTMENT_LINE)
 
 
+def refuse_taken(line: BankTransaction) -> None:
+    """A line that already has a match or a category clears no check as well.
+    Read under the matching lock."""
+    if line.pk in _taken()[0]:
+        raise BankFeedError(MATCHED_LINE)
+    refuse_coded(line)
+
+
 def confirm(line: BankTransaction, *, kind: str, object_id: int, actor, request=None) -> BankMatch:
     require(actor, "bank_feed.match")
     if kind not in ("deposit", "payment", "returned", "payout", "check"):
@@ -388,7 +397,7 @@ def confirm(line: BankTransaction, *, kind: str, object_id: int, actor, request=
             raise BankFeedError(bank_services.VOIDED_LINE)  # BUG-004
         taken_lines, taken_items = _taken()
         if line.pk in taken_lines:
-            raise BankFeedError("This bank line is already matched.")
+            raise BankFeedError(MATCHED_LINE)
         refuse_coded(line)
         if (kind, int(object_id)) in taken_items:
             raise BankFeedError("That item is already matched to another bank line.")

@@ -545,6 +545,9 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
         )
     due = contribution
     borrowed = borrowed_from_reserve(today)
+    # The cash there is to move what is the reserve's already: a loan is owed
+    # to the reserve too, so it never keeps that money back.
+    cash_here = cash_usable
 
     # 1. The operating fund.
     working = [[SECTION + "1. The operating fund", ""], *rows]
@@ -595,7 +598,7 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     # Reserve money operating holds (a reserve special assessment, F1) is the
     # reserve's already: it moves whatever the target (cash permitting) and
     # counts toward the target before anything else does.
-    held_move = min(held_for_reserve, max(0, cash_usable + held_for_reserve))
+    held_move = min(held_for_reserve, max(0, cash_here))
     held_left = held_for_reserve - held_move
     # What operating borrowed is the reserve's too: its repayment fills the target.
     room = max(0, target_row.amount_cents - reserve - held_for_reserve - borrowed)
@@ -603,7 +606,7 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     # review BUG-002: never kept back to hold operating's minimum); what the
     # reserve has no room for is released (owner 2026-12-15: "the target caps
     # it all") and becomes operating money, credited with the rest.
-    due_move = min(due, room, max(0, cash_usable))
+    due_move = min(due, room, max(0, cash_here - held_for_reserve))
     release = max(0, due - room)
     still_due = max(0, due - due_move - release)
     own = usable - due + release

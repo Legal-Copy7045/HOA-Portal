@@ -412,12 +412,32 @@ def _paid_by_bank(checks) -> set[int]:
 
 
 def voided_payment_ids() -> set[int]:
-    """The payments of voided checks (every item's, for a request's check). If the
-    bank pays one after all, its line is for a person to look at."""
+    """The payments of voided checks (every item's, for a request's check) and what
+    voiding wrote to take them back: neither waits for the bank. If the bank pays
+    one after all, its line is for a person to look at."""
     from operations.models import RequestPayoutItem
 
     paid = set(
         VendorCheckEvent.objects.filter(kind=VendorCheckEventKind.VOIDED).values_list(
+            "check_record__payment_id", flat=True
+        )
+    )
+    payouts = RequestPayoutItem.objects.filter(payment_id__in=paid).values("payout_id")
+    items = RequestPayoutItem.objects.filter(payout_id__in=payouts)
+    paid |= set(items.values_list("payment_id", flat=True))
+    written = InvoicePayment.objects.filter(pk__in=paid).values_list("invoice_id", "reference")
+    back = InvoicePayment.objects.filter(
+        method="check", amount_cents__lt=0, invoice_id__in={i for i, _ in written}
+    ).values_list("pk", "invoice_id", "reference")
+    return paid | {pk for pk, invoice_id, number in back if (invoice_id, number) in set(written)}
+
+
+def cleared_by_hand(by: datetime.date) -> set[int]:
+    """The payments (every item's) of checks marked cleared on or before ``by``."""
+    from operations.models import RequestPayoutItem
+
+    paid = set(
+        VendorCheckEvent.objects.filter(kind=VendorCheckEventKind.CLEARED, on__lte=by).values_list(
             "check_record__payment_id", flat=True
         )
     )
@@ -502,10 +522,20 @@ def mark_cleared(check: VendorCheck, *, on=None, bank_transaction=None, actor, r
     # Last: a sole board member's step on their own matter is recorded here,
     # so a step refused above leaves no record (#456).
     _claim_refusal(actor, check, "clear", request)
+    from ledger.bankfeeds import matching
+    from ledger.models import AccountingSetup
+
     with transaction.atomic():
+        # The matching lock first, as when a check is voided.
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         check_numbers.lock()
         if status(check) != "issued":
             raise VendorCheckError(NOT_CLEARABLE)
+        if bank_transaction is not None:
+            try:
+                matching.refuse_taken(bank_transaction)
+            except matching.BankFeedError as exc:
+                raise VendorCheckError(str(exc)) from exc
         if bank_transaction is not None and check_numbers.bank_line_used(bank_transaction):
             raise VendorCheckError(LINE_USED)
         event = VendorCheckEvent.objects.create(
