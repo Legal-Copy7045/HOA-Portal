@@ -365,10 +365,11 @@
    "title": "The portal still accepts by itself a certificate sent to a changed address when a person asked for it",
    "file": "operations/vendor_onboarding.py",
    "line": 2019,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
     "fixed: Fixed before CI, with a test where behavior changed"
-   ]
+   ],
+   "note": "The reader now looks at recent changes whoever opened the request; a fifth look confirmed it"
   }
  ]
 }
