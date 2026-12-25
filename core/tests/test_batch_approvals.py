@@ -75,6 +75,7 @@ def test_one_submission_records_each_under_its_own_rules(client, w):
     assert "Invoice A-1" in page and "Reject" in page and "Decline" in page
     choices = {
         f"choice_invoice_{w['invoice'].pk}": "approve",
+        f"seen_invoice_{w['invoice'].pk}": str(w["invoice"].category_id),
         f"choice_disbursement_{w['batch'].pk}": "object",
         f"note_disbursement_{w['batch'].pk}": "Wait for the audit",
     }
@@ -100,7 +101,9 @@ def test_an_item_its_own_rules_refuse_is_refused_alone(w):
     out = batch_decisions.record_all(
         [
             batch_decisions.Decision("disbursement", w["batch"].pk, "approve"),
-            batch_decisions.Decision("invoice", w["invoice"].pk, "approve"),
+            batch_decisions.Decision(
+                "invoice", w["invoice"].pk, "approve", seen=str(w["invoice"].category_id)
+            ),
         ],
         fresh=True,
         actor=w["b1"],
