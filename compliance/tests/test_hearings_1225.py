@@ -393,6 +393,7 @@ def test_a_buyer_never_gets_what_was_upheld_for_the_seller(
 ):
     """An upheld matter marked cured, or closed, after the sale stays the seller's."""
     v = W.apply(_hearing(w), "uphold", actor=w["board"], note="Upheld")
+    decided = services.letter_moment(v, "decision")
     time_machine.move_to(timezone.now() + datetime.timedelta(days=5))
     buyer = make_member(email="buyer@example.com")
     community.transfer_lot(lot=w["lot"], new_owners=[buyer.person], actor=SYSTEM)
@@ -404,6 +405,8 @@ def test_a_buyer_never_gets_what_was_upheld_for_the_seller(
         with django_capture_on_commit_callbacks(execute=True):
             v = W.apply(v, step, actor=w["board"])
         assert client.get(reverse("violation_detail", args=[v.pk])).status_code == 404
+        # The decision letter stays the seller's: what was upheld, on that day.
+        assert services.letter_moment(v, "decision") == decided
         assert client.get(reverse("violation_letter", args=[v.pk])).status_code == 404
     assert not any("buyer@example.com" in m.to for m in mail.outbox)
     client.force_login(w["own"])
@@ -436,6 +439,16 @@ def test_the_sellers_hearing_letter_never_reaches_the_buyer(w, client, time_mach
         assert client.get(letter).status_code == 404
 
 
+def test_a_notice_withdrawn_after_the_sale_has_no_decision_letter(w, time_machine):
+    """The board withdraws the seller's notice: nothing to tell the buyer."""
+    v = W.apply(w["v"], "send_notice", actor=w["board"])
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=3))
+    community.transfer_lot(lot=w["lot"], new_owners=[make_member().person], actor=SYSTEM)
+    v.refresh_from_db()
+    v = W.apply(v, "dismiss", actor=w["board"], note="Moot")
+    assert services.letters_for(v, w["board"]) == ["notice"]
+
+
 def test_a_co_owner_added_later_keeps_the_decision_once_closed(w, client, time_machine):
     v = _hearing(w)
     time_machine.move_to(timezone.now() + datetime.timedelta(days=2))
@@ -446,6 +459,11 @@ def test_a_co_owner_added_later_keeps_the_decision_once_closed(w, client, time_m
     url = reverse("violation_detail", args=[v.pk])
     assert client.get(url).status_code == 200
     W.apply(v, "close", actor=w["board"])
+    assert client.get(url).status_code == 200
+    # As history too, once they have sold.
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=9))
+    community.transfer_lot(lot=w["lot"], new_owners=[make_member().person], actor=SYSTEM)
+    client.force_login(added)
     assert client.get(url).status_code == 200
 
 

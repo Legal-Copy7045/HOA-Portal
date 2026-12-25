@@ -105,9 +105,9 @@ class Violation(ScopedModel):
         """Matters the board decided while this person owned the home beside an
         owner the notice was sent to. By the decision that ended the open
         matter, never a later step: an upheld one marked cured or closed after
-        a sale stays the seller's (0.191.0 review). A sale recorded later with
-        an earlier deed date stays the seller's too."""
-        if not roles.account_lot_ids:
+        a sale stays the seller's (0.191.0 review)."""
+        lots = {*roles.account_lot_ids, *(period[0] for period in roles.former_periods)}
+        if not lots:
             return []
         from community.services import owners_all_left
         from core.models import WorkflowEvent
@@ -129,7 +129,7 @@ class Violation(ScopedModel):
         )
         rows = (
             cls._base_manager.filter(
-                lot_id__in=roles.account_lot_ids,
+                lot_id__in=lots,
                 noticed_at__isnull=False,
                 state__in=(
                     ViolationState.CURED,

@@ -814,8 +814,10 @@ def ballot_page(ballot: AmendmentBallot, user) -> dict:
 
     on_paper = amendment_paper.waiting_lot_ids(ballot) & set(lots)
     paper_lots = sorted((lots.pop(i) for i in on_paper), key=lambda lot: lot.label)
+    if amendment_paper.is_teller(user, ballot):  # never for another home (``cast``)
+        lots = {pk: lot for pk, lot in lots.items() if not lot.by_proxy}
     for entry in rows:
-        entry["lot_ids"] = entry.get("lot_ids", set()) - on_paper
+        entry["lot_ids"] = entry.get("lot_ids", set()) & set(lots)
         entry["can_vote"] = bool(entry["can_vote"] and entry["lot_ids"])
     lot_list = sorted(lots.values(), key=lambda lot: lot.label)
     gov.mark_shared_homes(lot_list)

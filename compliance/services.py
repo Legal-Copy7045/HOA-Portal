@@ -582,6 +582,22 @@ def _step(v: Violation, *actions):
     return step if step is not None and step.action != "home_sold" else None
 
 
+def _letter_step(v: Violation, part: str):
+    """The step this letter tells: never one taken after everybody the notice was
+    sent to had left the home, or it would tell the buyer of the seller's matter."""
+    step = _step(v, *(("schedule_hearing",) if part == "hearing" else DECISION_WORDS))
+    if step is None:
+        return None
+    left = _sold_on(v)
+    if left is None or timezone.localdate(step.created_at) < left:
+        return step
+    if part == "hearing" or step.action != "mark_cured":
+        return None
+    # Marked cured after the sale: the letter stays the one of what was upheld before it.
+    upheld = _step(v, "uphold")
+    return upheld if upheld and timezone.localdate(upheld.created_at) < left else None
+
+
 def letter_moment(v: Violation, part: str = "notice") -> datetime.datetime | None:
     """When what this letter tells happened, or None while there is no such letter.
     The letter is dated and addressed as of then (SEC-001)."""
@@ -589,7 +605,7 @@ def letter_moment(v: Violation, part: str = "notice") -> datetime.datetime | Non
         return None
     if part == "notice":
         return v.noticed_at
-    step = _step(v, *(("schedule_hearing",) if part == "hearing" else DECISION_WORDS))
+    step = _letter_step(v, part)
     return step.created_at if step else None
 
 
@@ -629,7 +645,7 @@ def _hearing_paragraphs(v: Violation) -> list:
         when = [("para", f"**When:** {when_words(v.hearing_at)}")]
         when.append(("para", f"**Where:** {pdf.plain(v.hearing_place)}"))
     else:
-        when = pdf.paragraphs(pdf.plain(_step(v, "schedule_hearing").note))
+        when = pdf.paragraphs(pdf.plain(_letter_step(v, "hearing").note))
     return [
         (
             "normal",
@@ -648,7 +664,7 @@ def _hearing_paragraphs(v: Violation) -> list:
 
 
 def _decision_paragraphs(v: Violation) -> list:
-    step = _step(v, *DECISION_WORDS)
+    step = _letter_step(v, "decision")
     body = [
         (
             "normal",

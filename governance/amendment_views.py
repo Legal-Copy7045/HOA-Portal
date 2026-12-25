@@ -329,7 +329,9 @@ def _notice_state(ballot) -> dict:
 
     meeting = ballot.meeting
     matters = {f"amendment:{a.pk}" for a in amendments.amendments(ballot)}
-    unnamed = bool(matters & set(services.notice_unnamed(meeting)))
+    unnamed = bool(
+        matters & set(services.notice_unnamed(meeting))
+    ) or services.notice_letters_dropped(meeting)
     by = statute_rules.notice_deadline(meeting)
     sent = meeting.notice_sent_at
     given = None if unnamed else services.notice_given_at(meeting, matters)

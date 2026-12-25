@@ -295,6 +295,8 @@ def test_the_teller_never_votes_for_another_home_by_proxy(amendment_world):
     owner, teller = w["owners"][0], w["owners"][3]
     elections.grant_proxy(ballot.meeting, lot=_lot(owner), holder=person(teller), actor=owner)
     ballot = _open(w, ballot)
+    offered = amendments.ballot_page(ballot, teller)["lots"]
+    assert [lot.pk for lot in offered] == [_home(teller)]
     with pytest.raises(amendments.AmendmentError, match="can't vote by proxy"):
         amendments.cast(ballot, lot_id=_home(owner), choices={change.pk: "for"}, actor=teller)
     amendments.cast(ballot, lot_id=_home(teller), choices={change.pk: "for"}, actor=teller)

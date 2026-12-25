@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62041
+# highest issued: UNIT-62051
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -27966,3 +27966,13 @@ UNIT-55694: "compliance/tests/test_hearings_1225.py::test_a_buyer_told_of_the_he
 UNIT-55695: "compliance/tests/test_hearings_1225.py::test_the_board_sees_by_when_to_mail_the_hearing_letter"
 UNIT-56083: "operations/tests/test_volunteer_kinds.py::test_nobody_reads_still_short_once_the_time_has_come[7-True]"
 UNIT-56084: "operations/tests/test_volunteer_kinds.py::test_nobody_reads_still_short_once_the_time_has_come[18-False]"
+UNIT-62042: "compliance/tests/test_hearings_1225.py::test_a_buyer_never_gets_what_was_upheld_for_the_seller"
+UNIT-62043: "compliance/tests/test_hearings_1225.py::test_a_sale_recorded_late_keeps_the_decision_with_the_seller"
+UNIT-62044: "compliance/tests/test_hearings_1225.py::test_the_sellers_hearing_letter_never_reaches_the_buyer"
+UNIT-62045: "compliance/tests/test_hearings_1225.py::test_a_notice_withdrawn_after_the_sale_has_no_decision_letter"
+UNIT-62046: "compliance/tests/test_hearings_1225.py::test_a_co_owner_added_later_keeps_the_decision_once_closed"
+UNIT-62047: "compliance/tests/test_hearings_1225.py::test_a_former_owner_has_no_to_do_for_the_home_they_sold"
+UNIT-62048: "governance/tests/test_adoption_dates_1225.py::test_a_budget_typed_in_too_late_for_the_portal_gets_its_notice_drafted"
+UNIT-62049: "governance/tests/test_owner_votes_1225.py::test_exactly_two_thirds_also_approves_the_special_assessment"
+UNIT-62050: "governance/tests/test_second_notice_1225.py::test_a_notice_whose_letters_were_never_sent_is_given_again"
+UNIT-62051: "governance/tests/test_second_notice_1225.py::test_the_teller_never_votes_for_another_home_by_proxy"
