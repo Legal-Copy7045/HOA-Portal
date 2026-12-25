@@ -181,6 +181,8 @@ def test_a_name_that_is_not_ascii_is_kept_as_the_pdf_reader_writes_it():
         ("Service at new address is billed monthly.", False),
         ("We have moved. Please update your records.", True),
         ("We have moved all payments to First Example Bank.", True),
+        ("We have moved the deposits to another credit union.", True),
+        ("We have moved all receipts to First National.", True),
         ("We've moved the account we use for your payments.", True),
         ("We have moved the shop to 12 Lakeview Road.", True),
         ("We have moved the office. Mail checks to 12 Lakeview Road.", True),

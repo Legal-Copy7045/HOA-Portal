@@ -469,10 +469,11 @@ def open_bills():
 
 def open_for(user):
     """The open bills this person may open (``for_user``)."""
-    from comms.models import closed_paper_ids
+    from comms.models import closed_paper_ids, own_noted_emails
 
     rows = open_bills()
-    if not closed_paper_ids(user):  # nearly always: nothing more to look up
+    # Nearly always: nothing more to look up.
+    if not closed_paper_ids(user) and not own_noted_emails(user):
         return rows
     return rows.exclude(pk__in=[r.pk for r in rows if _private_paper(r, user)])
 
@@ -491,11 +492,14 @@ def _private_paper(reading: BillReading, user) -> bool:
     """The very file is a paper of an executive session that the library keeps from this
     person (their own private matter, or they read none), so the bill is closed too.
     So is a bill from another file of the email that brought such a paper: the email
-    is closed to them, and the bill's page shows its sender and links to it (#616)."""
-    from comms.models import InboundEmail, closed_paper_ids, own_paper_email
+    is closed to them, and the bill's page shows its sender and links to it (#616).
+    And one from an email that became an internal note about their own home (#703)."""
+    from comms.models import InboundEmail, closed_paper_ids, own_noted_emails, own_paper_email
     from core.scoping import system_access
     from documents.models import DocumentVersion
 
+    if reading.email_id is not None and reading.email_id in own_noted_emails(user):
+        return True
     closed = closed_paper_ids(user)
     if not closed:
         return False

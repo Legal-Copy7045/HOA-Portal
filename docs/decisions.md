@@ -4942,7 +4942,7 @@ The points of the CodeRabbit sweep (#391, #392, #398, #399) that were still open
 
 What the board notices: a work order whose email is still held says so, a retried notice reaches each person once, and an email about someone's own private matter is closed to them with every bill it brought.
 
-1. **Papers of one's own private matter** (#616): an email that brought one, as a file or as its own words filed as a contract, is closed to that person, ARC reviewers included, and so is every bill made from another file of the same email. It only hides more.
+1. **Papers of one's own private matter** (#616): an email that brought one, as a file or as its own words filed as a contract, is closed to that person, ARC reviewers included, and so is every bill made from another file of the same email, until it is entered: the invoice is part of the association's books, which the whole board reads, file included. It only hides more.
 2. **Paper ballots sent as a photo** (#616): while paper ballots are out (an open ballot, until 14 days after it closes), a scan or photo that the portal can't look through is not sent to the AI by itself; its email says why, and a person may press Read it and suggest. A PDF is looked through when every page has about three lines of its own words or more and none of them speaks of a ballot. *Trade-off*: scanned bills wait for a person during those weeks. *A recommendation taken without the owner's own answer; easy to change.*
 3. **An email is read whole or not at all**, so the daily limits are never passed, and its retries count from its first try, not its arrival.
 4. **Opened as an insurance policy by mistake**: the person who opened it can say so and open the file as something else.
@@ -4952,7 +4952,7 @@ What the board notices: a work order whose email is still held says so, a retrie
 8. **One form, one cost** (#619): pressing save twice on a cost charged back to a home records one. Two forms with the same values are two costs.
 9. **A former main bank account's lines** (#619) are still looked through for payouts. Accounts that were the main one before this are known from the setup's own history.
 10. **A deleted or expired AI key** (#616) that Google answers with "bad request" counts as a refused key, so waiting mail is read once a new key is in.
-11. **A neighbor's email about a board member's own home** (#703) that became an internal note is closed to that member in the Inbox too, words, sender and files, as the record's own page already did. The rest of the board reads it as before.
+11. **A neighbor's email about a board member's own home** (#703) that became an internal note is closed to that member in the Inbox too, words, sender and files, as the record's own page already did, and so is a bill opened from it. The rest of the board reads it as before.
 
 Left as they are: a preview install that is tried again (#592 item 7), and the share of the AI allowance that the last email of a run can pass by a few files (#616 item 17).
 

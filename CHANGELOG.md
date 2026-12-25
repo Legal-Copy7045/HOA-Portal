@@ -13,7 +13,7 @@ is described in `docs/claude/development.md` (Release notes).
 
 ## 0.193.0 — 2026-12-26
 
-Emails, bills and work orders that arrive or go out through the portal are handled once and say truthfully where they stand. An email about a person's own private matter is closed to that person, with every bill it brought.
+Emails, bills and work orders that arrive or go out through the portal are handled once and say truthfully where they stand. An email about a person's own private matter is closed to that person, with the bills it brought.
 
 ### Changed
 
@@ -35,8 +35,8 @@ Emails, bills and work orders that arrive or go out through the portal are handl
 
 ### Security
 
-- An email that brought a paper of someone's own private matter is closed to that person, Architectural Review Committee reviewers included, and so is every bill made from the same email.
-- A neighbor's email about a board member's own home is closed to that member in the Inbox, with its sender and files. The rest of the board reads it as before.
+- An email that brought a paper of someone's own private matter is closed to that person, Architectural Review Committee reviewers included, and so is every bill made from the same email until it is entered as an invoice.
+- A neighbor's email about a board member's own home is closed to that member in the Inbox, with its sender, its files and any bill opened from it. The rest of the board reads it as before.
 
 ## 0.191.0 — 2026-12-25
 

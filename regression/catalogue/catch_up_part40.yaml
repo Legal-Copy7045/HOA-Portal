@@ -19,7 +19,7 @@
   match: ["^unit:operations/tests/test_catch_up_part40\\.py::test_(a_held_work|a_work_order|a_notice|a_phone|two_runs)"]
 - feature: "Older project and claim forms never undo a newer change, whoever recorded a refused quote hears of it, and money lines are matched one to one"
   since: "0.193.0"
-  match: ["^unit:operations/tests/test_catch_up_part40\\.py::test_(whoever|an_older|accounts|another_check|a_held_bill|a_cloudflare|another_vendors|an_earlier|a_refund|two_forms|a_line)"]
+  match: ["^unit:operations/tests/test_catch_up_part40\\.py::test_(whoever|an_older|accounts|another_check|a_held_bill|a_cloudflare|another_vendors|an_earlier|one_typed|a_refund|two_forms|a_line)"]
 - feature: "A neighbor's email about a board member's own home is not in that member's Inbox"
   since: "0.193.0"
   match: ["^unit:comms/tests/test_catch_up_part40\\.py::test_a_neighbors"]

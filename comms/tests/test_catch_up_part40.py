@@ -7,6 +7,7 @@ import datetime
 
 import pytest
 from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
@@ -105,8 +106,6 @@ def test_a_bill_of_ones_own_private_matter_is_closed_too(seats, world, bills_top
     file = paper.current_version
     email, _same = _with_paper(paper, bills_topic)
     with file.file.open("rb") as handle:
-        from django.core.files.uploadedfile import SimpleUploadedFile
-
         upload = SimpleUploadedFile("letter.pdf", handle.read(), content_type="application/pdf")
     reading = bills.upload(upload, actor=seats[0], email_id=email.pk)
     assert reading in bills.open_for(seats[0])
@@ -414,6 +413,11 @@ def test_a_neighbors_email_about_ones_own_home_is_not_in_ones_inbox(client, worl
     assert "neighbor@else.example" not in listed and "leans over" not in listed
     assert "writer@else.example" in listed
     assert client.get(pages[1]).status_code == 404 and client.get(file).status_code == 404
+    # Nor a bill someone opened from it.
+    upload = SimpleUploadedFile("bill.pdf", bill_pdf(), content_type="application/pdf")
+    reading = bills.upload(upload, actor=world["board"], email_id=email.pk)
+    assert reading not in bills.open_for(own) and bills.for_user(reading.pk, own) is None
+    assert bills.for_user(reading.pk, world["board"]) and reading in bills.open_for(world["board"])
     client.force_login(world["board"])  # everyone else on the board reads it as before
     assert "neighbor@else.example" in client.get(pages[0]).content.decode()
     assert client.get(pages[1]).status_code == 200
