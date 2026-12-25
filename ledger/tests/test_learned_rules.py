@@ -101,3 +101,44 @@ def test_fewer_times_or_a_larger_amount_needs_the_board():
     assert learned_rules.loosens(old, {"times": 2, "most_cents": 100})
     assert learned_rules.loosens(old, {"times": 3, "most_cents": 101})
     assert not learned_rules.loosens(old, {"times": 4, "most_cents": 99})
+
+
+def test_a_services_top_ups_teach_nothing(w, monkeypatch):
+    """They have a rule and limits of their own, also after the board ended it."""
+    allow(w)
+    coded(w)
+    monkeypatch.setattr(learned_rules, "_top_ups", lambda: ["BRIGHTWATER"])
+    assert learned_rules.learn() == 0
+
+
+def test_money_a_person_put_in_the_other_fund_teaches_nothing(w):
+    allow(w)
+    for day in (3, 10, 17):
+        line = _line(w["op"], datetime.date(2026, 10, day), -2000, NAME)
+        coding.code_line(line, _cat("utilities"), fund="reserve", actor=w["manager"])
+    assert learned_rules.learn() == 0
+
+
+def test_lines_booked_late_count_by_the_banks_days(w, monkeypatch):
+    """Lines of closed months are all booked on the first open day."""
+    from ledger.books import periods
+
+    allow(w)
+    monkeypatch.setattr(periods, "open_date", lambda _day: datetime.date(2026, 11, 2))
+    coded(w)
+    assert {e.posted_on for e in GLEntry.objects.all()} == {datetime.date(2026, 11, 2)}
+    assert learned_rules.learn() == 1
+
+
+def test_the_months_list_goes_out_on_a_later_morning_and_once(w, monkeypatch):
+    from core import delayed
+
+    allow(w)
+    coded(w)
+    learned_rules.learn()
+    told = []
+    monkeypatch.setattr(delayed, "tell_board", lambda *a, **k: told.append(a))
+    later = timezone.localdate().replace(day=28) + datetime.timedelta(days=9)
+    assert learned_rules.send_summary(later) == 1
+    assert learned_rules.send_summary(later + datetime.timedelta(days=1)) == 0
+    assert len(told) == 1 and len(learned_rules.recent()) == 1

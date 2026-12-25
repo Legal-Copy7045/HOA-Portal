@@ -333,7 +333,8 @@ register(
         title="One board member for a board letter",
         does="The board member who writes a letter to one person or company may agree its "
         f"wording too. It is still signed as before. {_FRESH}",
-        exceptions="The Annual Board Letter.",
+        exceptions="The Annual Board Letter, and a letter to the writer, their home or a vendor "
+        "they have an interest in.",
         asks="letting one board member agree a board letter's wording",
         anchor_page="board_letters",
         anchor="letters",

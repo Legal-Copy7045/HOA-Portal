@@ -49,10 +49,15 @@ def _files(req) -> tuple[list, list]:
 
 
 def _unchecked_scan(req) -> bool:
+    """A reading still to come, or one with an answer nobody confirmed. One that failed
+    has nothing to check: while its neighbor's answer is missing, that holds the request."""
     from arc.paper import waiting_requests
 
     return (
-        ScanReading.objects.filter(arc_request=req).exclude(state="done").exists()
+        ScanReading.objects.filter(arc_request=req)
+        .exclude(state__in=("done", "failed"))
+        .exclude(attachment_id__in=services.removed_file_ids(req))
+        .exists()
         or SignoffProposal.objects.filter(reading__arc_request=req, state="pending").exists()
         or req.pk in waiting_requests()
     )

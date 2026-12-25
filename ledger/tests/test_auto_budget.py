@@ -93,3 +93,9 @@ def test_a_year_somebody_started_is_left_alone(w):
     allow(w)
     Budget.objects.create(fiscal_year=FY + 1)
     assert auto_budget.run(DUE) is None and not auto_budget.recent()
+
+
+def test_a_contract_costs_no_more_than_what_is_left_of_it(w, monkeypatch):
+    monkeypatch.setattr("operations.spending.contract_spent_cents", lambda c, **k: 900_000)
+    contract(w["cat"], 100_000, total_cap_cents=1_000_000)
+    assert auto_budget.contract_costs(FY + 1) == {w["cat"].pk: 100_000}

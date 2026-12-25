@@ -1,0 +1,181 @@
+{
+ "branch": "claude/project-thread-0n0wwq",
+ "reviewed_commit": "19daa060ad78f6c0421d592aa52e146008ae2c04",
+ "reviewed_at": "2026-12-25 02:43 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Learned rules count prepaid services' top-ups, so stopping a top-up rule no longer stops the booking",
+   "file": "ledger/books/learned_rules.py",
+   "line": 92,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "With 'One board member for a board letter' on, a writer may agree a letter on their own matter",
+   "file": "documents/board_letters.py",
+   "line": 496,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A learned rule ignores the fund people chose for the lines",
+   "file": "ledger/books/learned_rules.py",
+   "line": 94,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Contract floor in the drafted budget ignores what was already spent of the contract's total",
+   "file": "ledger/auto_budget.py",
+   "line": 71,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The year-end allowance and PostGrid's correcting entry are posted by one person at once, while the page says they wait for a second board member",
+   "file": "ledger/books/adjustments.py",
+   "line": 329,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "One packet that can't be built stops the drafting of every meeting notice, each morning",
+   "file": "governance/meeting_prep.py",
+   "line": 240,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Pages still say that a second person must approve what one person now finishes",
+   "file": "ledger/books/views_journal.py",
+   "line": 169,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A scan reading that failed once blocks the automatic check-in for good",
+   "file": "arc/check_in.py",
+   "line": 55,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A lapsed item whose figures changed is never put on a meeting and never listed as missing",
+   "file": "governance/meeting_prep.py",
+   "line": 96,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A consent that was not adopted before a meeting existed is neither put on the next meeting nor listed",
+   "file": "governance/meeting_prep.py",
+   "line": 119,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Discussion items on a canceled meeting are lost without a word",
+   "file": "governance/meeting_prep.py",
+   "line": 275,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The packet isn't built again when a skipped paper passes its scan or an item's figures change",
+   "file": "governance/meeting_prep.py",
+   "line": 172,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The Packet step promises a rebuild that won't happen",
+   "file": "templates/governance/meeting/_workspace.html",
+   "line": 67,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A closed records request still says 'The association still answers your request'",
+   "file": "templates/governance/records_request_detail.html",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The draft budget's contract floor ignores what was already spent of the contract's total",
+   "file": "ledger/auto_budget.py",
+   "line": 71,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Service top-ups that a person confirmed teach a general rule without the top-up's limits",
+   "file": "ledger/books/learned_rules.py",
+   "line": 92,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Lines booked after their month closed count as one time",
+   "file": "ledger/books/learned_rules.py",
+   "line": 93,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "The board's email about a small entry points to the wrong page and doesn't say what was done",
+   "file": "core/approval_rules.py",
+   "line": 1734,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "The monthly list of learned rules is lost when the worker is down at 7:35 on the 1st",
+   "file": "ledger/tasks.py",
+   "line": 57,
+   "outcome": "fixed",
+   "note": "fixed before the release, with the change under review"
+  }
+ ]
+}

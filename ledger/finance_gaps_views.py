@@ -300,6 +300,9 @@ def payment_plans_page(request):
 
 @login_required
 def payment_plan_new(request, pk):
+    from operations import standing
+    from operations.standing_specs import PLANS
+
     policy.require(request.user, "payment_plan.prepare")
     case = get_object_or_404(CollectionCase.objects.for_user(request.user), pk=pk)
     charges, total, _account = payment_plans.covered_charges(case)
@@ -333,6 +336,7 @@ def payment_plan_new(request, pk):
             "charges": charges,
             "total": total,
             "form": form,
+            "starts_at_once": standing.in_force(PLANS) is not None,
             **conflicts.page_context(request.user, case),
             "suspend": rule_with_citation(payment_plans.SUSPEND_RULE),
             "grace": rule_with_citation(payment_plans.GRACE_RULE),

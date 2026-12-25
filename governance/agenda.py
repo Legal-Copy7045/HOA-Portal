@@ -1180,6 +1180,24 @@ def words_to_check(item) -> bool:
     return _own_words(item, source.fingerprint(obj)[:64], current)
 
 
+def figures_mark(item) -> str:
+    """The figures behind the item as they are now; "" for one with no record."""
+    source, obj = agenda_sources.source_for(item), agenda_sources.source_object(item)
+    return source.fingerprint(obj)[:64] if source is not None and obj is not None else ""
+
+
+def figures_to_check(item) -> bool:
+    """Whether a person has to change the motion before it is sent again: the figures
+    changed after the board was last asked (``_motion_for`` refuses it)."""
+    source, obj = agenda_sources.source_for(item), agenda_sources.source_object(item)
+    if source is None or obj is None or item.state == AgendaState.PROPOSED:
+        return False
+    current = (source.motion(obj) or "").strip()[:5000]
+    return draft_motion(item).strip()[:5000] != current and _figures_moved(
+        item, source.fingerprint(obj)[:64]
+    )
+
+
 def _ask_about_own_words(item, mark: str, current: str, actor) -> None:
     """A motion a person wrote is never replaced, but each person who sends it is
     told once that its record's figures changed since: the board would approve the

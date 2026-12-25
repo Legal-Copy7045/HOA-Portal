@@ -9,7 +9,14 @@ import pytest
 from django.utils import timezone
 
 from arc import check_in, services
-from arc.models import ArcProjectType, ArcRequest, ArcState, LotNeighbor, SignoffRequest
+from arc.models import (
+    ArcProjectType,
+    ArcRequest,
+    ArcState,
+    LotNeighbor,
+    ScanReading,
+    SignoffRequest,
+)
 from arc.tests import test_arc
 from community.tests.factories import make_member
 from core.models import WorkflowEvent
@@ -110,3 +117,13 @@ def test_a_home_with_no_neighbor_recorded_waits(w):
         LotNeighbor.objects.all().delete()
     req = submitted(w)
     assert check_in.run() == 0 and "no neighboring home" in "; ".join(check_in.missing(req))
+
+
+def test_a_reading_that_failed_holds_nothing_back_once_the_neighbors_answered(w):
+    req = submitted(w)
+    row = ScanReading.objects.create(
+        arc_request=req, attachment_id=1, state="queued", requested_by=w["owner"]
+    )
+    assert any("scanned form" in x for x in check_in.missing(req))
+    ScanReading.objects.filter(pk=row.pk).update(state="failed")
+    assert check_in.missing(req) == []

@@ -24,7 +24,9 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import logging
 
+from django.core.cache import cache
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
@@ -52,11 +54,15 @@ APPROVE_DAYS = 7  # for a board member to approve the notice before the last day
 NOT_BY_ITSELF = ("budget",)
 DUE_DAYS = 45  # an item due this soon after the meeting belongs on it
 MOST_DAYS = 60
+log = logging.getLogger(__name__)
 
 
 def check_limits(limits: dict) -> None:
     if limits["days_ahead"] > MOST_DAYS:
         raise standing.StandingError(f"Enter {MOST_DAYS} days or fewer.")
+
+
+WAITING = (AgendaState.PROPOSED, AgendaState.LAPSED, AgendaState.FAILED)
 
 
 # --- When ---------------------------------------------------------------------------------
@@ -110,13 +116,17 @@ def _refusal(item: AgendaItem) -> str:
     except agenda.AgendaError as exc:
         return str(exc)
     reason = agenda_sources.blocked_reason(item)
-    return reason or (agenda.OWN_WORDS_MOVED if agenda.words_to_check(item) else "")
+    if reason:
+        return reason
+    moved = agenda.words_to_check(item) or agenda.figures_to_check(item)
+    return agenda.OWN_WORDS_MOVED if moved else ""
 
 
 def _waiting(meeting: Meeting) -> list[AgendaItem]:
-    """The items to put on it, those that can't go as they are included."""
+    """The items to put on it, those that can't go as they are included. One not adopted
+    by written consent goes on too; one voted down at a meeting keeps that meeting."""
     rows = AgendaItem.objects.unscoped("meeting preparation: items waiting for a meeting").filter(
-        state__in=(AgendaState.PROPOSED, AgendaState.LAPSED), meeting__isnull=True, offline=False
+        state__in=WAITING, meeting__isnull=True, offline=False
     )
     out = []
     for item in rows.exclude(source_key__in=NOT_BY_ITSELF).order_by("due_on", "pk"):
@@ -170,8 +180,10 @@ def _latest_packet(meeting: Meeting) -> MeetingPacket | None:
 
 
 def _mark(meeting: Meeting, minutes, documents) -> str:
-    """What the packet is made of, for whether to build it again: the agenda, its papers
-    and the minutes. Not the day's balances, which move every day."""
+    """What the packet is made of, for whether to build it again: the agenda with the
+    figures behind it, its papers and whether they passed the scan, and the minutes. Not
+    the day's balances, which move every day."""
+    from documents.services import downloadable
     from ledger import money
 
     closed = money.latest_closed_statements(timezone.localdate())
@@ -181,10 +193,10 @@ def _mark(meeting: Meeting, minutes, documents) -> str:
         meeting.location,
         meeting.agenda,
         minutes.current_version_id if minutes else None,
-        sorted((d.pk, d.current_version_id) for d in documents),
+        sorted((d.pk, d.current_version_id, downloadable(d.current_version)) for d in documents),
         closed["period"]["label"] if closed else "",
         [
-            [i.pk, i.title, i.description, i.motion_text, i.private, i.source_fingerprint]
+            [i.pk, i.title, i.description, i.motion_text, i.private, agenda.figures_mark(i)]
             for i in agenda.meeting_items(meeting)
         ],
     ]
@@ -216,9 +228,16 @@ def _build(meeting: Meeting, st: standing.State) -> bool:
                 actor=SYSTEM,
             )
             standing_acts.record(st, f"packet:{meeting.pk}:{packet.pk}", mark=mark)
-    except packets.PacketError:
+    except packets.PacketError as exc:
+        cache.set(_failed_key(meeting), str(exc)[:200], 2 * 24 * 60 * 60)
         return False
+    cache.delete(_failed_key(meeting))
     return True
+
+
+def _failed_key(meeting: Meeting) -> str:
+    """Where the reason stands why the last packet couldn't be built."""
+    return f"meeting-prep-packet:{meeting.pk}"
 
 
 # --- Each morning -------------------------------------------------------------------------
@@ -234,14 +253,27 @@ def run(now: datetime.datetime | None = None) -> dict:
     with system_access("meeting preparation"):
         agenda.sync_sources()
         near = _upcoming(days_ahead(st), now)
-        for n, meeting in enumerate(near):
-            if n == 0:  # what waits goes on the next meeting, not the one after
-                done["items"] += _fill(meeting, st)
-            done["packets"] += _build(meeting, st)
+        for meeting in near[:1]:  # what waits goes on the next meeting, not the one after
+            done["items"] += _try(_fill, meeting, st)
         if _notices() is None:
             for meeting in _upcoming(_notice_days(st), now):
-                done["notices"] += _draft_notice(meeting, st)
+                done["notices"] += _try(_draft_notice, meeting, st)
+        for meeting in near:  # last: it needs the file store
+            done["packets"] += _try(_build, meeting, st)
     return done
+
+
+def _try(step, meeting: Meeting, st: standing.State) -> int:
+    """One step for one meeting: what goes wrong in it stops nothing else."""
+    try:
+        return int(step(meeting, st))
+    except Exception as exc:
+        log.warning(
+            "meeting prep: %s, meeting %s: %s", step.__name__, meeting.pk, type(exc).__name__
+        )
+        if step is _build:
+            cache.set(_failed_key(meeting), "it couldn't be built this morning", 2 * 24 * 60 * 60)
+        return 0
 
 
 # --- What people see ----------------------------------------------------------------------
@@ -260,18 +292,35 @@ def _minutes_missing(meeting: Meeting) -> str:
     return f"The minutes of the {when:%B} {when.day} meeting"
 
 
+def _notice_missing(meeting: Meeting) -> str:
+    from governance import services
+
+    st = on()
+    if st is None or _notices() is not None or meeting.notice_sent_at:
+        return ""
+    late = timezone.localdate() + datetime.timedelta(days=_notice_days(st))
+    if timezone.localdate(meeting.starts_at) > late or services.notice_status(meeting) is not None:
+        return ""
+    return "The notice to owners: there is no draft yet"
+
+
 def missing(meeting: Meeting) -> list[str]:
     """The papers and answers this meeting still lacks, in plain words. Titles of private
     items are left out: the list also goes in My items."""
-    out = [w for w in (_minutes_missing(meeting),) if w]
+    out = [w for w in (_minutes_missing(meeting), _notice_missing(meeting)) if w]
     with system_access("meeting preparation: what is missing"):
         rows = [
             i
             for i in [*agenda.meeting_items(meeting), *_waiting(meeting)]
-            if i.state in (AgendaState.PROPOSED, AgendaState.SENT, AgendaState.LAPSED)
+            if i.state in (*WAITING, AgendaState.SENT)
         ]
         left = AgendaItem.objects.unscoped("meeting preparation: left on a canceled meeting")
-        stuck = left.filter(state=AgendaState.SENT, meeting__status=MeetingStatus.CANCELLED).count()
+        stuck = left.filter(
+            state__in=(AgendaState.PROPOSED, AgendaState.SENT),
+            meeting__status=MeetingStatus.CANCELLED,
+        )
+        # The minutes of the meeting before it belong to that meeting alone.
+        stuck = stuck.exclude(kind=agenda.MINUTES_KIND).count()
         private = 0
         for item in rows:
             why = _refusal(item)
@@ -309,9 +358,14 @@ def panel(meeting: Meeting) -> dict | None:
     if day > timezone.localdate():
         return {"on": day, "missing": []}
     found = missing(meeting)
-    if _latest_packet(meeting) is None:
+    latest = _latest_packet(meeting)
+    by_hand = latest is not None and latest.built_by_id is not None
+    failed = "" if by_hand else cache.get(_failed_key(meeting), "")
+    if failed:
+        found.append(f"The packet: {failed}")
+    elif latest is None:
         found.append("The packet: the portal builds it in the morning")
-    return {"on": None, "missing": found}
+    return {"on": None, "missing": found, "by_hand": by_hand}
 
 
 def my_items(user) -> list:

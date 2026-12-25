@@ -261,7 +261,7 @@ def board_letter(request, pk):
                 bl.AGREE_RULE,
                 request.user,
                 started_at=st.version.created_at,
-                within_limit=one_approver.letter(),
+                within_limit=one_approver.letter(st.version, request.user),
             ),
             "orders": SigningOrder.choices,
             "mail_classes": bl.MAIL_CLASSES,

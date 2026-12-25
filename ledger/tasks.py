@@ -50,7 +50,7 @@ def monthly_assessments_check(timestamp: int) -> bool:
     return autopost.check_and_alert()
 
 
-@schedule.local("35 7 1 * *")  # the 1st of each month (community time)
+@schedule.local("35 7 * * *")  # each morning; one email a month (community time)
 @app.task(queue="email", queueing_lock="learned_rules")
 def learned_rules(timestamp: int) -> int:
     """Tell the board which bank line rules the portal started last month

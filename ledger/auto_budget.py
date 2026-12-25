@@ -53,6 +53,7 @@ def contract_costs(year: int) -> dict[int, int]:
     """{expense category: cents} the contracts in force cost in fiscal ``year``: its last
     approved invoice (the most one may be, before there is any) for each period."""
     from operations.models import Contract
+    from operations.spending import contract_spent_cents
 
     start, end = periods.year_bounds(year)
     out: dict[int, int] = {}
@@ -67,8 +68,8 @@ def contract_costs(year: int) -> dict[int, int]:
         )
         each = last.amount_cents if last is not None else contract.amount_cap_cents
         cents = each * count
-        if contract.total_cap_cents is not None:
-            cents = min(cents, contract.total_cap_cents)
+        if contract.total_cap_cents is not None:  # what was invoiced can't be again
+            cents = min(cents, max(contract.total_cap_cents - contract_spent_cents(contract), 0))
         out[contract.category_id] = out.get(contract.category_id, 0) + cents
     return out
 

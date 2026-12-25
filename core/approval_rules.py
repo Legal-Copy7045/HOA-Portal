@@ -1730,14 +1730,21 @@ def _tell_alone(key: str, actor, basis: str) -> None:
         BASIS_STANDING: "within the limit the board approved on Automations",
     }.get(basis, "after the approval rule's waiting days")
     subject = f"Done by one person: {REGISTRY[key].name}"
+    if basis == BASIS_STANDING:
+        from django.urls import reverse
+
+        link = reverse("automations")
+        where = "Automations lists it, and any board member can turn this off there."
+    else:
+        link, where = _rules_url(), "The rule can be tightened on Approval rules."
     body = (
         f'{_name(actor)} completed "{REGISTRY[key].name}" alone, {how}. It is recorded '
-        "and audited. The rule can be tightened on Approval rules."
+        f"and audited. {where}"
     )
 
     def send():
         try:
-            delayed.tell_board(subject, body, _rules_url())
+            delayed.tell_board(subject, body, link)
         except Exception:  # pragma: no cover - mail trouble never undoes the step
             import logging
 

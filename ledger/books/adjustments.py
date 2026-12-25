@@ -310,9 +310,12 @@ def enter(
     reverses: JournalEntry | None = None,
     actor,
     request=None,
+    typed: bool = False,
 ) -> JournalEntry:
     """Enter an entry (a proposal). In initial setup mode a board member
-    with a fresh second factor completes it alone."""
+    with a fresh second factor completes it alone. ``typed``: they entered it on its own
+    page, where a small one may be finished alone (D-ONE-APPROVER); one that another page
+    prepares (the allowance, PostGrid's bill) waits, as that page says."""
     from core import approval_rules
 
     require(actor, "books.journal_enter")
@@ -327,7 +330,7 @@ def enter(
     kinds = _claim_accounts(lines, actor=actor, request=request) if reverses is None else {}
     total = sum(x.debit_cents for x in lines)
     alone = can(actor, ACTION) and approval_rules.alone(
-        RULE, actor, request, within_limit=small(total, lines)
+        RULE, actor, request, within_limit=typed and small(total, lines)
     )
     with transaction.atomic():
         if reverses is not None:
@@ -426,6 +429,7 @@ def reverse(
         reverses=entry,
         actor=actor,
         request=request,
+        typed=True,
     )
 
 
