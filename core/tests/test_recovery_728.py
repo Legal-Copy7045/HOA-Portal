@@ -248,9 +248,10 @@ def test_an_update_goes_on_when_its_backup_is_whole_here():
         ("", 1, "STOPPED 18 backup-failed"),
         ("web", 0, "Backup before the update: 2027-01-01T0200Z"),
         ("web", 1, "failed while the web site is not running; going on"),
+        ("web_later", 1, "STOPPED 18 backup-failed"),
         ("postgres", 0, "the database is not running, so no backup can be taken first"),
     ],
-    ids=["all_up", "failed", "web_down", "web_down_and_failed", "database_down"],
+    ids=["all_up", "failed", "web_down", "web_down_and_failed", "web_down_later", "database_down"],
 )
 def test_the_backup_before_an_update_runs_with_the_web_site_down(tmp_path, down, backup, outcome):
     """Only a stopped database skips it, and a portal that is down can still be repaired."""
@@ -259,17 +260,22 @@ def test_the_backup_before_an_update_runs_with_the_web_site_down(tmp_path, down,
     block = text[start : text.index('[ -n "${PREVIEW:-}" ] || [ "$AHEAD" -eq 1 ] || g merge')]
     script = tmp_path / "infra/poc/backup.sh"
     script.parent.mkdir(parents=True)
-    script.write_text(f"echo 'Backup done: /backups/2027-01-01T0200Z'; exit {backup}\n")
+    script.write_text(
+        f"touch {tmp_path}/ran; echo 'Backup done: /backups/2027-01-01T0200Z'; exit {backup}\n"
+    )
     lib = (POC / "lib.sh").read_text()
     checks = lib[lib.index("backup_can_run() {") : lib.index("# heartbeat_line <short")]
     stubs = f"""set -euo pipefail
 APP_DIR={tmp_path}; AHEAD=0; TARGET=new
 g() {{ echo core/migrations/0099_x.py; }}
 stop() {{ echo "STOPPED $1 $2"; exit "$1"; }}
-services_not_ready() {{ for s in "$@"; do if [ "$s" = "{down}" ]; then echo "$s"; fi; done; }}
+services_not_ready() {{
+  down={down}; if [ "$down" = web_later ] && [ -e {tmp_path}/ran ]; then down=web; fi
+  for s in "$@"; do if [ "$s" = "$down" ]; then echo "$s"; fi; done
+}}
 """
     done = _bash(stubs + checks + block + "echo WENT ON", tmp_path / "bin")
     assert outcome in done.stdout, done.stdout + done.stderr
-    stopped = not down and backup
+    stopped = down in ("", "web_later") and backup
     assert done.returncode == (18 if stopped else 0)
     assert ("WENT ON" in done.stdout) is not bool(stopped)
