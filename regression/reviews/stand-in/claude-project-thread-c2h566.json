@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-c2h566",
- "reviewed_commit": "27299ae2ad092af2c66b7526675ab5084d608340",
- "reviewed_at": "2026-12-25 11:34 UTC",
+ "reviewed_commit": "21aa083d8cb799b7878c0b6aa30c35708eade7b6",
+ "reviewed_at": "2026-12-25 12:24 UTC",
  "reviewer": "release-security-review",
  "status": "done",
  "passes": 1,
@@ -220,6 +220,16 @@
    "line": 910,
    "outcome": "catch-up",
    "note": "Older than this release, informational",
+   "issue": "#742"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "An automatic packet can offer an outdated text of the live minutes for approval",
+   "file": "governance/meeting_prep.py",
+   "line": 223,
+   "outcome": "catch-up",
+   "note": "0.187.0's own code, not an expense claim; needs minutes sent twice, corrected in between and a packet built before the majority approves; the board sees and corrects the text",
    "issue": "#742"
   }
  ]
