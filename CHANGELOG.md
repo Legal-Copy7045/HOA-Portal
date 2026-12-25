@@ -11,6 +11,38 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.191.0 — 2026-12-25
+
+Meeting notices say what will be decided, and votes that belong at an owners' meeting are held only there. An election without a quorum elects nobody. Owners hear when a violation hearing is set and what the board decided, and decisions typed in later carry the day they were made.
+
+- Action needed: After installing, give each draft vote to amend the Declaration or remove a director an owners' meeting. It opens only once that meeting's notice was given.
+- Action needed: Before the first real violation hearing, schedule one for a practice home and check its two letters.
+
+### Added
+
+- A violation hearing has a date, a time and a place, no sooner than the notice the board's rule asks for. Owners with a login are emailed when it is set or moved and when the board decides.
+- The hearing notice and the decision each have their own letter, sent by email or paper mail from the violation's page, which says by when to mail the hearing notice.
+- The holder of a home's proxy casts that home's ballot in the meeting's formal votes and amendment ballots, marked "by proxy".
+
+### Changed
+
+- A meeting notice lists the agenda, the proposed amendments and the owners' votes and elections. An owners' meeting without an agenda can't be noticed.
+- A vote, amendment or election set after the notice went out needs a second notice that names it. The first notice's day stands for everything else.
+- Notice counts from the day its letters are marked mailed. An owners' meeting's notice goes out no more than 60 days ahead.
+- Votes to amend the Declaration or remove a director need a noticed owners' meeting, as votes to amend the Bylaws already did.
+- An election keeps the quorum it opened with, and homes represented at the meeting count toward it. Without a quorum nobody is elected, and certifying waits until the meeting is marked held or canceled.
+- A vote to reject the budget closes within 30 days of the budget's adoption.
+- Two-thirds is counted exactly for removing a director and for capital improvements.
+
+### Fixed
+
+- Votes typed in after a meeting give the resolution, its number, the budget and its deadlines the day of that meeting.
+- An owner's written answer no longer cancels the hearing.
+- The waiting notice of a canceled or past meeting can no longer go out.
+- A vote led by "Against" is shown as voted down, not passed.
+- Resuming the automatic jobs after a restore says when an online payment is still being recorded, so nobody records it twice.
+- Helpers are no longer told that a request is short of people once its time has come.
+
 ## 0.190.0 — 2026-12-25
 
 Payments on an overdue balance follow the order the law sets, and paying a month in full never brings a new late fee. A payoff page for the closing goes with the resale certificate or out by itself. A new officer sees what to change outside the portal, and the tax deadlines name Pennsylvania's own 1099 copy.
