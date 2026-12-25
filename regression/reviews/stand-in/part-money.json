@@ -1,0 +1,181 @@
+{
+ "branch": "part-money",
+ "reviewed_commit": "8798d17d7c40b05a43baccb20fe5593711063c04",
+ "reviewed_at": "2026-12-25 04:47 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-4773",
+   "severity": "medium",
+   "title": "A November sweep made when nothing is owed still pays later months' reserve contributions",
+   "file": "ledger/reserve_due.py",
+   "line": 370,
+   "outcome": "fixed",
+   "note": "A sweep pays at most what was owed on its own day; what it moved beyond that stays a surplus and pays no later month (tested)."
+  },
+  {
+   "id": "SIR-4774",
+   "severity": "low",
+   "title": "A bank payment that fails after its month has closed leaves no way to charge the late fee",
+   "file": "ledger/books/close.py",
+   "line": 696,
+   "outcome": "fixed",
+   "note": "The close and its page now say so: a fee for a payment that fails after the month is closed is added by hand. A closed month is never charged again by the portal."
+  },
+  {
+   "id": "SIR-4775",
+   "severity": "low",
+   "title": "Any small bank payment that cleared after month end excuses dues paid late by other means",
+   "file": "payments/bank_status.py",
+   "line": 101,
+   "outcome": "fixed",
+   "note": "Same fault as SIR-4779: the payments made in time are laid on the account as it stood that day, and must cover the charge."
+  },
+  {
+   "id": "SIR-4776",
+   "severity": "low",
+   "title": "An open statement preview is not checked again for repeats when it is opened",
+   "file": "ledger/bankfeeds/imports.py",
+   "line": 633,
+   "outcome": "fixed",
+   "note": "Opening the preview looks again for lines that came in since (tested)."
+  },
+  {
+   "id": "SIR-4777",
+   "severity": "low",
+   "title": "The board is not told that a left-out home's automatic payments keep waiting",
+   "file": "payments/opening_hold.py",
+   "line": 95,
+   "outcome": "fixed",
+   "note": "Same fault as SIR-4783: My items and the Automatic payments page name the homes left out until their balance is loaded (tested)."
+  },
+  {
+   "id": "SIR-4778",
+   "severity": "medium",
+   "title": "A sweep whose whole amount was surplus still pays off the next month's reserve contribution",
+   "file": "ledger/reserve_due.py",
+   "line": 371,
+   "outcome": "fixed",
+   "note": "As SIR-4773."
+  },
+  {
+   "id": "SIR-4779",
+   "severity": "medium",
+   "title": "Any small bank payment that cleared in time excuses the late fee when somebody pays the rest late",
+   "file": "payments/bank_status.py",
+   "line": 103,
+   "outcome": "fixed",
+   "note": "A payment in time excuses only what it covers; the rest paid late by check is late (tested)."
+  },
+  {
+   "id": "SIR-4780",
+   "severity": "low",
+   "title": "A payment on its way in time is refused as cover when part of the month was also paid after the closing date",
+   "file": "payments/bank_status.py",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "Looked at as the account stood on the last day in time, so a later check takes nothing from it (tested)."
+  },
+  {
+   "id": "SIR-4781",
+   "severity": "low",
+   "title": "The homes with a payment on its way are not shown on the close when no other home is late",
+   "file": "ledger/books/close.py",
+   "line": 696,
+   "outcome": "fixed",
+   "note": "The all-clear line names those homes too (tested)."
+  },
+  {
+   "id": "SIR-4782",
+   "severity": "low",
+   "title": "Opening a waiting import does not mark the lines that arrived since",
+   "file": "ledger/bankfeeds/views.py",
+   "line": 508,
+   "outcome": "fixed",
+   "note": "As SIR-4776."
+  },
+  {
+   "id": "SIR-4783",
+   "severity": "medium",
+   "title": "Nobody is reminded of a board member's own home left out, whose automatic payments then stop indefinitely",
+   "file": "payments/opening_hold.py",
+   "line": 92,
+   "outcome": "fixed",
+   "note": "The board is reminded in My items until somebody else loads the balance (tested)."
+  },
+  {
+   "id": "SIR-4784",
+   "severity": "low",
+   "title": "A home still waiting for its balance gets a board review for an amount worked out without that balance",
+   "file": "payments/autopay.py",
+   "line": 1977,
+   "outcome": "fixed",
+   "note": "The wait is checked before any amount is worked out or sent for review."
+  },
+  {
+   "id": "SIR-4785",
+   "severity": "low",
+   "title": "The manager is still offered 'Propose reversal' on a refund check's entry, which the board can never approve",
+   "file": "templates/ledger/lot.html",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "The page says to void the check instead, and a proposal is refused (tested)."
+  },
+  {
+   "id": "SIR-4786",
+   "severity": "low",
+   "title": "The decision promises notices and timing the opening-balance hold does not have",
+   "file": "docs/decisions.md",
+   "line": 5234,
+   "outcome": "fixed",
+   "note": "The decision now says what the hold does."
+  },
+  {
+   "id": "SIR-4824",
+   "severity": "low",
+   "title": "A bank payment sent on the posting day after 07:47 still gets that month's interest",
+   "file": "ledger/tasks.py",
+   "line": 158,
+   "outcome": "fixed",
+   "note": "The daily run posts from the day after the posting day, dated the posting day."
+  },
+  {
+   "id": "SIR-4825",
+   "severity": "low",
+   "title": "A bank payment refused in the next month never gets the interest the words promise",
+   "file": "ledger/interest.py",
+   "line": 327,
+   "outcome": "fixed",
+   "note": "The words now say the interest follows only when the bank refuses the payment the same month."
+  },
+  {
+   "id": "SIR-4826",
+   "severity": "low",
+   "title": "Month close calls a payment that already cleared 'on its way'",
+   "file": "ledger/books/close.py",
+   "line": 701,
+   "outcome": "fixed",
+   "note": "The close says: paid in time by bank payment, cleared or still on its way."
+  },
+  {
+   "id": "SIR-4827",
+   "severity": "low",
+   "title": "The close says to add a refused payment's late fee as a charge, but the portal or Late this month posts it too",
+   "file": "ledger/books/close.py",
+   "line": 702,
+   "outcome": "fixed",
+   "note": "The close points to Late this month instead of a fee typed by hand."
+  },
+  {
+   "id": "SIR-4828",
+   "severity": "low",
+   "title": "docs/claude/finance.md names a function that does not exist",
+   "file": "docs/claude/finance.md",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "Named rightly, with the interest rule."
+  }
+ ]
+}

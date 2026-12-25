@@ -852,6 +852,13 @@ def _enrol(setup: AutopaySetup, details: dict) -> AutopayEvent | None:
             from accounts.services import notify_contact_change
 
             notify_contact_change(locked.user, "payment")
+            _tell_payer(
+                before,
+                account,
+                locked.user,
+                "set up automatic payments with their own card or bank account, in place of "
+                "yours. Nothing more is charged to yours.",
+            )
     return event
 
 
@@ -930,14 +937,60 @@ def cancel(user, lot, *, request=None) -> None:
     account = _current_account(lot.pk)
     if account is None or state(account.pk).status == OFF:
         raise AutopayError("Automatic payments are not set up for this home.")
-    with transaction.atomic():
-        _cancel(account, code="owner", user=user, request=request)
+    with transaction.atomic(), system_access("autopay turned off"):
+        before = state(account.pk)
+        if _cancel(account, code="owner", user=user, request=request) is not None:
+            _tell_payer(
+                before,
+                account,
+                user,
+                "turned your automatic payment off. Nothing more is charged to your card or "
+                "bank account.",
+            )
+
+
+def _refuse_other_payer(before: State, user) -> None:
+    """How often, and so how much at once, a card or bank account is charged is
+    for the person who set it up."""
+    if before.method is not None and before.method.user_id != user.pk:
+        raise AutopayError(
+            "Only the person whose card or bank account it is can change when it is charged. "
+            "You can turn automatic payments off, or set them up with your own."
+        )
+
+
+def _tell_payer(before: State, account, by, what: str) -> None:
+    """Someone else of the home ended or changed the automatic payment of this person's
+    card or bank account: they hear of it (#650), as long as their login works."""
+    payer = before.method.user if before.method else None
+    if payer is None or by is None or payer.pk == by.pk or not payer.is_active or not payer.email:
+        return
+    from comms.notify import send_now
+
+    lot = account.lot
+    transaction.on_commit(
+        lambda: send_now(
+            {payer.email},
+            subject=f"[{short_name()}] Your automatic payment was changed",
+            body="\n".join(
+                [
+                    f"Someone else who can pay for {lot.label} {what}",
+                    "",
+                    "My account shows what is set up now:",
+                    settings.PORTAL_BASE_URL + reverse("my_account"),
+                    "",
+                    f"-- \n{settings.SITE_NAME}",
+                ]
+            ),
+        )
+    )
 
 
 def change_schedule(user, lot, *, schedule: str, annual_month=None, request=None) -> AutopayEvent:
-    """A payer switches between monthly and once a year (or the month of the
-    yearly payment). Audited; takes effect from the next charge: a charge
-    already made this month or year stands, and a review waiting for the
+    """The person whose card or bank account pays switches between monthly and
+    once a year (or the month of the yearly payment); no other payer of the
+    home (#650). Audited; takes effect from the next charge: a charge already
+    made this month or year stands, and a review waiting for the
     board under the old schedule is closed."""
     from community.models import Person
     from community.services import _refuse_read_only
@@ -957,6 +1010,7 @@ def change_schedule(user, lot, *, schedule: str, annual_month=None, request=None
         before = state(account.pk)
         if before.status == OFF:
             raise AutopayError("Automatic payments are not set up for this home.")
+        _refuse_other_payer(before, user)
         if (before.schedule, before.annual_month) == (schedule, annual_month):
             raise AutopayError("That is already the schedule.")
         event = AutopayEvent.objects.create(
@@ -1086,7 +1140,16 @@ def set_installments(user, lot, *, include: bool, request=None) -> AutopayEvent:
                 if include
                 else "Special assessments are not included."
             )
-        return _record_installments(account, before, user, include, request=request)
+        event = _record_installments(account, before, user, include, request=request)
+        if not include:
+            _tell_payer(
+                before,
+                account,
+                user,
+                "took the special assessments out of your automatic payment. The "
+                "monthly charge goes on.",
+            )
+        return event
 
 
 def _lock_account(account) -> None:
@@ -1839,6 +1902,11 @@ def _charge(
         return None
     if schedule == ANNUAL and account.closed_on is not None:
         return None  # a sale is on record: month by month until then
+    from payments import opening_hold
+
+    # Before any amount is worked out or sent for review.
+    if account.lot_id in opening_hold.waiting_lot_ids():
+        return None  # a board member's own home, its balance still to load (#652)
     enroller = st.method.user
     if enroller is None or account.lot_id not in flow.payable_lot_ids(enroller):
         # The person who set it up can no longer pay for this home.
@@ -2954,6 +3022,10 @@ def run(now=None) -> int:
         # G6: the board paused every automatic payment; payments already
         # sent are still followed (poll_attempts), nothing new is charged.
         return count
+    from payments import opening_hold
+
+    if opening_hold.held(today):
+        return count  # #652: until the opening balances are loaded, a credit isn't known
     count += charge_due(today)
     count += charge_approved(now)
     count += retry_due(now)
@@ -3563,6 +3635,8 @@ def for_payer(user, lot) -> dict | None:
         "schedule": st.schedule,
         "annual_month": st.annual_month,
         "schedule_text": st.schedule_text,
+        # Only the person whose card or bank account it is changes the schedule (#650).
+        "mine": st.method is None or st.method.user_id == user.pk,
         "description": describe_for_statement(account),
         "waiting": waiting,
         "retry_on": _retry_on(st) if st.status == ON else None,

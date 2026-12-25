@@ -1,0 +1,10 @@
+# The money points that go first (D-SWEEP-MONEY): #650, #652, #656.
+- feature: "Only the person whose card or bank account it is changes how much, how often or with what an automatic payment charges, and hears of it when somebody else ends it"
+  since: "part-money"
+  match: ["^unit:payments/tests/test_catch_up_650\\.py::"]
+- feature: "Refund checks, late fees, interest and repeated statement files follow what the bank is still doing"
+  since: "part-money"
+  match: ["^unit:ledger/tests/test_catch_up_650\\.py::"]
+- feature: "A transfer to the reserve that covers more than one month pays them all, also in books that left a part out"
+  since: "part-money"
+  match: ["^unit:ledger/tests/test_catch_up_656\\.py::"]

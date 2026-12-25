@@ -614,6 +614,37 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
     imp.save(update_fields=["status", "skipped", "duplicates", "mapping"])
 
 
+ARRIVED = (
+    "Some of these lines came in since this preview was made (from the feed or another import). "
+    "They are marked and unchecked now. Check them, then import."
+)
+
+
+def _arrived(imp: StatementImport) -> list[tuple]:
+    """Ticked lines nobody was told repeat one: (line, the line in the account, how)."""
+    every = list(imp.lines.all())
+    return [
+        (x, dup, kind)
+        for x, (dup, kind) in zip(every, _repeats(imp.connection, every), strict=True)
+        if x.include and not x.problem and x.duplicate_of_id is None and dup is not None
+    ]
+
+
+def recheck_repeats(imp: StatementImport) -> int:
+    """Lines that came into the account since the preview was made (the same file
+    uploaded twice, #650) are marked and unticked, for a person to decide."""
+    with transaction.atomic():
+        imp = _open(imp)
+        found = _arrived(imp)
+        for line, dup, kind in found:
+            line.duplicate_of_id, line.duplicate_kind, line.include = dup, kind, False
+            line.save(update_fields=["duplicate_of", "duplicate_kind", "include"])
+        if found:
+            imp.duplicates += len(found)
+            imp.save(update_fields=["duplicates"])
+    return len(found)
+
+
 REOPENED = (
     "A month in this statement was reopened: its lines are checked now. Check them, then import."
 )
@@ -1116,6 +1147,8 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
     require(actor, "bank_feed.import")
     if recheck_closed_months(imp):
         raise BankFeedError(REOPENED)
+    if recheck_repeats(imp):
+        raise BankFeedError(ARRIVED)
     with transaction.atomic():
         # The lock month close takes: no month closes while the lines go in.
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
@@ -1135,6 +1168,8 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
                 "A checked line is in a month closed since the preview: uncheck it, or the board "
                 "reopens the month first (Month and year close)."
             )
+        if _arrived(imp):  # another import finished in between
+            raise BankFeedError(ARRIVED)
         live = set(
             BankTransaction.objects.filter(
                 connection=imp.connection, bank_id__in=[x.bank_id for x in lines]

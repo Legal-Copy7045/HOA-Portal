@@ -199,8 +199,9 @@ class ReserveDue(AppendOnlyModel):
     budget = models.ForeignKey(
         "ledger.Budget", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
-    # Settled: the reserve side of the transfer that paid it.
-    gl_entry = models.OneToOneField(
+    # Settled: the reserve side of the transfer that paid it. A transfer that
+    # covers two months has a row for each part (#656), never more than it moved.
+    gl_entry = models.ForeignKey(
         "ledger.GLEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     # Released: the sweep that found no room for it.

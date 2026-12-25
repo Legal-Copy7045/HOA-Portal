@@ -694,7 +694,17 @@ def _late_fee_check(key: str) -> Check:
         check.skipped = "The late fee names no board resolution, so none is charged."
         return check
     start, end = periods.month_bounds(key)
-    for row in late_fee_candidates(year=start.year, month=start.month, on=end):
+    on_the_way: list[str] = []
+    rows = late_fee_candidates(year=start.year, month=start.month, on=end, on_the_way=on_the_way)
+    if on_the_way:
+        waiting = (
+            f" Paid in time by bank payment, cleared or still on its way: {', '.join(on_the_way)}. "
+            "No late fee is due unless the bank refuses the payment: the home is then listed here, "
+            "or, once this month is closed, under Late this month on Owner accounts."
+        )
+        check.help += waiting
+        check.ok_text += waiting
+    for row in rows:
         check.items.append(
             Item(
                 f"lot:{row['lot'].pk}",

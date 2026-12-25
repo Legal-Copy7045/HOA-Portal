@@ -23,6 +23,7 @@
   </section>{% endif %}
   {% if autopay_pause %}<section class="card" id="autopay-pause" data-testid="autopay-pause">
     <h2>{% icon "clock" %} Pause every automatic payment</h2>
+    {% if autopay_pause.opening_wait %}<p class="alert warning" role="note" data-testid="autopay-opening-wait">{% icon "alert" %}<span>{% need autopay_pause.opening_wait %}</span></p>{% endif %}
     {% if autopay_pause.row.paused %}
       <p data-testid="autopay-paused"><strong>Every automatic payment is paused</strong>{% if autopay_pause.row.changed_at %} since {{ autopay_pause.row.changed_at|date:"M j, Y g:i A" }}{% endif %}{% if autopay_pause.row.reason %}: {{ autopay_pause.row.reason }}{% endif %}. Nothing new is charged automatically; payments already sent are still followed. Owners keep their own settings.</p>
       {% if autopay_pause.waiting %}<p data-testid="autopay-resume-waiting">Resuming is waiting for a second board member (asked {{ autopay_pause.waiting.action.proposed_at|date:"M j, g:i A" }}).</p>

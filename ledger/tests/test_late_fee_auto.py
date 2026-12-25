@@ -478,8 +478,9 @@ def test_a_month_looked_at_after_its_end_counts_what_cleared_since():
     entry = services.record_payment(
         lot=lot, amount_cents=45_00, received_on=datetime.date(2027, 7, 2), actor=board
     )
-    assert services.late_fee_candidates(year=2027, month=6, on=end)  # nothing says whose it is
+    assert not services.late_fee_candidates(year=2027, month=6, on=end)  # sent in time
     PendingCheckout.objects.unscoped("t").filter(pk=paying.pk).update(state=CheckoutState.PAID)
+    assert services.late_fee_candidates(year=2027, month=6, on=end)  # nothing says whose it is
     StripePayment.objects.create(
         checkout=paying,
         lot=lot,

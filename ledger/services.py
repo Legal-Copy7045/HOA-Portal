@@ -1478,6 +1478,9 @@ def reverse_entry(
         from operations.claim_credit import refuse_reversal as refuse_claim_credit
 
         refuse_claim_credit(entry, error=LedgerError)  # undone from the claim (D-CLAIM-CREDIT)
+    from ledger.disbursements import refuse_check_reversal
+
+    refuse_check_reversal(entry)  # #650: the check is voided instead
     try:
         with transaction.atomic():
             # The entry's advisory lock (entries are append-only, so never a
@@ -3359,13 +3362,14 @@ LATE_FEE_UNCITED = needs.rule(
 )
 
 
-def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
+def late_fee_candidates(*, year: int, month: int, on=None, on_the_way=None) -> list[dict]:
     """Lots whose dues for this month are still open (unpaid, in whole or in
     part) on ``on``, past the grace period of the late-fee rule, and have no
     late fee for the month yet (D33-acctfix-2). Other open charges, such as a
     charge not yet due, never make the month's dues late; a credit that paid
     the dues (a prepayment) means they are not late, and so does a bank payment
-    sent in time that is still on its way (``payments.bank_status.paid_in_time``).
+    sent in time that is still on its way (``payments.bank_status.paid_in_time``):
+    ``on_the_way``, a list, is given those homes' labels.
     ``balance_cents`` is what is still open of that month's dues."""
     on = on or timezone.localdate()
     fee = rule("late_fee.cents")
@@ -3410,6 +3414,8 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
             if open_cents <= 0:
                 continue  # this month's dues are paid (or reversed)
             if paid_in_time(entry, open_cents, late_from, on):
+                if on_the_way is not None:
+                    on_the_way.append(entry.lot.label)
                 continue
             out.append(
                 {
