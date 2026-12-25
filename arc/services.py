@@ -246,8 +246,7 @@ def _may_accept(obj, actor):
     why = _not_recused(obj, actor)
     if why or actor is SYSTEM:
         return why
-    roles = roles_for(actor)
-    if roles.has("board") or roles.has("arc_reviewer"):
+    if _reviews(actor):
         return None
     from comms.inbox_ui import made_from_email
 
@@ -510,6 +509,19 @@ INTAKE_WORDS = {"manager": "The manager", "arc_reviewer": "The committee", "boar
 INTAKE_STEP = "confirm the application has everything"
 
 
+def _made_by_staff(req) -> bool:
+    """The board or the manager made it from an email or a paper (``_may_accept``)."""
+    from comms.inbox_ui import made_from_email
+    from documents.add_document import made
+
+    return made_from_email("arc", req.pk) or made("arc.arcrequest", req.pk)
+
+
+def _reviews(user) -> bool:
+    roles = roles_for(user)
+    return roles.has("board") or roles.has("arc_reviewer")
+
+
 def intake_role(req: ArcRequest | None = None) -> str:
     """The role (core.policy group) whose to-do the completeness check is.
     For one request, a role every holder of which is recused on it is passed
@@ -546,6 +558,10 @@ def intake_role(req: ArcRequest | None = None) -> str:
         users = held.get(role, [])
         if req is not None:
             users = [u for u in users if not is_recused(u, req)]
+            # Nor one who may never take it: a request made from a paper or an email
+            # is marked complete by the board or a reviewer only (#616).
+            if users and role == policy.MANAGER and _made_by_staff(req):
+                users = [u for u in users if _reviews(u)]
         if users:
             return role
     return policy.BOARD

@@ -168,11 +168,14 @@ def _owner_side_may_post(kind: str, obj, user) -> bool:
     return False
 
 
+OWN_MATTER_KINDS = ("request", "arc", "violation")
+
+
 def _recused(kind: str, obj, user) -> bool:
     """A recused ARC reviewer, and since D65 anyone on their own matter (a
     request, ARC request or notice about their own home, or one they
     raised), reads and posts on the owner side only: no internal notes."""
-    if kind not in ("request", "arc", "violation"):
+    if kind not in OWN_MATTER_KINDS:
         return False
     from core import conflicts
 

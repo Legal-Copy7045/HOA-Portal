@@ -3,7 +3,7 @@
   {% if documents_run %}<div id="documents-run">{% include "core/_background_panel.html" with bg=documents_run %}</div>{% endif %}
   <ul class="list">{% for d in documents %}<li data-testid="document-{{ d.key }}"><div class="grow"><div class="title">{{ d.name }}</div>
     {% if d.done %}<p class="small"><span class="status tone-success">Filed</span> See What was done, below.</p>
-    {% elif d.started %}<p class="small" data-testid="document-started"><span class="status tone-warning">Opened, not saved yet</span>{% if d.go_on %} <a href="{{ d.go_on }}">Go on with it</a>{% endif %}</p>
+    {% elif d.started %}<p class="small" data-testid="document-started"><span class="status tone-warning">Opened, not saved yet</span>{% if d.go_on %} <a href="{{ d.go_on }}">Go on with it</a>{% endif %}</p>{% if d.let_go and may_act %}<form method="post" action="{% url 'inbox_use' email.pk %}">{% csrf_token %}<button type="submit" class="secondary small" name="not_policy" value="{{ d.let_go }}" data-testid="document-not-policy">It isn't a policy</button></form>{% endif %}
     {% elif d.busy %}<p class="small"><span class="status tone-info">Being opened now</span></p>
     {% elif d.read %}{% if d.place %}<p>This looks like: <strong>{{ d.place.label }}</strong></p>{% else %}<p>The portal isn't sure what this is.</p>{% endif %}
       {% if d.about %}<p class="small" data-testid="document-about">What the AI made of its words, not checked by anyone: &ldquo;{{ d.about }}&rdquo;</p>{% endif %}

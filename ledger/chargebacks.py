@@ -159,6 +159,7 @@ def propose(
     charge_on: datetime.date | None = None,
     invoice=None,
     document=None,
+    form_key: str = "",
     actor,
     request=None,
 ) -> ChargeBack:
@@ -186,6 +187,7 @@ def propose(
             "Shorten the rule: give its section, bylaw or policy number, so the whole "
             "reference fits on the owner's statement."
         )
+    form_key = "".join(c for c in form_key or "" if c.isalnum())[:32]
     charge_on = charge_on or timezone.localdate()
     if charge_on > timezone.localdate():
         raise ChargeBackError("A charge-back cannot be dated in the future.")
@@ -220,13 +222,15 @@ def propose(
                 charge_on=charge_on,
                 invoice=invoice,
                 proposed_by=actor,
+                form_key=form_key,
                 proposed_at__gte=timezone.now() - REPEATED,
             )
             .order_by("pk")
             .last()
         )
         if same is not None and _still_stands(same):
-            if document and status(same) == "waiting":
+            lock(ChargeBack, same.pk)  # not while the board decides it
+            if document and not ChargeBackDecision.objects.filter(chargeback=same).exists():
                 _attach_missing(same, document, actor, request)
             return same
         cb = ChargeBack.objects.create(
@@ -239,6 +243,7 @@ def propose(
             charge_on=charge_on,
             invoice=invoice,
             proposed_by=actor,
+            form_key=form_key,
         )
         if document:
             _attach_missing(cb, document, actor, request)

@@ -6,6 +6,7 @@ through here: they are always sent at once."""
 from __future__ import annotations
 
 import datetime
+import hashlib
 import re
 
 from django.conf import settings
@@ -120,20 +121,35 @@ def hold_for_board_digest(
     if not modes:
         return set()
     from comms.models import BoardDigestItem
-    from core.email import sending_again
 
-    if sending_again():
-        return set(modes)  # collected at the first try
     if not link:
         found = _URL.search(body or "")
         link = found.group(0).rstrip(".,)") if found else settings.PORTAL_BASE_URL + "/my-items/"
     title = subject.removeprefix(BOARD_PREFIX).removeprefix(f"[{short_name()}]").strip()
     with system_access("board digest hold"):
         for user, _mode in modes.values():
-            BoardDigestItem.objects.create(
-                user=user, area=(area or "Other")[:60], subject=title[:200], link=link[:500]
-            )
+            line = {"user": user, "subject": title[:200], "link": link[:500]}
+            if not _said_before("digest", [user.pk], title, link, body):
+                BoardDigestItem.objects.create(area=(area or "Other")[:60], **line)
     return set(modes)
+
+
+SAME_NOTICE = datetime.timedelta(hours=36)  # a notice tried again, also the next morning
+
+
+def _said_before(how: str, who, subject: str, link: str, body: str) -> bool:
+    """A notice tried again whose digest line ("digest") or phone notification ("push")
+    went with an earlier try (#592); the first try is noted here, because a sent digest
+    keeps no lines. By its words too: two turns of one activity are two notices."""
+    from django.core.cache import cache
+
+    from core.email import may_be_again
+
+    if not may_be_again():
+        return False
+    said = "\n".join([subject, link, body, *sorted(str(w) for w in who)])
+    key = f"notice-said:{how}:{hashlib.sha256(said.encode()).hexdigest()}"
+    return not cache.add(key, 1, timeout=int(SAME_NOTICE.total_seconds()))
 
 
 def mail_board(
@@ -216,11 +232,11 @@ def send_update(
 
     # Board and staff mail has its own digest and urgency rules (D133), checked
     # above: a weekly summary of updates never delays it.
-    from core.email import sending_again
-
     digest = {} if board or time_bound else _wants_digest(emails)
-    for user in () if sending_again() else digest.values():
-        DigestItem.objects.create(user=user, subject=subject[:200], link=link[:500])
+    for user in digest.values():
+        line = {"user": user, "subject": subject[:200], "link": link[:500]}
+        if not _said_before("digest", [user.pk], subject, link, body):
+            DigestItem.objects.create(**line)
     now = [e for e in sorted(emails) if e not in digest]
 
     reply_to = dict(reply_to or {})
@@ -248,7 +264,7 @@ def send_update(
                     send_mail(subject, body, None, [email], fail_silently=True)
 
     transaction.on_commit(go)
-    if not sending_again():
+    if not _said_before("push", now, subject, link, body):
         _push(now, subject=subject, link=link)
 
 

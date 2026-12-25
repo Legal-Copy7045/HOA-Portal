@@ -191,6 +191,9 @@ class ChargeBack(ScopedAppendOnlyModel):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
     proposed_at = models.DateTimeField(default=timezone.now)
+    # The form it came from: the same form sent twice is one press, two forms are two
+    # costs, however alike (#619).
+    form_key = models.CharField(max_length=32, blank=True, default="")
 
     class Meta:
         ordering = ["-proposed_at", "-id"]

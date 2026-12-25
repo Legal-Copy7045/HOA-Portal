@@ -333,10 +333,12 @@ _TONES = {
         "hidden",  # a vendor review the board hid (D140)
         "kept",  # a reported vendor review the board kept visible (D140)
         "removed",  # a review photo its writer took off (D140)
+        "nothing",  # a service's bill its credits covered: no invoice (#592)
         "direct",  # a reversal proposal closed: reversed directly (0.54.0 BUG-007)
     },
 }
 _LABELS = {
+    "nothing": "Nothing left to pay",
     "pending_approval": "Awaiting approval",
     "needs_reauth": "Needs reconnecting",
     "in_review": "In review",

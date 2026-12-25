@@ -19,6 +19,7 @@ what arrived.
 from __future__ import annotations
 
 import datetime
+import re
 
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
@@ -609,9 +610,9 @@ def record_money(
 TYPED_DAYS = 10  # how far a receipt's typed date may be from its deposit
 
 
-def _typed_before(claim: InsuranceClaim, amount_cents: int, on):
+def _typed_before(claim: InsuranceClaim, amount_cents: int, on, reference: str = ""):
     """A receipt of this amount typed by hand within a few days of the deposit and neither
-    corrected nor linked since."""
+    corrected nor linked since. Another reference is another check (#619)."""
     typed = claim.money.filter(kind=InsuranceMoney.RECEIVED, gl_entry__isnull=True)
     left = list(typed.filter(amount_cents=amount_cents).order_by("id"))
     # A correction carries any date: it takes off the receipt of its own date, else the
@@ -621,8 +622,26 @@ def _typed_before(claim: InsuranceClaim, amount_cents: int, on):
         same = [r for r in before if r.on == fix.on] or before
         if same:
             left.remove(same[-1])
-    near = [r for r in left if abs((r.on - on).days) <= TYPED_DAYS]
+    said = _reference_words(reference)
+
+    def another(row) -> bool:
+        """Each one's own number is not in the other: part of a date shared is nothing."""
+        says = _reference_words(row.reference)
+        return bool(said and says and not (said[0] in says and says[0] in said))
+
+    near = [r for r in left if abs((r.on - on).days) <= TYPED_DAYS and not another(r)]
     return near[0] if near else None
+
+
+def _reference_words(text: str) -> list[str]:
+    """What two ways of writing one reference share: "Check #1042, 5/3" and "1042" have a
+    number in common. Its numbers without dates, the longest first, else its words as one."""
+    plain = re.sub(
+        r"\b(?:[0-9]{1,2}/[0-9]{1,2}(?:/[0-9]{2,4})?|[0-9]{4}(?:-[0-9]{2}){2})\b", " ", text or ""
+    )
+    numbers = [n.lstrip("0") for n in re.findall(r"[0-9]+", plain)]
+    words = " ".join((text or "").casefold().split())
+    return sorted(filter(None, numbers), key=len, reverse=True) or ([words] if words else [])
 
 
 def _mark_paid(claim: InsuranceClaim, actor) -> None:
@@ -674,7 +693,7 @@ def record_proceeds(
             )
         except ledger_services.LedgerError as exc:
             raise ClaimError(str(exc)) from exc
-        typed = _typed_before(claim, entry.amount_cents, entry.transaction.posted_on)
+        typed = _typed_before(claim, entry.amount_cents, entry.transaction.posted_on, reference)
         if typed is not None:
             # The same money, typed before its deposit reached the bank: taken off again,
             # so the claim counts it once, with its deposit.
