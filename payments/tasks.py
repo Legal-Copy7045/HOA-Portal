@@ -43,6 +43,7 @@ def daily_sync(timestamp: int) -> int:
     count = services.end_sold_accounts() + sync.poll_recorded()
     refund_requests.remind()  # approved refunds not made (D-REFUND-REQUEST)
     sync.sync_balance()
+    count += sync.poll_missed_refunds()  # before the reconciliation: see there
     sync.reconcile()
     return count
 

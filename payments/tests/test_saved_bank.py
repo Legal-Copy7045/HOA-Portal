@@ -329,7 +329,7 @@ def test_a_debit_failing_while_processing_makes_it_unusable(client, w):
 def test_a_returned_payment_makes_it_unusable(client, w):
     checkout = _save(client, w)
     charge_id = w["fake"].intents[_refresh(checkout).payment_intent_id]["latest_charge"]
-    w["fake"].charges[charge_id]["status"] = "failed"
+    w["fake"].take_back(charge_id)
     sync.poll_recorded()
     assert [e.kind for e in _events()] == [SavedBankKind.SAVED, SavedBankKind.UNUSABLE]
     assert _events()[-1].code == "returned"

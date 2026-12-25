@@ -73,7 +73,7 @@ def test_a_bank_payment_that_comes_back(client, w, django_capture_on_commit_call
     _pi, ch_id = w["fake"].pay(checkout.session_id, bank=True)
     with django_capture_on_commit_callbacks(execute=True):
         _return(client, checkout)
-        w["fake"].charges[ch_id]["status"] = "failed"
+        w["fake"].take_back(ch_id)
         sync.poll_recorded()
     assert ("bank_returned", w["owner"].pk) in _abouts()
 

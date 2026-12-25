@@ -32,6 +32,11 @@ same verification and recording code as Pay online (``checkout.
 _from_payment_intent``); a bank payment stays "processing" and is asked
 about until it settles.
 
+A month posted to the account after its week (the board posted it late) is
+charged too, but the payers are told first (D-AUTOPAY-LATE): an email names
+the amount and a day ``NOTICE_DAYS`` ahead, and nothing is charged unless
+that email went out.
+
 Once a year (D47). A payer may choose the annual schedule instead: on the
 due day of the month they choose, the next twelve monthly assessments are
 charged in one payment, less any credit already on the account. Nothing is
@@ -102,6 +107,9 @@ SETUP_HOURS = 24
 MAX_SETUPS_PER_HOUR = 5
 RETRY_DAYS = 3
 CHARGE_WINDOW_DAYS = 7  # a run missed on the due day still charges within a week
+NOTICE_DAYS = 3  # a month posted late is charged this long after the payers are told
+POSTED_LATE_DAYS = 30  # and only one posted this recently is asked for by itself
+POSTED_LATE_ABOUT = "autopay_late"
 RECHECK_HOURS = 6  # a bank payment still processing is asked about this often
 AMBIGUOUS_MINUTES = 10  # Stripe did not answer: ask again after this long
 REPOST_HOURS = 20  # Stripe keeps idempotency keys at least 24 hours
@@ -852,6 +860,13 @@ def _enrol(setup: AutopaySetup, details: dict) -> AutopayEvent | None:
             from accounts.services import notify_contact_change
 
             notify_contact_change(locked.user, "payment")
+            _tell_payer(
+                before,
+                account,
+                locked.user,
+                "set up automatic payments with their own card or bank account, in place of "
+                "yours. Nothing more is charged to yours.",
+            )
     return event
 
 
@@ -930,14 +945,60 @@ def cancel(user, lot, *, request=None) -> None:
     account = _current_account(lot.pk)
     if account is None or state(account.pk).status == OFF:
         raise AutopayError("Automatic payments are not set up for this home.")
-    with transaction.atomic():
-        _cancel(account, code="owner", user=user, request=request)
+    with transaction.atomic(), system_access("autopay turned off"):
+        before = state(account.pk)
+        if _cancel(account, code="owner", user=user, request=request) is not None:
+            _tell_payer(
+                before,
+                account,
+                user,
+                "turned your automatic payment off. Nothing more is charged to your card or "
+                "bank account.",
+            )
+
+
+def _refuse_other_payer(before: State, user) -> None:
+    """How often, and so how much at once, a card or bank account is charged is
+    for the person who set it up."""
+    if before.method is not None and before.method.user_id != user.pk:
+        raise AutopayError(
+            "Only the person whose card or bank account it is can change when it is charged. "
+            "You can turn automatic payments off, or set them up with your own."
+        )
+
+
+def _tell_payer(before: State, account, by, what: str) -> None:
+    """Someone else of the home ended or changed the automatic payment of this person's
+    card or bank account: they hear of it (#650), as long as their login works."""
+    payer = before.method.user if before.method else None
+    if payer is None or by is None or payer.pk == by.pk or not payer.is_active or not payer.email:
+        return
+    from comms.notify import send_now
+
+    lot = account.lot
+    transaction.on_commit(
+        lambda: send_now(
+            {payer.email},
+            subject=f"[{short_name()}] Your automatic payment was changed",
+            body="\n".join(
+                [
+                    f"Someone else who can pay for {lot.label} {what}",
+                    "",
+                    "My account shows what is set up now:",
+                    settings.PORTAL_BASE_URL + reverse("my_account"),
+                    "",
+                    f"-- \n{settings.SITE_NAME}",
+                ]
+            ),
+        )
+    )
 
 
 def change_schedule(user, lot, *, schedule: str, annual_month=None, request=None) -> AutopayEvent:
-    """A payer switches between monthly and once a year (or the month of the
-    yearly payment). Audited; takes effect from the next charge: a charge
-    already made this month or year stands, and a review waiting for the
+    """The person whose card or bank account pays switches between monthly and
+    once a year (or the month of the yearly payment); no other payer of the
+    home (#650). Audited; takes effect from the next charge: a charge already
+    made this month or year stands, and a review waiting for the
     board under the old schedule is closed."""
     from community.models import Person
     from community.services import _refuse_read_only
@@ -957,6 +1018,7 @@ def change_schedule(user, lot, *, schedule: str, annual_month=None, request=None
         before = state(account.pk)
         if before.status == OFF:
             raise AutopayError("Automatic payments are not set up for this home.")
+        _refuse_other_payer(before, user)
         if (before.schedule, before.annual_month) == (schedule, annual_month):
             raise AutopayError("That is already the schedule.")
         event = AutopayEvent.objects.create(
@@ -1086,7 +1148,16 @@ def set_installments(user, lot, *, include: bool, request=None) -> AutopayEvent:
                 if include
                 else "Special assessments are not included."
             )
-        return _record_installments(account, before, user, include, request=request)
+        event = _record_installments(account, before, user, include, request=request)
+        if not include:
+            _tell_payer(
+                before,
+                account,
+                user,
+                "took the special assessments out of your automatic payment. The "
+                "monthly charge goes on.",
+            )
+        return event
 
 
 def _lock_account(account) -> None:
@@ -1690,7 +1761,7 @@ def _credit_and_on_the_way(lot_id: int, account_id: int, targets=()) -> int:
     from ledger import allocation
     from payments import bank_status
 
-    credit = max(allocation.unapplied_credit(lot_id, account=account_id), 0)
+    credit = allocation.free_credit(lot_id, account=account_id)
     pending = bank_status.one_time_processing(lot_id) if _is_current(lot_id, account_id) else []
     if not pending:
         return credit
@@ -1758,6 +1829,8 @@ def includes_installments(lot_id: int, account_id: int, period: str) -> bool:
     """Whether a monthly charge for ``period`` on an account that includes
     installments pays any (for the statement description and the board's
     review wording; 0.92.0 review BUG-003, BUG-004)."""
+    if _late_notice(account_id, period) is not None:
+        return False
     views, ahead = installment_amount(lot_id, account_id, period)
     return bool(ahead or any(v.open_cents for v in views))
 
@@ -1811,6 +1884,13 @@ def _grown(account, review, total: int) -> None:
         )
 
 
+def _no_real_money() -> bool:
+    """Initial setup mode holds owners' real payments (D112)."""
+    from core import setup_mode
+
+    return setup_mode.holds_owner_payments() and setup_mode.moves_real_money(config().livemode)
+
+
 @internal("autopay charge")
 def _charge(
     account,
@@ -1839,6 +1919,11 @@ def _charge(
         return None
     if schedule == ANNUAL and account.closed_on is not None:
         return None  # a sale is on record: month by month until then
+    from payments import opening_hold
+
+    # Before any amount is worked out or sent for review.
+    if account.lot_id in opening_hold.waiting_lot_ids():
+        return None  # a board member's own home, its balance still to load (#652)
     enroller = st.method.user
     if enroller is None or account.lot_id not in flow.payable_lot_ids(enroller):
         # The person who set it up can no longer pay for this home.
@@ -1851,7 +1936,7 @@ def _charge(
         charge_ids = [v.entry.pk for v in views]
         if base < flow.MIN_CENTS:
             return None  # credit already covers the year
-    elif st.pays_installments:
+    elif st.pays_installments and _late_notice(account, period) is None:
         # Owner 2026-12-10: the month's assessment and the special assessment
         # installments due by the end of the month. Waits for the month's
         # assessment to post, so the two go in one charge.
@@ -1900,7 +1985,7 @@ def _charge(
     cfg = config()
     from core import setup_mode
 
-    if setup_mode.holds_owner_payments() and setup_mode.moves_real_money(cfg.livemode):
+    if _no_real_money():
         # Initial setup mode (D112): no real money moves while one person can
         # approve everything. Nothing is recorded, so the charge runs once
         # setup mode has ended. Not when two board members reopened it
@@ -2416,6 +2501,9 @@ def charge_due(today: datetime.date | None = None) -> int:
             st = state(account.pk)
             if st.status != ON or st.method is None:
                 continue
+        if _charge_posted_late(account, st, today):
+            count += 1
+            st = state(account.pk)
         for due_on in dues_days:
             if st.status != ON or st.method is None:
                 break  # the month before's charge paused or canceled it
@@ -2512,6 +2600,152 @@ def _late_bank_failure(account, st: State, today: datetime.date) -> AutopayAttem
         if attempt is not None:
             return attempt
     return None
+
+
+def _posted_late(account, st: State, today: datetime.date) -> list[tuple[str, datetime.date]]:
+    """(period, due day) of the months automatic payments should have charged, whose
+    {term} was posted only once their week was over, oldest first. Not one already
+    tried, or with the board."""
+    from ledger import go_live
+    from ledger.models import EntryKind, LedgerEntry
+    from payments import autopay_review
+
+    out = {}
+    since = timezone.make_aware(
+        datetime.datetime.combine(
+            today - datetime.timedelta(days=POSTED_LATE_DAYS), datetime.time.min
+        )
+    )
+    # One the payers were told about stays until it is charged or paid.
+    told = AutopayEvent.objects.filter(account=account, kind=AutopayEventKind.LATE)
+    for entry in LedgerEntry.objects.filter(
+        Q(created_at__gte=since) | Q(period__in=told.values("code")),
+        account=account,
+        kind=EntryKind.ASSESSMENT,
+        amount_cents__gt=0,
+    ).order_by("period", "pk"):
+        if not entry.period:
+            continue
+        year, month = (int(x) for x in entry.period.split("-"))
+        due_on = datetime.date(year, month, _due_day())
+        # Posted on the week's last day counts: that day's last run may have been over.
+        if not timezone.localdate(entry.created_at) >= _window_closes(due_on) < today:
+            continue
+        if (
+            go_live.period_before_first_charge(year, month)
+            or (st.since and timezone.localdate(st.since) > _window_opens(due_on))
+            or covered_by_annual(account.pk, entry.period, st)
+            or AutopayAttempt.objects.filter(account=account, period=entry.period).exists()
+            or autopay_review.standing(account, entry.period) is not None
+        ):
+            continue
+        out[entry.period] = due_on
+    return list(out.items())
+
+
+@internal("autopay late notice")
+def _late_notice(account, period: str) -> AutopayEvent | None:
+    """The last notice about this month posted late. Such a month is charged without
+    installments, which the next month's charge collects: the two may be sent close
+    together, and one still on its way does not lower the other."""
+    return (
+        AutopayEvent.objects.filter(account=account, kind=AutopayEventKind.LATE, code=period)
+        .order_by("-created_at", "-id")
+        .first()
+    )
+
+
+def _was_told(notice: AutopayEvent) -> bool:
+    """An email about it went out (not one refused, held back or never sent)."""
+    from comms.models import OutgoingEmail
+
+    sent = OutgoingEmail.objects.filter(about=f"{POSTED_LATE_ABOUT}:{notice.pk}")
+    return sent.exclude(provider="held").exists()
+
+
+def _late_cost(account, st: State, period: str) -> tuple[int, int]:
+    """(amount, surcharge) of the charge for a month posted late, as ``_charge``."""
+    base = amount_for(account.lot_id, account.pk, period)[1]
+    return base, fees.surcharge(base, _surcharge_method(st.method))
+
+
+def _charge_posted_late(account, st: State, today: datetime.date) -> bool:
+    """Tell the payers about a month posted after its week, and charge it from the day
+    they were told, for a week. Told again, with a new day, when that email did not go
+    out, the week passed (automatic payments were paused, say) or the amount grew."""
+    from payments import opening_hold
+
+    if not account.is_active or _no_real_money():
+        return False
+    if account.lot_id in opening_hold.waiting_lot_ids():
+        return False  # nothing is charged yet, so no day is promised (#652)
+    for period, _due_on in _posted_late(account, st, today):
+        base, surcharge = _late_cost(account, st, period)
+        if base < flow.MIN_CENTS:
+            continue  # paid since, or credit or a payment on its way covers it
+        notice = _late_notice(account, period)
+        if notice is not None and today <= notice.charge_on - datetime.timedelta(days=NOTICE_DAYS):
+            continue  # told today
+        stands = (
+            notice is not None
+            and _was_told(notice)
+            and notice.created_at >= st.method.created_at  # a card set up since: told again
+            and today <= notice.charge_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+            and base + surcharge <= notice.amount_cents
+        )
+        if not stands:
+            _tell_posted_late(account, st, period, today, base, surcharge)
+        elif today >= notice.charge_on and _charge(account, st, period, try_number=1) is not None:
+            return True  # one a run: it may have paused or canceled them
+    return False
+
+
+def _tell_posted_late(
+    account, st: State, period: str, today: datetime.date, base: int, surcharge: int
+) -> None:
+    from comms.notify import send_now
+    from community.terms import term_text
+
+    charge_on = today + datetime.timedelta(days=NOTICE_DAYS)
+    month = _month_text(period)
+    lines = [
+        term_text(f"The {{term}} for {account.lot.label} for {month} was added to the account ")
+        + "after its usual automatic payment day, so it has not been paid yet.",
+        "",
+        f"  {month}: {charge_text(st.method, base, surcharge)}",
+        "",
+        f"It will be charged automatically on {_date_text(charge_on)}. Nothing is charged for "
+        "it if you pay it on My account, or turn automatic payments off there, before then.",
+    ]
+    if base + surcharge > review_cents():
+        lines += ["", "The board approves an amount this large first, so it may be charged later."]
+    lines += ["", settings.PORTAL_BASE_URL + reverse("my_account"), ""]
+    with transaction.atomic():
+        notice = AutopayEvent.objects.create(
+            lot_id=account.lot_id,
+            account=account,
+            kind=AutopayEventKind.LATE,
+            code=period,
+            charge_on=charge_on,
+            amount_cents=base + surcharge,
+        )
+        record_event(
+            "payments.autopay_late_notice",
+            actor=None,
+            target=account,
+            metadata={
+                "lot_id": account.lot_id,
+                "account_id": account.pk,
+                "period": period,
+                "amount_cents": base + surcharge,
+            },
+        )
+        send_now(
+            payer_emails(account.pk, still_pays=True),
+            about=(POSTED_LATE_ABOUT, notice.pk),
+            subject=f"[{short_name()}] An automatic payment for {month} is coming up",
+            body="\n".join([*lines, f"-- \n{settings.SITE_NAME}"]),
+        )
 
 
 def _still_owns(st: State, row) -> bool:
@@ -2706,7 +2940,7 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
     """Stripe did not answer when the charge was sent. Look for the
     PaymentIntent it may have made; if there is none, send it again (the
     same idempotency key while Stripe still keeps it)."""
-    from payments import autopay_pause
+    from payments import autopay_pause, opening_hold
 
     checkout = attempt.checkout
     event = _method_event(attempt)
@@ -2742,6 +2976,8 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
         return  # G3: looked for above, but nothing new is sent before the day
     if autopay_pause.paused_now():
         return  # nor while the board paused them; no retry is promised either (#457 BUG-003)
+    if opening_hold.holds(attempt.lot_id):
+        return  # nor while the opening balance waits (#652)
     if state(attempt.account_id).method.payment_method_id != attempt.payment_method_id:
         # The payer changed the method since. The month is still owed: a failed
         # try, so they are told and the retry charges the new method (stand-in
@@ -2771,7 +3007,8 @@ def _still_due(attempt: AutopayAttempt, now) -> tuple[bool, int]:
             attempt.lot_id,
             attempt.account_id,
             attempt.period,
-            installments=st.pays_installments,
+            installments=st.pays_installments
+            and _late_notice(attempt.account_id, attempt.period) is None,
         )
     due = (
         _may_still_send(attempt, now)
@@ -2954,6 +3191,10 @@ def run(now=None) -> int:
         # G6: the board paused every automatic payment; payments already
         # sent are still followed (poll_attempts), nothing new is charged.
         return count
+    from payments import opening_hold
+
+    if opening_hold.held(today):
+        return count  # #652: until the opening balances are loaded, a credit isn't known
     count += charge_due(today)
     count += charge_approved(now)
     count += retry_due(now)
@@ -3000,6 +3241,26 @@ def _next_with_due_day(account) -> tuple[str, datetime.date, int, int, datetime.
 
 
 def _next_monthly(account, st: State) -> tuple[datetime.date, int, int, datetime.date] | None:
+    """``_next_usual``, or a month posted late when that is charged first."""
+    usual = _next_usual(account, st)
+    today = _from_day()
+    for period, due_on in _posted_late(account, st, today):
+        base, surcharge = _late_cost(account, st, period)
+        if base < flow.MIN_CENTS:
+            continue
+        notice = _late_notice(account, period)
+        when = today + datetime.timedelta(days=NOTICE_DAYS)
+        if notice is not None and today <= notice.charge_on + datetime.timedelta(
+            days=CHARGE_WINDOW_DAYS
+        ):
+            when = max(notice.charge_on, today)
+        if usual is None or when <= usual[0]:
+            return when, base, surcharge, due_on
+        break
+    return usual
+
+
+def _next_usual(account, st: State) -> tuple[datetime.date, int, int, datetime.date] | None:
     """(date, amount, surcharge, due day) of the next month's assessment that
     is charged monthly (not held by an annual charge): this month's while it
     can still be charged and the board did not decline it, else the first such
@@ -3154,7 +3415,7 @@ def prepaid_through(account) -> datetime.date | None:
         year, month = _shift(today.year, today.month, -1)
     else:
         year, month = (int(x) for x in latest.split("-"))
-    credit = allocation.unapplied_credit(account.lot_id, account=account.pk)
+    credit = allocation.free_credit(account.lot_id, account=account.pk)
     # Whole months of credit, each at the amount in effect for it (D149).
     for _ in range(120):
         nxt = _shift(year, month, 1)
@@ -3179,7 +3440,12 @@ def _posted(account, period: str) -> bool:
 
 def _monthly_after_credit(account, monthly: int) -> int:
 
-    return max(monthly - _credit_and_on_the_way(account.lot_id, account.pk), 0)
+    from ledger import allocation
+
+    left = allocation.left_of_next(account.lot_id, account.pk, monthly)
+    free = allocation.free_credit(account.lot_id, account=account.pk)
+    on_the_way = _credit_and_on_the_way(account.lot_id, account.pk) - free
+    return max(left - on_the_way, 0)
 
 
 def _still_to_pay(attempt: AutopayAttempt, st: State) -> int:
@@ -3187,7 +3453,7 @@ def _still_to_pay(attempt: AutopayAttempt, st: State) -> int:
     lot_id, account_id = attempt.lot_id, attempt.account_id
     if attempt.schedule == ANNUAL:
         return annual_amount(lot_id, account_id, attempt.covers_from, attempt.covers_through)[1]
-    if st.pays_installments:
+    if st.pays_installments and _late_notice(account_id, attempt.period) is None:
         return month_amount(lot_id, account_id, attempt.period, installments=True)[1]
     return amount_for(lot_id, account_id, attempt.period)[1]
 
@@ -3505,6 +3771,7 @@ def shortfall(lot_id: int) -> dict | None:
         paid = allocation.on_the_way_to(lot_id, pending, entries, account=account.pk) - credit
         return max(total - max(paid, 0), 0)
 
+    with_usual: list = []
     if kind == ANNUAL:
         first, through = annual_window(account.pk, _period(due_on))
         views, _cost = annual_amount(lot_id, account.pk, first, through)
@@ -3513,7 +3780,21 @@ def shortfall(lot_id: int) -> dict | None:
         period = _period(due_on)
         view = _assessment(lot_id, account.pk, period)
         collected = [view] if view is not None else []
-        if st.pays_installments:
+        # A month posted late is charged too, or first, on a day of its own.
+        for late, _due in _posted_late(account, st, _today()):
+            if late != period and (more := _assessment(lot_id, account.pk, late)) is not None:
+                owed -= still_open([more])
+        # The usual month comes after a late one, on its own due day, when it is posted already.
+        usual = _next_usual(account, st)
+        after = _period(usual[3]) if usual is not None else period
+        if after != period:
+            if (more := _assessment(lot_id, account.pk, after)) is not None:
+                owed -= still_open([more])
+            if st.pays_installments:
+                # A late month is charged alone: the usual one takes the installments too.
+                with_usual = [v for v in installments if v.entry.posted_on <= _month_end(after)]
+                owed -= still_open(with_usual)
+        elif st.pays_installments and _late_notice(account, period) is None:
             end = _month_end(period)
             collected += [v for v in installments if v.entry.posted_on <= end]
     # Credit or a bank payment on its way already lowers the next charge
@@ -3533,7 +3814,7 @@ def shortfall(lot_id: int) -> dict | None:
         "late": any(
             v.due_on < _today() and still_open([v], every) > 0
             for v in open_now
-            if v.entry.pk not in {c.entry.pk for c in collected}
+            if v.entry.pk not in {c.entry.pk for c in [*collected, *with_usual]}
         ),
         "annual": kind == ANNUAL,
         "with_installments": pays_them,
@@ -3563,6 +3844,8 @@ def for_payer(user, lot) -> dict | None:
         "schedule": st.schedule,
         "annual_month": st.annual_month,
         "schedule_text": st.schedule_text,
+        # Only the person whose card or bank account it is changes the schedule (#650).
+        "mine": st.method is None or st.method.user_id == user.pk,
         "description": describe_for_statement(account),
         "waiting": waiting,
         "retry_on": _retry_on(st) if st.status == ON else None,

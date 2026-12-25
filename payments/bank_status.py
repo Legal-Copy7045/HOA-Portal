@@ -21,6 +21,7 @@ for official notices, D44). Nothing here logs or audits personal data.
 from __future__ import annotations
 
 from django.conf import settings
+from django.db.models import Q
 
 from core.money import format_cents
 from core.scoping import internal
@@ -80,54 +81,43 @@ def all_on_the_way(lot_id: int) -> list[tuple[int, list]]:
     return list(rows.order_by("created_at", "id").values_list("base_cents", "charge_ids"))
 
 
+def sent_by(lot_id: int, account_id: int | None, *, before, on) -> list[tuple[int, list]]:
+    """The account's bank payments started before ``before`` that weren't posted by ``on``,
+    oldest first, as (cents, the charges chosen): still on their way, or posted since. An
+    owner pays on the day they send it; the bank takes a few days (#650). Never shown per
+    payer. One that failed or came back isn't here."""
+    from payments.models import StripePayment
+
+    started = PendingCheckout.objects.unscoped("late charges: started in time").filter(
+        lot_id=lot_id, account_id=account_id, created_at__date__lt=before
+    )
+    # Posted since and not sent back.
+    cleared = StripePayment.objects.unscoped("late charges: cleared since").filter(
+        checkout__in=started,
+        method=Method.BANK,
+        entry__posted_on__gt=on,
+        entry__reversed_by__isnull=True,
+    )
+    return list(
+        started.filter(Q(state=CheckoutState.PROCESSING) | Q(pk__in=cleared.values("checkout_id")))
+        .order_by("created_at", "id")
+        .values_list("base_cents", "charge_ids")
+    )
+
+
 def paid_in_time(entry, open_cents: int, late_from, on) -> bool:
     """Whether bank payments the owners sent before ``late_from`` pay all of
     ``open_cents`` of this charge, although they had not cleared by ``on``: an owner
     pays on the day they send it (owner's rule for late fees, 2026-12-25). A payment
-    that fails or comes back pays nothing, so the fee follows then."""
-    from django.db.models import Sum
-    from django.utils import timezone
-
+    that fails or comes back pays nothing, so the fee follows then. What was paid after
+    ``on`` by other means counts neither for nor against them."""
     from ledger import allocation
-    from ledger.models import PaymentApplication
-    from payments.models import StripePayment
 
-    sent = [
-        c
-        for c in PendingCheckout.objects.unscoped("late fees: sent in time")
-        .filter(
-            lot_id=entry.lot_id,
-            account_id=entry.account_id,
-            state__in=(CheckoutState.PROCESSING, CheckoutState.PAID),
-        )
-        .order_by("created_at", "id")
-        if timezone.localdate(c.created_at) < late_from
-    ]
-    if not sent:
-        return False
-    # Cleared since ``on`` (a month looked at after its end), and not come back.
-    entries = StripePayment.objects.unscoped("late fees: cleared later").filter(
-        checkout__in=[c.pk for c in sent], entry__posted_on__gt=on
-    )
-    paid = 0
-    if left := allocation.load_book(entry.lot_id).remaining(entry.pk):
-        waiting = [
-            (c.base_cents, c.charge_ids) for c in sent if c.state == CheckoutState.PROCESSING
-        ]
-        if not waiting:
-            return False
-        account = entry.account_id or allocation.ALL
-        credit = allocation.on_the_way_to(entry.lot_id, waiting, [], account=account)
-        paid = allocation.on_the_way_to(entry.lot_id, waiting, [entry.pk], account=account) - credit
-        if paid < left:
-            return False
-    paid += (
-        PaymentApplication.objects.filter(
-            charge_id=entry.pk, source_id__in=entries.values("entry_id"), effective_on__gt=on
-        ).aggregate(cents=Sum("amount_cents"))["cents"]
-        or 0
-    )
-    return paid >= open_cents
+    if open_cents <= 0:
+        return True
+    rows = sent_by(entry.lot_id, entry.account_id, before=late_from, on=on)
+    account = entry.account_id or allocation.ALL
+    return bool(rows) and allocation.covered_by(entry, on, rows, account=account)
 
 
 def fell_through(entry, late_from) -> bool:

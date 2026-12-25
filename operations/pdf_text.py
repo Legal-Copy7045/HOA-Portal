@@ -20,6 +20,7 @@ SECONDS = 6
 MEMORY = 256 * 1024 * 1024  # the web container has 768 MB for everything
 PAGES = 20
 MAX_TEXT = 200_000
+PAGE_END = "\f"  # the child puts it after each page; a page's own are taken out
 CUT_SHORT = 3  # the child's exit code when it stopped before the end
 _one = threading.Lock()
 
@@ -27,12 +28,18 @@ _one = threading.Lock()
 def pdf_text(data: bytes) -> tuple[str, bool]:
     """(the file's own text, whether all of it was read). ("", True): a scan
     or a photo, with no text in it."""
+    pages, whole = pdf_pages(data)
+    return "\n".join(pages), whole
+
+
+def pdf_pages(data: bytes) -> tuple[list[str], bool]:
+    """(each page's own text, whether all of it was read). A scanned page's is ""."""
     from core.child_env import loader_env
     from core.pdf_reader import shut_out_children
 
     log = logging.getLogger(__name__)
     if not _one.acquire(timeout=SECONDS):
-        return "", False
+        return [], False
     shut_out_children()  # it runs as this user: nothing of the portal's to read in /proc
     try:
         done = subprocess.run(  # noqa: S603  # nosec B603
@@ -55,7 +62,10 @@ def pdf_text(data: bytes) -> tuple[str, bool]:
     whole = whole and len(text) <= MAX_TEXT
     if not whole:
         log.warning("pdf text not read to its end")
-    return text[:MAX_TEXT], whole
+    pages = text[:MAX_TEXT].split(PAGE_END)
+    if not pages[-1]:  # nothing follows the last page's end
+        pages.pop()
+    return pages, whole
 
 
 def _child() -> int:
@@ -73,10 +83,10 @@ def _child() -> int:
         for i, page in enumerate(reader.pages):
             if i >= PAGES or size >= MAX_TEXT:
                 return CUT_SHORT
-            text = page.extract_text() or ""
+            text = (page.extract_text() or "").replace(PAGE_END, " ")
             size += len(text) + 1
             # Page by page, so what was read before a failure is kept.
-            sys.stdout.buffer.write((text + "\n").encode("utf-8", "replace"))
+            sys.stdout.buffer.write((text + PAGE_END).encode("utf-8", "replace"))
             sys.stdout.buffer.flush()
         if size > MAX_TEXT:  # the last page went past what is kept
             return CUT_SHORT

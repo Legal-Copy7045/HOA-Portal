@@ -5169,7 +5169,7 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Accepting**: when the answer is only a general liability certificate, Gemini reads it, and the portal accepts it when every point is clear: a certificate of liability insurance, naming the vendor and the association, with the insurer, limit and end date the vendor typed, a limit of at least the board's minimum, a normal term, and no days without cover. Anything else waits for the board with the points listed. Once a person returned a form, the vendor's next answer to it is the board's too. The portal keeps the points, never what the file said.
 
-**Never read**: a W-9 (it holds a tax ID): a form that asked for one, or a certificate file whose own text shows one, goes to the board unread. A scanned W-9 sent in place of a certificate has no text to tell it by. Also never read: anything on a Gemini key that isn't confirmed as paid (D-AI-PAID-KEY).
+**Never read**: a W-9 (it holds a tax ID): a form that asked for one, or a certificate file whose own text shows one, goes to the board unread. What a scan shows isn't known, so a file that is one, or has a page without text of its own, goes to the board unread too (#735); certificates that insurers and agents send are nearly always files with text. A tax number printed in the file stops it as well. *Accepted*: a picture of a W-9 on a page full of other text, or a file attached inside the PDF, would still be sent, to a paid key that keeps nothing. Also never read: anything on a Gemini key that isn't confirmed as paid (D-AI-PAID-KEY).
 
 **Trade-offs**: a forged certificate that matches in every point is accepted, as it would be by a person comparing the same points; calling the insurer is the only real check. The approval of a certificate normally needs a second person; the board's approval of the automation stands in for it, for this one document of a vendor already approved.
 
@@ -5397,3 +5397,46 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 - *A stand-in for that Python*, asked for with `HOA_RUNNER_PYTHON=1`, not always on: it is for a person or a release looking for this fault, and the usual runs stay as they were.
 
 **Not chosen**: changing the owner's test computer, which stays his to decide.
+
+## D-SWEEP-MONEY. Automatic payments, refund checks, late fees and the reserve (catch-up builder, 2026-12-25; #650, #652, #656)
+
+**Whose card, whose choice**: an automatic payment's amount, how often it runs, its cap and its method can be changed only by the person whose card or bank account it charges. Another owner of the home may still turn it off or take the installments out, which only ever charges less; the person whose method it is hears of it by email, and so does the one whose method is replaced by somebody else's.
+
+**The first automatic payments wait for the opening balances.** On and after the first charge day nothing is charged until the board has posted the opening balances or recorded that no home has one (`golive.no_opening_balances`, cited, yes or no). A portal without a first charge day is not held. A home whose own balance still waits for approval is not charged either. My items says so from 14 days before; Online payments and the owner's page say so from the first charge day. The payments held go out on the next run after the hold ends when that is within a week of their due day, as any automatic payment does; later than that, owners pay the month themselves. A board member's own home, left out of the file they posted, stays on My items until another member loads it.
+
+**Refund checks**: the ledger entry of a check that is still out can't be reversed on its own: void the check, which reverses it. A check whose entry was already reversed by hand can still be voided, and uses that reversal. A new refund check shows the home's online payments of the last 10 days, because a bank can still take those back; it warns and doesn't refuse.
+
+**A bank payment on its way is no late payment**: a home gets no late fee for a charge that a bank payment started within the grace period covers. What was paid late by other means still counts as late. The close lists those homes. If the bank refuses the payment, the home is listed as late; once the month is closed the fee is under Late this month on Owner accounts. **Interest** follows the same rule: what the owner sent by the posting day pays its part of the balance that day, also when it only pays some. The portal therefore posts the interest from the day after the posting day, dated the posting day. If the bank refuses the payment the same month, the next daily run posts that month's interest; one refused in a later month is left, which favors the owner.
+
+**The same statement file twice**: every waiting import looks again at what arrived since it was read, when it is opened and once more when it is recorded.
+
+**The Act's text** (68 Pa.C.S. § 5315, read on the legislature's site on 2026-12-25): the lien ends after four years (§ 5315(e)), where the portal's notes said three. A payment on a past-due account goes to interest, late fees, collection costs and then the assessment unless the Declaration sets another order (§ 5315(i)); the note at the rule `ledger.assessments_before_fees` now says so, and that the portal pays the oldest charge first. The order itself is not changed here: that is the owner's choice, before the first charge.
+
+**A transfer to the reserve that covers two months** (#656): what is left of it pays the months recorded after it, a row for each part, never more than it moved. Only a transfer the board made itself: what the November sweep moves beyond what is owed is surplus the board gave the reserve, and pays nothing later. **Books that already left a part out** are put right by the next daily run, in new rows dated the month each part pays for (the first open day when that month is closed). Nothing recorded before is changed, and no closed month's figures move.
+
+## D-BANK-TAKEN-BACK. A bank payment taken back after it cleared (2026-12-25)
+
+A bank can take an ACH payment back for some weeks after it cleared. Stripe reports that as a dispute and leaves the charge "succeeded" (docs.stripe.com/payments/ach-direct-debit); the portal had expected the charge to turn "failed".
+
+- **The portal reverses it by itself**, as it does a failed charge: Stripe says such a dispute is final and always for the whole amount, so there is nothing for a person to decide. The charges are open again, the payer is emailed and the board gets an item.
+- **A card dispute stays with the board**: it can be answered and won.
+- **An inquiry** (the bank asks before it takes anything) reverses nothing. The board is asked to answer it, and the payment is followed until 120 days after the question.
+- **No fee is added.** The returned-check fee rule covers checks and payments recorded by hand; charging it for online payments would be a board decision.
+- **Not chosen**: reversing on any dispute, whatever its status, since an inquiry or a won dispute takes no money.
+
+## D-AUTOPAY-LATE. Automatic payment of a month posted late (2026-12-25)
+
+A month's charge posted more than a week after its due day was never charged automatically, and nobody was told.
+
+- **Told first, then charged**: the payers get an email with the amount and the day, three days ahead, and My account shows it. No charge without an email that went out, and a larger amount is told again.
+- **Only recent postings**: a month posted in the last 30 days, due after automatic payments were set up. Older ones stay with the owner.
+- **Not chosen**: charging at once, since the usual day has passed and the owner may have made other plans; and only telling, since the owner asked for automatic payment.
+
+## D-REFUND-HOLD. Credit approved for an online refund is kept for it (2026-12-25)
+
+Credit the board had approved to refund still paid the next charge posted before the refund was made. The balance was right, but the owner was left owing on a line called a refund, which automatic payments never pay.
+
+- **Kept aside** from approval until the refund is recorded or canceled. The month stays open under its own name and automatic payments charge all of it.
+- **Only while the home owes something.** When the balance says that nothing is due, the credit pays the charge as before, so nobody gets a reminder or a late fee for a charge they were told they don't owe. In that case the refund, once made, is still a line of its own.
+- **A request still waiting for approval keeps nothing**: it may be refused.
+- **Not chosen**: moving the money afterwards, when the refund is recorded, since an automatic payment made in between would already have charged too little.

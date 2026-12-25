@@ -1,0 +1,419 @@
+{
+ "branch": "claude/project-thread-010zpz",
+ "reviewed_commit": "db64c3ba0391a1f96bb3abc285395f610790d70b",
+ "reviewed_at": "2026-12-25 15:52 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 10,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Credit stays held after an approved refund was recorded by hand, so later payments are not applied to dues",
+   "file": "payments/refund_requests.py",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "a refund the board recorded by hand keeps no credit; the note says to cancel"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "An unanswered charge for a month posted late can be sent again after the owner paid that month, when installments are open",
+   "file": "payments/autopay.py",
+   "line": 2998,
+   "outcome": "fixed",
+   "note": "installments left out for a month posted late"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "info",
+   "title": "A home still waiting for its opening balance is emailed a charge day on which nothing is charged",
+   "file": "payments/autopay.py",
+   "line": 2676,
+   "outcome": "fixed",
+   "note": "no email while the home's opening balance waits"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "info",
+   "title": "The check for a printed tax number misses numbers without a dash",
+   "file": "operations/certificate_reader.py",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "same fix as EXP-002"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "A home waiting for its opening balance can be emailed a charge date that is not kept",
+   "file": "payments/autopay.py",
+   "line": 2672,
+   "outcome": "fixed",
+   "note": "same fix as BUG-003"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A month posted late can be charged to a payer who was never told about it",
+   "file": "payments/autopay.py",
+   "line": 2658,
+   "outcome": "fixed",
+   "note": "a method set up after the email is told first"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "A tax number without the usual dashes does not stop a certificate file from being sent to Gemini",
+   "file": "operations/certificate_reader.py",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "numbers named SSN, EIN or TIN without dashes stop the file"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "One board member alone can lift the hold on every automatic payment",
+   "file": "payments/opening_hold.py",
+   "line": 50,
+   "outcome": "catch-up",
+   "note": "low; unlikely or no money goes wrong",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "My items still tells the board to refund a payment the bank already took back",
+   "file": "payments/refund_requests.py",
+   "line": 1039,
+   "outcome": "fixed",
+   "note": "My items says to cancel the refund"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A refund of another amount ends the credit hold before that refund is on the account",
+   "file": "payments/refund_requests.py",
+   "line": 185,
+   "outcome": "catch-up",
+   "note": "low; unlikely or no money goes wrong",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The hold stays after a matched refund had to be recorded by hand",
+   "file": "payments/refund_requests.py",
+   "line": 671,
+   "outcome": "fixed",
+   "note": "same fix as BUG-001"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Late-month email promises a charge the opening-balance hold refuses",
+   "file": "payments/autopay.py",
+   "line": 2672,
+   "outcome": "fixed",
+   "note": "same fix as BUG-003"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A late-month notice that can't be delivered is repeated every day without end and nobody is told",
+   "file": "payments/autopay.py",
+   "line": 2692,
+   "outcome": "catch-up",
+   "note": "low; unlikely or no money goes wrong",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "'Automatic payment won't clear the balance' counts the next month, which autopay will pay",
+   "file": "payments/autopay.py",
+   "line": 3775,
+   "outcome": "fixed",
+   "note": "the usual month is taken off too"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The board's Post button still charges interest on the posting day itself",
+   "file": "ledger/interest.py",
+   "line": 271,
+   "outcome": "catch-up",
+   "note": "low; unlikely or no money goes wrong",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "February's interest can be lost when the posting day is 28 and the close day is 1",
+   "file": "ledger/interest.py",
+   "line": 323,
+   "outcome": "catch-up",
+   "note": "low; unlikely or no money goes wrong",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "info",
+   "title": "The item 'the payer's bank is asking' stays open after the question is over",
+   "file": "payments/sync.py",
+   "line": 588,
+   "outcome": "catch-up",
+   "note": "low; unlikely or no money goes wrong",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "A refund already made and recorded by hand is still asked for, so it can be made twice",
+   "file": "payments/refund_requests.py",
+   "line": 1070,
+   "outcome": "fixed",
+   "note": "same fix as SIR-511"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "A refund that failed at Stripe counts as made by hand, so its credit is no longer kept",
+   "file": "payments/refund_requests.py",
+   "line": 207,
+   "outcome": "fixed",
+   "note": "a failed refund keeps its credit"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "My account still says included installments won't be paid by autopay when a late month is charged first",
+   "file": "payments/autopay.py",
+   "line": 3789,
+   "outcome": "fixed",
+   "note": "same fix as SIR-514"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "info",
+   "title": "Some common ways to print a tax number still don't stop a certificate from being read",
+   "file": "operations/certificate_reader.py",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "same fix as SIR-515"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "medium",
+   "title": "A refund already made and recorded by hand is still asked for on My items, on the request's page and in the reminder email",
+   "file": "payments/refund_requests.py",
+   "line": 1070,
+   "outcome": "fixed",
+   "note": "a refund already made is never asked for again"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "'Record it by hand' is added to refusals where recording by hand is refused too, and is cut off in the longest one",
+   "file": "payments/refund_requests.py",
+   "line": 692,
+   "outcome": "fixed",
+   "note": "the note says what is left to do"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Credit kept for an approved refund is let go when a refund that failed at Stripe is closed with a note",
+   "file": "payments/refund_requests.py",
+   "line": 195,
+   "outcome": "fixed",
+   "note": "a failed refund keeps its credit"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "With a month posted late, My account still calls installments unpaid that the usual month's charge will collect",
+   "file": "payments/autopay.py",
+   "line": 3784,
+   "outcome": "fixed",
+   "note": "installments the usual month takes are left out"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "info",
+   "title": "A tax number under 'Tax I.D.', 'E.I.N.' or 'Federal ID' without dashes doesn't stop the certificate from being read",
+   "file": "operations/certificate_reader.py",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "more spellings are known"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "low",
+   "title": "A refund already made and recorded by hand is still asked for, when Stripe showed it before the request was approved",
+   "file": "payments/refund_requests.py",
+   "line": 219,
+   "outcome": "fixed",
+   "note": "a refund seen since the request was made counts"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "info",
+   "title": "With a month posted late, My account still calls included installments unpaid until the late-month email is sent",
+   "file": "payments/autopay.py",
+   "line": 3791,
+   "outcome": "fixed",
+   "note": "no longer waits for the email"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "info",
+   "title": "A tax number under 'Employer ID' or 'TaxID' without dashes still doesn't stop a certificate from being read",
+   "file": "operations/certificate_reader.py",
+   "line": 57,
+   "outcome": "fixed",
+   "note": "more names are known"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "A refund made at Stripe before the request was approved is still asked for again",
+   "file": "payments/refund_requests.py",
+   "line": 219,
+   "outcome": "fixed",
+   "note": "same fix as SIR-531"
+  },
+  {
+   "id": "SIR-542",
+   "severity": "low",
+   "title": "A refund still pending at Stripe is asked for again on My items, the request's page and in the reminder email",
+   "file": "payments/refund_requests.py",
+   "line": 887,
+   "outcome": "catch-up",
+   "note": "a refund still pending at Stripe",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-543",
+   "severity": "low",
+   "title": "The request's page still says 'Make the refund in the Stripe Dashboard' around the note not to make it again",
+   "file": "templates/payments/refund_request.html",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "heading, status and button say to cancel"
+  },
+  {
+   "id": "SIR-544",
+   "severity": "info",
+   "title": "The board's item for a refund of a reversed payment still says to record it",
+   "file": "payments/refund_requests.py",
+   "line": 705,
+   "outcome": "catch-up",
+   "note": "wording for a reversed payment",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-545",
+   "severity": "info",
+   "title": "Before the email about a late month goes out, My account still calls the installments unpaid that the usual month's charge will collect",
+   "file": "payments/autopay.py",
+   "line": 3791,
+   "outcome": "fixed",
+   "note": "same fix as SIR-532"
+  },
+  {
+   "id": "SIR-546",
+   "severity": "info",
+   "title": "'Employer ID', 'Fed ID', 'TaxID', 'Tax No.' and 'SS#' without dashes still don't stop a certificate from being read",
+   "file": "operations/certificate_reader.py",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "same fix as SIR-533"
+  },
+  {
+   "id": "SIR-551",
+   "severity": "low",
+   "title": "A request can still be approved after Stripe already showed its refund, and the approver is told to make it",
+   "file": "payments/refund_requests.py",
+   "line": 542,
+   "outcome": "fixed",
+   "note": "refused at approval"
+  },
+  {
+   "id": "SIR-552",
+   "severity": "info",
+   "title": "Credit no longer kept after a refund item is closed with a note waits for the cancel before it pays open charges",
+   "file": "payments/refund_requests.py",
+   "line": 195,
+   "outcome": "catch-up",
+   "note": "rare or wording",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-553",
+   "severity": "info",
+   "title": "The nightly count of a partly used transfer reads the whole journal once for every pair of days",
+   "file": "ledger/reserve_due.py",
+   "line": 331,
+   "outcome": "fixed",
+   "note": "stops at once when nothing is owed"
+  },
+  {
+   "id": "SIR-554",
+   "severity": "info",
+   "title": "'Fed. ID No.' and 'Employer's ID' without dashes still don't stop a certificate from being read",
+   "file": "operations/certificate_reader.py",
+   "line": 57,
+   "outcome": "catch-up",
+   "note": "rare or wording",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-561",
+   "severity": "low",
+   "title": "Approving a refund that Stripe already shows says 'Make the refund at Stripe' above a page that says to cancel it",
+   "file": "payments/views.py",
+   "line": 1068,
+   "outcome": "fixed",
+   "note": "same fix as SIR-551"
+  },
+  {
+   "id": "SIR-562",
+   "severity": "info",
+   "title": "A refund of another amount that later fails at Stripe has already let the kept credit go",
+   "file": "payments/refund_requests.py",
+   "line": 687,
+   "outcome": "catch-up",
+   "note": "rare or wording",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-563",
+   "severity": "info",
+   "title": "The daily look-back still counts as finished when a payment's check fails for a reason other than Stripe",
+   "file": "payments/sync.py",
+   "line": 413,
+   "outcome": "catch-up",
+   "note": "rare or wording",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-564",
+   "severity": "info",
+   "title": "A transfer that is not used up makes the nightly job rebuild the books hundreds of times under the books' lock",
+   "file": "ledger/reserve_due.py",
+   "line": 331,
+   "outcome": "fixed",
+   "note": "same fix as SIR-553"
+  },
+  {
+   "id": "SIR-565",
+   "severity": "info",
+   "title": "'Fed. ID', 'Taxpayer No.' and 'SS No.' before a number without dashes still don't stop a certificate from being read",
+   "file": "operations/certificate_reader.py",
+   "line": 56,
+   "outcome": "catch-up",
+   "note": "rare or wording",
+   "issue": "#744"
+  }
+ ]
+}

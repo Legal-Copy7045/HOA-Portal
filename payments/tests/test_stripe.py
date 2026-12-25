@@ -365,7 +365,7 @@ def test_returned_bank_payment_is_reversed_and_the_board_told(client, w):
     _pi_id, ch_id = w["fake"].pay(checkout.session_id, bank=True)
     _return(client, checkout)
     assert ledger.balance(w["lot"].pk) == 5_000
-    w["fake"].charges[ch_id]["status"] = "failed"
+    w["fake"].take_back(ch_id)
     sync.poll_recorded()
     sync.poll_recorded()  # once only
     assert ledger.balance(w["lot"].pk) == 15_000

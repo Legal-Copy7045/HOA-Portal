@@ -280,15 +280,15 @@ def my_account(request):
 
 
 def _autopay_paused_words() -> str:
-    from payments import autopay_pause
+    from payments import autopay_pause, opening_hold
 
-    return autopay_pause.OWNER_LINE
+    return autopay_pause.OWNER_LINE if autopay_pause.paused() else opening_hold.OWNER_LINE
 
 
-def _autopay_all_paused() -> bool:
-    from payments import autopay_pause
+def _autopay_waits(lot_id: int) -> bool:
+    from payments import autopay_pause, opening_hold
 
-    return autopay_pause.paused()
+    return autopay_pause.paused() or opening_hold.holds(lot_id)
 
 
 def render_my_account(request, *, lot_id=None, option="", **state):
@@ -382,7 +382,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             # only homes whose autopay is on (SIR-505, SIR-604)
             and a["autopay_line"]["chip"]
             not in ("Autopay: Off", "Autopay: Paused", "Autopay: Being set up")
-            and _autopay_all_paused()
+            and _autopay_waits(lot.pk)
         )
         # Which upcoming charges autopay pays (B082): the dues, and special
         # assessment installments only when the payer included them in the
@@ -795,7 +795,7 @@ def lot_ledger(request, pk):
     own = conflicts.own_matter(request.user, lot)
     # Reversing an owner's charge (D146): the board reverses; the manager
     # proposes, except an entry they posted today.
-    from ledger import charge_reversals
+    from ledger import charge_reversals, disbursements
 
     waiting_reversals = charge_reversals.waiting_for_lot(request.user, lot.pk)
     for req in waiting_reversals:
@@ -814,6 +814,8 @@ def lot_ledger(request, pk):
             "propose_only_ids": {
                 e.pk for e in page if not services.reverses_alone(request.user, e)
             },
+            # A refund by check is taken back by voiding the check (#650).
+            "refund_check_ids": disbursements.check_entry_ids(e.pk for e in page),
             "own_matter": own,
             "own_note": conflicts.note_for(lot, request.user),
             # On one's own home it stays unseen, as for every owner.

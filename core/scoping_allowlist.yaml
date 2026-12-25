@@ -1628,10 +1628,14 @@
   "apply": {uses: 1, reason: "allocation"}
   "charge_status": {uses: 1, reason: "allocation"}
   "charges": {uses: 1, reason: "allocation"}
+  "free_credit": {uses: 1, reason: "allocation: autopay sees the credit that will pay later charges, a sum only"}
+  "left_of_next": {uses: 1, reason: "allocation: autopay sees what the next charge will cost, a sum only"}
   "load_book": {uses: 1, reason: "allocation"}
   "on_the_way_to": {uses: 1, reason: "allocation: autopay sees which charges a bank payment still processing will pay, in memory only"}
+  "open_after": {uses: 1, reason: "what would have been open of a home's charges had its bank payments arrived that day, on the account as it stood; called by the late fee and interest runs after their permission check, returns amounts only"}
   "open_before": {uses: 1, reason: "allocation"}
   "post_moved": {uses: 1, reason: "allocation"}
+  "release_held": {uses: 1, reason: "allocation: after payments.manage on the refund request, applies the home's own credit; nothing is shown"}
   "state_as_of": {uses: 1, reason: "allocation"}
   "unapplied_credit": {uses: 1, reason: "allocation"}
 "ledger/anomalies.py":
@@ -1838,6 +1842,7 @@
   "board_items": {uses: 1, reason: "disbursement items"}
   "board_person_ids": {uses: 1, reason: "disbursement recipients"}
   "book_cents": {uses: 1, reason: "checks in the cash book"}
+  "check_entry_ids": {uses: 1, reason: "which ledger entries belong to a refund check, so nobody reverses one by hand (#650); returns ids to the service and the ledger page only"}
   "check_status": {uses: 1, reason: "disbursement state"}
   "checks_for_account": {uses: 1, reason: "checks for owners"}
   "checks_pdf": {uses: 1, reason: "a sole board member's own-refund step, after checks_pdf refused what the actor may not print"}
@@ -1855,6 +1860,7 @@
   "outstanding_checks": {uses: 1, reason: "checks in the cash book"}
   "payee_owners": {uses: 1, reason: "disbursement payee"}
   "propose_refund": {uses: 1, reason: "refund proposal"}
+  "recent_returnable": {uses: 1, reason: "how much of a home's credit a bank can still take back (#650); shown only on the refund pages, after disbursement permission"}
   "recipient_person_ids": {uses: 2, reason: "check payees and the current owners of a credit that stays with the home"}
   "register_rows": {uses: 1, reason: "check register"}
   "reserve_surplus": {uses: 1, reason: "reserve surplus"}
@@ -2298,6 +2304,7 @@
   "_enrolled_accounts": {uses: 1, reason: "autopay accounts"}
   "_failed": {uses: 1, reason: "autopay failed"}
   "_failed_after_window": {uses: 1, reason: "autopay: a one-time bank payment that failed after the window (system task)"}
+  "_late_notice": {uses: 1, reason: "autopay: the account's own notice about a month posted late, for its amount and day"}
   "_monthly_held": {uses: 1, reason: "autopay monthly in flight"}
   "_payer_emails": {uses: 1, reason: "autopay emails"}
   "_read_back": {uses: 1, reason: "autopay check"}
@@ -2308,6 +2315,7 @@
   "board_failure_items": {uses: 1, reason: "autopay failures for the board"}
   "board_summary": {uses: 1, reason: "autopay board"}
   "bridge_text": {uses: 1, reason: "autopay bridge text"}
+  "cancel": {uses: 1, reason: "finds the login whose card it was, to email them that somebody else turned their automatic payment off (#650)"}
   "change_schedule": {uses: 1, reason: "autopay schedule"}
   "charge_approved": {uses: 1, reason: "autopay approved"}
   "charge_due": {uses: 1, reason: "autopay run"}
@@ -2359,7 +2367,7 @@
   "fell_through": {uses: 2, reason: "late fees: whether a bank payment on this charge's own account failed or came back; answers yes or no"}
   "one_time_processing": {uses: 1, reason: "autopay on the way: the current account's processing one-time payments (amount and chosen charges), never shown"}
   "one_time_processing_cents": {uses: 1, reason: "year-ahead limit"}
-  "paid_in_time": {uses: 2, reason: "late fees: bank payments on this charge's own account sent before it was late; answers yes or no"}
+  "sent_by": {uses: 2, reason: "late fees and interest: bank payments of one account, sent by a day and on their way or cleared since (amount and chosen charges); never per payer"}
 "payments/checkout.py":
   "_from_payment_intent": {uses: 1, reason: "checkout state"}
   "_payer_account": {uses: 1, reason: "payer account"}
@@ -2381,6 +2389,8 @@
   "PaymentAlert.account_ids": {uses: 4, reason: "payment alert: every account its payment is or was on (moves included), so a board member is refused their own matter; account IDs only, never shown"}
   "RefundRequest.conflict_of_interest": {uses: 1, reason: "whose payment it is and every account it was on, to refuse an own matter"}
   "StripePayment.every_account_id": {uses: 1, reason: "every account a payment is or was on (moves included), so whoever was on one is refused its refund; account IDs only, never shown"}
+"payments/opening_hold.py":
+  "waiting_lot_ids": {uses: 1, reason: "the homes a posted opening-balance file left out (#652); returns ids to the hourly task and the board's own reminders"}
 "payments/pay_codes.py":
   "_only_the_newest": {uses: 1, reason: "pay code checkout: the same home's other pay-code checkouts (no person on them), under the home's lock, so only the newest page stays payable"}
   "_row": {uses: 1, reason: "pay code: the code row matching the typed code's hash (the code is the credential), or why it ended"}
@@ -2410,9 +2420,12 @@
   "_account_credit": {uses: 1, reason: "board refund page only after payments.manage on the payment: reads the paying account's balance to cap the refund; no owner sees it"}
   "_approved_open": {uses: 1, reason: "system poll and daily sweep, no actor: reads approved open refund requests to watch their payments at Stripe"}
   "_check_refunds_reserved": {uses: 1, reason: "after payments.manage on the payment: sums check refunds waiting on that account so a refund request and a check refund never share the credit"}
+  "_made": {uses: 1, reason: "system: Stripe's ids of the refunds already made for one approved request, so nobody is asked to make it again; no amounts or people are shown"}
+  "_made_by_hand": {uses: 1, reason: "system: whether a refund of an approved request was already dealt with by hand, so no credit is kept for it; answers yes or no"}
   "_matters": {uses: 1, reason: "The accounts a payment was and is on, only to say whether its refund is the asker's own matter; nothing of them is shown"}
   "_open_on_account": {uses: 1, reason: "after payments.manage on the payment: sums open requests on that account so two requests cannot exceed the credit"}
   "_record": {uses: 1, reason: "system, no actor: books a refund Stripe reports against its approved request (append-only ledger entry)"}
+  "_taken_back": {uses: 1, reason: "after payments.manage on the payment: whether its bank took it back"}
   "board_items": {uses: 1, reason: "My items for board members with payments.manage or refund_approve: open requests' home names and amounts only"}
   "limits": {uses: 1, reason: "after payments.manage on the payment: refunds already made and open requests, to show the most that can be refunded"}
   "open_for_payment": {uses: 1, reason: "after payments.manage on the payment: whether that payment already has an open request"}
@@ -2446,6 +2459,7 @@
   "_email_board_and_sysadmins": {uses: 1, reason: "reconciliation alert"}
   "close_before_first_charge": {uses: 1, reason: "poller: payment pages opened before the first portal charge day, closed at the processor; ids only"}
   "health": {uses: 1, reason: "payments health"}
+  "poll_missed_refunds": {uses: 1, reason: "system nightly check, no actor: when the last one finished, then poll_recent_refunds"}
   "poll_open_checkouts": {uses: 1, reason: "payments poll"}
   "poll_processing": {uses: 1, reason: "payments poll"}
   "poll_recent_refunds": {uses: 1, reason: "system 15-minute poll, no actor: matches refunds and disputes Stripe lists to their payments by charge id; nothing is shown"}

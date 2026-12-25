@@ -345,7 +345,7 @@ words: vendor insurance certificate coi w-9 w9 expired expiring renew remind rem
 1. Open [[Automations]] and find Ask vendors for insurance certificates and W-9s.
 2. Choose how many days to wait before the next email and propose it. Another board member approves it.
 3. The portal then emails a vendor before its certificate runs out, or when its W-9 is missing, and reminds it twice. My items tells you when a vendor doesn't answer.
-4. To have clear certificates accepted without you, turn on Accept a vendor's clear insurance certificate the same way. Unclear ones still wait for the board.
+4. To have clear certificates accepted without you, turn on Accept a vendor's clear insurance certificate the same way. Unclear ones and scanned ones still wait for the board.
 Vendors whose type of work needs no such document are never asked.
 
 ### Add a contract

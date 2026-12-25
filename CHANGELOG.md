@@ -11,6 +11,38 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.189.1 — 2026-12-25
+
+Corrections to payments and the books before owners pay through the portal. Automatic payments wait for the opening balances, a bank payment counts on the day it was sent, and refunds, returned payments and transfers to the reserve are recorded more exactly.
+
+- Action needed: After installing, and before the first portal charge day, post the opening balances, or record in Community settings that no home has one. No automatic payment is taken from that day on until one of the two is done. My items asks for it from 14 days before.
+
+### Added
+
+- The setting Go-live: there are no opening balances to load, with its citation, for a community that starts with every account at zero.
+- A month's charge posted more than a week after its due day is paid by automatic payment too. An email names the amount and the day first, and nothing is charged without that email.
+- A refund shows bank and check payments received in the last 10 days, because the bank can still take them back.
+
+### Changed
+
+- Only the person whose card or bank account pays can change how often it is charged. Another payer of the home can still turn automatic payments off, and the person who pays gets an email.
+- The month's interest is posted the day after the posting day, dated the posting day, so a bank payment sent that day counts in time.
+- Credit approved for an online refund is kept for that refund while the account owes something, and later charges no longer use it up.
+
+### Fixed
+
+- Interest is no longer charged on what a bank payment sent in time pays while the bank is still working on it. If the payment fails in the same month, the interest follows.
+- One transfer to the reserve that covers two months pays both, so what operating owes the reserve is no longer too high.
+- Bank payments returned after they were recorded, and refunds made while the portal was offline, are picked up more reliably.
+- A bank statement uploaded twice can't add its lines twice: lines that came in since the preview are marked and unchecked.
+- A refund paid by check is taken back only by voiding the check, never by reversing its entry.
+- A refund that Stripe shows as made is not asked for a second time. My items and the request's page say to cancel the request instead.
+- The time limit of the assessment lien reads four years, as in the Uniform Planned Community Act, instead of three.
+
+### Security
+
+- A scanned certificate waits for the board instead of being read by Gemini, because it could be a W-9 with its tax ID.
+
 ## 0.189.0 — 2026-12-25
 
 The portal can send the first two collection notices, post late fees and send the standard notices of an adopted budget or a board meeting. Every part is off until the board turns it on, and anything unusual still waits for a person. A home can be put on hold so that nobody writes to it by mistake, and a late fee now always needs the board resolution that sets it.

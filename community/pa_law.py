@@ -557,12 +557,13 @@ GUIDES["vote.show_turnout_to_owners"] = Guide(
 
 GUIDES["ledger.assessments_before_fees"] = Guide(
     DECLARATION,
-    "The Act does not say in what order an owner's payments pay their charges. Assessments, "
-    f"late charges, fines and interest are all part of the association's lien ({ACT} § 5302(a)(11) "
-    "and § 5315), so the Declaration or a board collection policy usually sets the order. "
-    "Oldest first is the common default; some policies pay assessments before fees.",
-    "Off (oldest first): Board collection policy, resolution 2027-03. On if the Declaration "
-    "says payments apply to assessments first (e.g. Declaration §7.6).",
+    "Unless the Declaration sets another order, the Act applies a payment on a past-due account "
+    f"to interest first, then late fees, then collection costs, then the assessment ({ACT} "
+    "§ 5315(i)). The portal does not follow that order yet: it pays the oldest charge first, or "
+    "assessments before fees with this on. Both come to the same while a home owes no interest, "
+    "late fees or costs.",
+    "Off (oldest first). On only if the Declaration says payments apply to assessments first "
+    "(e.g. Declaration §7.6).",
 )
 GUIDES["payments.credit_card_surcharge_bp"] = Guide(
     BOARD,
@@ -1136,8 +1137,8 @@ GROUP_NOTES["Collections legal"] = (
     f"({ACT} § 5315(a)); recording the Declaration is notice of it, and no further filing is "
     f"required to perfect it. It is enforced like a mortgage foreclosure or by an action for the "
     f"debt, and costs and reasonable attorney fees are recoverable when the Declaration provides "
-    f"for them (§ 5315). The lien is extinguished unless proceedings are begun within three years "
-    f"after the assessments become due (§ 5315(d)). Counsel collecting the debt is subject to the "
+    f"for them (§ 5315). The lien is extinguished unless proceedings are begun within four years "
+    f"after the assessments become due (§ 5315(e)). Counsel collecting the debt is subject to the "
     f"federal Fair Debt Collection Practices Act and the Pennsylvania Fair Credit Extension "
     f"Uniformity Act."
 )
@@ -1387,6 +1388,13 @@ GUIDES["golive.first_charge_on"] = Guide(
     f"{ACT} § 5302(a)(2)). It changes no amount and waives nothing: months before it are still "
     "owed and paid as before.",
     "2027-04-01: Board resolution 2027-02 (payments through the portal from April 1).",
+)
+GUIDES["golive.no_opening_balances"] = Guide(
+    BOARD,
+    "Not covered by the Act; whether any home owes or has paid ahead anything on the hand-over "
+    "day is a fact from the association's records, which the board confirms. It changes no "
+    "balance.",
+    "Yes: Board resolution 2027-02 (every home's account was at zero on March 31).",
 )
 
 
@@ -1719,8 +1727,8 @@ GUIDES["ai.monthly_limit_cents"] = Guide(
 # The collection policy (0.55.0, ledger/collection_policy.py).
 GROUP_NOTES["Collection policy"] = (
     f"Unpaid assessments, late charges and fees are a lien on the home from the day they are due "
-    f"({ACT} § 5315(a)); the lien is extinguished unless proceedings begin within three years "
-    f"(§ 5315(d)). The Act sets no collection timeline: the board adopts a collection policy and "
+    f"({ACT} § 5315(a)); the lien is extinguished unless proceedings begin within four years "
+    f"(§ 5315(e)). The Act sets no collection timeline: the board adopts a collection policy and "
     f"should apply it the same way to every owner. Collection costs and attorney fees are charged "
     f"only where the Declaration provides for them (§ 5315). Counsel or an agent collecting for "
     f"the association follows the federal Fair Debt Collection Practices Act, and the "

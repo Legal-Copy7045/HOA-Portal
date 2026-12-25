@@ -853,6 +853,9 @@ class AutopayEventKind(models.TextChoices):
     # Owner 2026-12-10: the payer chose whether monthly automatic payments
     # also pay special assessment installments (``installments`` on the row).
     SPECIAL = "special", "Special assessments setting changed"
+    # D-AUTOPAY-LATE: the payers were told that a month posted late (``code``, "YYYY-MM")
+    # is charged from ``charge_on``, at most ``amount_cents``.
+    LATE = "late", "Told of a month posted late"
 
 
 class AutopayEvent(ScopedAppendOnlyModel):
@@ -896,6 +899,9 @@ class AutopayEvent(ScopedAppendOnlyModel):
     installments = models.BooleanField(null=True, blank=True)
     # Why: a Stripe decline or error code, or "owner", "ownership_ended"...
     code = models.CharField(max_length=60, blank=True)
+    # Kind "late" only (D-AUTOPAY-LATE).
+    charge_on = models.DateField(null=True, blank=True)
+    amount_cents = models.BigIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

@@ -368,6 +368,11 @@ def _detail_context(request, batch, **forms_):
         # 0.91.0 (D204): put it on the board agenda, where the board decides it.
         "put_agenda": record_sources.put_offer(request.user, "disbursement", batch),
         "rows": rows,
+        # Until every check is written: a payment behind the credit may still come back.
+        "recent": disb.recent_returnable({line.account_id for line in lines})
+        if batch.kind == DisbursementKind.REFUND
+        and any(r["status"] in ("proposed", "to_issue") for r in rows)
+        else [],
         "to_issue": to_issue,
         "left_for_others": left_for_others,
         "is_recipient": person_id in recipients,

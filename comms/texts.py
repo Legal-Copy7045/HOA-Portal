@@ -253,12 +253,14 @@ def _will_owe(lot_id: int, due_on: datetime.date, today: datetime.date) -> bool:
     from ledger import allocation, carried_stage, collection_holds, services
     from ledger.accounts import current_account_id
     from ledger.models import EntryKind
-    from payments import autopay, autopay_pause, bank_status
+    from payments import autopay, autopay_pause, bank_status, opening_hold
 
     if carried_stage.with_attorney(lot_id, today) or collection_holds.in_force(lot_id):
         return False
     account_id = current_account_id(lot_id)
-    if not autopay_pause.paused() and autopay.will_pay(account_id, f"{due_on:%Y-%m}"):
+    if not (autopay_pause.paused() or opening_hold.holds(lot_id)) and autopay.will_pay(
+        account_id, f"{due_on:%Y-%m}"
+    ):
         return False
     # A bank payment on its way counts as paid: never urge paying twice.
     on_the_way = bank_status.one_time_processing(lot_id)
