@@ -1497,7 +1497,6 @@ def letter_closing(signature=None, *, closing: str = "Sincerely,") -> list:
 # classified here (core/tests/test_prefer_email_box.py).
 
 PREFER_EMAIL_KINDS = {
-    "invitation": "printed invitation letters (the welcome letter page) and the board's sample",
     "email_request": "letters asking an owner without an email address for one",
     "statement": "paper statements and the statement the board prints for a home",
     "arc_decision": "ARC decision letters (also emailed as an official notice)",
@@ -1509,6 +1508,8 @@ PREFER_EMAIL_KINDS = {
     "resolution": "Paper mail resolution notices",
 }
 POST_ONLY_KINDS = {
+    "invitation": "a printed invitation carries the code that activates the account; the "
+    "owner has no sign-in yet, so its one QR code is the activation code's (#664)",
     "delinquency_notice": "collection notices stay mailed first-class as the official notice "
     "(D153; the second and final go certified): choosing email adds an emailed copy, it "
     "never replaces the letter",

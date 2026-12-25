@@ -12,7 +12,19 @@
   since: "0.189.4"
   docs: docs/manual/security.md
   match: ["^unit:accounts/tests/test_first_day_signup\\.py::test_(a_used|an_old_link|a_replaced|a_made_up|a_mailbox|a_mistyped)"]
+- feature: "First letter for owners already here: which invitation gets it, its own wording and preview (D-LAUNCH-LETTER)"
+  since: "0.189.6"
+  docs: docs/manual/finance.md
+  match: ["^unit:community/tests/test_first_day_setup\\.py::test_(who_gets|a_buyer|the_boards_own|the_letters_page|the_default_letter|an_owner_already|on_paper|the_board_is)"]
 - feature: "Activating and signing in on a phone: the second step asks only for what the owner set up, no stray boxes, passkeys named after the device, the emailed code activates at once"
   since: "0.189.4"
   docs: docs/manual/owners.md
   match: ["^unit:accounts/tests/test_first_day_signup\\.py::test_(the_second_step|the_apps_own|a_passkey_is|the_right|a_co_owners|an_invitation)", "^manual:an owner's first day on a real phone"]
+- feature: "The setup steps: texts without a second code to the number just confirmed, one count through activating and setting up, More to set up afterwards, nothing about checks before the first charge"
+  since: "0.189.6"
+  docs: docs/manual/owners.md
+  match: ["^unit:community/tests/test_first_day_setup\\.py::test_(the_number|a_number|the_shortcut|while_a|another_or|continue_takes|a_code_left|picking|checks_are|a_practice|the_steps|after_all|my_items)"]
+- feature: "A photo chosen but not added to a home change request: sending stops once and asks"
+  since: "0.189.6"
+  docs: docs/manual/arc.md
+  match: ["^unit:regression/tests/test_unsent_files\\.py::test_"]

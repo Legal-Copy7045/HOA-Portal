@@ -654,10 +654,12 @@ portalButtonConfirm();
   }
   // The page as first loaded is a step back and forward can return to.
   var first = window.location.hash.slice(1);
+  // The hash may name a step inside the panel (#…-choose).
   var firstPanel = first && document.getElementById(first);
+  firstPanel = firstPanel && firstPanel.closest("[data-pay-panel]");
   if (!history.state) {
     history.replaceState({
-      payPanel: firstPanel && firstPanel.hasAttribute("data-pay-panel") ? first : document.querySelector("[data-pay-panel]").id
+      payPanel: (firstPanel || document.querySelector("[data-pay-panel]")).id
     }, "", window.location.href);
   }
   document.addEventListener("click", function (e) {

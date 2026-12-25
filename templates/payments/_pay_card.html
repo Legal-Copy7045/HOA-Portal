@@ -6,7 +6,7 @@
         <div class="label">{{ o.label }}{% if o.cheapest %} <span class="status tone-success" data-testid="cheapest">Cheapest</span>{% endif %}</div>
         <div class="small">{{ mp.quote.base_cents|cents }}{% if o.fee_cents %} + {{ o.fee_cents|cents }} surcharge{% else %}, no fee{% endif %}</div>
         <div class="value">{{ o.total_cents|cents }}</div>
-        <button type="submit"{% if o.cheapest %} aria-describedby="{{ mp.anchor }}-cheapest"{% endif %}>Pay {{ o.total_cents|cents }}</button>
+        <button type="submit"{% if o.cheapest %} aria-describedby="{{ mp.anchor }}-cheapest"{% endif %}>Pay {{ o.total_cents|cents }}<span class="sr-only"> by {{ o.label|lower }}</span></button>
         {% if o.cheapest %}<span class="sr-only" id="{{ mp.anchor }}-cheapest">Cheapest way to pay</span>{% endif %}
         {% if mp.show_costs %}<div class="small hoa-cost" data-testid="hoa-cost">HOA costs: <strong>{{ o.hoa_cost_cents|cents }}</strong></div>{% endif %}
         {# Under the costs, so every card's button and HOA costs line up (owner 2026-12-15: side by side). #}

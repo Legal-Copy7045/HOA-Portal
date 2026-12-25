@@ -38,6 +38,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 from comms.models import SmsVerification, UrgentNotice
 from core.locks import lock
 from core.outbound import http_request
+from core.scoping import system_access
 
 logger = logging.getLogger(__name__)
 
@@ -485,6 +486,50 @@ def confirm(*, user, code: str, request=None, urgent: bool = False) -> str:
     if not ok:
         raise SmsError("That code doesn't match. Check the text and try again.")
     return verification.number
+
+
+# How long after a code to the sign-in phone was accepted the same number counts as
+# confirmed for texts too (#667).
+SIGNIN_NUMBER_FRESH = timedelta(hours=1)
+
+
+def turn_on_with_signin_number(*, user, number: str, request=None) -> str:
+    """Urgent texts to the number this login confirmed by text for its sign-in codes within the
+    last hour: the box they checked is the consent, and no second code is asked. Returns
+    the number, or "" when it is another number or was confirmed longer ago (then
+    ``start_verification`` texts a code)."""
+    from accounts import phone_signin
+    from community import services as community
+
+    _require_may_choose(user)
+    if not available(request):
+        raise SmsError("Text messages are not switched on.")
+    number = normalize_number(number)
+    with system_access("text alerts: the sign-in phone"):
+        row = phone_signin.method_of(user)
+        by_text = row is not None and phone_signin.last_code_was_a_text(row)
+    since = timezone.now() - SIGNIN_NUMBER_FRESH
+    if (
+        row is None
+        or row.number != number
+        or row.last_verified_at is None
+        or row.last_verified_at < since
+        or not by_text  # a call proves the number rings, not that it gets texts
+    ):
+        return ""
+    with transaction.atomic():
+        # A code still waiting for a number typed before must not move the texts later.
+        lock("comms_sms_code_user", str(user.pk))
+        SmsVerification.objects.unscoped("sms: no code needed").filter(
+            user=user, used_at__isnull=True
+        ).update(used_at=timezone.now())
+        turned_on = community.set_sms_number(user=user, number=number, urgent=True)
+        _audit(
+            "sms.opted_in" if turned_on else "sms.number_changed",
+            actor=user,
+            request=request,
+        )
+    return number
 
 
 def stop(*, user, request=None) -> None:

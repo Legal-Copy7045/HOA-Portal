@@ -451,7 +451,7 @@ CHECKLIST_KIND = "checklist"
 
 
 def checklist_step(item, found):
-    """The dashboard's row for the Getting started item: "Finish setting up · N left"
+    """The dashboard's row for the Getting started item: "Finish setting up · N of M done"
     with Open to the list (owner 2026-12-21)."""
     import dataclasses
 
@@ -467,7 +467,7 @@ def checklist_step(item, found):
         return item
     return dataclasses.replace(
         item,
-        title=f"Finish setting up · {count} left",
+        title=f"{found.name} · {found.done} of {found.total} done",
         detail=line,
         action_label="Open",
         action_url=reverse("getting_started"),

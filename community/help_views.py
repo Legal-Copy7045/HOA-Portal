@@ -187,6 +187,8 @@ def _own_welcome_letter(user) -> dict | None:
     kind, lot = welcome_letter.home_for(person)
     if lot is None:
         return None
+    if welcome_letter.invitation_kind(person, lot) == welcome_letter.LAUNCH:
+        return None  # it asks owners already here to activate, and they have (D-LAUNCH-LETTER)
     subject, paras = welcome_letter.rendered(person, lot, kind=kind)
     return {"subject": subject, "paragraphs": paras}
 

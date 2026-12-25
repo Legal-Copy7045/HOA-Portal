@@ -110,3 +110,4 @@ features:
   paid_checks_figures.yaml@0.189.3: nothing_to_do
   messages_reach_1225.yaml@0.189.3: nothing_to_do
   recovery_728.yaml@0.189.3: nothing_to_do
+  first_day_1225.yaml@0.189.6: ["Print invitation letters with an activation code"]

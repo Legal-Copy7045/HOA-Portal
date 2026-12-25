@@ -32,7 +32,9 @@ PLACEHOLDERS = {
     "home": "The home's street address",
     "portal_address": "The owner portal's web address",
     "dues": "The monthly {term} per home in effect today",
-    "due_day": "The day of the month it is due",
+    "due_day": "The day of the month it is due, as a number (1)",
+    "due_on": "The day of the month it is due, in words (1st)",
+    "community": "The community's short name",
     "term": "What the monthly charge is called (e.g. assessment)",
     "contact": "The contact line from Letters and certificates",
     "documents": "The governing documents in the library, by title",
@@ -42,9 +44,10 @@ PLACEHOLDERS = {
 }
 
 # {signup} (owner 2026-12-08, B084): in the emailed invitation it becomes the
-# "Activate your Account" button (the plain link in the text part); everywhere
-# else (the printed letter, which has its own code box, the after-sale email,
-# the Welcome page) it and a lead-in line ending in ":" are left out.
+# "Activate your Account" button (the plain link in the text part); in the printed
+# letter, whose code box is on the next page, it says so (``CODE_ON_NEXT_PAGE``) and the
+# board's own lead-in line ending in ":" is left out; everywhere else (the after-sale
+# email, the Welcome page) it and any lead-in line are left out.
 SIGNUP = "{signup}"
 SIGNUP_LEAD = "You can now activate your Homeowner Account on our portal:"
 HOUSEHOLD_SIGNUP_LEAD = "You can now activate your account on our portal:"
@@ -54,7 +57,14 @@ HOUSEHOLD_SIGNUP_LEAD = "You can now activate your account on our portal:"
 # dues, no paying). Which one a person gets comes from their relationship to
 # the home (``kind_for``), never from a choice anyone makes.
 OWNER, HOUSEHOLD = "owner", "household"
-KINDS = (OWNER, HOUSEHOLD)
+KINDS = (OWNER, HOUSEHOLD, "launch")
+
+# A third wording (#664, D-LAUNCH-LETTER): owners who already lived here when the portal
+# opened aren't new to the neighborhood. Only an invitation uses it (``invitation_kind``).
+LAUNCH = "launch"
+ALREADY_HERE_DAYS = 90
+# What the printed letter says where the email has its button: the code is overleaf.
+CODE_ON_NEXT_PAGE = "Your personal activation code is on the next page, with a QR code to scan."
 
 # The default wording (owner 2026-12-01): short, warm, a welcome to the
 # neighborhood and the assessment; sign-up and payment details go on the
@@ -65,7 +75,7 @@ DEFAULT_BODY = (
     "Welcome to {association}, and welcome home to {home}! We're so glad you're here, and "
     "we hope you'll soon feel part of the neighborhood.\n\n"
     "The association looks after the things we all share and keeps our community a lovely "
-    "place to live. Every home contributes a monthly {term} of {dues}, due on day {due_day} "
+    "place to live. Every home contributes a monthly {term} of {dues}, due on the {due_on} "
     "of each month. It pays for upkeep, insurance and our savings for future repairs. "
     "{how_to_pay}\n\n"
     "Our governing documents ({documents}) explain how the community runs, and they are "
@@ -90,11 +100,30 @@ HOUSEHOLD_DEFAULT_BODY = (
     "We look forward to meeting you. Welcome to the neighborhood!"
 )
 
+LAUNCH_DEFAULT_SUBJECT = "Activate your {community} account"
+LAUNCH_DEFAULT_BODY = (
+    "Dear {salutation},\n\n"
+    "{association} now has an owner portal, and your account for {home} is ready. "
+    "Activating it takes a few minutes, and there is no password to remember.\n\n"
+    f"{SIGNUP_LEAD}\n\n"
+    "{signup}\n\n"
+    "In the portal you can see your account and pay the monthly {term} of {dues}, due on "
+    "the {due_on} of each month. {how_to_pay} You can also follow news and meetings, send "
+    "requests to the board, and read our governing documents ({documents}).\n\n"
+    "You can always open the portal at {portal_address}. If you have a question, "
+    "{contact} is happy to help."
+)
+
 _DEFAULTS = {
+    LAUNCH: (LAUNCH_DEFAULT_SUBJECT, LAUNCH_DEFAULT_BODY),
     OWNER: (DEFAULT_SUBJECT, DEFAULT_BODY),
     HOUSEHOLD: (HOUSEHOLD_DEFAULT_SUBJECT, HOUSEHOLD_DEFAULT_BODY),
 }
-_SAVED_EVENT = {OWNER: "welcome.letter_saved", HOUSEHOLD: "welcome.household_letter_saved"}
+_SAVED_EVENT = {
+    OWNER: "welcome.letter_saved",
+    HOUSEHOLD: "welcome.household_letter_saved",
+    LAUNCH: "welcome.launch_letter_saved",
+}
 
 _TOKEN = re.compile(r"\{([a-z_]+)\}")
 
@@ -189,7 +218,9 @@ def values(person=None, lot=None) -> dict[str, str]:
     from community.rules import rule
     from community.terms import charge_term
     from core.money import format_cents
+    from core.site_name import short_name
     from ledger import dues
+    from ledger.letters import _ordinal
 
     profile = CommunityProfile.get()
     amount = dues.current_amount()
@@ -217,6 +248,8 @@ def values(person=None, lot=None) -> dict[str, str]:
         "portal_address": pdf_portal_address(),
         "dues": format_cents(amount) if amount is not None else "set by the board",
         "due_day": str(due_day or 1),
+        "due_on": _ordinal(int(due_day or 1)),
+        "community": short_name(),
         "term": charge_term().variants()["term"],
         "contact": (profile.letter_contact or profile.signin_help_contact or "the board").strip(),
         "documents": _documents(),
@@ -308,11 +341,72 @@ def home_for(person):
     return None, None
 
 
+def already_here(person, lot) -> bool:
+    """Whether an owner of ``lot`` lived here before the portal opened: on the deed for
+    ``ALREADY_HERE_DAYS`` or more, or, while the portal's first charge is still ahead,
+    the home's first owner on record (their start date may be the day they were loaded)."""
+    import datetime
+
+    from django.utils import timezone
+
+    from community.models import Ownership
+    from ledger import go_live
+
+    if person is None or lot is None:
+        return False
+    with system_access("welcome letter: already an owner?"):
+        own = (
+            Ownership.objects.active()
+            .filter(person=person, lot=lot)
+            .order_by("start_date", "pk")
+            .first()
+        )
+        if own is None:
+            return False
+        if own.start_date <= timezone.localdate() - datetime.timedelta(days=ALREADY_HERE_DAYS):
+            return True
+        return (
+            go_live.before_first_charge() is not None
+            and not Ownership.objects.filter(lot=lot, start_date__lt=own.start_date).exists()
+        )
+
+
+def launch_or_owner() -> str:
+    """The wording owners already here get: the launch letter, unless the board wrote
+    only its own welcome letter (its words are never replaced by a default)."""
+    if current(LAUNCH)[2] is None and current(OWNER)[2] is not None:
+        return OWNER
+    return LAUNCH
+
+
+def invitation_kind(person, lot) -> str:
+    """Which wording opens this person's invitation, printed or emailed."""
+    kind = kind_for(person, lot)
+    if kind == OWNER and already_here(person, lot):
+        return launch_or_owner()
+    return kind
+
+
+def editor_anchor() -> str:
+    """Where Letters and certificates has the wording most owners get now."""
+    return "#welcome-letter-launch" if sample_kind() == LAUNCH else "#welcome-letter"
+
+
+def sample_kind() -> str:
+    """The wording most owners get now, for the roll-out page's preview."""
+    from ledger import go_live
+
+    return launch_or_owner() if go_live.before_first_charge() is not None else OWNER
+
+
 def _place_signup(paras: list[str], signup: str, lead: str = SIGNUP_LEAD) -> list[str]:
     """The paragraphs with {signup} replaced by ``signup`` (a paragraph of its
     own), or, when ``signup`` is "", with it and its lead-in line left out.
     A wording without {signup} gets the sign-up paragraph before its last
-    paragraph when ``signup`` is given."""
+    paragraph when ``signup`` is given. On paper (``CODE_ON_NEXT_PAGE``) a lead-in the
+    board wrote is left out: it speaks of a button the paper doesn't have."""
+    ours = (SIGNUP_LEAD, HOUSEHOLD_SIGNUP_LEAD)
+    paper = signup == CODE_ON_NEXT_PAGE
     out: list[str] = []
     found = False
     for p in paras:
@@ -322,31 +416,36 @@ def _place_signup(paras: list[str], signup: str, lead: str = SIGNUP_LEAD) -> lis
         found = True
         rest = p.replace(SIGNUP, "").strip()
         if signup:
-            if rest:
+            if rest and not (paper and rest.endswith(":")):
                 out.append(rest)
+            elif paper and out and out[-1].rstrip().endswith(":") and out[-1] not in ours:
+                out.pop()
             out.append(signup)
         elif rest and not rest.endswith(":"):
             out.append(rest)
         elif not rest and out and out[-1].rstrip().endswith(":"):
             out.pop()  # the lead-in ("You can now set up ... portal:")
     if signup and not found:
-        at = max(len(out) - 1, 0)
+        at = len(out) - 1 if len(out) > 1 else len(out)
         out[at:at] = [lead, signup]
     return out
 
 
 def rendered(
-    person=None, lot=None, *, signup: str = "", kind: str | None = None
+    person=None, lot=None, *, signup: str = "", kind: str | None = None, salutation: str = ""
 ) -> tuple[str, list[str]]:
     """(subject, paragraphs) for one person at one home, in the wording of
     their relationship to it (``kind_for``) unless ``kind`` is given (the
     board's samples). ``signup`` is the paragraph that takes {signup}'s
-    place (the emailed invitation's marker); "" leaves it out."""
+    place (the emailed invitation's marker); "" leaves it out. ``salutation``: who the
+    letter greets, when it is for more than ``person`` (both owners of a home)."""
     kind = kind or kind_for(person, lot)
     subject, body, _row = current(kind)
     vals = values(person, lot)
+    if salutation:
+        vals["salutation"] = salutation
     raw = [p.strip() for p in body.split("\n\n") if p.strip()]
-    lead = SIGNUP_LEAD if kind == OWNER else HOUSEHOLD_SIGNUP_LEAD
+    lead = HOUSEHOLD_SIGNUP_LEAD if kind == HOUSEHOLD else SIGNUP_LEAD
     paras = [fill(p, vals) for p in _place_signup(raw, signup, lead)]
     paras = [p for p in paras if p]
     if vals["email_topics"] and "{email_topics}" not in body:
@@ -355,12 +454,14 @@ def rendered(
     return fill(subject.replace(SIGNUP, "").strip(), vals), paras
 
 
-def letter_paragraphs(person=None, lot=None, *, signup: str = "", kind=None) -> list:
+def letter_paragraphs(
+    person=None, lot=None, *, signup: str = "", kind=None, salutation: str = ""
+) -> list:
     """The letter's body as house-style core.pdf paragraphs (no letterhead,
     address block or subject: ``letter_pdf_paragraphs`` adds those)."""
     from core import pdf
 
-    _subject, paras = rendered(person, lot, signup=signup, kind=kind)
+    _subject, paras = rendered(person, lot, signup=signup, kind=kind, salutation=salutation)
     return pdf.paragraphs([pdf.plain(p) for p in paras])
 
 
@@ -386,7 +487,8 @@ def letter_pdf_paragraphs(
 
     from core import pdf
 
-    subject, paras = rendered(person, lot, signup=signup, kind=kind)
+    who = salutation if person is not None else ""
+    subject, paras = rendered(person, lot, signup=signup, kind=kind, salutation=who)
     # The wording may open with its own "Dear {salutation}," (the default does).
     own_greeting = bool(paras) and paras[0].lower().startswith("dear ")
     return [
@@ -396,7 +498,7 @@ def letter_pdf_paragraphs(
             subject=pdf.plain(subject),
             salutation="" if own_greeting else f"Dear {pdf.plain(salutation)},",
         ),
-        *letter_paragraphs(person, lot, signup=signup, kind=kind),
+        *letter_paragraphs(person, lot, signup=signup, kind=kind, salutation=who),
     ]
 
 
@@ -417,7 +519,7 @@ def preview_pdf(actor, kind: str = OWNER) -> bytes:
     )
     # Just the letter page: a printed invitation adds its "Getting started"
     # page (activation code, payments) after it.
-    paras += [*pdf.letter_closing(), *pdf.prefer_email_box("invitation")]
+    paras += pdf.letter_closing()
     return pdf.render(paras, title="Welcome letter (sample)")
 
 

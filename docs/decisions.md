@@ -5473,10 +5473,13 @@ A check of everything the portal sends found places where a message was lost, se
 
 ## D-FIRST-DAY. An owner's first day: a setup link by email, and pages that say what happened (owner, 2026-12-25)
 
-A trial of an owner's first day (issues #657 to #673) found places where a homeowner stopped.
+A trial of an owner's first day (issues #657 to #673) found places where a homeowner stopped. Two were the owner's to decide.
 
 - **A new setup link by email (#658, amends D59, D62).** Asked whether an owner who never added a way to sign in may send themselves a new link, the owner chose "Yes, by email". *Why it is safe*: until something is set up, the mailbox is all that login ever proved, and the link goes only to the address it confirmed, while that is still the one on the record. *Limits*: never a login that ever had a passkey, app, phone codes, a reset or a recovery (`setup_again_refusal`, checked in the worker and again when the link is used); never a seat, office or staff role, now or in the last 30 days (the board still sends theirs); 3 a day and 6 in 30 days, then the board; the page's own rate limit; audited `auth.setup_link_self_sent`, ids only. The answer on the page is the same for every address.
+- **Checks (#663).** The owner chose "As today, no check wording": while the first charge is ahead, the Paying step says to pay the way owners do today and does not mention checks. From the first charge day it says again that they are no longer accepted.
 - **D-INVITE-WHY (#659).** A used, replaced or expired invitation says which it is and what to do. Only the whole link or code learns it, never a name, address or home; a mailbox the board has since corrected learns nothing. The invitation keeps the hashes of its earlier links for this; they open nothing.
+- **D-LAUNCH-LETTER (#664).** Owners who lived here before the portal opened (on the deed 90 days or more, or the home's first owner on record while the first charge is ahead) get "First letter for owners already here", not a welcome to the neighborhood. A board that saved only its own welcome letter keeps sending that one: a default never replaces its words. The printed invitation has one QR code, the activation code's.
+- **Texts (#667).** A number confirmed for sign-in codes by text (not by a call) within the last hour gets urgent texts without a second code. The checked box is still the consent.
 
 ## D-LETTER-TENANT. A printed invitation never reaches a tenant unasked (issue #676, 2026-12-25)
 

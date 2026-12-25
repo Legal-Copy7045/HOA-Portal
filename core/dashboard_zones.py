@@ -1175,6 +1175,8 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
             if covers_balance(on_way, balance):
                 processing = True
                 started = min(b["started"] for b in on_way)
+                # What happens to the money leads, never "You owe" (#671).
+                headline = f"{format_cents(sum(b['amount_cents'] for b in on_way))} is on its way."
                 line = (
                     f"A bank payment of {format_cents(sum(b['amount_cents'] for b in on_way))}"
                     f" is processing (started {timezone.localtime(started):%b} "
@@ -1443,6 +1445,17 @@ def owner_tasks(user, *, request=None) -> list[dict]:
                 "sub": "Resolutions the board has passed and the policies in force",
                 "sub_short": "Resolutions and policies",
                 "url": reverse("resolutions"),
+                "icon": "file",
+            }
+        )
+    if policy.can(user, "document.view_owner") and on("documents"):
+        tasks.append(
+            {
+                "key": "documents",
+                "title": "Find a document",
+                "sub": "The Declaration, the rules, forms and meeting papers",
+                "sub_short": "Rules, forms and papers",
+                "url": reverse("documents"),
                 "icon": "file",
             }
         )

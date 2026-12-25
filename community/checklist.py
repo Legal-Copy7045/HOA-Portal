@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import datetime
 from dataclasses import dataclass
+from functools import cached_property
 
 from django.db import IntegrityError, transaction
 from django.urls import reverse
@@ -433,6 +434,7 @@ def _welcome_letter_step(user, marks) -> Step | None:
     every printed invitation and the opening of the emailed one. Done once
     the board has saved its own wording or this person said it is reviewed."""
     from community.models import HelpMark, WelcomeLetterVersion
+    from community.welcome_letter import editor_anchor
     from core.scoping import system_access
 
     if not policy.can(user, "letters.manage"):
@@ -442,9 +444,10 @@ def _welcome_letter_step(user, marks) -> Step | None:
     return Step(
         "welcome_letter",
         "Review the welcome letter",
-        "Every invitation, printed or emailed, opens with the board's welcome letter. Read it "
-        "and adjust the wording before invitations are sent.",
-        reverse("letters_settings") + "#welcome-letter",
+        "Every invitation, printed or emailed, opens with the board's letter: one for new owners, "
+        "one for owners already here. Read them and adjust the wording before invitations are "
+        "sent.",
+        reverse("letters_settings") + editor_anchor(),
         saved or (HelpMark.Kind.OPENED, "welcome_letter") in marks,
         "Welcome letter",
         action="seen_welcome_letter",
@@ -593,6 +596,12 @@ def _autopay_step(user, roles, marks, request) -> Step | None:
 @dataclass
 class Checklist:
     steps: list[Step]
+    user: object = None
+
+    @cached_property
+    def name(self) -> str:
+        """Read only where the list is shown: the menu's count on every page isn't."""
+        return list_name(self.user) if self.user is not None else "Finish setting up"
 
     @property
     def done(self) -> int:
@@ -637,7 +646,7 @@ def for_user(user, request=None) -> Checklist | None:
     if not enabled_for(user, request):
         return None
     found = steps(user, request)
-    return Checklist(found) if found else None
+    return Checklist(found, user=user) if found else None
 
 
 def for_dashboard(user, request=None) -> Checklist | None:
@@ -733,6 +742,17 @@ def payment_item(user, request=None):
     )
 
 
+def list_name(user) -> str:
+    """What the list is called: "More to set up" for a homeowner who went through the owner
+    setup steps and was told they're all set (#670), else "Finish setting up"."""
+    from accounts import phone_signin
+    from community import owner_setup
+
+    if owner_setup.finished_at(user) is not None and not phone_signin.elevated(user):
+        return "More to set up"
+    return "Finish setting up"
+
+
 def _finish_left(found: Checklist) -> list[Step]:
     """The steps the Finish setting up item counts: payments have an item of their own."""
     return [s for s in found.waiting if not s.in_my_items and s.key != PAY_KEY]
@@ -782,12 +802,13 @@ def my_items(user, request=None) -> list:
     found = for_dashboard(user, request)
     if not finish_shows(found):
         return out
-    count, line = summary(found)
+    _count, line = summary(found)
     return [
         *out,
         Item(
             "My home",
-            f"Finish setting up · {count} left",
+            # The same count as the Getting started page (#670: "6 left" beside "2 of 10").
+            f"{found.name} · {found.done} of {found.total} done",
             line,
             reverse("getting_started"),
             "info",

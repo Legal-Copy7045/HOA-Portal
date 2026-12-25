@@ -58,11 +58,14 @@ def test_resumable_from_help_and_the_dashboard_card(client, w):
     assert f'href="{FLOW}"' in help_page
     home = client.get(reverse("home")).content.decode()
     found = checklist.for_user(w["owner"])
-    # Owner 2026-12-21: one "Finish setting up · N left" item opening the list, with
+    # Owner 2026-12-21: one "Finish setting up · N of M done" item opening the list, with
     # Not now (30 days) and Don't show again.
-    count, line = checklist.summary(found)
+    _count, line = checklist.summary(found)
     assert 'data-testid="checklist-links"' in home
-    assert f"Finish setting up · {count} left" in home and html.escape(line) in home
+    assert (
+        f"Finish setting up · {found.done} of {found.total} done" in home
+        and html.escape(line) in home
+    )
     assert 'data-testid="checklist-snooze"' in home and "Don't show again" in home
     assert f'href="{reverse("getting_started")}"' in home
     # Not now: gone for 30 days, back after.

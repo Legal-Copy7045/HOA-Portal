@@ -144,6 +144,8 @@ def test_nothing_due_allows_up_to_a_year_and_refuses_more(client, aw):
     page = client.post(url, {"amount": "2400.01"}).content.decode()
     assert "You can pay up to $2,400.00 online: a year of assessments ahead." in page
     assert "Choose how to pay" not in page
+    # The form goes to #...-choose: the reason has that id, so the page opens at it (#671).
+    assert page.split('role="alert"')[0].rsplit("<div", 1)[1].count('-choose"') == 1
     # The checkout checks again on the server.
     response = client.post(
         reverse("pay_checkout", args=[aw["lot"].pk]), {"method": "bank", "amount": "2400.01"}

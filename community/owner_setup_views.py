@@ -136,7 +136,7 @@ def _practice_tag(request, p) -> dict:
 
 
 def _practice_context(request, step, p) -> dict:
-    from payments.services import autopay_on, checks_accepted, online_payments_enabled
+    from payments.services import autopay_on, online_payments_enabled
 
     kind = p["s"]
     if step == wiz.HOME:
@@ -177,7 +177,7 @@ def _practice_context(request, step, p) -> dict:
             "cards": wiz.pay_cards(None) if can_autopay and not covered else [],
             "show_costs": _costs_shown(),
             "online": online_payments_enabled(request),
-            "checks": checks_accepted(request),
+            "no_checks_line": _no_checks_line(request),
             "grace": "",
         }
     ctx = _helper_context(request)
@@ -291,10 +291,14 @@ def owner_setup_step(request, step):
             wiz.mark(request.user, step, request=request)
             return redirect("owner_setup_step", step=wiz.next_step(step, request))
         return redirect("owner_setup_step", step=step)
+    before = 0 if p is not None else (3 if request.session.get("setup_steps_done") == 3 else 0)
     context = {
         "step": step,
-        "number": order.index(step) + 1,
-        "count": len(order),
+        # Right after activating, the count goes on from its three steps (#670).
+        "number": before + order.index(step) + 1,
+        "count": before + len(order),
+        "before": range(before),
+        "own_number": order.index(step) + 1,
         "back": wiz.prev_step(step, request),
         "steps": order,
     }
@@ -382,7 +386,9 @@ def _reach_context(request) -> dict:
     offered = wiz.texts_offered(request)
     number, opted_in = sms_settings(request.user)
     from community import notices
+    from core import phones
 
+    waiting = sms.pending(request.user) if offered and not opted_in else None
     # D44: the official-notices consent has no preset answer and says what
     # it covers (owner 2026-12-19 kept the wizard's email-or-mail choice; the
     # consent rules stay as on the Official notices page).
@@ -391,9 +397,11 @@ def _reach_context(request) -> dict:
         "notice_kinds": notices.NOTICE_KINDS,
         "notice_text": notices.CONSENT_TEXT,
         "texts": offered,
-        "text_number": wiz.suggested_text_number(request.user) if offered else "",
+        # While a code waits, the number it went to: Continue sends a new one there.
+        "text_number": (phones.display(waiting.number) if waiting else "")
+        or (wiz.suggested_text_number(request.user) if offered else ""),
         "texts_on": bool(number and opted_in),
-        "text_pending": sms.pending(request.user) if offered and not opted_in else None,
+        "text_pending": waiting,
         "address_lines": _address_lines(person),
     }
 
@@ -411,7 +419,9 @@ def _act_reach(request, action):
     from comms import sms
     from community import services
 
-    if action == "next":
+    code = request.POST.get("code", "").strip()
+    if action in ("next", "verify_text"):
+        # One form (#667): the choice above is kept whichever button is pressed.
         delivery = request.POST.get("delivery", "")
         if delivery in ("email", "post"):
             try:
@@ -424,8 +434,17 @@ def _act_reach(request, action):
             except services.CommunityError as exc:
                 messages.error(request, str(exc))
                 return redirect("owner_setup_step", step=wiz.REACH)
+    now = _reach_context(request) if action in ("next", "verify_text") else {}
+    no_choice = action == "next" and not delivery and not now["chosen"]
+    if action == "next" and not code:
         if request.POST.get("texts") == "on" and wiz.texts_offered(request):
             try:
+                number = sms.turn_on_with_signin_number(
+                    user=request.user, number=request.POST.get("number", ""), request=request
+                )
+                if number:
+                    messages.success(request, f"Urgent texts will go to {sms.masked(number)}.")
+                    return _say_later(request) if no_choice else None
                 verification = sms.start_verification(
                     user=request.user, number=request.POST.get("number", ""), request=request
                 )
@@ -437,8 +456,17 @@ def _act_reach(request, action):
                 return redirect("owner_setup_step", step=wiz.REACH)
             messages.info(request, sms.sent_words(verification))
             return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#text-code")
-        return None
-    if action == "verify_text":
+        if now["text_pending"]:
+            messages.info(
+                request,
+                "Urgent texts are off, because the code wasn't entered. You can turn them on "
+                "any time on My profile.",
+            )
+        return _say_later(request) if no_choice else None
+    if action == "verify_text" and not code:
+        messages.error(request, "Type the code we texted you.")
+        return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#text-code")
+    if action in ("next", "verify_text"):
         try:
             number = sms.confirm(
                 user=request.user,
@@ -449,8 +477,9 @@ def _act_reach(request, action):
         except sms.SmsError as exc:
             messages.error(request, str(exc))
             return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#text-code")
-        # Back to the step, not on: the delivery choice on the page is saved
-        # by Continue (the code form carries only the code).
+        if action == "next":
+            messages.success(request, f"Urgent texts will go to {sms.masked(number)}.")
+            return _say_later(request) if no_choice else None
         messages.success(
             request,
             f"Urgent texts will go to your number {sms.masked(number)}. "
@@ -460,11 +489,19 @@ def _act_reach(request, action):
     return None
 
 
+def _say_later(request) -> None:
+    """Continue with neither email nor mail picked (#667): said, never decided for them."""
+    messages.info(
+        request,
+        "You didn't pick email or mail. You can choose this later on My profile.",
+    )
+
+
 # --- Step 3: paying ------------------------------------------------------------------------
 
 
 def _pay_context(request) -> dict:
-    from payments.services import autopay_on, checks_accepted, online_payments_enabled
+    from payments.services import autopay_on, online_payments_enabled
 
     homes = wiz.homes(request.user)
     lot = homes[0] if homes else None
@@ -478,12 +515,22 @@ def _pay_context(request) -> dict:
         # The board's "show the HOA's costs" setting, as on My account's cards.
         "show_costs": _costs_shown(),
         "online": online_payments_enabled(request),
-        "checks": checks_accepted(request),
+        "no_checks_line": _no_checks_line(request),
         "grace": _grace_words(lot),
         # G3 (owner 2026-12-21): the first automatic payment's date while the
         # portal's first charge is still ahead.
         "first_charge": _first_charge_words(autopay=can_autopay),
     }
+
+
+def _no_checks_line(request) -> bool:
+    """Whether the Paying step says checks are no longer accepted: never while the
+    portal's first charge is still ahead, when owners pay the way they do today
+    (Steve 2026-12-24, #663)."""
+    from ledger import go_live
+    from payments.services import checks_accepted
+
+    return not checks_accepted(request) and go_live.before_first_charge() is None
 
 
 def _costs_shown() -> bool:
@@ -563,6 +610,7 @@ def _act_helper(request, action):
 def _done(request, practice=None):
     if practice is None:
         wiz.mark(request.user, wiz.DONE, request=request)
+        request.session.pop("setup_steps_done", None)
         row = wiz.progress(request.user)
         reach = _reach_context(request)
         from community import checklist

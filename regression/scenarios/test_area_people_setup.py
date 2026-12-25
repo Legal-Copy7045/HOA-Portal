@@ -1685,8 +1685,14 @@ def test_a_batch_invites_owners_without_a_login_and_stops_at_the_daily_cap(world
     message = effects.emails[-1]
     person = _person(invitation.person_id)
     assert message.to == [person.email]
-    subject, _body, _version = welcome_letter.current(welcome_letter.OWNER)
-    assert message.subject == subject
+    # The wording for this owner: welcoming a new one, or the first letter for one already
+    # here (D-LAUNCH-LETTER).
+    from core.scoping import system_access
+
+    with system_access("persona people and setup"):
+        lot = person.ownerships.select_related("lot").first().lot
+    kind = welcome_letter.invitation_kind(person, lot)
+    assert message.subject == welcome_letter.rendered(person, lot, kind=kind)[0]
     assert welcome_letter.SIGNUP_LEAD in message.body
     assert "{signup}" not in message.body
     assert "/invite/" in message.body

@@ -39,7 +39,7 @@
           <div class="form-actions"><button type="submit" class="secondary">Save wording</button><span class="small status tone-warning" data-unsaved-note hidden>Unsaved changes</span>{% if t.is_default %}<span class="small muted">Default wording</span>{% else %}<span class="small muted">Saved {{ t.updated_at|date:"M j, Y" }}</span>{% endif %}</div>
         </form></section>{% endfor %}
       <section class="card letter-wording" id="welcome-letter" data-testid="welcome-letter"><h2>Welcome letter</h2>
-        <p class="small muted">The formal welcome to new owners. For owners of record: it is the body of every printed invitation letter (the personal activation code is printed below it) and the emailed invitation itself, with an "Activate your Account" button where {signup} is{% if welcome_after_sale %}, and it is emailed to a new owner who already has a login after a sale{% endif %}. Every save is kept as a new version.</p>
+        <p class="small muted">The formal welcome to new owners. For owners who are new to the neighborhood: it is the body of their printed invitation letter (the personal activation code is on the next page) and the emailed invitation itself, with an "Activate your Account" button where {signup} is{% if welcome_after_sale %}, and it is emailed to a new owner who already has a login after a sale{% endif %}. Every save is kept as a new version.</p>
         <div class="letter-editor"><div>
         <form method="post" data-warn-unsaved="Welcome letter">{% csrf_token %}<input type="hidden" name="section" value="welcome">
           <p><label>Subject (the "RE:" line) <input type="text" name="subject" value="{{ welcome_subject }}" maxlength="200" class="wording"></label></p>
@@ -49,6 +49,18 @@
         {% if welcome_history %}<details class="small"><summary>Earlier versions ({{ welcome_history|length }})</summary><ul class="list small">{% for v in welcome_history %}<li>{{ v.saved_at|date:"M j, Y g:i A" }}{% if v.saved_by %} · {{ v.saved_by|person_name:"a board member" }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}
         </div>
         <aside class="letter-placeholders" data-testid="welcome-placeholders"><h3>Placeholders for the welcome letter</h3><dl class="kv small">{% for k, v in welcome_placeholders.items %}<dt>{{ "{" }}{{ k }}{{ "}" }}</dt><dd>{{ v }}</dd>{% endfor %}</dl></aside></div>
+      </section>
+      <section class="card letter-wording" id="welcome-letter-launch" data-testid="welcome-letter-launch"><h2>First letter for owners already here</h2>
+        <p class="small muted">For owners who lived here before the portal opened: on the deed for three months or more, or the home's owner on record before the first charge. It opens their invitation, printed or emailed, in place of the welcome letter above, and leads with activating the account.{% if launch_uses_welcome %} <strong>You saved your own welcome letter, so these owners get that one until you save this.</strong>{% endif %} Every save is kept as a new version.</p>
+        <div class="letter-editor"><div>
+        <form method="post" data-warn-unsaved="First letter for owners already here">{% csrf_token %}<input type="hidden" name="section" value="welcome_launch">
+          <p><label>Subject (the "RE:" line) <input type="text" name="subject" value="{{ launch_subject }}" maxlength="200" class="wording"></label></p>
+          <p><label>Letter <textarea name="body" rows="16" class="wording">{{ launch_body }}</textarea></label></p>
+          <div class="form-actions"><button type="submit" class="secondary">Save wording</button><a class="btn secondary" href="{% url 'welcome_letter_preview' %}?kind=launch" target="_blank" rel="noopener" data-testid="welcome-launch-preview">{% icon "file" %} Preview as PDF</a><span class="small status tone-warning" data-unsaved-note hidden>Unsaved changes</span>{% if launch_version %}<span class="small muted">Saved {{ launch_version.saved_at|date:"M j, Y" }}</span>{% else %}<span class="small muted">Default wording</span>{% endif %}</div>
+        </form>
+        {% if launch_history %}<details class="small"><summary>Earlier versions ({{ launch_history|length }})</summary><ul class="list small">{% for v in launch_history %}<li>{{ v.saved_at|date:"M j, Y g:i A" }}{% if v.saved_by %} · {{ v.saved_by|person_name:"a board member" }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+        </div>
+        <aside class="letter-placeholders"><h3>Placeholders</h3><p class="small muted">The same placeholders as the welcome letter above.</p></aside></div>
       </section>
       <section class="card letter-wording" id="welcome-letter-household" data-testid="welcome-letter-household"><h2>Welcome letter for household members</h2>
         <p class="small muted">For someone who lives at a home but isn't on the deed (a household member or tenant). It is their emailed invitation, with an "Activate your Account" button where {signup} is, and it is on their Welcome page after they sign up. It says nothing about the monthly {% term "term" %} or paying. Owners get the welcome letter above. Every save is kept as a new version.</p>

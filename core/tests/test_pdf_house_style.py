@@ -283,7 +283,7 @@ def test_the_invitation_letter_is_in_the_house_style(_defer, house):
 
     welcome_letter.save(
         subject="Welcome home",
-        body="A printed welcome for {home}.\n\nA second paragraph of the welcome.",
+        body="A printed welcome for {home}.\n\nA second paragraph of the welcome.\n\nThank you.",
         actor=house,
     )
     person, _lot = _paper_owner(house)
@@ -327,7 +327,7 @@ def test_with_the_default_wording_the_letter_is_one_page_and_each_owner_gets_two
     assert n == 2 and len(pages) == 4  # each owner's two pages together
     for letter, start in ((a, 0), (b, 2)):
         assert pdf._escape(letter.display_name) in pages[start]  # the letter page
-        assert "Welcome to the neighborhood!" in pages[start]
+        assert "Activate your" in pages[start]  # owners already here (D-LAUNCH-LETTER)
         assert "Getting started" in pages[start + 1]
         assert "(Page 1 of 2) Tj" in pages[start] and "(Page 2 of 2) Tj" in pages[start + 1]
 

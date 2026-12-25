@@ -1694,6 +1694,8 @@ class WelcomeLetterVersion(AppendOnlyModel):
         # household members and tenants at a home get their own wording.
         OWNER = "owner", "Welcome letter"
         HOUSEHOLD = "household", "Welcome letter for household members"
+        # Owners who already lived here when the portal opened (catch-up #664).
+        LAUNCH = "launch", "First letter for owners already here"
 
     kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.OWNER)
     subject = models.CharField(max_length=200, blank=True)

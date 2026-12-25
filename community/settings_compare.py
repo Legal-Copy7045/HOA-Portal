@@ -449,6 +449,7 @@ def _wording(words: _Words) -> dict:
         out[f"letter.{kind}.certified"] = _yes(f"{title}: certified mail", t.certified, "Yes", "No")
     for kind, title in (
         (welcome_letter.OWNER, "Welcome letter"),
+        (welcome_letter.LAUNCH, "First letter for owners already here"),
         (welcome_letter.HOUSEHOLD, "Welcome letter for household members and tenants"),
     ):
         subject, body, _version_row = welcome_letter.current(kind)

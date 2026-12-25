@@ -116,7 +116,7 @@ def test_the_dashboard_has_one_pay_route_and_says_processing(client, late):
     _bank(client, late, [late["c1"], late["c2"]])
     html = client.get(reverse("home")).content.decode()
     card = html.split('data-testid="owner-balance"', 1)[1].split("</section>", 1)[0]
-    assert "You owe $150.00." in card and "is processing" in card
+    assert "$150.00 is on its way." in card and "is processing" in card
     assert 'data-testid="owner-pay-now"' not in html
     assert 'data-testid="owner-see-account"' in card
 
