@@ -26461,6 +26461,7 @@ UNIT-50328: "comms/tests/test_statement_autosend.py::test_a_charge_reversed_agai
 UNIT-50329: "operations/tests/test_certificate_reader.py::test_a_file_not_read_to_its_end_waits_unread"
 UNIT-50330: "operations/tests/test_certificate_reader.py::test_an_answer_to_a_redirected_request_waits_for_the_board[True]"
 UNIT-50331: "operations/tests/test_certificate_reader.py::test_an_answer_to_a_redirected_request_waits_for_the_board[False]"
+UNIT-50332: "comms/tests/test_statement_autosend.py::test_a_test_key_put_in_before_the_letters_go_stops_the_send"
 UNIT-51501: "core/tests/test_child_env.py::test_every_program_started_with_its_own_environment_can_start_python"
 UNIT-51502: "core/tests/test_child_env.py::test_the_guard_names_a_start_that_skips_the_helper[empty]"
 UNIT-51503: "core/tests/test_child_env.py::test_the_guard_names_a_start_that_skips_the_helper[only_a_path]"

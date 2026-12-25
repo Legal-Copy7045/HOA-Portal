@@ -780,6 +780,12 @@ def _still_approved(send: ServiceSend) -> bool:
     return not statement_autosend.interested(standing.state(send.standing))
 
 
+def _test_key() -> bool:
+    from comms import statement_autosend
+
+    return statement_autosend.test_key()
+
+
 def run(send_id: int, *, attempt: int = 0) -> dict:
     """Send the letters of one pressed Send (the worker's job). Safe to run
     again at any point: it carries on from the letters already accepted."""
@@ -817,6 +823,12 @@ def run(send_id: int, *, attempt: int = 0) -> dict:
                 send,
                 "The board turned off or changed the automatic mailing of statements, or somebody "
                 "who approved it has a conflict of interest with PostGrid now.",
+                job,
+            )
+        if send.standing_id and _test_key():
+            return _fail(
+                send,
+                "PostGrid was given a test key, which mails nothing, before these statements went.",
                 job,
             )
         if job.forgotten():

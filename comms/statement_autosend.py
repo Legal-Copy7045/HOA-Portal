@@ -63,6 +63,11 @@ def _live_wanted() -> bool:
     return environment.is_production()
 
 
+def test_key() -> bool:
+    """PostGrid holds a key that mails nothing where real letters are due."""
+    return bool(print_mail.test_mode() and _live_wanted())
+
+
 def _service_problem() -> str:
     if not print_mail.feature_on():
         return "the print and mail service is switched off"
@@ -73,7 +78,7 @@ def _service_problem() -> str:
     ok, _why = print_mail.configured()
     if not ok:
         return "PostGrid isn't connected"
-    if print_mail.test_mode() and _live_wanted():
+    if test_key():
         return "PostGrid has a test key, which mails nothing"
     return ""
 
@@ -404,29 +409,27 @@ def _went(row: StatementRun) -> str:
     return f"{words}; {held} held back" if held else words
 
 
-def _gone() -> bool:
-    """This period's batch was mailed, or the portal handed it to PostGrid and the send
+def _gone(batch) -> bool:
+    """This period's ``batch`` was mailed, or the portal handed it to PostGrid and the send
     hasn't failed: nobody prints it."""
-    key = paper_statements.current()["key"]
-    batch = paper_statements.batch_for(key)
     if batch is None:
         return False
     if papermail.closing_event(batch) is not None:  # one marked not sent is no batch
         return True
-    row = _run_of(key)
+    row = _run_of(batch.statement_period)
     if row is None or row.outcome != StatementRun.QUEUED or row.mailing_id != batch.pk:
         return False
     end = service_send.end_step(row.send)
     return end is None or end.kind != ServiceSendStep.FAILED
 
 
-def panel(waiting: bool) -> dict:
-    """For Paper mail (``waiting``: a statement batch isn't mailed yet): whether it is
-    on, what stopped, and whether the portal is about to mail the batch."""
+def panel(waiting: bool, batch=None) -> dict:
+    """For Paper mail (``waiting``: a statement batch isn't mailed yet; ``batch``: this
+    period's): whether it is on, what stopped, and whether the portal is about to mail it."""
     on = standing.shown(STATEMENTS)
     return {
         "on": on,
         "trouble": trouble() if waiting else None,
         "taking": bool(waiting and on and _takes(paper_statements.current())),
-        "gone": _gone(),
+        "gone": _gone(batch),
     }
