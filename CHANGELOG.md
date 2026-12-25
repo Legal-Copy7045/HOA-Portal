@@ -11,6 +11,35 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.185.0 — 2026-12-25
+
+The portal can take over the routine steps of paying and matching bills: entering a clear bill, approving one the board already agreed to, and recording its payment from the bank statement. Every part is off until the board turns it on, and anything unusual still waits for a person. An invoice can be moved to another expense line when it is approved, and there are clearer rules for a bill approved by whoever entered it.
+
+- Action needed: After installing, a bill entered by a board member needs somebody else to approve it, unless they are the only board member. To allow it for small bills, open Settings, Approval rules, Approve a vendor invoice, and set May approve a bill they entered, up to.
+
+### Added
+
+- Settings has an Automations page: every automation with its switch, its limits, what waits and what it did lately. Turning one on or raising a limit needs a second board member; any board member can turn one off at once.
+- Enter and submit clear bills: an uploaded or emailed bill that reads clearly, from a vendor whose bills the board has approved before, becomes an invoice waiting for approval.
+- Approve routine bills: for each vendor, the board sets the expense line, the expected amount, a tolerance and a yearly limit. A bill inside all of them is approved when it is submitted, if the portal read it itself.
+- Record bill payments from the bank statement: a bank line that names one vendor and is exactly its open bill, or all its open bills together, is recorded as the payment. Other lines wait under Bank payments to check on Invoices.
+- The President and the Treasurer can each set a tolerance within the most the board approved, and the board is emailed. Board permissions says who may.
+- An approver can move an invoice to another expense line first. The change is recorded and the budget is checked again.
+
+### Changed
+
+- Whoever entered, sent in or submitted an invoice needs somebody else to approve it, except up to a limit the board sets for this, or while they are the only board member. Each such approval asks for a fresh passkey or app check and is marked.
+- Setup mode no longer lets somebody approve a bill they entered themselves.
+- The invoice page names who can approve instead.
+- Decisions waiting for you shows each invoice's expense line, and refuses an approval when the line has changed since.
+- The bank feed's automatic match no longer gives a line that names one vendor with an open bill to another vendor's payment of the same amount.
+
+### Security
+
+- Nobody approves a bill of a vendor they are, are paid by or have a declared interest in, at any amount, also as the only board member.
+- A bill that prints bank or payment app details, or comes from a vendor whose details changed lately, always waits for a person.
+- A bill of an amount the bank already paid to its vendor, booked as an expense without a bill, is pointed out when it is entered and always waits for a person.
+
 ## 0.184.0 — 2026-12-25
 
 Outside services that are topped up in advance, such as Twilio, can be matched from the bank statement: the top-up is the expense. The board first says how each service is paid, and nothing is entered for one that somebody still pays personally. The emergency sheet can be printed with the places where each login is kept, typed in instead of handwritten.

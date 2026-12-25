@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 
 from core import policy
 from documents.services import DocumentError
-from operations import bills, services
+from operations import bill_auto, bills, services
 
 FROM_BILL = "From the bill \u2014 check this."
 UNCLEAR = "Not clear on the bill: enter it by hand."
@@ -41,6 +41,7 @@ def list_context(user) -> dict:
         "ai_ready": ready,
         "ai_unconfirmed": not ready and bills.ai_unconfirmed(),
         "open_bills": rows,
+        "bills_enter_on": bill_auto.on(),
     }
 
 
@@ -66,6 +67,14 @@ def bill_upload(request):
     except DocumentError as exc:
         messages.error(request, str(exc))
         return redirect("invoices")
+    if reading.invoice_id:
+        messages.success(
+            request,
+            "The bill was clear, so the portal entered it, and it is approved as the board set up."
+            if reading.invoice.state == "approved"
+            else "The bill was clear, so the portal entered it and sent it for approval.",
+        )
+        return redirect("invoice_detail", pk=reading.invoice_id)
     return redirect(bills.check_url(reading))
 
 

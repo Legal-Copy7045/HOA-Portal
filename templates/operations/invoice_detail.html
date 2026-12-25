@@ -29,7 +29,7 @@
           <p data-testid="approval-confirm">{{ obj.amount_cents|cents }} to <strong>{{ obj.vendor }}</strong> for invoice {{ obj.number }}{% if obj.due_date %}, due {{ obj.due_date|date:"M j, Y" }}{% endif %}. {{ approvals|length }} of {{ needed }} approval{{ needed|pluralize }} so far.</p>
           {% if check.warnings %}<p class="small" data-testid="approval-has-warnings">{% icon "alert" %} {{ check.warnings|length }} check{{ check.warnings|length|pluralize }} failed: <a href="#invoice-checks">read Before you approve</a> first.</p>{% endif %}
           {% if not check.has_file %}<p class="alert warning small" role="status" data-testid="approve-needs-file">{% icon "alert" %}<span>Attach the invoice file first: Approve opens once a file has passed the upload checks and the malware scan.</span></p>{% endif %}
-          <form method="post" class="stack" data-shared-note>{% csrf_token %}
+          <form method="post" class="stack" data-shared-note>{% csrf_token %}<input type="hidden" name="line_seen" value="{{ obj.category_id }}">
             {% if can_books and check.has_file %}<fieldset class="form-grid" data-testid="approve-books"><legend class="field-label">In the books (saved with Approve)</legend>{{ books_form }}</fieldset>{% endif %}
             <div class="field"><label for="approve-note" class="wf-label">{% if check.warnings %}Why you approve it anyway{% if can_reject %}, or why you reject it <span class="muted">(needed either way)</span>{% else %} <span class="muted">(needed)</span>{% endif %}{% else %}Note <span class="muted">({% if can_reject %}optional to approve; needed to reject{% else %}optional{% endif %})</span>{% endif %}</label><textarea id="approve-note" name="note" rows="2"{% if check.warnings %} aria-describedby="invoice-checks-h"{% endif %}></textarea></div>
             <div class="form-actions">
@@ -37,8 +37,11 @@
               {% if can_reject %}<button type="submit" formaction="{% url 'invoice_action' obj.pk 'reject' %}" class="danger" data-confirm="{% acting_confirm "Reject this invoice? It will not be paid." %}">{% for_board "Reject" %}</button>{% endif %}
             </div>
           </form>
+          {% if lines %}<details data-testid="invoice-line"><summary>Change the expense line ({{ obj.category }})</summary><form method="post" action="{% url 'invoice_action' obj.pk 'line' %}">{% csrf_token %}<div class="field"><label for="invoice-line">Expense line</label><select id="invoice-line" name="category" required>{% for c in lines %}<option value="{{ c.pk }}"{% if c.pk == obj.category_id %} selected{% endif %}>{{ c }}</option>{% endfor %}</select><p class="hint small muted">The budget below is then checked on the new line, before you approve.</p></div><div class="form-actions"><button type="submit" class="secondary">Change the line</button></div></form></details>{% endif %}
         </section>
       {% endif %}
+      {% if obj.state == "pending_approval" and not can_approve %}<section class="card" data-testid="invoice-who-approves"><p class="small">{% if own_bill %}You entered or submitted this invoice. {% endif %}{% if others_can %}{% for u in others_can %}{% if not forloop.first %}{% if forloop.last %} or {% else %}, {% endif %}{% endif %}{{ u|person_name }}{% endfor %} can approve it{% if own_bill %} instead{% endif %}.{% else %}No board member can approve it now. It waits until one who didn't enter it, and has no interest in the vendor, can.{% endif %}</p></section>{% endif %}
+      {% if line_changes %}<section class="card" data-testid="invoice-line-changes"><p class="small">{% for c in line_changes %}{% actor_label c.changed_by %} moved it from {{ c.was }} to {{ c.now }} on {{ c.at|date:"M j, Y" }}.{% if not forloop.last %}<br>{% endif %}{% endfor %}</p></section>{% endif %}
       {% include "operations/_invoice_checks.html" %}
       {% if can_pay %}
         <section class="card"><h2>Record a payment</h2>
@@ -47,6 +50,7 @@
       {% elif claim and obj.state == "approved" %}
         <section class="card"><p class="small">{% icon "wallet" %} This invoice pays <a href="{% url 'reimbursement_detail' claim.pk %}">expense reimbursement claim #{{ claim.pk }}</a>: pay it from the claim.</p></section>
       {% endif %}
+      {% if routine %}<section class="card" data-testid="invoice-routine"><p class="small">{% icon "check" %} {% if routine.used %}Approved on {{ obj.routine_approval.at|date:"M j, Y" }} under the board's {% if user|can:"community.manage_rules" %}<a href="{% url 'automations' %}#bills_routine">routine bills</a>{% else %}routine bills{% endif %} for {{ obj.vendor.name }}, set up by {% for u in routine.used.behind %}{% if not forloop.first %} and {% endif %}{{ u|person_name }}{% endfor %}{% if routine.used.resolution %} ({{ routine.used.resolution }}){% endif %}.{% else %}{{ obj.vendor.name }} is on the board's {% if user|can:"community.manage_rules" %}<a href="{% url 'automations' %}#bills_routine">routine bills</a>{% else %}routine bills{% endif %}, but this one needs a person: {{ routine.why }}.{% endif %}</p></section>{% endif %}
       {% if obj.contract %}<section class="card"><p class="small">{% icon "book" %} Under contract <a href="{% url 'contract_detail' obj.contract_id %}">{{ obj.contract.title }}</a>{% if obj.contract_period %}: pre-approved for {{ obj.contract_period }}{% elif obj.state != "draft" %}: outside the contract's cap, total or period, or with a spending warning, so it needs the usual approvals{% endif %}.</p></section>{% endif %}
       <details class="panel" data-testid="invoice-more"{% if not can_approve %} open{% endif %}><summary>More: in the books{% if actions %}, other steps{% endif %}</summary><div class="panel-body">
       <section data-testid="invoice-books" aria-labelledby="invoice-books-h">
@@ -71,7 +75,7 @@
       <section class="card">
         <h3>Payments</h3>
         <p class="small">{{ paid|cents }} of {{ obj.amount_cents|cents }} paid</p>
-        {% if payments %}<ul class="list">{% for p in payments %}<li><div class="grow">{{ p.paid_on|date:"M j, Y" }} · {{ p.get_method_display }}{% if p.reference %} #{{ p.reference }}{% endif %}</div><span class="num">{{ p.amount_cents|cents }}</span></li>{% endfor %}</ul>{% endif %}
+        {% if payments %}<ul class="list">{% for row in payments %}{% with p=row.payment %}<li><div class="grow">{{ p.paid_on|date:"M j, Y" }} · {{ p.get_method_display }}{% if p.reference %} #{{ p.reference }}{% endif %}{% if row.from_bank %}<div class="small muted">{% if p.recorded_by %}From the bank statement{% else %}Recorded by the portal from the bank statement{% endif %}</div>{% endif %}</div><span class="num">{{ p.amount_cents|cents }}</span>{% if row.undo %}<form method="post" action="{% url 'bank_match' %}" data-confirm="Undo this payment? The invoice waits for its payment again, and the bank line is yours to match.">{% csrf_token %}<input type="hidden" name="action" value="undo"><input type="hidden" name="match" value="{{ row.undo.pk }}"><button type="submit" class="secondary small" data-testid="undo-bank-payment">Undo</button></form>{% endif %}</li>{% endwith %}{% endfor %}</ul>{% endif %}
       </section>
     </aside>
   </div>

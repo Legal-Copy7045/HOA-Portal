@@ -464,6 +464,7 @@ PROTECTED = {
     "seat_nomination_decide": ("POST", "seat_proposal"),
     "roster": ("GET", None),
     "contracts": ("GET", None),
+    "automations": ("GET", None),
     "contract_detail": ("GET", "contract"),
     "contract_action": ("POST", "contract"),
     "account_change_request": ("POST", "account_b"),

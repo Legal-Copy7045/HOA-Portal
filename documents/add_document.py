@@ -458,9 +458,13 @@ def _give_back_cut_off(rows, now=None) -> None:
     """A hand-over cut off by a restart while its reader worked: the person
     can finish that upload again."""
     late = (now or timezone.now()) - datetime.timedelta(minutes=HAND_OVER_MINUTES)
-    rows.filter(state=AddedDocument.State.HANDING, handed_at__lt=late).update(
-        state=AddedDocument.State.CHOOSE
+    cut = rows.filter(state=AddedDocument.State.HANDING, handed_at__lt=late)
+    # One the portal took from an email itself is nobody's to finish: it ends,
+    # and the file waits in the Inbox.
+    cut.filter(created_by__isnull=True).update(
+        state=AddedDocument.State.REMOVED, finished_at=timezone.now()
     )
+    cut.update(state=AddedDocument.State.CHOOSE)
 
 
 def expires_at(added) -> datetime.datetime:
@@ -589,6 +593,39 @@ def hand_over(added: AddedDocument, start, *, actor, request=None):
         raise
     with transaction.atomic():
         _filed(locked, record, actor=actor, request=request)
+    return record
+
+
+def take_from_email(email, attachment, *, place: str, start):
+    """The portal itself gives a file of an email to its reader (D-BILL-AUTO), as
+    a person's "Open the form" would. ``start(file)`` returns the record it made.
+    Refused when someone has the file open, or filed it."""
+    with attachment.file.open("rb") as handle:
+        file = SimpleUploadedFile(
+            attachment.original_filename, handle.read(), attachment.content_type
+        )
+    with transaction.atomic():
+        added = AddedDocument(email_id=email.pk, email_file_id=attachment.pk)
+        _only_once(added)
+        if (
+            copies_of(email.pk)
+            .filter(email_file_id=attachment.pk, state__in=AddedDocument.OPEN)
+            .exists()
+        ):
+            raise AddError("Someone has this open.")
+        added.state, added.handed_at = AddedDocument.State.HANDING, timezone.now()
+        added.ext = attachment.original_filename.rpartition(".")[2].lower()[:5]
+        added.content_type, added.size = attachment.content_type, attachment.size
+        added.scan_result = attachment.scan_result
+        added.suggested = added.place = place
+        added.save()
+    try:
+        record = start(file)
+    except Exception:
+        _finish(added, AddedDocument.State.REMOVED)
+        raise
+    with transaction.atomic():
+        _filed(added, record, actor=None, request=None)
     return record
 
 

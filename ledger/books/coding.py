@@ -290,16 +290,19 @@ def apply_rules(lines=None) -> int:
     """Code every unhandled line a rule matches (as SYSTEM, by that rule).
     Left alone: a prepaid service's top-ups, which have their own limits
     (D-SERVICE-TOPUPS), and a payment of an approved invoice whose vendor the
-    line names, which would be booked twice."""
+    line names, which would be booked twice. Lines that pay an approved bill
+    are recorded as its payment first (D-BILL-SETTLE)."""
+    from ledger.bankfeeds import settle
     from operations import service_topups
 
     service_topups.book_waiting()
+    settle.settle_waiting()
     rules = active_rules()
     if not rules:
         return 0
     done = 0
     lines = unhandled_lines() if lines is None else lines
-    held = service_topups.held_line_ids(lines)
+    held = settle.elsewhere(lines) | settle.held_for_person()
     for line in lines:
         r = first_rule_for(line, rules)
         if r is None or line.pk in held or service_topups.invoiced(line):
@@ -442,10 +445,13 @@ def auto_match() -> int:
     ``books.auto_match``."""
     if not rule("books.auto_match"):
         return 0
-    from ledger.bankfeeds import matching
+    from ledger.bankfeeds import matching, settle
     from ledger.bankfeeds.base import BankFeedError
 
-    lines = unhandled_lines()
+    # Not a line that names a vendor with an open bill: another vendor's payment of
+    # the same amount isn't it (D-BILL-SETTLE).
+    held = settle.held_for_person()
+    lines = [x for x in unhandled_lines() if x.pk not in held]
     if not lines:
         return 0
     # Every candidate, not the page's top three (BUG-002): a vendor payment

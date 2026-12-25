@@ -165,6 +165,14 @@ HUBS = {
             "fallbacks; stricter at once, looser after a second board member and a notice.",
         ),
         (
+            "Automations",
+            "automations",
+            "refresh",
+            "community.manage_rules",
+            "What the portal does by itself: each switch, its limits and tolerance, and what it "
+            "did lately.",
+        ),
+        (
             "Board permissions",
             "board_permissions",
             "users",
@@ -258,7 +266,14 @@ SETTINGS_GROUPS = (
     ("Look and features", ("branding_settings", "lot_map_settings", "feature_settings")),
     (
         "Board rules and backup",
-        ("approval_rules", "board_permissions", "config_export", "config_compare", "demo_data"),
+        (
+            "automations",
+            "approval_rules",
+            "board_permissions",
+            "config_export",
+            "config_compare",
+            "demo_data",
+        ),
     ),
 )
 

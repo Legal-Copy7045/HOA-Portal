@@ -370,6 +370,7 @@
   "thread_of_about": {uses: 1, reason: "inbox arc decision thread"}
   "with_current_state": {uses: 1, reason: "inbox state annotation"}
 "comms/inbox_documents.py":
+  "_take_bills": {uses: 1, reason: "The worker, as the portal: a new emailed bill of a vendor the board switched this on for; no person to scope by"}
   "deleted": {uses: 1, reason: "Yes or no, under the email's lock: a document is never filed from an email deleted as junk, whoever holds its open copy"}
   "filed": {uses: 1, reason: "The one email a person opened a form from: marks its file as filed for everyone, after their own permission was checked"}
   "notice": {uses: 1, reason: "The phishing reasons and sender of the one email a bill came from, for the person already allowed to see that bill"}
@@ -378,6 +379,8 @@
   "rows_for": {uses: 1, reason: "The files and readings of the one email the person's own Inbox scope already opened"}
   "senders": {uses: 1, reason: "Addresses that sent bills the board approved, to compare with a new bill's sender; yes or no reaches the page"}
   "sent_on": {uses: 1, reason: "Yes or no: a board member's or the manager's checked address sent it, so their own name and home are not filled in"}
+  "sent_on_by": {uses: 1, reason: "Whose login sent the one email a bill came from, so that person never approves it; not shown to anyone"}
+  "staff_user": {uses: 1, reason: "Whose login sent a bill on, so that person never approves it; not shown to anyone"}
   "start_reading": {uses: 1, reason: "How often this one email was read, to name the next run; a number only"}
   "use": {uses: 2, reason: "One email's own file, copied for a person with inbox.act and document.add; a file of another email is 404"}
 "comms/inbox_filing.py":
@@ -1738,6 +1741,7 @@
   "reverse": {uses: 1, reason: "charge-back entry"}
 "ledger/check_numbers.py":
   "bank_line_used": {uses: 1, reason: "Whether a bank line already cleared a check, for the check register (board and manager only); returns yes or no"}
+  "bank_lines_used": {uses: 1, reason: "Which of the given bank lines already cleared a check, so none pays a bill too; ids only"}
   "suggest_next": {uses: 1, reason: "next check number"}
   "taken": {uses: 1, reason: "check numbers in use"}
 "ledger/collect_views.py":
@@ -2102,6 +2106,7 @@
   "_owner_lot": {uses: 1, reason: "yearly summary: the home fetched only after the roles show the reader's own current or former time with it"}
 "operations/batch_approvals.py":
   "_get": {uses: 1, reason: "batch decision: the target record by id, before its own service checks the actor"}
+  "_invoice_version": {uses: 1, reason: "The expense line of the one invoice the approver's own list named, to refuse if it changed since"}
   "_project_version": {uses: 1, reason: "the budget and resolution stored now, compared with what the page showed; only a mark of them leaves"}
   "_vendor_version": {uses: 1, reason: "the vendor's record as a hash, to refuse an approval of what the page no longer shows"}
 "operations/bills.py":

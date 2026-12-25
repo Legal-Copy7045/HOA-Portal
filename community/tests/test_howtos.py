@@ -211,6 +211,9 @@ def _titles(user, *, board_view):
 
 @pytest.fixture
 def switched_on(db, monkeypatch):
+    # Loaded before the patch: ledger.views copies the name when it is first imported, and
+    # would otherwise keep the patched one for every later test in this process.
+    import ledger.views  # noqa: F401
     from payments import services as payment_services
 
     _switch_all_on()

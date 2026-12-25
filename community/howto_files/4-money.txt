@@ -42,6 +42,7 @@ words: approve invoice bill payment authorize reject dual approval
 1. Open [[Invoices]] (under Finance) and open the one waiting for approval, or use Decisions waiting for you.
 2. Read [[Before you approve]]: the budget line, the contract and the estimate.
 3. Approve it, or reject it with a note. Over budget or over the contract, you must say why.
+If it is on the wrong expense line, open [[Change the expense line]] first.
 A large invoice needs two board members. The amount is on Approval rules.
 
 ### Cancel or correct an invoice
@@ -495,6 +496,27 @@ words: gemini google key tier free confirm ai reading off
 2. Open [[Outside service costs]] from the Finance overview.
 3. If it is paid, choose [[This key is on a paid Google plan]].
 Until this is confirmed, vendors' bills and added documents are not sent to Google and you fill in the form by hand. PDF bank statements, insurance pages, governing documents, scans and signed forms wait for it too. A portal that already read them goes on for 14 days after the update that began asking. A new key asks again.
+
+### Let the portal handle routine bills by itself
+for: community.manage_rules
+page: automations
+words: automatic automation automations auto approve bill invoice tolerance percent limit vendor lawn turn on off routine
+1. Open [[Automations]] (under Settings). Each card says what the portal would do and what still comes to a person.
+2. To approve a vendor's routine bills, choose the vendor and expense line under [[Approve routine bills]], fill in the expected amount, the tolerance and the most for a year, and choose [[Propose this vendor]].
+3. For the others, choose [[Propose turning it on]].
+4. Another board member opens the same page and chooses [[Approve]].
+5. To stop one, choose [[Turn off]]. It stops at once.
+The President or the Treasurer can change a tolerance with [[Set the tolerance]], up to what the board approved.
+
+### Check a bank payment the portal couldn't match
+for: invoice.record_payment
+page: invoices
+words: bank payment check match invoice paid statement line unmatched wrong amount undo part payment
+1. Open [[Invoices]] (under Finance). [[Bank payments to check]] is at the top when something waits.
+2. Read why it waits: another amount, two bills that fit, or no bill.
+3. If it paid one of the invoices shown, choose the button that names it. For part of a larger invoice, say why and record a part payment.
+4. If it wasn't for a bill, choose [[Code it to an expense line]].
+To take back a wrong one, open the invoice and undo the payment there.
 
 ### Waive a late fee
 for: books.waive_late_fee

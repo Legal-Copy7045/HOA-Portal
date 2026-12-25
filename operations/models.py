@@ -221,8 +221,9 @@ class Invoice(models.Model):
     # Fixed when the invoice is submitted, so changing the threshold rule
     # afterwards cannot reduce the approvals it needs (review A6).
     required_approvals = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Empty when the portal entered it from an email no member sent on (D-BILL-AUTO).
     entered_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
     # The accrual books (D138): the fund the cost belongs to, and for a cost
@@ -426,8 +427,9 @@ class InvoicePayment(AppendOnlyModel):
     )
     amount_cents = models.BigIntegerField()
     note = models.CharField(max_length=200, blank=True)
+    # Empty when the portal recorded it from the bank statement (D-BILL-SETTLE).
     recorded_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -714,6 +716,12 @@ from operations.service_topup_models import (  # noqa: E402, F401
     ServiceTopUp,
     ServiceTopUpRule,
     ServiceTopUpStep,
+)
+from operations.standing_models import (  # noqa: E402, F401
+    ExpenseLineChange,
+    RoutineBillApproval,
+    StandingApproval,
+    StandingApprovalStep,
 )
 
 # --- The Treasurer's monthly disbursement register (G-11, owner 2026-12-12) -------------

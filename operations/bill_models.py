@@ -39,8 +39,12 @@ class BillReading(models.Model):
         on_delete=models.PROTECT,
         related_name="bill_reading",
     )
+    # Why the portal left it for a person, when it enters clear bills itself
+    # (D-BILL-AUTO): its own words, "" for one it was never asked to enter.
+    held = models.CharField(max_length=200, blank=True)
     # Comma-separated keys of the warnings confirmed with it (operations.bills).
     flags = models.CharField(max_length=200, blank=True)
+    # Empty with ``confirmed_at`` set: the portal entered it (D-BILL-AUTO).
     confirmed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -54,8 +58,9 @@ class BillReading(models.Model):
     email_id = models.PositiveBigIntegerField(null=True, blank=True)
     # The board or the manager sent it on: their address isn't the vendor's.
     email_sent_on = models.BooleanField(default=False)
+    # Empty: the portal took it from an email no member sent on.
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
 

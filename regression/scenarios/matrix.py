@@ -2534,6 +2534,18 @@ FUNCTIONS += (
         ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )
+# D-AUTOMATIONS (owner 2026-12-24): Automations (test_automations_scenarios.py)
+FUNCTIONS += (
+    F(
+        "board.automations",
+        "Board",
+        "Automations: the board turns on what the portal does by itself with bills, a second "
+        "member approving; a routine bill is then approved and its bank line pays it; everyone "
+        "else is refused",
+        ("automations_1224.yaml",),
+        ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
 # D-SETUP-FUNNEL, D-COMPARE (owner 2026-12-22): test_setup_totals_compare_scenarios.py
 FUNCTIONS += (
     F(
@@ -6264,6 +6276,12 @@ DECISIONS["sysadmin.signin_insights"] = D(
     ("president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
     ("system.signin_insights", "system.password_purge"),
+)
+# D-AUTOMATIONS (owner 2026-12-24): what the portal does by itself, the board's only.
+DECISIONS["board.automations"] = D(
+    ("sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("community.manage_rules",),
 )
 # D-SETUP-FUNNEL and D-COMPARE (owner 2026-12-22): the board's, and the board's or a sysadmin's.
 DECISIONS["board.owner_setup_totals"] = D(
