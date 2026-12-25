@@ -82,6 +82,7 @@ ITEM_KINDS = {
     "operations.workorder": "work_order",
     "documents.document": "document",
     "ledger.statementimport": "bank_import",
+    "operations.boardtask": "task",
 }
 
 
@@ -179,10 +180,11 @@ class _Today:
         for key in self._keys(email):
             self.by[key] = self.by.get(key, 0) + n
 
-    def room_for(self, email) -> bool:
+    def room_for(self, email, parts: int = 1) -> bool:
+        """Room for every file of it: an email is read whole or not at all (#616)."""
         sender, domain = self._keys(email)
-        if self.by.get(sender, 0) < SENDER_LIMIT and (
-            not domain or self.by.get(domain, 0) < DOMAIN_LIMIT
+        if self.by.get(sender, 0) + parts <= SENDER_LIMIT and (
+            not domain or self.by.get(domain, 0) + parts <= DOMAIN_LIMIT
         ):
             return True
         return _staff_sender(email) is not None
@@ -205,6 +207,9 @@ def read_new(now=None, reader=None) -> dict:
             if not today.room_for(email):
                 continue
             files = _files(email)
+            parts = len(_parts(email, files))
+            if today.all + parts > DAY_LIMIT or not today.room_for(email, parts):
+                continue
             if _scan_waiting(files) and now - email.imported_at < SCAN_WAIT:
                 continue
             if _tried(email, now):
@@ -212,7 +217,7 @@ def read_new(now=None, reader=None) -> dict:
             if _signed_ballot(email, [a for a in files if _ext(a) in READABLE][:MAX_FILES]):
                 done += 1
                 continue
-            again = now - email.imported_at < RETRY
+            again = _first_try(email, now) + RETRY > now
             rows = read_email(email, reader=reader, retry=again)
             if not rows:
                 _tried(email, now, wait=True)
@@ -224,6 +229,10 @@ def read_new(now=None, reader=None) -> dict:
 
 
 BALLOT_NOTE = "This looks like a signed ballot, so it was not sent to be read."
+MAYBE_BALLOT = (
+    "Paper ballots are out, and the portal can't tell whether this scan or photo is one, so "
+    "it was not sent to be read. If it isn't a ballot, press Read it and suggest."
+)
 
 
 def _take_bills(readings) -> None:
@@ -254,10 +263,20 @@ def _signed_ballot(email, files) -> bool:
                 return True
         except Exception as exc:  # one email never stops the others
             log.warning("inbox ballot not matched", extra={"exc_type": type(exc).__name__})
-    if not amendment_paper.mentions_ballot(email, files):
+    found, whole = amendment_paper.look_for_ballot(email, files)
+    if not found and (whole or not amendment_paper.paper_out()):
         return False
-    InboundReading.objects.create(email=email, note=BALLOT_NOTE)
+    InboundReading.objects.create(email=email, note=BALLOT_NOTE if found else MAYBE_BALLOT)
     return True
+
+
+def _first_try(email, now) -> datetime.datetime:
+    """When the email was first tried, which can be long after it came (#616)."""
+    from django.core.cache import cache
+
+    key = f"inbox-documents-first-try:{email.pk}"
+    cache.add(key, now.timestamp(), LATE_DAYS * 86_400)
+    return datetime.datetime.fromtimestamp(cache.get(key) or now.timestamp(), datetime.UTC)
 
 
 def _tried(email, now, *, wait: bool = False) -> bool:
@@ -282,6 +301,15 @@ def _passing(exc) -> bool:
     return isinstance(exc, AIUnreachable) or others or not ready()
 
 
+def _parts(email, files) -> list:
+    """What is read of an email: its files, and its own words (None) when it has no file
+    to read or came to the ARC address."""
+    parts: list = [a for a in files if _ext(a) in READABLE][:MAX_FILES]
+    if not parts or email.topic_kind == InboxTopicKind.ARC:
+        parts.append(None)
+    return parts
+
+
 def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundReading]:
     """Read one email's files, and its own words when it has no file to read
     or came to the ARC address. Every part gets a row, with a note when it
@@ -302,15 +330,13 @@ def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundRe
     from governance import amendment_paper
 
     with system_access("inbox documents read"):
-        files = [a for a in _files(email) if _ext(a) in READABLE][:MAX_FILES]
+        parts = _parts(email, _files(email))
+        files = [a for a in parts if a is not None]
         if actor is not None:  # read_new has looked already for the mail it reads
             clean = [a for a in files if inbox_receive.current_scan(a) == ScanResult.CLEAN]
             if amendment_paper.mentions_ballot(email, clean):
                 row = {"email": email, "note": BALLOT_NOTE, "requested_by": actor}
                 return [InboundReading.objects.create(**row)]
-        parts: list = list(files)
-        if not files or email.topic_kind == InboxTopicKind.ARC:
-            parts.append(None)
         for part in parts:
             try:
                 kind, details, note = _read_part(email, part, reader or ai.sort_document)
@@ -451,10 +477,13 @@ class Row:
     opened_by: str = ""  # someone else has its form open
     earlier: int | None = None  # an earlier email that had the same file
     usable: bool = False  # this person may open a form with it
+    takes: bool = True  # the suggested form takes this type of file
+    let_go: int | None = None  # their own page opened as a policy, by mistake perhaps
 
     @property
     def button(self) -> str:
-        return self.place.button if self.place is not None and self.read else "Choose what it is"
+        fits = self.place is not None and self.read and self.takes
+        return self.place.button if fits else "Choose what it is"
 
 
 def _newest(readings) -> dict:
@@ -514,6 +543,7 @@ def rows_for(email, user) -> list[Row]:
             row.about = reading.details.get("about", "")
             if row.place is not None:
                 row.make = add_places.FROM_THE_EMAIL.get(row.place.key, "")
+                row.takes = (_ext(part) if part is not None else "pdf") in row.place.types
         for copy, came_of in copies:
             if copy.email_file_id != pk:
                 continue
@@ -524,6 +554,7 @@ def rows_for(email, user) -> list[Row]:
             elif came_of == add_document.STARTED:
                 if may and add_document.may_go_on(copy, user):
                     row.started, row.go_on = True, add_document.started_page(copy)
+                    row.let_go = copy.pk if add_document.may_let_go(copy, user) else None
                 elif add_document.taken(copy):
                     row.started = True
                 else:
@@ -586,6 +617,8 @@ def use(email, key: str, *, actor, place: str | None = None, request=None) -> st
     refused = None
     with transaction.atomic():
         lock("inbox_document_opened", actor.pk)  # a double press makes one copy
+        if deleted(email.pk):  # under its lock: no copy of an email deleted meanwhile
+            raise DocumentsError(DELETED)
         with system_access("inbox document opened"):
             page = _going_on(email, pk, actor)  # the first press may be further by now
         if page:
@@ -610,6 +643,21 @@ def use(email, key: str, *, actor, place: str | None = None, request=None) -> st
 
                 messages.error(request, str(exc))
     return reverse("added_document", args=[added.pk])
+
+
+def not_a_policy(email, copy_id, *, actor, request=None) -> None:
+    """ "It isn't a policy" on their own page not saved yet."""
+    from django.http import Http404
+
+    from documents import add_document
+
+    policy.require(actor, "inbox.act")
+    text = str(copy_id or "")
+    copies = add_document.copies_of(email.pk)
+    copy = copies.filter(pk=int(text)).first() if text.isdecimal() else None
+    if copy is None or copy.created_by_id != actor.pk:
+        raise Http404
+    add_document.let_go(copy, actor=actor, request=request)
 
 
 def _going_on(email, file_id, actor) -> str:

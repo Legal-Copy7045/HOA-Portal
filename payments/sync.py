@@ -490,14 +490,14 @@ def _watch(payment: StripePayment) -> None:
                 "payments.refund_status_failed",
                 extra={"payment": payment.pk, "error": type(exc).__name__},
             )
-    due = _surcharge_due(payment)
     for refund in refunds:
         if refund.get("status") not in ("succeeded", "pending"):
             continue
         if (
-            due is not None
-            and refund.get("status") == "pending"
+            refund.get("status") == "pending"
             and int(refund.get("amount") or 0) == payment.surcharge_cents
+            # Asked each time: an earlier one in this list may have settled it (#619).
+            and _surcharge_due(payment) is not None
         ):
             # The surcharge on its way back: it may still fail, so its item stays and the
             # refund is read again on the next check (catch-up #399). The ones after it
@@ -915,9 +915,12 @@ def reconcile(now=None) -> StripeReconciliation | None:
         metadata={"ok": run.ok, "problems": len(problems), "closed": len(closed)},
     )
     if problems:
+        key = f"reconcile-{timezone.localdate(now).isoformat()}"
+        if PaymentAlert.objects.filter(key=key, resolved_at__isnull=False).exists():
+            key += f"-{run.pk}"  # settled earlier today and back since: a new item (#619)
         _alert(
             AlertKind.RECONCILIATION,
-            f"reconcile-{timezone.localdate(now).isoformat()}",
+            key,
             detail=f"{len(problems)} difference(s) between the ledger and Stripe "
             f"({', '.join(sorted({p['code'] for p in problems}))}). See Online payments.",
         )

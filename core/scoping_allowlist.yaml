@@ -510,6 +510,8 @@
   "_home_letter_paper": {uses: 1, reason: "mail hold: whether the mailing being sent is a home invitation letter (its document kind only)"}
   "_read_allowed": {uses: 2, reason: "mail hold: who may still receive; mail hold: board numbers"}
   "_read_waiting": {uses: 1, reason: "Register addresses of current board members and sysadmins with no login yet, so their own invitation passes the message hold; compared in memory, never shown"}
+  "held_about": {uses: 1, reason: "Whether one email the record's own page is about went out, still waits or never will; one word reaches the page, which checked its reader"}
+  "held_fate": {uses: 1, reason: "Whether one email the record's own page is about went out, still waits or never will; one word reaches the page, which checked its reader"}
 "comms/mailhold_release.py":
   "_contact": {uses: 1, reason: "held mail: consent"}
   "_current": {uses: 1, reason: "held mail: still current"}
@@ -532,8 +534,10 @@
   "keep_push": {uses: 1, reason: "held push: whose login"}
   "run": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
 "comms/models.py":
+  "_find_own_noted": {uses: 1, reason: "which emails became an internal note on the reader's own matter, only to hide those emails from them"}
   "_inbox_scope": {uses: 1, reason: "inbox scope: moved to ARC"}
-  "_staff_hidden": {uses: 3, reason: "inbox: paper ballot items are hidden from staff and the board (only the teller reads them, D-AMEND-PAPER card 4), and an email whose document or file is a paper of the reader's own private matter; ids only"}
+  "_staff_hidden": {uses: 1, reason: "inbox: paper ballot items are hidden from staff and the board (only the teller reads them, D-AMEND-PAPER card 4); ids only"}
+  "own_paper_email": {uses: 2, reason: "inbox: closes an email that brought a paper of the reader's own private matter, as a file, a document or a contract; ids only, it only hides more"}
 "comms/notice_auto.py":
   "_drafted": {uses: 1, reason: "automatic notices: which sources somebody drafted a notice for already; ids only"}
   "_last": {uses: 1, reason: "automatic notices: what the portal did last with one budget or meeting; no home in it"}
@@ -914,6 +918,8 @@
   "progress": {uses: 1, reason: "owner setup: the signed-in owner's own progress row"}
   "remind_stalled": {uses: 2, reason: "owner setup: the scheduled weekly reminder (no actor) over stalled rows; marks each reminded"}
   "suggested_text_number": {uses: 1, reason: "owner setup: the signed-in login's own sign-in phone, to prefill urgent texts"}
+"community/privacy_policy.py":
+  "_emails_read": {uses: 1, reason: "Yes or no: whether any email was ever kept, so the public policy says how it is read; nothing of an email is read"}
 "community/profile_photo.py":
   "_person_of": {uses: 1, reason: "profile photo: the actor's own person"}
   "_profile": {uses: 1, reason: "profile photo: whose photo"}
@@ -1358,6 +1364,7 @@
   "find_by_token": {uses: 1, reason: "amendment paper: resolves a QR link's reference before its HMAC is compared in constant time; nothing shown on a mismatch"}
   "from_inbox": {uses: 2, reason: "amendment paper: a scan arriving from the inbox, matched by its coded reference, filed on that ballot (ids only)"}
   "owners_at": {uses: 1, reason: "amendment paper: the home's owners on the received date, so the teller checks the signature against them"}
+  "paper_out": {uses: 1, reason: "Yes or no: whether signed paper ballots may be on their way, so a scan waits for a person; no ballot or home is named"}
   "reference_for": {uses: 1, reason: "amendment paper: the home's coded reference for its printed ballot (created once, ids only)"}
   "reject": {uses: 1, reason: "amendment paper: the teller rejects a scan with a reason, after the caller checked the teller"}
   "resolve": {uses: 1, reason: "amendment paper: a typed AMD reference looked up, then its code compared in constant time"}
@@ -2282,6 +2289,7 @@
   "_vendor_version": {uses: 1, reason: "the vendor's record as a hash, to refuse an approval of what the page no longer shows"}
 "operations/bills.py":
   "_claims": {uses: 1, reason: "bill duplicate check with no reader: the portal's own check for a claim of the same amount and payee; a person's check reads for_user"}
+  "_private_paper": {uses: 1, reason: "Yes or no: whether the bill's own email brought a paper of the reader's private matter; it only closes the bill to them"}
 "operations/certificate_reader.py":
   "process": {uses: 1, reason: "the worker reads one submitted vendor certificate by its id (no signed-in actor)"}
 "operations/claim_credit.py":

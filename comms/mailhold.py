@@ -814,6 +814,34 @@ def held_since(last: int) -> bool:
     return HeldMessage.objects.filter(pk__gt=last, channel=EMAIL).exists()
 
 
+def held_about(source: str, last: int):
+    """(the held email about ``source`` ("area:pk") kept after ``last``, whether its
+    content is kept to go out later); (None, False) when there is none."""
+    from comms.models import HeldPayload
+
+    found = HeldPayload.objects.unscoped("a held email's fate, by its record")
+    row = found.filter(held_id__gt=last, source=source).order_by("-held_id").first()
+    return (row.held_id, row.kept) if row is not None else (None, False)
+
+
+def held_fate(ids) -> dict[int, str]:
+    """What became of these held messages: "waiting", "sent", or "lost" (never kept,
+    or not sent when the board decided)."""
+    from comms.models import HeldMessage, HeldOutcome
+
+    out = {}
+    rows = HeldMessage.objects.filter(pk__in=list(ids)).select_related("outcome", "payload")
+    with system_access("a held email's fate, by its record"):
+        for row in rows:
+            outcome, payload = getattr(row, "outcome", None), getattr(row, "payload", None)
+            if outcome is not None:
+                went = outcome.outcome == HeldOutcome.Outcome.RELEASED
+                out[row.pk] = "sent" if went else "lost"
+            else:
+                out[row.pk] = "waiting" if payload is not None and payload.kept else "lost"
+    return out
+
+
 def held_on_purpose(address: str) -> bool:
     """A send accepted for no one, without an error, kept this address's copy back on
     purpose: the pre-launch hold, or the elevation guard's role-mail hold (catch-up #325).

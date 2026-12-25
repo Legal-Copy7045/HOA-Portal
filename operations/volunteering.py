@@ -1762,6 +1762,14 @@ def send_reminders(today=None, *, again: bool = False) -> int:
     """The daily run (``again``: a later try the same morning). Raises
     ``MailNotSent`` at its end when the mail service failed for some: those are not
     recorded, so the next try sends only them."""
+    from core import locks
+
+    # Two runs at once would both find a notice unsent (#619): the second one stops.
+    with locks.held_alone(VolunteerNotice, 0) as mine:
+        return _reminder_run(today, again) if mine else 0
+
+
+def _reminder_run(today, again: bool) -> int:
     from core.email import mail_tried
 
     run = _Run()

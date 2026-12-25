@@ -1092,6 +1092,8 @@ def item_url(kind: str, pk) -> str:
         "policy": "renewal_policy",
         "bank_import": "bank_import_review",
     }.get(kind)
+    if kind == "task":  # a board task has no page of its own (#616)
+        return f"{reverse('tasks')}#task-{pk}"
     if not name or pk is None:
         return ""
     try:

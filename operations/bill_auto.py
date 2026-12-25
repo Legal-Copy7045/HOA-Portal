@@ -231,8 +231,8 @@ def take_from_email(email, attachment, *, reader=None) -> BillReading | None:
             email,
             attachment,
             place="bill",
-            start=lambda file: bills.upload(
-                file, actor=SYSTEM, sender=member, reader=reader, email_id=email.pk
+            start=lambda file, made: bills.upload(
+                file, actor=SYSTEM, sender=member, reader=reader, email_id=email.pk, made=made
             ),
         )
     except (add_document.AddError, inbox_documents.DocumentsError) as exc:

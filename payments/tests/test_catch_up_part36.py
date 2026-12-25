@@ -492,3 +492,15 @@ def test_a_proposal_whose_difference_went_away_can_still_be_answered(client, w, 
     assert 'data-testid="difference-gone"' in page
     assert reverse("stripe_difference_decide", args=[closure.pk]) in page
     assert "matches</span>" in page  # it doesn't count as a difference
+
+
+def test_a_second_refund_on_its_way_is_not_taken_for_the_surcharge(paid):
+    """The first one settles the surcharge in the same check (#619)."""
+    _surcharge_owed(paid["payment"])
+    charge = paid["payment"].charge_id
+    first = {"id": "re_p36_1", "amount": 300, "status": "succeeded"}
+    second = {"id": "re_p36_2", "amount": 300, "status": "pending"}
+    paid["fake"].refunds[charge] = [second, first]  # newest first
+    _watch(paid)
+    assert _seen() == 2
+    assert not _alerts(AlertKind.SURCHARGE_REFUND, resolved_at__isnull=True)

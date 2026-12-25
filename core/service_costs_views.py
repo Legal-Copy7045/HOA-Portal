@@ -142,7 +142,7 @@ def _invoices(request, action: str) -> None:
         messages.success(
             request,
             "Nothing more is entered for that bill."
-            if same
+            if same or row.invoice is None
             else f"Invoice {row.invoice.number} is entered. Another board member approves it.",
         )
 

@@ -667,7 +667,10 @@ def recheck_closed_months(imp: StatementImport) -> int:
         ]
         found = {}
         if any(not line.include and line.duplicate_of_id is None for line in reopened):
-            every = list(imp.lines.all())
+            # Those about to be ticked first, so a line left out never uses up the one
+            # they repeat (#592).
+            back = {x.pk for x in reopened if not x.include and x.duplicate_of_id is None}
+            every = sorted(imp.lines.all(), key=lambda x: x.pk not in back)
             found = {x.pk: r for x, r in zip(every, _repeats(imp.connection, every), strict=True)}
         for line in reopened:
             line.problem = ""
@@ -787,10 +790,11 @@ def _open(imp: StatementImport) -> StatementImport:
 
 
 def start(
-    conn, upload, *, actor, request=None, chosen_start=None, chosen_end=None
+    conn, upload, *, actor, request=None, chosen_start=None, chosen_end=None, made=None
 ) -> StatementImport:
     """Store the uploaded statement as evidence and read what can be read
-    straight away (OFX, PDF, a CSV or Excel file with remembered columns)."""
+    straight away (OFX, PDF, a CSV or Excel file with remembered columns).
+    ``made``: told of the import in the transaction that stores it."""
     from documents.services import DocumentError
 
     require(actor, "bank_feed.import")
@@ -832,6 +836,8 @@ def start(
             attach(imp, upload, actor=actor, label=EVIDENCE_LABEL, allowed={ext}, request=request)
         except DocumentError as exc:
             raise BankFeedError(str(exc)) from exc
+        if made is not None:
+            made(imp)
     record_event(
         "bank_feed.import_started",
         actor=_user(actor),

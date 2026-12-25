@@ -198,6 +198,7 @@ def check_and_alert(now=None) -> bool:
     """Run daily and after the 1st's posting: email the board once a month
     while the month is missed. Returns True when an email went out."""
     from comms.notify import send_now
+    from core import locks
     from core.email import mail_tried
     from ledger.models import AssessmentPostingCheck
 
@@ -233,13 +234,13 @@ def check_and_alert(now=None) -> bool:
         "This email is sent once a month; the item stays in My items until the month is posted.",
         term,
     )
-    # Claimed before it is sent, so the daily check and the monthly run at the same moment
-    # send one; given back when the mail service failed, so the next day's check tries again.
-    claimed = AssessmentPostingCheck.objects.filter(pk=row.pk, emailed_at__isnull=True)
-    if not claimed.update(emailed_at=now or timezone.now()):
-        return False
-    give_back = AssessmentPostingCheck.objects.filter(pk=row.pk)
-    try:
+    # Held while it is sent, so the daily check and the monthly run at the same moment send
+    # one. Noted only once it went: when the mail service failed, or the worker stopped in
+    # between (#619), the next day's check tries again.
+    waiting = AssessmentPostingCheck.objects.filter(pk=row.pk, emailed_at__isnull=True)
+    with locks.held_alone(AssessmentPostingCheck, row.pk) as mine:
+        if not mine or not waiting.exists():
+            return False
         with mail_tried() as counts:
             send_now(
                 board_emails(),
@@ -249,10 +250,7 @@ def check_and_alert(now=None) -> bool:
                 area="Finance",
                 urgent=True,
             )
-    except Exception:
-        give_back.update(emailed_at=None)
-        raise
-    if counts.lost:
-        give_back.update(emailed_at=None)
-        return False
+        if counts.lost:
+            return False
+        waiting.update(emailed_at=now or timezone.now())
     return True

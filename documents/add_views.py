@@ -97,6 +97,12 @@ def added_document(request, pk):
                 if now is None or now.key != shown:
                     messages.warning(request, "This page had changed: look at it again.")
                     return redirect("added_document", pk=added.pk)
+                # Filed by hand, and AI reading came on after the page was shown without
+                # its warning: say it first (#617).
+                sends = added.by_hand and places.sent_to_ai(now, added)
+                if sends and "warned" not in request.POST:
+                    messages.warning(request, "This page had changed: look at it again.")
+                    return redirect("added_document", pk=added.pk)
                 return redirect(
                     places.open_place(
                         added,

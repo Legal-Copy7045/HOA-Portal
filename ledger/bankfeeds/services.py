@@ -372,14 +372,23 @@ def matched_line_ids() -> set[int]:
 
 def _payout_lines():
     """The lines payouts are looked for among: the primary account's when it has any
-    (payouts land there; another account may go back or on further), else all."""
+    (payouts land there; another account may go back or on further), with those an
+    earlier primary account has from before them (#619); else all."""
+    from django.db.models import Min, Q
+
     from ledger.books import funds
+    from ledger.books.models import BankAccountSetup
 
     primary = funds.primary()
     if primary is not None:
         own = live_lines().filter(connection_id=primary.connection_id)
-        if own.exists():
-            return own
+        first = own.aggregate(m=Min("posted_on"))["m"]
+        if first is not None:
+            earlier = BankAccountSetup.objects.filter(was_primary=True).values("connection_id")
+            return live_lines().filter(
+                Q(connection_id=primary.connection_id)
+                | Q(connection_id__in=earlier, posted_on__lt=first)
+            )
     return live_lines()
 
 

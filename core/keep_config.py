@@ -76,6 +76,8 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.CredentialValue", "keys_and_connections"),
     ("core.CredentialReseal", "keys_and_connections"),
     ("core.CredentialDecision", "keys_and_connections"),
+    # Whether the kept Gemini key is on a paid plan: the answer is about that key (#591).
+    ("core.AIKeyPlan", "keys_and_connections"),
     ("core.DelayedAction", "security_and_setup_mode"),
     ("core.DelayedActionEvent", "security_and_setup_mode"),
     ("core.SecurityLevelChange", "security_and_setup_mode"),
@@ -191,7 +193,7 @@ _RESET = {
         WorkflowEvent ErrorTally ErrorSignature IssueRecord AlertState DemoSeed DemoPersona OpsEvent
         OpsTally ProviderCheck GrowthSnapshot ServerSample Incident IncidentEntry IncidentClosure
         AIPlanWarning
-        AIKeyPlan DashboardVisit PortalPresence HostTaskDecision DrTest EmergencySheet
+        DashboardVisit PortalPresence HostTaskDecision DrTest EmergencySheet
         EmergencySheetEvent EmergencySheetAnswer
         BackgroundRun FailedWork AIUsage AIUsageNotice ServiceBill ServiceBillRead
         ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification

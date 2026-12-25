@@ -158,7 +158,8 @@ class InvoiceForm(forms.Form):
     contract = forms.ModelChoiceField(
         queryset=Contract.objects.filter(state="active"),
         required=False,
-        help_text="Within the contract's cap and the first for its period: pre-approved.",
+        help_text="Within the contract's cap, the first for its period and with no warning "
+        "confirmed on its bill: pre-approved.",
     )
     description = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
     fund = forms.ChoiceField(
@@ -659,7 +660,12 @@ def work_order_send(request, pk):
         if sent.save_refused:
             note = f" The email was not saved on the vendor's record: {sent.save_refused}"
         what = "Authorized work order" if sent.mode == wos.AUTHORIZED else "Request for quote"
-        if sent.held:
+        if sent.held_lost:
+            messages.warning(
+                request,
+                f"{what} WO-{wo.pk} was not sent to {sent.vendor.name}: {wos.HELD_LOST}{note}",
+            )
+        elif sent.held:
             messages.warning(
                 request,
                 f"{what} WO-{wo.pk} is waiting: the portal holds messages until launch, so "
