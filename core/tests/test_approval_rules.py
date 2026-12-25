@@ -305,6 +305,8 @@ NOT_ELEVATIONS = {
     "governance/checkin.py": "the chair marks a check-in not present or adds a walk-in",
     # Taking a request back is the asker's own; reversing is any board member's.
     "ledger/bankfeeds/reversal.py": "who asked for a reversal may take the request back",
+    # Approving goes through reimbursements.py, which reads its approval rule.
+    "operations/claim_requests.py": "only the one who asked may take the request back",
 }
 
 
