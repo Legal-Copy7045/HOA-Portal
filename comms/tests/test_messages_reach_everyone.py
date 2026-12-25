@@ -542,8 +542,8 @@ def test_a_co_owner_back_on_paper_gets_the_held_notice_there(production, people)
     assert pat.pk in _on_paper(comm) and sam.pk not in _on_paper(comm)
 
 
-@pytest.mark.parametrize("kind", ["statement", "account"])
-def test_held_private_mail_never_goes_to_the_addresss_next_holder(production, people, kind):  # noqa: F811
+@pytest.mark.parametrize("kind", ["statement", "notice", "account"])
+def test_held_personal_mail_never_goes_to_the_addresss_next_holder(production, people, kind):  # noqa: F811
     """The address was entered for the wrong owner and corrected during the hold."""
     owner, other = people["owner"], people["other"]
     _send(owner.email, kind=kind, about=("statement", 1))
@@ -554,6 +554,8 @@ def test_held_private_mail_never_goes_to_the_addresss_next_holder(production, pe
             person=other.person, kind="email", value=owner.email, notices=True
         )
         Person.objects.filter(user=owner).update(user=None)
+    for user in (owner, other):
+        _consent(user, electronic_notice_consent=True)
     _decide_and_run(people["board"])
     assert mail.outbox == []
     assert list(_outcomes().values()) == [("skipped", "address_changed")]

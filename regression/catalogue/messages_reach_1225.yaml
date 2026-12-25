@@ -8,7 +8,7 @@
   match: ["^unit:comms/tests/test_messages_reach_everyone\\.py::test_(a_notice_that_bounces|both_owners_of_a_bouncing|a_letter_that_fails|a_letter_about_something_else|the_worker_makes_no_letter|the_next_notice|an_extra_address_that_works|a_cleared_address)", "^manual:a bounced owner notice becomes a letter with Amazon SES$"]
 - feature: "Held mail the email service does not take is kept and tried again for six days, never marked skipped; the page says how many wait; a held owner notice that can't be emailed goes on paper, and its recipient is judged by whom it was for"
   since: "0.189.3"
-  match: ["^unit:comms/tests/test_messages_reach_everyone\\.py::test_(an_email_the_service|held_private_mail|a_pass_stops|an_address_refused_for_good|it_gives_up|a_few_refused|tried_every_ten|the_page_says|a_held_notice|a_paper_copy_that_fails|the_hold_switched_on|a_co_owner_back_on_paper|everyone_the_held_notice|a_pre_launch_send|hourly_passes|a_release_already_waiting)"]
+  match: ["^unit:comms/tests/test_messages_reach_everyone\\.py::test_(an_email_the_service|held_personal_mail|a_pass_stops|an_address_refused_for_good|it_gives_up|a_few_refused|tried_every_ten|the_page_says|a_held_notice|a_paper_copy_that_fails|the_hold_switched_on|a_co_owner_back_on_paper|everyone_the_held_notice|a_pre_launch_send|hourly_passes|a_release_already_waiting)"]
 - feature: "A letter to co-owners goes to the owner still on the deed at their own address; a letter already mailed keeps its names"
   since: "0.189.3"
   match: ["^unit:comms/tests/test_messages_reach_everyone\\.py::test_a_letter_(goes_to_the_co_owner|already_mailed|keeps_the_names|mailed_after|when_everyone)"]
