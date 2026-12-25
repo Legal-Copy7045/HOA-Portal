@@ -16,7 +16,7 @@
     <thead><tr><th scope="col">Expense</th>{% if not mine %}<th scope="col">Claimed by</th>{% endif %}<th scope="col" class="num">Amount</th><th scope="col">Status</th></tr></thead>
     <tbody>{% for r in rows %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{{ r.url }}">{% if r.claims|length > 1 %}{{ r.what }}{% else %}{{ r.claim.payee }}{% endif %}</a><div class="small muted">{{ r.claim.spent_on|short_date }}{% if r.claims|length == 1 %} · {{ r.line.name }}{% endif %}{% if r.claim.startup %} · Startup cost{% endif %}</div></td>
       {% if not mine %}<td data-label="Claimed by">{{ r.claim.claimant.display_name }}</td>{% endif %}
-      <td class="num" data-label="Amount">{{ r.amount_cents|cents }}</td>
+      <td class="num" data-label="Amount">{{ r.amount_cents|cents }}{% if r.asked_cents and r.asked_cents != r.amount_cents %}<div class="small muted">of {{ r.asked_cents|cents }} asked for</div>{% endif %}</td>
       <td data-label="Status"><span class="status {% if r.state.status == 'paid' %}tone-success{% elif r.state.status == 'awaiting' or r.state.status == 'approved' %}tone-warning{% else %}tone-info{% endif %}">{{ r.label }}</span></td></tr>
     {% empty %}<tr><td colspan="4">{% include "partials/empty.html" with icon="receipt" title="No reimbursement claims" text="Claims for expenses paid out of pocket appear here." %}</td></tr>{% endfor %}</tbody>
   </table></div></div>

@@ -61,6 +61,7 @@ PRINTED = (
     "a board member records it on Checks and voids it there; then the credit can be asked for."
 )
 TERMS_CHANGED = "What you agree to changed since you opened the page. Read it again."
+SHARED = "The credit belongs to the home's account, so to every owner on it, not to me alone."
 CHANGED = "The claimant has not asked for this credit, or changed their mind. Open the claim again."
 
 
@@ -83,9 +84,7 @@ def option_words() -> str:
 def agreement(home: Home, cents: int) -> str:
     """What the claimant agrees to before a credit."""
     shared = (
-        "The credit belongs to the home's account, so to every owner on it, not to me alone."
-        if home.others
-        else "The credit belongs to the home's account, not to me personally."
+        SHARED if home.others else "The credit belongs to the home's account, not to me personally."
     )
     return term_text(
         f"Credit {format_cents(cents)} to the homeowner account of {home.label} instead of "
@@ -149,15 +148,20 @@ def _pending(claim=None) -> dict[int, ClaimCreditChoice]:
     }
 
 
+def _stands(row, found: list[Home]) -> bool:
+    """Whether what the claimant asked for still holds: they own that home, and
+    nobody joined the account since they agreed to it as its only owner."""
+    home = next((h for h in found if h.account_id == row.account_id), None)
+    return home is not None and (not home.others or SHARED in row.agreed_words)
+
+
 def asked(claim, st: dict | None = None) -> ClaimCreditChoice | None:
     """The credit the claimant waits for, while the claim is still to be paid
-    and they still own that home. After a sale, the claim is paid out."""
+    and it still holds (``_stands``). After a sale, the claim is paid out."""
     if (st or state(claim))["status"] != "approved":
         return None
     row = _pending(claim).get(claim.pk)
-    if row is None or row.account_id not in {h.account_id for h in homes(claim)}:
-        return None
-    return row
+    return row if row is not None and _stands(row, homes(claim)) else None
 
 
 def waiting(claims) -> dict[int, ClaimCreditChoice]:
@@ -170,9 +174,7 @@ def waiting(claims) -> dict[int, ClaimCreditChoice]:
     # Read once per page: My items and its counts ask several times.
     pending = request_cache.remember("claim_credit.pending", _pending)
     return {
-        pk: row
-        for pk, row in pending.items()
-        if pk in by_id and row.account_id in {h.account_id for h in homes(by_id[pk])}
+        pk: row for pk, row in pending.items() if pk in by_id and _stands(row, homes(by_id[pk]))
     }
 
 
@@ -503,12 +505,15 @@ def refuse_reversal(entry, error=ReimbursementError) -> None:
     """The account's side is never reversed alone: the claim would stay paid."""
     if entry.kind != "credit":
         return
+    from core import features
     from ledger.services import first_of
 
     if ClaimCredit.objects.filter(entry_id=first_of(entry).pk).exists():
+        on = features.enabled("reimbursements")
+        off = "" if on else " Switch on Expense reimbursements first."
         raise error(
             "This credit pays an expense claim: undo it from the claim's page, which takes back "
-            "both sides together."
+            f"both sides together.{off}"
         )
 
 

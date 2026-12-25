@@ -3,11 +3,11 @@
 - feature: "Several expenses on one reimbursement request, each with its own amount, date, expense line and receipt: one decision that can decline an item with its reason, the second approval counted on the request's total, no step on an item alone, and one email to the claimant"
   since: "0.188.0"
   docs: docs/manual/finance.md
-  match: ["^unit:operations/tests/test_claim_requests\\.py::test_(each_item|one_approval|one_item|a_declined_item|the_second_approval|nobody_but|the_claimant_withdraws|a_person_sees|the_form|the_page|lists_and|a_new_owner|a_refused|a_withdrawn|my_items_never|a_hand_made)", "^scenarios:scenarios: area_governance::test_d_(a_request_with_two|nobody_but_another_board_member_decides)", "^manual:several expenses on one request"]
+  match: ["^unit:operations/tests/test_claim_requests\\.py::test_(each_item|one_approval|one_item|a_declined_item|the_second_approval|nobody_but|the_claimant_withdraws|a_person_sees|the_form|the_page|lists_|a_new_owner|a_refused|a_withdrawn|my_items_never|a_hand_made|the_treasurers_own|a_second_approver|a_decision_opens)", "^scenarios:scenarios: area_governance::test_d_(a_request_with_two|nobody_but_another_board_member_decides)", "^manual:several expenses on one request"]
 - feature: "One check, bank transfer or homeowner credit for everything approved on a request: the bank line matches it whole and is undone whole, voiding the check or undoing the credit opens every item again"
   since: "0.188.0"
   docs: docs/manual/finance.md
-  match: ["^unit:operations/tests/test_claim_requests\\.py::test_(one_transfer|a_bank_line|a_reconciled_item|one_check|the_claimant_never|everything_approved|the_words|no_credit|a_co_owners)"]
+  match: ["^unit:operations/tests/test_claim_requests\\.py::test_(one_transfer|a_bank_line|a_reconciled_item|one_check|the_claimant_never|everything_approved|the_words|no_credit|a_co_owners|a_request_credited|an_owner_of|a_new_owner_on|with_the_feature)"]
 - feature: "The approver puts an expense claim on another expense line before anyone approved it: the budget is judged on the new line (over budget needs a note), the change is kept with who made it, the claimant is told, and the claimant can never do it"
   since: "0.188.0"
   docs: docs/manual/finance.md

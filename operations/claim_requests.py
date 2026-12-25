@@ -188,13 +188,41 @@ def _locked(req, status: str) -> list[ReimbursementClaim]:
 # --- Approve, decline ---------------------------------------------------------------------
 
 
+def _require_decline(actor, claim, request) -> None:
+    """Declining is never open as a second approval is (D170, EXP-002). Checked
+    before the transaction, so the refusal stays on record, and said on the
+    page, which keeps what was filled in."""
+    from core.board_matrix import NarrowedError
+
+    try:
+        require(
+            actor,
+            "reimbursement.approve",
+            matter=claim,
+            since=claim.created_at,
+            second=False,
+            request=request,
+        )
+    except NarrowedError as exc:
+        raise ReimbursementError(f"You can't decline an item here. {exc}") from exc
+
+
 def decide(req, choices: dict[int, dict], *, note: str = "", actor, request=None) -> dict:
     """One decision on every waiting item. ``choices``: claim id ->
     ``{"approve": bool, "reason": why it is declined, "line": the expense line
     the page showed}``."""
     first = items(req)[0]
     others = state(req)["approvers"] - {actor.pk}
-    require(actor, "reimbursement.approve", matter=first, second=bool(others), request=request)
+    require(
+        actor,
+        "reimbursement.approve",
+        matter=first,
+        since=first.created_at,
+        second=bool(others),
+        request=request,
+    )
+    if not all(choice["approve"] for choice in choices.values()):
+        _require_decline(actor, first, request)
     rb._refuse_own(actor, first, "approve", request)
     with transaction.atomic():
         waiting = _locked(req, "awaiting")

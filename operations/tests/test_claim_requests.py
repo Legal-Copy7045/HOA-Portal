@@ -641,3 +641,151 @@ def test_a_decision_from_my_items_is_for_the_line_it_named(w, tools):  # noqa: F
         handler(claim.pk, batch_decisions.APPROVE, "", w.board2, None, seen=item.seen)
     handler(claim.pk, batch_decisions.APPROVE, "", w.board2, None, seen=str(tools.pk))
     assert rb.state(claim)["status"] == "approved"
+
+
+# --- 0.188.0 release review ------------------------------------------------------------------
+
+
+def _narrow(action, treasurer):
+    from community.models import Office, OfficeHolding
+    from core.models import BoardPermissionMatrix
+
+    with system_access("t"):
+        OfficeHolding.objects.create(
+            person=treasurer.person, office=Office.TREASURER, start_date=TODAY
+        )
+    BoardPermissionMatrix.objects.create(narrowed={action: ["treasurer"]})
+    policy.invalidate_roles()
+
+
+def test_the_treasurers_own_request_can_have_an_item_declined(w, tools):  # noqa: F811
+    """Approving is the Treasurer's: on their own request, anybody else on the board
+    decides it whole, a declined item too."""
+    req = _request(w, tools)
+    _narrow("reimbursement.approve", w.steve)
+    st = _decide(w, req, declined=(1,))
+    assert (st["status"], st["owed_cents"]) == ("approved", A + C)
+
+
+def test_a_second_approver_who_may_not_decline_is_told_on_the_page(
+    client,
+    w,  # noqa: F811
+    tools,
+):
+    req = _request(w, tools, who="member", cents=(200_000, 150_000))
+    _narrow("reimbursement.approve", w.steve)
+    _decide(w, req, "steve")
+    one, two = cr.items(req)
+    client.force_login(w.board2)
+    page = client.post(
+        reverse("reimbursement_request_action", args=[req.pk, "decide"]),
+        {
+            "item": [one.pk, two.pk],
+            "approve": [one.pk],
+            f"line-{one.pk}": rb.line_of(one).pk,
+            f"line-{two.pk}": rb.line_of(two).pk,
+            f"reason-{two.pk}": "Not for the association",
+        },
+    )
+    assert page.status_code == 400
+    words = page.content.decode()
+    assert "decline an item here" in words and 'value="Not for the association"' in words
+    assert cr.state(req)["status"] == "awaiting"
+    assert AuditEvent.objects.filter(action__contains="refused").exists()
+    assert _decide(w, req)["status"] == "approved"  # the second approval is theirs
+
+
+def test_a_decision_opens_to_the_board_after_waiting(w, tools, monkeypatch):  # noqa: F811
+    from core import board_matrix
+
+    req = _request(w, tools)
+    _narrow("reimbursement.approve", w.renter)
+    with pytest.raises(PermissionDenied):
+        _decide(w, req)
+    monkeypatch.setattr(board_matrix, "_waited", lambda since: since is not None)
+    assert _decide(w, req, declined=(1,))["status"] == "approved"
+
+
+def test_lists_show_what_was_approved_not_what_was_asked(client, w, tools):  # noqa: F811
+    req = _request(w, tools)
+    _decide(w, req, declined=(0,))
+    [item] = [i for i in rb.claimant_items(w.steve) if "reimbursement" in i.title]
+    assert "$65.00" in item.title and "$190.00" not in item.title
+    client.force_login(w.steve)
+    words = client.get(reverse("reimbursements")).content.decode()
+    assert "$65.00" in words and "of $190.00 asked for" in words
+
+
+def test_a_request_credited_in_one_step_reads_as_one_credit(w, tools):  # noqa: F811
+    """Its items' entries are no credit split into parts, and its invoices no
+    bill split to avoid the second approval."""
+    from ledger import anomalies
+
+    req = _request(w, tools, cents=(20_000, 15_000, 10_000))
+    _decide(w, req)
+    choice = _ask(w, req)
+    cr.credit(req, choice_id=choice.pk, cents=45_000, actor=w.board2)
+    since = TODAY - datetime.timedelta(days=5)
+    [found] = anomalies._owner_credits(since, {})
+    assert found.key.startswith("credit:") and "$450.00" in found.title
+    assert anomalies._split_invoices(since, {}) == []
+
+
+def test_an_owner_of_the_credited_home_never_signs_its_register(w, tools):  # noqa: F811
+    from operations import register
+
+    req = _request(w, tools, who="member")
+    _decide(w, req)
+    choice = _ask(w, req, who="member", lot=w.joint)
+    cr.credit(req, choice_id=choice.pk, cents=TOTAL, actor=w.board2)
+    rows = list(InvoicePayment.objects.all())
+    assert register._pays_signer(rows, w.spouse) and register._pays_signer(rows, w.member)
+    assert not register._pays_signer(rows, w.board2)
+    first = cr.standing_credits(req)[0].pk
+    cr.undo_credit(req, credit_id=first, reason="Pay it out", actor=w.board2)
+    back = list(InvoicePayment.objects.filter(amount_cents__lt=0))
+    assert back and register._pays_signer(back, w.spouse)
+
+
+def test_a_new_owner_on_the_account_asks_for_the_claimants_word_again(w, tools):  # noqa: F811
+    from community.models import Ownership
+
+    req = _request(w, tools)
+    _decide(w, req)
+    choice = _ask(w, req)
+    with system_access("t"):
+        Ownership.objects.create(
+            lot=w.home, person=w.renter.person, account_id=_account(w.home), start_date=TODAY
+        )
+    assert cc.waiting(cr.items(req)) == {}
+    with pytest.raises(rb.ReimbursementError, match="has not asked"):
+        cr.credit(req, choice_id=choice.pk, cents=TOTAL, actor=w.board2)
+    again = _ask(w, req)
+    assert cc.SHARED in again.agreed_words
+    cr.credit(req, choice_id=again.pk, cents=TOTAL, actor=w.board2)
+    assert _balance(w.home) == -TOTAL
+
+
+def test_with_the_feature_off_the_ledger_says_what_to_switch_on(client, w, monkeypatch):  # noqa: F811
+    from core import features
+
+    req_claim = rb.submit(**_row(w.category, A, "Department of State"), actor=w.steve)
+    rb.approve(req_claim, actor=w.board2)
+    account_id = _account(w.home)
+    cc.ask(req_claim, account_id=account_id, agreed=_words(req_claim, account_id), actor=w.steve)
+    row = cc.credit(req_claim, choice_id=cc.asked(req_claim).pk, cents=A, actor=w.board2)
+    real = features.enabled
+    monkeypatch.setattr(
+        features, "enabled", lambda key, *a, **k: key != "reimbursements" and real(key, *a, **k)
+    )
+    client.force_login(w.board2)
+    words = client.get(reverse("lot_ledger", args=[w.home.pk])).content.decode()
+    assert "Switch on Expense reimbursements" in words and "Undo it from the claim" not in words
+    with pytest.raises(ledger.LedgerError, match="Switch on Expense reimbursements first"):
+        ledger.reverse_entry(row.entry, reason="No", actor=w.board2)
+
+
+def test_the_form_says_how_much_can_be_sent(client, w):  # noqa: F811
+    client.force_login(w.steve)
+    words = client.get(reverse("reimbursement_new")).content.decode()
+    assert "all items together can be up to" in words

@@ -487,19 +487,41 @@ def _limit_rules(since, names) -> list[Found]:
     return out
 
 
+def _credited_together(since) -> tuple[dict[int, int], set[int]]:
+    """A reimbursement request with several items is credited in one step, an
+    entry for each item (D-CLAIM-ITEMS): (its first entry -> the cents of the
+    others, the ids of those others), so it reads as the one credit it is."""
+    from operations.models import ClaimCredit
+
+    steps: dict[tuple, list] = {}
+    for row in (
+        ClaimCredit.objects.filter(
+            created_at__date__gte=since, choice__claim__request__isnull=False
+        )
+        .select_related("choice__claim")
+        .order_by("entry_id")
+    ):
+        # An item is credited once a step: after an undo, a later step.
+        again = sum(row.choice.claim_id == r.choice.claim_id for rs in steps.values() for r in rs)
+        steps.setdefault((row.choice.claim.request_id, again), []).append(row)
+    joined = {rs[0].entry_id: sum(r.amount_cents for r in rs[1:]) for rs in steps.values()}
+    return joined, {r.entry_id for rs in steps.values() for r in rs[1:]}
+
+
 def _owner_credits(since, names) -> list[Found]:
     from ledger.models import EntryKind, LedgerEntry
 
     floor = rule("anomaly.owner_credit_cents")
     out = []
     small: dict[tuple, list] = {}
+    joined, inside = _credited_together(since)
     with system_access("anomaly owner credits"):
         for e in LedgerEntry.objects.filter(
             kind__in=[EntryKind.CREDIT, EntryKind.REFUND], created_at__date__gte=since
         ).select_related("lot"):
-            cents = abs(e.amount_cents)
-            if e.moved_from_id:
+            if e.moved_from_id or e.pk in inside:
                 continue
+            cents = abs(e.amount_cents) + joined.get(e.pk, 0)
             if cents < floor:
                 small.setdefault((e.posted_by_id, e.lot_id), []).append((e.created_at, e, cents))
                 continue
@@ -574,7 +596,8 @@ def _split_invoices(since, names) -> list[Found]:
     """One vendor's invoices, each under the two-approval limit, entered
     within ``anomaly.split_window_days`` and together at or above it: one
     bill split to need one approval instead of two. (Invoices pre-approved
-    under a contract are left out: the contract caps them.)"""
+    under a contract are left out: the contract caps them. So are expense
+    claims, which ``_split_claims`` reads.)"""
     from operations.models import Invoice
 
     limit = rule("invoice.dual_approval_cents") or 0
@@ -585,7 +608,8 @@ def _split_invoices(since, names) -> list[Found]:
             created_at__date__gte=since, amount_cents__gt=0, amount_cents__lt=limit
         )
         .exclude(state__in=["void", "rejected"])
-        .filter(contract_period="")
+        # An expense claim's approvals are counted on the claim (_split_claims).
+        .filter(contract_period="", reimbursement__isnull=True)
         .select_related("vendor")
     ):
         by_vendor.setdefault(inv.vendor_id, []).append((inv.created_at, inv, inv.amount_cents))

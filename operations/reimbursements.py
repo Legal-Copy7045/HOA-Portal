@@ -515,6 +515,7 @@ def approve(
         actor,
         "reimbursement.approve",
         matter=claim,
+        since=claim.created_at,
         second=bool(set(state(claim)["approvers"]) - {actor.pk}),
         request=request,
     )
@@ -615,7 +616,14 @@ def approve(
 
 def decline(claim, *, note: str, actor, request=None, whole: bool = False) -> dict:
     refuse_item(claim, whole)
-    require(actor, "reimbursement.approve", second=False)  # D170 (EXP-002)
+    require(
+        actor,
+        "reimbursement.approve",
+        matter=claim,
+        since=claim.created_at,
+        second=False,  # D170 (EXP-002)
+        request=request,
+    )
     waiting_only = "Only a claim waiting for your decision can be declined."
     note = _clean(note, 500)
     if not note:
@@ -924,9 +932,17 @@ def units(claims, all_states: dict) -> list[dict]:
             "url": reverse("reimbursement_detail", args=[first.pk]),
         }
         if first.request_id:
+            together = claim_requests.together(members, all_states)
             unit.update(
-                amount_cents=sum(c.amount_cents for c in members),
-                state=claim_requests.together(members, all_states),
+                # What the status is about: never the items declined beside it.
+                amount_cents=sum(
+                    c.amount_cents
+                    for c in members
+                    if all_states[c.pk]["status"] == together["status"]
+                    or (together["status"], all_states[c.pk]["status"]) == ("approved", "paid")
+                ),
+                asked_cents=sum(c.amount_cents for c in members),
+                state=together,
                 what=claim_requests.title(members),
                 url=reverse("reimbursement_request", args=[first.request_id]),
             )
