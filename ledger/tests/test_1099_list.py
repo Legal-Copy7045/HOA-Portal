@@ -270,7 +270,7 @@ def test_a_box_below_zero_is_left_empty_in_the_irs_file(w, monkeypatch):
 
 def test_the_checklist_names_pennsylvanias_copy_and_the_irs_access_code(w):
     steps = {s["label"]: s for s in tax.checklist_1099(YEAR, today=datetime.date(YEAR + 1, 1, 10))}
-    copy = steps[f"Pennsylvania's copy of each form filed by January 31, {YEAR + 1}"]
+    copy = steps[f"Pennsylvania's copy of each form it asks for filed by January 31, {YEAR + 1}"]
     assert copy["done"] is None and "myPATH" in copy["detail"]
     assert any("access code" in label for label in steps)
 

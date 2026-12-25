@@ -203,8 +203,8 @@ def test_flow_a_payoff_page_from_request_to_the_closing_check(world, as_, effect
     # 3. Those who record payments get the closing check's form filled in.
     form = reverse("lot_ledger", args=[owner.lot.pk]) + f"?payoff={req.pk}"
     page = as_(preparer).get(url).content.decode()
-    if 'data-testid="record-closing-check"' in page:
-        assert 'data-testid="closing-payment"' in as_(preparer).get(form).content.decode()
+    assert 'data-testid="record-closing-check"' in page
+    assert 'data-testid="closing-payment"' in as_(preparer).get(form).content.decode()
 
 
 # --- Records request: ask -> acknowledge -> share a document -> fulfil -> owner opens it -----

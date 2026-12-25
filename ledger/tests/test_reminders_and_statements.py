@@ -406,3 +406,24 @@ def test_an_installment_already_on_its_way_is_not_announced_as_the_next_one(h, m
     later, nxt = payment_plans.not_due_yet(plan, coming=first)
     assert later == total - first
     assert nxt is None or nxt["cumulative_cents"] > first
+
+
+def test_what_a_newer_fee_took_of_an_installment_waits_for_the_plans_end(h):
+    """D-LAW-ORDER: the installment was paid in full, so nothing more is asked for now."""
+    plan, total = _plan(h, TODAY())
+    with system_access("t"):
+        LedgerEntry.objects.create(
+            lot=h["lot"],
+            account_id=h["account"].pk,
+            kind=EntryKind.LATE_FEE,
+            amount_cents=1000,
+            posted_on=TODAY(),
+            description="Late fee (test)",
+        )
+    first = payment_plans.schedule(plan)[0]["cumulative_cents"]
+    services.record_payment(lot=h["lot"], amount_cents=first, received_on=TODAY(), actor=h["board"])
+    assert payment_plans.paid_cents(plan) == first - 1000
+    later, nxt = payment_plans.not_due_yet(plan)
+    assert later == total - first + 1000 and nxt["installment"].number == 2
+    line = _line(h)
+    assert (line.due_cents, line.to_pay_cents) == (0, 0)

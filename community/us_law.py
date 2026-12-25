@@ -127,8 +127,9 @@ STEP_LAW: dict[str, list[LawNote]] = {
             "1099s for vendors",
             "Payments to some vendors over the year must be reported on Form 1099-NEC or "
             "1099-MISC by January 31, to the vendor and to the IRS (the Information Returns "
-            "Intake System, IRIS, takes a CSV upload). Pennsylvania wants its own copy by the "
-            "same day, filed with the Department of Revenue (myPATH).",
+            "Intake System, IRIS, takes a CSV upload). For individuals, partnerships and "
+            "single-member LLCs, Pennsylvania wants its own copy by the same day, filed with the "
+            "Department of Revenue (myPATH).",
             "The Tax worksheet gives the totals, an IRIS upload file and recipient copies "
             "without taxpayer numbers (the portal keeps none: add them in IRIS from the W-9). "
             "The year close stops for vendors over the threshold without a W-9.",

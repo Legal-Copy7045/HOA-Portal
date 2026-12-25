@@ -110,7 +110,7 @@ def lists_for(holdings, viewer, today: datetime.date | None = None) -> list[dict
         return any(
             o.office == h.office
             and o.start_date < h.start_date
-            and (o.end_date is None or o.end_date >= h.start_date - datetime.timedelta(days=1))
+            and (o.end_date is None or o.end_date >= h.start_date)
             for o in holdings
         )
 

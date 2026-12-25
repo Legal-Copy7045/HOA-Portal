@@ -989,6 +989,10 @@ def record_payment(
     if _ACCOUNT_NUMBER.search(reference.replace(" ", "").replace("-", "")):
         raise LedgerError("Enter a check number or short reference, never an account number.")
     account_id = accounts.check_account(lot.pk, account_id)
+    from ledger import payoff as payoffs
+
+    if account_id is None and payoffs.pays(closing, lot.pk, closing and closing.account_id):
+        account_id = closing.account_id  # also when the sale was recorded meanwhile
     if account_id is None:
         account_id = accounts.account_on(lot.pk, received_on)
     _refuse_own_account(actor, account_id, "record_payment", request)
@@ -1016,8 +1020,6 @@ def record_payment(
             target=entry,
             metadata={"lot_id": lot.pk, "amount_cents": amount_cents},
         )
-        from ledger import payoff as payoffs
-
         pays_page = payoffs.pays(closing, lot.pk, account_id)
         if pays_page:
             payoffs.keep_payment(closing, entry)

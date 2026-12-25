@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62041
+# highest issued: UNIT-62044
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -27869,6 +27869,9 @@ UNIT-62038: "ledger/tests/test_law_order.py::test_fees_and_dues_paid_exactly_bes
 UNIT-62039: "ledger/tests/test_prepaid_gap.py::test_an_old_fee_paid_on_top_of_whole_months_covers_no_other_month"
 UNIT-62040: "ledger/tests/test_law_order.py::test_months_paid_ahead_stay_paid_beside_an_installment_paid_that_day"
 UNIT-62041: "ledger/tests/test_prepaid_gap.py::test_old_fees_worth_a_whole_month_bring_no_late_fee_after_a_raise"
+UNIT-62042: "ledger/tests/test_law_order.py::test_month_close_counts_a_full_payment_that_cleared_since"
+UNIT-62043: "ledger/tests/test_reminders_and_statements.py::test_what_a_newer_fee_took_of_an_installment_waits_for_the_plans_end"
+UNIT-62044: "ledger/tests/test_payoff_page.py::test_a_closing_check_stays_the_sellers_when_the_sale_was_recorded_meanwhile"
 UNIT-56194: "operations/tests/test_co_owner_claims.py::test_declining_an_item_is_never_left_to_someone_who_may_only_approve"
 UNIT-56195: "ledger/tests/test_collection_auto.py::test_a_bankruptcy_hold_placed_while_the_statement_is_made_stops_its_email"
 UNIT-56196: "ledger/tests/test_late_fee_auto.py::test_a_hold_ends_the_day_before_the_sale[0-False]"

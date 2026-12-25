@@ -699,3 +699,24 @@ def test_dues_taken_back_on_purpose_are_not_in_the_total(home, mid_month):
         services.reverse_entry(entry, reason="Waived", actor=home["treasurer"])
     p = payoff.figures(_ask(home), mid_month)
     assert [d for _t, d, _c in p.coming] == [datetime.date(2027, 6, 1)]
+
+
+def test_a_closing_check_stays_the_sellers_when_the_sale_was_recorded_meanwhile(home):
+    """The form was open before the sale, so it names no account."""
+    from community.models import Person
+    from core.scoping import system_access
+
+    obj = _ask(home, "payoff_sale")
+    _issue(obj, home["treasurer"])
+    with system_access("t"):
+        person = Person.objects.get(user=make_member())
+    community.transfer_lot(
+        lot=home["lot"],
+        new_owners=[person],
+        transfer_date=timezone.localdate(),
+        actor=SYSTEM,
+    )
+    entry = _pay(home, 1000, "6001", closing=obj)
+    obj.refresh_from_db()
+    assert entry.account_id == obj.account_id and obj.closing_payment == entry
+    assert _pay(home, 1100, "6002", closing=obj).account_id != obj.account_id  # an everyday one
