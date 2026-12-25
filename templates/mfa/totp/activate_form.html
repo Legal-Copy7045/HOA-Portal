@@ -10,10 +10,17 @@
     {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{% for e in form.non_field_errors %}{{ e }} {% endfor %}</span></div>{% endif %}
     <ol class="setup-list">
       <li>Open an authenticator app on your phone, for example Google Authenticator, Microsoft Authenticator, or your password manager. Install one first if you need to.</li>
-      <li>In the app, add an account and scan this code.
-        <img class="totp-qr" src="{{ totp_svg_data_uri }}" alt="QR code for your authenticator app" width="200" height="200">
-        <details><summary>Can't scan it?</summary>
-          <p class="small">Type this key into the app instead:</p>
+      <li>{# On a phone the app is on this same device, so a code to scan is no use there (#669). The link and the key are the secret: never logged, copied only to the device's own clipboard. #}
+        <div class="on-touch" data-testid="totp-on-phone">
+          <p>Add this account to the app:</p>
+          <p><a class="btn block" href="{{ totp_url }}" rel="noreferrer">Open my authenticator app</a></p>
+          <p><button type="button" class="secondary small" data-copy="authenticator_secret">Copy the key instead</button></p>
+          <p class="small muted">Nothing opens? Install an app first, or copy the key and paste it into the app.</p>
+        </div>
+        <p class="on-pointer">In the app, add an account and scan this code.</p>
+        <img class="totp-qr on-pointer" src="{{ totp_svg_data_uri }}" alt="QR code for your authenticator app" width="200" height="200">
+        <details><summary>{# One line for either device. #}Show the key</summary>
+          <p class="small">If you can't scan or open it, type this key into the app instead:</p>
           <p><code class="totp-secret" id="authenticator_secret">{{ form.secret }}</code></p>
           <p class="small muted">Keep this key private.</p>
         </details>
@@ -22,7 +29,7 @@
         <div class="field{% if form.code.errors %} has-error{% endif %}">
           <label for="id_code">Type the 6-digit code the app shows<span class="required-mark" aria-hidden="true">*</span></label>
           <input type="text" name="code" id="id_code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required{% if form.code.errors %} aria-invalid="true" aria-describedby="id_code_errors"{% endif %}>
-          {% if form.code.errors %}<ul class="errorlist" id="id_code_errors" role="alert">{% for e in form.code.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+          {% if form.code.errors %}<div id="id_code_errors" role="alert"><ul class="errorlist">{% for e in form.code.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
         </div>
       </li>
     </ol>

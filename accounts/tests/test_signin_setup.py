@@ -98,15 +98,15 @@ def test_passkey_page_keeps_the_script_hooks_and_defaults_to_sign_in(new_owner):
     page = new_owner.get(reverse("mfa_add_webauthn")).content.decode()
     assert 'id="mfa_webauthn_add"' in page
     assert 'data-allauth-onload="allauth.webauthn.forms.addForm"' in page
-    assert re.search(r'id="id_passwordless" checked', page)
-    assert '<label for="id_name">' in page
+    assert re.search(r'id="id_passwordless" checked hidden', page)
+    assert 'id="id_name"' not in page  # named after the device by itself (#666)
 
 
 def test_authenticator_app_page_has_a_labelled_code_field(new_owner):
     page = new_owner.get(reverse("mfa_activate_totp")).content.decode()
     assert '<label for="id_code">' in page
     assert 'autocomplete="one-time-code"' in page
-    assert "Can't scan it?" in page
+    assert "Show the key" in page and "Open my authenticator app" in page
 
 
 def test_wrong_app_code_shows_an_error_and_stays_on_step_two(new_owner):
@@ -298,7 +298,7 @@ def test_second_step_page_mentions_recovery_codes(client):
     enroll_totp(owner)
     client.post(reverse("account_login"), {"login": owner.email, "password": PASSWORD})
     page = client.get(reverse("mfa_authenticate")).content.decode()
-    assert "recovery codes" in page and reverse("signin_help") in page
+    assert "More help" in page and reverse("signin_help") in page
     assert '<label for="id_code">' in page
 
 

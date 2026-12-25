@@ -302,12 +302,15 @@ def render_html(
     small: tuple[str, ...] = (),
     eyebrow: str | None = None,
     content_html: str = "",
+    notices_link: bool = True,
 ) -> str:
     """``buttons`` names the button of a link (url -> words, e.g. "Create
     your Account"); a paragraph whose text is in ``small`` is set as a small
     grey line (e.g. a link's expiry under its button). ``eyebrow`` replaces
     the kind's label over the title. ``content_html`` (already escaped, e.g.
-    the Annual Board Letter) replaces the blocks built from ``body``."""
+    the Annual Board Letter) replaces the blocks built from ``body``.
+    ``notices_link``: the footer's "Change your notices", left out of an email to
+    someone with no account yet (#673)."""
     name = association_name()
     title = email_title(subject)
     blocks = blocks_from_text(body)
@@ -331,7 +334,7 @@ def render_html(
             "blocks": blocks,
             "content_html": content_html,
             "footer": footer_text(kind, name),
-            "profile_url": profile_url(),
+            "profile_url": profile_url() if notices_link else "",
             "brand": BRAND,
             "brand_soft": BRAND_SOFT,
             "brand_deep": BRAND_DEEP,
@@ -386,6 +389,7 @@ def add_html(message, kind: str = "other") -> None:
             logo_src=src,
             buttons=getattr(message, "portal_buttons", None),
             small=tuple(getattr(message, "portal_small", ()) or ()),
+            notices_link=not getattr(message, "portal_no_account", False),
             eyebrow=getattr(message, "portal_eyebrow", None),
         ),
         "text/html",

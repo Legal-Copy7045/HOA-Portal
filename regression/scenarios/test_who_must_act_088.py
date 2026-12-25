@@ -167,7 +167,10 @@ def _topic(world, settings):
 def _setup_link(world, settings):
     from accounts.setup_requests import record_request
 
-    assert record_request(world.user("unenrolled").pk) == "recorded"
+    # An owner gets the link by email, three times a day; after that the board is asked
+    # (D59 as amended 2026-12-25).
+    asked = [record_request(world.user("unenrolled").pk) for _ in range(4)]
+    assert asked == ["sent", "sent", "sent", "recorded"]
     return (
         reverse("person_detail", args=[world["unenrolled"].person.pk]),
         "asked for a new setup link",

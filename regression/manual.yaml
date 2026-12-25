@@ -14,7 +14,7 @@
   steps: "Invite a test person; check the message headers for dkim=pass; accept; add a passkey within the hour."
   last: "not done yet (POC redirects mail to one inbox)"
 - key: enrollment window expiry
-  check: "An invited person who closes the browser before adding a passkey or app is shown 'Your setup link expired' next time and needs a new setup link from the board (D59)."
+  check: "An invited person who closes the browser before adding a passkey or app is shown 'Your setup link expired' next time and 'Email me a new setup link' sends an owner one at once (D59); a board member's comes from the board."
   steps: "Accept an invitation, close the browser without enrolling; sign in again with the password."
   last: "not done yet"
 - key: assisted reset end to end
@@ -311,8 +311,8 @@
   steps: "GitHub, Pull requests, filter author dependabot; check the checks; after installing, systemctl list-timers on the VM."
   last: ""
 - key: accept an invitation on a phone and a laptop
-  check: "An invitation accepted on a phone with a passkey, and another on a laptop with an authenticator app, both end with recovery codes and then the dashboard. Closing the browser midway (before the passkey or app) shows 'Your setup link expired' at the next sign-in; the board sees 'Signed in, no passkey or app yet' on Sign-ups, sends a new setup link, and the person finishes setting up from it."
-  steps: "Board: invite two demo people. Person 1 on a phone: open the link, press Continue, Use a passkey, save recovery codes. Person 2 on a laptop: open the link, press Continue, Use an authenticator app, scan the QR code, save codes. Person 3: open the link, press Continue, close the browser; board: Homes and owners, Sign-ups, Send a new setup link; person 3 opens the new link and finishes."
+  check: "An invitation accepted on a phone with a passkey, and another on a laptop with an authenticator app, both end with recovery codes and then the dashboard. Closing the browser midway (before the passkey or app) shows 'Your setup link expired' at the next sign-in; 'Email me a new setup link' there sends an owner one, and the person finishes setting up from it; the board still sees 'Signed in, no passkey or app yet' on Sign-ups until then."
+  steps: "Board: invite two demo people. Person 1 on a phone: open the link, press Continue, Use a passkey, save recovery codes. Person 2 on a laptop: open the link, press Continue, Use an authenticator app, scan the QR code, save codes. Person 3: open the link, press Continue, close the browser; sign in again with the emailed code, press Email me a new setup link; person 3 opens the new link and finishes."
   last: ""
 - key: recover an owner account on a phone end to end
   check: "As a demo owner on a phone: Sign-in help, 'I've lost my phone and recovery codes', the email arrives (and at the other addresses on file, and a text if opted in), the link opens the confirm page, the board gets the email and the My items entry with Cancel; signing in with the old passkey cancels it; a second request left to wait lets the owner finish from a new link on the phone, add a passkey, save the new codes and see the lock banner; voting and My profile changes are refused with the date; after the lock they work. A board member's address gets no email and the same page."
@@ -2684,4 +2684,8 @@
 - key: "HEIC photo from an iPhone"
   check: "On an iPhone set to High Efficiency (Settings, Camera, Formats), take a photo upright and one sideways. Add both to a home change request (ARC) from Safari, from the photo library and from Files: each is listed as a .jpg, its small picture shows, it opens the right way up and the colors look as they do on the phone. Do the same with a .heic file on a Windows computer: the file window shows it. Email one to the association's inbox: it opens there too. Upload a 48 megapixel photo: it is taken within a few seconds (MAN-1600, D-HEIC)."
   steps: "Test site with the malware scanner running; an owner login; an iPhone and a Windows computer; made-up photos."
+  last: "not done yet"
+- key: "an owner's first day on a real phone"
+  check: "With a made-up owner on a real iPhone and then an Android phone: open the invitation email, activate, use a passkey (canceling it once first), and go through the setup steps. No box about setting up a passkey appears after it is set up, and the last page of activating says how to sign in next time. Open the same email again: it says you already activated and offers Sign in. On a second phone sign in with an emailed code: the next page asks for the passkey, never for an app that was not set up, and typed codes are read by the phone's own suggestion. Do the invitation and sign-in once with VoiceOver on: errors are read out (MAN-1660)."
+  steps: "Test site; two made-up owners with real test mailboxes; an iPhone and an Android phone."
   last: "not done yet"

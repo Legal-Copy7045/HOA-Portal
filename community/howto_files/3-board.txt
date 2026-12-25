@@ -488,7 +488,8 @@ feature: paper_invitations
 words: printed invitation letters activation code owners no email bounced QR
 1. Open [[Invitations]] (under Association) and check the owners with no email or a bouncing one.
 2. Choose [[Print letters for the chosen owners]]. It makes one PDF, which isn't kept. Printing again replaces the earlier code.
-3. Mail them, then record them as mailed on the same page.
+3. If it says to add the owner's mailing address first, a tenant lives at that home. Open the owner from there and add the address, or check the box when you know that the owner will get a letter sent to the home.
+4. Mail them, then record them as mailed on the same page.
 
 ### Put street names on the lot map
 for: lot_map.manage

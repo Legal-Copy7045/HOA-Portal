@@ -1763,6 +1763,36 @@ def test_a_printed_letter_is_refused_for_an_owner_who_has_an_email_or_a_login(wo
         assert _count(Invitation, person=world[key].person) == 0, key
 
 
+@pytest.mark.scenario("rollout.invite", persona="secretary")
+def test_a_letter_for_a_rented_home_waits_until_a_person_confirms_it(world, as_, effects):
+    """#676: the letter's code activates the owner's account, and the tenant opens the mail."""
+    from accounts.models import Invitation
+    from community import services as community
+    from community.models import Account
+    from core.policy import SYSTEM
+
+    lot = _new_lot(632, "632 Rented Persona Way (fictional)")
+    owner = _new_owner("Rowan Rented (persona)", "", lot)
+    tenant = community.record_person(display_name="Toby Tenant (persona)", email="", actor=SYSTEM)
+    community.add_account_contact(
+        account=_get(Account, lot=lot), person=tenant, kind="tenant", actor=SYSTEM
+    )
+    client = as_("secretary")
+    effects.mark()
+    response = client.post(reverse("rollout_letters"), {"person": [owner.pk]})
+    assert "Add the owner's mailing address first" in response.content.decode()
+    assert _count(Invitation, person=owner) == 0
+    assert effects.audit("invite.letters_printed") == []
+    response = client.post(
+        reverse("rollout_letters"),
+        {"person": [owner.pk], "seen": [owner.pk], "to_home": [owner.pk]},
+    )
+    assert response["Content-Type"] == "application/pdf"
+    (printed,) = effects.audit("invite.letters_printed")
+    assert printed.metadata["to_tenant_home"] == str(owner.pk)
+    assert _count(Invitation, person=owner) == 1
+
+
 def _invited_fifteen_days_ago(world, keys, actor):
     """Setup: invitations sent 15 days ago (the batch itself is walked above)."""
     from unittest import mock

@@ -312,9 +312,8 @@ def test_a_letter_holds_a_working_single_use_code(client, board, paper_on, monke
     # A password before the email is confirmed does nothing.
     client.post(reverse("invite_accept"), {"step": "passwordless"})
     assert not User.objects.filter(email="new.owner@example.com").exists()
+    # The right code makes the login: nothing more to press (#670).
     response = client.post(reverse("invite_accept"), {"step": "code", "code": number})
-    assert response["Location"] == reverse("invite_accept")
-    response = client.post(reverse("invite_accept"), {"step": "passwordless"})
     assert response["Location"] == reverse("mfa_index")
     user = User.objects.get(email="new.owner@example.com")
     with system_access("t"):
@@ -332,7 +331,7 @@ def test_a_letter_holds_a_working_single_use_code(client, board, paper_on, monke
     # Used once: the same code no longer works.
     client.logout()
     response = client.post(reverse("invite_code"), {"code": code})
-    assert response.status_code == 200 and b"Check it against your letter" in response.content
+    assert response.status_code == 404 and b"You already activated" in response.content
     assert client.get(reverse("invite_landing", args=[code.replace("-", "")])).status_code == 404
 
 

@@ -320,7 +320,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "temp_unit": K,  # D-WEATHER-WIDGET: a display choice
         "wind_unit": K,
     },
-    "accounts.Invitation": {"email": EMAIL, "token_hash": HASH},
+    "accounts.Invitation": {"email": EMAIL, "token_hash": HASH, "past_hashes": CLEAR},
     "accounts.MfaReset": {"verification_method": K, "code_hash": HASH},
     "accounts.AccountRecovery": {"cancel_reason": K},
     "accounts.RecoveryLink": {"purpose": K, "token_hash": HASH},

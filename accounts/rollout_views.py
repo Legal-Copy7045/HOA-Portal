@@ -158,6 +158,24 @@ def rollout_remind(request):
     return redirect("rollout")
 
 
+def _held_page(request, held, *, mail: bool):
+    """Some chosen letters would reach a tenant (D-LETTER-TENANT, #676): nothing was
+    made yet; the board member says for each home whether it goes there anyway."""
+    chosen = rollout._ids(request.POST.getlist("person"))
+    return render(
+        request,
+        "accounts/rollout/letters_held.html",
+        {
+            "held": held.held,
+            "held_ids": held.person_ids,
+            "person_ids": sorted(chosen),
+            "others": len(chosen - set(held.person_ids)),
+            "mail": mail,
+            "can_open_people": policy.can(request.user, "person.manage"),
+        },
+    )
+
+
 @never_cache
 @login_required
 @require_POST
@@ -169,8 +187,14 @@ def rollout_letters(request):
     policy.require(request.user, "invite.send")
     try:
         data, _n = rollout.print_letters(
-            request.POST.getlist("person"), actor=request.user, request=request
+            request.POST.getlist("person"),
+            actor=request.user,
+            request=request,
+            to_home=request.POST.getlist("to_home"),
+            seen=request.POST.getlist("seen"),
         )
+    except rollout.HeldLetters as held:
+        return _held_page(request, held, mail=False)
     except rollout.RolloutError as exc:
         messages.error(request, str(exc))
         return redirect("rollout")
@@ -183,6 +207,7 @@ def _mail_service() -> dict:
     return comms.print_mail_outlook(1, 2)
 
 
+@never_cache
 @login_required
 @require_POST
 def rollout_letters_mail(request):
@@ -193,8 +218,14 @@ def rollout_letters_mail(request):
     policy.require(request.user, "mail.print")
     try:
         out = rollout.mail_letters(
-            request.POST.getlist("person"), actor=request.user, request=request
+            request.POST.getlist("person"),
+            actor=request.user,
+            request=request,
+            to_home=request.POST.getlist("to_home"),
+            seen=request.POST.getlist("seen"),
         )
+    except rollout.HeldLetters as held:
+        return _held_page(request, held, mail=True)
     except rollout.RolloutError as exc:
         messages.error(request, str(exc))
         return redirect("rollout")

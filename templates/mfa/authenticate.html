@@ -1,63 +1,60 @@
-{# Local override: plain wording, styled buttons (owner feedback). #}
+{# Local override: plain wording, styled buttons (owner feedback), and only the ways this #}
+{# owner really has (catch-up #657: a passkey-only owner was asked for an app). #}
 {% extends "mfa/base_entrance.html" %}
-{% load signin i18n static %}
+{% load portal signin i18n static %}
 {% load allauth %}
-{% load allauth static %}
 {% block head_title %}
     {% trans "Sign In" %}
 {% endblock head_title %}
 {% block content %}
-    {% element h1 %}
-        One more step
-    {% endelement %}
-    {% element p %}
-        Enter the 6-digit code from your authenticator app.
-    {% endelement %}
-    <p class="small muted">Lost your phone? Type one of your recovery codes instead. <a href="{% url 'signin_help' %}">More help</a></p>
+    {% signin_ways as ways %}
     {% url 'mfa_authenticate' as action_url %}
-    {% element form form=form method="post" action=action_url %}
-        {% slot body %}
-            {% csrf_token %}
-            {% element fields form=form %}
-            {% endelement %}
-            {% remember_device_days as remember_days %}{% if remember_days %}<p class="small"><label><input type="checkbox" name="remember_device" checked data-testid="remember-device"> Remember this device for {{ remember_days }} days (next time the emailed code is enough)</label></p>{% endif %}
-        {% endslot %}
-        {% slot actions %}
-            {% element button type="submit" tags="primary,mfa,login" %}
-                {% trans "Sign In" %}
-            {% endelement %}
-            {% if "webauthn" not in MFA_SUPPORTED_TYPES %}
-                {% element button type="submit" form="logout-from-stage" tags="link,mfa,cancel" %}
-                    {% trans "Cancel" %}
-                {% endelement %}
-            {% endif %}
-        {% endslot %}
-    {% endelement %}
-    {% if "webauthn" in MFA_SUPPORTED_TYPES %}
-        <div class="stack-actions">
-            <button type="button" id="mfa_webauthn_authenticate" form="webauthn_form" class="secondary">Use my passkey instead</button>
-            <button type="submit" form="logout-from-stage" class="secondary">Cancel</button>
+    <h1>One more step</h1>
+    {% if ways.passkey %}
+        {% if not ways.app %}<p>Use the passkey you made for this portal: your fingerprint, face or screen lock.</p>{% endif %}
+        {% if not ways.app %}<div class="stack-actions"><button type="button" id="mfa_webauthn_authenticate" form="webauthn_form">{% icon "key" %} Use my passkey</button></div>{% endif %}
+        {% if ways.app or ways.codes %}{% include "accounts/partials/passkey_missing.html" with words="No passkey was used. If yours is on another phone or computer, type a code here instead. You can add a passkey on this one after you sign in." %}
+        {% else %}{% include "accounts/partials/passkey_missing.html" with words="No passkey was used. If yours is on another phone or computer, sign in there, or open More help below." %}{% endif %}
+    {% endif %}
+    {% if ways.app or ways.codes %}
+    <form method="post" action="{{ action_url }}" novalidate data-testid="mfa-code-form">{% csrf_token %}
+        {% if not ways.app %}<h2 class="h3">On a new phone or computer?</h2>
+        <p>Type one of the recovery codes you saved when you set up your account{% if ways.passkey %}, or sign in on the device where you made your passkey{% endif %}.</p>
+        {% else %}<p>Enter the 6-digit code from your authenticator app.</p>{% endif %}
+        {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{% for e in form.non_field_errors %}{{ e }} {% endfor %}</span></div>{% endif %}
+        <div class="field{% if form.code.errors %} has-error{% endif %}">
+            <label for="id_code">{% if ways.app %}Code{% else %}Recovery code{% endif %}<span class="required-mark" aria-hidden="true">*</span></label>
+            <input type="text" name="code" id="id_code" class="code-input"{% if ways.app %} autocomplete="one-time-code"{% else %} autocomplete="off" autocapitalize="off" spellcheck="false"{% endif %} maxlength="40" required{% if form.code.errors %} aria-invalid="true" aria-describedby="id_code_errors"{% endif %}>
+            {% if form.code.errors %}<div id="id_code_errors" role="alert"><ul class="errorlist">{% for e in form.code.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
         </div>
-        {% if "webauthn" in MFA_SUPPORTED_TYPES %}
-            {% element form id="webauthn_form" form=webauthn_form method="post" action=action_url no_visible_fields=True %}
-                {% slot body %}
-                    {% csrf_token %}
-                    {% element fields form=webauthn_form %}
-                    {% endelement %}
-                {% endslot %}
-            {% endelement %}
-            {{ js_data|json_script:"js_data" }}
-            {% include "mfa/webauthn/snippets/scripts.html" %}
-            <script src="{% static 'js/passkey-cancel.js' %}" data-url="{% url 'passkey_canceled' %}"></script>
-            <script data-allauth-onload="allauth.webauthn.forms.authenticateForm" type="application/json">{
+        {% remember_device_days as remember_days %}{% if remember_days %}<p class="small"><label><input type="checkbox" name="remember_device" checked data-testid="remember-device"> Remember this device for {{ remember_days }} days (next time the emailed code is enough)</label></p>{% endif %}
+        <div class="form-actions"><button type="submit" class="block{% if not ways.app and ways.passkey %} secondary{% endif %}">{% if ways.app %}{% trans "Sign In" %}{% else %}Sign in with a recovery code{% endif %}</button></div>
+    </form>
+    {% endif %}
+    <div class="stack-actions">
+        {% if ways.passkey and ways.app %}<button type="button" id="mfa_webauthn_authenticate" form="webauthn_form" class="secondary">Use my passkey instead</button>{% endif %}
+        <button type="submit" form="logout-from-stage" class="secondary">Cancel</button>
+    </div>
+    <p class="small muted">{% if ways.app and ways.codes %}Lost your phone? Type one of your recovery codes instead. {% elif not ways.codes %}Lost your phone? {% else %}No recovery codes? {% endif %}<a href="{% url 'signin_help' %}">More help</a></p>
+    {% if ways.passkey and "webauthn" in MFA_SUPPORTED_TYPES %}
+        {% element form id="webauthn_form" form=webauthn_form method="post" action=action_url no_visible_fields=True %}
+            {% slot body %}
+                {% csrf_token %}
+                {% element fields form=webauthn_form %}
+                {% endelement %}
+            {% endslot %}
+        {% endelement %}
+        {{ js_data|json_script:"js_data" }}
+        {% include "mfa/webauthn/snippets/scripts.html" %}
+        <script src="{% static 'js/passkey-cancel.js' %}" data-url="{% url 'passkey_canceled' %}"></script>
+        <script data-allauth-onload="allauth.webauthn.forms.authenticateForm" type="application/json">{
     "ids": {
         "authenticate": "mfa_webauthn_authenticate",
         "credential": "{{ webauthn_form.credential.auto_id }}",
         "data": "js_data"
     }
 }
-            </script>
-        {% endif %}
+        </script>
     {% endif %}
     <form id="logout-from-stage"
           method="post"

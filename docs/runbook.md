@@ -258,9 +258,10 @@ Tell people to start there.
    cancels it. Or open the link in the email ("Account recovery" page) and
    press Cancel, or call the board.
 5. **Setup link expired or never finished:** Can't sign in?, "My setup link
-   expired ...", enter your email and press "Ask the board". The page says
-   the same whatever you type; the board gets a My items entry only if the
-   address belongs to a login that never added a passkey or app.
+   expired ...", enter your email and press "Email me a new setup link". The
+   page says the same whatever you type. An owner who never added a way to
+   sign in gets the link by email at once (3 a day, 6 in 30 days); for a
+   board member or staff the board gets a My items entry and sends it.
 6. **No access to the email any more:** Can't sign in?, "I can't get into my
    email any more" explains it and names the sign-in help contact (Community
    settings). Only the board can help: the assisted reset below, after

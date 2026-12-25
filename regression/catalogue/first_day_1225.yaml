@@ -1,0 +1,18 @@
+# An owner's first day (issues #657 to #673) and the letters of a rented or sold home (#676),
+# 2026-12-25. `match` runs over "<stage>:<check>".
+- feature: "A printed invitation that would reach a tenant waits until a person adds the owner's mailing address or confirms the home; it stops working when the owner sells; the whole board hears of a login made at a first email one board member recorded (D-LETTER-TENANT)"
+  since: "0.191.0"
+  docs: docs/manual/board.md
+  match: ["^unit:accounts/tests/test_first_day_signup\\.py::test_(a_letter_|the_letter_|a_home_|an_owner_with|the_co_owner|a_tenant_who|letters_by|the_board_hears|an_older)", "^scenarios:.*rented_home"]
+- feature: "A new setup link by email for an owner who never added a way to sign in, with limits; seats and staff ask the board (D59 as amended)"
+  since: "0.191.0"
+  docs: docs/manual/security.md
+  match: ["^unit:accounts/tests/test_first_day_signup\\.py::test_(an_owner_who_never|the_link_is_never|after_three|a_seat_or|an_address_changed|the_expired_page)", "^manual:accept an invitation on a phone and a laptop"]
+- feature: "Used, replaced and expired invitations say which and what to do; a mistyped letter code says what is wrong (D-INVITE-WHY)"
+  since: "0.191.0"
+  docs: docs/manual/security.md
+  match: ["^unit:accounts/tests/test_first_day_signup\\.py::test_(a_used|a_replaced|a_made_up|a_mailbox|a_mistyped)"]
+- feature: "Activating and signing in on a phone: the second step asks only for what the owner set up, no stray boxes, passkeys named after the device, the emailed code activates at once"
+  since: "0.191.0"
+  docs: docs/manual/owners.md
+  match: ["^unit:accounts/tests/test_first_day_signup\\.py::test_(the_second_step|the_apps_own|a_passkey_is|the_right|a_co_owners|an_invitation)", "^manual:an owner's first day on a real phone"]
