@@ -997,6 +997,8 @@ def release_departed(today=None, *, daily: bool = False) -> int:
             turn = _locked_turn(row)
             if turn.holder_id != row.holder_id:
                 continue
+            if VolunteerDone.objects.filter(turn_id=turn.pk).exists():
+                continue  # marked done at the same moment
             left_user = row.holder.user
             if left_user is not None:
                 # The record's "by" is the person whose leaving opened it.

@@ -1118,11 +1118,7 @@ def _letter_under_way(entry) -> bool:
                 ).select_related("person")
             )
             # Not a letter still waiting for someone who left: it can't be printed.
-            keys |= {
-                o.pk
-                for o in others
-                if o.sent_at is not None or (o.revoked_at is None and services.matches_record(o))
-            }
+            keys |= {o.pk for o in others if o.sent_at is not None or services.matches_record(o)}
     return any(document_send.mailed_since("invitation", str(k), since) for k in sorted(keys))
 
 

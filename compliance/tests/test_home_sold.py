@@ -261,6 +261,31 @@ def test_the_sellers_lists_never_show_the_buyers_status_or_date(client, w):
     assert row.noticed_at < v.noticed_at
     history = client.get(reverse("my_history")).content.decode()
     assert "Notice sent" in history and "Hearing" not in history
+    page = client.get(reverse("violation_detail", args=[v.pk])).content.decode()
+    assert "Notice sent" in page and "Hearing" not in page  # the stages strip too
+
+
+def test_a_notice_sent_to_the_buyer_meanwhile_is_not_taken_back(w):
+    """The daily pass read the seller's notice just before the board sent the
+    buyer theirs: the locked record decides."""
+    stale = _fresh(w["v"])
+    _sell(w)
+    services.VIOLATION.apply(_fresh(w["v"]), "send_notice", actor=w["board"])
+    with system_access("test"):  # owned long before the notice, sold since
+        assert services._restart_for_buyer(stale) == 0
+    v = _fresh(w["v"])
+    assert v.state == ViolationState.NOTICED and v.cure_by is not None
+
+
+def test_buying_the_home_back_next_month_is_still_a_sale_today(w):
+    _sell(w)
+    with system_access("test"):
+        Ownership.objects.create(
+            lot=w["lot"],
+            person=w["seller"].person,
+            start_date=timezone.localdate() + timezone.timedelta(days=30),
+        )
+    assert community.owners_all_left(w["lot"].pk, w["v"].noticed_at) == timezone.localdate()
 
 
 def test_the_buyer_never_reads_the_sellers_steps_or_photos(client, w):
@@ -279,6 +304,7 @@ def test_the_buyer_never_reads_the_sellers_steps_or_photos(client, w):
     client.force_login(w["buyer"])
     page = client.get(reverse("violation_detail", args=[v.pk])).content.decode()
     assert "sellers&#x27; hearing" not in page and "former owner" not in page
+    assert "Hearing" not in page  # nor on the stages strip
     whole = client.get(reverse("timeline_violation", args=[v.pk])).content.decode()
     assert "sellers&#x27; hearing" not in whole and "former owner" not in whole
     assert "sellers.png" not in whole and "boards.png" in whole

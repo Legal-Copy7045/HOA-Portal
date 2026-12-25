@@ -48,7 +48,12 @@ def _set_cure_by(obj, actor):
 
 def _automatic(obj, actor):
     # Never a person's step, so never shown to anyone, not even disabled.
-    return None if actor is SYSTEM else NotForYou("The portal does this when the home is sold.")
+    if actor is not SYSTEM:
+        return NotForYou("The portal does this when the home is sold.")
+    # Read again on the locked record: a notice sent to the buyer meanwhile stays.
+    if obj.state in OWNER_OPEN_STATES and _sold_on(obj) is None:
+        return "The notice was not sent to owners who have left the home."
+    return None
 
 
 def _upheld_and_closed(obj, actor):
@@ -77,6 +82,14 @@ def _keep_closing_date(obj, actor):
     if closed is not None:
         obj.state_changed_at = closed.created_at
         obj.save(update_fields=["state_changed_at"])
+
+
+def _visited(obj):
+    """The states for the stages strip: a former owner's own time only."""
+    if (steps := getattr(obj, "read_steps", None)) is not None:
+        return steps
+    events = list(VIOLATION.history(obj).values_list("from_state", "to_state"))
+    return [events[0][0], *(to for _from, to in events)] if events else None
 
 
 def _clear_fix_by(obj, actor):
@@ -213,6 +226,7 @@ VIOLATION = Workflow(
             stage("Closed", S.CLOSED),
         ],
         [outcome("Dismissed", S.DISMISSED)],
+        visited=_visited,
         due=lambda obj: obj.cure_by if obj.state == S.NOTICED else None,
         labels=dict(S.choices),
         staff_permission="violation.view_all",
@@ -392,8 +406,11 @@ def as_it_stood(user, v: Violation, history: list) -> Violation:
     only; never saved)."""
     if former_owner_reader(user, v):
         v.state = history[-1].to_state if history else S.NOTICED
+        v.read_steps = [e.to_state for e in history]  # the stages strip shows no later step
         v.cure_by = None  # the date on the record now is the new owner's, if any
         v.noticed_at = Violation.noticed_in_former_time(roles_for(user)).get(v.pk, v.noticed_at)
+    elif _restarted_at(user, v, list(VIOLATION.history(v))) is not None:
+        v.read_steps = [e.to_state for e in history]  # the new owner: from their own notice on
     return v
 
 
