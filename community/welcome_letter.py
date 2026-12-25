@@ -412,10 +412,11 @@ def sample_kind() -> str:
                 .filter(person__user__isnull=True)
                 .aggregate(
                     long=Count("person", filter=Q(start_date__lte=since), distinct=True),
-                    new=Count("person", filter=Q(start_date__gt=since), distinct=True),
+                    people=Count("person", distinct=True),
                 )
             )
-        if waiting["long"] <= waiting["new"]:
+        # An owner of two homes gets one letter, by the older one (``home_for``).
+        if waiting["long"] * 2 <= waiting["people"]:
             return OWNER
     return launch_or_owner()
 

@@ -144,6 +144,10 @@ def test_the_board_is_sent_to_the_letter_most_owners_get(board):
         person=here, lot=LotFactory(), start_date=days_ago(400), actor=SYSTEM
     )
     assert welcome_letter.editor_anchor() == "#welcome-letter"
+    # A home on each side of the 90 days: the older one decides, as in the email.
+    also = _new_owner(LotFactory(), 400)
+    community.record_ownership(person=also, lot=LotFactory(), start_date=days_ago(10), actor=SYSTEM)
+    assert welcome_letter.editor_anchor() == "#welcome-letter-launch"
     _ahead()
     assert welcome_letter.editor_anchor() == "#welcome-letter-launch"
 
