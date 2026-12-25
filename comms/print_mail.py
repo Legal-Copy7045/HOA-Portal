@@ -438,7 +438,10 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
 # portal reads each finished PDF first. One that is not right is held back, the
 # others go, and it waits on My items until someone printed and mailed it.
 
-HELD_BACK = "{home}: this statement was held back because {why}. Print it, look at it and mail it."
+HELD_BACK = (
+    "{home}: this statement was held back because {why}. "
+    "Look at it, then print and mail it, or mark it not needed."
+)
 # ... in a mailing that goes to everyone or not at all.
 OVER_LIMIT = (
     "Nothing was sent: the statements cost more than the limit the board approved for one batch."
@@ -1108,10 +1111,18 @@ def _send_postgrid(
         category=category,
         actor=actor,
         request=request,
-        # The invoice names who set the standing approval up, so they never
-        # approve it themselves.
-        sender=job.standing.proposed_by if job is not None and job.standing is not None else None,
+        sender=_set_up_by(job),
     )
+
+
+def _set_up_by(job):
+    """Who set up the standing approval a send goes under: the invoice names them, so
+    they never approve it themselves. Not whoever only lowered its limits since."""
+    if job is None or job.standing is None:
+        return None
+    from operations import standing
+
+    return standing.state(job.standing).proposed_by
 
 
 def enters_invoice(which: str) -> bool:

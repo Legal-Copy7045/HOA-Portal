@@ -338,7 +338,7 @@ def test_a_deposit_not_on_the_account_yet_holds_the_statement(s, monkeypatch):
     monkeypatch.setattr(
         statement_checks,
         "_deposits",
-        lambda today: {a for lot, a in letter_accounts if lot == s["lot_a"].pk},
+        lambda today, since: {a for lot, a in letter_accounts if lot == s["lot_a"].pk},
     )
     held(s, s["lot_a"], "bank deposit")
 
@@ -501,9 +501,9 @@ def test_a_payment_already_on_the_account_holds_nothing(s, monkeypatch):
     hint = SimpleNamespace(account_id=entry.account_id)
     monkeypatch.setattr(matching, "unmatched_lines", lambda limit: [line])
     monkeypatch.setattr(owner_hints, "suggestions", lambda lines: [{"line": line, "hint": hint}])
-    assert statement_checks._deposits(TODAY) == set()
+    assert statement_checks._deposits(TODAY, TODAY) == set()
     line.amount_cents = 26_00  # another amount: not recorded yet
-    assert statement_checks._deposits(TODAY) == {entry.account_id}
+    assert statement_checks._deposits(TODAY, TODAY) == {entry.account_id}
 
 
 def test_a_board_member_never_closes_their_own_homes_statement(s, settings):
@@ -591,3 +591,56 @@ def test_paper_mail_does_not_ask_to_print_what_the_portal_mails(s, client):
     client.force_login(s["board"])
     page = client.get(reverse("paper_mail")).content.decode()
     assert "auto-statements-taking" in page and "print them and mark them mailed" not in page
+
+
+def test_a_stop_says_when_postgrid_may_still_mail_some(s, monkeypatch):
+    """Printing the batch then would reach those homes twice."""
+    on(s)
+    assert go() == StatementRun.QUEUED
+    row = the_run()
+    assert "dashboard" not in statement_autosend._send_stopped(row)
+    monkeypatch.setattr(service_send, "to_check", lambda mailing: {"lost": [3], "left": []})
+    mail.outbox.clear()
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        statement_autosend.failed(row.send)
+    body = " ".join(mail.outbox[-1].body.split())
+    assert "PostGrid may still mail some of the letters" in body and "dashboard" in body
+
+
+@pytest.mark.parametrize(("since", "found"), [(80, True), (10, False)], ids=["quarter", "month"])
+def test_a_deposit_since_the_last_statement_counts_however_long_ago(monkeypatch, since, found):
+    """Quarterly statements look back over the quarter."""
+    from types import SimpleNamespace
+
+    from ledger.bankfeeds import matching, owner_hints
+
+    line = SimpleNamespace(amount_cents=5000, posted_on=TODAY - datetime.timedelta(days=70))
+    monkeypatch.setattr(matching, "unmatched_lines", lambda limit: [line])
+    hint = SimpleNamespace(account_id=7)
+    monkeypatch.setattr(
+        owner_hints, "suggestions", lambda lines: [{"line": x, "hint": hint} for x in lines]
+    )
+    monkeypatch.setattr(statement_checks, "_on_the_account", lambda line, account: False)
+    accounts = statement_checks._deposits(TODAY, TODAY - datetime.timedelta(days=since))
+    assert accounts == ({7} if found else set())
+
+
+def test_an_account_brought_over_with_the_attorney_is_held_back(s, monkeypatch):
+    """Recorded at the start of the books, with no collection case here (D169)."""
+    from ledger import carried_stage
+
+    on(s)
+    monkeypatch.setattr(carried_stage, "with_attorney", lambda lot_id: lot_id == s["lot_a"].pk)
+    held(s, s["lot_a"], "attorney")
+
+
+def test_the_invoice_names_who_set_it_up_not_who_lowered_a_limit(s, settings, monkeypatch):
+    """Else the member who set it up could approve the invoice."""
+    live(s, settings)
+    on(s)
+    monkeypatch.setattr(statement_autosend, "not_ready", lambda: "")
+    lower = LIMITS | {"batch_cents": 400_00}
+    standing.propose(STATEMENTS, limits=lower, category_id=s["postage"].pk, actor=s["board2"])
+    assert go() == StatementRun.QUEUED
+    run_sends(batch())
+    assert Invoice.objects.get().entered_by == s["board"]

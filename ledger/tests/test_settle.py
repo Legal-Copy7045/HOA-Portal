@@ -276,7 +276,7 @@ def test_money_in_another_account_and_unrelated_lines_are_left(w):
 def test_an_old_line_is_not_this_bills_payment(w):
     bill(w, day=DAY.replace(day=25))
     line(w, day=2)
-    held("No approved bill from")
+    held("dated long before or after")
 
 
 def close_june():
@@ -519,3 +519,100 @@ def test_the_managers_page_links_nothing_they_cant_open(w, client):
     client.force_login(w["manager"])
     page = client.get("/finance/invoices/").content.decode()
     assert "bank-payments" in page and "/settings/automations/" not in page
+
+
+# --- Whose payment it is (0.185.0's release review) -------------------------------------
+
+
+def paid_by_hand(w, *, vendor="lawns", number="B-0", day, method="ach", reference=""):
+    before = bill(w, vendor=vendor, number=number, day=DAY - datetime.timedelta(days=60))
+    operations.record_payment(
+        before,
+        paid_on=day,
+        method=method,
+        amount_cents=50_000,
+        reference=reference,
+        note="",
+        actor=w["board"],
+    )
+    return before
+
+
+@pytest.mark.parametrize("days", [-50, 9], ids=["long-before", "after"])
+def test_a_payment_recorded_on_another_date_is_never_paid_onto_the_next_bill(w, days):
+    paid_by_hand(w, day=DAY.replace(day=12) + datetime.timedelta(days=days))
+    invoice, _ = bill(w), line(w)
+    assert settle.settle_waiting() == 0
+    (row,) = settle.waiting()
+    assert "already recorded" in row.why and state(invoice) == "approved"
+
+
+def test_a_check_number_already_recorded_waits(w):
+    before = paid_by_hand(w, day=DAY, method="check", reference="1042")
+    match = matching.confirm(
+        line(w, text="CHECK", check="1042"),
+        kind="payment",
+        object_id=before.payments.get().pk,
+        actor=w["board"],
+    )
+    assert match
+    invoice, _ = bill(w), line(w, text="CHECK BRAMBLEWICK LAWNS", check="1042")
+    assert settle.settle_waiting() == 0
+    assert "Check 1042 is already recorded" in settle.waiting()[0].why
+    assert state(invoice) == "approved"
+
+
+def test_another_vendors_payment_of_the_same_amount_doesnt_hide_the_line(w):
+    theirs = paid_by_hand(w, vendor="ponds", day=DAY.replace(day=9))
+    invoice, _ = bill(w), line(w)
+    assert settle.settle_waiting() == 1
+    assert state(invoice) == "paid"
+    assert not matching.active_matches().filter(object_id=theirs.payments.get().pk).exists()
+
+
+def test_a_line_naming_a_vendor_with_an_open_bill_is_never_anothers_payment(w):
+    """The bank feed's own match goes by amount and date: it leaves such a line."""
+    paid_by_hand(w, vendor="ponds", day=DAY.replace(day=9))
+    bill(w, cents=70_000)
+    line(w)
+    assert settle.settle_waiting() == 0
+    assert "The amount differs" in settle.waiting()[0].why
+    assert coding.auto_match() == 0
+
+
+def test_other_words_beside_the_vendors_name_wait_once(w):
+    text = "ZELLE PAYMENT TO REED CONSULTING MEMO BRAMBLEWICK LAWNS"
+    invoice, first = bill(w), line(w, text=text)
+    assert held("more words than").vendor == w["lawns"]
+    settle.settle(first, [invoice], actor=w["board"])  # a person looked: the words are known
+    after = bill(w, number="B-2")
+    line(w, text=text, day=20)
+    assert settle.settle_waiting() == 1 and state(after) == "paid"
+
+
+@pytest.mark.parametrize(
+    ("text", "method"),
+    [("DEBIT CARD PURCHASE BRAMBLEWICK LAWNS", "card"), ("CHECK CARD BRAMBLEWICK LAWNS", "card")],
+    ids=["debit-card", "check-card"],
+)
+def test_a_card_payment_is_recorded_as_one(w, text, method):
+    """The card's processor reports it, so it stays out of the vendor's Form 1099."""
+    bill(w)
+    line(w, text=text)
+    assert settle.settle_waiting() == 1
+    assert InvoicePayment.objects.get().method == method
+
+
+def test_an_old_open_bill_holds_the_line_from_the_coding_rules(w):
+    invoice, old = bill(w, cents=100_000, day=DAY - datetime.timedelta(days=130)), line(w)
+    row = held("long before or after")
+    assert row.part[0].invoice == invoice and old.pk in settle.held_for_person()
+
+
+def test_a_line_that_cleared_a_check_pays_no_bill(w, monkeypatch):
+    invoice, used = bill(w), line(w)
+    monkeypatch.setattr(settle.check_numbers, "bank_lines_used", lambda ids: {used.pk})
+    monkeypatch.setattr(settle.check_numbers, "bank_line_used", lambda x: True)
+    assert settle.settle_waiting() == 0 and settle.waiting() == []
+    with pytest.raises(SettleError, match="already cleared a check"):
+        settle.settle(used, [invoice], actor=w["board"])

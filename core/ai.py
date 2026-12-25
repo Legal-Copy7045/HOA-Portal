@@ -1125,7 +1125,7 @@ def read_certificate(data: bytes) -> dict:
     """Ask Gemini to read a vendor's certificate of insurance (PDF). Returns the raw
     answer, which ``operations.certificate_reader`` only compares; nothing here is
     trusted. Raises AIError. Nothing of the file is logged."""
-    only_on_a_paid_key()
+    key = only_on_a_paid_key()
     if not data.startswith(b"%PDF"):
         raise AIError("Only a PDF certificate can be read.")
     if len(data) > MAX_BYTES:
@@ -1142,6 +1142,7 @@ def read_certificate(data: bytes) -> dict:
         timeout=60,
         feature="certificate",
         max_output_tokens=2048,
+        key=key,
     )
     if not isinstance(result, dict):
         raise AIError("The reading service returned something unexpected.")

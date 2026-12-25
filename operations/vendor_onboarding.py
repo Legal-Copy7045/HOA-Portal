@@ -1361,9 +1361,9 @@ def _link_token(link: OnboardingLink) -> str:
 
 def _what_it_asks(link: OnboardingLink) -> tuple[str, str]:
     """(what the vendor should send, "Reminder: " or "") of a request the portal
-    made by itself (D-VENDOR-CHASE); blank for a person's."""
+    made by itself (D-VENDOR-CHASE); blank for a person's, and for one the board sent back."""
     rnd = link.round
-    if rnd.created_by_id is not None:
+    if rnd.created_by_id is not None or rnd.status == RoundStatus.RETURNED:
         return "", ""
     words = []
     if "coi_gl" in rnd.items:
@@ -1380,7 +1380,9 @@ def _what_it_asks(link: OnboardingLink) -> tuple[str, str]:
         )
     if "w9" in rnd.items:
         words.append("- a signed IRS Form W-9: we have none from you")
-    earlier = OnboardingLink.objects.filter(round=rnd, pk__lt=link.pk).exists()
+    earlier = OnboardingLink.objects.filter(  # one that never went out reminds of nothing
+        round=rnd, pk__lt=link.pk, sent_at__isnull=False
+    ).exists()
     lead = "This is a reminder. " if earlier else ""
     return f"{lead}What we need:\n" + "\n".join(words) + "\n\n", "Reminder: " if earlier else ""
 

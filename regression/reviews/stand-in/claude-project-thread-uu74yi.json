@@ -1,0 +1,199 @@
+{
+ "branch": "claude/project-thread-uu74yi",
+ "reviewed_commit": "d1564eafab97671d7e37135a0af75f52e61a7b1e",
+ "reviewed_at": "2026-12-25 02:45 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A vendor request a person cancels can be sent again by the portal the next morning",
+   "file": "operations/vendor_chase.py",
+   "line": 123,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A certificate that starts after a lapse in cover is accepted without anyone being told",
+   "file": "operations/certificate_reader.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The certificate reader checks one Gemini key for the paid plan and sends with a key read later",
+   "file": "core/ai.py",
+   "line": 1128,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A clear certificate sent in early is never accepted: the 400-day cap ignores how early the portal may ask",
+   "file": "operations/certificate_reader.py",
+   "line": 135,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A request a person called off is asked for again when the request was old, or once 180 days since it was made have passed",
+   "file": "operations/vendor_chase.py",
+   "line": 123,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The first email a vendor receives can say 'This is a reminder'",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1383,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Days without cover are not noticed when the old certificate has already run out",
+   "file": "operations/certificate_reader.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Shortening the link rule later leaves vendors with a dead link, and the item saying so is hidden",
+   "file": "operations/vendor_onboarding.py",
+   "line": 3332,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "After a stopped send the board is told to print the letters, though PostGrid may still mail some",
+   "file": "comms/statement_autosend.py",
+   "line": 306,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "My items tells people to mail a statement that was held back because the account is with the attorney",
+   "file": "core/my_items.py",
+   "line": 2121,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "With quarterly statements, an owner's unmatched deposit from early in the quarter no longer holds the statement",
+   "file": "ledger/statement_checks.py",
+   "line": 53,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "After a limit is only lowered, the automatic PostGrid invoice names the wrong person as its entrant",
+   "file": "comms/print_mail.py",
+   "line": 1116,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "While outgoing mail is on hold, an open certificate request keeps hiding the expiring certificate from people",
+   "file": "operations/vendor_chase.py",
+   "line": 228,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A form the board returns goes out as a 'Reminder' that does not say it was returned",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1362,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A certificate is accepted on the approval of a board member who has a conflict with that vendor",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2168,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "After a limit is lowered, the original proposer of automatic statements can approve the PostGrid invoice",
+   "file": "comms/print_mail.py",
+   "line": 1116,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "The privacy policy's Gemini line does not name vendors' insurance certificates",
+   "file": "community/privacy_policy.py",
+   "line": 194,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "An account carried over as with the attorney still gets its statement mailed automatically",
+   "file": "ledger/statement_checks.py",
+   "line": 81,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "After a limit is lowered, the original proposer is no longer barred from approving the PostGrid invoice",
+   "file": "comms/print_mail.py",
+   "line": 1116,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A certificate is accepted without looking at conflicts of interest",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2168,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "info",
+   "title": "Neither the vendor form nor the privacy policy says Gemini reads the certificate",
+   "file": "community/privacy_policy.py",
+   "line": 194,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  }
+ ]
+}

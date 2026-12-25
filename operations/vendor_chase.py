@@ -63,6 +63,12 @@ def check_limits(limits: dict) -> None:
         )
 
 
+def _every(st: standing.State) -> int:
+    """Days between emails: never more than the link in the last one works, also
+    when the board shortened that since."""
+    return min(st.limits["every_days"], vo.link_days())
+
+
 def on() -> standing.State | None:
     return standing.shown(REMINDERS)
 
@@ -115,12 +121,14 @@ def _askable(wanted: dict[int, list[str]]) -> dict[int, list[str]]:
     skip: set[int] = set()
     off: set[tuple[int, str]] = set()
     for rnd in OnboardingRound.objects.filter(vendor_id__in=wanted):
-        if rnd.status in OPEN_ROUND_STATES or rnd.created_at > now - days(QUIET_DAYS):
+        # From the day it ended; from the day it was made when the portal closed its own.
+        since = rnd.created_at if rnd.closed_by_portal else rnd.status_changed_at
+        if rnd.status in OPEN_ROUND_STATES or since > now - days(QUIET_DAYS):
             skip.add(rnd.vendor_id)
         elif (
             rnd.status in (RoundStatus.CANCELLED, RoundStatus.DECLINED)
             and not rnd.closed_by_portal
-            and rnd.created_at > now - days(CALLED_OFF_DAYS)
+            and since > now - days(CALLED_OFF_DAYS)
         ):
             items = rnd.items if rnd.mode == RoundMode.UPDATE else NAMES
             off |= {(rnd.vendor_id, i) for i in items}
@@ -163,7 +171,7 @@ def run(today: datetime.date | None = None) -> dict:
     if st is None or not _can_send():
         return done
     today = today or timezone.localdate()
-    every = st.limits["every_days"]
+    every = _every(st)
     with system_access("vendor reminders"):
         wanted = _wanted(today)
         for rnd in _open_rounds():
@@ -205,7 +213,7 @@ def unanswered(st: standing.State | None = None) -> list:
     st = st or on()
     if st is None:
         return []
-    every = st.limits["every_days"]
+    every = _every(st)
     return [r for r in _open_rounds().order_by("vendor__name") if _gave_up(r, every)]
 
 
@@ -218,17 +226,18 @@ def handled_vendors(
     st = on()
     if st is None or not_ready():
         return set()
-    every = st.limits["every_days"]
+    every = _every(st)
+    sending = _can_send()  # while mail is on hold nobody is asked: people are reminded
     asking = {
         r.vendor_id
         for r in _open_rounds()
-        if CERTIFICATE in r.items and (with_unanswered or not _gave_up(r, every))
+        if CERTIFICATE in r.items and (with_unanswered if _gave_up(r, every) else sending)
     }
     sent_in = OnboardingRound.objects.filter(  # waits for the board already
         created_by__isnull=True, status=RoundStatus.SUBMITTED, mode=RoundMode.UPDATE
     )
     asking |= {r.vendor_id for r in sent_in if CERTIFICATE in r.items}
-    if _can_send():
+    if sending:
         coming = _askable(_wanted(today or timezone.localdate()))
         asking |= {pk for pk, items in coming.items() if CERTIFICATE in items}
     return asking

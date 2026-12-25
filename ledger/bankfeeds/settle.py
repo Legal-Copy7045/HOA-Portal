@@ -26,12 +26,14 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from django.db import transaction
+from django.utils import timezone
 from django.utils.module_loading import import_string
 
 from audit.services import record_event
 from core import conflicts, features
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
+from ledger import check_numbers
 from ledger.bankfeeds import matching
 from ledger.models import (
     AccountingSetup,
@@ -45,6 +47,8 @@ KIND = "bills_pay"  # operations.standing
 DAYS_BEFORE = 5  # a line may post this long before the bill's date
 DAYS_AFTER = 120  # and this long after it
 UNSURE = "The bank line has only part of this vendor's name."
+OTHERS = "The bank line has more words than this vendor's name: check who was paid."
+RECORDED_DAYS = 180  # a payment recorded this long before a line may still be that line's
 RECENT = 5  # shown on Automations
 LEARN_FROM = 500  # confirmed matches read for the words of a vendor's bank lines
 # Vendors that settle their own bank lines: functions taking bank lines and
@@ -166,6 +170,12 @@ _COMMON_WORDS = frozenset(
 )
 
 
+# Words around a name in a bank line that name nobody.
+_FILLER = frozenset(
+    ["account", "acct", "date", "descr", "entry", "from", "invoice", "invoices", "memo", "number"]
+)
+
+
 class SettleError(ValueError):
     """A refusal with a message safe to show."""
 
@@ -265,6 +275,22 @@ def _whole(line_words: list[str], name: str) -> bool:
     return telling <= found and len(found) >= min(2, len(mine))
 
 
+def _others(line_words: list[str], names: list[str]) -> bool:
+    """Whether the line has words besides the vendor's names. They may be who was
+    really paid ("Zelle to Morgan Reed, memo Lakeview Lawns"), so a person looks once."""
+    from operations.bills import _NOISE
+
+    known = {w for n in names for w in _words(n)} | _BANK_WORDS | _FILLER | _NOISE
+    last = line_words[-1] if line_words else ""
+    return any(
+        w.isalpha()
+        and len(w) >= 4
+        and w not in known
+        and not (w == last and any(k.startswith(w) for k in known))
+        for w in line_words
+    )
+
+
 class _Names:
     """Which vendor a bank line names, and whether surely: every telling word of its
     name, or the same words as a line a person matched to that vendor before."""
@@ -294,6 +320,11 @@ class _Names:
             if m.object_id in paid and any(map(_telling, words)):
                 self.learned.setdefault(words, set()).add(paid[m.object_id])
 
+    def doubt(self, line, vendor) -> str:
+        """Why a line that names ``vendor`` still needs a person."""
+        words = _words(line.description)
+        return OTHERS if any(_whole(words, n) for n in self.names[vendor.pk]) else UNSURE
+
     def vendor(self, line) -> tuple[object, str]:
         """The vendor and how surely: "name", "learned" or "" (a person looks)."""
         known = self.learned.get(_signature(line), set())
@@ -305,7 +336,8 @@ class _Names:
             top = [pk for pk, score in scores.items() if score == best]
             if len(top) == 1 and learned in (None, top[0]):
                 whole = any(_whole(words, n) for n in self.names[top[0]])
-                sure = "name" if whole else "learned" if learned else ""
+                clear = whole and not _others(words, self.names[top[0]])
+                sure = "name" if clear else "learned" if learned else ""
                 return self.vendors[top[0]], sure
             if learned is not None:
                 # The words name somebody else as well as before, or better.
@@ -367,9 +399,73 @@ def _lines() -> list[BankTransaction]:
     if not lines:
         return []
     held = elsewhere(lines)
+    held |= check_numbers.bank_lines_used(x.pk for x in lines)
     lines = [x for x in lines if x.pk not in held]
     # A payment or check already recorded: the bank feed's own match.
-    return [r["line"] for r in matching.suggestions(lines, limit=1) if not r["candidates"]]
+    rows = matching.suggestions(lines, limit=None)
+    theirs = _anothers_payment([r for r in rows if r["candidates"]])
+    return [r["line"] for r in rows if not r["candidates"] or r["line"].pk in theirs]
+
+
+def _anothers_payment(rows: list[dict]) -> set[int]:
+    """Lines that surely name one vendor while every recorded payment of that amount
+    went to another: the amount and the date alone don't make it theirs."""
+    from operations.models import InvoicePayment
+
+    if not rows:
+        return set()
+    names = _Names()
+    ids = {c.object_id for r in rows for c in r["candidates"] if c.kind == "payment"}
+    paid = dict(InvoicePayment.objects.filter(pk__in=ids).values_list("pk", "invoice__vendor_id"))
+    out = set()
+    for r in rows:
+        vendor, sure = names.vendor(r["line"])
+        if sure and all(
+            c.kind == "payment"
+            and paid.get(c.object_id) != vendor.pk
+            and not matching.reference_in(r["line"], c.refs)
+            for c in r["candidates"]
+        ):
+            out.add(r["line"].pk)
+    return out
+
+
+def _recorded(rows: list[Waiting]) -> dict[int, str]:
+    """line id -> why its payment may be recorded already, though not near the line's
+    date: the vendor's payment of that amount the bank hasn't shown, or its check number."""
+    from operations.models import InvoicePayment
+
+    if not rows:
+        return {}
+    open_payments = [c for c in matching._open_items(timezone.localdate()) if c.kind == "payment"]
+    paid_to = dict(
+        InvoicePayment.objects.filter(pk__in=[c.object_id for c in open_payments]).values_list(
+            "pk", "invoice__vendor_id"
+        )
+    )
+    numbers = {r.line.pk: _number(r.line) for r in rows}
+    wanted = {n for n in numbers.values() if n}
+    checks = check_numbers.taken(wanted) if wanted else set()
+    used = InvoicePayment.objects.filter(method="check", amount_cents__gt=0, reference__in=wanted)
+    checks |= set(used.values_list("reference", flat=True)) if wanted else set()
+    out = {}
+    for r in rows:
+        # A payment and its reversal together are nothing.
+        left = sum(
+            1 if c.amount_cents < 0 else -1
+            for c in open_payments
+            if abs(c.amount_cents) == r.cents
+            and paid_to.get(c.object_id) == r.vendor.pk
+            and (r.line.posted_on - c.on).days <= RECORDED_DAYS
+        )
+        if left > 0:
+            out[r.line.pk] = (
+                f"A payment of this amount to {r.vendor.name} is already recorded, and the bank "
+                "hasn't shown it yet: this may be it."
+            )
+        elif numbers[r.line.pk] in checks:
+            out[r.line.pk] = f"Check {numbers[r.line.pk]} is already recorded."
+    return out
 
 
 @dataclass
@@ -413,19 +509,21 @@ def _look(line, bills: list[Bill], names: _Names, undone: set[int]) -> Waiting |
     exact = [b for b in near if b.remaining == row.cents]
     mine = [b for b in near if row.vendor and b.invoice.vendor_id == row.vendor.pk]
     named = [b for b in exact if b in mine]
-    row.open_bill = bool(mine)
+    owed_any = [b for b in bills if row.vendor and b.invoice.vendor_id == row.vendor.pk]
+    row.open_bill = bool(owed_any)
+    doubt = "" if sure or not row.vendor else names.doubt(line, row.vendor)
     if sure == "learned" and len(exact) > len(named):
-        sure = ""  # another vendor's bill has this amount too
+        sure, doubt = "", UNSURE  # another vendor's bill has this amount too
     if named:
         row.choices = named
         if len(named) > 1:
             row.why = "More than one of this vendor's bills has this amount."
         elif not sure:
-            row.why = UNSURE
+            row.why = doubt
     elif len(mine) > 1 and sum(b.remaining for b in mine) == row.cents:
         row.together = mine
         if not sure:
-            row.why = UNSURE
+            row.why = doubt
     elif exact:
         row.choices = exact
         row.why = (
@@ -437,6 +535,10 @@ def _look(line, bills: list[Bill], names: _Names, undone: set[int]) -> Waiting |
         row.part = [b for b in mine if b.remaining > row.cents]
         owed = " and ".join(format_cents(b.remaining) for b in mine[:3])
         row.why = f"The amount differs: {owed} is open on {row.vendor.name}'s bills."
+    elif owed_any:
+        row.choices = [b for b in owed_any if b.remaining == row.cents]
+        row.part = [b for b in owed_any if b.remaining > row.cents]
+        row.why = f"{row.vendor.name}'s open bill is dated long before or after this payment."
     elif row.vendor:
         row.why = f"No approved bill from {row.vendor.name} is waiting for a payment."
     else:
@@ -474,6 +576,9 @@ def _all_rows() -> list[Waiting]:
         BankSettlement.objects.filter(undoes__isnull=False).values_list("transaction_id", flat=True)
     )
     rows = [r for r in (_look(x, bills, names, undone) for x in lines) if r is not None]
+    recorded = _recorded([r for r in rows if r.ready])
+    for r in rows:
+        r.why = r.why or recorded.get(r.line.pk, "")
     wanted = Counter(b.invoice.pk for r in rows if r.ready for b in r.bills)
     for r in rows:
         if r.ready and any(wanted[b.invoice.pk] > 1 for b in r.bills):
@@ -502,9 +607,18 @@ def held_for_person() -> set[int]:
 # --- Recording -------------------------------------------------------------------------
 
 
+def _number(line) -> str:
+    """The line's check number, digits only."""
+    return "".join(re.findall(r"[0-9]", line.check_number or ""))
+
+
 def _method(line) -> str:
-    number = (line.check_number or "").strip()
-    return "check" if number or "check" in _words(line.description)[:1] else "ach"
+    words = _words(line.description)
+    if (line.check_number or "").strip():
+        return "check"
+    if {"card", "pos"} & set(words):  # its processor reports it, not our Form 1099
+        return "card"
+    return "check" if "check" in words[:1] else "ach"
 
 
 def settle(
@@ -549,7 +663,7 @@ def settle(
         done = BankSettlement.objects.create(
             transaction=line, settled_by=None if by_itself else actor, note=note
         )
-        number = "".join(re.findall(r"\d", line.check_number or ""))
+        number = _number(line)
         for b in bills:
             try:
                 payment = operations.record_payment(
@@ -595,6 +709,8 @@ def _line_free(line) -> None:
 
     if bank_services.is_voided(line.pk):
         raise SettleError(bank_services.VOIDED_LINE)  # BUG-004
+    if check_numbers.bank_line_used(line):
+        raise SettleError("This bank line already cleared a check.")
     if line.pk in coding.handled_line_ids():
         raise SettleError("This bank line is already matched or coded.")
     if line.connection_id not in matching.paying_connection_ids():
