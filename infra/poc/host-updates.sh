@@ -178,6 +178,7 @@ run() {
   local comp pkg cur cand docker_changed=0 falco_changed=0 problem=""
   local -a upgrade=() rollback=()
   declare -A OLD=() NEW=()
+  OUTAGE=0  # not what the check of an earlier update, just before, found
   if [ -e "$PAUSED" ]; then echo "Paused ($PAUSED); not updating."; record_run paused; not_now; return 0; fi
   exec 8>"$LOCK"
   if ! flock -w 1800 8; then echo "The server agent stayed busy; trying again later." >&2; record_run busy; not_now; return 0; fi

@@ -267,7 +267,7 @@ class Thread:
 
 def thread_of_about(about: str) -> Thread | None:
     """The thread an outgoing email's ``about`` names (``thread.<kind>:<id>``,
-    an ARC decision's request, or an appealed request), else None."""
+    or an ARC decision's request), else None."""
     from comms.threads import KINDS
 
     area, _, pk = (about or "").partition(":")
@@ -284,8 +284,6 @@ def thread_of_about(about: str) -> Thread | None:
                 Decision.objects.filter(pk=int(pk)).values_list("request_id", flat=True).first()
             )
         return Thread("arc", request_id) if request_id else None
-    if area == "arc_appeal":  # the board's own notice names the request itself
-        return Thread("arc", int(pk))
     return None
 
 

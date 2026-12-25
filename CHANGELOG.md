@@ -31,7 +31,6 @@ Approvals of a vendor count only for the record they were given for. Papers abou
 - A volunteer whom the runners take off a list counts as one who dropped out, so the runners hear again once the place is filled.
 - A deed change that keeps the owner's account keeps the hours at which it was first recorded.
 - An opening balance moved to another owner's account by a backdated sale still counts as loaded.
-- A board member's emailed reply to the notice of an appeal joins the ARC request it is about.
 - A sole board member can read the records that were withheld from them while there were other members.
 
 ### Security
