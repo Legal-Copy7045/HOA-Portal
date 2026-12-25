@@ -24,3 +24,18 @@ No real meeting, owner request or bank line was tried (MAN-1635 to MAN-1639).
 
 - **Medium, fixed:** a coding rule (learned, or made by a person) booked a vendor's bank line as an expense while that vendor's bill was still a draft, waiting for approval or an upload not entered yet, so the cost was in the books twice and could be paid twice. `coding._vendor_bill_open` now leaves such a line to a person, whether or not bills are recorded from the bank statement.
 - **Low, fixed:** three owner payments booked by mistake started a rule that hid later deposits from the check for owners' payments. The portal learns from money out only.
+
+## Second round, on the release as rebuilt on 0.186.0 (2026-12-25)
+
+Three security reviewers (bugs, claims, exposure) and the logic pass read the rebuilt release; a fifth reviewer read the fixes.
+
+**Counts:** critical 0, high 0, medium 2 (each fault counted once), low 6, info 1. 52 of the 53 claims held; CLM-015 (own matters) holds since the fix of SEC-002.
+
+- **BUG-001, SEC-001, SIR-501 again (medium), fixed:** the first fix covered the moment an entry is entered, not a later approval. The person who proposed the year-end allowance or PostGrid's correction could approve it alone from its page. Such an entry, and its reversal (FIX-002), now always waits for a second board member.
+- **SIR-516 (medium), fixed:** every canceled meeting's own "Call to order" was reported as a left-over item for good, and taking it off put it on the next agenda with a motion.
+- **SEC-002, EXP-001, FIX-004 (low), fixed:** a letter to one's own home, household or vendor passed when the street or name was written a little differently.
+- **BUG-002, SIR-518 (low), fixed:** a home change request of the type Other started its review by itself.
+- **EXP-002 (low), fixed:** the board was not emailed when a standard payment plan started by itself, and the switch did not say that the manager may prepare one.
+- **SIR-517, SIR-519 (low), fixed:** a canceled notice draft was not listed as missing, and the Payment plans page still said that every plan needs an approval.
+- **EXP-003 (info), fixed in words:** the manager's own bookings can teach a bank rule; the switch says so.
+- **FIX-003 (low), left for the catch-up releases (#741):** automatic matching doesn't hold back a line that names a vendor whose bill still waits for approval. It is older than this release.
