@@ -67,19 +67,30 @@ class Missing:
 
 
 class NotAnswered(Exception):
-    """The payment service could not be asked; try again later."""
+    """The payment service could not be asked, or a payment it took is about to
+    be recorded by the portal itself; try again later."""
 
 
 def _online_payments_used() -> bool:
-    """Whether this community ever took a payment online or has it switched
-    on: only then is there anything to ask the payment service about."""
+    """Whether there is anything to ask the payment service about: a working
+    key, payments switched on, or one ever started. A key counts by itself:
+    the backup can be from before the first online payment."""
     from core import features
     from payments.models import PendingCheckout
+    from payments.providers import config
 
     return (
-        features.enabled("online_payments")
+        config().available
+        or features.enabled("online_payments")
         or PendingCheckout.objects.unscoped("restore catch-up").exists()
     )
+
+
+@internal("restore catch-up")
+def _recorded() -> set[str]:
+    from payments.models import StripePayment
+
+    return set(StripePayment.objects.values_list("payment_intent_id", flat=True))
 
 
 @internal("restore catch-up")
@@ -88,25 +99,34 @@ def missing_since(since: datetime.datetime) -> list[Missing]:
     the portal has no record of."""
     from ledger.models import EntryKind, LedgerEntry
     from payments import stripe_api
-    from payments.models import PendingCheckout, StripePayment
+    from payments.models import CheckoutState, PendingCheckout
     from payments.providers import config
     from payments.sync import ALL_PAGES, ImportIncomplete, _paged
 
     cfg = config()
     if not cfg.available:
         raise NotAnswered("not set up")
-    known = set(
-        PendingCheckout.objects.exclude(payment_intent_id__isnull=True).values_list(
-            "payment_intent_id", flat=True
-        )
-    ) | set(StripePayment.objects.values_list("payment_intent_id", flat=True))
+    known = _recorded() | set(
+        PendingCheckout.objects.filter(
+            state=CheckoutState.MISMATCH, payment_intent_id__isnull=False
+        ).values_list("payment_intent_id", flat=True)  # the board has its own alert
+    )
+    # Started before the backup and still followed by the portal, which records
+    # them itself: never listed, or the board would record them a second time.
+    # Known by the nonce: a number can be given out again after a restore.
+    followed = set(
+        PendingCheckout.objects.filter(
+            state__in=(CheckoutState.OPEN, CheckoutState.PROCESSING)
+        ).values_list("nonce", flat=True)
+    )
     # Recorded by hand since the restore, with the reference the board was given.
     # Kept in 40 characters, so compared on those.
-    by_hand = set(
-        LedgerEntry.objects.filter(
-            kind=EntryKind.PAYMENT, reference__startswith="pi_", reversed_by__isnull=True
-        ).values_list("reference", flat=True)
-    )
+    # On the right home: one entered on another home's account is still missing.
+    by_hand: dict[str, set[int]] = {}
+    for reference, lot_id in LedgerEntry.objects.filter(
+        kind=EntryKind.PAYMENT, reference__startswith="pi_", reversed_by__isnull=True
+    ).values_list("reference", "lot_id"):
+        by_hand.setdefault(reference, set()).add(lot_id)
     params = {"created": {"gte": int((since - MARGIN).timestamp())}}
     found: list[Missing] = []
     try:
@@ -115,7 +135,7 @@ def missing_since(since: datetime.datetime) -> list[Missing]:
         raise NotAnswered(str(exc)) from exc
     for pi in rows:
         pi_id = str(pi.get("id") or "")
-        if not pi_id or pi_id in known or pi_id[:40] in by_hand:
+        if not pi_id or pi_id in known:
             continue
         if pi.get("status") not in TAKEN:
             continue
@@ -123,6 +143,13 @@ def missing_since(since: datetime.datetime) -> list[Missing]:
             continue
         meta = pi.get("metadata") if isinstance(pi.get("metadata"), dict) else {}
         lot = str(meta.get("lot_id") or "")
+        entered = by_hand.get(pi_id[:40], set())
+        if entered and (not lot.isdigit() or int(lot) in entered):
+            continue
+        if meta.get("nonce") in followed:
+            if pi.get("status") == "succeeded":
+                raise NotAnswered("a payment is still being recorded")
+            continue  # a bank payment on its way, followed as always
         created = pi.get("created")
         made = (
             timezone.localdate(datetime.datetime.fromtimestamp(created, tz=datetime.UTC))
@@ -185,8 +212,10 @@ def run(now=None) -> str:
             _queue_statements(mark)
         _tell_board(
             "Restored from a backup: automatic jobs are running again",
-            f"The portal was restored from the backup of {when}. Online payments are not in "
-            f"use, so there was nothing to fetch, and {restored.HELD_WORDS} are running again. "
+            f"The portal was restored from the backup of {when}. Online payments were not set "
+            "up at that time, so there was nothing to fetch (if they were set up after that "
+            "backup, compare the payment service's own list with the homes' accounts), and "
+            f"{restored.HELD_WORDS} are running again. "
             f"{LETTERS_WORDS}",
         )
         return "resumed"
@@ -199,8 +228,8 @@ def run(now=None) -> str:
             _tell_board(
                 "Restored from a backup: automatic jobs are still waiting",
                 f"The portal was restored from the backup of {when}. The payment service has not "
-                "answered yet, so the portal can't tell which online payments were made since "
-                f"then, and {restored.HELD_WORDS} are on hold. The portal keeps asking.\n\n"
+                "given every answer yet, so the portal can't tell which online payments were made "
+                f"since then, and {restored.HELD_WORDS} are on hold. The portal keeps asking.\n\n"
                 "What to do: ask a sysadmin whether the payment service's key still passes its "
                 "test. If it stays out of reach, compare its own list of payments with "
                 "the homes' accounts; then a sysadmin presses Resume automatic jobs on Restore "
@@ -230,9 +259,10 @@ def run(now=None) -> str:
             + f"\n\nUntil they are recorded, {restored.HELD_WORDS} are on hold, so nobody is "
             "charged twice or sent a reminder for something they paid.\n\n"
             "What to do: record each payment on its home's account (Record a payment, with "
-            "the reference above), then a sysadmin presses Resume automatic jobs on Restore "
-            "from a backup. Letters and emails sent after that backup may also need a look "
-            "before they are sent again.",
+            "the reference above). A credit card amount includes the card surcharge: record it "
+            "without the surcharge, which isn't owed to the home. Then a sysadmin "
+            "presses Resume automatic jobs on Restore from a backup. Letters "
+            "and emails sent after that backup may also need a look before they are sent again.",
         )
     return "missing"
 

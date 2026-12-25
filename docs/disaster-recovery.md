@@ -87,7 +87,8 @@ run this whole procedure on the test box, with the kit.
      account (Finance → the home → Record a payment), then a sysadmin presses
      **Resume automatic jobs** on Restore from a backup. The daily reconciliation on
      Finance → Online payments lists the same payments as "At Stripe, not in the
-     portal" until they are recorded.
+     portal". Recording one by hand does not clear its line there: check the entry
+     against it, then close the difference on that page.
    - Anything else entered since the backup (requests, ARC decisions, votes cast)
      is listed by comparing the restored audit log's last entry with the time the
      server went down; ask the people involved to re-enter it.

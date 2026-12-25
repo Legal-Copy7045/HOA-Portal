@@ -23,7 +23,7 @@ Corrections for the first import of owners, for homes that are sold, and for the
 - When a home is sold with a violation notice open, the notice goes back to Reported without a date and the board is told. The new owner sees nothing until the board presses Send notice.
 - When a home is sold, a volunteer turn the seller still held opens again and the backup list is asked. The seller's answers, guests and volunteer slots for coming events stop counting.
 - After a restore from a backup, automatic payments, late fees, reminders and most scheduled emails to owners wait until the portal has checked which online payments were made since that backup. With none missing they resume by themselves; otherwise the board gets the list and a sysadmin presses Resume automatic jobs.
-- An update that changes the database takes a backup first, by itself.
+- An update that changes the database takes a backup on the server first, by itself, whenever the database and the web site are running.
 - Owner accounts and the draft budget say when a month was posted at the old amount, and when a home's monthly charge was reversed and not charged again.
 
 ### Changed
