@@ -15,7 +15,7 @@ from django.db import transaction
 from audit.services import record_event
 from core import conflicts
 from core.locks import lock
-from core.policy import require
+from core.policy import can, require
 from core.scoping import system_access
 from ledger.accounts import current_account_id
 from ledger.models_auto import CollectionHold, HoldReason
@@ -50,6 +50,14 @@ def in_force(lot_id: int) -> CollectionHold | None:
     return row if row is not None and not row.lifted and _applies(row) else None
 
 
+def bankrupt(account_id: int) -> bool:
+    """A former owner's account sold while on hold for a bankruptcy: the case goes on
+    after the sale, so whether to write about the old balance stays a person's."""
+    with system_access("collection hold: former owner"):
+        row = CollectionHold.objects.filter(account_id=account_id).order_by("-id").first()
+    return row is not None and not row.lifted and row.reason == HoldReason.BANKRUPTCY
+
+
 def words(row: CollectionHold) -> str:
     return f"On hold: {row.get_reason_display()}"
 
@@ -78,7 +86,9 @@ def place(lot, *, reason: str, note: str = "", actor, request=None) -> Collectio
         now = in_force(lot.pk)
         if now is not None and (now.reason, now.note) == (reason, note):
             return now
-        return _add(lot, "placed", actor, request, reason=reason, note=note)
+        if now is not None and not can(actor, LIFT):  # another reason can end part of it
+            raise HoldError("This home is on hold already. Only the board can change the hold.")
+        return _add(lot, "changed" if now else "placed", actor, request, reason=reason, note=note)
 
 
 def lift(lot, *, note: str = "", actor, request=None) -> CollectionHold:

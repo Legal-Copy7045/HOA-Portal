@@ -762,3 +762,80 @@ def test_an_interest_in_postgrid_recorded_later_stops_the_notices(due, monkeypat
     assert "conflict of interest" in collection_auto.stopped().reason
     assert not ServiceSend.objects.unscoped("t").exists()
     assert not [m for m in mail.outbox[before:] if due["owner"].email in m.to]
+
+
+def test_a_notice_that_cannot_go_takes_nobodys_place(due):
+    from comms import auto_mail
+
+    owe(due["lot_b"], days=35)
+    CourtesyReminder.objects.create(
+        lot=due["lot_b"],
+        period=ago(10).strftime("%Y-%m"),
+        amount_cents=150_00,
+        sent_at=timezone.now() - datetime.timedelta(days=10),
+    )
+    on(due, day_notices=1)
+    with mock.patch("comms.auto_mail.cost", side_effect=[auto_mail.Refused("too dear"), 1_50]):
+        assert collection_auto.run() == "1 sent"
+    assert held_reason(due) == "too dear"
+    assert steps(outcome="sent").get().lot == due["lot_b"]
+
+
+def test_only_the_board_changes_a_hold_and_nobody_sees_their_own(c, client):
+    lot = c["lot_a"]
+    collection_holds.place(lot, reason="bankruptcy", note="Private words", actor=c["board2"])
+    with pytest.raises(ValueError, match="Only the board"):
+        collection_holds.place(lot, reason="payment", actor=c["manager"])
+    assert collection_holds.in_force(lot.pk).reason == "bankruptcy"
+    with mock.patch("ledger.views.conflicts.own_matter", return_value=True):
+        client.force_login(c["board2"])
+        page = client.get(reverse("lot_ledger", args=[lot.pk])).content.decode()
+    assert "Private words" not in page and "collection-hold" not in page
+    with mock.patch("ledger.views.conflicts.is_own", return_value=True):
+        page = client.get(reverse("collections")).content.decode()
+    assert "Bankruptcy" not in page and "Paused" in page
+    collection_holds.place(lot, reason="dispute", actor=c["board2"])
+    assert AuditEvent.objects.filter(action="collections.hold", metadata__step="changed").exists()
+
+
+def test_a_reminder_the_mail_service_refused_is_tried_again(c):
+    CourtesyReminder.objects.all().delete()
+    on(c)
+    with mock.patch("ledger.collection_policy.send_courtesy_email", return_value=0):
+        assert collection_auto.run() == "0 sent"
+    assert held_reason(c) == collection_auto.MAIL_DOWN
+    assert not [t for t in titles(c["board"]) if "eminder" in t]
+    assert collection_auto.run() == "1 sent"
+
+
+def test_no_second_reminder_in_the_same_month(due):
+    assert collection_auto._next_reminder([due["lot_a"].pk]) == {}
+    CourtesyReminder.objects.create(
+        lot=due["lot_b"], period=TODAY().strftime("%Y-%m"), amount_cents=1_00
+    )
+    (day,) = collection_auto._next_reminder([due["lot_b"].pk]).values()
+    assert day > TODAY() and day.day == 1
+
+
+def test_a_coded_line_explains_itself_and_a_reference_comes_first(due, monkeypatch):
+    from ledger.bankfeeds import matching
+    from ledger.books import coding
+
+    line = deposit(150_00, "ZELLE FROM SPOUSE LLC")
+    assert collection_auto._unnamed_deposits(TODAY()) == {150_00}
+    monkeypatch.setattr(coding, "handled_line_ids", lambda: {line.pk})
+    assert collection_auto._unnamed_deposits(TODAY()) == set()
+    named = deposit(150_00, "DEPOSIT D0007", bank_id="named")
+    item = matching.Candidate("deposit", 1, ago(2), 150_00, "D0007", 0, ("D0007",))
+    monkeypatch.setattr(matching, "_open_items", lambda today: [item])
+    assert matching.unrecorded([line, named]) == [line]
+
+
+def test_no_new_paper_copy_while_on_hold(due):
+    from comms import papermail
+
+    result = cp.take_step(due["lot_a"], cp.FIRST, actor=due["board"])
+    letter = letters().get(case=result.case)
+    collection_holds.place(due["lot_a"], reason="dispute", actor=due["board"])
+    with pytest.raises(papermail.PaperMailError, match="on hold"):
+        papermail.prepare_case_copy(letter, actor=due["board"])

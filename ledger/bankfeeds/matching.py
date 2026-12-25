@@ -312,21 +312,21 @@ def unrecorded(lines) -> list[BankTransaction]:
     the same amount around the same days. Each item explains one line only: homes pay the
     same amounts."""
     items = _open_items(timezone.localdate())
-    out = []
-    for line in sorted(lines, key=lambda x: (x.posted_on, x.pk)):
-        if line.amount_cents <= 0:
-            continue
-        item = next((i for i in items if _may_explain(line, i)), None)
-        if item is None:
-            out.append(line)
-        else:
-            items.remove(item)
+    out = sorted((x for x in lines if x.amount_cents > 0), key=lambda x: (x.posted_on, x.pk))
+    # A line that carries an item's own reference has it before one of the same amount.
+    for explains in (lambda line, item: _fits(line, item) is not None, _same_deposit):
+        rest = []
+        for line in out:
+            item = next((i for i in items if explains(line, i)), None)
+            if item is None:
+                rest.append(line)
+            else:
+                items.remove(item)
+        out = rest
     return out
 
 
-def _may_explain(line: BankTransaction, item: Candidate) -> bool:
-    if _fits(line, item) is not None:
-        return True
+def _same_deposit(line: BankTransaction, item: Candidate) -> bool:
     return (
         item.kind == "deposit"
         and item.amount_cents == line.amount_cents

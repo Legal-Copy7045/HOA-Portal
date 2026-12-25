@@ -5233,9 +5233,9 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Decision**: an automation the board turns on (off until then) with the most notices in a day, the amount above which a home is a person's, the most one letter may cost, and how old the bank information may be. The cited collection policy decides when a step is due. It can't be turned on before one collection notice went through PostGrid by a person's click.
 
-**No work where waiting is enough** (owner, 2026-12-25: lean toward automation and simplicity): a payment on its way, an unnamed deposit of what the home owes, a credit still to be made and a day with too many notices only delay the step. The page says why; My items asks nobody. Too many notices are spread over the next working days, the longest due first, instead of stopping them all. Late fees still stop above their limit, because charging only some homes would be unfair.
+**No work where waiting is enough** (owner, 2026-12-25: lean toward automation and simplicity): a payment on its way, an unnamed deposit of what the home owes, a credit still to be made and a day with too many notices only delay the step. The page says why; My items asks nobody. Too many notices are spread over the next working days, the longest due first, instead of stopping them all; one that can't go takes nobody's place. A late fee that still waits at the end of the next month is not charged by itself. Late fees still stop above their limit, because charging only some homes would be unfair.
 
-**Holds**: the portal knew plans and attorney cases, but not hardship, a dispute or a bankruptcy. The board or the manager can now hold a home, with a reason; only the board lifts it. A hold also stops notices by hand, the courtesy email and late fees, so nobody writes to that home by mistake. Interest goes on. It ends with a sale. Owners don't see it, and the audit record doesn't hold the reason.
+**Holds**: the portal knew plans and attorney cases, but not hardship, a dispute or a bankruptcy. The board or the manager can now hold a home, with a reason; only the board lifts it. A hold also stops notices by hand, the courtesy email and late fees, so nobody writes to that home by mistake. Interest goes on. Only the board changes the reason of a hold that stands. It ends with a sale; after a bankruptcy the portal still writes nothing by itself to the former owner about the old balance. Owners don't see it, a board member on their own home included, and the audit record doesn't hold the reason.
 
 **Statements to a home on hold** (2026-12-25): the paper statement that mails itself is held back for a person. The monthly email the owner chose goes on, except in a bankruptcy.
 
@@ -5263,7 +5263,7 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Changing the words is drafting it yourself**: any draft a person made for that budget or meeting, even one canceled, makes the notice a person's.
 
-**Not included**: annual and special owners' meetings (68 Pa.C.S. § 5308 sets what their notice must say, and a flaw can undo the vote), the proposed budget, special assessments, a meeting only the manager put on the calendar, and one with no place or too few days left.
+**Not included**: annual and special owners' meetings (68 Pa.C.S. § 5308 sets what their notice must say, and a flaw can undo the vote), the proposed budget, special assessments, a meeting nobody on the board that day put on the calendar, and one with no place or too few days left.
 
 **All or nothing**: if the paper letters can't go, the emails don't either.
 

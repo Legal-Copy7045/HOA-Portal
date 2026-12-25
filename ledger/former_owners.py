@@ -533,12 +533,14 @@ def email_statements(*, year: int, month: int) -> int:
     due, once a month, to its former owners who chose email notices.
     Returns the number of emails sent; one that failed goes on paper instead
     (:func:`statement_letters` lists those too)."""
+    from ledger import collection_holds
+
     period = f"{year:04d}-{month:02d}"
     today = timezone.localdate()
     sent_total = 0
     for account in due_accounts(today):
         s = standing(account, today)
-        if not s.emailed:
+        if not s.emailed or collection_holds.bankrupt(account.pk):
             continue
         sent, missed = _email_statement(account, s, period, today)
         # Once the emails are on record: a letter that can't be made never has
@@ -850,6 +852,8 @@ def mail_statements(*, year: int, month: int) -> int:
     account with a balance due whose former owners get it on paper is mailed
     its statement automatically, once a month (the same step as the
     Collections page, as the portal). Returns the number of letters made."""
+    from ledger import collection_holds
+
     today = timezone.localdate()
     made = 0
     for account in due_accounts(today):
@@ -857,6 +861,8 @@ def mail_statements(*, year: int, month: int) -> int:
         # A letter the board marked not sent is made again only by hand.
         if not s.statement_due or (STATEMENT, _period(today)) in _sent(account):
             continue
+        if collection_holds.bankrupt(account.pk):
+            continue  # a person decides whether to write (D-COLLECT-AUTO)
         try:
             result = take_step(account, STATEMENT, actor=SYSTEM, run=f"{year:04d}-{month:02d}")
         except FormerOwnerError:

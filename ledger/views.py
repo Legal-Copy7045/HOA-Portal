@@ -816,7 +816,8 @@ def lot_ledger(request, pk):
             },
             "own_matter": own,
             "own_note": conflicts.note_for(lot, request.user),
-            "hold": collection_holds.in_force(lot.pk),
+            # On one's own home it stays unseen, as for every owner.
+            "hold": None if own else collection_holds.in_force(lot.pk),
             "hold_reasons": HoldReason.choices,
             "can_hold": policy.can(request.user, collection_holds.PLACE) and not own,
             "can_lift": policy.can(request.user, collection_holds.LIFT) and not own,
@@ -1337,6 +1338,8 @@ def collections(request):
         if t is not None:
             t.may_take = cp.may_take(request.user, t)
             t.auto_taking, t.auto_waits = notes.get(lot.pk, (False, ""))
+            if t.hold is not None and conflicts.is_own(request.user, lot):
+                t.status = "Paused"  # the reason is not theirs to see
         delinquent.append((lot, bal, services.aging_columns(a), t))
     cases = list(CollectionCase.objects.for_user(request.user).select_related("lot"))
     page = paginate(request, delinquent, COLLECTIONS_PAGE_SIZE)

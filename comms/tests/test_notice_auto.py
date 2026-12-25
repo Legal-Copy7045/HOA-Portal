@@ -328,3 +328,16 @@ def test_an_interest_in_postgrid_recorded_later_stops_a_notice(n, monkeypatch):
     notice_auto.run()
     assert not comms()
     assert "conflict of interest" in runs()[0].reason
+
+
+def test_a_meeting_called_by_somebody_who_left_the_board_since_still_goes(n):
+    from community.models import BoardSeat
+
+    on(n)
+    m = meeting(n)
+    Meeting = type(m)
+    Meeting.objects.filter(pk=m.pk).update(created_at=timezone.now() - datetime.timedelta(days=30))
+    seats = BoardSeat.objects.unscoped("t").filter(person__user=n["board"])
+    seats.update(ended_on=TODAY() - datetime.timedelta(days=1))
+    assert notice_auto.called_by_board(Meeting.objects.get(pk=m.pk))
+    assert notice_auto.run() == 1

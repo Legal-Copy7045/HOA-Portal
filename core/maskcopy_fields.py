@@ -1222,7 +1222,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "ledger.StatementEmail": {"period": K},
     "ledger.CollectionLetter": {"kind": K},
     "ledger.CollectionHold": {"reason": K, "note": TEXT},
-    "ledger.CollectionAutoStep": {"step": K, "outcome": K, "reason": TEXT},
+    "ledger.CollectionAutoStep": {"step": K, "outcome": K, "reason": K},
     "ledger.ReserveComponent": {"name": K, "category": K, "quantity": K, "notes": TEXT},
     "ledger.ReservePlanSettings": {},
     "ledger.ReserveStudySnapshot": {"components": K, "next_items": K},

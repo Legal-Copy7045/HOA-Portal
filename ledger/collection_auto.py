@@ -53,10 +53,12 @@ ON_ITS_WAY = "a bank payment is on its way"
 DEPOSIT = "a bank deposit that may be this owner's payment isn't on the account yet"
 SAME_AMOUNT = "a bank deposit that names nobody is exactly what this home owes"
 CREDIT = "an expense claim the owner asked to have credited isn't on the account yet"
+MAIL_DOWN = "the mail service did not take the reminder, so it is tried again"
 TURN = "more notices are due than go out in one day, so it follows on a next working day"
 # Time settles these, so nobody is asked: the page shows them and the portal goes on by itself.
-ONLY_WAITS = (ON_ITS_WAY, SAME_AMOUNT, CREDIT, TURN)
+ONLY_WAITS = (ON_ITS_WAY, SAME_AMOUNT, CREDIT, TURN, MAIL_DOWN)
 BOARD_HOME = "it is a board member's own home"
+REFUSED = "the portal's checks refused it; the home's collection page says why"
 OVER = "it owes more than the {most} the portal may write about"
 
 
@@ -157,10 +159,16 @@ def _unnamed_deposits(today: datetime.date) -> set[int]:
     """The amounts of recent bank deposits not in the books whose words name no owner:
     a payment from a spouse's or a business's account looks like that."""
     from ledger.bankfeeds import matching, owner_hints
+    from ledger.books import coding
     from ledger.statement_checks import DEPOSIT_DAYS
 
     since = today - datetime.timedelta(days=DEPOSIT_DAYS)
-    lines = [x for x in matching.unmatched_lines(limit=1000) if x.posted_on >= since]
+    handled = coding.handled_line_ids()  # the books say already what these are
+    lines = [
+        x
+        for x in matching.unmatched_lines(limit=1000)
+        if x.posted_on >= since and x.pk not in handled
+    ]
     named = {s["line"].pk for s in owner_hints.suggestions(lines)}
     return {x.amount_cents for x in matching.unrecorded(lines) if x.pk not in named}
 
@@ -273,6 +281,17 @@ def _week_after_reminder(lot_ids) -> dict[int, datetime.date]:
         }
 
 
+def _next_reminder(lot_ids) -> dict[int, datetime.date]:
+    """{lot id: the first of next month} of the homes reminded this month already."""
+    from ledger.models import CourtesyReminder
+
+    today = timezone.localdate()
+    day = (today.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
+    with system_access("automatic collection: reminders sent this month"):
+        rows = CourtesyReminder.objects.filter(lot_id__in=lot_ids, period=f"{today:%Y-%m}")
+        return dict.fromkeys(rows.values_list("lot_id", flat=True), day)
+
+
 def _due(today: datetime.date) -> list[cp.Timeline]:
     """The homes with a step the portal may take today."""
     lines = [t for t in cp.timelines(today=today).values() if t.due and t.next_key in STEPS]
@@ -282,15 +301,18 @@ def _due(today: datetime.date) -> list[cp.Timeline]:
 
 def _from(lines) -> dict[int, datetime.date]:
     """{lot id: the day the portal takes its step} where that is later than the policy's
-    own day: a first notice a week after the reminder, a second one the policy's notice
-    days after the first was mailed."""
+    own day: one reminder a month, a first notice a week after the
+    reminder, a second one the policy's notice days after the first was mailed."""
     from community.rules import rule
 
     days = datetime.timedelta(days=int(rule("collections.notice_days") or 10))
     first = [t.lot.pk for t in lines if t.next_key == cp.FIRST]
-    return _week_after_reminder(first) | {
-        k: day + days for k, day in _first_days(lines).items() if day is not None
-    }
+    again = [t.lot.pk for t in lines if t.next_key == cp.REMINDER]
+    return (
+        (_next_reminder(again) if again else {})
+        | _week_after_reminder(first)
+        | {k: day + days for k, day in _first_days(lines).items() if day is not None}
+    )
 
 
 # --- The run ------------------------------------------------------------------------------
@@ -350,20 +372,13 @@ def _day_problem(row, limits: dict, notices: int) -> str:
     return ""
 
 
-def _spread(go: list[cp.Timeline], limits: dict) -> tuple[list[cp.Timeline], list[cp.Timeline]]:
-    """(the steps of today, the notices of a next working day): never more notices in a
-    day than the board allows, the longest due first. Reminder emails all go."""
-    notices = sorted(
-        (t for t in go if t.next_key != cp.REMINDER), key=lambda t: (t.due_on, t.lot.pk)
-    )
+def _room(limits: dict) -> int:
+    """How many more notices may go today."""
     with system_access("automatic collection: notices sent today"):
         sent = Auto.objects.filter(
             outcome=Auto.SENT, step__in=(cp.FIRST, cp.SECOND), at__date=timezone.localdate()
         ).count()
-    room = max(limits["day_notices"] - sent, 0)
-    later = notices[room:]
-    ids = {t.lot.pk for t in later}
-    return [t for t in go if t.lot.pk not in ids], later
+    return max(limits["day_notices"] - sent, 0)
 
 
 def run(today: datetime.date | None = None) -> str:
@@ -385,12 +400,21 @@ def run(today: datetime.date | None = None) -> str:
     for t in lines:
         if t.lot.pk in waits:
             record(row, Auto.HELD, lot=t.lot, step=t.next_key, reason=waits[t.lot.pk])
-    go, later = _spread(go, limits)
+    sent = sum(_take(t, row, limits) for t in go if t.next_key == cp.REMINDER)
+    # Never more notices in a day than the board allows, the longest due first. One that
+    # can't go takes nobody's place.
+    room, later = _room(limits), []
+    for t in sorted(go, key=lambda t: (t.due_on, t.lot.pk)):
+        if t.next_key == cp.REMINDER:
+            continue
+        if room <= 0:
+            later.append(t)
+        elif _take(t, row, limits):
+            sent, room = sent + 1, room - 1
     if later and not _said_spread(today):
         _tell_spread(len(later), limits["day_notices"])
     for t in later:
         record(row, Auto.HELD, lot=t.lot, step=t.next_key, reason=TURN)
-    sent = sum(_take(t, row, limits) for t in go)
     if not sent and stopped() is not None:
         record(row, Auto.CLEARED)  # people sent them, the owners paid, or each home waits
     return f"{sent} sent"
@@ -400,24 +424,39 @@ def _take(t: cp.Timeline, row, limits: dict) -> bool:
     """One home's step: all of it or none of it."""
     from comms import auto_mail, papermail, print_mail
 
+    if t.next_key == cp.REMINDER:
+        return _remind(t, row)
     try:
         with transaction.atomic():
             if not standing.still(row.pk):
                 return False
             result = cp.take_step(t.lot, t.next_key, actor=SYSTEM)
-            fields = {}
-            if result.kind == "letter":
-                if result.mailing is None:
-                    raise _Waits(
-                        "its paper letter can't be made; the home's address may be missing"
-                    )
-                fields = _mail(result, row, limits)
+            if result.mailing is None:
+                raise _Waits("its paper letter can't be made; the home's address may be missing")
+            fields = _mail(result, row, limits)
             record(row, Auto.SENT, lot=t.lot, step=t.next_key, **fields)
         return True
     except (_Waits, auto_mail.Refused) as exc:
         why = str(exc)
     except (cp.CollectionPolicyError, papermail.PaperMailError, print_mail.PrintMailError):
-        why = "the portal's checks refused it; the home's collection page says why"
+        why = REFUSED
+    record(row, Auto.HELD, lot=t.lot, step=t.next_key, reason=why)
+    return False
+
+
+def _remind(t: cp.Timeline, row) -> bool:
+    """The reminder email. Not in one transaction with the rest: what the mail service
+    refused stays on record (SIR-6301)."""
+    if not standing.still(row.pk):
+        return False
+    try:
+        cp.take_step(t.lot, t.next_key, actor=SYSTEM)
+    except cp.MailNotTaken:
+        why = MAIL_DOWN
+    except cp.CollectionPolicyError:
+        why = REFUSED
+    else:
+        return record(row, Auto.SENT, lot=t.lot, step=t.next_key)
     record(row, Auto.HELD, lot=t.lot, step=t.next_key, reason=why)
     return False
 
