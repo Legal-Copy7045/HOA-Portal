@@ -124,6 +124,12 @@ def held_line_ids(lines) -> set[int]:
     return out
 
 
+def _vendor_of(line) -> set[int]:
+    """The vendor with this automation on whose charge ``line`` is, if any."""
+    vendor = settle._Names().vendor(line)[0] if held_line_ids([line]) else None
+    return {vendor.pk} if vendor is not None else set()
+
+
 def _open(vendor_ids_) -> dict[int, list[Bill]]:
     """Each vendor's invoices to pay, oldest first, and those not approved yet."""
     out: dict[int, list[Bill]] = {pk: [] for pk in vendor_ids_}
@@ -217,12 +223,13 @@ def _look(line, st, names, bills: list[Bill], undone: set[int]) -> Waiting:
         row.why = names.doubt(line, vendor)
     elif row.cents > st.limits["charge_cents"]:
         row.why = f"Over the {format_cents(st.limits['charge_cents'])} limit for one charge."
+    row.others = [b for b in near if _approved([b])]
     row.blocked = settle._blocked(row)
+    part = [b.invoice.number for b in found.bills if b.remaining != b.invoice.amount_cents]
+    if row.ready and part and row.cents < total:
+        row.why = f"{part[0]} is part paid, so the portal can't lower it to what was charged."
     if row.ready:
         row.why = row.blocked
-    if not row.ready and not row.blocked:
-        row.others = [b for b in near if _approved([b])]
-        row.accept_url = reverse("charge_accept")
     return row
 
 
@@ -269,10 +276,25 @@ def _rows() -> list[tuple[Waiting, standing.State]]:
 
 
 def waiting() -> list[Waiting]:
-    """The charges a person looks at (``settle.MORE_ROWS``)."""
+    """The charges a person looks at (``settle.MORE_ROWS``). One that should have settled
+    by itself and is still here a day later is among them: nothing fails unseen."""
     if not vendor_ids():
         return []
-    return [row for row, _st in _rows() if not row.ready]
+    late = timezone.now() - datetime.timedelta(days=1)
+    out = []
+    for row, _st in _rows():
+        if row.ready and row.line.imported_at < late:
+            row.why = (
+                "The portal has not settled it yet. It tries again every night, or settle it here."
+            )
+        if row.ready:
+            continue
+        if row.together and not row.blocked:
+            row.accept_url = reverse("charge_accept")
+        else:
+            row.others = []
+        out.append(row)
+    return out
 
 
 # --- The difference in the books -----------------------------------------------------------
@@ -492,6 +514,8 @@ def accept(line, invoice_ids, *, actor, request=None) -> VendorCharge:
     if line.amount_cents >= 0:
         raise ChargeError("Only money paid out can pay an invoice.")
     invoice = bills[0].invoice
+    if invoice.vendor_id not in _vendor_of(line):
+        raise ChargeError(f"This bank line is not a charge of {invoice.vendor.name}.")
     require(actor, "invoice.approve", matter=invoice, second=False, request=request)
     require(actor, "invoice.record_payment")
     require(actor, "bank_feed.match")

@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime
 
 import pytest
+import time_machine
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 from django.utils import timezone
@@ -193,6 +194,10 @@ def test_a_foreign_line_or_invoice_is_refused(w, client):
     for ids in ([], [999_999], [mine.pk, other.pk]):
         with pytest.raises(use_charges.ChargeError):
             use_charges.accept(charge, ids, actor=w["board"])
+    # Only this vendor's own charge: another payment never becomes its cost.
+    away = line(w, 90_00, "ACH DEBIT TANGLEFOOT PONDS", day=13)
+    with pytest.raises(use_charges.ChargeError, match="not a charge of"):
+        use_charges.accept(away, [mine.pk], actor=w["board"])
     client.force_login(w["board"])
     assert client.post(reverse("charge_accept"), {"line": 999_999}).status_code == 404
 
@@ -307,10 +312,34 @@ def test_part_paid_invoices_are_not_corrected(w):
         invoice, paid_on=DAY, method="ach", amount_cents=4_00, actor=w["board"], note="part"
     )
     charge = line(w, 39_50, CHARGE)
-    assert use_charges.settle_waiting() == 0
+    assert "part paid" in only().why
     with pytest.raises(use_charges.ChargeError, match="part paid"):
         use_charges.accept(charge, [invoice.pk], actor=w["board"])
     assert state(invoice) == "approved" and not VendorCharge.objects.exists()
+
+
+def test_one_the_portal_could_not_settle_is_shown_after_a_day(w, monkeypatch):
+    on(w, tolerance_cents=1_00)
+    invoice = sent(w, 44_00)
+    charge = line(w, 44_64, CHARGE)
+
+    def broken(*args, **kwargs):
+        raise use_charges.ChargeError("no")
+
+    with monkeypatch.context() as m:
+        m.setattr(use_charges, "_settle", broken)
+        assert use_charges.settle_waiting() == 0
+    assert settle.waiting() == []  # new today: the night's run tries again
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=2)):
+        row = only_shown()
+        assert "has not settled it yet" in row.why and row.accept_url
+        use_charges.accept(charge, [invoice.pk], actor=w["board"])
+    assert state(invoice) == "paid" and settle.waiting() == []
+
+
+def only_shown() -> settle.Waiting:
+    (row,) = settle.waiting()
+    return row
 
 
 def test_off_or_another_vendor_nothing_changes(w):
