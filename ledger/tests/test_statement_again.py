@@ -477,6 +477,20 @@ def test_a_bounce_brings_no_letter_in_bankruptcy(signed_up, django_capture_on_co
     assert _letters() == []
 
 
+def test_a_bankruptcy_hold_placed_while_the_letter_waits_stops_it(
+    signed_up, django_capture_on_commit_callbacks
+):
+    from ledger.models_auto import HoldReason
+
+    _signs_in(_home(), CASEY, signed_up)
+    _month(django_capture_on_commit_callbacks)
+    held = mock.Mock(reason=HoldReason.BANKRUPTCY)
+    # No hold when the bounce arrives; one when the letter is made.
+    with mock.patch("ledger.collection_holds.in_force", side_effect=[None, held]) as asked:
+        _bounce(CASEY, django_capture_on_commit_callbacks)
+    assert asked.call_count == 2 and _letters() == []
+
+
 def test_a_yearly_summary_or_a_discarded_batch_is_not_that_letter(
     signed_up, django_capture_on_commit_callbacks
 ):

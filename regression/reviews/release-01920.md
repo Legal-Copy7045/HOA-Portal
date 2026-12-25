@@ -2,7 +2,7 @@
 
 Diff-scoped security review (bugs, claims, exposure) and the line-level logic pass of failed work (D-FAILED-WORK) and statements sent again (D-REACH), on 0.191.0. The owner approved this review for this release, although other reviews are paused. The claims part checked the 16 security claims the change touches, not all 53.
 
-**Counts:** critical 0, high 0, medium 5 (three points, two of them found twice), low 14. All 16 claims held. bandit and pip-audit found nothing but the one accepted advisory.
+**Counts:** critical 0, high 0, medium 5 (three points, two of them found twice), low 15 (one from the second read of the fixes on the joined version). All 16 claims held. bandit and pip-audit found nothing but the one accepted advisory.
 
 ## Fixed in this release
 
@@ -11,6 +11,7 @@ Diff-scoped security review (bugs, claims, exposure) and the line-level logic pa
 - **A bounced statement** made no letter when a co-owner shared the address and had no contact profile (SEC-001, BUG-004, SIR-502), and made one for a home in bankruptcy (SEC-002).
 - The board's item says how many homes a statement reached nobody in, and homes added later are told too (BUG-007, SIR-505).
 - The daily payment check, run again, emails about the same Stripe differences once a day, and compares nothing when Stripe gave no balance (SIR-503).
+- A letter still waiting when the board places a bankruptcy hold is not made (SIR-509, second read of the fixes).
 - Reviewers' deadline reminders that fail are tried again (SIR-508). After a restore the page says to look first (EXP-001).
 
 ## Left for later (#766)
