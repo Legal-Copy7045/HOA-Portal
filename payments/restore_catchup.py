@@ -50,6 +50,12 @@ MARGIN = datetime.timedelta(hours=2)
 TAKEN = ("succeeded", "processing")  # money taken, or on its way from a bank
 RESTORE_PAGE = "backup_restore"
 
+# Every "running again" email: what the portal can't know after a restore.
+LETTERS_WORDS = (
+    "The portal doesn't know which statements, letters and notices went out after that backup, "
+    "so look at the ones waiting on Collections and Paper mail before they go out a second time."
+)
+
 
 @dataclass(frozen=True)
 class Missing:
@@ -180,7 +186,8 @@ def run(now=None) -> str:
         _tell_board(
             "Restored from a backup: automatic jobs are running again",
             f"The portal was restored from the backup of {when}. Online payments are not in "
-            f"use, so there was nothing to fetch, and {restored.HELD_WORDS} are running again.",
+            f"use, so there was nothing to fetch, and {restored.HELD_WORDS} are running again. "
+            f"{LETTERS_WORDS}",
         )
         return "resumed"
     try:
@@ -208,9 +215,7 @@ def run(now=None) -> str:
             f"The portal was restored from the backup of {when}. It has every online payment "
             f"made since then, so {restored.HELD_WORDS} are running again. Anything else "
             "entered after that backup (votes, requests, checks recorded) has to be entered "
-            "again. The portal doesn't know which letters and notices went out after that "
-            "backup either, so look at the ones due to be mailed before they go out a second "
-            "time.",
+            f"again. {LETTERS_WORDS}",
         )
         return "resumed"
     if not restored.missing_told(mark):
@@ -233,8 +238,8 @@ def run(now=None) -> str:
 
 
 def _queue_statements(mark) -> None:
-    """The statements of a month posted during the hold: each account gets
-    its month at most once, so queuing them again sends nothing twice."""
+    """The statements of a month posted during the hold. Each account gets its
+    month once, as far as the restored records know."""
     from ledger.tasks import send_statement_emails
 
     for year, month in restored.posted_while_held(mark):
@@ -280,16 +285,19 @@ def resume_by_person(actor, request=None) -> int | None:
         f"A sysadmin resumed {restored.HELD_WORDS} after the restore from the backup of {when}."
         + (
             f" {left} online payment(s) made since that backup are still not recorded: an "
-            "automatic payment may charge those homes again."
+            "automatic payment may charge those homes again, and their statements may not show "
+            "what they paid."
             if left
             else ""
         )
         + (
             " The payment service could not be asked which payments were made since that "
             "backup. Check its own list of payments against the homes' accounts: an "
-            "automatic payment may charge a home again."
+            "automatic payment may charge a home again, and a statement may not show what was "
+            "paid."
             if left is None
             else ""
-        ),
+        )
+        + f" {LETTERS_WORDS}",
     )
     return left

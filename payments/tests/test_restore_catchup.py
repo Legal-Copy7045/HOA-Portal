@@ -245,9 +245,12 @@ def test_statements_of_a_month_posted_during_the_hold_are_queued_again(
     restored.mark(_stamp(hours_ago=3))
     queued.clear()
     record_event("ledger.assessments_posted", actor=None, metadata={"period": "2026-12"})
+    first_owner = {"period": "2026-11", "lots": 1, "prorated": 1}  # no statements then either
+    record_event("ledger.assessments_posted", actor=None, metadata=first_owner)
     with django_capture_on_commit_callbacks(execute=True):
         assert restore_catchup.run() == "resumed"
     assert queued == [{"year": 2026, "month": 12}]
+    assert "went out after that backup" in _told("no payment was lost")[0].body
 
 
 def test_only_a_sysadmin_resumes_and_the_board_is_told_what_is_still_missing(

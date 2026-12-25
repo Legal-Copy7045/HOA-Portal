@@ -78,7 +78,7 @@ run this whole procedure on the test box, with the kit.
      statements for the missing days; the import's duplicate check skips what the
      backup already had.
    - Payments: right after a restore, automatic payments, payment reminders, late
-     fees and the scheduled emails to owners are on hold, so nobody is charged twice
+     fees and most other scheduled emails to owners are on hold, so nobody is charged twice
      or chased. Within about 15 minutes the portal asks Stripe for the payments made
      since the backup. If it has them all, the jobs resume by themselves and the board
      is emailed. If some are missing, the board is emailed the list (home, amount,
