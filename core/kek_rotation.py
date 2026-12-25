@@ -158,6 +158,7 @@ def reseal(new_kek: str, *, new_web_kek: str = "", fail_after: int | None = None
 
 @sensitive_variables("new_kek", "new_web_kek", "plain", "blob")
 def _reseal(new_kek: str, *, new_web_kek: str, fail_after: int | None) -> Report:
+    from core import emergency_answers
     from core.models import CredentialReseal
 
     before = check()
@@ -193,6 +194,7 @@ def _reseal(new_kek: str, *, new_web_kek: str, fail_after: int | None) -> Report
             report.resealed += 1
             if fail_after is not None and report.resealed >= fail_after:
                 raise RotationError("Stopped half-way (test).")
+        emergency_answers.reseal(new_kek, new_web_kek)
         after = check(kek=new_kek)
         if after.unreadable_needed or after.opened < report.opened:
             raise RotationError("Not every value opens under the new key; nothing was changed.")
@@ -256,6 +258,7 @@ def rewrap() -> WrapReport:
     Worker only: it needs the root key to open values sealed for it."""
     from django.db import IntegrityError
 
+    from core import emergency_answers
     from core.models import CredentialReseal
 
     if not credentials.kek_configured():
@@ -293,6 +296,7 @@ def rewrap() -> WrapReport:
             report.already += 1
             continue
         report.wrapped += 1
+    emergency_answers.rewrap()  # the emergency sheet's typed lines
     if report.wrapped:
         credentials.forget()
     return report

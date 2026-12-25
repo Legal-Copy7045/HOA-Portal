@@ -1669,3 +1669,26 @@ class EmergencySheetEvent(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"emergency sheet {self.sheet_id}: {self.kind}"
+
+
+class EmergencySheetAnswer(models.Model):
+    """One typed line of the emergency sheet: where a login is kept and who
+    can open it, or who can open the envelope (owner 2026-12-24: "my
+    handwriting is terrible"). Never a password. ``copies``: the words, sealed
+    once for web and once for the worker (``core.emergency_answers``), by key
+    id. ``revision`` changes with every edit, so a printed sheet that says
+    something else is noticed without opening them. Not a record: an old place
+    is worth forgetting, so an edit replaces it."""
+
+    slot = models.CharField(max_length=40, unique=True)
+    copies = models.JSONField(default=dict)
+    unused = models.BooleanField(default=False)  # "we don't have one": not printed
+    revision = models.CharField(max_length=32)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["slot"]
+
+    def __str__(self) -> str:
+        return f"emergency sheet line {self.slot}"

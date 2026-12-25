@@ -22,6 +22,7 @@ from documents import attachments
 from documents.attachments import pdf_response
 from ledger import check_numbers
 from operations import reimbursements as rb
+from operations import service_topups
 from operations import vendor_checks as vc
 from operations.models import ExpenseCategory, ReimbursementClaim, VendorCheck
 
@@ -152,6 +153,15 @@ def reimbursement_detail(request, pk):
     own = conflicts.page_context(user, claim)
     files = [{"file": f, "scan": attachments.current_scan(f)} for f in rb.receipts(claim)]
     refusal = rb.payment_refusal(user, claim)
+    can_decide = (
+        st["status"] == "awaiting"
+        and policy.can(user, "reimbursement.approve")
+        and not conflicts.bars_decision(user, claim)
+        and approval_rules.decide_offered(
+            rb.RULE, user, claim.submitted_by_id, started_at=claim.created_at
+        )
+        and user.pk not in st["approvers"]
+    )
     return render(
         request,
         "operations/reimbursement_detail.html",
@@ -162,13 +172,12 @@ def reimbursement_detail(request, pk):
             "owed_cents": claim.amount_cents - st["paid_cents"],
             "files": files,
             **own,
-            "can_decide": st["status"] == "awaiting"
-            and policy.can(user, "reimbursement.approve")
-            and not conflicts.bars_decision(user, claim)
-            and approval_rules.decide_offered(
-                rb.RULE, user, claim.submitted_by_id, started_at=claim.created_at
+            "can_decide": can_decide,
+            "topups_alike": service_topups.like_topups(
+                [claim.payee], claim.amount_cents, claim.spent_on
             )
-            and user.pk not in st["approvers"],
+            if can_decide
+            else [],
             "clean_receipt": rb.has_clean_receipt(claim),
             "can_withdraw": st["status"] == "awaiting" and claim.submitted_by_id == user.pk,
             "can_pay": st["status"] == "approved"

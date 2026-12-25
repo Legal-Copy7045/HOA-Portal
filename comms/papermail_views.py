@@ -763,6 +763,7 @@ def _service_context(request, mailing, closing) -> dict | None:
         out.update(
             {
                 "plan": the_plan,
+                "enters_invoice": print_mail.enters_invoice(which),
                 "receipt": receipt,
                 "double_sided": double_sided,
                 "categories": ExpenseCategory.objects.filter(active=True).order_by("code"),
@@ -1006,21 +1007,19 @@ def _service_state(which: str) -> tuple[str, str]:
 
 @login_required
 def postgrid_bill(request):
-    """ "PostGrid's monthly bill": enter PostGrid's bill total for a month; the
-    portal shows that month's estimates and enters the difference as one more
-    PostGrid invoice for the normal approval (comms/postgrid_trueup.py). Board
+    """ "PostGrid's monthly bill": enter a bill of PostGrid's (its number, dates
+    and total) and the mailings on it; the difference from their estimates is
+    one more PostGrid invoice for the normal approval (D-POSTGRID-BILLS,
+    comms/postgrid_trueup.py). Board
     and manager; owners, the auditor and the sysadmin never see it."""
     from comms import postgrid_trueup as trueup
     from comms.models import PostGridTrueUp
     from core.money import parse_cents
     from core.scoping import system_access
-    from operations import bills
 
     user = request.user
     if not (policy.can(user, "mail.print") and policy.can(user, "invoice.enter")):
         raise Http404
-    today = timezone.localdate()
-    default_month = trueup.first_of(today.replace(day=1) - datetime.timedelta(days=1))
     if request.method == "POST":
         action = request.POST.get("action") or "record"
         try:
@@ -1030,22 +1029,22 @@ def postgrid_bill(request):
                 trueup.reverse(
                     row, reason=request.POST.get("reason", ""), actor=user, request=request
                 )
-                messages.success(request, f"{row.month:%B %Y} can be entered again.")
+                messages.success(request, f"The bill for {trueup.label(row)} can be entered again.")
             elif action == "read":
                 return _postgrid_read(request)
             elif action == "again":
                 _postgrid_again(request)
             else:
-                raw = (request.POST.get("month") or "").strip()
-                try:
-                    month = datetime.date.fromisoformat(raw + "-01")
-                except ValueError as exc:
-                    raise trueup.TrueUpError("Choose the month of PostGrid's bill.") from exc
+                dates = _postgrid_dates(request.POST)
+                if dates is None:
+                    raise trueup.TrueUpError(
+                        "Enter the first and the last day PostGrid's bill covers."
+                    )
                 try:
                     cents = parse_cents(request.POST.get("bill", ""))
                 except ValueError as exc:
                     raise trueup.TrueUpError("Enter PostGrid's bill total, e.g. 41.25.") from exc
-                row = _postgrid_record(request, month, cents)
+                row = _postgrid_record(request, dates, cents)
                 if row.invoice_id:
                     messages.success(
                         request,
@@ -1069,36 +1068,85 @@ def postgrid_bill(request):
                     messages.success(request, "PostGrid's bill matches the estimates.")
         except trueup.TrueUpError as exc:
             messages.error(request, str(exc))
-        # A bill still open (the entry was refused) stays on the page.
+            if action == "record" and _postgrid_dates(request.POST):
+                # What was typed and checked stays, to be corrected.
+                return _postgrid_page(request, request.POST, status=400)
+        # A bill still open stays on the page.
         kept = _postgrid_reading(request.POST.get("reading"), user)
         if kept:
-            query = urlencode({"reading": kept.pk, "month": request.POST.get("month") or ""})
+            shown = {k: request.POST.get(k) or "" for k in ("starts_on", "ends_on")}
+            query = urlencode({"reading": kept.pk, **shown})
             return redirect(f"{reverse('postgrid_bill')}?{query}")
         return redirect("postgrid_bill")
+    return _postgrid_page(request, request.GET)
+
+
+def _postgrid_page(request, data, *, status=200):
+    """The page for the dates and the uploaded bill in ``data`` (the address);
+    a refused form shows its mailings, number and total as they were."""
+    from comms import postgrid_trueup as trueup
+    from operations import bills
+
+    user, today = request.user, timezone.localdate()
+    default_month = trueup.first_of(today.replace(day=1) - datetime.timedelta(days=1))
     # A PDF bill the portal read (D-SERVICE-INVOICES): its month and total to check.
-    reading, bill = _postgrid_reading(request.GET.get("reading"), user), None
+    reading, bill = _postgrid_reading(data.get("reading"), user), None
     if reading:
         bill = bills.bill_of(reading)
-        default_month = bill.month or default_month
-    month_raw = request.GET.get("month") or f"{default_month:%Y-%m}"
-    try:
-        shown = datetime.date.fromisoformat(month_raw + "-01")
-    except ValueError:
-        shown = default_month
+    dates = _postgrid_dates(data)
+    if dates is None and bill and bill.period_start and bill.period_end:
+        dates = (bill.period_start, bill.period_end)
+    starts_on, ends_on = dates or trueup.month_dates(default_month)
+    pieces = [
+        {
+            "piece": p,
+            "on": p.key in data.getlist("piece")
+            if data.get("listed")
+            else trueup.on_bill(p, starts_on, ends_on),
+        }
+        for p in trueup.open_pieces()
+    ]
+    total = f"{bill.total_cents / 100:.2f}" if bill and bill.total_cents else ""
     return render(
         request,
         "comms/postgrid_bill.html",
         {
-            "month": shown,
-            "estimate_cents": trueup.estimated_cents(shown),
+            "starts_on": starts_on,
+            "ends_on": ends_on,
+            "dates": trueup.span(starts_on, ends_on),
+            "bill_dates": trueup.span(bill.period_start, bill.period_end)
+            if bill and bill.period_start and bill.period_end
+            else "",
+            "pieces": pieces,
+            "estimate_cents": sum(p["piece"].cents for p in pieces if p["on"]),
+            "not_billed": trueup.not_billed(),
             "rows": trueup.history(),
-            "this_month": f"{today:%Y-%m}",
+            "today": today,
             "reading": reading,
             "bill": bill,
-            "total_text": f"{bill.total_cents / 100:.2f}" if bill and bill.total_cents else "",
+            "total_text": data.get("bill", total),
+            "number": data.get("number", bill.invoice_number if bill else ""),
             **_postgrid_context(reading, bill),
         },
+        status=status,
     )
+
+
+def _postgrid_dates(data):
+    """The bill's first and last day from a form or an address, or a whole
+    ``month``; None when they are missing or not dates."""
+    from comms import postgrid_trueup as trueup
+
+    first, last, month = (data.get(k) or "" for k in ("starts_on", "ends_on", "month"))
+    try:
+        if first or last:
+            dates = datetime.date.fromisoformat(first), datetime.date.fromisoformat(last)
+        else:
+            dates = trueup.month_dates(datetime.date.fromisoformat(f"{month}-01"))
+    except (ValueError, OverflowError):
+        return None
+    # A mistyped year: nothing near the ends of the calendar, where days can't be counted.
+    return dates if all(2000 <= d.year < 2200 for d in dates) else None
 
 
 def _postgrid_reading(raw, user):
@@ -1111,8 +1159,8 @@ def _postgrid_reading(raw, user):
 
 
 def _postgrid_read(request):
-    """Upload PostGrid's PDF bill and have the shared reader fill in the month
-    and the total (nothing is entered until the person does)."""
+    """Upload PostGrid's PDF bill and have the shared reader fill in its dates,
+    number and total (nothing is entered until the person does)."""
     from comms import postgrid_trueup as trueup
     from documents.services import DocumentError
     from operations import bills
@@ -1194,8 +1242,8 @@ def _postgrid_context(reading, bill) -> dict:
     }
 
 
-def _postgrid_record(request, month, cents):
-    """Enter the month. A bill uploaded to be read is filed on it and leaves
+def _postgrid_record(request, dates, cents):
+    """Enter the bill. A bill uploaded to be read is filed on it and leaves
     the bills still to enter, in the same transaction."""
     from comms import postgrid_trueup as trueup
     from operations import bills
@@ -1211,7 +1259,11 @@ def _postgrid_record(request, month, cents):
                 # As it is now: read again meanwhile, it can have new warnings.
                 reading = bills.set_aside(reading, actor=user, request=request, filed=True)
             return trueup.record(
-                month=month,
+                starts_on=dates[0],
+                ends_on=dates[1],
+                bill_number=request.POST.get("number", ""),
+                # Only a page that listed the mailings says which are on the bill.
+                pieces=request.POST.getlist("piece") if request.POST.get("listed") else None,
                 bill_cents=cents,
                 bill_file=bill_file,
                 warnings=_postgrid_warnings(reading) if reading else (),

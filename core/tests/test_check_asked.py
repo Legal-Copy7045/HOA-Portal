@@ -119,6 +119,7 @@ DECIDED_ON = {
     "records.dispose": "records_retention",
     "vendor.w9_dispose": "vendor_w9_disposal",
     "invoice.approve": "invoice_detail",
+    "service.topup": "service_costs",
     "contract.approve": "contract_detail",
     "workorder.estimate": "work_order_detail",
     "disbursement.approve": "disbursement_detail",
