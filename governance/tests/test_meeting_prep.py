@@ -17,7 +17,7 @@ from core.scoping import system_access
 from documents import services as documents
 from documents.tests.helpers import pdf as pdf_upload
 from governance import agenda, meeting_prep, packets, services
-from governance.models import AgendaItem, MeetingPacket
+from governance.models import AgendaItem, LiveMinutes, MeetingPacket
 from operations.standing_specs import MEETINGS
 from operations.tests.standing_helpers import turn_on
 
@@ -155,7 +155,8 @@ def test_the_packet_is_built_again_when_the_agenda_changed(w):
     assert meeting_prep.run()["packets"] == 1 and built(m).count() == 2
 
 
-def test_its_packet_holds_the_draft_minutes_and_the_items_papers(w):
+@pytest.mark.parametrize("live", [False, True])
+def test_its_packet_holds_the_draft_minutes_and_the_items_papers(w, live):
     allow(w)
 
     def paper(title, category):
@@ -174,7 +175,12 @@ def test_its_packet_holds_the_draft_minutes_and_the_items_papers(w):
     assert meeting_prep.run()["packets"] == 1
     with system_access("t"):  # nobody said whose minutes they are
         assert not built(m).get(variant="board").items.exists()
-    services.attach_minutes(last, minutes, actor=w["b1"])
+    if live:
+        LiveMinutes.objects.create(
+            meeting=last, text="Draft", mode="next", document=minutes, edited_by=w["b1"]
+        )
+    else:
+        services.attach_minutes(last, minutes, actor=w["b1"])
     quote = paper("Light quote", "financial")
     item(w, document_ids=[quote.pk])
     assert meeting_prep.run()["packets"] == 1

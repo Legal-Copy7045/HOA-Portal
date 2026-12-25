@@ -180,11 +180,17 @@ def _latest_packet(meeting: Meeting) -> MeetingPacket | None:
     return MeetingPacket.objects.filter(meeting=meeting, variant=PacketVariant.BOARD).first()
 
 
+def _scan(version) -> tuple:
+    from documents.services import downloadable
+
+    latest = version.scans.first()
+    return downloadable(version), latest.result if latest else ""
+
+
 def _mark(meeting: Meeting, minutes, documents) -> str:
     """What the packet is made of, for whether to build it again: the agenda with the
     figures behind it, its papers and whether they passed the scan, and the minutes. Not
     the day's balances, which move every day."""
-    from documents.services import downloadable
     from ledger import money
 
     closed = money.latest_closed_statements(timezone.localdate())
@@ -194,7 +200,7 @@ def _mark(meeting: Meeting, minutes, documents) -> str:
         meeting.location,
         meeting.agenda,
         minutes.current_version_id if minutes else None,
-        sorted((d.pk, d.current_version_id, downloadable(d.current_version)) for d in documents),
+        sorted((d.pk, d.current_version_id, *_scan(d.current_version)) for d in documents),
         closed["period"]["label"] if closed else "",
         [
             [i.pk, i.title, i.description, i.motion_text, i.private, agenda.figures_mark(i)]
@@ -204,17 +210,26 @@ def _mark(meeting: Meeting, minutes, documents) -> str:
     return hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:32]
 
 
-def _build(meeting: Meeting, st: standing.State) -> bool:
+def _draft_minutes(meeting: Meeting):
+    """The previous meeting's own minutes while they wait for approval, or None: a person
+    says whose minutes any other document is. Those sent from the live meeting for the next
+    one are kept on ``LiveMinutes`` until they are published."""
+    from governance.models import LiveMinutes
     from governance.services import minutes_approval
 
+    held = packets.previous_meeting(meeting)
+    if held is None or minutes_approval(held) is not None:
+        return None
+    live = LiveMinutes.objects.filter(meeting=held).exclude(mode="").first()
+    pk = held.minutes_document_id or (live.document_id if live else None)
+    return packets.minutes_choices(SYSTEM).filter(pk=pk).first() if pk else None
+
+
+def _build(meeting: Meeting, st: standing.State) -> bool:
     latest = _latest_packet(meeting)
     if latest is not None and latest.built_by_id is not None:
         return False  # a person's packet stays theirs
-    minutes = packets.default_draft_minutes(SYSTEM, meeting)
-    if minutes is not None:
-        held = Meeting.objects.filter(kind=meeting.kind, minutes_document=minutes).first()
-        if held is None or minutes_approval(held) is not None:
-            minutes = None  # only filed since: a person says whose minutes they are
+    minutes = _draft_minutes(meeting)
     ids = packets.agenda_document_ids(meeting, owners=False)
     documents = list(
         packets.attachment_choices(SYSTEM, PacketVariant.BOARD).filter(pk__in=ids)[
