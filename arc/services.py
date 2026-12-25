@@ -3029,13 +3029,14 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
     count = 0
     with system_access("deemed approvals"):
         overdue = list(ArcRequest.objects.filter(state=ArcState.IN_REVIEW, review_due_on__lt=today))
+    first_error = None
     for req in overdue:
-        if applicant_left(req):
-            # Never an approval for someone who no longer owns the home (#706):
-            # a sale recorded late or step by step is closed here instead.
-            _close_sold(req, _left_on(req))
-            continue
         try:
+            if applicant_left(req):
+                # Never an approval for someone who no longer owns the home (#706):
+                # a sale recorded late or step by step is closed here instead.
+                _close_sold(req, _left_on(req))
+                continue
             with transaction.atomic():
                 # D172: a required permit cannot be bypassed by the clock. The
                 # deemed approval then stands pending the permit; a person
@@ -3064,29 +3065,33 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
         except WorkflowError:
             # Decided by a person in the meantime: leave it, carry on with the rest.
             continue
+        except Exception as exc:  # one bad record never holds up the others
+            logger.error(
+                "arc.deemed_failed", extra={"arc_id": req.pk, "exc_type": type(exc).__name__}
+            )
+            first_error = first_error or exc
+            continue
         count += 1
+    if first_error is not None:
+        raise first_error
     return count
 
 
 def _left_on(req: ArcRequest) -> datetime.date | None:
-    """The day the applicant's last ownership of the home ended, or None while
-    they own it (or never did: a request staff entered for someone else)."""
+    """The day the home was sold: the applicant owned it and no longer does,
+    and neither does anyone who owned it with them when they asked. None while
+    one of them still owns it, and when the applicant never did (a request
+    staff entered for someone else)."""
     from community.models import Ownership
+    from community.services import owners_all_left
 
-    today = timezone.localdate()
     with system_access("arc: has the applicant sold"):
-        rows = list(
-            Ownership.objects.filter(lot_id=req.lot_id, person_id=req.applicant_id).values_list(
-                "start_date", "end_date"
-            )
-        )
-    if not rows or any(end is None or end > today for _start, end in rows):
-        return None
-    return max(end for _start, end in rows)
+        owned = Ownership.objects.filter(lot_id=req.lot_id, person_id=req.applicant_id).exists()
+    return owners_all_left(req.lot_id, req.created_at) if owned else None
 
 
 def applicant_left(req: ArcRequest) -> bool:
-    """The applicant owned the home and no longer does."""
+    """The home was sold since the applicant asked (``_left_on``)."""
     return _left_on(req) is not None
 
 
@@ -3118,11 +3123,19 @@ def close_sold_requests() -> int:
     ahead, so no page or clock is needed to notice it."""
     with system_access("arc: open requests of owners who left"):
         open_ones = list(ArcRequest.objects.filter(state__in=SALE_CLOSES))
-    count = 0
+    count, first_error = 0, None
     for req in open_ones:
-        sold_on = _left_on(req)
-        if sold_on is not None and _close_sold(req, sold_on):
-            count += 1
+        try:
+            sold_on = _left_on(req)
+            if sold_on is not None and _close_sold(req, sold_on):
+                count += 1
+        except Exception as exc:  # one bad record never holds up the others
+            logger.error(
+                "arc.sold_close_failed", extra={"arc_id": req.pk, "exc_type": type(exc).__name__}
+            )
+            first_error = first_error or exc
+    if first_error is not None:
+        raise first_error
     return count
 
 

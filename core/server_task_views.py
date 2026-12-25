@@ -722,6 +722,12 @@ def _backup_restore(request):
                 f" {left} online payment(s) made since the backup are still not recorded."
                 if left
                 else ""
+            )
+            + (
+                " The payment service could not be asked which payments were made since the "
+                "backup, so check its own list."
+                if left is None
+                else ""
             ),
         )
         return redirect("backup_restore")

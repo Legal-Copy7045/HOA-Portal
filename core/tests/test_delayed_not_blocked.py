@@ -10,6 +10,7 @@ import datetime
 
 import pytest
 from django.core import mail
+from django.urls import reverse
 from django.utils import timezone
 
 from audit.models import AuditEvent
@@ -105,3 +106,13 @@ def test_my_items_and_cancel_work_for_a_retired_kind_waiting_for_agreement():
     assert "no longer part of the portal" in mine[0].detail
     assert delayed.expires_at(action) is None
     assert delayed.cancel(action, actor=user).state == delayed.CANCELLED
+
+
+def test_the_proposer_of_a_retired_kind_still_has_a_decisions_page(client):
+    user = make_member(board=True)
+    make_member(board=True)
+    action = _waiting("test.retired", user, hours_ago=1, approvals_needed=1)
+    assert not delayed.may_agree(action, user) and not delayed.could_agree(action, user)
+    client.force_login(user)
+    page = client.get(reverse("decisions"))
+    assert page.status_code == 200 and action.summary in page.content.decode()

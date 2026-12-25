@@ -120,20 +120,21 @@ CATCH_UP_DAYS = 5
 
 
 def _missed_days(code: str, today: _dt.date) -> list[_dt.date]:
-    """The days before yesterday with no total kept for this place, once the
+    """The days before yesterday with no whole total kept for this place, once the
     watch has run here at all (a new place has no past to make up)."""
     from operations.inspection_models import RainReading
 
     yesterday = today - _dt.timedelta(days=1)
     start = yesterday - _dt.timedelta(days=CATCH_UP_DAYS)
-    kept = set(
-        RainReading.objects.filter(station=code, day__lt=yesterday).values_list("day", flat=True)
+    kept = dict(
+        RainReading.objects.filter(station=code, day__lt=yesterday).values_list("day", "read_at")
     )
     if not kept:
         return []
     start = max(start, min(kept))
     days = [start + _dt.timedelta(days=n) for n in range((yesterday - start).days)]
-    return [day for day in days if day not in kept]
+    # A day last read before it was over holds only its first hours.
+    return [day for day in days if day not in kept or timezone.localdate(kept[day]) <= day]
 
 
 def _catch_up(loc, code: str, today: _dt.date) -> dict[_dt.date, int]:
@@ -155,14 +156,21 @@ def _two_days(plan, day: _dt.date, totals: dict, code: str) -> bool:
     """One storm over midnight: neither day passes the plan's amount alone,
     the two together do. Opened for ``day`` (the second), once: not when the
     day before already has its own after-storm inspection."""
-    from operations.inspection_models import Inspection, Reason
+    from operations.inspection_models import Inspection, RainReading, Reason
 
     before = day - _dt.timedelta(days=1)
-    if before not in totals or day not in totals or not totals[day] or not totals[before]:
+    first = totals.get(before)
+    if first is None:  # read on an earlier run: the second day's rain can come that evening
+        first = (
+            RainReading.objects.filter(station=code, day=before)
+            .values_list("hundredths", flat=True)
+            .first()
+        )
+    if not totals.get(day) or not first:
         return False
-    if max(totals[day], totals[before]) > plan.rain_hundredths:
+    if max(totals[day], first) > plan.rain_hundredths:
         return False
-    both = totals[day] + totals[before]
+    both = totals[day] + first
     if both <= plan.rain_hundredths:
         return False
     if Inspection.objects.filter(
@@ -247,6 +255,14 @@ def _refresh_drafts(day: _dt.date, amount: int, code: str) -> None:
             row.save()
 
 
+def _due(day: _dt.date, plan) -> _dt.date:
+    """The inspection's last day: counted from the storm, or from today when the
+    rain was read late, so it never opens already overdue."""
+    today = timezone.localdate()
+    late = (today - day).days > 1
+    return (today if late else day) + _dt.timedelta(days=plan.rain_days)
+
+
 def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
     """One after-storm inspection per plan and rainy day; the watch opens it
     (started by nobody) and the plan's assignee or the board is told."""
@@ -276,7 +292,7 @@ def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
             reason=Reason.STORM,
             storm_on=day,
             rain_hundredths=min(amount, 2000),
-            round_due=day + _dt.timedelta(days=plan.rain_days),
+            round_due=_due(day, plan),
             started_by=None,
             weather=_read_at(code),
         )

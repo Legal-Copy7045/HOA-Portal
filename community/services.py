@@ -4161,6 +4161,14 @@ def _person_for_change(change, *, actor, request) -> Person:
     return record_person(display_name=change.name, email=change.email, actor=actor, request=request)
 
 
+def _signs_in_already(person: Person) -> bool:
+    """A person already on record who has a working login needs no invitation
+    (one would be refused, and the board told to send it)."""
+    with system_access("account change: does the person sign in"):
+        user = Person.objects.select_related("user").get(pk=person.pk).user
+    return user is not None and user.is_active and user.last_login is not None
+
+
 def _approve_owner_change(change, account: Account, *, actor, request):
     """Make an approved deed change through the ownership services. Returns
     the person added, if any."""
@@ -4318,7 +4326,7 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
             target=change.account,
             metadata={"action": change.action, "decision": "approved" if approve else "declined"},
         )
-    if approve and person is not None and change.will_invite:
+    if approve and person is not None and change.will_invite and not _signs_in_already(person):
         # After the approval is saved: a failed invitation never undoes it.
         from accounts.services import InvitationError, create_invitation
 
@@ -5147,6 +5155,36 @@ def letter_owner_ids(lot: Lot, at: datetime.datetime) -> list[int]:
     """The people ``lot_letter_recipient(lot, at=at)`` names."""
     with system_access("letter recipient"):
         return list(dict.fromkeys(o.person_id for o in _owners_on(lot, timezone.localdate(at), at)))
+
+
+def owners_all_left(lot_id: int, at: datetime.datetime) -> datetime.date | None:
+    """The day the last of the owners on record at the moment ``at`` left the
+    deed, or None while one of them still owns the home (a co-owner who stays,
+    an owner re-recorded by a transfer, or one whose record was merged into
+    another) and when nobody is known to have owned it then. "On record" is
+    what the portal knew at that moment: a sale recorded later, also one with
+    an earlier deed date, does not make the buyers its owners (0.189.2 review)."""
+    from community.models import today as _today
+
+    day, now = timezone.localdate(at), _today()
+    with system_access("home sold since"):
+        rows = list(
+            Ownership.objects.filter(lot_id=lot_id).values_list(
+                "person_id", "person__merged_into_id", "start_date", "end_date", "created_at"
+            )
+        )
+    known = [r for r in rows if r[4] <= at]
+    later_sales = {r[2] for r in rows if r[4] > at} if known else set()
+    # A record entered after the moment (a first import): the dates alone tell.
+    people = {
+        merged or person
+        for person, merged, start, end, _made in (known or rows)
+        if start <= day and (end is None or end >= day or end in later_sales)
+    }
+    theirs = [r for r in rows if (r[1] or r[0]) in people]
+    if not theirs or any(end is None or end > now for _p, _m, _s, end, _c in theirs):
+        return None
+    return max(end for _p, _m, _s, end, _c in theirs)
 
 
 def lot_letter_recipient(

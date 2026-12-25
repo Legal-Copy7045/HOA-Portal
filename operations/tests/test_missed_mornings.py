@@ -224,3 +224,40 @@ def test_no_gap_means_no_extra_reads(plan, monkeypatch):
     asked = _stub(monkeypatch, {yesterday: 0, today: 0})
     assert rain_watch.check(today) == 0 and asked == []  # the first run ever
     assert rain_watch.check(today + datetime.timedelta(days=1)) == 0 and asked == []
+
+
+def _kept(day, hundredths, read_on):
+    noon = datetime.datetime.combine(
+        read_on, datetime.time(12), tzinfo=timezone.get_current_timezone()
+    )
+    RainReading.objects.create(
+        station=rain_watch.place_key((40.0, -75.0)), day=day, hundredths=hundredths, read_at=noon
+    )
+
+
+def test_a_day_read_only_in_the_morning_is_read_again_after_an_outage(plan, monkeypatch):
+    """The watch read 0.00 in on the morning, then the server was off for two
+    days: that afternoon's 1.50 in still counts, and the inspection isn't
+    overdue from its first minute."""
+    today = FIXED_DAY
+    storm_day = today - datetime.timedelta(days=2)
+    _kept(storm_day, 0, read_on=storm_day)
+    asked = _stub(
+        monkeypatch,
+        {today - datetime.timedelta(days=1): 0, today: 0},
+        past={storm_day: _whole_day_of_rain(storm_day, 1.5)},
+    )
+    assert rain_watch.check(today) == 1
+    assert asked == [storm_day] and _storms(plan) == [(storm_day, 150)]
+    row = Inspection.objects.get(plan=plan, reason=Reason.STORM)
+    assert row.round_due == today + datetime.timedelta(days=plan.rain_days)
+
+
+def test_a_second_day_whose_rain_fell_in_the_evening_counts_with_the_first(plan, monkeypatch):
+    """The day before yesterday is no longer read, but its total is kept."""
+    today = FIXED_DAY
+    yesterday = today - datetime.timedelta(days=1)
+    _kept(yesterday - datetime.timedelta(days=1), 60, read_on=yesterday)
+    _stub(monkeypatch, {yesterday: 60, today: 0})
+    assert rain_watch.check(today) == 1
+    assert _storms(plan) == [(yesterday, 120)]

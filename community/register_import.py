@@ -690,15 +690,27 @@ def _own_or_alone(result: Check, actor, obj, number: int, *, sole: bool) -> bool
 
 
 _NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
+# A trust, an estate, a company or two people written as one owner: "The Hillcrest
+# Family Trust" and "The Lakeview Family Trust" share their first and last word.
+_WHOLE_NAME_WORDS = re.compile(
+    r"\b(trust|trustees?|estate|llc|llp|lp|inc|incorporated|corp|corporation|co|company"
+    r"|partnership|partners|association|bank|homes|properties|holdings|foundation|church"
+    r"|and|of)\b"
+)
 
 
 def same_person_name(a: str, b: str) -> bool:
     """Whether two names read as one person's: the same first and last name
     and the same suffix, whatever sits between them ("Mary Imaginary" is
     "Mary J. Imaginary"; "John Imaginary Jr." is not "John Imaginary Sr.",
-    and a parent is not their grown child). An email alone never makes two
-    owners one person (review 2026-12-25)."""
+    and a parent is not their grown child). A trust, an estate, a company or
+    two people written together match only on the whole name. An email alone
+    never makes two owners one person (review 2026-12-25)."""
     from community.services import name_key
+
+    whole_a, whole_b = name_key(a), name_key(b)
+    if _WHOLE_NAME_WORDS.search(f"{whole_a} {whole_b}"):
+        return bool(whole_a) and whole_a == whole_b
 
     def parts(name: str):
         words = name_key(name).split()

@@ -53,6 +53,7 @@ def test_a_seller_who_said_going_no_longer_takes_a_place_or_a_volunteer_slot(whe
         rsvp.answer(event, answer="not_going", actor=seller)
     assert rsvp.counts(event)["places_left"] == 2
     assert [v.filled for v in rsvp.slots_for(event, board)] == [0]
+    assert rsvp.answers_with_names(event, board) == []  # the names and the CSV agree
     rsvp.answer(event, answer="going", actor=buyer)
     rsvp.sign_up(slot, actor=buyer)
     assert rsvp.counts(event)["going"] == 1

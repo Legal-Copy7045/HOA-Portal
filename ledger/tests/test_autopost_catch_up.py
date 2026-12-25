@@ -34,13 +34,16 @@ def w():
     return {"board": board, "owner": make_member(lots=[LotFactory()])}
 
 
-def _auto(w, on=True):
-    community.set_rule(
-        key="dues.auto_post",
-        value="true" if on else "false",
-        citation="Board resolution 2026-04 (demo)",
-        actor=w["board"],
-    )
+def _auto(w, on=True, late=False):
+    """Switched on before this month's 1st (``late``: only now)."""
+    before = timezone.localtime().replace(day=1) - datetime.timedelta(days=3)
+    with time_machine.travel(timezone.now() if late else before):
+        community.set_rule(
+            key="dues.auto_post",
+            value="true" if on else "false",
+            citation="Board resolution 2026-04 (demo)",
+            actor=w["board"],
+        )
 
 
 @pytest.fixture
@@ -72,6 +75,13 @@ def test_the_daily_check_posts_a_month_the_first_missed(
     with django_capture_on_commit_callbacks(execute=True):
         assert autopost.catch_up() == 0 and monthly_assessments_check(0) is False
     assert _charged(missed_day) == 2
+
+
+def test_switching_it_on_after_the_first_charges_nobody_that_month(w, missed_day):
+    """The month was never lost: it stays with the board's Post button."""
+    _auto(w, late=True)
+    assert autopost.catch_up() == 0
+    assert _charged(missed_day) == 0
 
 
 def test_nothing_is_posted_while_automatic_posting_is_off(w, missed_day):

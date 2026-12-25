@@ -4,6 +4,7 @@ and is added to the deed becomes an owner with the same login, not a second
 record. Fictional data."""
 
 import pytest
+from django.utils import timezone
 
 from community import services
 from community.models import Account, AccountContact, Person
@@ -28,6 +29,8 @@ def _home():
 
 def _spouse(name="Pat Imaginary"):
     user = make_member(email=EMAIL)
+    user.last_login = timezone.now()
+    user.save(update_fields=["last_login"])
     with system_access("test: the spouse on record"):
         person = Person.objects.get(user=user)
         Person.objects.filter(pk=person.pk).update(email=EMAIL, display_name=name)
@@ -56,6 +59,7 @@ def test_a_household_member_added_to_the_deed_becomes_an_owner_with_their_login(
     services.decide_account_change(change, approve=True, actor=make_member(board=True))
     policy.invalidate_roles()
     change.refresh_from_db()
+    assert change.invitation_sent is None  # they sign in already: nothing to send
     with system_access("test: what is on record"):
         assert Person.objects.filter(email__iexact=EMAIL).count() == 1
         assert change.person_id == person.pk

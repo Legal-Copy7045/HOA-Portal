@@ -221,3 +221,52 @@ def test_no_person_can_take_the_sale_step(w, who):
     with pytest.raises((WorkflowError, PermissionDenied)):
         services.VIOLATION.apply(w["v"], "home_sold", actor=w[who], note="x")
     assert _fresh(w["v"]).state == ViolationState.NOTICED
+
+
+def test_a_sale_recorded_late_also_restarts_a_notice_sent_after_the_deed_date(w):
+    """The deed is dated before the notice, but the portal still knew the
+    seller as the owner: the notice was theirs, never the buyer's."""
+    community.transfer_lot(
+        w["lot"],
+        new_owners=[w["buyer"].person],
+        transfer_date=timezone.localdate() - timezone.timedelta(days=5),
+        actor=w["board"],
+        contribution=EXEMPT,
+    )
+    assert _fresh(w["v"]).state == ViolationState.OPEN
+
+
+def test_the_sellers_lists_never_show_the_buyers_status_or_date(client, w):
+    _sell(w)
+    v = services.VIOLATION.apply(_fresh(w["v"]), "send_notice", actor=w["board"])
+    v = services.VIOLATION.apply(
+        v, "schedule_hearing", actor=w["board"], note="January 5, 7 PM (test)"
+    )
+    client.force_login(w["seller"])
+    listed = client.get(reverse("violations")).content.decode()
+    assert "Notice sent" in listed and "Hearing" not in listed
+    assert f"{v.cure_by:%b} {v.cure_by.day}, {v.cure_by.year}" not in listed
+    history = client.get(reverse("my_history")).content.decode()
+    assert "Notice sent" in history and "Hearing" not in history
+
+
+def test_the_buyer_never_reads_the_sellers_steps_or_photos(client, w):
+    v = w["v"]
+    client.force_login(w["seller"])
+    client.post(reverse("violation_photo", args=[v.pk]), {"file": png("sellers.png")})
+    client.force_login(w["board"])
+    client.post(reverse("violation_photo", args=[v.pk]), {"file": png("boards.png")})
+    services.VIOLATION.apply(v, "schedule_hearing", actor=w["board"], note="The sellers' hearing")
+    _sell(w)
+    services.VIOLATION.apply(_fresh(v), "send_notice", actor=w["board"])
+    files = {f.original_name: f for f in attachments_for(v)}
+    assert set(files) == {"sellers.png", "boards.png"}
+    page = client.get(reverse("violation_detail", args=[v.pk])).content.decode()
+    assert "The sellers&#x27; hearing" in page  # the board reads it all
+    client.force_login(w["buyer"])
+    page = client.get(reverse("violation_detail", args=[v.pk])).content.decode()
+    assert "sellers&#x27; hearing" not in page and "former owner" not in page
+    readable = {f.pk for f in services.readable_files(w["buyer"], v, files.values())}
+    assert readable == {files["boards.png"].pk}
+    got = client.get(reverse("violation_file", args=[v.pk, files["sellers.png"].pk]))
+    assert got.status_code == 404

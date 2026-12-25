@@ -76,6 +76,7 @@ def _online_payments_used() -> bool:
 def missing_since(since: datetime.datetime) -> list[Missing]:
     """Payments the payment service took (or is taking) since ``since`` that
     the portal has no record of."""
+    from ledger.models import EntryKind, LedgerEntry
     from payments import stripe_api
     from payments.models import PendingCheckout, StripePayment
     from payments.providers import config
@@ -89,6 +90,13 @@ def missing_since(since: datetime.datetime) -> list[Missing]:
             "payment_intent_id", flat=True
         )
     ) | set(StripePayment.objects.values_list("payment_intent_id", flat=True))
+    # Recorded by hand since the restore, with the reference the board was given.
+    # Kept in 40 characters, so compared on those.
+    by_hand = set(
+        LedgerEntry.objects.filter(
+            kind=EntryKind.PAYMENT, reference__startswith="pi_", reversed_by__isnull=True
+        ).values_list("reference", flat=True)
+    )
     params = {"created": {"gte": int((since - MARGIN).timestamp())}}
     found: list[Missing] = []
     try:
@@ -97,7 +105,9 @@ def missing_since(since: datetime.datetime) -> list[Missing]:
         raise NotAnswered(str(exc)) from exc
     for pi in rows:
         pi_id = str(pi.get("id") or "")
-        if not pi_id or pi_id in known or pi.get("status") not in TAKEN:
+        if not pi_id or pi_id in known or pi_id[:40] in by_hand:
+            continue
+        if pi.get("status") not in TAKEN:
             continue
         if bool(pi.get("livemode")) != cfg.livemode:
             continue
@@ -215,10 +225,10 @@ def status() -> dict | None:
     }
 
 
-def resume_by_person(actor, request=None) -> int:
+def resume_by_person(actor, request=None) -> int | None:
     """ "Resume automatic jobs": a sysadmin, after the board recorded what was
-    missing. Returns how many payments are still not in the portal (0 when
-    that could not be asked)."""
+    missing. Returns how many payments are still not in the portal, or None
+    when the payment service could not be asked."""
     from core import policy
 
     policy.require(actor, "system.run_task")
@@ -229,7 +239,7 @@ def resume_by_person(actor, request=None) -> int:
     try:
         left = len(missing_since(since)) if _online_payments_used() else 0
     except NotAnswered:
-        left = 0
+        left = None
     restored.resume(actor=actor, request=request, missing=left)
     when = restored.when_text(mark)
     _tell_board(
@@ -239,6 +249,13 @@ def resume_by_person(actor, request=None) -> int:
             f" {left} online payment(s) made since that backup are still not recorded: an "
             "automatic payment may charge those homes again."
             if left
+            else ""
+        )
+        + (
+            " The payment service could not be asked which payments were made since that "
+            "backup. Check its own list of payments against the homes' accounts: an "
+            "automatic payment may charge a home again."
+            if left is None
             else ""
         ),
     )

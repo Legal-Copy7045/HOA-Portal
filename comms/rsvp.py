@@ -1046,15 +1046,18 @@ def slots_for(event: Event, user) -> list[SlotView]:
 
 def answers_with_names(event: Event, user) -> list[EventRsvp]:
     """Every answer with the person's name: the board, and the members of
-    the committee running a Social event (0.72.0)."""
+    the committee running a Social event (0.72.0). Only the answers the head
+    count counts (``_left_before``)."""
     if not can_see_names(user, event):
         require(user, "event.rsvp_names")
     with system_access("rsvp names for the board"):
-        return list(
+        rows = list(
             EventRsvp.objects.filter(event=event)
             .select_related("person")
             .order_by("answer", "person__display_name")
         )
+    left = _left_before(event, {r.person_id for r in rows})
+    return [r for r in rows if r.person_id not in left]
 
 
 def export_rows(event: Event, user, request=None) -> tuple[list[str], list[list]]:

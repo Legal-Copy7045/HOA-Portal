@@ -964,13 +964,15 @@ def assignable_people(activity) -> list:
 LEFT_NOTE = "No longer takes part (home sold or login off)"
 
 
-def release_departed(today=None) -> int:
+def release_departed(today=None, *, daily: bool = False) -> int:
     """Open again every coming or running turn whose holder can no longer take
     part (they sold their home, or their login is off): the seller can't back
     out or mark it done, so the week would sit "Taken" until it was missed
     (#706). The backup list is asked as for a back-out and the people who run
     the activity get one line. Called when an ownership ends and by the daily
-    run, so a sale recorded for a later day is picked up on that day."""
+    run (``daily``), so a sale recorded for a later day is picked up on that day.
+    The daily run goes on to say that a turn starting soon is open, so here it
+    is not told twice."""
     today = today or timezone.localdate()
     with system_access("volunteering: turns held by people who left"):
         held = list(
@@ -1005,7 +1007,9 @@ def release_departed(today=None) -> int:
                 turn.holder_id = None
                 turn.save(update_fields=["holder"])
             _end_swaps_for(turn, SwapState.WITHDRAWN, SYSTEM)
-            transaction.on_commit(lambda turn=turn: _tell_holder_left(turn))
+            soon = 0 <= (turn.starts_on - today).days <= turn.activity.open_alert_days
+            if not (daily and soon and turn.activity.state == ActivityState.OPEN):
+                transaction.on_commit(lambda turn=turn: _tell_holder_left(turn))
         _audit_turn("volunteer.turn_opened_holder_left", turn, None, None)
         opened += 1
     return opened
@@ -1022,7 +1026,11 @@ def _tell_holder_left(turn) -> None:
         "The volunteer who had this turn no longer takes part (their home was sold or "
         "their login is off), so the turn is open again."
         + (" The backup list was asked." if activity.state == ActivityState.OPEN else "")
-        + " If nobody takes it, a committee member covers it.",
+        + (
+            " If nobody takes it, a committee member covers it."
+            if activity.state == ActivityState.OPEN
+            else " Sign-up is closed, so assign someone or cover it."
+        ),
         url,
         {url: "See the turn"},
     )
@@ -1767,7 +1775,7 @@ def _send_reminders(today=None) -> int:
     today = today or timezone.localdate()
     sent = 0
     expire_swaps()
-    release_departed(today)
+    release_departed(today, daily=True)
     # Closed sign-up still has its holders' turns to remind about; only open
     # activities invite people to take an open turn.
     for activity in VolunteerActivity.objects.filter(

@@ -88,7 +88,7 @@ def violations(request):
             audit_kind="violations",
         )
     page = paginate(request, rows)
-    rows = page.object_list
+    rows = services.rows_as_read(request.user, page.object_list)
     return render(
         request,
         "compliance/list.html",
@@ -145,11 +145,7 @@ def violation_detail(request, pk):
 def _photos(v, user):
     from documents.services import scan_allows_download
 
-    files = [
-        f
-        for f in attachments.attachments_for(v)
-        if services.in_readers_time(user, v, f.uploaded_at)
-    ]
+    files = services.readable_files(user, v, attachments.attachments_for(v))
     for f in files:
         f.thumbnail = f.content_type.startswith("image/") and scan_allows_download(
             attachments.current_scan(f)
@@ -243,13 +239,11 @@ def violation_photo(request, pk):
 @login_required
 def violation_file(request, pk, file_id):
     v = _get(request, pk)
-    # A former owner opens only the files from their own time (#706).
-    later = [
-        f.pk
-        for f in attachments.attachments_for(v)
-        if not services.in_readers_time(request.user, v, f.uploaded_at)
-    ]
-    return attachments.serve(request, v, file_id, exclude_ids=later)
+    # Each owner opens only the files from their own time (#706).
+    files = list(attachments.attachments_for(v))
+    readable = {f.pk for f in services.readable_files(request.user, v, files)}
+    others = [f.pk for f in files if f.pk not in readable]
+    return attachments.serve(request, v, file_id, exclude_ids=others)
 
 
 @login_required

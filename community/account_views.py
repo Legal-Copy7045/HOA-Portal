@@ -758,6 +758,7 @@ def my_history(request):
 
     from arc.models import ArcRequest
     from compliance.models import Violation
+    from compliance.services import rows_as_read as violations_as_read
     from ledger import period_statements
     from ledger.disbursements import checks_for_account
     from ledger.letters import balance_questions
@@ -811,7 +812,9 @@ def my_history(request):
             .filter(era)
             .select_related("lot"),
             "arc": ArcRequest.objects.for_user(request.user).select_related("lot"),
-            "violations": Violation.objects.for_user(request.user).select_related("lot"),
+            "violations": violations_as_read(
+                request.user, Violation.objects.for_user(request.user).select_related("lot")
+            ),
             "resales": ResaleRequest.objects.for_user(request.user).select_related("lot"),
         },
     )

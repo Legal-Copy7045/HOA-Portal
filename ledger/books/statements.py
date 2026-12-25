@@ -658,12 +658,6 @@ def tax_worksheet(fiscal_year: int, basis: str | None = None) -> dict:
     other_rows = [r for r in stmt["income_rows"] if r["account"] not in member]
     other = sum(r["total"] for r in other_rows)
     gross = exempt + other
-    # The 60% test as the Form 1120-H worksheet works it out (tax.form_1120h):
-    # insurance claim proceeds repay a repair and are left out of gross income.
-    proceeds = set(
-        GLCategory.objects.filter(key="insurance_proceeds").values_list("account", flat=True)
-    )
-    receipts = gross - sum(r["total"] for r in other_rows if r["account"] in proceeds)
     return {
         "fiscal_year": fiscal_year,
         "basis": basis,
@@ -672,8 +666,8 @@ def tax_worksheet(fiscal_year: int, basis: str | None = None) -> dict:
         "other_income_rows": [(r["account"], r["total"]) for r in other_rows],
         "other_income_cents": other,
         "gross_income_cents": gross,
-        "exempt_share_percent": round(exempt * 100 / receipts) if receipts else None,
-        "passes_60_percent": receipts == 0 or exempt * 100 >= 60 * receipts,
+        "exempt_share_percent": round(exempt * 100 / gross) if gross else None,
+        "passes_60_percent": gross == 0 or exempt * 100 >= 60 * gross,
         "expenses_cents": stmt["expense_total"],
         "note": (
             "Homeowners associations commonly file Form 1120-H (Internal Revenue Code § 528): "

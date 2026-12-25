@@ -62,6 +62,8 @@ def autopay(timestamp: int) -> int:
     from core import environment
     from payments.autopay import run
 
-    if environment.paused("autopay"):  # the test box (D132): no charges unless by hand
+    # The test box (D132): no charges unless by hand. Right after a restore the run
+    # itself charges nothing new (autopay_pause) and still follows what was sent.
+    if environment.is_test() and environment.paused("autopay"):
         return 0
     return run()

@@ -185,6 +185,8 @@ def could_agree(action, user) -> bool:
     click (D-CHECK-ASKED), so a lapsed one never hides the button."""
     from core import approval_rules, setup_mode, sole_board
 
+    if not _known(action.kind):
+        return False  # a retired feature: it can only be canceled
     if action.proposed_by_id != getattr(user, "pk", None):
         return True
     key = handler(action.kind).rule_key or None
@@ -196,6 +198,8 @@ def could_agree(action, user) -> bool:
 def may_agree(action, user) -> bool:
     """``could_agree`` with the permissions ``agree`` asks, for a page that
     lists proposals of every kind."""
+    if not _known(action.kind):
+        return False
     own = handler(action.kind).agree_permission
     return (
         policy.can(user, "delayed.cancel")
@@ -450,6 +454,8 @@ def agree(action, *, actor, request=None):
     from core import approval_rules, fresh_mfa, setup_mode
 
     policy.require(actor, "delayed.cancel")
+    if not _known(action.kind):
+        raise DelayedError(RETIRED_NOTE)
     own = handler(action.kind).agree_permission
     if own:
         policy.require(actor, own)

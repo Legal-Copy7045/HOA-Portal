@@ -17,7 +17,7 @@ from arc.models import ArcRequest, ArcState
 from arc.tests import test_arc
 from audit.models import AuditEvent
 from community import services as community
-from community.models import Ownership
+from community.models import Ownership, Person
 from community.tests.factories import PersonFactory, make_member
 from core.models import WorkflowEvent
 from core.policy import SYSTEM
@@ -166,3 +166,52 @@ def test_the_seller_keeps_the_closed_request_and_the_buyer_never_sees_it(client,
     # The buyer starts their own request: the seller's draft is not in the way.
     services.create_request(lot=w["lot"], title="New deck", description="12 x 14", actor=buyer)
     assert SYSTEM is not None
+
+
+def test_a_request_stays_open_while_a_co_owner_keeps_the_home(w):
+    """The applicant leaves the deed, the other owner stays: not a sale."""
+    other = PersonFactory()
+    with system_access("test"):
+        mine = Ownership.objects.get(lot=w["lot"], person__user=w["owner"])
+    community.record_ownership(person=other, lot=w["lot"], start_date=mine.start_date, actor=SYSTEM)
+    req = test_arc.submitted(w)
+    community.end_ownership(mine, end_date=timezone.localdate(), actor=w["board"])
+    assert services.close_sold_requests() == 0
+    assert _fresh(req).state == ArcState.IN_REVIEW
+    # Once the other one sells too, it closes.
+    _sell(w)
+    assert _fresh(req).state == ArcState.WITHDRAWN
+
+
+def test_merging_the_applicants_duplicate_record_is_not_a_sale(w):
+    """A merge ends the duplicate's ownership and goes on under the record kept."""
+    req = test_arc.submitted(w)
+    keeper, today = PersonFactory(), timezone.localdate()
+    with system_access("test"):
+        mine = Ownership.objects.get(lot=w["lot"], person__user=w["owner"])
+        Ownership.objects.filter(pk=mine.pk).update(end_date=today)
+        Ownership.objects.create(
+            person=keeper, lot=w["lot"], account=mine.account, start_date=today
+        )
+        Person.objects.filter(pk=mine.person_id).update(merged_into=keeper)
+    assert services.close_sold_requests() == 0
+    assert _fresh(req).state == ArcState.IN_REVIEW
+
+
+def test_one_record_that_fails_never_holds_up_the_other_sold_homes(w, monkeypatch):
+    first, second = test_arc.submitted(w), _draft(w)
+    with system_access("test"):
+        Ownership.objects.filter(lot=w["lot"]).update(
+            end_date=timezone.localdate() - timedelta(days=1)
+        )
+    real = services._close_sold
+
+    def close(req, sold_on):
+        if req.pk == first.pk:
+            raise RuntimeError("test")
+        return real(req, sold_on)
+
+    monkeypatch.setattr(services, "_close_sold", close)
+    with pytest.raises(RuntimeError):
+        services.close_sold_requests()
+    assert _fresh(second).state == ArcState.WITHDRAWN

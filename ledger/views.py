@@ -282,7 +282,7 @@ def my_account(request):
 def _autopay_paused_words() -> str:
     from payments import autopay_pause, opening_hold
 
-    return autopay_pause.OWNER_LINE if autopay_pause.paused() else opening_hold.OWNER_LINE
+    return autopay_pause.owner_line() if autopay_pause.paused() else opening_hold.OWNER_LINE
 
 
 def _autopay_waits(lot_id: int) -> bool:

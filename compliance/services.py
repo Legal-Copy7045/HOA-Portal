@@ -103,7 +103,9 @@ VIOLATION = Workflow(
         ),
         Transition(
             "mark_cured",
-            {S.NOTICED, S.RESPONDED, S.HEARING},
+            # Upheld too: what the board upheld and the owner then put right is
+            # recorded as fixed, and the resale certificate stops stating it.
+            {S.NOTICED, S.RESPONDED, S.HEARING, S.UPHELD},
             S.CURED,
             # A decision about the owner, after a hearing or otherwise: the
             # board's alone, never the manager's (owner decision 2026-11-26, D49).
@@ -138,7 +140,11 @@ VIOLATION = Workflow(
             S.CLOSED,
             "violation.manage",
             "Close",
-            confirm="Close this record? It stays in the home's history.",
+            confirm=(
+                "Close this record? It stays in the home's history. If the notice was upheld "
+                "and has been put right, mark it cured first: a record closed as upheld stays "
+                "on the home's resale certificate."
+            ),
         ),
     ],
     # The stage tracker (D99). "Reported" is the board's alone: owners see a
@@ -212,25 +218,11 @@ OWNER_OPEN_STATES = (S.NOTICED, S.RESPONDED, S.HEARING)
 
 def _sold_on(v: Violation) -> datetime.date | None:
     """The day the owners the notice was sent to had all left the deed, or
-    None while one of them still owns the home (or nobody did then)."""
-    from community.models import Ownership
-    from community.services import letter_owner_ids
+    None while one of them still owns the home. A notice sent after the deed
+    date but before the sale was recorded was theirs too."""
+    from community.services import owners_all_left
 
-    if v.noticed_at is None:
-        return None
-    noticed = letter_owner_ids(v.lot, v.noticed_at)
-    if not noticed:
-        return None
-    today = timezone.localdate()
-    with system_access("violation: were the noticed owners still on the deed"):
-        rows = list(
-            Ownership.objects.filter(lot_id=v.lot_id, person_id__in=noticed).values_list(
-                "start_date", "end_date"
-            )
-        )
-    if not rows or any(end is None or end > today for _start, end in rows):
-        return None
-    return max(end for _start, end in rows)
+    return owners_all_left(v.lot_id, v.noticed_at) if v.noticed_at is not None else None
 
 
 def home_sold(lot=None) -> int:
@@ -245,23 +237,39 @@ def home_sold(lot=None) -> int:
         if lot is not None:
             rows = rows.filter(lot_id=lot.pk)
         rows = list(rows.select_related("lot"))
-    count = 0
+    count, first_error = 0, None
     for v in rows:
-        sold_on = _sold_on(v)
-        if sold_on is None:
-            continue
-        was = f" The earlier date to fix it by was {v.cure_by:%B %-d, %Y}." if v.cure_by else ""
-        note = (
-            f"The home was sold on {sold_on:%B %-d, %Y}; the notice was addressed to the "
-            f"former owner.{was} Send the new owner a notice of their own, or withdraw it."
-        )
         try:
-            v = VIOLATION.apply(v, "home_sold", actor=SYSTEM, note=note)
-        except WorkflowError:
-            continue  # a person took a step at the same moment
-        transaction.on_commit(lambda v=v: _tell_board_sold(v))
-        count += 1
+            count += _restart_for_buyer(v)
+        except Exception as exc:  # one bad record never holds up the others
+            if lot is not None:
+                raise  # part of recording this very sale
+            logger.error(
+                "violation.sold_failed",
+                extra={"violation_id": v.pk, "exc_type": type(exc).__name__},
+            )
+            first_error = first_error or exc
+    if first_error is not None:
+        raise first_error
     return count
+
+
+def _restart_for_buyer(v: Violation) -> int:
+    """One open notice of a sold home back to "Reported" (1), or left alone (0)."""
+    sold_on = _sold_on(v)
+    if sold_on is None:
+        return 0
+    was = f" The earlier date to fix it by was {v.cure_by:%B %-d, %Y}." if v.cure_by else ""
+    note = (
+        f"The home was sold on {sold_on:%B %-d, %Y}; the notice was addressed to the "
+        f"former owner.{was} Send the new owner a notice of their own, or withdraw it."
+    )
+    try:
+        v = VIOLATION.apply(v, "home_sold", actor=SYSTEM, note=note)
+    except WorkflowError:
+        return 0  # a person took a step at the same moment
+    transaction.on_commit(lambda v=v: _tell_board_sold(v))
+    return 1
 
 
 def _tell_board_sold(v: Violation) -> None:
@@ -297,8 +305,43 @@ def in_readers_time(user, v: Violation, at) -> bool:
     return in_owners_era(v.lot_id, at, user)
 
 
+def _restarted_at(user, v: Violation, history: list):
+    """For the owners after a sale: when the seller's notice was set aside
+    (steps and the seller's own files before it are not theirs to read), else
+    None. The board and the manager read it all."""
+    from core.policy import can
+
+    if user is SYSTEM or can(user, "violation.view_all") or former_owner_reader(user, v):
+        return None
+    return max((e.created_at for e in history if e.action == "home_sold"), default=None)
+
+
 def history_for(user, v: Violation) -> list:
-    return [e for e in VIOLATION.history(v) if in_readers_time(user, v, e.created_at)]
+    history = list(VIOLATION.history(v))
+    restarted = _restarted_at(user, v, history)
+    return [
+        e
+        for e in history
+        if in_readers_time(user, v, e.created_at)
+        and (restarted is None or e.created_at > restarted)
+    ]
+
+
+def readable_files(user, v: Violation, files) -> list:
+    """The files ``user`` may open: a former owner those of their own time;
+    the new owner not the seller's (what the board added stays, as evidence)."""
+    from core.policy import can
+
+    files = [f for f in files if in_readers_time(user, v, f.uploaded_at)]
+    restarted = _restarted_at(user, v, list(VIOLATION.history(v)))
+    if restarted is None:
+        return files
+    return [
+        f
+        for f in files
+        if f.uploaded_at > restarted
+        or (f.uploaded_by is not None and can(f.uploaded_by, "violation.manage"))
+    ]
 
 
 def as_it_stood(user, v: Violation, history: list) -> Violation:
@@ -308,6 +351,16 @@ def as_it_stood(user, v: Violation, history: list) -> Violation:
         v.state = history[-1].to_state if history else S.NOTICED
         v.cure_by = None  # the date on the record now is the new owner's, if any
     return v
+
+
+def rows_as_read(user, rows) -> list:
+    """A list of notices as ``user`` reads each (``as_it_stood``): a former
+    owner never sees the new owner's status or date in a list either."""
+    rows = list(rows)
+    return [
+        as_it_stood(user, v, history_for(user, v)) if former_owner_reader(user, v) else v
+        for v in rows
+    ]
 
 
 def owner_may_add_photo(actor, v: Violation) -> bool:

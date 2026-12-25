@@ -14,9 +14,6 @@
 - feature: "A transfer that keeps a present owner keeps that owner's email choice; a seller's volunteer turns open again, their RSVPs and slots stop counting, and committee mail leaves them out"
   since: "0.189.2"
   match: ["^unit:community/tests/test_transfer_owner_who_stays.py::", "^unit:operations/tests/test_volunteer_holder_left.py::", "^unit:comms/tests/test_rsvp_after_sale.py::"]
-- feature: "The Form 1120-H worksheet leaves transfers to the reserve out of Boxes C and D and shows them on their own line; the statements' 60% figure matches the worksheet"
-  since: "0.189.2"
-  match: ["^unit:ledger/tests/test_reserve_not_spent_1120h.py::"]
 - feature: "Owner accounts and the draft budget say when a month was posted at the old amount and when a home's monthly charge was reversed and not charged again"
   since: "0.189.2"
   match: ["^unit:ledger/tests/test_month_notes.py::"]

@@ -117,10 +117,10 @@ def note_missing(mark_: Mark, count: int) -> None:
     record_event(MISSING_TOLD, actor=None, metadata={"backup": mark_.backup, "missing": count})
 
 
-def resume(*, actor=None, request=None, missing: int = 0) -> bool:
+def resume(*, actor=None, request=None, missing: int | None = 0) -> bool:
     """Lift the hold. ``actor`` None: the portal itself, once it has every
     payment made since the backup; a sysadmin otherwise (the caller checks
-    the permission). False when nothing was held."""
+    the permission). ``missing`` None: it could not be asked. False when nothing was held."""
     from audit.services import record_event
 
     current = pending_now()

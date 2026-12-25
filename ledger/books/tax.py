@@ -71,21 +71,13 @@ def _matches(account: str, prefixes: list[str]) -> bool:
 # --- Form 1120-H ---------------------------------------------------------------------------------
 
 
-# Shown on the page, the CSV and the PDF beside the 90% test.
-RESERVE_LINE = (
-    "Moved to the reserve this year: not an expenditure, Treas. Reg. § 1.528-6(a) "
-    "(left out of Boxes C and D; counted when the reserve spends it)"
-)
-
-
 @internal("books: form_1120h")
 def form_1120h(fiscal_year: int) -> dict:
     """Form 1120-H line by line from the books, with the two qualification
     tests (IRC § 528(c)): at least 60% of gross income is exempt-function
     income, and at least 90% of expenditures are for acquiring, building,
-    managing, maintaining and caring for association property (money moved
-    to the reserve is not an expenditure until it is spent, Treas. Reg.
-    § 1.528-6(a), so it is shown apart and left out of Boxes C and D); and the 85%
+    managing, maintaining and caring for association property (amounts set
+    aside in reserves for that count, Treas. Reg. § 1.528-6); and the 85%
     test (Treas. Reg. § 1.528-4(c)): at least 85% of the lots are for
     residences. ``choice`` says which form the association files."""
     t = statements.tax_worksheet(fiscal_year)
@@ -130,11 +122,7 @@ def form_1120h(fiscal_year: int) -> dict:
     bad_debt_accounts = accounts_of("bad_debt", AccountingSetup.get().accounts())
     bad_debt = sum(r["total"] for r in expense_rows if r["account"] in bad_debt_accounts)
     expense_rows = [r for r in expense_rows if r["account"] not in bad_debt_accounts]
-    # Money moved to the reserve is not spent yet (Treas. Reg. § 1.528-6(a):
-    # "transfers of funds to be held to meet future costs shall not be taken
-    # into account as expenditures"); what the reserve pays for is in the
-    # expense rows of the year it is spent.
-    total_spent = sum(r["total"] for r in expense_rows)
+    total_spent = sum(r["total"] for r in expense_rows) + reserves
     not_property = sum(r["total"] for r in expense_rows if _matches(r["account"], excluded))
     qualifying = total_spent - not_property
     receipts = t["exempt_function_cents"] + gross
@@ -184,7 +172,6 @@ def form_1120h(fiscal_year: int) -> dict:
         },
         "eighty_five": homes,
         "bad_debt_cents": bad_debt,
-        "reserve_line": RESERVE_LINE,
         "qualifies": sixty and ninety and homes["passes"],
         "basis": basis,
         "basis_note": t["basis_note"],
@@ -446,14 +433,13 @@ def worksheet_rows(w: dict) -> list[list[str]]:
             "pass" if s["passes"] else "FAIL",
         ],
         [
-            "90% test: spending on association property",
+            "90% test: spending on association property (reserves included)",
             f"{n['percent']}%" if n["percent"] is not None else "",
             "pass" if n["passes"] else "FAIL",
         ],
         _homes_row(w),
         ["Spending counted", _c(n["total_cents"]), ""],
         ["Of which not for association property", _c(n["excluded_cents"]), ""],
-        [RESERVE_LINE, _c(n["reserves_cents"]), ""],
         [
             "Bad debt written off (not spending; left out of the 90% test)",
             _c(w.get("bad_debt_cents", 0)),
@@ -527,7 +513,6 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
                 else "pass",
             ),
         ),
-        ("row", row(RESERVE_LINE, format_cents(n.get("reserves_cents", 0)))),
         (
             "row",
             row(

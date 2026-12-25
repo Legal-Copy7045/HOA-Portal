@@ -95,15 +95,16 @@ KEYS_LOST_WORDS = (
 
 
 def keys_changed_at() -> datetime.datetime | None:
-    """When the key-encryption key was last replaced on this server (a
-    rotation, or a recovery kit put in place): the old key is removed then,
-    so a backup made before it holds saved keys nothing here can open
-    (review 2026-12-25). None when it never was."""
+    """When the key-encryption key was last rotated on this server: the old key
+    is removed then, so a backup made before it holds saved keys nothing here
+    can open (review 2026-12-25). None when it never was. A recovery kit put in
+    place doesn't count: it brings the lost server's key back, so the backups
+    made there open again."""
     from core.models import HostTask
 
     task = (
         HostTask.objects.filter(
-            kind__in=(HostTask.Kind.ROTATE_KEK, HostTask.Kind.RESTORE_KIT),
+            kind=HostTask.Kind.ROTATE_KEK,
             state=HostTask.State.SUCCEEDED,
             finished_at__isnull=False,
         )

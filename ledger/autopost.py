@@ -104,6 +104,7 @@ def catch_up(now=None) -> int:
     is left to the board's Post button, as before. Returns the homes charged."""
     if not rule("dues.auto_post"):
         return 0
+    from community.rules import rule_at
     from core.policy import SYSTEM
     from ledger import go_live, services
     from ledger.models import PostingFailure
@@ -111,6 +112,13 @@ def catch_up(now=None) -> int:
     status = services.auto_post_status(now)
     month = status["month"]
     if status["homes"] or not status["missed"]:
+        return 0
+    # Switched on after the 1st's run: nothing was lost, and this month is the
+    # board's to post. It starts by itself with the next 1st.
+    run_over = timezone.make_aware(
+        datetime.datetime.combine(month, datetime.time(services.AUTO_POST_DEADLINE_HOUR))
+    )
+    if not rule_at("dues.auto_post", run_over):
         return 0
     if go_live.period_before_first_charge(month.year, month.month):
         return 0

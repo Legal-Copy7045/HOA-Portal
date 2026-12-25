@@ -147,3 +147,13 @@ def test_item_9_lists_every_policy_in_force(ready):
     assert len(stated) == before + 1
     assert [p["policy_number"] for p in stated].count("LV-200 (test)") == 1
     assert PolicyKind(first.kind).label in {p["kind"] for p in stated}
+
+
+def test_an_upheld_record_put_right_before_it_is_closed_is_not_stated(ready):
+    """The way off the certificate the page names: mark it cured."""
+    v = _upheld(ready)
+    assert UNAPPROVED in _item10(ready["obj"])
+    v = compliance.VIOLATION.apply(v, "mark_cured", actor=ready["board"])
+    assert UNAPPROVED not in _item10(ready["obj"])
+    compliance.VIOLATION.apply(v, "close", actor=ready["board"])
+    assert UNAPPROVED not in _item10(ready["obj"])

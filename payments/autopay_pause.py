@@ -48,6 +48,19 @@ OWNER_LINE = (
 )
 
 
+# Held by the portal itself after a restore from a backup (core/restored.py).
+RESTORE_LINE = (
+    "Automatic payments are waiting while the portal checks which online payments it already "
+    "has: nothing is charged automatically until that is done. If yours is still not taken a "
+    "week after its due day, pay it here on My account."
+)
+
+
+def owner_line() -> str:
+    """What owners read while nothing is charged automatically."""
+    return OWNER_LINE if state().paused or not _restored() else RESTORE_LINE
+
+
 class PauseError(Exception):
     """A refusal; the message is safe to show."""
 

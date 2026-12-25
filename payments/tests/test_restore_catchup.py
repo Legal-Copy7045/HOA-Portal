@@ -132,6 +132,51 @@ def test_with_no_payment_missing_the_jobs_resume_by_themselves(
     assert len(_intent_posts(aw["fake"])) == 1  # the month is charged, once
 
 
+def test_a_payment_recorded_by_hand_with_its_reference_is_no_longer_missing(
+    lost_charge, django_capture_on_commit_callbacks
+):
+    """What the board's email asks for ends the hold by itself."""
+    from ledger import services as ledger
+
+    aw = lost_charge
+    (missing,) = restore_catchup.missing_since(timezone.now() - datetime.timedelta(days=2))
+    with django_capture_on_commit_callbacks(execute=True):
+        ledger.record_payment(
+            lot=aw["lot"],
+            amount_cents=missing.amount_cents,
+            received_on=timezone.localdate(),
+            method="other",
+            reference=missing.payment_id,
+            actor=aw["board"],
+        )
+        assert restore_catchup.run() == "resumed"
+    assert not restored.holding_now()
+
+
+def test_resuming_without_an_answer_says_that_nothing_could_be_checked(
+    lost_charge, django_capture_on_commit_callbacks
+):
+    from payments import stripe_api
+
+    admin = make_member(roles=[Role.SYSADMIN])
+    down = stripe_api.StripeError(503, "down")
+    with (
+        mock.patch.object(stripe_api, "list_payment_intents", side_effect=down),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        assert restore_catchup.resume_by_person(admin) is None
+    assert AuditEvent.objects.get(action=restored.RESUMED).metadata["missing"] is None
+    (told, *_more) = _told("Restored from a backup: automatic jobs were resumed")
+    assert "could not be asked" in told.body
+
+
+def test_owners_are_not_told_the_board_paused_what_the_restore_holds(aw):
+    restored.mark(_stamp())
+    assert "by the board" not in autopay_pause.owner_line()
+    restored.resume()
+    assert autopay_pause.owner_line() == autopay_pause.OWNER_LINE
+
+
 def test_the_hold_stays_while_the_payment_service_cannot_be_asked(lost_charge):
     from payments import stripe_api
 
