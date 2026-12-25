@@ -343,6 +343,8 @@ def test_one_that_can_no_longer_work_says_so(w, client, monkeypatch):
     client.force_login(w["director"])
     page = client.get(reverse("automations")).content.decode()
     assert "On, not working" in page and "It does nothing now. Turn on Bank feeds first." in page
+    routine(w, year_cents=500_000)  # its limits can still be lowered
+    assert standing.in_force("bills_routine", w["vendor"].pk).limits["year_cents"] == 500_000
 
 
 def broken() -> str:

@@ -18,6 +18,7 @@ The review ran on 2026-12-24. Three independent read-only reviewers (bugs, claim
 - **SEC-002, what is left of it (low):** a photographed ballot whose code can't be read, sent with no reference in its words, looks like any other file.
 - Four low points of the stand-in review: SIR-005, SIR-502, SIR-508 and SIR-512.
 - Four low points of the second stand-in round, which looked at the fixes above and found nothing medium or higher: SIR-007, SIR-008, SIR-514 and SIR-518. Five others were fixed; SIR-009 and SIR-520 are the intended behavior.
+- Seven low points of the third round, on the version rebuilt on main (nothing medium or higher): SIR-601 to SIR-604, SIR-702, SIR-705 and SIR-706. Four others (SIR-605, SIR-701, SIR-703, SIR-704) were fixed.
 
 ## Not this release's
 
@@ -26,3 +27,4 @@ The review ran on 2026-12-24. Three independent read-only reviewers (bugs, claim
 ## Not reviewed
 
 A real mailbox and the real Gemini key: both need a person on the test portal (MAN-1560).
+- The outside review (CodeRabbit): three major points fixed. The scheduled reading would have stopped at its first email, because the worker never loaded the names of its audit events; a bill whose file is a paper of someone's own private matter is closed to them; a ballot known only by its printed words is held back like one with a code, also when a person asks for the reading. Four minor points are fixed as well, the other four are in #616.

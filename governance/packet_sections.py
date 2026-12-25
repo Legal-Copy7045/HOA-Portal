@@ -748,7 +748,6 @@ def recused_members(meeting) -> dict:
     own matter (D65) is on this meeting's agenda, and the manager whose own a
     private item is, as the item's page has it (0.179.6): they get their own copy
     without those items' details (coordinator's decision, 0.90.0)."""
-    from core import sole_board
     from governance import agenda
 
     # The items the meeting's agenda lists, tabled ones it ended with too
@@ -756,9 +755,9 @@ def recused_members(meeting) -> dict:
     items = [r["item"] for r in agenda.numbered(meeting, board=True) if r["item"] is not None]
     out: dict = {}
     for person in agenda.serving_people():
-        if person.user_id is None or sole_board.applies(person.user):
-            continue  # a sole board member reads all, also when the portal rebuilds (D177)
-        own = {item.pk for item in items if agenda._is_own(person, item)}
+        if person.user_id is None:
+            continue
+        own = {item.pk for item in items if agenda.is_own_item(person.user, item)}
         if own:
             out[person.user] = own
     serving = {p.user for p in agenda.serving_people() if p.user_id is not None}

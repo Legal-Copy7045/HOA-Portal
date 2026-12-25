@@ -75,6 +75,7 @@ def join(form: bytes, attached: list[bytes], *, upright: bytes, wide: bytes) -> 
 
 
 def _run(kind: str, data: bytes, pages: int, seconds: float) -> Sheets:
+    from core.child_env import loader_env
     from core.pdf_reader import shut_out_children
 
     shut_out_children()  # the child runs as this user: nothing of ours to read in /proc
@@ -87,7 +88,7 @@ def _run(kind: str, data: bytes, pages: int, seconds: float) -> Sheets:
             stderr=subprocess.DEVNULL,
             timeout=seconds + 1,
             check=False,
-            env={},
+            env=loader_env(),  # none of the portal's settings or keys
         )
     except (subprocess.TimeoutExpired, OSError) as exc:
         logging.getLogger(__name__).warning("not laid out", extra={"exc_type": type(exc).__name__})
@@ -213,7 +214,13 @@ def _without_details(jpeg: bytes) -> bytes:
 
 def _strip(root) -> None:
     """Take out of everything ``root`` leads to what a page doesn't draw."""
-    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, StreamObject
+    from pypdf.generic import (
+        ArrayObject,
+        DictionaryObject,
+        NameObject,
+        NullObject,
+        StreamObject,
+    )
 
     waiting, seen = [(root, False)], set()
     while waiting:
@@ -229,8 +236,10 @@ def _strip(root) -> None:
             if key in one and not named:
                 del one[NameObject(key)]
         if isinstance(one, StreamObject):
-            packed = one.get("/Filter")
-            packed = list(packed) if isinstance(packed, ArrayObject) else [packed]
+            # .get() doesn't follow a reference, and a filter may be named by one
+            packed = one.get("/Filter", NullObject()).get_object()
+            packed = packed if isinstance(packed, ArrayObject) else [packed]
+            packed = [name.get_object() for name in packed]
             if packed == ["/DCTDecode"]:
                 one._data = _without_details(one._data)
         waiting += [(one.raw_get(key), key in NAMED) for key in one]

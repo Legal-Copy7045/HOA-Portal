@@ -820,7 +820,10 @@ FIELDS: dict[str, dict[str, str]] = {
         "files": JSON_TEXT,
         "terms_sha256": K,
     },
-    "operations.OnboardingDecision": {"decision": K, "reason": TEXT, "version": K},
+    # The version is a hash of the vendor's record. It never matches the masked one, so a vendor
+    # waiting for its second approval starts again there; emptied, two approvals of one person
+    # would clash (#615).
+    "operations.OnboardingDecision": {"decision": K, "reason": TEXT, "version": HASH},
     "operations.CertificateCheck": {"points": K, "model_name": K},
     "operations.VendorConflict": {"note": TEXT},
     "operations.VendorRequirement": {"vendor_type": K, "item": K, "citation": K},
