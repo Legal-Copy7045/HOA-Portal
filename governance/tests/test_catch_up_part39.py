@@ -217,21 +217,43 @@ def test_a_coming_meetings_packet_is_made_again_once_a_paper_is_withheld(seats, 
         assert said.metadata == {"in_the_name_of": newest.built_by_id}
 
 
-def test_the_nightly_check_makes_no_second_copy_for_a_sole_board_member(seats, monkeypatch):
-    """0.183.1 review BUG-001: the worker has no sign-in check to show, and they read all."""
-    from core import conflicts, sole_board
-    from governance import packets
-    from governance.models import MeetingPacket
+def _coming_with_their_matter(seats, *, listed):
     from governance.tests.test_live_meeting_090 import _meeting
 
     item, _paper = _attached(seats)
-    with system_access("t"):
-        coming = _meeting(seats[0], ago=-3 * 24 * 60)
+    coming = _meeting(seats[0], ago=-3 * 24 * 60)
+    if listed:
         AgendaItem.objects.filter(pk=item.pk).update(meeting=coming)
-        # Whoever else sits on the board here is out of the picture: only the member whose
-        # matter it is counts, as for a sole one.
-        monkeypatch.setattr(sole_board, "applies", lambda user, **k: user == seats[2])
-        assert conflicts.own_matter(seats[2], seats[2].test_lot)
+    return item, coming
+
+
+def test_no_packet_is_made_again_for_a_sole_board_member_until_somebody_joins(seats, monkeypatch):
+    """0.183.1 review BUG-001: they read all, so nothing is made again for them alone."""
+    from core import sole_board
+    from governance import packets
+    from governance.models import MeetingPacket
+
+    with system_access("t"):
+        item, coming = _coming_with_their_matter(seats, listed=False)
         packets.build_packet(coming, variant="board", actor=seats[0])
-        assert packets.rebuild_coming() == 0
-        assert not MeetingPacket.objects.filter(variant="recused", member=seats[2]).exists()
+        AgendaItem.objects.filter(pk=item.pk).update(meeting=coming)
+        theirs = MeetingPacket.objects.filter(variant="recused", member=seats[2])
+        with monkeypatch.context() as alone:
+            alone.setattr(sole_board, "applies", lambda user, **k: user == seats[2])
+            assert packets.rebuild_coming() == 0 and not theirs.exists()
+        assert packets.rebuild_coming() == 1 and theirs.exists()
+
+
+def test_what_is_built_for_a_sole_board_member_still_records_their_own_matter(seats, monkeypatch):
+    """CodeRabbit on 0.183.1: a second member ends the exception (D177), and the packet and the
+    minutes made before are closed to them only by what was recorded then."""
+    from core import sole_board
+    from governance import packet_sections, packets
+    from governance.models import MeetingPacket
+
+    with system_access("t"):
+        item, coming = _coming_with_their_matter(seats, listed=True)
+        monkeypatch.setattr(sole_board, "applies", lambda user, **k: user == seats[2])
+        assert item.pk in packet_sections.recused_members(coming)[seats[2]]  # the minutes ask this
+        packets.build_packet(coming, variant="board", actor=seats[0])
+        assert MeetingPacket.objects.filter(variant="recused", member=seats[2]).exists()

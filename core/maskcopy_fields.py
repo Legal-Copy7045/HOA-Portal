@@ -810,8 +810,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "files": JSON_TEXT,
         "terms_sha256": K,
     },
-    # The version is worked out from the vendor's real name and email: empty, it still counts.
-    "operations.OnboardingDecision": {"decision": K, "reason": TEXT, "version": CLEAR},
+    # The version never matches the masked record, so a vendor waiting for its second approval
+    # starts again there; emptied, two approvals of one person would clash (#615).
+    "operations.OnboardingDecision": {"decision": K, "reason": TEXT, "version": K},
     "operations.VendorConflict": {"note": TEXT},
     "operations.VendorRequirement": {"vendor_type": K, "item": K, "citation": K},
     "operations.VendorTerms": {"text": K, "citation": K},

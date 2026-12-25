@@ -103,8 +103,9 @@
    "title": "In a masked copy, the first approval of a vendor that waits for a second one no longer counts",
    "file": "core/maskcopy_fields.py",
    "line": 813,
-   "outcome": "fixed",
-   "note": "The copy empties the version; an empty one counts; test added"
+   "outcome": "catch-up",
+   "note": "Emptying the version could clash for one person's two approvals (CodeRabbit), so it is kept; in a masked copy such a vendor starts its approvals again",
+   "issue": "#615"
   },
   {
    "id": "SIR-505",
