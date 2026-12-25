@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError, transaction
@@ -327,3 +329,21 @@ def test_declining_on_an_old_page_never_turns_one_off(w, client):
     client.force_login(w["treasurer"])
     client.post(URL, {"action": "stop", "approval": row.pk, "seen": "waiting"})
     assert standing.still(row.pk)
+
+
+def test_one_that_can_no_longer_work_says_so(w, client, monkeypatch):
+    approved(w)
+    monkeypatch.setitem(
+        standing.SPECS,
+        "bills_routine",
+        dataclasses.replace(
+            standing.SPECS["bills_routine"], not_ready="operations.tests.test_standing.broken"
+        ),
+    )
+    client.force_login(w["director"])
+    page = client.get(reverse("automations")).content.decode()
+    assert "On, not working" in page and "It does nothing now. Turn on Bank feeds first." in page
+
+
+def broken() -> str:
+    return "Turn on Bank feeds first."

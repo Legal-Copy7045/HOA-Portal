@@ -1,0 +1,208 @@
+{
+ "branch": "claude/project-thread-mair9x",
+ "reviewed_commit": "62b2a9a0c2c065f7d3c7ad38cbceefc2cf9957ff",
+ "reviewed_at": "2026-12-25 02:17 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "An entrant under their own amount completes alone an invoice that was submitted as needing two approvals",
+   "file": "operations/services.py",
+   "line": 1040,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A bank line is left out of settling and of Bank payments to check when any other vendor has an uncleared payment of the same amount",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 370,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Approving the same limits again with other people never changes who stands behind them",
+   "file": "operations/standing.py",
+   "line": 337,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "After a limit is lowered, the pages say the person who lowered it approved the automation",
+   "file": "operations/standing.py",
+   "line": 159,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "An automation still shows On when what it needs was switched off",
+   "file": "operations/standing_views.py",
+   "line": 125,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Decisions waiting for you approves an invoice whose expense line changed after the list was opened",
+   "file": "operations/batch_approvals.py",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "My items asks a board member to approve a bill of their own vendor, which the service always refuses",
+   "file": "core/my_items.py",
+   "line": 349,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A bank line whose payment was already recorded by hand settles a different bill when the dates are more than 45 days / 5 days apart",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 370,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "A line that exactly pays the vendor it names is skipped when any other vendor has an unmatched payment of the same amount, and auto-match then takes it for that vendor",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 370,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "medium",
+   "title": "The own-bill limit lets the person who entered an invoice approve it alone although two approvals were fixed when it was submitted",
+   "file": "operations/services.py",
+   "line": 1068,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "Card payments settled from the bank are recorded as ACH or as a check, so they count toward Form 1099",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 503,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "A line naming a vendor whose only approved bill is older than 120 days is left to the coding rules, which can book the cost twice",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 410,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "A board member whose own name or email is the vendor's can set up, widen and count toward approving that vendor's routine bills",
+   "file": "operations/routine_bills.py",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "Reversing a statement import takes back a payment to the actor's own-interest vendor that Undo refuses",
+   "file": "ledger/bankfeeds/reversal.py",
+   "line": 211,
+   "outcome": "catch-up",
+   "issue": "#645"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "A board member can put their own vendor on the routine-bills list and count among the people approving its bills",
+   "file": "operations/routine_bills.py",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "medium",
+   "title": "Whoever forwarded a bill by email can approve it when another person opens it from the Inbox",
+   "file": "documents/add_places.py",
+   "line": 434,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "medium",
+   "title": "A bank line that pays somebody else is settled as the vendor's bill when its memo names the vendor",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 253,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "medium",
+   "title": "The manager alone can enter, have approved and pay a made-up routine bill by typing it in",
+   "file": "operations/routine_bills.py",
+   "line": 136,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "EXP-005",
+   "severity": "low",
+   "title": "New bank details on a bill can reach payment with only the submitter having looked",
+   "file": "operations/routine_bills.py",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "EXP-006",
+   "severity": "low",
+   "title": "The own-name rule compares only the vendor's display name",
+   "file": "operations/services.py",
+   "line": 502,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "EXP-007",
+   "severity": "low",
+   "title": "Waiting days for approving one's own bill run while it is still a draft",
+   "file": "operations/services.py",
+   "line": 541,
+   "outcome": "catch-up",
+   "issue": "#645"
+  },
+  {
+   "id": "EXP-008",
+   "severity": "low",
+   "title": "A bill paid before it was approved is settled without anyone being told",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 344,
+   "outcome": "catch-up",
+   "issue": "#645"
+  }
+ ]
+}

@@ -182,3 +182,38 @@ def test_a_contract_they_approved_with_an_interest_approves_no_bill(w, monkeypat
     assert services._contract_period(first)
     monkeypatch.setattr(vendor_onboarding, "person_conflicted", lambda u, v: u == w["board"])
     assert services._contract_period(first) == ""
+
+
+def test_two_approvals_fixed_at_submit_stay_two(w, client):  # noqa: F811
+    """Raising the amounts afterwards never lets whoever entered it complete it alone."""
+    invoice = mine(w, 300_000)
+    invoice.refresh_from_db()
+    assert invoice.required_approvals == 2
+    ar._record(services.INVOICE_RULE, ar.OWN_UP_TO, 500_000, actor=None, how="test")
+    assert not services.may_approve_own(w["board"], invoice)
+    with pytest.raises(OperationsError, match="other board members"):
+        services.approve(invoice, actor=w["board"], request=fresh(w["board"]))
+    assert state(invoice) == "pending_approval" and not invoice.approvals.exists()
+
+
+def test_the_waiting_list_approves_only_the_line_it_showed(w):  # noqa: F811
+    from operations.models import ExpenseCategory
+
+    invoice = bill(w, entered="manager", submitted="manager", cents=30_000)
+    (item,) = [i for i in my_items.items_for(w["board"]) if i.title.startswith("Invoice ")]
+    assert item.seen == str(invoice.category_id) and str(invoice.category) in item.detail
+    other = ExpenseCategory.objects.create(code="5998", name="Another line")
+    type(invoice).objects.filter(pk=invoice.pk).update(category=other)
+    from operations.batch_approvals import _invoice
+
+    with pytest.raises(OperationsError, match="expense line was changed"):
+        _invoice(invoice.pk, "approve", "", w["board"], None, seen=item.seen)
+    assert state(invoice) == "pending_approval"
+
+
+def test_my_items_never_asks_for_a_vendor_of_ones_own(w):  # noqa: F811
+    invoice = bill(w, entered="manager", submitted="manager", cents=30_000)
+    invoice.vendor.email = w["board"].email
+    invoice.vendor.save()
+    assert not [i for i in my_items.items_for(w["board"]) if i.title.startswith("Invoice ")]
+    assert [i for i in my_items.items_for(w["board2"]) if i.title.startswith("Invoice ")]

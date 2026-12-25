@@ -421,3 +421,37 @@ def test_the_next_email_goes_while_the_last_link_still_works(w):
     with pytest.raises(standing.StandingError, match="14 days"):
         standing.propose(REMINDERS, limits={"every_days": 15}, actor=w["b1"])
     standing.propose(REMINDERS, limits={"every_days": 14}, actor=w["b1"])
+
+
+def test_calling_off_an_old_request_counts_from_that_day(w):
+    on(w)
+    vendor_chase.run()
+    rnd = rounds(w["vendor"]).get()
+    long_ago = timezone.now() - datetime.timedelta(days=220)
+    OnboardingRound.objects.filter(pk=rnd.pk).update(created_at=long_ago)
+    vo.cancel_round(rnd, actor=w["b1"])
+    assert vendor_chase.run()["asked"] == 0
+    called_off = timezone.now() - datetime.timedelta(days=60)
+    OnboardingRound.objects.filter(pk=rnd.pk).update(status_changed_at=called_off)
+    assert vendor_chase.run()["asked"] == 0
+
+
+def test_the_first_email_that_goes_out_is_no_reminder(w):
+    on(w)
+    vendor_chase.run()
+    rnd = rounds(w["vendor"]).get()  # its first email never went out
+    age(rnd, 7)
+    assert vendor_chase.run()["reminded"] == 1
+    vo.send_link_email(rnd.links.order_by("-pk").first().pk)
+    assert "eminder" not in mail.outbox[-1].subject + mail.outbox[-1].body
+
+
+def test_a_shorter_link_life_set_later_brings_the_next_email_forward(w):
+    from community import services as community
+
+    on(w, every=14)
+    vendor_chase.run()
+    rnd = rounds(w["vendor"]).get()
+    community.set_rule(key="vendor.onboarding_link_days", value="5", citation="R-1", actor=w["b1"])
+    age(rnd, 5)
+    assert vendor_chase.run()["reminded"] == 1

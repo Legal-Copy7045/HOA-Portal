@@ -46,6 +46,7 @@ register(
         "the year's limit, is approved by the board's decision here. A person still pays it.",
         exceptions="A vendor not on the list, a bill outside its tolerance, several in a row above "
         "the expected amount, over the year's limit or over the budget, "
+        "typed in instead of read by the portal, with bank details printed on it, "
         "changed vendor details, or a possible duplicate.",
         asks="approving routine bills",
         anchor_page="invoices",
@@ -79,7 +80,8 @@ register(
         title="Record bill payments from the bank statement",
         does="A bank line that names one vendor and is exactly one of its approved bills, or all "
         "of them together, is recorded as the payment. No money moves.",
-        exceptions="Another amount, two bills that fit, or a payment with no bill.",
+        exceptions="Another amount, two bills that fit, other words beside the vendor's name the "
+        "first time, a payment that may be recorded already, or one with no bill.",
         asks="recording bill payments from the bank statement by itself",
         anchor_page="invoices",
         anchor="bank-payments",

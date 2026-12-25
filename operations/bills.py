@@ -463,6 +463,9 @@ def upload(
     from documents.attachments import attach
 
     said = inbox_documents.notice(email_id)
+    if sender is None and said is not None and said.forwarded_by:
+        # Opened from the Inbox by another: whoever sent it on still never approves it.
+        sender = inbox_documents.sent_on_by(email_id)
     with transaction.atomic():
         reading = BillReading.objects.create(
             state=BillState.NOT_SCANNED,

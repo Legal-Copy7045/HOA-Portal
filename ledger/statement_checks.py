@@ -25,7 +25,7 @@ DEPOSIT_DAYS = 45
 
 ROSE = "its balance went up much more than usual since the last statement"
 DEPOSIT = "a bank deposit that may be this owner's payment isn't on the account yet"
-ATTORNEY = "its account is with the association's attorney"
+ATTORNEY = "its account is with the association's attorney, who writes to the owner instead"
 
 
 def _rose(lot_id: int, account_id, since: datetime.date, seen_at, allowed: int) -> bool:
@@ -46,11 +46,12 @@ def _rose(lot_id: int, account_id, since: datetime.date, seen_at, allowed: int) 
     return (sums["now"] or 0) > 0 and (sums["added"] or 0) > allowed
 
 
-def _deposits(today: datetime.date) -> set[int]:
-    """Accounts an unmatched deposit of the last weeks may belong to."""
+def _deposits(today: datetime.date, since: datetime.date) -> set[int]:
+    """Accounts an unmatched deposit of the last weeks, or since the last statement
+    (quarterly ones look back further), may belong to."""
     from ledger.bankfeeds import matching, owner_hints
 
-    since = today - datetime.timedelta(days=DEPOSIT_DAYS)
+    since = min(since, today - datetime.timedelta(days=DEPOSIT_DAYS))
     lines = [
         x
         for x in matching.unmatched_lines(limit=1000)
@@ -100,7 +101,7 @@ def concerns(
     from ledger import services
 
     allowed = sum(services.monthly_assessment_cents(m) for m in months) + rise_cents
-    deposits = _deposits(timezone.localdate())
+    deposits = _deposits(timezone.localdate(), since)
     attorney = _with_attorney({lot for _i, lot, _a in rows})
     out = {}
     for index, lot_id, account_id in rows:

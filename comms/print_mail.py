@@ -438,7 +438,10 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
 # portal reads each finished PDF first. One that is not right is held back, the
 # others go, and it waits on My items until someone printed and mailed it.
 
-HELD_BACK = "{home}: this statement was held back because {why}. Print it, look at it and mail it."
+HELD_BACK = (
+    "{home}: this statement was held back because {why}. "
+    "Look at it, then print and mail it, or mark it not needed."
+)
 # ... in a mailing that goes to everyone or not at all.
 OVER_LIMIT = (
     "Nothing was sent: the statements cost more than the limit the board approved for one batch."

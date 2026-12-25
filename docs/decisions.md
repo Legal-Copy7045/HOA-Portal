@@ -5203,7 +5203,7 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Decision**: for a vendor, the board approves the expense line, the expected amount, the tolerance and the most for a fiscal year. A bill inside all of it is approved when it is submitted, by that decision (Declaration § 8.6, § 7.4(a)). A person still pays it.
 
-**Still for a person**: any other vendor, line or fund, over the year's limit or the budget, a vendor whose record changed lately, a possible duplicate, a warning at entry, a bill under a contract, a conflict of interest of anyone who set it up, and an amount that needs more approvals than the list has.
+**Still for a person**: any other vendor, line or fund, over the year's limit or the budget, a vendor whose record changed lately, a possible duplicate, a warning at entry, a bill under a contract, an interest in the vendor of anyone who set it up (D-OWN-BILL), and an amount that needs more approvals than the list has. Also a bill the portal didn't read itself, one whose number, date, amount or name was typed differently from what it read, and one that prints bank or payment app details: with nobody approving it, the portal's own reading is the check that the bill exists.
 
 **Segregation of duties** (owner, 2026-12-24: "a submitter can't approve their own"): whoever entered, sent in or submitted a bill doesn't count among the people behind the list. A bill needs somebody else's approval, given on the list or by hand. The exceptions are the same as by hand (D-OWN-BILL).
 
@@ -5225,7 +5225,9 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Decision**: a line on the primary operating account that names one vendor and is exactly one of its approved bills, or all its open bills together, records the payment and the match in one step. Another amount, two bills or two lines that fit, a line that doesn't name the vendor, and a payment with no bill wait at the top of Invoices.
 
-**Naming the vendor**: every telling word of its name, or two words where the name has two, or the words of a line a person matched to that vendor before, when they say who was paid and no other vendor fits. One shared word ("Smith") waits for a person once.
+**Naming the vendor**: every telling word of its name, or two words where the name has two, or the words of a line a person matched to that vendor before, when they say who was paid and no other vendor fits. One shared word ("Smith") waits for a person once. So does a line with other words beside the name: a transfer to somebody else can carry the vendor in its memo.
+
+**A payment recorded already**: a line also waits when a payment of that amount to the vendor is recorded and not seen at the bank, whatever its date, or when its check number is already used. Another vendor's recorded payment of the same amount doesn't hide a line that names this vendor, and the bank feed's own match leaves such a line.
 
 **Another amount is never settled by itself here**: an ordinary bill is exact, so a difference is more likely a mistake. A vendor that charges for use has its own automation with a tolerance, and its exceptions are in the same list (`settle.OWN_MATCHERS`, `settle.MORE_ROWS`).
 
@@ -5247,8 +5249,8 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Asked**: "I don't know why someone couldn't process an invoice themselves", then yes to: up to a dollar limit the board sets, a second person above it, "As long as they aren't the vendor and there's no conflict of interest".
 
-**Decision**: the Approval rules row "Approve a vendor invoice" has its own value, "May approve a bill they entered, up to" ($500 suggested, off until the board sets it). Up to and including it, whoever entered a bill may approve it; above it, somebody who did not enter or submit it. Where two approvals are needed ($2,500 today) nothing changes. Setting or raising it is a loosening, lowering it applies at once. It is separate from the two-approval amount, which contracts share, so neither moves the other. While there is only one board member, that person may approve any bill they entered. Each time a fresh passkey or app check, recorded and marked. Setup mode alone no longer allows it for vendor bills.
+**Decision**: the Approval rules row "Approve a vendor invoice" has its own value, "May approve a bill they entered, up to" ($500 suggested, off until the board sets it). Up to and including it, whoever entered a bill may approve it; above it, somebody who did not enter or submit it. Where two approvals are needed ($2,500 today), or were when the bill was submitted, nothing changes. Setting or raising it is a loosening, lowering it applies at once. It is separate from the two-approval amount, which contracts share, so neither moves the other. While there is only one board member, that person may approve any bill they entered. Each time a fresh passkey or app check, recorded and marked. Setup mode alone no longer allows it for vendor bills.
 
-**Never**, at any amount and also as the only board member: a bill whose vendor's disclosure names them, that pays their own expense claim, or whose vendor has their own name or email address. Such a bill waits for somebody else. A contract approved by somebody with an interest in its vendor doesn't pre-approve its bills with that approval.
+**Never**, at any amount and also as the only board member: a bill whose vendor's disclosure names them, that pays their own expense claim, or whose vendor has their own name (its legal and trade names too) or email address. Such a bill waits for somebody else. A contract approved by somebody with an interest in its vendor doesn't pre-approve its bills with that approval.
 
 **Trade-off**: below the amount one person can enter and approve a bill. The mark, the email to the board and the Treasurer's monthly register show it. A bill split in two isn't caught by the amount.

@@ -333,6 +333,14 @@ def _starter_may_approve(key: str, amount_cents) -> bool:
     return approval_rules.starter_may_approve(key, amount_cents)
 
 
+def _own_amount_allows(invoice) -> bool:
+    """Whether the board's amount for one's own bills covers ``invoice``. Never one
+    fixed at two approvals when it was submitted, whatever the rule says today."""
+    return approvals_required(invoice) < 2 and _starter_may_approve(
+        INVOICE_RULE, invoice.amount_cents
+    )
+
+
 def approvals_required(invoice: Invoice) -> int:
     if invoice.required_approvals is not None:
         return invoice.required_approvals
@@ -479,7 +487,7 @@ def may_approve_own(user, invoice) -> bool:
     """Whether ``user`` may approve a bill they entered or submitted (D-OWN-BILL, owner
     2026-12-24): up to the amount on Approval rules, or as the only board member. Not
     by setup mode, and never a vendor of their own."""
-    allowed = _starter_may_approve(INVOICE_RULE, invoice.amount_cents)
+    allowed = _own_amount_allows(invoice)
     return (allowed or _own_alone_may(user, invoice)) and not own_interest(user, invoice)
 
 
@@ -491,20 +499,28 @@ def own_interest(user, invoice) -> str:
         return ""
     if conflicts.is_own(user, invoice):
         return "You are named in this vendor's conflict-of-interest disclosure"
-    from core.people import display_name
+    from operations.bills import _vendor_names
     from operations.reimbursements import claim_for_invoice
 
-    claim = claim_for_invoice(invoice)
+    claim = claim_for_invoice(invoice) if invoice.pk else None  # one not saved: a vendor's bills
     if claim is not None and conflicts.is_own(user, claim):
         return "This bill pays your own expense claim"
-    vendor = invoice.vendor
-    name = display_name(user).casefold().split()
-    email = (user.email or "").casefold()
-    if (name and vendor.name.casefold().split() == name) or (
-        email and (vendor.email or "").strip().casefold() == email
-    ):
+    if is_vendor(user, invoice.vendor, _vendor_names(invoice.vendor)):
         return "This vendor has your name or email address"
     return ""
+
+
+def is_vendor(user, vendor, names=None) -> bool:
+    """The vendor has ``user``'s own name or email address. ``names``: its legal and
+    trade names too, where the caller has them."""
+    from core.people import display_name
+    from operations.bills import same_name
+
+    email = (user.email or "").strip().casefold()
+    if email and (vendor.email or "").strip().casefold() == email:
+        return True
+    mine = display_name(user)
+    return any(same_name(mine, n) for n in names or [vendor.name])
 
 
 def _refuse_own_interest(actor, invoice, action: str, request) -> None:
@@ -591,7 +607,7 @@ def _not_entrant(obj, actor):
     if (
         actor is not SYSTEM
         and actor.pk in submitters(obj)
-        and not _starter_may_approve(INVOICE_RULE, obj.amount_cents)
+        and not _own_amount_allows(obj)
         and not _alone(obj, "invoice.approve")
     ):
         return f"You {_their_step(obj, actor)} this invoice; other board members must approve it."
@@ -978,7 +994,7 @@ def change_expense_line(invoice: Invoice, category_id, *, actor, request=None) -
             )
         if (
             actor.pk in submitters(invoice)
-            and not _starter_may_approve(INVOICE_RULE, invoice.amount_cents)
+            and not _own_amount_allows(invoice)
             and not _own_alone(actor, invoice, request)
         ):
             raise OperationsError(
@@ -1040,7 +1056,7 @@ def approve(
         started = actor.pk in submitters(invoice)
         if started:  # up to the amount on Approval rules (below), or the only board member
             alone = _own_alone(actor, invoice, request)
-            if not alone and not _starter_may_approve(INVOICE_RULE, invoice.amount_cents):
+            if not alone and not _own_amount_allows(invoice):
                 raise OperationsError(
                     _own_refusal(
                         actor,

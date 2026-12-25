@@ -338,7 +338,7 @@ def test_a_deposit_not_on_the_account_yet_holds_the_statement(s, monkeypatch):
     monkeypatch.setattr(
         statement_checks,
         "_deposits",
-        lambda today: {a for lot, a in letter_accounts if lot == s["lot_a"].pk},
+        lambda today, since: {a for lot, a in letter_accounts if lot == s["lot_a"].pk},
     )
     held(s, s["lot_a"], "bank deposit")
 
@@ -591,3 +591,34 @@ def test_paper_mail_does_not_ask_to_print_what_the_portal_mails(s, client):
     client.force_login(s["board"])
     page = client.get(reverse("paper_mail")).content.decode()
     assert "auto-statements-taking" in page and "print them and mark them mailed" not in page
+
+
+def test_a_stop_says_when_postgrid_may_still_mail_some(s, monkeypatch):
+    """Printing the batch then would reach those homes twice."""
+    on(s)
+    assert go() == StatementRun.QUEUED
+    row = the_run()
+    assert "dashboard" not in statement_autosend._send_stopped(row)
+    monkeypatch.setattr(service_send, "to_check", lambda mailing: {"lost": [3], "left": []})
+    mail.outbox.clear()
+    statement_autosend.failed(row.send)
+    body = " ".join(mail.outbox[-1].body.split())
+    assert "PostGrid may still mail some of the letters" in body and "dashboard" in body
+
+
+@pytest.mark.parametrize(("since", "found"), [(80, True), (10, False)], ids=["quarter", "month"])
+def test_a_deposit_since_the_last_statement_counts_however_long_ago(monkeypatch, since, found):
+    """Quarterly statements look back over the quarter."""
+    from types import SimpleNamespace
+
+    from ledger.bankfeeds import matching, owner_hints
+
+    line = SimpleNamespace(amount_cents=5000, posted_on=TODAY - datetime.timedelta(days=70))
+    monkeypatch.setattr(matching, "unmatched_lines", lambda limit: [line])
+    hint = SimpleNamespace(account_id=7)
+    monkeypatch.setattr(
+        owner_hints, "suggestions", lambda lines: [{"line": x, "hint": hint} for x in lines]
+    )
+    monkeypatch.setattr(statement_checks, "_on_the_account", lambda line, account: False)
+    accounts = statement_checks._deposits(TODAY, TODAY - datetime.timedelta(days=since))
+    assert accounts == ({7} if found else set())
