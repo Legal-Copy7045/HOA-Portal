@@ -191,21 +191,29 @@ def _index() -> dict[str, ChartAccount]:
     return {label: accounts[final[pk]] for label, pk in by_label.items() if pk in accounts}
 
 
+def _read_index() -> dict[str, ChartAccount]:
+    """``_index()``, read once per page (core.request_cache; any write drops it).
+    For looking up only: a caller that adds to the index takes ``_index()``."""
+    from core import request_cache
+
+    return request_cache.remember("ledger.chart_index", _index)
+
+
 def renames() -> dict[str, str]:
     """A past label -> the account's label now, for every account renamed or
     renumbered (empty until one is). The journal reads records written
     before through this, so history follows the account."""
-    return {label: a.label for label, a in _index().items() if label != a.label}
+    return {label: a.label for label, a in _read_index().items() if label != a.label}
 
 
 def canonical(label: str) -> str:
     """The current label of the account ``label`` names (itself if none)."""
-    found = _index().get(norm(label))
+    found = _read_index().get(norm(label))
     return found.label if found else label
 
 
 def resolve(label: str) -> ChartAccount | None:
-    return _index().get(norm(label))
+    return _read_index().get(norm(label))
 
 
 def sync() -> None:

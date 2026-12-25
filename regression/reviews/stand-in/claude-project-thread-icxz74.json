@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-icxz74",
- "reviewed_commit": "2d50275fb1c6a927224abf672a5a623a70848da5",
- "reviewed_at": "2026-12-25 17:10 UTC",
+ "reviewed_commit": "732e9b45c80a1a7388ae1d3088d2349e22ce5156",
+ "reviewed_at": "2026-12-25 17:31 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 6,
+ "passes": 2,
  "findings": [
   {
    "id": "BUG-001",
@@ -248,6 +248,35 @@
    "file": "community/register_import.py",
    "line": 1122,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "After one co-owner is emailed instead, the printed letter's code goes straight into the other owner's sign-up",
+   "file": "accounts/views.py",
+   "line": 66,
+   "outcome": "catch-up",
+   "history": [
+    "catch-up:"
+   ],
+   "issue": "#755"
+  },
+  {
+   "id": "BUG-101",
+   "severity": "low",
+   "title": "An owner on record under another email who gets a second home: the file's email stopped the import, the portal's made a second record",
+   "file": "community/register_import.py",
+   "line": 1002,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-101",
+   "severity": "info",
+   "title": "CLM-005 and CLM-033 leave out two documented exceptions (the console sign-in link, the configuration import)",
+   "file": "accounts/console_link.py",
+   "line": 139,
+   "outcome": "catch-up",
+   "issue": "#755"
   }
  ]
 }
