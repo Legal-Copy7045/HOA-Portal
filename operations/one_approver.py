@@ -87,9 +87,9 @@ def chargeback(cents: int, lot_id: int) -> bool:
 
 
 def letter(version, actor) -> bool:
-    """Whether the writer may agree this wording alone: never a letter to themself, to a
-    home of theirs or to a vendor they disclosed an interest in, as far as the name and
-    address say so."""
+    """Whether the writer may agree this wording alone: never a letter to themself, to their
+    household or a home of theirs, or to a vendor they disclosed an interest in, as far as
+    the name and address say so, also written a little differently."""
     return standing.in_force(ONE_LETTER) is not None and not _to_own(version, actor)
 
 
@@ -98,22 +98,39 @@ def _plain(text: str) -> str:
 
 
 def _to_own(version, actor) -> bool:
-    from community.models import Lot
+    from community.models import Lot, Person
     from core import conflicts
     from core.people import display_name
+    from operations import bills
     from operations.models import Vendor
 
-    to, where = _plain(version.recipient_name), _plain(version.recipient_address)
+    to = _plain(version.recipient_name)
+    where = " ".join(bills._address_key(version.recipient_address))
     me = _plain(display_name(actor))
     if me and (me in to or to in me):
         return True
     with system_access("one approver: a letter to one's own home"):
         for lot in Lot.objects.all():
-            street = _plain(lot.street_address)
+            street = " ".join(bills._address_key(lot.street_address))
             if street and street in where and conflicts.party_to_lots(actor, {lot.pk}):
                 return True
-    names = ((v, _plain(v.name)) for v in Vendor.objects.all())
-    return any(name and name in to and conflicts.is_own(actor, v) for v, name in names)
+        for person in Person.objects.all():
+            names = {_plain(person.display_name), _plain(person.legal_name)} - {""}
+            if any(n in to for n in names) and conflicts.shares_a_home(
+                actor, person, override=False
+            ):
+                return True
+    return any(
+        _names_vendor(version.recipient_name, v) and conflicts.is_own(actor, v)
+        for v in Vendor.objects.all()
+    )
+
+
+def _names_vendor(to: str, vendor) -> bool:
+    from operations import bills
+
+    names = bills._vendor_names(vendor)
+    return any(bills.similar_name(to, n) or _plain(n) in _plain(to) for n in names if _plain(n))
 
 
 def still_within(kind: str, fits, error) -> None:

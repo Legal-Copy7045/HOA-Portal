@@ -128,6 +128,7 @@ def _waiting(meeting: Meeting) -> list[AgendaItem]:
     rows = AgendaItem.objects.unscoped("meeting preparation: items waiting for a meeting").filter(
         state__in=WAITING, meeting__isnull=True, offline=False
     )
+    rows = rows.exclude(kind=agenda.PROCEDURAL_KIND)  # a line of one meeting's own agenda
     out = []
     for item in rows.exclude(source_key__in=NOT_BY_ITSELF).order_by("due_on", "pk"):
         topic = agenda.topic_request_for_item(item)
@@ -299,8 +300,12 @@ def _notice_missing(meeting: Meeting) -> str:
     if st is None or _notices() is not None or meeting.notice_sent_at:
         return ""
     late = timezone.localdate() + datetime.timedelta(days=_notice_days(st))
-    if timezone.localdate(meeting.starts_at) > late or services.notice_status(meeting) is not None:
+    if timezone.localdate(meeting.starts_at) > late:
         return ""
+    notice = services.notice_status(meeting)
+    if notice is not None:
+        gone = notice["state"] == "cancelled"
+        return "The notice to owners: its draft was canceled, so write a new one" if gone else ""
     return "The notice to owners: there is no draft yet"
 
 
@@ -319,8 +324,8 @@ def missing(meeting: Meeting) -> list[str]:
             state__in=(AgendaState.PROPOSED, AgendaState.SENT),
             meeting__status=MeetingStatus.CANCELLED,
         )
-        # The minutes of the meeting before it belong to that meeting alone.
-        stuck = stuck.exclude(kind=agenda.MINUTES_KIND).count()
+        # Its procedural lines and the minutes before it belong to that meeting alone.
+        stuck = stuck.exclude(kind__in=(agenda.MINUTES_KIND, agenda.PROCEDURAL_KIND)).count()
         private = 0
         for item in rows:
             why = _refusal(item)

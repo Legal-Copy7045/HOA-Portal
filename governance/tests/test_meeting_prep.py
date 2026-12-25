@@ -277,3 +277,29 @@ def test_a_packet_a_person_built_says_who_keeps_it(w, client):
     packets.build_packet(m, variant="board", attachment_ids=[], actor=w["b1"])
     page = client.get(url).content.decode()
     assert "the portal leaves it alone" in page and "again the next morning" not in page
+
+
+def test_a_canceled_meetings_own_lines_are_nobodys_to_move(w):
+    """Its Call to order belongs to it: never counted, never put on another meeting."""
+    allow(w)
+    m = meeting(w)
+    line = agenda.add_item(title="Call to order", needs_decision=False, actor=w["b1"], meeting=m)
+    rows = AgendaItem.objects.unscoped("t")
+    rows.filter(pk=line.pk).update(kind=agenda.PROCEDURAL_KIND)
+    services.set_meeting_status(m, "cancelled", actor=w["b1"])
+    rows.filter(pk=line.pk).update(meeting=m, state="proposed")
+    following = meeting(w, days=9)
+    assert not any("canceled meeting" in x for x in meeting_prep.missing(following))
+    rows.filter(pk=line.pk).update(meeting=None)
+    with system_access("t"):
+        assert line.pk not in [i.pk for i in meeting_prep._waiting(following)]
+
+
+def test_a_canceled_notice_draft_is_missing(w, monkeypatch):
+    allow(w)
+    m = meeting(w)
+    assert "no draft yet" in meeting_prep._notice_missing(m)
+    monkeypatch.setattr(services, "notice_status", lambda _m: {"state": "cancelled"})
+    assert "was canceled" in meeting_prep._notice_missing(m)
+    monkeypatch.setattr(services, "notice_status", lambda _m: {"state": "waiting"})
+    assert meeting_prep._notice_missing(m) == ""

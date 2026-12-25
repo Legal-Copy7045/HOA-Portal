@@ -196,9 +196,9 @@ register(
     Spec(
         CODING,
         title="Learn how to book bank lines",
-        does="Once people booked the same bank line the same way several times, the portal starts "
-        "the rule for it, for that bank account and amounts near those seen. The board gets a "
-        "list of new rules each month.",
+        does="Once the board or the manager booked the same bank line the same way several "
+        "times, the portal starts the rule for it, for that bank account and amounts near those "
+        "seen. The board gets a list of new rules each month.",
         exceptions="A larger or unusual amount, a line that was booked in more than one way or "
         "that also paid a bill, money in, transfers and refunds. A line naming a vendor with an "
         "open bill waits too.",
@@ -349,8 +349,9 @@ register(
     Spec(
         PLANS,
         title="Start a standard payment plan without another approval",
-        does="A payment plan within these terms takes effect as soon as it is prepared: monthly "
-        "payments from about a month on, none larger than the first.",
+        does="A payment plan within these terms takes effect as soon as a board member or "
+        "the manager prepares it: monthly payments from about a month on, none larger than the "
+        "first. The board is emailed each time.",
         exceptions="A larger or longer plan, one with a note, and an account whose earlier plan "
         "was missed.",
         asks="starting standard payment plans without another approval",
