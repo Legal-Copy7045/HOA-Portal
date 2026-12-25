@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Failed work · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs">{% if technical %}<a href="{% url 'sysadmin_home' %}">System administration</a>{% else %}<a href="{% url 'server_tasks' %}">Task history</a>{% endif %} / Failed work</div>
+  <div class="crumbs"><a href="{% sysadmin_url %}">{% if technical %}System administration{% else %}Task history{% endif %}</a> / Failed work</div>
   <div class="page-head"><div><h1>Failed work</h1>
     <p class="subtitle">What the portal does by itself and could not finish. Where it is safe, the portal tries again before it asks you. Run it again skips whatever was already sent or charged.</p></div>
     {% if technical %}<div class="actions"><a class="btn secondary" href="{% url 'error_reports' %}">Error reports</a></div>{% endif %}</div>
