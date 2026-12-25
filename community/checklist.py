@@ -200,13 +200,9 @@ def _signin_step(user) -> Step:
 
 
 def _profile(roles):
-    from community.models import ContactProfile
-    from core.scoping import system_access
+    from community.services import own_profile
 
-    if not roles.person_id:
-        return None
-    with system_access("own checklist profile"):
-        return ContactProfile.objects.filter(person_id=roles.person_id).first()
+    return own_profile(roles.person_id) if roles.person_id else None
 
 
 def steps(user, request=None) -> list[Step]:

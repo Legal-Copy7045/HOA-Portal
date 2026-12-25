@@ -31,6 +31,7 @@ from django.urls import reverse
 from django.utils.module_loading import import_string
 
 from audit.services import record_event
+from core import request_cache
 from core.locks import lock
 from core.money import format_cents
 from core.policy import can, require
@@ -219,8 +220,29 @@ def states(kind: str | None = None, vendor_id: int | None = None) -> list[State]
     return [state(r) for r in rows if r.kind in SPECS]
 
 
+def shown(kind: str) -> State | None:
+    """``in_force`` for what a page shows: every automation in one query, once per
+    request. What acts asks ``in_force``."""
+    found = request_cache.remember("standing_states", states)
+    return next((s for s in found if s.approval.kind == kind and s.status == IN_FORCE), None)
+
+
 def in_force(kind: str, vendor_id: int | None = None) -> State | None:
     return next((s for s in states(kind, vendor_id) if s.status == IN_FORCE), None)
+
+
+def on_since(kind: str, vendor_id: int | None = None) -> datetime.datetime | None:
+    """Since when it has been on without a break: a changed limit replaces the
+    approval, but doesn't turn it off."""
+    start = None
+    for s in StandingApprovalStep.objects.filter(
+        approval__kind=kind, approval__vendor_id=vendor_id, step__in=[Step.APPROVED, Step.ENDED]
+    ).order_by("pk"):
+        if s.step == Step.APPROVED:
+            start = start or s.at
+        elif s.how != How.REPLACED:
+            start = None
+    return start
 
 
 def still(approval_id: int) -> bool:
@@ -576,7 +598,7 @@ def my_items(user) -> list:
             reverse("automations") + f"#{st.approval.kind}",
             "warning",
         )
-        for st in states()
+        for st in request_cache.remember("standing_states", states)
         if decidable(st, user)
     ]
 

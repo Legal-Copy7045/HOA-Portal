@@ -1,0 +1,384 @@
+{
+ "branch": "claude/project-thread-uu74yi",
+ "reviewed_commit": "9ed14a656e1cbc4cb0ef4e2d15150c34b9313955",
+ "reviewed_at": "2026-12-25 10:08 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A vendor request a person cancels can be sent again by the portal the next morning",
+   "file": "operations/vendor_chase.py",
+   "line": 123,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A certificate that starts after a lapse in cover is accepted without anyone being told",
+   "file": "operations/certificate_reader.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The certificate reader checks one Gemini key for the paid plan and sends with a key read later",
+   "file": "core/ai.py",
+   "line": 1128,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A clear certificate sent in early is never accepted: the 400-day cap ignores how early the portal may ask",
+   "file": "operations/certificate_reader.py",
+   "line": 135,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A request a person called off is asked for again when the request was old, or once 180 days since it was made have passed",
+   "file": "operations/vendor_chase.py",
+   "line": 123,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The first email a vendor receives can say 'This is a reminder'",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1383,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Days without cover are not noticed when the old certificate has already run out",
+   "file": "operations/certificate_reader.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Shortening the link rule later leaves vendors with a dead link, and the item saying so is hidden",
+   "file": "operations/vendor_onboarding.py",
+   "line": 3332,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "After a stopped send the board is told to print the letters, though PostGrid may still mail some",
+   "file": "comms/statement_autosend.py",
+   "line": 306,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "My items tells people to mail a statement that was held back because the account is with the attorney",
+   "file": "core/my_items.py",
+   "line": 2121,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "With quarterly statements, an owner's unmatched deposit from early in the quarter no longer holds the statement",
+   "file": "ledger/statement_checks.py",
+   "line": 53,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "After a limit is only lowered, the automatic PostGrid invoice names the wrong person as its entrant",
+   "file": "comms/print_mail.py",
+   "line": 1116,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "While outgoing mail is on hold, an open certificate request keeps hiding the expiring certificate from people",
+   "file": "operations/vendor_chase.py",
+   "line": 228,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A form the board returns goes out as a 'Reminder' that does not say it was returned",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1362,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A certificate is accepted on the approval of a board member who has a conflict with that vendor",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2168,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "After a limit is lowered, the original proposer of automatic statements can approve the PostGrid invoice",
+   "file": "comms/print_mail.py",
+   "line": 1116,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "The privacy policy's Gemini line does not name vendors' insurance certificates",
+   "file": "community/privacy_policy.py",
+   "line": 194,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "An account carried over as with the attorney still gets its statement mailed automatically",
+   "file": "ledger/statement_checks.py",
+   "line": 81,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "After a limit is lowered, the original proposer is no longer barred from approving the PostGrid invoice",
+   "file": "comms/print_mail.py",
+   "line": 1116,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A certificate is accepted without looking at conflicts of interest",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2168,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "info",
+   "title": "Neither the vendor form nor the privacy policy says Gemini reads the certificate",
+   "file": "community/privacy_policy.py",
+   "line": 194,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "BUG-011",
+   "severity": "low",
+   "title": "While the server's scripts are 0.186.0 but the running image is older, the nightly backup silently skips the off-site copy and succeeds",
+   "file": "infra/poc/backup.sh",
+   "line": 175,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-012",
+   "severity": "low",
+   "title": "Paying a special assessment hides an unusual rise from the check that holds a statement back",
+   "file": "ledger/statement_checks.py",
+   "line": 44,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-013",
+   "severity": "low",
+   "title": "A deposit that names more than three homes holds back only the first three",
+   "file": "ledger/statement_checks.py",
+   "line": 62,
+   "outcome": "catch-up",
+   "note": "Shared last name on more than three homes; left with the other small points",
+   "issue": "#735"
+  },
+  {
+   "id": "BUG-014",
+   "severity": "low",
+   "title": "Paper mail tells people to print the batch while the portal is sending it and after it was mailed",
+   "file": "comms/statement_autosend.py",
+   "line": 397,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "EXP-011",
+   "severity": "low",
+   "title": "A request the portal opened has no starter, so where one approval is enough one board member can redirect it, answer it and approve it",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1998,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "EXP-012",
+   "severity": "low",
+   "title": "A nightly backup with an off-site bucket set up now ends as done when the upload check fails for any reason",
+   "file": "infra/poc/backup.sh",
+   "line": 182,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SEC-011",
+   "severity": "low",
+   "title": "Paper statements keep going to PostGrid under a board member's approval after that member is named in PostGrid's conflict disclosure",
+   "file": "comms/statement_autosend.py",
+   "line": 267,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SEC-012",
+   "severity": "low",
+   "title": "'A W-9 is never read' holds only for what the form asked for, not for what the uploaded PDF contains",
+   "file": "operations/certificate_reader.py",
+   "line": 178,
+   "outcome": "catch-up",
+   "note": "A file whose own text shows a W-9 goes to the board unread; a scanned one is left",
+   "issue": "#735"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "The guard on started programs passes a function that sets its environment only when none was handed in",
+   "file": "core/tests/child_starts.py",
+   "line": 83,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "A backup taken with the new script while the old worker still runs skips the off-site copy and blames a missing write key",
+   "file": "infra/poc/backup.sh",
+   "line": 175,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "info",
+   "title": "When only the off-site heartbeat fails, the script says the off-site copy failed",
+   "file": "infra/poc/backup.sh",
+   "line": 170,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "medium",
+   "title": "After a live automatic send finishes, Paper mail again asks people to print and mail the batch",
+   "file": "comms/statement_autosend.py",
+   "line": 424,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "medium",
+   "title": "Two board members who both changed the vendor's details block each other on a two-person board, and nobody is reminded",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2000,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "low",
+   "title": "Whoever changed the vendor's email is told 'You added this vendor'",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2050,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-534",
+   "severity": "low",
+   "title": "The portal still accepts by itself a certificate from an address one board member just put in",
+   "file": "operations/certificate_reader.py",
+   "line": 196,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-535",
+   "severity": "low",
+   "title": "A PDF whose text could not be read to its end is still sent to the reading service",
+   "file": "operations/certificate_reader.py",
+   "line": 192,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-536",
+   "severity": "low",
+   "title": "A charge that was reversed holds a statement back while a special assessment is unpaid",
+   "file": "ledger/statement_checks.py",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-537",
+   "severity": "info",
+   "title": "The guard on started programs still does not see a lambda's own parameter",
+   "file": "core/tests/child_starts.py",
+   "line": 73,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "The portal still accepts by itself a certificate sent to a changed address when a person asked for it",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2019,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Fixed before CI, with a test where behavior changed"
+   ],
+   "note": "The reader now looks at recent changes whoever opened the request; a fifth look confirmed it"
+  },
+  {
+   "id": "SIR-561",
+   "severity": "low",
+   "title": "A PostGrid key that is missing or can't be read is reported as a test key",
+   "file": "comms/service_send.py",
+   "line": 828,
+   "outcome": "fixed",
+   "note": "The key must be readable before it is called a test key"
+  }
+ ]
+}

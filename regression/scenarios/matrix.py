@@ -2546,6 +2546,18 @@ FUNCTIONS += (
         ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )
+# D-STATEMENT-AUTO, D-VENDOR-CHASE (owner 2026-12-24): test_automatic_work_scenarios.py
+FUNCTIONS += (
+    F(
+        "board.automatic_work",
+        "Board",
+        "Paper statements that mail themselves and vendors asked for certificates and W-9s: the "
+        "board and the manager see what the portal does, only the board gets the link to change "
+        "it; everyone else is refused",
+        ("statement_autosend_1224.yaml", "vendor_chase_1224.yaml"),
+        ("president", "manager", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
 # D-SETUP-FUNNEL, D-COMPARE (owner 2026-12-22): test_setup_totals_compare_scenarios.py
 FUNCTIONS += (
     F(
@@ -3191,6 +3203,9 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
         "not a branch of recording or approving (unit-tested in test_vendor_onboarding)",
         "rule:vendor.w9_retention_years": "when held W-9 files are disposed of: the W-9 "
         "retention page, not recording one",
+        "rule:anomaly.payee_change_days": "how far back a changed vendor address counts when "
+        "deciding who approves the vendor's own answer, not recording a W-9 (unit-tested in "
+        "test_vendor_chase and test_certificate_reader)",
     },
     "vendors.1099_list": {
         "rule:tax.hoa_rate_bp": "the Form 1120-H tax rate on the tax worksheet, not the 1099 list",
@@ -6280,6 +6295,12 @@ DECISIONS["sysadmin.signin_insights"] = D(
 # D-AUTOMATIONS (owner 2026-12-24): what the portal does by itself, the board's only.
 DECISIONS["board.automations"] = D(
     ("sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("community.manage_rules",),
+)
+# D-STATEMENT-AUTO, D-VENDOR-CHASE (owner 2026-12-24): on pages the board and the manager open.
+DECISIONS["board.automatic_work"] = D(
+    ("sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
     ("community.manage_rules",),
 )

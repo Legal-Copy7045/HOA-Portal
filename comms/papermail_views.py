@@ -22,7 +22,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from audit.services import record_event
-from comms import paper_statements, papermail
+from comms import paper_statements, papermail, statement_autosend
 from comms.models import Mailing, MailingAudience, MailingKind, WindowStyle
 from community.home_picker import HomeField
 from core import policy
@@ -207,6 +207,7 @@ def paper_mail(request):
         .filter(status="scheduled", starts_at__gte=timezone.now() - datetime.timedelta(days=1))
         .order_by("starts_at")
     )
+    statements = paper_statements.status()
     return render(
         request,
         "comms/paper_mail.html",
@@ -226,7 +227,11 @@ def paper_mail(request):
             "homes": _homes(request.user),
             "settings": papermail.settings(),
             "bounced": _bounced(),
-            "statements": paper_statements.status(),
+            "statements": statements,
+            "auto": statement_autosend.panel(
+                any(m.closing is None and m.kind == "statement" for m in mailings),
+                (statements or {}).get("batch"),
+            ),
         },
     )
 
@@ -499,9 +504,9 @@ def paper_mail_letters(request, pk):
         from comms import print_mail
 
         skipped = print_mail.skipped_letters(mailing)
-        only = {x["index"] for x in skipped if not x["mailed"]}
+        only = {x["index"] for x in skipped if not x["done"]}
         if skipped and not only:
-            messages.info(request, "Every letter the service did not take was mailed by hand.")
+            messages.info(request, "Every letter the service did not take is dealt with.")
             return redirect("paper_mail_detail", pk=mailing.pk)
         if not only:
             messages.info(request, "The service took every letter of this mailing.")
@@ -590,11 +595,19 @@ def paper_mail_held_mailed(request, pk):
             pk=_int(request.POST.get("held")) or 0,
         )
     try:
-        not_charged = print_mail.mark_held_mailed(held, actor=request.user, request=request)
+        not_needed = request.POST.get("not_needed") == "1"
+        not_charged = print_mail.mark_held_mailed(
+            held, actor=request.user, request=request, not_needed=not_needed
+        )
     except ValueError as exc:
         messages.error(request, str(exc))
     else:
-        messages.success(request, "Marked as mailed by hand. It leaves My items.")
+        messages.success(
+            request,
+            "Recorded: this statement isn't mailed. It leaves My items."
+            if not_needed
+            else "Marked as mailed by hand. It leaves My items.",
+        )
         if not_charged:
             messages.warning(
                 request,
@@ -729,7 +742,7 @@ def _service_context(request, mailing, closing) -> dict | None:
         "send": service_send.panel(mailing),
         # Letters the service did not take: printed by hand (owner 2026-12-04).
         "skipped": skipped,
-        "unmailed": sum(not x["mailed"] for x in skipped),
+        "unmailed": sum(not x["done"] for x in skipped),
         "all_or_nothing": print_mail.ALL_OR_NOTHING,
         "statements": print_mail.carries_statement(mailing),  # each is checked (D-ONE-SHEET)
         # D-COMBINE: the estimate counts each envelope's pages.

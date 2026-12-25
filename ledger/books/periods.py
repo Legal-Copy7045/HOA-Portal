@@ -68,12 +68,9 @@ def months_between(first: datetime.date, last: datetime.date) -> list[str]:
 
 
 def fiscal_start_month() -> int:
-    from community.models import CommunityProfile
-    from core import request_cache
+    from core.site_name import community_profile
 
-    return request_cache.remember(
-        "fiscal_start_month", lambda: CommunityProfile.get().fiscal_year_start_month or 1
-    )
+    return community_profile().fiscal_year_start_month or 1
 
 
 def fiscal_year_of(day: datetime.date) -> int:

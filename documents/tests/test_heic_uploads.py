@@ -316,6 +316,7 @@ def test_the_converter_gets_no_settings_or_keys(monkeypatch):
 
     monkeypatch.setattr(heic.subprocess, "run", run)
     # Only where this Python's own library is, which some builds need to start.
+    monkeypatch.setattr("core.child_env.python_libdirs", list)
     monkeypatch.setenv("LD_LIBRARY_PATH", "/pretend/lib")
     monkeypatch.setenv("DJANGO_SECRET_KEY", "pretend")
     heic.to_jpeg(b"x")

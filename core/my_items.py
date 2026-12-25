@@ -2033,6 +2033,7 @@ def _paper_mail_items() -> list[Item]:
     from comms import owner_comms, papermail
 
     mailings = list(papermail.open_mailings())
+    statements_wait = any(m.kind == "statement" for m in mailings)
     if mailings:
         held = owner_comms.held_mailing_ids()
         mailings = [m for m in mailings if m.pk not in held]
@@ -2056,9 +2057,22 @@ def _paper_mail_items() -> list[Item]:
                 "warning",
             )
         )
-    # Paper statements (0.55): this period's batch is due and not prepared.
-    from comms import paper_statements
+    # The portal should have mailed the statements by itself and stopped
+    # (D-STATEMENT-AUTO): why, and where to go on.
+    from comms import paper_statements, statement_autosend
 
+    stopped = statement_autosend.trouble() if statements_wait else None
+    if stopped is not None:
+        out.append(
+            Item(
+                "Paper mail",
+                f"The portal did not mail the statements for {stopped['period']['label']}",
+                f"{stopped['why'][:1].upper()}{stopped['why'][1:]}. Look into it, then send them",
+                stopped["url"],
+                "danger",
+            )
+        )
+    # Paper statements (0.55): this period's batch is due and not prepared.
     due = paper_statements.due_item()
     if due is not None:
         out.append(
@@ -2107,7 +2121,8 @@ def _print_mail_returned_items() -> list[Item]:
         out.append(
             Item(
                 "Paper mail",
-                f"Statement for {held.lot.label} was held back: print it, look at it and mail it",
+                f"Statement for {held.lot.label} was held back: look at it, then mail it "
+                "or mark it not needed",
                 f"Not sent with the others because {held.reason}",
                 reverse("paper_mail_detail", args=[held.provider_mailing.mailing_id]) + "#service",
                 "warning",

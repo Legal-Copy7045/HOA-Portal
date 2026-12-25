@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from core.tests import script_env as script_env_module
+from core import child_env as child_env_module
 from core.tests.script_env import script_env
 
 POC = Path("infra/poc")
@@ -557,7 +557,7 @@ def test_the_scripts_environment_keeps_only_the_loaders_variables(monkeypatch):
     keep it (and nothing else from the test process), with the interpreter's
     own libpython directory added; a Python that cannot start fails the test
     with the reason, never as an empty result."""
-    own = script_env_module.python_libdirs()
+    own = child_env_module.python_libdirs()
     monkeypatch.setenv("LD_LIBRARY_PATH", "/fictional/toolcache/lib")
     monkeypatch.setenv("HOA_NOT_FOR_SCRIPTS", "x")
     env = script_env({"PATH": "/usr/bin:/bin"})
@@ -585,15 +585,15 @@ def test_a_relocated_pythons_library_folder_is_added_for_the_loader(monkeypatch,
     (lib / "libpython3.13.so.1.0").write_bytes(b"")
     empty = tmp_path / "nolib"
     empty.mkdir()
-    monkeypatch.setattr(script_env_module.sysconfig, "get_config_var", lambda name: str(empty))
-    monkeypatch.setattr(script_env_module.sys, "base_prefix", str(tmp_path / "toolcache"))
+    monkeypatch.setattr(child_env_module.sysconfig, "get_config_var", lambda name: str(empty))
+    monkeypatch.setattr(child_env_module.sys, "base_prefix", str(tmp_path / "toolcache"))
     monkeypatch.delenv("LD_LIBRARY_PATH", raising=False)
     monkeypatch.setenv("HOA_NOT_FOR_SCRIPTS", "x")
-    assert script_env_module.python_libdirs() == [str(lib)]
-    assert script_env_module.loader_env() == {"LD_LIBRARY_PATH": str(lib)}
+    assert child_env_module.python_libdirs() == [str(lib)]
+    assert child_env_module.loader_env() == {"LD_LIBRARY_PATH": str(lib)}
     monkeypatch.setenv("LD_LIBRARY_PATH", "/already/there")
-    assert script_env_module.loader_env() == {
+    assert child_env_module.loader_env() == {
         "LD_LIBRARY_PATH": os.pathsep.join(["/already/there", str(lib)])
     }
-    monkeypatch.setattr(script_env_module.sys, "base_prefix", str(empty.parent / "none"))
-    assert script_env_module.loader_env() == {"LD_LIBRARY_PATH": "/already/there"}
+    monkeypatch.setattr(child_env_module.sys, "base_prefix", str(empty.parent / "none"))
+    assert child_env_module.loader_env() == {"LD_LIBRARY_PATH": "/already/there"}

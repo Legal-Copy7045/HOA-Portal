@@ -11,6 +11,38 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.186.0 — 2026-12-25
+
+The portal can mail the monthly paper statements by itself, and ask vendors for a missing W-9 or a new insurance certificate. Each part is off until the board turns it on in Settings, Automations, and anything unusual still waits for a person.
+
+- Action needed: After installing, nothing changes until the board turns a part on. Before Mail the paper statements can be turned on, send one batch of statements through PostGrid by hand and look at what arrives.
+- Action needed: The emergency sheet will show as out of date, because one of its steps is now clearer. Print it again.
+
+### Added
+
+- Mail the paper statements: each month's batch goes to PostGrid once the month's assessment is posted, up to the cost the board set for a batch. The whole batch waits, and the board is emailed, when it costs more, is much larger than the last one, or is mostly out of the ordinary.
+- One home's statement is held back when its balance jumped, a deposit at the bank may be that owner's payment, its account is with the attorney, or its address can't be used. My items lists each with the reason.
+- Ask vendors for insurance certificates and W-9s: a vendor is emailed its secure form before its certificate runs out, or when its W-9 is missing, and reminded twice. My items says when it doesn't answer.
+- Accept a vendor's clear insurance certificate: the certificate is read and compared with the vendor's record, what it typed and the board's minimum cover. One that isn't clear in every point waits for the board, with the points listed.
+
+### Changed
+
+- While the portal asks a vendor for a certificate, the board isn't reminded about the same one.
+- A statement that was held back can be marked as not needed, though not by a board member for their own home.
+
+### Fixed
+
+- A restore goes on when its safety backup is complete on the server but can't be copied off-site, and says so. Until now, a new server set up from the recovery kit refused every restore.
+
+### Security
+
+- A vendor's W-9 isn't sent to be read, because it holds a tax ID: a form that asked for one, or a certificate file whose text shows one, goes to the board.
+- A board member with a declared interest in PostGrid can't turn on or change the mailing of statements.
+
+### Maintenance
+
+- The programs that read uploaded files start the same way on every test computer, and a check finds one that wouldn't.
+
 ## 0.185.0 — 2026-12-25
 
 The portal can take over the routine steps of paying and matching bills: entering a clear bill, approving one the board already agreed to, and recording its payment from the bank statement. Every part is off until the board turns it on, and anything unusual still waits for a person. An invoice can be moved to another expense line when it is approved, and there are clearer rules for a bill approved by whoever entered it.

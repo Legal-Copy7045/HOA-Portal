@@ -1,0 +1,253 @@
+{
+ "branch": "claude/project-thread-smgdf3",
+ "reviewed_commit": "8514f997c506edf633ee59e5e52738e3a7b3639a",
+ "reviewed_at": "2026-12-24 17:02 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A certificate the board sent back is accepted by the portal alone when the vendor resubmits it",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2151,
+   "outcome": "fixed",
+   "note": "reads() leaves a round with any earlier decision to people; test return and resubmit"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "The 'balance jumped' check misses a charge dated on or before the last period's first day",
+   "file": "ledger/statement_checks.py",
+   "line": 35,
+   "outcome": "fixed",
+   "note": "The rise counts entries recorded after the last batch, whatever their date; test"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "A request that got no answer is never closed when the certificate arrives another way, and blocks next year's reminders",
+   "file": "operations/vendor_chase.py",
+   "line": 153,
+   "outcome": "fixed",
+   "note": "A request no longer needed is closed first, whatever the number of emails; test"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The board's renewal emails stay off after the portal has given up on the vendor",
+   "file": "operations/vendor_chase.py",
+   "line": 201,
+   "outcome": "fixed",
+   "note": "handled_vendors leaves out the ones given up on, so the board's emails resume; test"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "If reading a certificate fails unexpectedly, the board is never emailed that the form is waiting",
+   "file": "operations/certificate_reader.py",
+   "line": 189,
+   "outcome": "fixed",
+   "note": "Any failure to open the file counts as unread; a retry tells the board; test"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "A payment already on the account still holds the home's statement until its bank line is matched",
+   "file": "ledger/statement_checks.py",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "A deposit whose payment is on that account already holds nothing; test"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "A board member can close the held statement of their own home as 'not needed'",
+   "file": "comms/print_mail.py",
+   "line": 601,
+   "outcome": "fixed",
+   "note": "conflicts.refuse on the held home for not needed, audited; test"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "An expiring certificate goes silent when Vendor onboarding is switched off while the portal has a request open",
+   "file": "operations/vendor_chase.py",
+   "line": 196,
+   "outcome": "fixed",
+   "note": "handled_vendors is empty when the feature or the key is missing; test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A certificate the board sent back is accepted by the portal when the vendor sends it in again",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2151,
+   "outcome": "fixed",
+   "note": "Same as SIR-001"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The portal can cancel a form the vendor has just sent in",
+   "file": "operations/vendor_chase.py",
+   "line": 157,
+   "outcome": "fixed",
+   "note": "The portal cancels only a draft, checked under the lock; test"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A request the portal gave up on is never closed when the certificate comes another way",
+   "file": "operations/vendor_chase.py",
+   "line": 153,
+   "outcome": "fixed",
+   "note": "Same as SIR-003"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "After the portal gives up, the board still gets no renewal email about the expiring certificate",
+   "file": "operations/vendor_chase.py",
+   "line": 201,
+   "outcome": "fixed",
+   "note": "Same as SIR-004"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Reminders ask for a document that has arrived meanwhile",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1346,
+   "outcome": "fixed",
+   "note": "narrow_round drops what arrived, audited; test"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Closing a request by itself counts as 'a person called it off' for 180 days",
+   "file": "operations/vendor_chase.py",
+   "line": 109,
+   "outcome": "fixed",
+   "note": "closed_by_portal tells the two apart; test"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Emails that never went out count as reminders",
+   "file": "operations/vendor_chase.py",
+   "line": 132,
+   "outcome": "fixed",
+   "note": "Only links that went out count as emails; My items says when none did; test"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The days between emails may be longer than the link lives, and nobody is told the link is dead",
+   "file": "operations/standing_specs.py",
+   "line": 132,
+   "outcome": "fixed",
+   "note": "The days can't be more than the link's life; test"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The board is emailed to approve a form that was already decided while the portal read it",
+   "file": "operations/certificate_reader.py",
+   "line": 207,
+   "outcome": "fixed",
+   "note": "The round is read again before the board is told; test"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A certificate that can't be opened is retried and then the board is never told",
+   "file": "operations/certificate_reader.py",
+   "line": 163,
+   "outcome": "fixed",
+   "note": "Same as SIR-005"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Lowering the batch limit after the batch is prepared silently drops the month",
+   "file": "comms/statement_autosend.py",
+   "line": 152,
+   "outcome": "fixed",
+   "note": "Compared with the start of the unbroken approval (standing.on_since); tests"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A one-home resend of an opening statement becomes 'the last batch'",
+   "file": "comms/statement_autosend.py",
+   "line": 205,
+   "outcome": "fixed",
+   "note": "Opening statements are left out of the batches compared with; test"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A person closing or sending the batch meanwhile is recorded and emailed as 'were not mailed'",
+   "file": "comms/statement_autosend.py",
+   "line": 264,
+   "outcome": "fixed",
+   "note": "A batch a person took meanwhile is no failure; test"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "A special assessment installment counts as a jump and stops the batch",
+   "file": "ledger/statement_checks.py",
+   "line": 71,
+   "outcome": "fixed",
+   "note": "Special assessment installments don't count as a rise; test"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A payment already on the account still holds the statement as 'isn't on the account yet'",
+   "file": "ledger/statement_checks.py",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "Same as SIR-006"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "Automations says 'sent' for letters still waiting or held back in the worker",
+   "file": "comms/statement_autosend.py",
+   "line": 342,
+   "outcome": "fixed",
+   "note": "Words and numbers come from the finished send; test"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "A held statement marked 'Not needed' is reported as mailed by hand",
+   "file": "templates/comms/_paper_service.html",
+   "line": 22,
+   "outcome": "fixed",
+   "note": "Both places say mailed by hand or marked not needed"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "Paper mail tells people to print a batch the portal is about to mail",
+   "file": "templates/comms/paper_mail.html",
+   "line": 35,
+   "outcome": "fixed",
+   "note": "Paper mail says the portal mails it, with no print instruction; test"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "The manual check for automatic statements can't be completed on the test site as written",
+   "file": "regression/manual.yaml",
+   "line": 2693,
+   "outcome": "fixed",
+   "note": "MAN-1625 names the paused jobs to run; the invoice is checked in production"
+  }
+ ]
+}

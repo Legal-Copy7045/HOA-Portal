@@ -213,6 +213,7 @@ def _features_on() -> bool:
 
 def not_ready() -> str:
     """Why the automation can't be turned on yet, or ""."""
+
     if not features.enabled("books"):
         return Need(
             "Turn on Books and month-end close first, on Features.",

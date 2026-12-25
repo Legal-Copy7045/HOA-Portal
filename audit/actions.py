@@ -1719,6 +1719,12 @@ _SPECS = [
         "held_id",
         "fees_not_charged",
     ),
+    _spec(
+        "mailing.held_statement_closed",
+        "Statement held back: looked at, none mailed",
+        "held_id",
+        "fees_not_charged",
+    ),
     _spec("mailing.service_checked", "Returned service letter: address checked", "piece_id"),
     # D-PAPERFEE (owner 2026-12-17): the board's paper mail fee on an
     # optional letter, posted when the letter is recorded mailed (ids and
@@ -3838,6 +3844,19 @@ _SPECS = [
         "refund",
         "automatic",
     ),
+    # D-STATEMENT-AUTO, D-VENDOR-CHASE: what the portal did by itself.
+    _spec(
+        "mailing.statements_auto",
+        "Paper statements: what the portal did by itself",
+        "period",
+        "outcome",
+        "letters",
+        "held",
+        "estimated_cents",
+        "standing_id",
+    ),
+    _spec("vendor.onboarding_narrowed", "Vendor asked for fewer documents", "round_id", "dropped"),
+    _spec("vendor.certificate_read", "Vendor certificate read by AI", "submission_id", "unclear"),
     # Add a document (D-ADD-DOC): never the file's name or what it says.
     _spec("document.added", "Document added to be sorted", "type", "scan", "by_hand", "email_id"),
     _spec("document.added_read", "Added document read by AI", "kind", "fields", "model"),

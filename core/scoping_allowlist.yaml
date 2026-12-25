@@ -678,6 +678,12 @@
   "remove_bring_item": {uses: 1, reason: "bring list: remove line"}
   "remove_want": {uses: 1, reason: "bring list: detach lines"}
   "wants_for": {uses: 1, reason: "bring list: wants"}
+"comms/statement_autosend.py":
+  "_batches": {uses: 1, reason: "automatic statements: earlier statement batches PostGrid took, to compare the letter count"}
+  "_run_of": {uses: 1, reason: "automatic statements: what the portal did with one period's batch (counts, no home)"}
+  "_went": {uses: 1, reason: "How many of a batch were held back: a number for the Automations page, no home named"}
+  "failed": {uses: 1, reason: "automatic statements: the run a failed send belongs to, to tell the board"}
+  "recent": {uses: 1, reason: "automatic statements: the last runs for the board's Automations page (counts, no home)"}
 "comms/testmail.py":
   "_insert": {uses: 4, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
   "remove": {uses: 2, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
@@ -757,7 +763,6 @@
 "community/checklist.py":
   "_autopay_offer": {uses: 1, reason: "the signed-in owner's own homes (roles.owned_lot_ids, payable_lot_ids) read to offer or show automatic payments; no other home"}
   "_has_asked": {uses: 1, reason: "own checklist: has asked"}
-  "_profile": {uses: 1, reason: "own checklist profile"}
   "_welcome_letter_step": {uses: 1, reason: "welcome letter saved"}
 "community/config_transfer.py":
   "blank_problems": {uses: 1, reason: "config import: is this install blank"}
@@ -946,7 +951,6 @@
   "link_login": {uses: 1, reason: "link_login"}
   "lot_letter_recipient": {uses: 1, reason: "letter recipient"}
   "lots_by_ids": {uses: 1, reason: "lots by ids"}
-  "needs_address_check": {uses: 1, reason: "address check"}
   "nominate_sysadmin": {uses: 1, reason: "nominate_sysadmin"}
   "notice_choice_counts": {uses: 1, reason: "notice choice counts"}
   "notice_choice_due.read": {uses: 1, reason: "notice choice due"}
@@ -954,6 +958,7 @@
   "notice_emails_for_users": {uses: 1, reason: "notice emails for users"}
   "old_address": {uses: 1, reason: "old mailing address"}
   "own_first_phone": {uses: 1, reason: "own phone for a form"}
+  "own_profile.read": {uses: 1, reason: "One person's contact profile, by the id the caller already may see: for their checklist, and yes or no whether to check the address"}
   "owner_notice_plan": {uses: 1, reason: "notice recipients"}
   "owner_notice_recipients": {uses: 1, reason: "notice recipients"}
   "paper_mail_groups": {uses: 1, reason: "paper mail recipients"}
@@ -2039,6 +2044,9 @@
 "ledger/stages.py":
   "_batch_state": {uses: 1, reason: "stage tracker"}
   "_budget_state": {uses: 1, reason: "budget stage"}
+"ledger/statement_checks.py":
+  "_rose": {uses: 1, reason: "The sum of one account's entries, for the worker to compare; only whether it jumped is kept"}
+  "_with_attorney": {uses: 1, reason: "automatic statements: whether a home on the batch has a case with the attorney (its statement waits)"}
 "ledger/statement_email.py":
   "deliver_mail_fallback": {uses: 1, reason: "statement mailed after a failed email (system after-commit send, that account only)"}
   "recipients": {uses: 1, reason: "statement email recipients"}
@@ -2111,6 +2119,8 @@
   "_vendor_version": {uses: 1, reason: "the vendor's record as a hash, to refuse an approval of what the page no longer shows"}
 "operations/bills.py":
   "_claims": {uses: 1, reason: "bill duplicate check with no reader: the portal's own check for a claim of the same amount and payee; a person's check reads for_user"}
+"operations/certificate_reader.py":
+  "process": {uses: 1, reason: "the worker reads one submitted vendor certificate by its id (no signed-in actor)"}
 "operations/onboarding_views.py":
   "_render_review": {uses: 1, reason: "vendor conflict people"}
   "action": {uses: 1, reason: "vendor conflict link"}
@@ -2148,6 +2158,8 @@
   "start_on_staff_reply": {uses: 1, reason: "reply moves to in progress"}
   "submit_request": {uses: 1, reason: "open request cap"}
   "submit_request_for_person": {uses: 1, reason: "request for person"}
+"operations/vendor_chase.py":
+  "run": {uses: 1, reason: "the daily job asks vendors for documents (no signed-in actor)"}
 "operations/vendor_checks.py":
   "clearing_suggestions": {uses: 1, reason: "bank feed for vendor checks"}
 "operations/vendor_onboarding.py":
