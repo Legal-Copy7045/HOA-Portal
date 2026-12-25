@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-re8pzr",
- "reviewed_commit": "cc996f7ad3837ffc72b335fb1c57ef65e11cef26",
- "reviewed_at": "2026-12-25 23:28 UTC",
+ "reviewed_commit": "1c919caf8814483b992d4d1ad2ffd858b5fad1b8",
+ "reviewed_at": "2026-12-25 23:45 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -192,6 +192,16 @@
    "line": 602,
    "outcome": "fixed",
    "note": "deliver_mail_fallback stops for a bankruptcy hold",
+   "issue": "#766"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The waiting statement letter still ignores a bankruptcy hold when the home has a sale date recorded",
+   "file": "ledger/statement_email.py",
+   "line": 618,
+   "outcome": "catch-up",
+   "note": "low: a sale recorded in the minutes a letter waits, in a bankruptcy; a person still prints it",
    "issue": "#766"
   }
  ]

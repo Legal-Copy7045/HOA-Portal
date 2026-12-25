@@ -16,7 +16,7 @@ Diff-scoped security review (bugs, claims, exposure) and the line-level logic pa
 
 ## Left for later (#766)
 
-BUG-003, BUG-005, BUG-006, EXP-002, SIR-504, SIR-506, SIR-507, all low.
+BUG-003, BUG-005, BUG-006, EXP-002, SIR-504, SIR-506, SIR-507, SIR-510, all low.
 
 ## Not tried
 
