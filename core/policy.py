@@ -106,6 +106,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "role.auditor.manage": frozenset({BOARD}),
     "role.manager.manage": frozenset({BOARD}),
     "community.manage_rules": frozenset({BOARD}),
+    # Within the board's maximum; starts with the President and the Treasurer
+    # (core.board_matrix.DEFAULTS, D-AUTOMATIONS).
+    "automation.set_tolerances": frozenset({BOARD}),
     "directory.view": frozenset({OWNER, BOARD, MANAGER}),
     # The lot map's street names (owner 2026-12-10): one board member, audited;
     # not an elevated action.

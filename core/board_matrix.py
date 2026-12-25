@@ -5,7 +5,8 @@ The matrix lists the board's own actions only (the actions in
 ``core.policy.PERMISSIONS`` that only the board holds) by five columns:
 President, Vice President, Treasurer, Secretary and Director (a board member
 holding no office). Every box is ticked by default, which is the portal's
-behaviour before this decision. The board may only **narrow** an action to
+behaviour before this decision, except the few actions in :data:`DEFAULTS`.
+The board may only **narrow** an action to
 certain offices; it can never give a power to anyone outside the board, and
 nothing here shows or changes the owners', the manager's, ARC reviewers',
 auditors' or the sysadmin's permissions.
@@ -68,6 +69,12 @@ COLUMNS: tuple[tuple[str, str], ...] = (
 )
 COLUMN_KEYS = tuple(k for k, _ in COLUMNS)
 COLUMN_LABELS = dict(COLUMNS)
+# Where an action starts when it isn't every board member's. The board changes it
+# like any other box, to more offices or fewer.
+DEFAULTS: dict[str, frozenset[str]] = {
+    # Owner 2026-12-24: tolerances within the board's maximum (D-AUTOMATIONS).
+    "automation.set_tolerances": frozenset({PRESIDENT, TREASURER}),
+}
 KIND = "board.permissions"
 FALLBACK_RULE = "board.permission_fallback_days"
 FALLBACK_DEFAULT_DAYS = 3
@@ -173,6 +180,11 @@ def narrowable() -> frozenset[str]:
 # --- Reading the matrix ---------------------------------------------------------------------
 
 
+def starting(action: str) -> frozenset[str]:
+    """The columns ticked until the board changes them."""
+    return DEFAULTS.get(action, frozenset(COLUMN_KEYS))
+
+
 def current_version():
     from core.models import BoardPermissionMatrix
 
@@ -185,9 +197,10 @@ def _read_current() -> dict[str, frozenset[str]]:
 
 
 def current(user=None) -> dict[str, frozenset[str]]:
-    """action -> ticked columns, for the narrowed actions only (none: every
-    box ticked). Read once per page (``core.request_cache``) and remembered
-    on the login like its roles (a new version clears both)."""
+    """action -> ticked columns, for the actions the board changed only (none:
+    every box as it started, :func:`starting`). Read once per page
+    (``core.request_cache``) and remembered on the login like its roles (a new
+    version clears both)."""
     from core import request_cache
 
     if user is not None and user is not policy.SYSTEM:
@@ -203,8 +216,8 @@ def current(user=None) -> dict[str, frozenset[str]]:
 
 
 def clean(narrowed) -> dict[str, frozenset[str]]:
-    """Keep only narrowable actions and known columns; an action with every
-    box ticked is not narrowed."""
+    """Keep only narrowable actions and known columns; an action whose boxes
+    are as they started is left out."""
     out: dict[str, frozenset[str]] = {}
     if not isinstance(narrowed, dict):
         return out
@@ -213,7 +226,7 @@ def clean(narrowed) -> dict[str, frozenset[str]]:
         if action not in allowed or not isinstance(cols, list | tuple | set | frozenset):
             continue
         ticked = frozenset(c for c in cols if c in COLUMN_KEYS)
-        if ticked != frozenset(COLUMN_KEYS):
+        if ticked != starting(action):
             out[action] = ticked
     return out
 
@@ -314,8 +327,8 @@ def decide(user, roles, action: str, *, matter=None, since=None, second=None):
         return True, ""
     if action in SHARED_SECOND and second is not False:
         return True, ""  # a second approval, or no context to judge (a page)
-    ticked = current(user).get(action)
-    if ticked is None:
+    ticked = current(user).get(action, starting(action))
+    if ticked == frozenset(COLUMN_KEYS):
         return True, ""
     if columns_of(roles) & ticked:
         return True, ""
@@ -330,7 +343,7 @@ def decide(user, roles, action: str, *, matter=None, since=None, second=None):
 
 
 def refusal(action: str, user=None) -> str:
-    ticked = current(user).get(action, frozenset())
+    ticked = current(user).get(action, starting(action))
     names = [COLUMN_LABELS[c] for c in COLUMN_KEYS if c in ticked]
     who = " or ".join(names) if names else "another board office"
     return (
@@ -390,8 +403,8 @@ def able_people(action: str, base: set[int]) -> set[int]:
         return base & set(officers)
     if action not in narrowable():
         return base
-    ticked = _read_or_cached().get(action)
-    if ticked is None:
+    ticked = _read_or_cached().get(action, starting(action))
+    if ticked == frozenset(COLUMN_KEYS):
         return base
     people = set(eligible(ticked))
     return base & people if people else base
@@ -454,17 +467,17 @@ def parse(post) -> dict[str, frozenset[str]]:
 
 def describe(narrowed: dict[str, frozenset[str]]) -> str:
     if not narrowed:
-        return "Check every box: every board member may take every board action"
+        return "Every box as it started"
     n = len(narrowed)
-    return f"Narrow {n} board action{'s' if n != 1 else ''} to certain offices"
+    return f"Choose the offices for {n} board action{'s' if n != 1 else ''}"
 
 
 def changes(old: dict, new: dict) -> list[dict]:
     """[{action, label, before, after}] for the rows that differ."""
     out = []
     for action in sorted(set(old) | set(new), key=label):
-        before = old.get(action, frozenset(COLUMN_KEYS))
-        after = new.get(action, frozenset(COLUMN_KEYS))
+        before = old.get(action, starting(action))
+        after = new.get(action, starting(action))
         if before != after:
             out.append(
                 {

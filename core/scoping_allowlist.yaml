@@ -370,6 +370,7 @@
   "thread_of_about": {uses: 1, reason: "inbox arc decision thread"}
   "with_current_state": {uses: 1, reason: "inbox state annotation"}
 "comms/inbox_documents.py":
+  "_take_bills": {uses: 1, reason: "The worker, as the portal: a new emailed bill of a vendor the board switched this on for; no person to scope by"}
   "deleted": {uses: 1, reason: "Yes or no, under the email's lock: a document is never filed from an email deleted as junk, whoever holds its open copy"}
   "filed": {uses: 1, reason: "The one email a person opened a form from: marks its file as filed for everyone, after their own permission was checked"}
   "notice": {uses: 1, reason: "The phishing reasons and sender of the one email a bill came from, for the person already allowed to see that bill"}
@@ -378,6 +379,7 @@
   "rows_for": {uses: 1, reason: "The files and readings of the one email the person's own Inbox scope already opened"}
   "senders": {uses: 1, reason: "Addresses that sent bills the board approved, to compare with a new bill's sender; yes or no reaches the page"}
   "sent_on": {uses: 1, reason: "Yes or no: a board member's or the manager's checked address sent it, so their own name and home are not filled in"}
+  "staff_user": {uses: 1, reason: "Whose login sent a bill on, so that person never approves it; not shown to anyone"}
   "start_reading": {uses: 1, reason: "How often this one email was read, to name the next run; a number only"}
   "use": {uses: 2, reason: "One email's own file, copied for a person with inbox.act and document.add; a file of another email is 404"}
 "comms/inbox_filing.py":

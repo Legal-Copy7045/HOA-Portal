@@ -61,14 +61,14 @@ def _rows(narrowed: dict, proposed: dict | None) -> list[dict]:
             if action not in actions:
                 continue
             locked = board_matrix.LOCKED.get(action, "")
-            ticked = narrowed.get(action, frozenset(board_matrix.COLUMN_KEYS))
-            after = (proposed or {}).get(action, frozenset(board_matrix.COLUMN_KEYS))
+            ticked = narrowed.get(action, board_matrix.starting(action))
+            after = (proposed or {}).get(action, board_matrix.starting(action))
             rows.append(
                 {
                     "action": action,
                     "label": labels[action],
                     "locked": locked,
-                    "narrowed": action in narrowed,
+                    "narrowed": len(ticked) < len(board_matrix.COLUMN_KEYS),
                     "changed": proposed is not None and after != ticked,
                     "cells": [
                         {"key": key, "label": label, "ok": key in ticked}

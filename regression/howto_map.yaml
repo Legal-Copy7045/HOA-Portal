@@ -84,3 +84,4 @@ features:
   alerts.yaml@0.183.0: ["Turn text messages on or off", "Send an urgent text message"]
   service_topups.yaml@0.184.0: ["Match a service's top-ups on the bank statement", "Enter PostGrid's monthly bill"]
   emergency_lines_1224.yaml@0.184.0: ["Keep the emergency sheet right"]
+  automations_1224.yaml@0.185.0: ["Let the portal handle routine bills by itself", "Check a bank payment the portal couldn't match", "Approve an invoice"]

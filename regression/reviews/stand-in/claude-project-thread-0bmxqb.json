@@ -1,0 +1,190 @@
+{
+ "branch": "claude/project-thread-0bmxqb",
+ "reviewed_commit": "d8f72e7940d148928ba1da8e341d944b9d211bcd",
+ "reviewed_at": "2026-12-24 16:55 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A board member who submits an invoice still counts as its approver through the routine bills list",
+   "file": "operations/routine_bills.py",
+   "line": 148,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Whoever uploaded a bill can approve it when somebody else confirmed it",
+   "file": "operations/services.py",
+   "line": 437,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "A generic bank description learned once counts as surely naming that vendor",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 281,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "My items asks the submitter to approve an invoice they can't approve",
+   "file": "core/my_items.py",
+   "line": 341,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "One unpayable bill hides the buttons of every other bill that fits the line",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 428,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "Submitting someone else's entry can leave too few people to approve it",
+   "file": "operations/services.py",
+   "line": 556,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Whoever uploaded a bill can approve it when another person saves the invoice from it",
+   "file": "operations/services.py",
+   "line": 437,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A routine bill is approved on the strength of the very person who submitted it",
+   "file": "operations/routine_bills.py",
+   "line": 148,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Changing the expense line skips the board's narrowing of invoice approval",
+   "file": "operations/services.py",
+   "line": 816,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A bank line above a vendor's open bill is still coded by a rule, booking the cost twice",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 409,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "My items asks a submitter to approve an invoice they may no longer approve",
+   "file": "core/my_items.py",
+   "line": 341,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "One vendor that can't be paid removes every payment button of a bank line",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 428,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A learned generic bank text now outranks the vendor the line names",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 281,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "An approval that needs more or other people behind it can't be approved again with the same limits",
+   "file": "operations/standing.py",
+   "line": 346,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The advice to reject and enter the invoice again can't be followed with its own number",
+   "file": "operations/services.py",
+   "line": 826,
+   "outcome": "fixed",
+   "note": "The words name a changed number"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Changing the line alone never offers the missing passkey check",
+   "file": "operations/services.py",
+   "line": 837,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "Payments the portal records make the next person look like an unusual actor",
+   "file": "ledger/anomalies.py",
+   "line": 815,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Emailed bills are taken from more senders, and from less proven vendors, than the decision says",
+   "file": "operations/bill_auto.py",
+   "line": 204,
+   "outcome": "fixed",
+   "note": "The decision, Settings text and manual now say what the code does"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "info",
+   "title": "Pages still say only the person who entered an invoice is barred",
+   "file": "core/role_map.py",
+   "line": 616,
+   "outcome": "fixed",
+   "note": "Both pages say entered, sent in or submitted"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "Stray space before a full stop on the upload box",
+   "file": "templates/operations/_bill_upload.html",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "Changed in a801da59 with tests"
+  }
+ ]
+}

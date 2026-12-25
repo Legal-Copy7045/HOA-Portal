@@ -2730,10 +2730,13 @@ def test_nobody_off_the_board_records_an_offices_duties(world, as_, effects, who
 def test_holding_an_office_grants_no_extra_power(world):
     from core import policy
 
-    for action in policy.PERMISSIONS:
-        assert policy.can(world.user("treasurer"), action) == policy.can(
-            world.user("director"), action
-        ), action
+    differ = [
+        action
+        for action in policy.PERMISSIONS
+        if policy.can(world.user("treasurer"), action) != policy.can(world.user("director"), action)
+    ]
+    # Starts with the President and the Treasurer (owner 2026-12-24); the board's to change.
+    assert differ == ["automation.set_tolerances"]
 
 
 @pytest.mark.scenario("offices.read")

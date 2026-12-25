@@ -23,10 +23,11 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from core import background, policy
-from ledger.bankfeeds import connections, feed, imports, jobs, matching, services
+from ledger.bankfeeds import connections, feed, imports, jobs, matching, services, settle
 from ledger.bankfeeds.base import BankFeedError
 from ledger.bankfeeds.models import ImportKind, ImportStatus, SimpleFINAccount, StatementImport
 from ledger.models import FEED_PROVIDERS
@@ -635,17 +636,56 @@ def bank_import_file(request, pk):
     return serve(request, imp, att.pk)
 
 
+MOST_BILLS = 500  # one bank line pays
+
+
+def _pay_bills(request):
+    """A bank line on Invoices is the payment of the chosen invoices (D-BILL-SETTLE)."""
+    from operations.models import Invoice
+
+    policy.require(request.user, "invoice.record_payment")
+    line = settle.line_for(_int(request.POST.get("line")))
+    ids = {_int(x) for x in request.POST.getlist("invoice")} - {None}
+    if len(ids) > MOST_BILLS:
+        messages.error(request, "Too many invoices for one bank line. Record them by hand.")
+        return redirect(reverse("invoices") + "#bank-payments")
+    invoices = list(Invoice.objects.filter(pk__in=ids).select_related("vendor"))
+    if line is None or not ids or len(invoices) != len(ids):
+        raise Http404
+    try:
+        settle.settle(
+            line,
+            invoices,
+            actor=request.user,
+            note=request.POST.get("note", ""),
+            part=bool(request.POST.get("part")),
+            request=request,
+        )
+        messages.success(request, "Payment recorded and matched to the bank line.")
+    except settle.SettleError as exc:
+        messages.error(request, str(exc))
+    return redirect(reverse("invoices") + "#bank-payments")
+
+
 @login_required
 @require_POST
 def bank_match(request):
     policy.require(request.user, "bank_feed.match")
+    if request.POST.get("action") == "pay":
+        return _pay_bills(request)
     try:
         if request.POST.get("action") == "undo":
             match = get_object_or_404(
                 matching.active_matches(), pk=_int(request.POST.get("match")) or 0
             )
             matching.undo(match, actor=request.user, request=request)
-            messages.success(request, "Match undone.")
+            messages.success(
+                request,
+                "Undone. The invoice waits for its payment again."
+                if match.kind == "payment"
+                and settle.BankSettlementItem.objects.filter(match=match).exists()
+                else "Match undone.",
+            )
         elif request.POST.get("action") == "confirm":
             line = get_object_or_404(services.live_lines(), pk=_int(request.POST.get("line")) or 0)
             matching.confirm(

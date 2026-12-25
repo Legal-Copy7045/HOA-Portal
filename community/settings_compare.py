@@ -375,6 +375,11 @@ def _board_permissions(words: _Words) -> dict:
     out = {}
     for action in sorted(board_matrix.narrowable()):
         cols = narrowed.get(action)
+        start = board_matrix.starting(action)
+        if cols is None and start != frozenset(board_matrix.COLUMN_KEYS):
+            cols = [c for c in board_matrix.COLUMN_KEYS if c in start]
+        elif cols is not None and set(cols) == set(board_matrix.COLUMN_KEYS):
+            cols = None
         out[action] = _item(
             board_matrix.label(action),
             "all" if cols is None else ",".join(cols),
