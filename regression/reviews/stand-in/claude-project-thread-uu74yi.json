@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-uu74yi",
- "reviewed_commit": "d1564eafab97671d7e37135a0af75f52e61a7b1e",
- "reviewed_at": "2026-12-25 02:45 UTC",
- "reviewer": "stand-in",
+ "reviewed_commit": "2e1cee8438ccc460553fa74238b4ab274cfbe0f8",
+ "reviewed_at": "2026-12-25 07:44 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
- "passes": 3,
+ "passes": 4,
  "findings": [
   {
    "id": "SIR-001",
@@ -194,6 +194,107 @@
    "line": 194,
    "outcome": "fixed",
    "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "BUG-011",
+   "severity": "low",
+   "title": "While the server's scripts are 0.186.0 but the running image is older, the nightly backup silently skips the off-site copy and succeeds",
+   "file": "infra/poc/backup.sh",
+   "line": 175,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-012",
+   "severity": "low",
+   "title": "Paying a special assessment hides an unusual rise from the check that holds a statement back",
+   "file": "ledger/statement_checks.py",
+   "line": 44,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-013",
+   "severity": "low",
+   "title": "A deposit that names more than three homes holds back only the first three",
+   "file": "ledger/statement_checks.py",
+   "line": 62,
+   "outcome": "catch-up",
+   "note": "Shared last name on more than three homes; left with the other small points",
+   "issue": "#735"
+  },
+  {
+   "id": "BUG-014",
+   "severity": "low",
+   "title": "Paper mail tells people to print the batch while the portal is sending it and after it was mailed",
+   "file": "comms/statement_autosend.py",
+   "line": 397,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "EXP-011",
+   "severity": "low",
+   "title": "A request the portal opened has no starter, so where one approval is enough one board member can redirect it, answer it and approve it",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1998,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "EXP-012",
+   "severity": "low",
+   "title": "A nightly backup with an off-site bucket set up now ends as done when the upload check fails for any reason",
+   "file": "infra/poc/backup.sh",
+   "line": 182,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SEC-011",
+   "severity": "low",
+   "title": "Paper statements keep going to PostGrid under a board member's approval after that member is named in PostGrid's conflict disclosure",
+   "file": "comms/statement_autosend.py",
+   "line": 267,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SEC-012",
+   "severity": "low",
+   "title": "'A W-9 is never read' holds only for what the form asked for, not for what the uploaded PDF contains",
+   "file": "operations/certificate_reader.py",
+   "line": 178,
+   "outcome": "catch-up",
+   "note": "A file whose own text shows a W-9 goes to the board unread; a scanned one is left",
+   "issue": "#735"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "The guard on started programs passes a function that sets its environment only when none was handed in",
+   "file": "core/tests/child_starts.py",
+   "line": 83,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "A backup taken with the new script while the old worker still runs skips the off-site copy and blames a missing write key",
+   "file": "infra/poc/backup.sh",
+   "line": 175,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "info",
+   "title": "When only the off-site heartbeat fails, the script says the off-site copy failed",
+   "file": "infra/poc/backup.sh",
+   "line": 170,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
   }
  ]
 }
