@@ -117,9 +117,12 @@ def demo_module(stdout=None):
 
 
 def seed_name(own: str) -> str:
-    """test_hoa_gw3 -> test_hoa_seed_<run> (one per run and server)."""
+    """test_hoa_gw3 -> test_hoa_1224_seed_<run> (one per run, server and day: near midnight
+    some tests are still on the day before, and neither day's seed may drop the other's, #601)."""
+    from django.utils import timezone
+
     base = template_db.template_name(own, _worker())[: -len("_template")]
-    return f"{base}_seed_{_run_id()}"
+    return f"{base}_{timezone.localdate():%m%d}_seed_{_run_id()}"
 
 
 def _run_id() -> str:

@@ -757,7 +757,7 @@ def recused_members(meeting) -> dict:
     for person in agenda.serving_people():
         if person.user_id is None:
             continue
-        own = {item.pk for item in items if agenda._is_own(person, item)}
+        own = {item.pk for item in items if agenda.is_own_item(person.user, item)}
         if own:
             out[person.user] = own
     serving = {p.user for p in agenda.serving_people() if p.user_id is not None}

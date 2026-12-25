@@ -11,6 +11,39 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.183.1 — 2026-12-25
+
+Approvals of a vendor count only for the record they were given for. Papers about a board member's own matter are withheld in more places, and a server update that was put off is checked again by itself.
+
+### Changed
+
+- When a vendor's record changes, earlier approvals stop counting and those board members approve again. Approvals given before this update count as before.
+- A board packet for a coming meeting is made again overnight when a paper in it became withheld from one of its readers. Packets of past meetings stay as they are.
+- "Check and send the minutes" shows in My items to everyone who may do it.
+- A server update that was put off during a network outage is checked again after a restart and every week.
+- An update started by hand on a server that runs a release taken back says so and installs nothing.
+- Correction to the notes of 0.177.1: a former owner with no working email and no mailing address is not told of a balance. My items tells the board instead.
+
+### Fixed
+
+- While a corrected certified copy of the minutes waits for its malware scan, the earlier copy, still valid, can be downloaded.
+- A board packet is made again even when a document in it was archived since, or when the member who built it no longer serves.
+- A volunteer whom the runners take off a list counts as one who dropped out, so the runners hear again once the place is filled.
+- A deed change that keeps the owner's account keeps the hours at which it was first recorded.
+- An opening balance moved to another owner's account by a backdated sale still counts as loaded.
+- A sole board member can read the records that were withheld from them while there were other members.
+
+### Security
+
+- The PDF record of a private decision is closed at once to the board member or manager whose own matter it is.
+- The scan reader takes work only from the portal's worker, never from a program inside its own container.
+- On a server where a restore stopped halfway, no server task starts, and new backup keys are kept beside the earlier ones.
+
+### Maintenance
+
+- Tests that run over midnight no longer mix two days.
+- The clean-up script for test databases refuses a server address that is not written plainly.
+
 ## 0.183.0 — 2026-12-24
 
 Architectural (ARC) decisions are plainer. A denial says not to start the work and shows how to appeal, once, by the deadline. An approval letter asks for the acknowledgment in a box under the decision. A neighbor's objection stands out to the people who decide. Text messages are no longer only for homeowners.

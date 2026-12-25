@@ -640,7 +640,7 @@ def test_an_update_kept_in_an_outage_is_checked_again(host, ending):
     if ending == "undone":
         # The tunnel stays away with the earlier version too: not the update's doing, so it
         # is tried again soon and the message says what was seen (#503 EXP-002).
-        assert "still not connected" in result.stderr and " run" in _later(host)
+        assert "still not connected" in result.stderr and " retry" in _later(host)
         # Once: the next try undone in the same way waits for the weekly run.
         (host / "later.log").unlink()
         _pkgs(host, **DOCKER)
@@ -747,3 +747,84 @@ def test_a_check_after_an_outage_leaves_intrusion_monitoring_alone(host):
     _run(host)
     assert _state(host, "run").startswith("updated-unchecked ")
     assert _state(host, "unchecked") == "docker-ce 5:29.1.0-1 5:29.2.0-1"
+
+
+def _kept_in_an_outage(host, **versions):
+    _pkgs(host, **{**DOCKER, **versions})
+    _cands(host, docker_ce="5:29.2.0-1", docker_ce_cli="5:29.2.0-1")
+    _tunnel_away(host)
+    (host / "cloudflare_down").touch()
+    _run(host)
+    assert _state(host, "unchecked")
+    (host / "later.log").unlink()
+
+
+@needs_bash
+def test_the_weekly_run_checks_a_kept_update_first(host):
+    """#597 point 2: a restart dropped the six-hour check, and the weekly run stopped before it."""
+    _kept_in_an_outage(host)
+    (host / "cloudflare_down").unlink()
+    result = _run(host)  # the tunnel stays away though Cloudflare answers: undone, not redone
+    log = (host / "apt.log").read_text()
+    assert log.count("allow-downgrades") == 1 and log.count("--only-upgrade") == 1, result.stderr
+    assert _state(host, "run").startswith("rolled-back ")
+    script = (POC / "host-updates.sh").read_text()
+    assert "OnBootSec=15min" in script and "enable --now hoa-host-updates-boot.timer" in script
+
+
+@needs_bash
+def test_an_update_of_the_monitoring_alone_is_not_called_unchecked(host):
+    """0.183.1 SIR-506: the check of the kept update, just before, still found the outage."""
+    _kept_in_an_outage(host, falco="0.41.0")
+    _cands(host, falco="0.42.0")
+    waits = host / "bin" / "systemd-run"  # the tunnel is back right after that check
+    waits.write_text(f'#!/usr/bin/env bash\nrm -f "{host}/away"\n')
+    result = _run(host)
+    assert _state(host, "run").startswith("updated "), result.stdout + result.stderr
+    assert not _state(host, "unchecked")  # the tunnel is up: the earlier update is checked too
+
+
+@needs_bash
+def test_only_one_check_waits_at_a_time(host):
+    _kept_in_an_outage(host)
+    systemctl = host / "bin" / "systemctl"
+    systemctl.write_text(
+        '#!/usr/bin/env bash\ncase "$*" in list-units*) echo "hoa-host-updates-recheck-1.timer" ;; '
+        "esac\n"
+    )
+    _run(host)
+    assert not _later(host) and _state(host, "unchecked")
+
+
+@needs_bash
+def test_a_second_try_that_cannot_start_is_not_used_up(host):
+    """#597 point 3."""
+    _kept_in_an_outage(host)
+    (host / "cloudflare_down").unlink()
+    _run(host, "recheck")
+    assert _state(host, "retry") and not _state(host, "retried")
+    (host / "later.log").unlink()
+    (host / "unhealthy").touch()
+    _run(host, "retry")
+    assert _state(host, "retry") and _later(host).rstrip().endswith(" retry")
+    (host / "unhealthy").unlink()
+    (host / "later.log").unlink()
+    (host / "away").unlink()
+    assert "tried again already" in _run(host, "retry").stderr
+    assert not _state(host, "retry") and not _later(host)
+    before = (host / "apt.log").read_text()
+    _run(host, "retry")  # nothing is owed any more
+    assert (host / "apt.log").read_text() == before
+
+
+@needs_bash
+def test_a_tunnel_check_clears_no_earlier_warning(host):
+    """#597 point 4: it never looked at Falco."""
+    _kept_in_an_outage(host)
+    folder = next(p.parent for p in host.rglob("unchecked"))
+    (folder / "attention").write_text("failed 1\n")
+    (host / "away").unlink()
+    (host / "cloudflare_down").unlink()
+    _run(host, "recheck")
+    assert _state(host, "run").startswith("updated ")
+    assert _state(host, "attention").startswith("failed")

@@ -2755,7 +2755,7 @@ _HOLD = A("mail_hold", why="D173: the pre-launch hold on the production stage")
 VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
     "signin.phone_codes": (
         (A("feature:phone_signin", why="the board's switch for codes by phone"),),
-        (A("mail_hold", why="D173: under the hold codes read available after go-live"),),
+        (A("mail_hold", why="D173: under the hold codes read available once owner accounts open"),),
     ),
     # Books and finance controls (B084)
     "books.close": ((_LEVEL,), (_SETUP,)),
