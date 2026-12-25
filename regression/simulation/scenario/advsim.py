@@ -545,11 +545,13 @@ def _claim_paid_closed(ctx):
 
 
 def _late_fee_on(ctx, lot):
+    from community.rules import rule
     from ledger import services as ledger
 
     by = others(ctx, ctx.board_owner)[0]
+    fee = int(rule("late_fee.cents"))  # none above the fee the board set (D-LATE-FEE-AUTO)
     return ledger.post_charge(
-        lot=lot, kind="late_fee", amount_cents=2_500, description="Late fee (adv)", actor=by
+        lot=lot, kind="late_fee", amount_cents=fee, description="Late fee (adv)", actor=by
     )
 
 

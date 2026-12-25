@@ -456,10 +456,9 @@ FILE_UPLOAD_HANDLERS = [
 ]
 
 # Ledger, decision D21: the board posts late fees from the late list with a
-# button (on by default); the daily task posts them automatically only when
-# the board switches on the late_fee.auto_apply rule (off by default) in
-# Community settings. This setting is the server's emergency off switch for
-# both.
+# button (on by default); the daily task posts them automatically only under
+# the board's standing approval (Settings, Automations; D-LATE-FEE-AUTO). This
+# setting is the server's emergency off switch for both.
 LEDGER_LATE_FEES_ENABLED = env.bool("LEDGER_LATE_FEES_ENABLED", default=True)
 # Online payments (D32-payments): "none" or "stripe" (hosted Checkout; the app
 # never sees card or bank numbers). The key lives only in the server's .env:

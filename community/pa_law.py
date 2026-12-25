@@ -297,16 +297,10 @@ GUIDES: dict[str, Guide] = {
     "late_fee.cents": Guide(
         DECLARATION,
         f"The association may charge for late payment of assessments ({ACT} § 5302(a)(11)), "
-        "and late charges form part of its lien (§ 5315). The Act sets no amount. The portal "
-        "never applies them automatically unless the board switches that on.",
+        "and late charges form part of its lien (§ 5315). The Act sets no amount, and the "
+        "Declaration names interest only: adopt the fee by resolution and cite it here.",
         "$25.00 per late month: collection policy adopted by Board resolution under "
         "Declaration §6.5.",
-    ),
-    "late_fee.auto_apply": Guide(
-        BOARD,
-        f"The Act allows charges for late payment ({ACT} § 5302(a)(11)) but says nothing about "
-        "automation. Settle the amount, grace period and notice before switching it on.",
-        "Off: Board resolution 2027-02 (collection policy).",
     ),
     "collections.notice_days": Guide(
         BOARD,

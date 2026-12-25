@@ -738,9 +738,9 @@ def _fail(send: ServiceSend, message: str, job: Progress | None) -> dict:
             },
         )
         if send.standing_id:
-            from comms import statement_autosend
+            from comms import auto_mail
 
-            statement_autosend.failed(send)
+            auto_mail.failed(send)
     return {"state": Step.FAILED}
 
 
@@ -749,11 +749,15 @@ def _finish(send: ServiceSend, result: dict) -> dict:
     return {"state": Step.FINISHED, **result}
 
 
-def _result_from(row) -> dict:
+def _result_from(row, send: ServiceSend) -> dict:
     """The result of a send that stopped after it was recorded; the cost of a
     collection notice is charged now if it was not yet."""
     try:
-        charged, problem = print_mail.charge_notice(row, actor=row.sent_by or SYSTEM)
+        charged, problem = print_mail.charge_notice(
+            row,
+            actor=row.sent_by or SYSTEM,
+            sender=send.standing.proposed_by if send.standing else None,
+        )
     except Exception as exc:  # the letters went: the send is finished either way
         logger.warning("comms.service_send_charge", extra={"exc_type": type(exc).__name__})
         charged, problem = 0, "The mailing cost could not be charged to the owner's account."
@@ -772,18 +776,12 @@ def _result_from(row) -> dict:
 
 
 def _still_approved(send: ServiceSend) -> bool:
-    from comms import statement_autosend
+    from comms import auto_mail
     from operations import standing
 
     if not standing.still(send.standing_id):
         return False
-    return not statement_autosend.interested(standing.state(send.standing))
-
-
-def _test_key() -> bool:
-    from comms import statement_autosend
-
-    return statement_autosend.test_key()
+    return not auto_mail.interested(standing.state(send.standing))
 
 
 def run(send_id: int, *, attempt: int = 0) -> dict:
@@ -800,7 +798,7 @@ def run(send_id: int, *, attempt: int = 0) -> dict:
             return {"state": "done"}
         row = _recorded(send)
         if row is not None:
-            return _finish(send, _result_from(row))
+            return _finish(send, _result_from(row, send))
         if print_mail.provider() != send.provider:
             return _fail(
                 send,
@@ -819,18 +817,22 @@ def run(send_id: int, *, attempt: int = 0) -> dict:
                 job,
             )
         if send.standing_id and not _still_approved(send):
+            from comms import auto_mail
+
             return _fail(
                 send,
-                "The board turned off or changed the automatic mailing of statements, or somebody "
-                "who approved it has a conflict of interest with PostGrid now.",
+                f"The board turned off or changed the automatic {auto_mail.words(send)}, or "
+                "somebody who approved it has a conflict of interest with PostGrid now.",
                 job,
             )
-        if send.standing_id and _test_key():
+        if send.standing_id and auto_mail.test_key():
             return _fail(
                 send,
-                "PostGrid was given a test key, which mails nothing, before these statements went.",
+                "PostGrid was given a test key, which mails nothing, before these letters went.",
                 job,
             )
+        if held := print_mail.on_hold(send.mailing):
+            return _fail(send, held, job)
         if job.forgotten():
             name = print_mail.provider_name(send.provider)
             return _fail(send, f"The send stood still too long to go on through {name}.", job)
@@ -858,7 +860,7 @@ def run(send_id: int, *, attempt: int = 0) -> dict:
             logger.warning("comms.service_send_error", extra={"exc_type": type(exc).__name__})
             row = _recorded(send)
             if row is not None:  # the letters are recorded; a later step failed
-                return _finish(send, _result_from(row))
+                return _finish(send, _result_from(row, send))
             return _fail(send, "The send stopped on an unexpected error.", job)
         return _finish(
             send,

@@ -735,3 +735,12 @@ def test_paper_mail_does_not_ask_to_print_what_is_on_its_way(s, client, settings
         page = client.get(reverse("paper_mail")).content.decode()
         assert "auto-statements-gone" in page and "print them and mark" not in page
         run_sends(batch())
+
+
+def test_a_home_on_hold_is_held_back(s):
+    """A bankruptcy: a person decides whether to write (D-COLLECT-AUTO)."""
+    from ledger import collection_holds
+
+    on(s)
+    collection_holds.place(s["lot_a"], reason="bankruptcy", actor=s["board2"])
+    held(s, s["lot_a"], "on hold")

@@ -385,7 +385,7 @@ def _notice_on_release(comm, release, actor, request) -> None:
     Meeting.objects.filter(pk=meeting.pk).update(notice_sent_at=release.released_at)
     record_event(
         "meeting.noticed",
-        actor=actor,
+        actor=None if actor is SYSTEM else actor,
         request=request,
         target=meeting,
         metadata={
