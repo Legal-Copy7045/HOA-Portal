@@ -11,6 +11,34 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.189.4 — 2026-12-25
+
+An owner's first day, part one: activating an account and signing in. Invitations say what happened and what to do next, an owner who stopped halfway can go on without waiting for the board, and a printed invitation no longer reaches a tenant unasked.
+
+- Action needed: Before printing invitation letters, add the owner's own mailing address for every rented home. The letters page now asks for it.
+
+### Added
+
+- An owner who stopped before choosing a way to sign in can have a new setup link sent to the email address they confirmed. Board members, staff, and anyone who ever had a way to sign in still ask the board.
+- A printed invitation for a home with a tenant waits until someone adds the owner's own mailing address or confirms that the letter goes to the home.
+- The whole board is told when a login is made at an owner's first email address that one board member recorded shortly before.
+
+### Changed
+
+- An invitation that was used, replaced or expired says which it is and what to do.
+- A mistyped code from a letter stays in the box, and the page says what is wrong with it.
+- The page that asks which owner you are no longer picks someone beforehand, and a co-owner's invitation names the person who asked for it.
+- The second step of signing in asks only for what the owner has set up. The passkey page uses plainer words, and a new passkey is named after its device.
+- On a phone, setting up an authenticator app starts with a button instead of a QR code.
+
+### Fixed
+
+- The box about setting up a passkey no longer appears again and again during sign-up.
+
+### Security
+
+- Open invitation letters and links stop working when the ownership ends, also on the day a planned sale takes effect. An owner who stays can still use the home's shared letter.
+
 ## 0.189.3 — 2026-12-25
 
 Checks, budget figures, emails and letters, and recovery. A check that the bank has paid counts as cleared by itself, announcements and notices reach everyone they are for once, and a server that lost power in the middle of an update starts the portal again by itself.
