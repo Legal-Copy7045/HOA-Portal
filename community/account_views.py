@@ -716,6 +716,18 @@ def my_history_statement_pdf(request, index):
     )
 
 
+def former_debts(user) -> list[tuple[str, int]]:
+    """(home, what is still owed) on each of a former owner's own old accounts, the
+    figure My history shows."""
+    roles = policy.roles_for(user)
+    out = []
+    for lot_id, start, end in roles.former_periods:
+        period = _former_period(roles, lot_id, start, end)
+        if period["dormant"] and period["statement"].balance > 0:
+            out.append((period["lot"].label, period["statement"].balance))
+    return out
+
+
 def _later_lines(statement, end) -> list[str]:
     """The entries on a former owner's dormant account from after the sale,
     each in one plain sentence (0.67.0, WP-HOME-024): "Your $45.00 payment

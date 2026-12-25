@@ -1392,9 +1392,10 @@ def _remind(st: Status, number: int) -> int:
         )
     else:
         subject = f"[{short_name()}] Reminder: paper letters not mailed yet"
-        lead = (
-            f"The board approved {title(comm)} on {short_date(st.released_on)}. The emails "
-            "have gone out, but the paper letters are not marked mailed yet."
+        lead = f"The board approved {title(comm)} on {short_date(st.released_on)}. " + (
+            "The emails have gone out, but the paper letters are not marked mailed yet."
+            if st.release.email_people
+            else "The paper letters are not marked mailed yet."
         )
     body = (
         f"{lead}{_deadline_note(st)}\n\n"
@@ -1526,13 +1527,18 @@ def my_items(user) -> list:
                 continue
             due = st.mail_by
             letters = st.release.paper_letters
+            # #655: no email went out when every owner gets it on paper.
+            emailed = (
+                f"the emails went out {short_date(st.released_on)}; "
+                if st.release.email_people
+                else f"approved {short_date(st.released_on)}, no emails to send; "
+            )
             out.append(
                 Item(
                     "Paper mail",
                     f"Mail the paper letters for {title(comm)}",
-                    f"{letters} letter{'s' if letters != 1 else ''}; the emails went out "
-                    f"{short_date(st.released_on)}; print and mail them or send them through the "
-                    "print-and-mail service, then mark them mailed",
+                    f"{letters} letter{'s' if letters != 1 else ''}; {emailed}print and mail "
+                    "them or send them through the print-and-mail service, then mark them mailed",
                     reverse("paper_mail_detail", args=[st.release.mailing_id]),
                     "danger" if due and today >= due else "warning",
                     due=due,

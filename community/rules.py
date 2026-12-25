@@ -2456,7 +2456,8 @@ _A = [
         "days",
         "14",
         "Invoices whose numbers match (ignoring spaces, punctuation and leading zeros, "
-        "or one character apart) are flagged at any distance.",
+        "or one character apart) are flagged at any distance; two numbers of the same length "
+        "one digit apart, like a vendor's next invoice, only when dated within these days.",
         0,
     ),
     (

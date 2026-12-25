@@ -68,6 +68,68 @@ def _matches(account: str, prefixes: list[str]) -> bool:
     return any(account.startswith(p) for p in prefixes)
 
 
+# --- The first year: months before the books ------------------------------------------------------
+
+
+@internal("books: the months a tax year is missing")
+def missing_months(start: datetime.date, end: datetime.date) -> dict | None:
+    """The months of ``start``..``end`` from before the books, or None when they cover it
+    all (#655 point 3). ``history``: what the imported history holds for all of those
+    months, never added to the worksheet by itself."""
+    from ledger.books import funds
+
+    first = funds.first_month()
+    if first is None or first <= start or start > timezone.localdate():
+        return None
+    last = min(first - datetime.timedelta(days=1), end)
+    span = (
+        f"{start:%B}"
+        if (start.year, start.month) == (last.year, last.month)
+        else (f"{start:%B} to {last:%B}")
+    )
+    out = {
+        "months": f"{span} {last.year}",
+        "from": f"{first:%B} {first.day}, {first.year}",
+        "history": _history_for(start, last),
+    }
+    out["text"] = (
+        f"The books start on {out['from']}, so {out['months']} "
+        f"{'is' if ' to ' not in span else 'are'} not in these figures. Add what the "
+        "association received and spent before then"
+    )
+    if out["history"]:
+        h = out["history"]
+        out["text"] += (
+            f" (the imported history has {format_cents(h['income'])} received and "
+            f"{format_cents(h['expense'])} spent)"
+        )
+    out["text"] += ", bank interest included, before you file."
+    return out
+
+
+def _history_for(start: datetime.date, last: datetime.date) -> dict | None:
+    from ledger.historic.models import HistoricFile, HistoricRecord
+
+    newest: dict[str, HistoricRecord] = {}
+    for r in HistoricRecord.objects.filter(
+        file=HistoricFile.LINES, month__gte=start, month__lte=last
+    ).order_by("version"):
+        newest[r.row_id] = r
+    months = {r.month for r in newest.values()}
+    day, wanted = start, set()
+    while day <= last:
+        wanted.add(day)
+        day = periods.next_month(day)
+    if not newest or wanted - months:
+        return None
+    totals = {"income": 0, "expense": 0}
+    for r in newest.values():
+        kind = r.values.get("kind")
+        if kind in totals:
+            totals[kind] += r.values.get("amount") or 0
+    return totals
+
+
 # --- Form 1120-H ---------------------------------------------------------------------------------
 
 
@@ -181,6 +243,7 @@ def form_1120h(fiscal_year: int) -> dict:
         "association_type": ASSOCIATION_TYPE,
         "due": filing_due(fiscal_year),
     }
+    result["missing"] = missing_months(start, end)
     result["choice"] = form_choice(result)
     # Aikido PR 186: with Form 1120 recorded, every heading says these 1120-H
     # figures are for reference only.
@@ -244,6 +307,12 @@ def form_choice(w: dict) -> dict:
     if chosen == "1120h" and not failing:
         tone = "success"
         text = f"Files {form} ({who}): all three tests pass this year."
+        if w.get("missing"):
+            tone = "warning"
+            text = (
+                f"Files {form} ({who}): all three tests pass on the months in the books, but "
+                f"{w['missing']['months']} is missing. Check the tests on the whole year."
+            )
     elif chosen == "1120h":
         tone = "warning"
         text = (
@@ -415,6 +484,7 @@ def worksheet_rows(w: dict) -> list[list[str]]:
             "closed" if w["closed"] else "not closed",
         ],
         [w["choice"]["text"]],
+        *([[w["missing"]["text"]]] if w.get("missing") else []),
         [w["caveat"]],
         [w["basis_note"]],
         [],
@@ -472,6 +542,7 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
         ("heading", f"{w.get('title', 'Form 1120-H worksheet')}, fiscal year {w['fiscal_year']}"),
         ("normal", "Closed books" if w["closed"] else "NOT CLOSED: figures may still change."),
         ("normal", w["choice"]["text"]),
+        *([("normal", w["missing"]["text"])] if w.get("missing") else []),
         ("small", w["caveat"]),
         ("small", w["basis_note"]),
         ("normal", ""),

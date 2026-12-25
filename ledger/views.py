@@ -23,7 +23,14 @@ from documents import attachments
 from documents.attachments import pdf_response
 from governance import record_sources
 from ledger import accounts as ledger_accounts
-from ledger import allocation, collection_holds, late_fee_auto, period_statements, services
+from ledger import (
+    allocation,
+    collection_holds,
+    late_fee_auto,
+    period_statements,
+    prepaid_gap,
+    services,
+)
 from ledger.accounts import CURRENT
 from ledger.models import (
     Budget,
@@ -369,6 +376,8 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         a["bank_processing"] = bank_processing(request.user, lot.pk, since) if online else []
         # Automatic payments (D46): payers only, feature on.
         a["autopay"] = autopay_for_payer(request.user, lot) if online else None
+        # #674: money paid ahead that runs short because the monthly amount rose.
+        a["prepaid_gap"] = prepaid_gap.line_for_home(lot.pk)
         # The go-live grace period's line (owner, 2026-12-01).
         a["grace"] = go_live.owner_line(lot.pk)
         # G3 (owner 2026-12-21): before the portal's first charge, nothing is

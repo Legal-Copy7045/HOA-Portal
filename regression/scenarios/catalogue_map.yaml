@@ -204,6 +204,7 @@ not_persona:
   walkthrough_words_068.yaml: tooling
   weekly_full_check.yaml: tooling
   no_counsel_asides.yaml: layout_or_wording
+  practice_year_1225.yaml: layout_or_wording  # who may do each step is unchanged: emails, amounts named in words, warnings; the steps are walked by board.seats, ARC and collections scenarios
   neighbor_objections_1224.yaml: layout_or_wording  # who sees and who decides is unchanged
   busy_warning_1223.yaml: tooling  # D-BUSY: a warning on the sysadmin pages that restart the portal; who may restart is unchanged and walked by the server tasks
   where_you_are_068.yaml: layout_or_wording

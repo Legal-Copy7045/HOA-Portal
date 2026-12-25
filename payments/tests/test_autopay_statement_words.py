@@ -1,0 +1,96 @@
+"""What automatic payments mean for the amount due on a statement (#653), and the yearly
+amount My account names (#674 point 3). A fake stands in for api.stripe.com."""
+
+import datetime
+
+import pytest
+
+from core.scoping import system_access
+from ledger import collection_policy, statement_email
+from payments import autopay
+from payments.tests.test_autopay import MONTHLY, _account, _enrol, _events, _post_dues
+from payments.tests.test_autopay_annual import _clear_other_charges, _shift
+from payments.tests.test_autopay_annual import _enrol as _enrol_yearly
+
+pytestmark = pytest.mark.django_db
+
+OLD = 15_000  # the world's two open charges, which autopay never pays
+
+
+def _line(aw):
+    return statement_email.month_line(
+        _account(aw["lot"]), year=aw["due"].year, month=aw["due"].month
+    )
+
+
+def _next_yearly(aw):
+    account = _account(aw["lot"])
+    with system_access("t"):
+        return autopay._next_annual(account, autopay.state(account.pk))[:2]
+
+
+def test_only_what_autopay_leaves_is_asked_for(client, aw):
+    _enrol(client, aw, "card", funding="debit")
+    _post_dues(aw)
+    line = _line(aw)
+    assert line.due_cents == OLD + MONTHLY and line.to_pay_cents == OLD
+    assert "$200.00 will be paid automatically on" in line.text
+    assert "It doesn't include the other $150.00 you owe: please pay that yourself." in line.text
+
+
+def test_nothing_is_asked_for_when_autopay_pays_it_all(client, aw):
+    _enrol(client, aw, "card", funding="debit")
+    _clear_other_charges(aw)
+    _post_dues(aw)
+    line = _line(aw)
+    assert line.due_cents == MONTHLY and line.to_pay_cents == 0
+    assert "please pay" not in line.text.lower()
+
+
+def test_a_paused_autopay_is_asked_for_as_before(client, aw, django_capture_on_commit_callbacks):
+    _enrol(client, aw, "card")
+    _clear_other_charges(aw)
+    _post_dues(aw)
+    aw["fake"].outcomes[_events()[0].payment_method_id] = ["authentication_required"]
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay.run()
+    assert _line(aw).to_pay_cents == MONTHLY
+    assert autopay.retry_cents(aw["lot"].pk) == 0
+
+
+def test_a_planned_second_try_is_counted_until_it_is_made(
+    client, aw, django_capture_on_commit_callbacks
+):
+    _enrol(client, aw, "card")
+    _clear_other_charges(aw)
+    _post_dues(aw)
+    aw["fake"].outcomes[_events()[0].payment_method_id] = ["decline:insufficient_funds"]
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay.run()
+    assert autopay.retry_cents(aw["lot"].pk) == MONTHLY
+    after = aw["due"] + datetime.timedelta(days=1)
+    assert collection_policy.reminder_asks(aw["lot"].pk, after) == 0
+
+
+@pytest.mark.parametrize(
+    "ahead, taken_off",
+    [
+        (MONTHLY, 0),  # used up by the month before
+        (2 * MONTHLY, 0),  # by both months
+        (3 * MONTHLY, MONTHLY),  # one month is left over for the yearly payment
+    ],
+)
+def test_the_yearly_amount_uses_todays_credit_for_the_months_before(client, aw, ahead, taken_off):
+    in_two_months = _shift(aw["due"], 2)
+    _clear_other_charges(aw, extra=ahead)
+    _enrol_yearly(client, aw, "card", month=in_two_months.month)
+    when, base = _next_yearly(aw)
+    assert when == in_two_months
+    assert base == 12 * MONTHLY - taken_off
+
+
+def test_a_yearly_payment_due_this_month_takes_all_the_credit(client, aw):
+    _clear_other_charges(aw, extra=MONTHLY)
+    _enrol_yearly(client, aw, "card")
+    _when, base = _next_yearly(aw)
+    assert base == 11 * MONTHLY

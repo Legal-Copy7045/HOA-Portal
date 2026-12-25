@@ -1644,12 +1644,15 @@ def _monthly_held(account_id) -> set[str]:
     )
 
 
-def annual_amount(lot_id: int, account_id: int, first: str, through: str = "") -> tuple[list, int]:
+def annual_amount(
+    lot_id: int, account_id: int, first: str, through: str = "", *, spent: int = 0
+) -> tuple[list, int]:
     """(open assessment charges among the months, what an annual charge for
     ``first``..``through`` costs; twelve months by default): each month's
     assessment at its open amount when posted (0 once paid, or while a
     monthly automatic charge pays it) or the monthly amount when not posted
-    yet, less any credit not yet applied (D47)."""
+    yet, less any credit not yet applied (D47). ``spent``: how much of that
+    credit the months before ``first`` use up first."""
     from ledger import allocation
 
     periods = periods_between(first, through or _add(first, ANNUAL_MONTHS - 1))
@@ -1669,7 +1672,17 @@ def annual_amount(lot_id: int, account_id: int, first: str, through: str = "") -
     need = sum(0 if p in held else posted.get(p, _monthly_cents(p)) for p in periods)
     credit = _credit_and_on_the_way(lot_id, account_id, views)
     views.sort(key=lambda v: (v.entry.period, v.entry.pk))
-    return views, max(need - credit, 0)
+    return views, max(need - max(credit - spent, 0), 0)
+
+
+def _dues_before(account, first: str) -> int:
+    """The monthly charges still to come before the month ``first``: they use up
+    today's credit before a yearly payment does (#674)."""
+    this = _period(_from_day())
+    if first <= this:
+        return 0
+    before = [p for p in periods_between(this, first) if p < first]
+    return sum(_monthly_cents(p) for p in before if not _posted(account, p))
 
 
 def _is_current(lot_id: int, account_id: int) -> bool:
@@ -3129,7 +3142,8 @@ def _next_annual(account, st: State) -> tuple[datetime.date, int, int, datetime.
         return None
     when = max(due_on, _from_day())
     first, through = annual_window(account.pk, _period(due_on))
-    _views, base = annual_amount(account.lot_id, account.pk, first, through)
+    spent = _dues_before(account, _period(due_on))
+    _views, base = annual_amount(account.lot_id, account.pk, first, through, spent=spent)
     return when, base, fees.surcharge(base, _surcharge_method(st.method)), due_on
 
 
@@ -3288,6 +3302,45 @@ def describe_for_statement(account) -> str | None:
     if surcharge:
         return text + f" (card surcharge {format_cents(surcharge)} included)."
     return text + "."
+
+
+@internal("autopay statement")
+def statement_line(account) -> tuple[str, int] | None:
+    """(``describe_for_statement``, what of the amount due now the owner still has to pay):
+    0 when automatic payments cover it; -1 when they can't be counted on now (paused, a
+    payment tried again, a review waiting), so everything due is asked for as before. None
+    when they are not set up."""
+    account = _account(account)
+    text = describe_for_statement(account)
+    if text is None:
+        return None
+    st = state(account.pk)
+    if st.status == PAUSED or _retry_on(st) is not None or _waiting_review(account) is not None:
+        return text, -1
+    short = shortfall(account.lot_id)
+    if short is None:
+        return text, 0
+    left = short["left_cents"]
+    if short["next_cents"] <= 0 or short["annual"] or st.schedule == ANNUAL:
+        return text, left
+    return (
+        f"{format_cents(short['next_cents'])} will be paid automatically on "
+        f"{_date_text(short['when'])} from your {st.label}.",
+        left,
+    )
+
+
+@internal("autopay retry")
+def retry_cents(lot_id: int) -> int:
+    """What the second try of a failed automatic payment will pay in a few days (before
+    any fee); 0 when none is planned."""
+    account = _current_account(lot_id) if autopay_enabled() else None
+    if account is None:
+        return 0
+    st = state(account.pk)
+    if st.status != ON or _retry_on(st) is None:
+        return 0
+    return _still_to_pay((st.last_failure or st.earlier_failure).attempt, st)
 
 
 def _waiting_review(account):

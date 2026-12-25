@@ -5384,3 +5384,25 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Never**, at any amount and also as the only board member: a bill whose vendor's disclosure names them, that pays their own expense claim, or whose vendor has their own name (its legal and trade names too) or email address. Such a bill waits for somebody else. A contract approved by somebody with an interest in its vendor doesn't pre-approve its bills with that approval.
 
 **Trade-off**: below the amount one person can enter and approve a bill. The mark, the email to the board and the Treasurer's monthly register show it. A bill split in two isn't caught by the amount.
+
+## D-PRACTICE-YEAR. What the practice first year found (2026-12-25)
+
+**Asked**: a practice run of January 2027 to March 2028 on made-up data found points in statements, reminders, dead-end pages and board work (issues #653, #654, #655, #674). The amounts were right to the cent; what people were told was not.
+
+**Decisions**, none of which changes a charge or a rule the board sets:
+
+- **Never ask for money that is already coming.** The statement email and the friendly reminder leave out a bank payment on its way, what an automatic payment will pay, and the later installments of a payment plan that is being kept. Once a plan misses an installment, or automatic payments are paused, everything due is asked for as before. "Amount due now" still shows the whole amount; the sentence under it says what is left to do.
+- **A friendly reminder reaches owners without a login** who chose email, with a pay code in place of the account link. Owners who chose paper read the same on their printed statement. It is not sent for debt a formal notice already asks for.
+- **A prepaid year and a new assessment**: the statement, My account and the adopted-budget notice say that a raise uses the prepaid money up sooner, in which month it runs short, by how much, and when to pay the rest. The yearly automatic payment's estimate takes off only the credit left after the months before it.
+- **A re-elected board member**: the new seat may start on the day the present term ends or before. Recording or approving it ends the present term that day in the same step. The approver reads this before approving. Only for a seat that was elected or has its second approval.
+- **ARC reviewers are emailed** when a review starts, and 10 and 3 days before the deadline while they have not voted; the reviewers and the board are told of an approval by the deadline. Before, a request could approve itself with nobody having heard of it.
+- **The first year's Form 1120-H worksheet names the months the books don't hold**, says the tests can't be judged yet, and quotes imported history for those months when all of them were imported.
+- **The weekly "haven't signed up" email stops** 4 weeks after the last invitation or reminder to anybody still waiting. A login is optional; the My items line stays.
+- **Two invoice numbers one digit apart** are "the same number retyped" only within the duplicate window (Community setup): 1041 and 1042 a month apart are a vendor's next bills.
+
+**Left as today, for the owner or the board to choose**:
+
+1. *Late fee over the gap after a raise* (#674): an owner who prepaid the year is charged a late fee when the raise leaves a few dollars open. Options: collect the gap with their yearly automatic payment method in the month it falls due, after notice; add it to the next yearly payment; charge no late fee when only the raise's difference is open; or a board-set smallest amount that draws a late fee.
+2. *Formal collection notices* (#655) count the days from the first unpaid charge, also through the go-live grace period: count from its end instead, or a setting with a citation.
+3. *ARC approval reminders* (#655, D-ARC-ACK) go on weekly without an end: stop after a set number, or keep.
+4. *Sign-up links* last 7 days and the first reminder comes at 14: a reminder with a fresh link before it runs out, or a longer life. #658 lets an owner email themselves a new one.

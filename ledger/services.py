@@ -27,7 +27,7 @@ from ledger.accounts import ALL, CURRENT, MOVED_AWAY, account_q
 from ledger.dues import amount_for as dues_amount_for
 from ledger.dues import amount_for_period as dues_amount_for_period  # noqa: F401  (other apps)
 from ledger.dues import amount_with_citation as dues_amount_with_citation
-from ledger.dues import current_amount as dues_current_amount  # noqa: F401  (other apps)
+from ledger.dues import current_amount as dues_current_amount
 from ledger.dues import current_with_citation as dues_current_with_citation  # noqa: F401
 from ledger.dues import default_effective as dues_default_effective  # noqa: F401  (other apps)
 from ledger.dues import next_change as dues_next_change  # noqa: F401  (other apps)
@@ -3728,6 +3728,13 @@ def budget_notice_values(budget: Budget, stage: str) -> dict:
         body = (
             "The board adopted the {budget} on {adopted_on}.\n\n"
             + (f"Monthly {term['term']}: {{monthly_amount}}\n\n" if dues else "")
+            + (
+                "If you paid ahead or pay once a year: this uses up the money you paid sooner. "
+                "Your next statement and My account say if it runs short, by how much and "
+                "when to pay the rest.\n\n"
+                if dues and dues > (dues_current_amount() or dues)
+                else ""
+            )
             + ("{where_it_goes}\n\n" if where else "")
             + "You can read the details online (sign in first): {budget_link}\n\n"
             "If you have questions, please contact {contact}."

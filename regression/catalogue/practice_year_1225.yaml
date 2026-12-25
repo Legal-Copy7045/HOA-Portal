@@ -1,0 +1,25 @@
+# D-PRACTICE-YEAR (2026-12-25): what the practice first year found (#653, #654, #655, #674).
+- feature: "The statement email never asks for money already coming: a bank payment on its way, an automatic payment, or later installments of a payment plan being kept; a missed installment or paused automatic payments ask for everything as before"
+  since: "0.191.0"
+  match: ["^unit:payments/tests/test_autopay_statement_words.py::test_(only_|nothing_|a_paused)", "^unit:ledger/tests/test_reminders_and_statements.py::test_(plain_|a_payment_on|only_the_rest|a_kept|a_plan_with|the_amount_line)"]
+- feature: "A friendly reminder reaches an owner without a login who chose email, with the pay code; it leaves out money on its way, a planned second try and debt a formal notice asks for"
+  since: "0.191.0"
+  match: ["^unit:ledger/tests/test_reminders_and_statements.py::test_(an_owner|the_reminder|a_reminder|a_failed|a_charge)", "^unit:payments/tests/test_autopay_statement_words.py::test_a_planned"]
+- feature: "An owner who paid ahead is told when a new assessment uses the money up, by how much and when to pay the rest; the yearly payment's estimate takes off only the credit left after the months before it"
+  since: "0.191.0"
+  match: ["^unit:ledger/tests/test_prepaid_gap.py::", "^unit:payments/tests/test_autopay_statement_words.py::test_(the_yearly|a_yearly)"]
+- feature: "A re-elected board member's next seat can be recorded and approved: it ends the present term on the day the new one starts, and the approver reads that first"
+  since: "0.191.0"
+  match: ["^unit:community/tests/test_reelected_seat.py::"]
+- feature: "ARC reviewers are emailed when a review starts and before its deadline, once each and never when recused; the board is told of an approval by the deadline"
+  since: "0.191.0"
+  match: ["^unit:arc/tests/test_review_emails.py::"]
+- feature: "A former owner who still owes reads it on their home page and how to pay it; How paying works explains the grace period first until it ends"
+  since: "0.191.0"
+  match: ["^unit:community/tests/test_practice_year_pages.py::"]
+- feature: "The first year's Form 1120-H worksheet and 1099 list name the months the books don't hold"
+  since: "0.191.0"
+  match: ["^unit:ledger/tests/test_first_year_tax.py::"]
+- feature: "Fewer false alarms: a vendor's next monthly bill, an agreed opening credit, the weekly sign-up email after four weeks, and emails named when every owner gets paper"
+  since: "0.191.0"
+  match: ["^unit:ledger/tests/test_anomalies.py::test_(a_vendors_next|a_retyped|an_agreed)", "^unit:accounts/tests/test_rollout.py::test_the_weekly_email_stops", "^unit:comms/tests/test_owner_comms_083.py::test_the_my_item_names_emails"]

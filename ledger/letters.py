@@ -520,6 +520,11 @@ def statement_paragraphs(
         see = " (see Paid ahead below)" if dues_cents else ""
         if ours:  # the home's next charges are never a former owner's (SIR-652)
             paras.append(("normal", f"Your credit pays your next charges automatically{see}."))
+            from ledger import prepaid_gap
+
+            open_account = Account.objects.filter(pk=account).first()
+            if short := prepaid_gap.line(open_account, as_of):  # #674
+                paras.append(("note", f"**{pdf.plain(short)}**"))
     else:
         paras.append(("big", "Nothing to pay. Thank you."))
     if dues_cents and ours:

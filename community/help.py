@@ -237,6 +237,29 @@ def _days(n: int) -> str:
 NOT_SET = "The board has not recorded this yet; ask the board if you need it."
 
 
+def _grace_now() -> str:
+    """The go-live grace period in one paragraph while it has not ended (#654): the late
+    fee and notices below it don't apply yet."""
+    from django.utils import timezone
+
+    from ledger import go_live
+
+    w = go_live.window()
+    if w is None or timezone.localdate() > w[1]:
+        return ""
+    start, end = (f"{d:%B} {d.day}, {d.year}" for d in w[:2])
+    if go_live.covers_all():
+        return (
+            f"No late fees while you switch to the portal: from {start} to {end}{_cite(w[2])} "
+            "nothing you owe carries a late fee or interest, and no overdue reminder or notice "
+            "goes out. The rules below apply after that."
+        )
+    return (
+        f"A balance owed before {start} carries no late fee or interest and gets no notice "
+        f"until {end}{_cite(w[2])}. The rules below apply to new charges."
+    )
+
+
 def _paying(request=None) -> list[Section]:
     out = []
     from ledger.services import dues_current_with_citation, dues_next_change
@@ -288,6 +311,8 @@ def _paying(request=None) -> list[Section]:
         late.paras.append(how)
     else:
         late.paras.append("Late fee: " + NOT_SET)
+    if now := _grace_now():
+        late.paras.insert(0, now)
     if notice:
         late.paras.append(
             "If an account stays behind, the board sends a written notice giving "

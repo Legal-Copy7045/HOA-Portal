@@ -130,13 +130,90 @@ def due_date(year: int, month: int) -> datetime.date:
     return datetime.date(year, month, min(rule("dues.due_day") or 1, 28))
 
 
+@dataclass(frozen=True)
+class MonthLine:
+    """What to do about the amount due, for a statement email."""
+
+    text: str
+    due_cents: int = 0  # due now: never a payment plan's later installments
+    to_pay_cents: int = 0  # what the owner still has to pay themselves
+    on_the_way: bool = False  # bank payments started already cover what is due
+
+
 def status_line(account: Account, *, year: int, month: int, term: Term | None = None) -> str:
     """One line on what to do this month (D30/D33: this account's money only)."""
+    return month_line(account, year=year, month=month, term=term).text
+
+
+def month_line(account: Account, *, year: int, month: int, term: Term | None = None) -> MonthLine:
+    """``status_line`` with the amounts behind it. A bank payment on its way, an
+    automatic payment and an agreed payment plan are never asked for again (#653)."""
     from ledger.services import balance
 
     term = term or charge_term()
-    period = f"{year:04d}-{month:02d}"
     owed = balance(account.lot_id, account=account.pk)
+    if owed <= 0:
+        from ledger import prepaid_gap
+
+        text = _nothing_to_pay(account, owed, period=f"{year:04d}-{month:02d}")
+        gap = prepaid_gap.line(account)  # #674: a rise uses up the money paid ahead sooner
+        return MonthLine(f"{text} {gap}".rstrip())
+    from ledger import payment_plans
+    from payments import bank_status
+
+    plan = payment_plans.kept_plan(account.lot_id, account.pk)
+    later, nxt = payment_plans.not_due_yet(plan) if plan is not None else (0, None)
+    plan_text = ""
+    if nxt is not None:
+        day = nxt["installment"].due_on
+        plan_text = (
+            f" Your next payment plan installment of "
+            f"{format_cents(nxt['installment'].amount_cents)} is due {day:%B %-d, %Y}."
+        )
+    due = max(owed - later, 0)
+    if due == 0:
+        return MonthLine("Nothing is due now." + plan_text)
+    coming = bank_status.all_processing_cents(account.lot_id)
+    if coming >= due:
+        return MonthLine(
+            f"Your payment of {format_cents(coming)} is on its way. Nothing to do." + plan_text,
+            due,
+            0,
+            on_the_way=True,
+        )
+    rest = due - max(coming, 0)
+    line = _autopay_parts(account)
+    if line is not None:
+        text, left = line
+        if left < 0:
+            return MonthLine(text + plan_text, due, rest)
+        left = min(max(left - later, 0), rest)
+        if left:
+            text += (
+                f" It doesn't include the other {format_cents(left)} you owe: please pay that "
+                "yourself."
+            )
+        return MonthLine(text + plan_text, due, left)
+    by = f"{due_date(year, month):%B %-d, %Y}"
+    if coming > 0:
+        text = (
+            f"A payment of {format_cents(coming)} is on its way. Please pay the other "
+            f"{format_cents(rest)} by {by}."
+        )
+    else:
+        text = f"Please pay {format_cents(rest)} by {by}."
+    return MonthLine(text + plan_text, due, rest)
+
+
+def _autopay_parts(account) -> tuple[str, int] | None:
+    from payments.autopay import statement_line
+
+    return statement_line(account)
+
+
+def _nothing_to_pay(account: Account, owed: int, *, period: str) -> str:
+    from ledger.services import balance
+
     with system_access("statement email charge"):
         charge = (
             LedgerEntry.objects.filter(
@@ -149,27 +226,22 @@ def status_line(account: Account, *, year: int, month: int, term: Term | None = 
             .order_by("pk")
             .first()
         )
-    if owed <= 0:
-        if charge is not None:
-            before = balance(
-                account.lot_id,
-                as_of=charge.posted_on - datetime.timedelta(days=1),
-                account=account.pk,
+    if charge is not None:
+        before = balance(
+            account.lot_id,
+            as_of=charge.posted_on - datetime.timedelta(days=1),
+            account=account.pk,
+        )
+        if before <= -charge.amount_cents:
+            return (
+                "Nothing to pay: this month is covered by your prepaid credit "
+                f"(credit left after this month: {format_cents(-owed)})."
             )
-            if before <= -charge.amount_cents:
-                return (
-                    "Nothing to pay: this month is covered by your prepaid credit "
-                    f"(credit left after this month: {format_cents(-owed)})."
-                )
-        return "Nothing to pay."
-    autopay = autopay_line(account)
-    if autopay:
-        return autopay
-    return f"Please pay {format_cents(owed)} by {due_date(year, month):%B %-d, %Y}."
+    return "Nothing to pay."
 
 
 def _body(
-    account, *, year, month, term, owed, line, may_pay, pay_url, has_login=True, code_lines=()
+    account, *, year, month, term, line: MonthLine, may_pay, pay_url, has_login=True, code_lines=()
 ) -> str:
     v = term.variants()
     base = settings.PORTAL_BASE_URL
@@ -180,8 +252,9 @@ def _body(
     lines = [
         f"Your {month_name} {v['term']} statement for {account.lot.street_address}.",
         "",
-        f"Amount due now: {format_cents(max(owed, 0))}",
-        line,
+        f"Amount due now: {format_cents(line.due_cents)}"
+        + (" (payment on its way)" if line.on_the_way else ""),
+        line.text,
         *([grace] if grace else []),
         "",
     ]
@@ -189,7 +262,7 @@ def _body(
     # and only while checks are accepted.
     from payments.services import email_pay_lines
 
-    if owed > 0:
+    if line.to_pay_cents > 0:  # never "pay online" when nothing is left to do (#653)
         pay = email_pay_lines(
             pay_link=base + pay_url,
             online=bool(has_login and may_pay and pay_url),
@@ -289,13 +362,12 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
                     )
             except IntegrityError:
                 return 0  # another run got here first
-        owed = services.balance(account.lot_id, account=account.pk)
-        line = status_line(account, year=year, month=month, term=term)
-        pay_url = _pay_url(account) if owed > 0 else ""
+        line = month_line(account, year=year, month=month, term=term)
+        pay_url = _pay_url(account) if line.to_pay_cents > 0 else ""
         pdf = services.statement_pdf(account.lot)
         # Never to someone who may only view the account.
         gets_code = any(p.may_pay and not p.has_login for p in people)
-        code_lines = _code_lines(account) if owed > 0 and gets_code else []
+        code_lines = _code_lines(account) if line.to_pay_cents > 0 and gets_code else []
     v = term.variants()
     subject = f"[{short_name()}] Your {datetime.date(year, month, 1):%B} {v['term']} statement"
     sent = failed = no_login_failed = 0
@@ -308,7 +380,6 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
                 year=year,
                 month=month,
                 term=term,
-                owed=owed,
                 line=line,
                 may_pay=person.may_pay,
                 pay_url=pay_url,

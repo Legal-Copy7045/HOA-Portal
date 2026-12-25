@@ -1459,9 +1459,7 @@ def send_courtesy_reminders(*, today=None) -> int:
     """On the board's chosen day of the month, a courtesy email to owners with
     a past-due balance. Off unless the board sets the day. Once per lot per
     month; never to the board's legal-notice standard (that is the letters)."""
-    from community.models import Ownership
-    from ledger import carried_stage, collection_holds, go_live
-    from ledger.services import past_due
+    from ledger import carried_stage, collection_holds, collection_policy
 
     day = rule("collections.courtesy_reminder_day") or 0
     today = today or timezone.localdate()
@@ -1472,28 +1470,18 @@ def send_courtesy_reminders(*, today=None) -> int:
     held = collection_holds.in_force_map()
     with system_access("courtesy reminders"):
         for lot in Lot.objects.order_by("number"):
-            owed = past_due(lot.pk, today, account=CURRENT)
-            # Balances the go-live grace period holds get no reminder.
-            if owed > 0 and go_live.past_due_not_held(lot.pk, today, account=CURRENT) <= 0:
-                continue
-            if owed <= 0 or CourtesyReminder.objects.filter(lot=lot, period=period).exists():
+            if CourtesyReminder.objects.filter(lot=lot, period=period).exists():
                 continue
             # D169: an account with the attorney gets nothing from the portal.
             if carried_stage.with_attorney(lot.pk, today) or lot.pk in held:
                 continue
-            emails = {
-                o.person.user.email
-                for o in Ownership.objects.active().filter(lot=lot).select_related("person__user")
-                if o.person.user_id and o.person.user.is_active
-            }
+            owed = collection_policy.reminder_asks(lot.pk, today)
+            emails = collection_policy.reminder_emails(lot) if owed > 0 else []
             if not emails:
                 continue
-            owed = go_live.amount_to_ask(lot.pk, today, account=CURRENT)
-            from ledger.collection_policy import CollectionPolicyError, send_courtesy_email
-
             try:
-                sent += bool(send_courtesy_email(lot, emails, owed, today))
-            except CollectionPolicyError:  # sent by hand meanwhile
+                sent += bool(collection_policy.send_courtesy_email(lot, emails, owed, today))
+            except collection_policy.CollectionPolicyError:  # sent by hand meanwhile
                 continue
     if sent:
         record_event("collections.courtesy_sent", actor=None, metadata={"count": sent})

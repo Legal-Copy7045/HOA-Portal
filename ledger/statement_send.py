@@ -788,7 +788,15 @@ def _email_body(p: Plan, *, has_login: bool = True, code_lines=()) -> str:
     grace = go_live.owner_line(p.lot.pk)
     if grace:
         lines.append(grace)
-    if owed > 0:
+    ahead = None
+    if owed > 0 and p.period == CURRENT and p.account.closed_on is None:
+        from ledger.statement_email import month_line
+
+        ahead = month_line(p.account, year=p.as_of.year, month=p.as_of.month)
+    if ahead is not None and not ahead.to_pay_cents:
+        # On its way, paid automatically or not due yet: nothing to pay (#653).
+        lines.append(ahead.text)
+    elif owed > 0:
         # Online first (owner 2026-12-04).
         from ledger.statement_email import autopay_line
         from payments.services import email_pay_lines

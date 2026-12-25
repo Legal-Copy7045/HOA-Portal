@@ -58,6 +58,9 @@ ABOUT_WORDS = {
     "arc_request": "ARC request",
     "arc_completion": "ARC request",
     "arc_return": "ARC request",
+    "arc_review_started": "ARC vote needed",
+    "arc_review_due": "ARC review deadline reminder",
+    "arc_deemed": "ARC approval by the deadline",
     "thread.request": "Request",
     "thread.arc": "ARC request",
     "thread.violation": "Violation notice",
@@ -184,8 +187,10 @@ def about_words(about: str) -> str:
     if area.startswith(DOCUMENT_ABOUT):
         return area.removeprefix(DOCUMENT_ABOUT).replace("_", " ").capitalize()
     words = ABOUT_WORDS.get(area, area.replace("_", " ").capitalize())
+    # "12.2.10" is request 12, round 2: its number is enough here.
+    pk = pk.partition(".")[0]
     # That number is the send's, not the request's.
-    return f"{words} #{pk}" if pk and area != "arc_return" else words
+    return f"{words} #{pk}" if pk and area not in ("arc_return", "arc_deemed") else words
 
 
 def _by(user) -> str:

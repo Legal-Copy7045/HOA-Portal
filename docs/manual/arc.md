@@ -89,7 +89,7 @@ A denial cites the governing section it rests on (for example "Declaration §9.3
 
 **Send back for changes.** When the reviewers agree to send it back, the owner is emailed, the state becomes **Changes requested** and the review clock pauses. The owner revises the same request (every earlier version is kept), may add files, and presses **Send it again**. The clock then restarts with a full review period, or continues with the days that were left (`arc.clock_on_resubmission`). Neighbors are asked again only if a reviewer checked "Ask the neighbors again after the owner's changes". Sending back is not a decision and cannot be appealed. A request not sent again within `arc.resubmit_days` (90) closes as withdrawn.
 
-**Deemed approval.** If `arc.deemed_approval` is on and a request in review is not decided in time, the daily job approves it as deemed, with a letter. A request sent back for changes is never deemed approved while it waits for the owner (the clock is paused), and the permit stages are never deemed approved.
+**Deemed approval.** If `arc.deemed_approval` is on and a request in review is not decided in time, the daily job approves it as deemed, with a letter. A request sent back for changes is never deemed approved while it waits for the owner (the clock is paused), and the permit stages are never deemed approved. So that it does not happen by accident, everyone who may vote gets an email when a review starts, and again 10 and 3 days before the deadline while they have not voted; the reviewers and the board are told when a request was approved this way.
 
 ### 6. Township permit (D119)
 

@@ -510,6 +510,12 @@ def _post_lines(lines, lots, *, as_of, words: str, ref: str) -> tuple[int, int]:
     return owed, prepaid
 
 
+def agreed(entry) -> bool:
+    """A balance this import posted: two board members agreed it (or the fallback the
+    approval rule allows). The reference alone is not enough: people type those too."""
+    return entry.posted_by_id is None and entry.reference.startswith(REF_PREFIX)
+
+
 def _url(action) -> str:
     return reverse("ledger_opening_import")
 

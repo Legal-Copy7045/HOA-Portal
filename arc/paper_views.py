@@ -179,6 +179,7 @@ def arc_paper_application(request):
             "names_owner": names_owner,
             "people": _owners(request.user) if names_owner else [],
             "inbox_address": _inbox_address(),
+            "says_inbox_off": policy.roles_for(request.user).has(policy.BOARD),
         },
     )
 

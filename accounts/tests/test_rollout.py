@@ -421,6 +421,32 @@ def test_board_is_told_who_has_not_signed_up(_defer, board):
     }
 
 
+@mock.patch("accounts.tasks.send_invitation.defer")
+def test_the_weekly_email_stops_and_a_new_invitation_starts_it_again(_defer, board):
+    """#655 point 6: a login is optional, so the board isn't emailed for ever."""
+    from core.my_items import items_for
+
+    slow = [_owner(f"Slow {i} (demo)", f"slow{i}@example.com") for i in range(2)]
+    for p in slow:
+        services.create_invitation(person=p, actor=board)
+
+    def invited(days, **who):
+        with system_access("t"):
+            Invitation.objects.filter(**who).update(
+                created_at=timezone.now() - datetime.timedelta(days=days)
+            )
+
+    invited(14 + 7 * rollout.NUDGE_WEEKS - 1)
+    assert rollout.weekly_board_nudge() == 2
+    invited(14 + 7 * rollout.NUDGE_WEEKS + 1)
+    assert rollout.weekly_board_nudge() == 0
+    assert [i for i in items_for(board) if i.title.startswith("Invitations: 2 owners")]
+    # A reminder, or somebody new who waits, and it goes out again.
+    with system_access("t"):
+        Invitation.objects.filter(person=slow[0]).update(reminded_at=timezone.now())
+    assert rollout.weekly_board_nudge() == 2
+
+
 # --- Access ----------------------------------------------------------------------------
 
 
