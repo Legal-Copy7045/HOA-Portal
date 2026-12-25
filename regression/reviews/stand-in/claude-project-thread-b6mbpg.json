@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-b6mbpg",
- "reviewed_commit": "b517106b155d080f412443b461f6979337b58e48",
- "reviewed_at": "2026-12-25 02:23 UTC",
+ "reviewed_commit": "3ebf01a9d5c1164a0396cd82a90334ef38c8a047",
+ "reviewed_at": "2026-12-25 03:53 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -189,6 +189,16 @@
    "line": 438,
    "outcome": "catch-up",
    "note": "Words only; patch ready for 0.183.1",
+   "issue": "#637"
+  },
+  {
+   "id": "SIR-751",
+   "severity": "low",
+   "title": "The board manual again says only owners receive urgent texts, but this release sends them to tenants, contacts, board and manager too",
+   "file": "docs/manual/board.md",
+   "line": 181,
+   "outcome": "catch-up",
+   "note": "Words only; the page's patch goes in with 0.183.1",
    "issue": "#637"
   }
  ]
