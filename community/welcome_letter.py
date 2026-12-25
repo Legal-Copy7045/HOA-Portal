@@ -411,8 +411,8 @@ def sample_kind() -> str:
                 Ownership.objects.active()
                 .filter(person__user__isnull=True)
                 .aggregate(
-                    long=Count("pk", filter=Q(start_date__lte=since)),
-                    new=Count("pk", filter=Q(start_date__gt=since)),
+                    long=Count("person", filter=Q(start_date__lte=since), distinct=True),
+                    new=Count("person", filter=Q(start_date__gt=since), distinct=True),
                 )
             )
         if waiting["long"] <= waiting["new"]:

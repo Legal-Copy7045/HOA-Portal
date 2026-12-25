@@ -12,9 +12,11 @@ Diff-scoped security review (bugs, claims, exposure) and the line-level logic pa
 - **SIR-504 (low):** an owner whose permit was sent back was told to wait for the committee; they are now asked for the permit.
 - The other low points: SEC-002, SIR-505, SIR-506, SIR-507, and EXP-002 (information).
 
+- **From the outside review (all minor):** the decision email of a permit sent back meanwhile, a code used with another number typed beside it, letters counted by person, no first payment date promised for a home being sold, and the manual's words on the texted code.
+
 ## Left for the catch-up releases (#756)
 
-BUG-002, BUG-003 with EXP-001, SIR-502, SIR-503, SIR-601 (low), SIR-602 (information).
+BUG-002, BUG-003 with EXP-001, SIR-502, SIR-503, SIR-601 (low), SIR-602 (information), and three narrow timing points of the outside review.
 
 ## Not tried
 
