@@ -31,6 +31,7 @@ from operations.standing_specs import ONE_CHARGEBACK, ONE_JOURNAL, ONE_LETTER, P
 DAYS = 30  # what the total is counted over
 FIRST_DUE_DAYS = 31  # a standard plan starts within about a month
 MOST_MONTHS = 24
+TITLES = frozenset({"mr", "mrs", "ms", "miss", "mx", "dr", "jr", "sr", "and"})
 
 
 def check_limits(limits: dict) -> None:
@@ -131,7 +132,7 @@ def _names(to: str, name: str) -> bool:
     if not x or not y:
         return False
     # Without initials and titles: "Ms. Casey Reed" is Casey A. Reed.
-    long_x, long_y = ({w for w in t.split() if len(w) > 2} for t in (x, y))
+    long_x, long_y = ({w for w in t.split() if len(w) > 1 and w not in TITLES} for t in (x, y))
     same = min(len(long_x), len(long_y)) >= 2 and (long_x <= long_y or long_y <= long_x)
     return y in x or x in y or same or bills.similar_name(to, name)
 

@@ -351,6 +351,20 @@ def test_a_letter_to_oneself_or_ones_home_needs_another_member(homes):
     assert not one_approver.letter(v, w.board) and one_approver.letter(v, w.board2)
 
 
+@pytest.mark.parametrize(
+    "to,name,same",
+    [
+        ("Mr. Casey Ng", "Casey A. Ng", True),
+        ("Mrs. Casey Reed", "Casey Ann Reed", True),
+        ("Casey and Morgan Reed", "Casey Reed", True),
+        ("Morgan Reed", "Casey Reed", False),
+        ("", "Casey Reed", False),
+    ],
+)
+def test_names_written_a_little_differently(to, name, same):
+    assert one_approver._names(to, name) is same
+
+
 def test_a_letter_to_ones_own_written_differently_needs_another_member(homes, monkeypatch):
     from community.models import Lot, Person
     from core import conflicts

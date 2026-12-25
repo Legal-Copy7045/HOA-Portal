@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-0n0wwq",
- "reviewed_commit": "317eb7957034a10c8a50a3457df60f317d38f355",
- "reviewed_at": "2026-12-25 09:12 UTC",
+ "reviewed_commit": "e6228d076cadebc54b965bb673dfc4fb7df78c23",
+ "reviewed_at": "2026-12-25 09:35 UTC",
  "reviewer": "release-security-review",
  "status": "done",
- "passes": 5,
+ "passes": 6,
  "findings": [
   {
    "id": "SIR-001",
@@ -315,6 +315,24 @@
    "line": 116,
    "outcome": "fixed",
    "note": "Streets, company names, people's names and the household are compared loosely; any doubt goes to a second member"
+  },
+  {
+   "id": "FIX-005",
+   "severity": "low",
+   "title": "A household member's name with a two-letter surname, or 'Mrs.' with a middle name left out, is still not recognized",
+   "file": "operations/one_approver.py",
+   "line": 134,
+   "outcome": "fixed",
+   "note": "Only titles and initials are dropped, so short last names count; tested"
+  },
+  {
+   "id": "FIX-006",
+   "severity": "info",
+   "title": "The manager's Paper mail budget goes from 97 to 98 without saying which query was added",
+   "file": "core/tests/test_query_budget.py",
+   "line": 258,
+   "outcome": "not-real",
+   "note": "The comment above the budgets names it: the manager's My items asks once which automations are on"
   }
  ]
 }
