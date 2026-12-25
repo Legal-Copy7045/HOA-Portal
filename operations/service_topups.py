@@ -544,11 +544,18 @@ def _look(line, st: State, user=None) -> Waiting:
     return row
 
 
+def books_on() -> bool:
+    """Whether bank lines are booked at all: the Books feature is on."""
+    from core import features
+
+    return features.enabled("books")
+
+
 def waiting(user=None) -> list[Waiting]:
     """Bank lines that look like a prepaid service's and are not booked."""
     from ledger.books import coding
 
-    rules = in_force()
+    rules = in_force() if books_on() else []
     if not rules:
         return []
     out = []
@@ -824,6 +831,7 @@ def page(user) -> dict:
     return {
         "paid_services": rows,
         "topups_waiting": _waiting_for(user),
+        "topups_books_on": books_on(),
         "paid_choices": PaidHow.choices,
         "first_paid_months": first_months(),
         "topup_categories": ExpenseCategory.objects.filter(active=True),

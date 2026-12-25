@@ -65,20 +65,31 @@ class Answer:
 # "the password is in the safe", "Password manager: Bitwarden" or "zip code 17055".
 _NAMED = re.compile(
     r"(?<!zip )(?<!area )(?<!postal )"
-    r"\b(?:pass ?(?:word|phrase|code)|pwd?|pin|code|combination|combo)s?\b"
+    r"\b(?:pass ?(?:word|phrase|code)?|pwd?|pin|code|secret|combination|combo)s?\b"
     r"(?:\s*[:=]\s*\S|(?:\s+[a-z]+){1,3}\s*[:=](?!//)\s*[^\s,;]*\d"
     r"|(?:\s+[a-z]+){1,4}\s+(?:is|are)\s+[^\s,;]*\d"
-    r"|\s*(?:is\s+|are\s+|#\s*)?[^\s,;]*\d)",
+    r"|\s+(?:is|are)\s+\S+\s*$"  # "Password is Swordfish", not "is in the safe"
+    r"|\s*(?:is\s+|are\s+|[#\u2013-]\s*)?[^\s,;]*\d)",
+    re.IGNORECASE,
+)
+# "safe: 12-34-56", "combination of the vault 12 34 56"
+_DIAL = re.compile(
+    r"\b(?:safe|vault|lock|lock ?box|padlock|combination|combo)\b.*"
+    r"(?<![\d-])\d{1,2}(?:[ -]\d{1,2}){2}(?![\d-])",
     re.IGNORECASE,
 )
 _KEY = re.compile(
-    r"\b(?:sk|rk|pk|whsec|ghp|gho|xox[abp]|AKIA|AIza)[_-]?[A-Za-z0-9_-]{8,}"
+    r"\b(?:(?:sk|rk|pk|whsec|ghp|gho|xox[abp])[_-]|AKIA|AIza)[A-Za-z0-9_-]{8,}"
     r"|\b\d{4}(?:[ -]\d{4}){2,}\b"  # backup codes in groups
 )
 # Recovery codes and authenticator keys in groups of four: "K7QF 9ZTM 2XWB", "4821 9034".
 _FOUR = re.compile(r"(?<![\w-])(?:[A-Za-z0-9]{4}[ -]){2,}[A-Za-z0-9]{4}(?![\w-])")
+# A mailbox's app password: four groups of four letters, "abcd efgh ijkl mnop".
+_APP = re.compile(r"(?<![\w-])[a-z]{4}(?:[ -][a-z]{4}){3}(?![\w-])")
+_NO_WORD = re.compile(r"[^aeiouy]{3}")
 _TWO_FOURS = re.compile(r"(?<![\w-])(?!(?:19|20)\d\d )\d{4} \d{4}(?![\w-])")
 _ORDINAL = re.compile(r"\d+(?:st|nd|rd|th)", re.IGNORECASE)
+_EMAILS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _EMAIL = re.compile(r"^[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}$")
 _LINK = re.compile(r"^(?:https?://|(?=[a-z0-9.-]+\.[a-z]{2,}(?:[:/?#]|$)))([^/?#]*)(.*)$")
 # Drawer-2b, 2nd-floor
@@ -116,9 +127,13 @@ def _parts(word: str) -> list[str]:
 
 
 def _grouped(text: str) -> bool:
-    """A code written in groups of four, at least two of them mixing letters and digits."""
+    """A code written in groups of four, at least two of them mixing letters and
+    digits, or four groups of letters, at least two of which are no word."""
     if _TWO_FOURS.search(text):
         return True
+    for found in _APP.finditer(text):
+        if sum(bool(_NO_WORD.search(g)) for g in re.split(r"[ -]", found[0])) >= 2:
+            return True
     for found in _FOUR.finditer(text):
         groups = re.split(r"[ -]", found[0])
         mixed = [
@@ -131,7 +146,9 @@ def _grouped(text: str) -> bool:
 
 def looks_secret(text: str) -> bool:
     text = text.translate(_STRAIGHT)
-    if _NAMED.search(text) or _KEY.search(text) or _grouped(text):
+    if _NAMED.search(text) or _DIAL.search(text) or _grouped(text):
+        return True
+    if _KEY.search(_EMAILS.sub(" ", text)):
         return True
     words = [w.strip(".,;:()\"'") for w in re.split(r"[\s,;]+", text)]
     # https://name:password@host carries a sign-in.

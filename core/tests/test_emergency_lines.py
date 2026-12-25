@@ -136,6 +136,13 @@ def test_what_the_association_does_not_have_is_left_off(admin, browser):
         "K7QF 9ZTM 2XWB 11AB",
         "jbsw y3dp ehpk 3pxp",
         "4821 9034",
+        "password - Hunter2",
+        "pass: tiger",
+        "secret Hunter2",
+        "Password is Swordfish",
+        "safe: 12-34-56",
+        "combination of the safe 12-34-56",
+        "abcd efgh ijkl mnop",
     ],
 )
 def test_what_looks_like_a_password_is_refused_and_nothing_is_saved(admin, browser, text):
@@ -163,6 +170,9 @@ def test_what_looks_like_a_password_is_refused_and_nothing_is_saved(admin, brows
         "Passphrase in the safe: Morgan's study",
         "1Password\u2019s shared vault, since 2026-12-24",
         "Safe with Jane Reed, room 12th, code with Casey 717-555-0100",
+        "In the sketchbook on the study shelf",
+        "Bitwarden, login skyline-hoa@example.org",
+        "in the safe with jane reed, blue desk",
     ],
 )
 def test_a_place_or_a_name_is_not_taken_for_a_password(text):

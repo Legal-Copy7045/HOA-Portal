@@ -13,7 +13,7 @@ from django.urls import reverse
 
 from audit.models import AuditEvent
 from comms import postgrid_trueup, print_mail
-from core import approval_rules, my_items, service_costs
+from core import approval_rules, features, my_items, service_costs
 from core.models import ServiceBill
 from ledger.books import coding
 from ledger.books.models import GLEntry, LineSign
@@ -686,3 +686,70 @@ def test_a_finished_send_says_whether_an_invoice_was_entered():
     done = {"provider": "postgrid", "live": True, "pieces": 1, "estimated_cents": 106}
     assert "invoice for approval" in result_words({**done, "invoice": True})[0][1]
     assert "No invoice is entered" in result_words({**done, "invoice": False})[0][1]
+
+
+@pytest.mark.parametrize("stopped", [False, True])
+def test_bills_switched_on_late_still_start_with_the_first_month_paid(t, stopped):
+    """The month the board chose months ago, not last month: an owed bill is never skipped."""
+    vendor = Vendor.objects.create(name="Amazon Web Services")
+    last = st.first_months()[0]
+    first = service_costs.add_months(last, -1)
+    ServiceBilling.objects.create(
+        service="amazon", how="after", first_month=first, set_by=t["board"]
+    )
+    if stopped:
+        ServiceInvoiceRule.objects.create(
+            service="amazon",
+            vendor=vendor,
+            category=t["cat"],
+            first_month=last,
+            set_by=t["board"],
+            active=False,
+        )
+    ServiceBill.objects.create(
+        service="amazon",
+        month=first,
+        amount_micros=3_000_000,
+        final=True,
+        read_at=t["board"].date_joined,
+    )
+    rule = si.set_rule("amazon", category_id=t["cat"].pk, vendor_id=vendor.pk, actor=t["board"])
+    assert rule.first_month == first
+    assert Invoice.objects.get().service_bill.month == first
+
+
+def test_how_it_is_paid_is_read_again_once_nobody_else_can_change_it(t, monkeypatch):
+    """Somebody says "not ours" between the first look and the lock."""
+    vendor = Vendor.objects.create(name="Amazon Web Services")
+    st.choose("amazon", "after", first_month=st.first_months()[0], actor=t["board"])
+    real, seen = si.lock, []
+
+    def lock(model, *keys, **kw):
+        if model is ServiceBilling and not seen:
+            seen.append(1)
+            ServiceBilling.objects.filter(service="amazon").update(how="not_ours", first_month=None)
+        return real(model, *keys, **kw)
+
+    monkeypatch.setattr(si, "lock", lock)
+    with pytest.raises(si.ServiceInvoiceError, match="not on the association's account"):
+        si.set_rule("amazon", category_id=t["cat"].pk, vendor_id=vendor.pk, actor=t["board"])
+    assert seen and not ServiceInvoiceRule.objects.exists()
+
+
+def test_with_books_switched_off_nothing_waits_and_the_page_says_so(client, t):
+    _approved(t)
+    _top(t)
+    assert len(st.waiting()) == 1
+    features.set_feature("books", False, actor=t["board"])
+    assert st.waiting() == [] and st.book_waiting() == 0
+    client.force_login(t["board"])
+    html = client.get(reverse("service_costs")).content.decode()
+    assert "so nothing is booked" in html and "They are booked by themselves" not in html
+
+
+def test_a_top_up_that_could_not_be_booked_says_how_to_find_out_why(client, t):
+    _approved(t)
+    _top(t)
+    client.force_login(t["board"])
+    html = client.get(reverse("service_costs")).content.decode()
+    assert "The portal hasn't booked this one by itself" in html
