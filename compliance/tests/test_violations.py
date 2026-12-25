@@ -162,9 +162,9 @@ def test_a_notice_sent_after_the_sale_is_the_buyers_not_the_sellers(client, w):
 
 
 def test_a_buyer_does_not_read_the_sellers_earlier_messages_on_a_carried_notice(w):
-    """CodeRabbit sweep (templates-3): an unresolved notice carries over to
-    the buyer, but the seller's messages on it from before the sale stay
-    hidden from them; the board still reads the whole thread."""
+    """CodeRabbit sweep (templates-3): an unresolved notice sent again to the
+    buyer never shows them the seller's messages from before the sale; the
+    board still reads the whole thread."""
     import datetime
 
     from comms import threads
@@ -191,6 +191,17 @@ def test_a_buyer_does_not_read_the_sellers_earlier_messages_on_a_carried_notice(
     community.transfer_lot(
         lot=w["lot"], new_owners=[buyer_person], transfer_date=days_ago(3), actor=SYSTEM
     )
+    # Review 12-25 (#706): the notice was the seller's, so the buyer sees
+    # nothing until the board sends them a notice of their own.
+    assert not Violation.objects.for_user(buyer).filter(pk=v.pk).exists()
+    # The seller keeps their own message meanwhile (SIR-001).
+    as_seller = Violation.objects.for_user(w["owner"]).get(pk=v.pk)
+    seller_bodies = [m.body for m in threads.messages_for("violation", as_seller, w["owner"])]
+    assert seller_bodies == ["The bins are the tenant's"]
+    with system_access("test"):
+        again = Violation.objects.get(pk=v.pk)
+    assert again.state == ViolationState.OPEN and again.cure_by is None
+    services.VIOLATION.apply(again, "send_notice", actor=w["manager"])
     seen = Violation.objects.for_user(buyer).get(pk=v.pk)
     assert threads.messages_for("violation", seen, buyer) == []
     threads.post("violation", seen, body="Moved them today", actor=buyer)
@@ -198,7 +209,3 @@ def test_a_buyer_does_not_read_the_sellers_earlier_messages_on_a_carried_notice(
     assert bodies == ["Moved them today"]
     board_bodies = {m.body for m in threads.messages_for("violation", v, w["board"])}
     assert board_bodies == {"The bins are the tenant's", "Moved them today"}
-    # The seller keeps their own message but never reads the buyer's (SIR-001).
-    as_seller = Violation.objects.for_user(w["owner"]).get(pk=v.pk)
-    seller_bodies = [m.body for m in threads.messages_for("violation", as_seller, w["owner"])]
-    assert seller_bodies == ["The bins are the tenant's"]

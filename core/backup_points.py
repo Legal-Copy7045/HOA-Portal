@@ -87,6 +87,32 @@ class BackupPoint:
         return bool(rel and installed and rel < installed)
 
 
+KEYS_LOST_WORDS = (
+    "Made before the key-encryption key was last rotated: the service keys saved in this "
+    "backup and its vendor tax forms can't be read with today's key. After restoring it, "
+    "every saved key has to be entered again."
+)
+
+
+def keys_changed_at() -> datetime.datetime | None:
+    """When the key-encryption key was last replaced on this server (a
+    rotation, or a recovery kit put in place): the old key is removed then,
+    so a backup made before it holds saved keys nothing here can open
+    (review 2026-12-25). None when it never was."""
+    from core.models import HostTask
+
+    task = (
+        HostTask.objects.filter(
+            kind__in=(HostTask.Kind.ROTATE_KEK, HostTask.Kind.RESTORE_KIT),
+            state=HostTask.State.SUCCEEDED,
+            finished_at__isnull=False,
+        )
+        .order_by("-finished_at")
+        .first()
+    )
+    return task.finished_at if task else None
+
+
 def stamp_time(stamp: str) -> datetime.datetime | None:
     if not STAMP_RE.fullmatch(stamp or ""):
         return None

@@ -426,6 +426,53 @@ def _due_now(lot, account, today) -> tuple[int, list[tuple[str, int]]]:
     return assessments, others
 
 
+@internal("resale certificate violations")
+def violations_on_file(lot) -> list[dict]:
+    """What the board has on file about the home that the certificate states
+    (item 10 for alterations and improvements, the rest as additional
+    information; 68 Pa.C.S. § 5407(a)): every violation record that was not
+    withdrawn and not marked fixed. That includes one reported whose notice
+    has not gone out yet (the board knows of it), and one the board upheld
+    whose record was closed afterwards (closing files the record; it does not
+    say the condition was put right). The wording states what is on file and
+    draws no conclusion. Each row: the violation, its line, and whether it is
+    an alteration or improvement."""
+    from compliance.models import Violation
+    from core.models import WorkflowEvent
+
+    with system_access("resale certificate"):
+        rows = list(
+            Violation.objects.filter(lot=lot)
+            .exclude(state__in=["dismissed", "cured"])
+            .order_by("created_at", "id")
+        )
+        closed = [str(v.pk) for v in rows if v.state == "closed"]
+        upheld = {
+            e.object_id: e.created_at
+            for e in WorkflowEvent.objects.filter(
+                workflow="violation", action="uphold", object_id__in=closed
+            ).order_by("created_at")
+        }
+    out = []
+    for v in rows:
+        name = v.get_category_display()
+        if v.state == "closed":
+            # Closed after "Mark cured" is settled; only one upheld stays.
+            if str(v.pk) not in upheld:
+                continue
+            line = (
+                f"{name} (notice of {_local_day(v.noticed_at)}; upheld by the Executive Board "
+                f"on {_local_day(upheld[str(v.pk)])}; record closed on "
+                f"{_local_day(v.state_changed_at)})"
+            )
+        elif v.noticed_at is None:
+            line = f"{name} (reported on {_local_day(v.created_at)}; under review, no notice sent)"
+        else:
+            line = f"{name} (notice of {_local_day(v.noticed_at)})"
+        out.append({"violation": v, "line": line, "alteration": v.category in ALTERATIONS})
+    return out
+
+
 @internal("resale certificate facts")
 def facts(
     obj,
@@ -437,29 +484,15 @@ def facts(
     """Everything the certificate states for ``obj``'s home on ``today``.
     ``correction``: a corrected certificate (D-RESALE-CORRECT); ``preview``:
     a draft of one before it is signed (no signature block)."""
-    from compliance.models import Violation
     from ledger import capital_contribution, money, services
     from ledger import dues as dues_schedule
 
     profile = CommunityProfile.get()
     today = today or timezone.localdate()
     lot = obj.lot
-    with system_access("resale certificate"):
-        open_violations = list(
-            Violation.objects.filter(lot=lot)
-            .exclude(state__in=["closed", "dismissed", "cured"])
-            .exclude(noticed_at__isnull=True)
-        )
-    alterations = "; ".join(
-        f"{v.get_category_display()} (notice of {_local_day(v.noticed_at)})"
-        for v in open_violations
-        if v.category in ALTERATIONS
-    )
-    other_notices = "; ".join(
-        f"{v.get_category_display()} (notice of {_local_day(v.noticed_at)})"
-        for v in open_violations
-        if v.category not in ALTERATIONS
-    )
+    on_file = violations_on_file(lot)
+    alterations = "; ".join(r["line"] for r in on_file if r["alteration"])
+    other_notices = "; ".join(r["line"] for r in on_file if not r["alteration"])
     if obj.other_disclosures.strip():
         alterations = (alterations + "; " if alterations else "") + _text(obj.other_disclosures)
     dues, dues_cite = services.dues_current_with_citation()
@@ -609,9 +642,13 @@ def current_insurance(on: datetime.date) -> list[dict]:
 
     seen, out = set(), []
     for p in insurance.in_force(on):
-        if p.kind in seen:
+        # Every policy in force is stated; only an older term of the same
+        # policy (same kind and number, overlapping at renewal) is left out.
+        # A policy without a number is one per kind, as before.
+        key = (p.kind, _text(p.policy_number).lower())
+        if key in seen:
             continue
-        seen.add(p.kind)
+        seen.add(key)
         # D205: the declarations page's fields and coverage lines.
         lines = [
             {

@@ -736,6 +736,8 @@ update_reason_message() {
       echo "Not finished: the portal is now running $running, but one of its required services (the web site, the background worker or the database) did not start, so email and scheduled work may be stopped. Use Restart the portal on Server tasks; if this repeats, whoever manages the server should look at the update log. $see" ;;
     17:half-restored)
       echo "Not installed: a restore from a backup did not finish, so the portal stays stopped until whoever manages the server puts it back. $see" ;;
+    18:backup-failed)
+      echo "Not installed: this release changes the database, so the server takes a backup first, and that backup failed. Nothing was changed. Check Backups on System administration (disk space is the usual cause), then install it again. $see" ;;
     16:update-running)
       echo "Waiting: another update of the portal was still running on the server. This one starts by itself once that is done." ;;
     15:release-gone)

@@ -24,6 +24,7 @@
   </table></div></div>
   </div>
   {% if can_manage %}
+    {% for m in month_options %}{% for note in m.notes %}<div class="alert warning" data-testid="month-note">{% icon "alert" %}<span>{{ note }}</span></div>{% endfor %}{% endfor %}
     <details class="panel" id="post-monthly-panel"{% if auto.missed %} open{% endif %}><summary>Post the monthly {% term "term" %}</summary><div class="panel-body">
     <section id="post-monthly" aria-label="Post the monthly {% term "term" %}">
       {% if dues_cents and auto_post %}

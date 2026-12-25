@@ -64,7 +64,7 @@ Status: **changed** = rewritten in 0.60.0 (this inventory's branch); **specific*
 
 | Email | Trigger | To | Subject (after 0.60.0) | What it says | Code | Status |
 |---|---|---|---|---|---|---|
-| Courtesy reminder (automatic day) | `collections.courtesy_reminder_day` | owners with a login of a past-due home | `[OCF] A friendly reminder: $250.00 past due for 7 Owner Lane` | amount, home, as-of date, what to do (or nothing if paid), account link | `ledger/accounting.py:send_courtesy_reminders`, `ledger/collection_policy.py:send_courtesy_email` (`collection_policy.reminder_email`) | changed |
+| Courtesy reminder (automatic day) | `collections.courtesy_reminder_day` | owners of a past-due home with a login, or without one who chose email | `[OCF] A friendly reminder: $250.00 past due for 7 Owner Lane` | amount, home, as-of date, what to do (or nothing if paid), account link | `ledger/accounting.py:send_courtesy_reminders`, `ledger/collection_policy.py:send_courtesy_email` (`collection_policy.reminder_email`) | changed |
 | Courtesy reminder (Send reminder now) | board on the collections page | the home's owners | same | same | `ledger/collection_policy.py:send_reminder` | changed |
 | Collection notices (first, second, final) | letter sent with email copy | consented notice addresses (official notice) | `[OCF] First notice about your past-due account` | the notice text and amounts | `ledger/notice_email.py:send_after_commit` | specific |
 | Monthly statement | statement run | owners with statement emails on | `[OCF] Your <Month> <term> statement` | amount due, activity, how to pay | `ledger/statement_email.py:send_for_account` | specific |

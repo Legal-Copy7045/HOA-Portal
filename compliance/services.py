@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+import logging
 
 from django.db import transaction
 from django.utils import timezone
@@ -12,8 +13,18 @@ from compliance.models import OwnerResponse, Violation, ViolationCategory, Viola
 from core import conflicts, pdf
 from core.policy import SYSTEM, require, roles_for
 from core.scoping import system_access
-from core.workflow import Stages, Transition, Workflow, outcome, stage, you_or
+from core.workflow import (
+    NotForYou,
+    Stages,
+    Transition,
+    Workflow,
+    WorkflowError,
+    outcome,
+    stage,
+    you_or,
+)
 
+logger = logging.getLogger(__name__)
 S = ViolationState
 
 
@@ -34,6 +45,16 @@ def _set_cure_by(obj, actor):
     obj.save(update_fields=["noticed_at", "cure_by"])
 
 
+def _automatic(obj, actor):
+    # Never a person's step, so never shown to anyone, not even disabled.
+    return None if actor is SYSTEM else NotForYou("The portal does this when the home is sold.")
+
+
+def _clear_fix_by(obj, actor):
+    obj.cure_by = None
+    obj.save(update_fields=["cure_by"])
+
+
 VIOLATION = Workflow(
     "violation",
     [
@@ -48,6 +69,20 @@ VIOLATION = Workflow(
                 "Record the notice? The date to fix it by starts today. Then send the "
                 "letter by email or paper mail from this page: the owner gets nothing until you do."
             ),
+        ),
+        # Review 12-25 (#706): the home was sold while the notice was open. The
+        # notice was the former owner's, with their date: it goes back to
+        # "Reported" with no date, hidden from the buyer, until the board sends
+        # the new owner a notice of their own (the usual Send notice) or
+        # withdraws it. Taken by the portal itself.
+        Transition(
+            "home_sold",
+            {S.NOTICED, S.RESPONDED, S.HEARING},
+            S.OPEN,
+            "violation.manage",
+            "Home sold: a new notice is needed",
+            guard=_automatic,
+            after=_clear_fix_by,
         ),
         Transition(
             "respond",
@@ -172,6 +207,109 @@ def respond(violation: Violation, *, text: str, actor, request=None) -> OwnerRes
 OWNER_OPEN_STATES = (S.NOTICED, S.RESPONDED, S.HEARING)
 
 
+# --- A home sold while a notice is open (review 12-25, #706) -------------------------------
+
+
+def _sold_on(v: Violation) -> datetime.date | None:
+    """The day the owners the notice was sent to had all left the deed, or
+    None while one of them still owns the home (or nobody did then)."""
+    from community.models import Ownership
+    from community.services import letter_owner_ids
+
+    if v.noticed_at is None:
+        return None
+    noticed = letter_owner_ids(v.lot, v.noticed_at)
+    if not noticed:
+        return None
+    today = timezone.localdate()
+    with system_access("violation: were the noticed owners still on the deed"):
+        rows = list(
+            Ownership.objects.filter(lot_id=v.lot_id, person_id__in=noticed).values_list(
+                "start_date", "end_date"
+            )
+        )
+    if not rows or any(end is None or end > today for _start, end in rows):
+        return None
+    return max(end for _start, end in rows)
+
+
+def home_sold(lot=None) -> int:
+    """A sale was recorded (``community.services.transfer_lot``, ``lot``), or
+    the daily pass (every home: a sale dated ahead or entered step by step).
+    Each open notice that was sent to owners who have all left goes back to
+    "Reported" with no date to fix it by, and the board is told in one line:
+    the buyer is never held to a notice in the seller's name with the seller's
+    date. Sending the notice again makes it the new owner's. Returns how many."""
+    with system_access("violations: open notices of a sold home"):
+        rows = Violation.objects.filter(state__in=OWNER_OPEN_STATES, noticed_at__isnull=False)
+        if lot is not None:
+            rows = rows.filter(lot_id=lot.pk)
+        rows = list(rows.select_related("lot"))
+    count = 0
+    for v in rows:
+        sold_on = _sold_on(v)
+        if sold_on is None:
+            continue
+        was = f" The earlier date to fix it by was {v.cure_by:%B %-d, %Y}." if v.cure_by else ""
+        note = (
+            f"The home was sold on {sold_on:%B %-d, %Y}; the notice was addressed to the "
+            f"former owner.{was} Send the new owner a notice of their own, or withdraw it."
+        )
+        try:
+            v = VIOLATION.apply(v, "home_sold", actor=SYSTEM, note=note)
+        except WorkflowError:
+            continue  # a person took a step at the same moment
+        transaction.on_commit(lambda v=v: _tell_board_sold(v))
+        count += 1
+    return count
+
+
+def _tell_board_sold(v: Violation) -> None:
+    from comms import threads
+
+    try:
+        threads.notify_staff("violation", v, event="home_sold")
+    except Exception as exc:  # mail trouble never undoes the sale
+        logger.warning("violation.sold_notice_failed", extra={"exc_type": type(exc).__name__})
+
+
+def former_owner_reader(user, v: Violation) -> bool:
+    """Someone who owned the home once and reads the notice as their history
+    (not the board or the manager, and not anyone with the home today)."""
+    from core.policy import can
+
+    if user is SYSTEM or can(user, "violation.view_all"):
+        return False
+    roles = roles_for(user)
+    if v.lot_id in roles.lot_since:
+        return False
+    return any(lot_id == v.lot_id for lot_id, _start, _end in roles.former_periods)
+
+
+def in_readers_time(user, v: Violation, at) -> bool:
+    """A former owner reads the notice as it stood when they left: nothing the
+    buyer or the board added afterwards (steps, files, the outcome). Messages
+    are split the same way by ``comms.threads``. Everyone else reads all of it."""
+    if at is None or not former_owner_reader(user, v):
+        return True
+    from comms.threads import in_owners_era
+
+    return in_owners_era(v.lot_id, at, user)
+
+
+def history_for(user, v: Violation) -> list:
+    return [e for e in VIOLATION.history(v) if in_readers_time(user, v, e.created_at)]
+
+
+def as_it_stood(user, v: Violation, history: list) -> Violation:
+    """For a former owner's page: the status when they left (the page object
+    only; never saved)."""
+    if former_owner_reader(user, v):
+        v.state = history[-1].to_state if history else S.NOTICED
+        v.cure_by = None  # the date on the record now is the new owner's, if any
+    return v
+
+
 def owner_may_add_photo(actor, v: Violation) -> bool:
     """An owner of the lot (on the deed, not view-only or a former owner) may
     add a photo showing the fix while the notice is open."""
@@ -186,7 +324,13 @@ def owner_may_add_photo(actor, v: Violation) -> bool:
     )
 
 
-def notice_letter(v: Violation) -> bytes:
+def notice_letter(v: Violation, *, reader=None) -> bytes:
+    """``reader``: a former owner downloading their own time's notice again
+    after the board sent the new owner one (#706): the letter as it went to
+    them, never the new owner's name or date."""
+    earlier = None
+    if reader is not None and former_owner_reader(reader, v):
+        earlier = Violation.noticed_in_former_time(roles_for(reader)).get(v.pk)
     profile = CommunityProfile.get()
     with system_access("violation notice letter"):
         lot = v.lot
@@ -197,7 +341,9 @@ def notice_letter(v: Violation) -> bytes:
     # The owners of record when the notice went out (SEC-001: never later
     # owners, since a former owner may download their era's notice again).
     # The moment, not the day: a notice sent on the morning of a sale is the seller's.
-    names, salutation, address = lot_letter_recipient(lot, at=v.noticed_at)
+    names, salutation, address = lot_letter_recipient(lot, at=earlier or v.noticed_at)
+    # The date to fix it by now on the record is the new owner's, not theirs.
+    cure_by = None if earlier else v.cure_by
     # House style (0.58.0): the owners at the envelope window.
     body = pdf.letter_opening(
         recipient=[pdf.plain(names), *[pdf.plain(x) for x in address]],
@@ -211,11 +357,11 @@ def notice_letter(v: Violation) -> bytes:
         ("normal", f"Observed on {v.observed_on:%B %-d, %Y}:"),
         *pdf.paragraphs(pdf.plain(v.description)),
     ]
-    if v.cure_by:
+    if cure_by:
         body.append(
             (
                 "para",
-                f"Please correct this by {v.cure_by:%B %-d, %Y}"
+                f"Please correct this by {cure_by:%B %-d, %Y}"
                 f"{f' ({days} days, {citation})' if citation else ''}.",
             )
         )

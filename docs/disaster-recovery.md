@@ -77,8 +77,17 @@ run this whole procedure on the test box, with the kit.
    - Bank feed: let SimpleFIN catch up (it fetches up to 90 days) or import the
      statements for the missing days; the import's duplicate check skips what the
      backup already had.
-   - Payments: online payments made since the backup are picked up by the daily
-     Stripe reconciliation; check Finance → Online payments.
+   - Payments: right after a restore, automatic payments, payment reminders, late
+     fees and the scheduled emails to owners are on hold, so nobody is charged twice
+     or chased. Within about 15 minutes the portal asks Stripe for the payments made
+     since the backup. If it has them all, the jobs resume by themselves and the board
+     is emailed. If some are missing, the board is emailed the list (home, amount,
+     day, reference): the portal does not record them itself, because what each one
+     was for went with the restore. A board member records each on the home's
+     account (Finance → the home → Record a payment), then a sysadmin presses
+     **Resume automatic jobs** on Restore from a backup. The daily reconciliation on
+     Finance → Online payments lists the same payments as "At Stripe, not in the
+     portal" until they are recorded.
    - Anything else entered since the backup (requests, ARC decisions, votes cast)
      is listed by comparing the restored audit log's last entry with the time the
      server went down; ask the people involved to re-enter it.

@@ -710,6 +710,21 @@ def backup_restore(request):
 
 @fresh_mfa.required
 def _backup_restore(request):
+    from payments import restore_catchup
+
+    if request.method == "POST" and request.POST.get("action") == "resume_jobs":
+        # After a restore (core/restored.py): the jobs that charge or chase people.
+        left = restore_catchup.resume_by_person(request.user, request)
+        messages.success(
+            request,
+            "Automatic jobs are running again. The board was emailed."
+            + (
+                f" {left} online payment(s) made since the backup are still not recorded."
+                if left
+                else ""
+            ),
+        )
+        return redirect("backup_restore")
     inv = backup_points.inventory()
     points = inv["local"] + inv["offsite"]
     form = RestoreForm(request.POST or None, points=points)
@@ -741,6 +756,9 @@ def _backup_restore(request):
             "form": form,
             "inv": inv,
             "selected": form["backup"].value() if form.is_bound else "",
+            "restored": restore_catchup.status(),
+            "keys_changed_at": backup_points.keys_changed_at(),
+            "keys_lost_words": backup_points.KEYS_LOST_WORDS,
             "installed": backup_points.installed_release(),
             "word": host_tasks.RESTORE_WORD,
             "confirm_text": host_tasks.RESTORE_CONFIRM_TEXT,

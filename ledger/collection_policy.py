@@ -141,17 +141,38 @@ def _reminded(lot_id: int, since: datetime.date) -> bool:
 
 
 def reminder_emails(lot: Lot) -> list[str]:
-    """Where the reminder email goes: the owners with an active login."""
+    """Where the reminder email goes: the owners with an active login, and the
+    owners without one who chose email and have an email on record (D-NOLOGIN:
+    a login is the owner's choice, email must not need one)."""
     from community.models import Ownership
 
     with system_access("reminder recipients"):
-        return sorted(
-            {
-                o.person.user.email
-                for o in Ownership.objects.active().filter(lot=lot).select_related("person__user")
-                if o.person.user_id and o.person.user.is_active and o.person.user.email
-            }
+        found = {
+            o.person.user.email
+            for o in Ownership.objects.active().filter(lot=lot).select_related("person__user")
+            if o.person.user_id and o.person.user.is_active and o.person.user.email
+        }
+    return sorted(found | no_login_reminder_emails(lot))
+
+
+def no_login_reminder_emails(lot: Lot) -> set[str]:
+    """Owners of the home with no login who chose email for notices,
+    statements and letters and have an email on record."""
+    from community.models import ContactProfile, Ownership
+    from community.services import email_on_file
+
+    with system_access("reminder recipients: no login"):
+        people = [
+            o.person
+            for o in Ownership.objects.active().filter(lot=lot).select_related("person__user")
+            if not o.person.user_id
+        ]
+        chose = set(
+            ContactProfile.objects.filter(
+                person_id__in=[p.pk for p in people], electronic_notice_consent=True
+            ).values_list("person_id", flat=True)
         )
+        return {email_on_file(p) for p in people if p.pk in chose and email_on_file(p)}
 
 
 def _plan_kept(lot_id: int, case, today) -> bool:
@@ -387,6 +408,27 @@ def _letter(lot, t, *, actor, request, paper):
     return result
 
 
+def reminder_email_no_login(lot: Lot, owed: int, today) -> tuple[str, str]:
+    """The same reminder for an owner without a login: no signed-in link; the
+    home's pay code when one can be issued, and how to activate an account."""
+    from core.site_name import short_name
+    from ledger import statement_email
+    from ledger.accounts import current_account_id
+    from payments import pay_codes
+
+    amount = format_cents(owed)
+    day = f"{today:%B} {today.day}, {today.year}"
+    subject = f"[{short_name()}] A friendly reminder: {amount} past due for {lot.label}"[:200]
+    pay = pay_codes.email_lines(lot, current_account_id(lot.pk))
+    lines = pay + statement_email.no_login_lines(with_code=bool(pay))
+    body = (
+        f"Our records show {amount} past due on the account for {lot.label} as of {day}.\n\n"
+        "Please pay the past-due amount when you can. If you have already paid, thank you; "
+        "there is nothing more to do.\n\n" + "\n".join(lines) + f"\n\n-- \n{settings.SITE_NAME}"
+    )
+    return subject, body
+
+
 def reminder_email(lot: Lot, owed: int, today) -> tuple[str, str]:
     """The courtesy reminder (automatic day or "Send reminder now"): the home,
     the amount past due on the day, what to do and the link to the account
@@ -435,8 +477,13 @@ def send_courtesy_email(lot: Lot, emails, owed: int, today) -> int:
             if CourtesyReminder.objects.filter(lot=lot, period=period).exists():
                 raise CollectionPolicyError("A reminder already went to this home this month.")
         taken = 0
+        no_login = no_login_reminder_emails(lot) & {e.lower() for e in emails}
+        plain = reminder_email_no_login(lot, owed, today) if no_login else None
         for email in sorted(emails):
-            sent = send_mail(subject, body, None, [email], fail_silently=True)
+            if email.lower() in no_login:
+                sent = send_mail(plain[0], plain[1], None, [email], fail_silently=True)
+            else:
+                sent = send_mail(subject, body, None, [email], fail_silently=True)
             taken += bool(sent or mailhold.held_on_purpose(email))
         if not taken:
             return 0
@@ -468,7 +515,7 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
     emails = reminder_emails(lot)
     if not emails:
         raise CollectionPolicyError(
-            "No owner of this home has a login with an email; send the first notice by mail."
+            "No owner of this home gets email from the portal; send the first notice by mail."
         )
     taken = send_courtesy_email(lot, emails, owed, today)
     if not taken:

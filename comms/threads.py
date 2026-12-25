@@ -262,6 +262,9 @@ def _in_owners_era(lot_id, at, user) -> bool:
     return False
 
 
+in_owners_era = _in_owners_era  # for the item's own page (compliance: steps and files)
+
+
 def post(kind: str, obj, *, body: str, internal: bool = False, actor, request=None):
     """Post a message. ``obj`` must come from ``subject_for`` (scoped)."""
     acc = access(kind, obj, actor)
@@ -652,6 +655,14 @@ STAFF_EVENTS = {
         "neighbor objection",
         "A neighbor objected on {name}.",
         "Read the objection on the request's page before the request is decided.",
+    ),
+    # Review 12-25 (#706): a home sold with an open ARC request or notice.
+    "home_sold": (
+        "home sold",
+        "The home was sold, so the portal changed {name}.",
+        "An architectural request was closed as withdrawn: nothing to do. A violation "
+        "notice went back to Reported: send the new owner a notice of their own, or "
+        "withdraw it, on its page.",
     ),
 }
 COMMITTEE_EVENT = (

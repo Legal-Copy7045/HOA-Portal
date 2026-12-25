@@ -74,8 +74,44 @@ class Violation(ScopedModel):
         # violation reported before a sale but noticed after it is the
         # buyer's notice, never the seller's.
         return queryset.filter(noticed_at__isnull=False).filter(
-            owner_era_q(roles, created_field="noticed_at") | unresolved
+            owner_era_q(roles, created_field="noticed_at")
+            | unresolved
+            | models.Q(pk__in=cls.noticed_in_former_time(roles))
         )
+
+    @classmethod
+    def noticed_in_former_time(cls, roles) -> dict:
+        """{violation id: when its notice went out to them} for notices first
+        sent while this person owned the home and sent again to a later owner
+        after a sale (review 12-25, #706: ``noticed_at`` is then the buyer's).
+        The seller keeps theirs as history, as it stood when they left."""
+        lots = {lot_id for lot_id, _start, _end in roles.former_periods}
+        if not lots:
+            return {}
+        from core.models import WorkflowEvent
+
+        homes = dict(
+            cls._base_manager.filter(lot_id__in=lots, noticed_at__isnull=False).values_list(
+                "pk", "lot_id"
+            )
+        )
+        if not homes:
+            return {}
+        ends = {period[:3]: period[3:] for period in roles.former_moments}
+        out = {}
+        for object_id, at in WorkflowEvent.objects.filter(
+            workflow="violation", action="send_notice", object_id__in=[str(pk) for pk in homes]
+        ).values_list("object_id", "created_at"):
+            pk, day = int(object_id), timezone.localdate(at)
+            for lot_id, start, end in roles.former_periods:
+                if lot_id != homes[pk]:
+                    continue
+                began, moment = ends.get((lot_id, start, end), (None, None))
+                if day == start and began is not None and at < began:
+                    continue  # their own seller's, that morning
+                if start <= day < end or (day == end and moment is not None and at < moment):
+                    out[pk] = max(at, out.get(pk, at))
+        return out
 
     class Meta:
         ordering = ["-created_at"]

@@ -373,6 +373,11 @@ def _matter(kind: str, pk: int, user) -> Timeline:
     out += _messages(kind, obj, user)
     if staff:
         out += _audit([(obj._meta.label_lower, obj.pk)])
+    if kind == "violation":
+        # A former owner reads the notice as it stood when they left (#706).
+        from compliance.services import in_readers_time
+
+        out = [e for e in out if in_readers_time(user, obj, e.at)]
     return Timeline(kind, obj, _name(obj), staff, reverse(detail_url, args=[obj.pk]), out)
 
 

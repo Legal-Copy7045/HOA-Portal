@@ -1,0 +1,245 @@
+"""After a restore from a backup: which payments were made since it?
+
+A restore puts the portal back to the backup's moment (``core.restored``).
+The payment service still holds every payment made after it, and the
+restored portal has no record of them. Until that is settled, automatic
+payments charge nothing new and nobody is chased.
+
+Every 15 minutes while the hold is on, ``run`` asks the payment service for
+the payments made since the backup and compares them with what the portal
+has:
+
+* none missing (the usual case: a restore within a few hours, or no online
+  payment in between): the jobs resume by themselves and the board is told
+  in one line;
+* some missing: the board is told once, with the home, the amount and the
+  day of each. What each payment was for (the charges chosen, a card
+  surcharge, who paid) was recorded only in the portal and went with the
+  restore, so the portal does not guess: a board member records each one on
+  the home's account, then a sysadmin presses "Resume automatic jobs" on
+  Restore from a backup;
+* the payment service cannot be asked (no connection, or its saved key
+  cannot be read in the restored data): nothing resumes, and it is asked
+  again at the next run.
+
+Nothing here charges, refunds or posts anything.
+"""
+
+from __future__ import annotations
+
+import datetime
+import logging
+from dataclasses import dataclass
+
+from django.utils import timezone
+
+from core import restored
+from core.money import format_cents
+from core.scoping import internal
+
+logger = logging.getLogger("payments")
+
+# A payment started just before the backup was taken may have been written a
+# moment after it: look a little further back. A payment the portal already
+# has is never counted, so looking back costs nothing.
+MARGIN = datetime.timedelta(hours=2)
+TAKEN = ("succeeded", "processing")  # money taken, or on its way from a bank
+RESTORE_PAGE = "backup_restore"
+
+
+@dataclass(frozen=True)
+class Missing:
+    payment_id: str
+    lot_id: int | None
+    amount_cents: int
+    made_on: datetime.date
+    status: str
+
+
+class NotAnswered(Exception):
+    """The payment service could not be asked; try again later."""
+
+
+def _online_payments_used() -> bool:
+    """Whether this community ever took a payment online or has it switched
+    on: only then is there anything to ask the payment service about."""
+    from core import features
+    from payments.models import PendingCheckout
+
+    return (
+        features.enabled("online_payments")
+        or PendingCheckout.objects.unscoped("restore catch-up").exists()
+    )
+
+
+@internal("restore catch-up")
+def missing_since(since: datetime.datetime) -> list[Missing]:
+    """Payments the payment service took (or is taking) since ``since`` that
+    the portal has no record of."""
+    from payments import stripe_api
+    from payments.models import PendingCheckout, StripePayment
+    from payments.providers import config
+    from payments.sync import ALL_PAGES, ImportIncomplete, _paged
+
+    cfg = config()
+    if not cfg.available:
+        raise NotAnswered("not set up")
+    known = set(
+        PendingCheckout.objects.exclude(payment_intent_id__isnull=True).values_list(
+            "payment_intent_id", flat=True
+        )
+    ) | set(StripePayment.objects.values_list("payment_intent_id", flat=True))
+    params = {"created": {"gte": int((since - MARGIN).timestamp())}}
+    found: list[Missing] = []
+    try:
+        rows = list(_paged(stripe_api.list_payment_intents, params, ALL_PAGES, whole=True))
+    except (stripe_api.StripeError, ImportIncomplete) as exc:
+        raise NotAnswered(str(exc)) from exc
+    for pi in rows:
+        pi_id = str(pi.get("id") or "")
+        if not pi_id or pi_id in known or pi.get("status") not in TAKEN:
+            continue
+        if bool(pi.get("livemode")) != cfg.livemode:
+            continue
+        meta = pi.get("metadata") if isinstance(pi.get("metadata"), dict) else {}
+        lot = str(meta.get("lot_id") or "")
+        created = pi.get("created")
+        made = (
+            timezone.localdate(datetime.datetime.fromtimestamp(created, tz=datetime.UTC))
+            if isinstance(created, int) and not isinstance(created, bool) and created > 0
+            else timezone.localdate()
+        )
+        amount = pi.get("amount")
+        found.append(
+            Missing(
+                payment_id=pi_id,
+                lot_id=int(lot) if lot.isdigit() else None,
+                amount_cents=amount if isinstance(amount, int) else 0,
+                made_on=made,
+                status=str(pi.get("status")),
+            )
+        )
+    return sorted(found, key=lambda m: (m.made_on, m.payment_id))
+
+
+@internal("restore catch-up")
+def _lines(missing: list[Missing]) -> list[str]:
+    from community.models import Lot
+
+    homes = {
+        lot.pk: str(lot)
+        for lot in Lot.objects.filter(pk__in={m.lot_id for m in missing if m.lot_id})
+    }
+    lines = []
+    for m in missing:
+        home = homes.get(m.lot_id, "a home the restored records do not name")
+        way = "paid" if m.status == "succeeded" else "bank payment on its way"
+        lines.append(
+            f"- {home}: {format_cents(m.amount_cents)} on {m.made_on:%B} "
+            f"{m.made_on.day}, {m.made_on.year} ({way}; reference {m.payment_id})"
+        )
+    return lines
+
+
+def _tell_board(subject: str, body: str) -> None:
+    from django.urls import reverse
+
+    from core import delayed
+
+    delayed.tell_board(subject, body, reverse("online_payments"))
+
+
+def run(now=None) -> str:
+    """One catch-up pass. Returns "" (nothing held), "resumed", "missing" or
+    "waiting"."""
+    try:
+        mark = restored.pending_now()
+    except Exception:  # unreadable (a migration pending): the hold stays
+        return "waiting"
+    if mark is None:
+        return ""
+    when = restored.when_text(mark)
+    since = mark.backup_at or mark.restored_at - datetime.timedelta(days=1)
+    if not _online_payments_used():
+        restored.resume(missing=0)
+        _tell_board(
+            "Restored from a backup: automatic jobs are running again",
+            f"The portal was restored from the backup of {when}. Online payments are not in "
+            f"use, so there was nothing to fetch, and {restored.HELD_WORDS} are running again.",
+        )
+        return "resumed"
+    try:
+        missing = missing_since(since)
+    except NotAnswered:
+        logger.info("payments.restore_catchup_waiting")
+        return "waiting"
+    if not missing:
+        restored.resume(missing=0)
+        _tell_board(
+            "Restored from a backup: no payment was lost",
+            f"The portal was restored from the backup of {when}. It has every online payment "
+            f"made since then, so {restored.HELD_WORDS} are running again. Anything else "
+            "entered after that backup (votes, requests, checks recorded) has to be entered "
+            "again.",
+        )
+        return "resumed"
+    if not restored.missing_told(mark):
+        restored.note_missing(mark, len(missing))
+        total = format_cents(sum(m.amount_cents for m in missing))
+        _tell_board(
+            f"Restored from a backup: {len(missing)} online payment(s) to record again",
+            f"The portal was restored from the backup of {when}. Owners made "
+            f"{len(missing)} online payment(s) after that backup ({total} in all) that the "
+            "restored records do not have:\n\n"
+            + "\n".join(_lines(missing)[:60])
+            + f"\n\nUntil they are recorded, {restored.HELD_WORDS} are on hold, so nobody is "
+            "charged twice or sent a reminder for something they paid.\n\n"
+            "What to do: record each payment on its home's account (Record a payment, with "
+            "the reference above), then a sysadmin presses Resume automatic jobs on Restore "
+            "from a backup. Letters and emails sent after that backup may also need a look "
+            "before they are sent again.",
+        )
+    return "missing"
+
+
+def status() -> dict | None:
+    """For the banner on Restore from a backup: None when nothing is held."""
+    mark = restored.pending()
+    if mark is None:
+        return None
+    return {
+        "backup": mark.backup,
+        "when": restored.when_text(mark),
+        "missing_told": restored.missing_told(mark),
+        "held": restored.HELD_WORDS,
+    }
+
+
+def resume_by_person(actor, request=None) -> int:
+    """ "Resume automatic jobs": a sysadmin, after the board recorded what was
+    missing. Returns how many payments are still not in the portal (0 when
+    that could not be asked)."""
+    from core import policy
+
+    policy.require(actor, "system.run_task")
+    mark = restored.pending_now()
+    if mark is None:
+        return 0
+    since = mark.backup_at or mark.restored_at - datetime.timedelta(days=1)
+    try:
+        left = len(missing_since(since)) if _online_payments_used() else 0
+    except NotAnswered:
+        left = 0
+    restored.resume(actor=actor, request=request, missing=left)
+    when = restored.when_text(mark)
+    _tell_board(
+        "Restored from a backup: automatic jobs were resumed",
+        f"A sysadmin resumed {restored.HELD_WORDS} after the restore from the backup of {when}."
+        + (
+            f" {left} online payment(s) made since that backup are still not recorded: an "
+            "automatic payment may charge those homes again."
+            if left
+            else ""
+        ),
+    )
+    return left

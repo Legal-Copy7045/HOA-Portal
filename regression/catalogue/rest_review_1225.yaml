@@ -1,0 +1,34 @@
+# Fixes from the review of the rest of the portal (owner 2026-12-25 "Fix the ones worth the attention"; issues 705 to 710).
+- feature: "The first owner import matches an existing or planned person only when the email and the name agree; owners of two homes sharing an email, or an email held under another name, are imported as their own person without it and listed on the check page"
+  since: "0.190.0"
+  match: ["^unit:community/tests/test_register_shared_email.py::"]
+- feature: "Approving an owner's request to add an owner or a person who already has a record and login with that email and name makes that same person the owner, never a second record"
+  since: "0.190.0"
+  match: ["^unit:community/tests/test_owner_request_existing_person.py::"]
+- feature: "Item 10 of the resale certificate lists every violation record on file that was not withdrawn or marked fixed (reported before its notice, noticed, upheld and closed), the request page shows those lines before issuing, and item 9 lists every insurance policy in force"
+  since: "0.190.0"
+  match: ["^unit:ledger/tests/test_resale_on_file.py::"]
+- feature: "When a home is sold the seller's open architectural requests close as withdrawn and are never approved by the deadline; an open violation notice goes back to Reported for a fresh notice to the new owner, and the former owner sees it as it stood"
+  since: "0.190.0"
+  match: ["^unit:arc/tests/test_home_sold.py::", "^unit:compliance/tests/test_home_sold.py::"]
+- feature: "A transfer that keeps a present owner keeps that owner's email choice; a seller's volunteer turns open again, their RSVPs and slots stop counting, and committee mail leaves them out"
+  since: "0.190.0"
+  match: ["^unit:community/tests/test_transfer_owner_who_stays.py::", "^unit:operations/tests/test_volunteer_holder_left.py::", "^unit:comms/tests/test_rsvp_after_sale.py::"]
+- feature: "The Form 1120-H worksheet leaves transfers to the reserve out of Boxes C and D and shows them on their own line; the statements' 60% figure matches the worksheet"
+  since: "0.190.0"
+  match: ["^unit:ledger/tests/test_reserve_not_spent_1120h.py::"]
+- feature: "Owner accounts and the draft budget say when a month was posted at the old amount and when a home's monthly charge was reversed and not charged again"
+  since: "0.190.0"
+  match: ["^unit:ledger/tests/test_month_notes.py::"]
+- feature: "A waiting change that cannot take effect ends as failed with the board told and never blocks later ones; a retired kind does not break My items"
+  since: "0.190.0"
+  match: ["^unit:core/tests/test_delayed_not_blocked.py::"]
+- feature: "Daily jobs catch up after downtime and go on past a failing part: the monthly charge posts on the first run on or after the 1st, volunteer reminders still go, the rain watch reads missed days and storms over midnight, sweeps skip a bad record and still end as failed"
+  since: "0.190.0"
+  match: ["^unit:ledger/tests/test_autopost_catch_up.py::", "^unit:operations/tests/test_missed_mornings.py::", "^unit:core/tests/test_job_parts.py::", "^unit:arc/tests/test_return_sweep_goes_on.py::"]
+- feature: "Courtesy payment reminders also reach owners without a login who chose email"
+  since: "0.190.0"
+  match: ["^unit:ledger/tests/test_courtesy_no_login.py::"]
+- feature: "After a restore from a backup, automatic payments, late fees, reminders and scheduled owner mail wait until payments made since the backup are checked; an update backs up before migrating; the recovery kit carries the audit and books package keys; backups older than the last key rotation are marked"
+  since: "0.190.0"
+  match: ["^unit:payments/tests/test_restore_catchup.py::", "^unit:core/tests/test_after_restore_scripts.py::", "^unit:core/tests/test_environment.py::test_jobs_wait_in_production_right_after_a_restore"]

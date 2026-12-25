@@ -44,9 +44,16 @@ def monthly_assessments(timestamp: int) -> int:
 @schedule.local("15 7 * * *")  # daily, 07:15 community time
 @app.task(queue="maintenance", queueing_lock="monthly_assessments_check")
 def monthly_assessments_check(timestamp: int) -> bool:
-    """Tell the board (once a month) when automatic posting missed a month (D48)."""
+    """Post the month when the 1st's run never happened (the server was off or
+    restarting at that minute), then tell the board (once a month) when
+    automatic posting still missed a month (D48)."""
     from ledger import autopost
 
+    try:
+        autopost.catch_up()
+    except Exception:
+        autopost.check_and_alert()  # the board still hears about the month
+        raise
     return autopost.check_and_alert()
 
 
@@ -69,10 +76,11 @@ def own_era_check(timestamp: int) -> int:
 @app.task(queue="maintenance", queueing_lock="late_fees")
 def late_fees(timestamp: int) -> int:
     """Only when the board switched on late_fee.auto_apply (off by default)."""
+    from core import restored
     from ledger.services import post_late_fees
 
-    if not rule("late_fee.auto_apply"):
-        return 0
+    if not rule("late_fee.auto_apply") or restored.holding():
+        return 0  # after a restore: not until the payments made since are known
     today = timezone.localdate()
     try:
         return post_late_fees(year=today.year, month=today.month, actor=SYSTEM)
@@ -133,8 +141,11 @@ def books_auto_close(timestamp: int) -> int:
 @app.task(queue="maintenance", queueing_lock="overdue_interest")
 def overdue_interest(timestamp: int) -> int:
     """On or after the posting day, post the month's interest (once per account)."""
+    from core import restored
     from ledger.interest import run_monthly
 
+    if restored.holding():  # after a restore: payments made since may be missing
+        return 0
     return run_monthly()
 
 
@@ -147,10 +158,11 @@ def special_assessments(timestamp: int) -> int:
     """Post special assessment installments due today (or missed earlier);
     once per home and installment, so re-runs are harmless (D75). Late fees
     on them only when late fees post by themselves."""
+    from core import restored
     from ledger import special_assessments as sa
 
     posted = sa.post_due()
-    if rule("late_fee.auto_apply"):
+    if rule("late_fee.auto_apply") and not restored.holding():
         with contextlib.suppress(sa.SpecialAssessmentError):
             posted += sa.post_late_fees(actor=SYSTEM)
     return posted

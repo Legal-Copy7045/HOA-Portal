@@ -57,6 +57,13 @@ MAX_SEALED = 8192
 # backup_mac.py: the MAC key is derived from the backup key with this label.
 _MAC_LABEL = b"oak-creek-portal backup MAC key v2"
 SECRET_KEYS = ("BACKUP_ENCRYPTION_KEY", "CREDENTIALS_KEK")
+# Review 2026-12-25: two server keys the restored records are read with, so a
+# new server must have the old server's, not new ones. Neither opens anything
+# by itself. AUDIT_HASH_KEY matches recorded bounced addresses (and failed
+# sign-in address hashes) to their addresses; BOOKS_PACKAGE_KEY verifies the
+# books packages already exported. Kits made before this have neither; a kit
+# holds both or none, and restore-kit writes them on the new server.
+RECORD_KEYS = ("AUDIT_HASH_KEY", "BOOKS_PACKAGE_KEY")
 # D137: the off-site bucket's read-only access (all or none). Never the
 # write key the server backs up with. kit-open prints them under these .env
 # names, which restore-kit writes on a new server.
@@ -320,10 +327,39 @@ def _read_section(read: dict) -> list[str]:
     ]
 
 
-def kit_note(facts: dict, backup_key: str, kek: str, read: dict | None = None) -> str:
+def _records_section(records: dict) -> list[str]:
+    if not records:
+        return []
+    return [
+        "== Keys the restored records are read with ==",
+        *[f"{name}: {records[name]}" for name in RECORD_KEYS],
+        "  (they open nothing by themselves: the first matches addresses whose email",
+        "  bounced to their records, the second checks books packages already exported)",
+        "",
+    ]
+
+
+def record_keys(values: dict | None) -> dict:
+    """Both record keys in the expected form, or none (an older server's .env
+    may lack one: the kit then says nothing and a new server makes its own)."""
+    values = values or {}
+    out = {name: str(values.get(name) or "") for name in RECORD_KEYS}
+    if all(re.fullmatch(r"[A-Za-z0-9+/=_-]{32,200}", v) for v in out.values()):
+        return out
+    return {}
+
+
+def kit_note(
+    facts: dict,
+    backup_key: str,
+    kek: str,
+    read: dict | None = None,
+    records: dict | None = None,
+) -> str:
     mac = hmac.new(backup_key.encode(), _MAC_LABEL, hashlib.sha256).hexdigest()
     f = {k: _clean_fact(v) for k, v in facts.items()}
     read = read or {}
+    records = record_keys(records)
     return "\n".join(
         [
             f"{f.get('site', 'HOA portal')} - recovery kit",
@@ -339,6 +375,7 @@ def kit_note(facts: dict, backup_key: str, kek: str, read: dict | None = None) -
             "  (derived from the backup encryption key; listed for checking only)",
             f"CREDENTIALS_KEK: {kek}",
             "",
+            *_records_section(records),
             *_read_section(read),
             "",
             "== What these keys open ==",
@@ -361,7 +398,7 @@ def kit_note(facts: dict, backup_key: str, kek: str, read: dict | None = None) -
             "   It puts the off-site read-only key above in place too, so the server can",
             "   list and fetch the off-site backups.",
             "3. Backups and recovery, then Restore from a backup: pick the newest off-site",
-            "   backup.",
+            "   backup made before the server was lost.",
             "4. Check that Keys and connections shows the off-site keys again (they come",
             "   back with the backup) and test them.",
             "",
@@ -377,10 +414,14 @@ def kit_secrets(note: str) -> dict:
     them, all five read-only access values (D137; older kits have none)."""
     out = {}
     read = {}
+    records = {}
     for line in note.splitlines():
         for key in SECRET_KEYS:
             if line.startswith(key + ": "):
                 out[key] = line.split(": ", 1)[1].strip()
+        for key in RECORD_KEYS:
+            if line.startswith(key + ": "):
+                records[key] = line.split(": ", 1)[1].strip()
         for label, name in READ_KEYS.items():
             if line.startswith(label + ": "):
                 read[name] = line.split(": ", 1)[1].strip()
@@ -396,6 +437,10 @@ def kit_secrets(note: str) -> dict:
             if not re.fullmatch(READ_SHAPES[name], value):
                 raise Refused(f"The kit's {name} is not in the expected form.")
         out.update(read)
+    if records:
+        if not record_keys(records):
+            raise Refused("The kit's keys for reading the restored records are incomplete.")
+        out.update(records)
     return out
 
 
@@ -440,7 +485,8 @@ def main(argv: list[str]) -> int:
             read = read_access(raw if isinstance(raw, dict) else {})
             if raw and not read:
                 raise Refused("The off-site read-only key saved in the portal is malformed.")
-            note = kit_note(facts, backup_key, kek, read)
+            records = record_keys({name: _env_value(args[2], name) for name in RECORD_KEYS})
+            note = kit_note(facts, backup_key, kek, read, records)
             kit_secrets(note)  # the kit must hold what kit-open expects
             armored = encrypt_kit(
                 note, _stdin_secret(), facts.get("made", ""), kit_ids(backup_key, kek, read)

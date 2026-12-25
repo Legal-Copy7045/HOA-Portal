@@ -469,7 +469,33 @@ def preview_for_budget(budget) -> dict | None:
     now = amount_for(start.year, start.month)
     if now == amount:
         return None
-    return {"amount_cents": amount, "month": start, "current_cents": now}
+    return {
+        "amount_cents": amount,
+        "month": start,
+        "current_cents": now,
+        "posted_months": posted_from(start),
+    }
+
+
+def posted_from(start: datetime.date) -> list[datetime.date]:
+    """Months from ``start`` on that already hold the monthly charge (posted
+    ahead): a new amount from ``start`` does not change them, so the pages
+    that propose or show the change say so."""
+    from core.scoping import system_access
+    from ledger.models import EntryKind, LedgerEntry
+
+    with system_access("dues: months posted ahead"):
+        periods = set(
+            LedgerEntry.objects.filter(
+                kind=EntryKind.ASSESSMENT,
+                period__gte=f"{start:%Y-%m}",
+                reversed_by__isnull=True,
+            )
+            .order_by()
+            .values_list("period", flat=True)
+            .distinct()
+        )
+    return [datetime.date(int(p[:4]), int(p[5:7]), 1) for p in sorted(periods)]
 
 
 def schedule_from_budget(budget, *, resolution=None, actor, request=None) -> AssessmentRate | None:
