@@ -473,6 +473,23 @@ def test_a_clean_check_settles_the_earlier_days_items(w, monkeypatch):
     assert _alerts(AlertKind.MISMATCH, resolved_at__isnull=True)
 
 
+def test_the_same_difference_checked_again_that_day_opens_no_new_item(w, monkeypatch):
+    _orphan(w)
+    noon = timezone.localtime().replace(hour=12, minute=0, second=0, microsecond=0)
+    at = [noon + datetime.timedelta(minutes=n) for n in range(4)]
+    sync.reconcile(now=at[0])
+    with system_access("t"):
+        PaymentAlert.objects.filter(kind=AlertKind.RECONCILIATION).update(resolved_at=at[0])
+    sync.reconcile(now=at[1])  # the day's job run again
+    assert len(_alerts(AlertKind.RECONCILIATION)) == 1
+    types = sync.PAYMENT_TYPES
+    monkeypatch.setattr(sync, "PAYMENT_TYPES", ())
+    sync.reconcile(now=at[2])  # gone
+    monkeypatch.setattr(sync, "PAYMENT_TYPES", types)
+    sync.reconcile(now=at[3])  # and back
+    assert len(_alerts(AlertKind.RECONCILIATION)) == 2
+
+
 def test_a_proposal_whose_difference_went_away_can_still_be_answered(client, w, monkeypatch):
     board2 = make_member(board=True)
     _orphan(w)

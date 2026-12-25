@@ -2,7 +2,7 @@
 
 Diff-scoped security review (bugs with the line-level logic pass, claims, exposure) of catch-up part 40, on 0.192.0. The part itself had two review rounds of 26 findings before (`stand-in/part40.json`).
 
-**Counts:** critical 0, high 0, medium 0, low 7 (two found twice), info 2. All 53 claims held. bandit found nothing; pip-audit nothing but the one accepted advisory.
+**Counts:** critical 0, high 0, medium 0, low 8 (two found twice), info 2. All 53 claims held. bandit found nothing; pip-audit nothing but the one accepted advisory. A second read of the fixes, on 0.192.0's own branch, followed.
 
 ## Fixed in this release
 
@@ -10,6 +10,7 @@ Diff-scoped security review (bugs with the line-level logic pass, claims, exposu
 - **An insurance receipt typed with its check and claim numbers** is recognized when its deposit is linked, so it isn't counted twice (BUG-001).
 - **A Cloudflare invoice typed by hand answers for one month only** when two months in a row have no billing period (BUG-002).
 - **"We have moved the deposits to another credit union"** raises the changed-payment warning again (BUG-003).
+- **A payment difference already marked done** isn't listed again when the day's check runs once more (SIR-501, from the second read).
 - **The words about bills of one's own private matter** (SEC-001, EXP-002): the notes and the decision now say that an entered invoice is open to the whole board, as before.
 
 ## Left for later (#768)

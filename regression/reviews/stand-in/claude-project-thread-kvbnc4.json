@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-kvbnc4",
- "reviewed_commit": "71b817d1d5c66baa341d27e44be41a152ab0ee79",
- "reviewed_at": "2026-12-25 23:14 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "35dbb3d1f7360d5c986f9cc336f82136904445e4",
+ "reviewed_at": "2026-12-25 23:30 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -90,6 +90,15 @@
    "outcome": "catch-up",
    "note": "Low; older than this release or contained. The notes now say what holds.",
    "issue": "#768"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A same-day re-run can bring back a settled 'records do not match' item, once per re-run",
+   "file": "payments/sync.py",
+   "line": 926,
+   "outcome": "fixed",
+   "note": "The same difference on the day's next run opens no new item; tested."
   }
  ]
 }
