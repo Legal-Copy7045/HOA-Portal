@@ -902,6 +902,13 @@ portal_services_down() {
   printf '%s' "$down"
 }
 
+# backup_can_run: true when the database a backup reads from is running; backup.sh
+# starts a container of its own when web or the worker is stopped. web_is_down: then an
+# update may be the repair. Only for the backup before an update, never for calling an
+# update installed (portal_services_down).
+backup_can_run() { [ -z "$(services_not_ready postgres)" ]; }
+web_is_down() { [ -n "$(services_not_ready web)" ]; }
+
 # heartbeat_line <short name> <seconds so far> [detail function]
 heartbeat_line() {
   local pending=""

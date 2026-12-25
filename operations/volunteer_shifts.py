@@ -737,6 +737,7 @@ def send_reminders(today) -> int:
             if (
                 vol.reminder_due(days_to) == ahead
                 and people
+                and starts_at(s) > timezone.now()
                 and vol._once(a, None, f"shift_{ahead}d:{key}")
             ):
                 url = _page(s)
