@@ -21,7 +21,7 @@ from core.locks import lock
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
 from core.scoping import internal, system_access
-from core.workflow import Stages, Transition, Workflow, outcome, stage
+from core.workflow import NotForYou, Stages, Transition, Workflow, outcome, stage
 from ledger import accounts
 from ledger.accounts import ALL, CURRENT, MOVED_AWAY, account_q
 from ledger.dues import amount_for as dues_amount_for
@@ -806,6 +806,16 @@ def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> i
 _ACCOUNT_NUMBER = re.compile(r"\d{9,}")
 
 
+def _contribution_payments(lot):
+    from ledger.models import CapitalContributionEntry
+
+    return (
+        CapitalContributionEntry.objects.unscoped("duplicate check: the closing's own")
+        .filter(contribution__lot=lot, role="payment")
+        .values("entry_id")
+    )
+
+
 def _duplicate_reference(lot, reference: str) -> bool:
     """A payment with this check number or reference is already on this home's
     ledger and still stands. A reversed payment (a bounced check) does not
@@ -821,6 +831,9 @@ def _duplicate_reference(lot, reference: str) -> bool:
             reference=reference[:40],
             reversed_by__isnull=True,
         )
+        # One closing check pays the seller's account and the buyer's capital
+        # contribution, which the transfer records (D-PAYOFF).
+        .exclude(pk__in=_contribution_payments(lot))
         .exists()
     )
 
@@ -954,9 +967,14 @@ def _charge_check_fee(payment: LedgerEntry, *, actor, request=None) -> None:
     cents, citation = check_fee()
     if not cents:
         return
-    if _closed_account(payment.lot_id, payment.account_id):
+    from ledger import payoff as payoffs
+
+    if _closed_account(payment.lot_id, payment.account_id) or payoffs.is_closing_payment(
+        payoffs.closing_windows(payment.lot_id), payment.account_id, payment.posted_on
+    ):
         # A closing check (a sale's settlement, paying a former owner's
-        # account) carries no convenience fee (owner 2026-12-18). Recorded,
+        # account, or a payoff page's, D-PAYOFF) carries no convenience fee
+        # (owner 2026-12-18). Recorded,
         # so a check put on a closed account to skip the fee shows on the
         # Activity log (release review EXP-004).
         record_event(
@@ -1674,6 +1692,24 @@ def account_periods_change(lot_id: int, *, actor, request=None):
         _period_change.reset(token)
 
 
+def _without_closing_payments(lot_id: int, plan: list) -> list:
+    """A payment made on a seller's payoff page stays on the seller's account
+    when the sale is recorded for the same day or an earlier one (D-PAYOFF)."""
+    from ledger import payoff as payoffs
+
+    if not any(e.kind == EntryKind.PAYMENT for e, _t in plan):
+        return plan
+    windows = payoffs.closing_windows(lot_id)
+    return [
+        (e, target)
+        for e, target in plan
+        if not (
+            e.kind == EntryKind.PAYMENT
+            and payoffs.is_closing_payment(windows, e.account_id, e.posted_on)
+        )
+    ]
+
+
 @internal("ledger service")
 def move_entries(
     lot_id: int, before: list | None, *, actor, request=None, plan: list | None = None
@@ -1693,7 +1729,7 @@ def move_entries(
     from ledger.models import EntryMoveNotice
 
     if plan is None:
-        plan = accounts.moves_after_change(lot_id, before)
+        plan = _without_closing_payments(lot_id, accounts.moves_after_change(lot_id, before))
     if not plan:
         return []
     numbers = dict(Account.objects.filter(lot_id=lot_id).values_list("pk", "number"))
@@ -2802,7 +2838,7 @@ def _issue(obj, actor):
             posted_on=timezone.localdate(),
             kind=EntryKind.RESALE_FEE,
             amount_cents=obj.fee_cents,
-            description=f"Resale certificate {obj.number_label}",
+            description=f"{obj.doc_name} {obj.number_label}",
             posted_by=_user(actor),
         )
     _tell_resale_requester(obj, "issued")
@@ -2858,6 +2894,7 @@ def _sign_and_store(obj, actor, *, reason: str = "", correcting: bool = False):
     from core.workflow import WorkflowError
     from documents import esign_seal
     from documents.attachments import attach
+    from ledger import payoff as payoffs
     from ledger import resale
     from ledger.models import ResaleCertificateRevision
 
@@ -2892,12 +2929,13 @@ def _sign_and_store(obj, actor, *, reason: str = "", correcting: bool = False):
     obj.issuer_authority = who.authority[:300]
     obj.issued_method = method
     obj.seal_certificate_sha256 = cert.sha256 if cert else ""
-    data = resale.build(obj, correction=correction)
+    figures = payoffs.figures(obj, correcting=correction is not None)
+    data = resale.build(obj, correction=correction, payoff=figures)
     if cert:
         try:
             data, obj.seal_certificate_sha256 = esign_seal.seal(
                 data,
-                reason=f"Resale certificate {obj.number_label} "
+                reason=f"{obj.doc_name} {obj.number_label} "
                 + (f"corrected (certificate {number})" if correction else "issued"),
             )
         except esign_seal.SealError as exc:
@@ -2927,7 +2965,9 @@ def _sign_and_store(obj, actor, *, reason: str = "", correcting: bool = False):
     stored = attach(
         obj,
         SimpleUploadedFile(
-            f"resale-certificate-{obj.pk}" + (f"-{number}" if number > 1 else "") + ".pdf",
+            f"{obj.doc_name.lower().replace(' ', '-')}-{obj.pk}"
+            + (f"-{number}" if number > 1 else "")
+            + ".pdf",
             data,
             "application/pdf",
         ),
@@ -2950,6 +2990,9 @@ def _sign_and_store(obj, actor, *, reason: str = "", correcting: bool = False):
         sealed=obj.sealed,
         seal_certificate_sha256=obj.seal_certificate_sha256,
         answers=_answers_snapshot(obj),
+        payoff_cents=figures.total_cents,
+        payoff_contribution_cents=figures.contribution_cents,
+        good_through=figures.good_through,
         reason=correction["reason"] if correction else "",
     )
     # Ids and the capacity kind only (no names, D192 (e)).
@@ -2993,7 +3036,17 @@ def _tell_resale_requester(obj: ResaleRequest, what: str, *, revision=None) -> N
     with system_access("resale: home"):
         home = Lot.objects.get(pk=obj.lot_id).label
     link = f"{settings.PORTAL_BASE_URL}{reverse('resale_detail', args=[obj.pk])}"
-    if what == "issued":
+    if obj.payoff_only:
+        done = "is ready" if what == "issued" else "canceled"
+        subject = f"Payoff page {obj.number_label} {done}"
+        body = (
+            f"The payoff page for {home} (68 Pa.C.S. § 5315(h)) is ready. Download it after "
+            f"signing in to the portal:\n{link}"
+            if what == "issued"
+            else f"The request for a payoff page for {home} was canceled. The reason is on the "
+            f"request in the portal:\n{link}"
+        )
+    elif what == "issued":
         subject = f"Resale certificate {obj.number_label} issued"
         body = (
             f"The resale certificate for {home} (68 Pa.C.S. § 5407) was issued.\n\n"
@@ -3019,6 +3072,31 @@ def _tell_resale_requester(obj: ResaleRequest, what: str, *, revision=None) -> N
         subject=f"[{short_name()}] {subject}"[:200],
         body=f"{body}\n\n-- \n{settings.SITE_NAME}",
     )
+
+
+def _resale_correct_guard(obj, actor):
+    if obj.payoff_only:  # a new one is as quick, and says a new good-through date
+        return NotForYou("Ask for an updated payoff page instead.")
+    return _resale_issue_guard(obj, actor)
+
+
+def resale_steps(obj, actor) -> list:
+    """The request's next steps, in the words for what was asked for."""
+    import dataclasses
+
+    steps = RESALE.available(obj, actor)
+    if not obj.payoff_only:
+        return steps
+    words = {
+        "issue": {
+            "label": "Issue payoff page",
+            "confirm": "Issue and sign the payoff page? You sign it as yourself, in your office "
+            "or role; it is stored, and the owner is told.",
+        }
+    }
+    return [
+        dataclasses.replace(t, **words.get(t.action, {})) for t in steps if t.action != "start"
+    ]  # nothing to prepare: the figures are the portal's
 
 
 def _resale_issue_guard(obj, actor):
@@ -3051,7 +3129,7 @@ RESALE = Workflow(
             "issued",
             "resale.manage",
             "Issue a corrected certificate",
-            guard=lambda obj, actor: _resale_issue_guard(obj, actor),
+            guard=lambda obj, actor: _resale_correct_guard(obj, actor),
             note_required=True,
             after=_correct,
             confirm="Issue a corrected certificate? You sign it as yourself; it replaces the "
@@ -3089,18 +3167,33 @@ def request_resale(
     requester_name: str,
     requester_email: str = "",
     expected_settlement=None,
+    purpose: str = ResaleRequest.SALE,
     actor,
     request=None,
 ) -> ResaleRequest:
+    """Ask for a resale certificate, or for the payoff page by itself
+    (``purpose``, D-PAYOFF): the law gives ten business days from the request
+    for the page (68 Pa.C.S. § 5315(h)), with no fee."""
     require(actor, "resale.request")
+    if purpose not in dict(ResaleRequest.PURPOSES):
+        raise LedgerError("Choose what you need.")
     from core.policy import can, roles_for
 
     if not can(actor, "resale.manage") and lot.pk not in roles_for(actor).owned_lot_ids:
         raise LedgerError("Owners can request a certificate only for their own home.")
     days = rule("resale.deadline_days")
+    from core.dates import add_business_days
+    from ledger import payoff as payoffs
     from ledger.accounts import current_account_id
 
+    payoff_only = purpose != ResaleRequest.SALE
+    today = timezone.localdate()
+    if payoff_only:
+        due_on = add_business_days(today, payoffs.STATUTORY_BUSINESS_DAYS)
+    else:
+        due_on = today + datetime.timedelta(days=days) if days else None
     obj = ResaleRequest.objects.create(
+        purpose=purpose,
         lot=lot,
         # C-1: the selling owners' account, pinned for the life of the request.
         account_id=current_account_id(lot.pk),
@@ -3108,8 +3201,8 @@ def request_resale(
         requester_name=requester_name.strip()[:120],
         requester_email=requester_email,
         expected_settlement=expected_settlement,
-        fee_cents=rule("resale.fee_cents"),
-        due_on=timezone.localdate() + datetime.timedelta(days=days) if days else None,
+        fee_cents=None if payoff_only else rule("resale.fee_cents"),
+        due_on=due_on,
     )
     record_event(
         "resale.requested", actor=actor, request=request, target=obj, metadata={"lot_id": lot.pk}
@@ -3123,11 +3216,15 @@ def request_resale(
     tell_who_must_act(
         "resale.manage",
         obj,
-        subject="Resale certificate requested",
+        subject=f"{obj.doc_name} requested",
         lines=[
-            "A resale certificate was requested (68 Pa.C.S. § 5407).",
+            "A payoff page was requested (68 Pa.C.S. § 5315(h))."
+            if payoff_only
+            else "A resale certificate was requested (68 Pa.C.S. § 5407).",
             f"Due by {short_date(obj.due_on)}." if obj.due_on else "No deadline is set.",
-            "What to do: open it, start preparing it and issue the certificate.",
+            "What to do: open it, check the amount and choose Issue payoff page."
+            if payoff_only
+            else "What to do: open it, start preparing it and issue the certificate.",
         ],
         link=reverse("resale_detail", args=[obj.pk]),
         area="Finance",

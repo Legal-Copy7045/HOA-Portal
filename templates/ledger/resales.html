@@ -4,11 +4,11 @@
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% if user|can:"resale.manage" and user|can:"lot.view_all" %}{# WD-016: a resale certificate is about a home changing hands, so it sits under Homes and owners (Association), not the Finance overview. #}<a href="{% url 'lot_list' %}">Homes and owners</a> / {% elif user|can:"ledger.view_own" %}<a href="{% url 'my_account' %}">My account</a> / {% endif %}Resale certificates</nav>
   {% if can_manage %}{% include "ledger/finance_nav.html" %}{% endif %}
-  <div class="page-head"><div><h1>Resale certificates</h1><p class="subtitle">When a home is sold, the buyer must receive a certificate from the association. Request one here.</p></div></div>
+  <div class="page-head"><div><h1>Resale certificates</h1><p class="subtitle">When a home is sold, the buyer must receive a certificate from the association. It comes with a payoff page: what to pay at closing, through which day and where to send it. For a refinance, ask for the payoff page by itself.</p></div></div>
   <div class="table-card"><div class="table-wrap"><table class="stack-sm">
-    <thead><tr><th>Request</th><th>Home</th><th>Requested by</th><th>Status</th><th>Due</th></tr></thead>
-    <tbody>{% for r in rows %}<tr><td class="cell-title"><a href="{% url 'resale_detail' r.pk %}">{{ r.number_label }}</a></td><td data-label="Home">{{ r.lot.label }}</td><td data-label="Requested by">{{ r.requester_name }}</td><td data-label="Status">{% status r.state r.get_state_display %}</td><td class="nowrap" data-label="Due">{{ r.due_on|date:"M j, Y"|default:"" }}</td></tr>
-    {% empty %}<tr><td colspan="5">{% include "partials/empty.html" with icon="home" title="No resale requests" %}</td></tr>{% endfor %}</tbody>
+    <thead><tr><th>Request</th><th>For</th><th>Home</th><th>Requested by</th><th>Status</th><th>Due</th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td class="cell-title"><a href="{% url 'resale_detail' r.pk %}">{{ r.number_label }}</a></td><td data-label="For">{{ r.doc_name }}</td><td data-label="Home">{{ r.lot.label }}</td><td data-label="Requested by">{{ r.requester_name }}</td><td data-label="Status">{% status r.state r.get_state_display %}</td><td class="nowrap" data-label="Due">{{ r.due_on|date:"M j, Y"|default:"" }}</td></tr>
+    {% empty %}<tr><td colspan="6">{% include "partials/empty.html" with icon="home" title="No resale requests" %}</td></tr>{% endfor %}</tbody>
   </table></div></div>
-  <details class="panel"{% if not rows %} open{% endif %}><summary>Request a certificate</summary><div class="panel-body"><form method="post" class="form-grid">{% csrf_token %}{{ form }}<div class="form-actions"><button type="submit">Request</button></div></form></div></details>
+  <details class="panel"{% if not rows %} open{% endif %}><summary>Request a certificate or a payoff page</summary><div class="panel-body"><form method="post" class="form-grid">{% csrf_token %}{{ form }}<div class="form-actions"><button type="submit">Request</button></div></form></div></details>
 {% endblock %}

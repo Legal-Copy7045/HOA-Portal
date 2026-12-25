@@ -266,3 +266,30 @@ def test_a_box_below_zero_is_left_empty_in_the_irs_file(w, monkeypatch):
     monkeypatch.setattr(tax, "vendor_1099s", lambda *a, **k: [row])
     misc = [dict(zip(tax.IRIS_HEADER, r, strict=True)) for r in tax.iris_rows(YEAR)][1]
     assert (misc["Box 1 Amount"], misc["Box 3 Amount"]) == ("1200.00", "")
+
+
+def test_the_checklist_names_pennsylvanias_copy_and_the_irs_access_code(w):
+    steps = {s["label"]: s for s in tax.checklist_1099(YEAR, today=datetime.date(YEAR + 1, 1, 10))}
+    copy = steps[f"Pennsylvania's copy of each form filed by January 31, {YEAR + 1}"]
+    assert copy["done"] is None and "myPATH" in copy["detail"]
+    assert any("access code" in label for label in steps)
+
+
+@pytest.mark.parametrize(("start_year", "asked"), [(YEAR, True), (YEAR - 1, False), (None, False)])
+def test_the_portals_first_year_asks_for_the_managers_payments(w, start_year, asked):
+    from ledger.models import AccountingSetup
+
+    if start_year:
+        setup, _ = AccountingSetup.objects.get_or_create(pk=1)
+        AccountingSetup.objects.filter(pk=setup.pk).update(
+            opening_cash_on=datetime.date(start_year, 4, 1)
+        )
+    labels = [s["label"] for s in tax.checklist_1099(YEAR)]
+    assert (f"Vendor payments made outside the portal in {YEAR} added" in labels) is asked
+
+
+def test_the_calendar_asks_about_the_irs_access_code_in_november():
+    from governance import govcal
+
+    (due,) = govcal.TOPICS["iris_access"].due(datetime.date(2026, 11, 2))
+    assert due.due_on == datetime.date(2026, 12, 1) and "access code" in due.title

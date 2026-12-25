@@ -5100,3 +5100,29 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Choices**: any owner of the requesting home is the requester. Someone on the association's records who owns no home (a tenant, a household member, the manager, a board member) is called what they are, not unknown. A From address the mail server did not confirm is matched to nobody, since anyone can write one. The note is worked out from today's records while the form waits and is not kept; the email itself keeps the address. A vendor's address reads as unknown: vendor records are not opened to ARC reviewers for this. An ARC reviewer checking the form does see the sender's name, home and tie to the community, even when the home has nothing to do with the request: they need it to judge the form, and the Inbox already shows them the sender's name.
 
 **Not chosen**: refusing or accepting a form by its sender. A person checks every form.
+
+## D-PAYOFF. A payoff page goes with the resale certificate (owner, 2026-12-25)
+
+Owner: "Make the resale cert remain as is, and make a sub page which is the payoff piece and good through", and "we might have to take checks".
+
+**Law**: 68 Pa.C.S. § 5315(h): on written request, a statement of the unpaid assessments and any surplus credits within ten business days, binding on the association, the board and every unit owner. § 5407: the certificate within ten days; a purchaser owes no more than it states.
+
+**Decision**: the certificate does not change. One page follows it with the total to pay at closing, a good-through date and where to send the money. The same page can be issued by itself for a refinance or when the date has passed.
+
+**Choices**:
+- *Good for 30 days*, or through a known closing date up to 60 days ahead. The total includes the assessments, interest and automatic late fees due by then, because the amount is binding.
+- *No fee and no extra approval* for the page by itself. Asking for it as the board or manager issues it in the same press. Nobody issues one for their own home (D65).
+- *Never corrected, only replaced*: the old page already binds the association, so an updated one is issued.
+- *A closing may always pay by check*, whatever owners are told, with no check fee. Its payment stays on the seller's account; before this, a check dated on the day of the sale moved to the buyer's.
+
+**Not chosen**: a separate payoff letter, a pay code for title companies and a rule for closing checks. The page covers all three.
+
+## D-1099-PA. Pennsylvania's 1099 copy and the IRS access code (owner, 2026-12-25)
+
+The portal said 1099s are federal only. Payors who must file a federal 1099-NEC or 1099-MISC for Pennsylvania income also file a copy with the PA Department of Revenue by January 31 (Personal Income Tax Bulletin 2023-01). The checklist, the deadlines and the settings' help say so. An IRIS access code can take 45 days (IRS Publication 5718), so it is on the agenda in November. In the books' first calendar year the checklist asks for what the previous manager paid, because those payments count toward the same forms and are not in the portal.
+
+## D-HANDOVER. A short list when an office changes hands (owner, 2026-12-25)
+
+For 60 days after an office starts, the officer's page lists what to change outside the portal, each with its link: IRS Form 8822-B (due within 60 days), the bank's signers, the card processor's contact, the state's annual report, outside logins, the emergency sheet.
+
+**Not chosen**: tasks to check off or approvals. The owner prefers few steps; the list goes away by itself. The portal can't see whether these outside changes were made.

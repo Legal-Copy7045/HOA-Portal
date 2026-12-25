@@ -304,8 +304,8 @@ def resale_certificate(key: str, user, *, final: bool = False) -> Document | Non
     doc = Document(
         kind="resale_certificate",
         key=str(obj.pk),
-        title="Resale certificate" if number == 1 else "Corrected resale certificate",
-        filename="resale-certificate.pdf",
+        title=obj.doc_name if number == 1 else "Corrected resale certificate",
+        filename="payoff-page.pdf" if obj.payoff_only else "resale-certificate.pdf",
         lot=_lot(obj.lot_id),
         people=owners_on(obj.lot_id),
         matter=obj,

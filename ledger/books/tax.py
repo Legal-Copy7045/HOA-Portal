@@ -805,7 +805,39 @@ def checklist_1099(year: int, *, today: datetime.date | None = None) -> list[dic
             "done": None,
             "detail": "Overdue" if today > due else "Confirm with your tax preparer",
         },
+        {
+            "label": f"Pennsylvania's copy of each form filed by {due:%B %-d, %Y}",
+            "done": None,
+            "detail": "Overdue"
+            if today > due
+            else "With the PA Department of Revenue, in myPATH; the IRS filing does not replace it",
+        },
+        {
+            "label": "The association's IRS online filing (IRIS) access code works",
+            "done": None,
+            "detail": "A new code can take 45 days: apply by December 1",
+        },
+        *_before_the_portal(year),
         *boxes,
+    ]
+
+
+def _before_the_portal(year: int) -> list[dict]:
+    """In the portal's first year, what the previous manager paid (or still
+    pays) that year counts toward the same 1099s and is not recorded here."""
+    from ledger.books import funds
+
+    start = funds.books_start()
+    if start is None or start.year != year:
+        return []
+    return [
+        {
+            "label": f"Vendor payments made outside the portal in {year} added",
+            "done": None,
+            "detail": "Ask the previous manager for each vendor's total, how it was paid, the W-9, "
+            "and whether they file any 1099 themselves. Add the totals to this list before "
+            "deciding who needs a form",
+        }
     ]
 
 
@@ -975,6 +1007,22 @@ DEADLINES = [
         "the W-9s in IRIS. Confirm with your tax preparer.",
     ),
     (
+        "Pennsylvania's copy of the Forms 1099 (PA Department of Revenue)",
+        "tax",
+        (1, 31),
+        "PA Department of Revenue, Personal Income Tax Bulletin 2023-01",
+        "File a copy of each federal Form 1099-NEC and 1099-MISC in myPATH. The IRS filing does "
+        "not replace it. Confirm with your tax preparer.",
+    ),
+    (
+        "IRS online filing (IRIS) access code for the Forms 1099",
+        "tax",
+        (12, 1),
+        "IRS Publication 5718 (IRIS)",
+        "Sign in to IRIS and check that the association's access code (Transmitter Control Code) "
+        "works. A new one can take 45 days.",
+    ),
+    (
         "PA Department of State annual report (nonprofit corporation)",
         "corporate",
         (6, 30),
@@ -984,6 +1032,11 @@ DEADLINES = [
     ),
 ]
 
+
+PA_1099_BULLETIN = (
+    "https://www.pa.gov/content/dam/copapwp-pagov/en/revenue/documents/taxlawpoliciesbulletinsnotices"
+    "/taxbulletins/pit/documents/pit_bulletin_2023-01.pdf"
+)
 
 # Where each filing's form is and where it is filed (owner, 0.47.1). External links are the
 # official IRS and Pennsylvania Department of State pages; in-portal links name the worksheet
@@ -1002,6 +1055,20 @@ FILING_LINKS = {
         ("File in IRIS (IRS)", "https://www.irs.gov/filing/e-file-information-returns-with-iris"),
         ("Form 1099-NEC instructions (IRS)", "https://www.irs.gov/forms-pubs/about-form-1099-nec"),
         ("Figures and IRIS file: 1099s above", "#form-1099"),
+    ],
+    "Pennsylvania's copy of the Forms 1099 (PA Department of Revenue)": [
+        ("File in myPATH (PA Department of Revenue)", "https://mypath.pa.gov/"),
+        (
+            "Who must file (PA Department of Revenue)",
+            PA_1099_BULLETIN,
+        ),
+        ("Figures: 1099s above", "#form-1099"),
+    ],
+    "IRS online filing (IRIS) access code for the Forms 1099": [
+        (
+            "Apply for or check the code (IRS)",
+            "https://www.irs.gov/filing/e-file-information-returns-with-iris",
+        ),
     ],
     "PA Department of State annual report (nonprofit corporation)": [
         ("File the annual report (PA Department of State)", "https://file.dos.pa.gov/"),

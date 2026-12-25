@@ -797,7 +797,7 @@ def test_tax_downloads_board_and_auditor_only(client, w):
 def test_deadlines_are_created_once(w):
     from operations.models import ComplianceItem
 
-    assert tax.ensure_deadlines(actor=w["board"], fiscal_year=2026) == 3
+    assert tax.ensure_deadlines(actor=w["board"], fiscal_year=2026) == 5
     assert tax.ensure_deadlines(actor=w["board"], fiscal_year=2026) == 0
     pa = ComplianceItem.objects.unscoped("test").get(category="corporate")
     assert "15 Pa.C.S." in pa.citation and pa.recurrence == "annual"

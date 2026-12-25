@@ -2685,3 +2685,7 @@
   check: "On an iPhone set to High Efficiency (Settings, Camera, Formats), take a photo upright and one sideways. Add both to a home change request (ARC) from Safari, from the photo library and from Files: each is listed as a .jpg, its small picture shows, it opens the right way up and the colors look as they do on the phone. Do the same with a .heic file on a Windows computer: the file window shows it. Email one to the association's inbox: it opens there too. Upload a 48 megapixel photo: it is taken within a few seconds (MAN-1600, D-HEIC)."
   steps: "Test site with the malware scanner running; an owner login; an iPhone and a Windows computer; made-up photos."
   last: "not done yet"
+- key: "payoff page read by a title company"
+  check: "Test site, made-up home: issue a resale certificate and a payoff page by itself. Print both. The payoff page is one page; the total, the good-through date, who to make the check out to and where to mail it are found in a few seconds by someone who has never seen the portal. Send the payoff page by mail with the mail service's test key: it is accepted. Then record a closing check from the page and record the sale: the seller's account reads zero and the buyer's shows only what is theirs (MAN-1610, D-PAYOFF)."
+  steps: "Test site; a board login; the mail service's test key; made-up names; a printer."
+  last: "not done yet"

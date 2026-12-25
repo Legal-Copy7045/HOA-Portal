@@ -1,16 +1,25 @@
 {% extends "base.html" %}
 {% load portal send_document %}
-{% block title %}Resale certificate {{ obj.number_label }} · {{ SHORT_NAME }}{% endblock %}
+{% block title %}{{ obj.doc_name }} {{ obj.number_label }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% if can_manage %}{% include "ledger/finance_nav.html" %}{% endif %}
   <div class="crumbs">{% if can_list %}<a href="{% url 'resales' %}">Resale certificates</a>{% else %}Resale certificates{% endif %} / {{ obj.number_label }}</div>
   <div class="page-head">
-    <div><h1>Resale certificate {{ obj.number_label }}</h1>
+    <div><h1>{{ obj.doc_name }} {{ obj.number_label }}</h1>
       <div class="meta">{% status obj.state obj.get_state_display %}<span>{% icon "home" %}{{ obj.lot.label }}</span><span class="lot-ref">{{ obj.lot.lot_ref }}</span><span>Requested by {{ obj.requester_name }}</span>{% if obj.due_on %}<span>{% icon "clock" %}Due {{ obj.due_on|date:"M j, Y" }}</span>{% endif %}{% if obj.fee_cents %}<span>Fee {{ obj.fee_cents|cents }}</span>{% endif %}</div></div>
-    {% if obj.state == "issued" or can_manage %}<div class="actions"><a class="btn secondary" href="{% url 'resale_pdf' obj.pk %}">{% icon "download" %} {% if obj.state == "issued" %}Certificate (PDF){% else %}Preview certificate{% endif %}</a></div>{% endif %}{% if obj.state == "issued" %}{% send_document "resale_certificate" obj.pk %}{% endif %}
+    {% if obj.state == "issued" or can_manage %}<div class="actions"><a class="btn secondary" href="{% url 'resale_pdf' obj.pk %}">{% icon "download" %} {% if obj.payoff_only %}{% if obj.state == "issued" %}Payoff page (PDF){% else %}Preview payoff page{% endif %}{% elif obj.state == "issued" %}Certificate (PDF){% else %}Preview certificate{% endif %}</a></div>{% endif %}{% if obj.state == "issued" %}{% send_document "resale_certificate" obj.pk %}{% endif %}
   </div>
   {% workflow_stages obj %}
   {% if capital_contribution %}<p class="small" data-testid="capital-contribution-due">{{ capital_contribution }}</p>{% endif %}
+  {% if payoff %}
+    <section class="card" data-testid="payoff" aria-labelledby="payoff-h"><h2 id="payoff-h">Payoff: {{ payoff.total_cents|cents }}, good through {{ payoff.good_through|date:"M j, Y" }}</h2>
+      <p class="small">{% if payoff.contribution_cents %}{{ payoff.contribution_cents|cents }} of it is the buyer's capital contribution. {% endif %}{% if payoff.ended %}<strong>That day has passed.</strong> Ask for an updated payoff page if the account isn't paid yet.{% elif not obj.payoff_only %}It is the page after the certificate in the PDF. If closing is later, ask for an updated payoff page.{% else %}If it is paid later, ask for an updated page.{% endif %}</p>
+      <div class="actions">{% if payoff.record_url %}<a class="btn secondary" href="{{ payoff.record_url }}" data-testid="record-closing-check">Record the closing check</a>{% endif %}{% if can_list and payoff.ended %}<a class="btn secondary" href="{% url 'resales' %}">Ask for an updated page</a>{% endif %}</div>
+      {% if payoff.record_url and payoff.contribution_cents %}<p class="small muted">The button fills in the seller's part. The capital contribution is recorded with Transfer to new owner, with the same check number.</p>{% endif %}
+    </section>
+  {% elif payoff_draft %}
+    <p class="small" data-testid="payoff-draft">As of today the page will say <strong>{{ payoff_draft.total_cents|cents }}</strong>, good through {{ payoff_draft.good_through|date:"M j, Y" }}.</p>
+  {% endif %}
   {% if obj.state == "issued" and obj.issuer_name %}
     <p class="small" data-testid="resale-signed">Issued and signed electronically by {{ obj.issuer_name }}, {{ obj.issuer_capacity }}, on {{ obj.issued_at|date:"M j, Y g:i A" }}. {% if obj.sealed %}Sealed with the association's document seal: check a copy with <a href="{% url 'signature_verify' %}">Verify a signed document</a>.{% else %}Not sealed (no document seal was set up when it was issued): a signature in ink may be added on a printed copy.{% endif %}</p>
   {% endif %}
@@ -18,11 +27,11 @@
     <p class="small" data-testid="resale-five-days">{% if current_revision.number > 1 %}This is corrected certificate {{ current_revision.number }}: it replaces the certificate issued before. {% endif %}The buyer may cancel until the certificate is provided and for five days after (68 Pa.C.S. § 5407(d)){% if current_revision.number > 1 %}; a corrected certificate starts the five days again{% endif %}. Provided today, the five days end {{ five_days.until|date:"M j, Y" }}.</p>
   {% endif %}
   {% if revisions %}
-    <section class="card" data-testid="resale-certificates" aria-labelledby="certs-h"><h2 id="certs-h">Certificates issued</h2>
+    <section class="card" data-testid="resale-certificates" aria-labelledby="certs-h"><h2 id="certs-h">{% if obj.payoff_only %}Page issued{% else %}Certificates issued{% endif %}</h2>
       <div class="table-wrap"><table class="list stack-sm">
-        <thead><tr><th scope="col">Certificate</th><th scope="col">Issued</th><th scope="col">Signed by</th><th scope="col">What was corrected</th><th scope="col"><span class="sr-only">Download</span></th></tr></thead>
+        <thead><tr><th scope="col">{{ obj.payoff_only|yesno:"Page,Certificate" }}</th><th scope="col">Issued</th><th scope="col">Signed by</th><th scope="col">What was corrected</th><th scope="col"><span class="sr-only">Download</span></th></tr></thead>
         <tbody>{% for r in revisions reversed %}
-          <tr data-testid="resale-certificate-{{ r.number }}"><td>{% if r.number == 1 %}Certificate 1{% else %}Corrected certificate {{ r.number }}{% endif %} {% if forloop.first %}{% status "issued" "Current" %}{% else %}{% status "superseded" "Superseded" %}{% endif %}</td>
+          <tr data-testid="resale-certificate-{{ r.number }}"><td>{% if obj.payoff_only %}Payoff page{% elif r.number == 1 %}Certificate 1{% else %}Corrected certificate {{ r.number }}{% endif %} {% if forloop.first %}{% status "issued" "Current" %}{% else %}{% status "superseded" "Superseded" %}{% endif %}</td>
             <td data-label="Issued">{{ r.issued_at|date:"M j, Y g:i A" }}</td>
             <td data-label="Signed by">{{ r.issuer_name }}{% if r.issuer_capacity %}<span class="muted small">, {{ r.issuer_capacity }}</span>{% endif %}</td>
             <td data-label="Corrected">{{ r.reason|default:"" }}</td>
@@ -44,9 +53,9 @@
       <div class="alert warning" data-testid="resale-issue-needs">{% icon "alert" %}<div><strong>Before it can be issued</strong><ul>{% for need in issue_needs %}<li>{% need need %}</li>{% endfor %}</ul></div></div>
     {% endif %}
     {% if signs_as and not signs_as.problem %}
-      <p class="small" data-testid="resale-signs-as">Issuing signs the certificate as you: {{ signs_as.name }}, {{ signs_as.capacity }}. Authority: {{ signs_as.authority }}. {% if seal_ready %}It is sealed with the association's document seal.{% else %}No document seal is set up, so it is issued unsealed (Keys and connections, {% place "keys_service" "esign_seal" text="Document seal" %}).{% endif %}</p>
+      <p class="small" data-testid="resale-signs-as">Issuing signs the {{ obj.payoff_only|yesno:"page,certificate" }} as you: {{ signs_as.name }}, {{ signs_as.capacity }}. Authority: {{ signs_as.authority }}. {% if seal_ready %}It is sealed with the association's document seal.{% else %}No document seal is set up, so it is issued unsealed (Keys and connections, {% place "keys_service" "esign_seal" text="Document seal" %}).{% endif %}</p>
     {% endif %}
-    <section class="card" id="cert-answers" data-testid="resale-answers"><h2>This certificate's answers</h2>
+    {% if not obj.payoff_only %}<section class="card" id="cert-answers" data-testid="resale-answers"><h2>This certificate's answers</h2>
       <p class="help">What the board knows on the certificate's date (68 Pa.C.S. § 5407(a)). The Declaration's standing facts are on <a href="{% url 'letters_settings' %}">Letters and certificates</a> and Community settings.</p>
       {% if cert_prefilled_from %}<div class="alert info" role="status" data-testid="resale-prefilled">{% icon "info" %}<span>Filled in from {{ cert_prefilled_from }}. Check each answer is still true today, change what isn't, then save: nothing here is printed until it is saved.</span></div>{% endif %}
       <form method="post">{% csrf_token %}<input type="hidden" name="section" value="answers">
@@ -70,7 +79,7 @@
         <label><input type="radio" name="termination_answer" value="none"{% if cert_answers.termination_answer == "none" %} checked{% endif %}> None submitted and outstanding</label>
         <label><input type="radio" name="termination_answer" value="outstanding"{% if cert_answers.termination_answer == "outstanding" %} checked{% endif %}> One was submitted and remains outstanding</label>
         <textarea id="cert-termination" name="termination" rows="2" aria-label="What was submitted and when">{{ cert_answers.termination }}</textarea></fieldset>
-      <div class="form-actions"><button type="submit">Save answers</button></div></form></section>
+      <div class="form-actions"><button type="submit">Save answers</button></div></form></section>{% endif %}
     {% if correcting %}</div></details>{% endif %}
   {% endif %}
   {% include "partials/put_on_agenda.html" with put=put_agenda %}

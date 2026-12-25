@@ -1,0 +1,7 @@
+# D-1099-PA and D-HANDOVER (owner 2026-12-25): what the association must do outside the portal.
+- feature: "Vendors' 1099s: the checklist names Pennsylvania's own copy (January 31, myPATH), the IRS online filing access code and, in the portal's first year, the previous manager's payments; the code is on the board's agenda in November; both are on Recurring deadlines"
+  since: "0.190.0"
+  match: ["^unit:ledger/tests/test_1099_list\\.py::test_the_(checklist_names|portals_first_year|calendar_asks)", "^unit:ledger/tests/test_books\\.py::test_deadlines_are_created_once"]
+- feature: "New officer: for 60 days their page lists what to change outside the portal (IRS Form 8822-B, bank signers, the card processor's contact, the state's annual report, outside logins, a fresh emergency sheet), with links and no approvals"
+  since: "0.190.0"
+  match: ["^unit:community/tests/test_office_handover\\.py::"]

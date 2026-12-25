@@ -322,7 +322,8 @@ GUIDES: dict[str, Guide] = {
     ),
     "accounting.1099_threshold_cents": Guide(
         BOARD,
-        "Federal, not Pennsylvania: the IRS sets when a 1099-NEC or 1099-MISC is required. "
+        "The IRS sets when a 1099-NEC or 1099-MISC is required, and Pennsylvania wants a copy "
+        "of each one that is required for income from Pennsylvania. "
         "For payments made in 2026 and later it is $2,000 (it was $600), adjusted for "
         "inflation from 2027. Check the IRS instructions each January.",
         "$2,000 for 2026 payments.",
@@ -1510,7 +1511,16 @@ _GOVCAL_LAW = {
         "Form 1120-H is due the 15th day of the 4th month after the fiscal year "
         "(IRC § 6072(a)); confirm with your tax preparer.",
     ),
-    "tax_1099": (BOARD, "Forms 1099-NEC and 1099-MISC are due January 31 (IRC § 6071(c))."),
+    "iris_access": (
+        BOARD,
+        "Not a law: the IRS says an IRIS access code can take 45 days, so an application made by "
+        "December 1 is in time for the 1099s due January 31.",
+    ),
+    "tax_1099": (
+        BOARD,
+        "Forms 1099-NEC and 1099-MISC are due January 31 (IRC § 6071(c)). Pennsylvania's copy, "
+        "filed with the Department of Revenue, is due the same day.",
+    ),
     "pa_annual_report": (
         BOARD,
         f"Pennsylvania nonprofit corporations file an annual report with the "

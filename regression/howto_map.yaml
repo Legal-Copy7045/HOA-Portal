@@ -82,3 +82,5 @@ features:
   neighbor_objections_1224.yaml@0.183.0: guide_only
   arc_paper_inbox_071.yaml@0.183.0: guide_only
   alerts.yaml@0.183.0: ["Turn text messages on or off", "Send an urgent text message"]
+  payoff_page_1225.yaml@0.190.0: ["Ask for a payoff page to refinance or close", "Send a payoff page to a title company or lender", "Record the check from a closing"]
+  outside_changes_1225.yaml@0.190.0: ["Prepare the tax return figures", "Bring in a new board member after an election or a resignation"]

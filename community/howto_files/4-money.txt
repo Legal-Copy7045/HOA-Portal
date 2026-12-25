@@ -286,22 +286,46 @@ The statements of each closed month are also filed in Documents for the board.
 ### Prepare the tax return figures
 for: tax.view
 page: tax_worksheet
-words: tax 1120-h irs return 1099 accountant worksheet
+words: tax 1120-h irs return 1099 accountant worksheet pennsylvania copy iris access code mypath
 1. Open [[Tax worksheet]] from the Finance overview and pick the year.
 2. Check the tests at the top. Each figure is labeled with its line on Form 1120-H.
 3. Copy the figures to the form or send the PDF to your accountant. The portal files nothing.
+4. For the vendors' 1099s, work through the checklist on the same page in January. Each form goes to the vendor, to the IRS and to the PA Department of Revenue by January 31. In November, check that the association's IRS online filing (IRIS) access code works, because a new one can take 45 days.
 
 ### Handle the sale of a home from start to finish
 for: ownership.manage
 page: lot_list
 words: home sold sale closing seller buyer new owner whole process steps resale certificate transfer invite credit
-covers: Prepare a resale certificate; Record a sale to a new owner; Invite owners to the portal; Pay an owner's credit back
+covers: Prepare a resale certificate; Record the check from a closing; Record a sale to a new owner; Invite owners to the portal; Pay an owner's credit back
 1. If the seller or the title company needs a resale certificate and the portal is set to make them, prepare and issue it under [[Resale certificates]] on the Finance overview.
-2. After the closing, open [[Homes and owners]] (under Association), open the home and choose [[Transfer to new owner]], or [[Start the transfer]] on the owners' sale request.
-3. Enter the closing date and the new owners, check it and record it.
-4. Invite the new owners under [[Invitations]] (under Association) if they have no login yet.
-5. If the seller's account has a credit, propose an owner refund under [[Disbursements]] on the Finance overview, if that page is in use.
+2. When the title company's check arrives, open the certificate and choose [[Record the closing check]].
+3. After the closing, open [[Homes and owners]] (under Association), open the home and choose [[Transfer to new owner]], or [[Start the transfer]] on the owners' sale request.
+4. Enter the closing date and the new owners, check it and record it.
+5. Invite the new owners under [[Invitations]] (under Association) if they have no login yet.
+6. If the seller's account has a credit, propose an owner refund under [[Disbursements]] on the Finance overview, if that page is in use.
 You can't record the sale of your own home. Another board member does that.
+
+### Send a payoff page to a title company or lender
+for: resale.manage
+page: resales
+feature: resale
+words: payoff statement refinance lender title company closing good through amount owed binding ten business days updated
+1. For a sale, issue the resale certificate. The payoff page is the page right after it.
+2. For a refinance, or when the good-through date has passed, open [[Resale certificates]] from the Finance overview, then [[Request a certificate or a payoff page]], and choose Payoff page only (or Updated payoff page only for a sale).
+3. Press [[Request]]. The page is issued as you, unless something is missing or it is your own home.
+4. Send it by email or mail from the same page.
+The law gives the association ten business days, and the amount is binding.
+
+### Record the check from a closing
+for: ledger.manage
+page: resales
+feature: resale
+words: closing check title company payoff wire payment sale arrived deposit
+1. Open [[Resale certificates]] from the Finance overview and open the sale's certificate or payoff page.
+2. Choose [[Record the closing check]]. The home, the account and the amount are filled in.
+3. Type the check number, correct the amount if the check says something else, and record it.
+4. Record the sale. The buyer's capital contribution is recorded there with the same check number.
+A title company may always pay by check, also when owners can't.
 
 ### Prepare a resale certificate
 for: resale.manage
@@ -310,7 +334,7 @@ feature: resale
 words: resale certificate sale closing 5407 buyer issue title company correct
 1. Open [[Resale certificates]] from the Finance overview and open the request.
 2. Answer what is still missing. Each item has a link to where it is set.
-3. Check the draft, then choose [[Issue]]. That signs it as you.
+3. Check the draft, then choose [[Issue]]. That signs it as you. The payoff page for the closing goes with it.
 A mistake after that? Choose [[Correct this certificate]] on the same page.
 
 ### See the fees owners can be charged

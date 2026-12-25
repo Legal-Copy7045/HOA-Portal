@@ -1954,7 +1954,8 @@ def resale_certificate_blocks(f) -> list[list]:
         (
             "form_note",
             f"This certificate states amounts as of {_long(f.as_of)}, the date shown on the "
-            "attached account statement. It is not a payoff statement. Assessments, fees and "
+            "attached account statement. It is not a payoff statement. The payoff page after it "
+            "gives the amount to pay at closing. Assessments, fees and "
             "other charges that come due after that date remain payable by the owner of the Unit "
             "when they come due.",
         ),
@@ -2131,6 +2132,121 @@ def _signature_block(f) -> list:
             ("form", f"For {pdf.plain(f.association)}" + " " * 30 + "Date"),
         ]
     return out
+
+
+PAYOFF_TITLE = "PAYOFF STATEMENT"
+
+
+def payoff_paragraphs(p, f, *, number: str, account: str, alone: bool = False) -> list:
+    """The payoff page (D-PAYOFF; ``ledger.payoff.Payoff``): what to pay, through
+    which day, and where. ``alone``: issued by itself, so it is signed here."""
+    from ledger.books.statements import _row
+
+    profile = CommunityProfile.get()
+    contact = pdf.plain((profile.letter_contact or profile.signin_help_contact or "").strip())
+    with_certificate = "" if alone else f", prepared with resale certificate {_rb(number)}"
+    out = [
+        *pdf.letterhead(),
+        ("formhead", PAYOFF_TITLE),
+        ("gap", ""),
+        (
+            "form",
+            f"For {_rb(f.home)}{f', account {_rb(account)}' if account else ''}, as of "
+            f"{_rb(_long(p.as_of))}{with_certificate}. This is the statement by "
+            f"{_rb(f.association)} of the unpaid assessments and surplus credits under "
+            "68 Pa.C.S. § 5315(h).",
+        ),
+        ("gap", ""),
+        ("row", _row("Balance today", _signed_cents(p.balance_cents))),
+    ]
+    out += [
+        ("row", _row(f"{title}, due {_short(due)}", format_cents(cents)))
+        for title, due, cents in p.coming
+    ]
+    out += [
+        ("row", _row(f"{title}, {_short(on)}, if unpaid", format_cents(cents)))
+        for title, on, cents in p.added
+    ]
+    if p.fee_cents:
+        out.append(("row", _row("Resale certificate fee", format_cents(p.fee_cents))))
+    if p.contribution_cents:
+        out.append(
+            ("row", _row("Capital contribution from the buyer", format_cents(p.contribution_cents)))
+        )
+    out += [
+        (
+            "rowhead",
+            _row("Total to pay at closing" if f.for_sale else "Total", format_cents(p.total_cents)),
+        ),
+        ("gap", ""),
+        (
+            "form",
+            f"{_rb(f'Good through {_long(p.good_through)}.')} If closing is later, ask for an "
+            "updated page.",
+        ),
+    ]
+    if p.coming:
+        out.append(
+            ("form", "Leave out an assessment that comes due after the day the account is paid.")
+        )
+    if p.surplus_cents:
+        out.append(
+            (
+                "form",
+                "Surplus fund credits (68 Pa.C.S. § 5313) already taken off the balance: "
+                f"{_rb(format_cents(p.surplus_cents))}.",
+            )
+        )
+    if p.credit_left_cents:
+        out.append(
+            (
+                "form",
+                f"A credit of {_rb(format_cents(p.credit_left_cents))} is left on the owner's "
+                "account. It belongs to the owner and is not taken off anything the buyer pays.",
+            )
+        )
+    if p.processing_cents:
+        out.append(
+            (
+                "form",
+                f"Bank payments of {_rb(format_cents(p.processing_cents))} are on their way and "
+                "are not taken off until they clear.",
+            )
+        )
+    remit = ", ".join(x.strip() for x in (profile.remit_to or "").splitlines() if x.strip())
+    ask = f"ask the Association at {contact}" if contact else "ask the Association"
+    out += [
+        ("gap", ""),
+        (
+            "form",
+            f"{_rb('Where to pay.')} Make the check payable to {_rb(f.association)}"
+            + (f" and send it to {_rb(remit)}." if remit else f"; {ask} where to send it.")
+            + f" Write {_rb(f.home)} on it. For a bank transfer, {ask} for the details, and "
+            "confirm them by phone before sending: the Association never emails a change to them.",
+        ),
+    ]
+    if f.for_sale:
+        out.append(
+            (
+                "form",
+                f"{_rb('After closing.')} Send the buyer's name, mailing address and the deed date "
+                f"to the Association{f' ({contact})' if contact else ''}, so the account moves to "
+                "the new owner.",
+            )
+        )
+    out.append(
+        (
+            "form_note",
+            "This statement is binding on the Association, its Executive Board and every unit "
+            "owner (68 Pa.C.S. § 5315(h)). A charge made after the date above for something not "
+            "known then, such as a returned payment, is not in it.",
+        )
+    )
+    return out + _signature_block(f) if alone else out
+
+
+def _signed_cents(cents: int) -> str:
+    return f"-{format_cents(-cents)}" if cents < 0 else format_cents(cents)
 
 
 def resale_attachment(paragraphs: list, letter: str, f) -> list:

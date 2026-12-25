@@ -1281,7 +1281,8 @@ REGISTRY: dict[str, RuleSpec] = {
             "Automatic: owners are told how to pay by check only while online payments are "
             "off. Yes: statements, letters, payment slips and My account always say how to "
             "pay by check. No: they never do. A check that arrives anyway can still be "
-            "recorded on the owner's account.",
+            "recorded on the owner's account, and a title company may always pay by check at a "
+            "closing (the payoff page says where to send it).",
             choices=(
                 ("auto", "Automatic: only while online payments are off"),
                 ("yes", "Yes, always"),
@@ -2761,6 +2762,7 @@ GOVCAL_TOPICS: tuple[tuple[str, str, str], ...] = (
     ("contract_renewals", "Contract renewals and notice deadlines", "60"),
     ("financial_review", "Annual financial review or audit", "60"),
     ("tax_return", "Federal tax return (Form 1120-H)", "45"),
+    ("iris_access", "IRS online filing (IRIS) access code for the 1099s", "30"),
     ("tax_1099", "Forms 1099 to vendors", "45"),
     ("pa_annual_report", "PA Department of State annual report", "45"),
     ("conflict_of_interest", "Board conflict-of-interest acknowledgments", "30"),

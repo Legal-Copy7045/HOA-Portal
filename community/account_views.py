@@ -323,7 +323,7 @@ def resale_offered(user, lot_id: int) -> bool:
         return False
     return (
         not ResaleRequest.objects.for_user(user)
-        .filter(lot_id=lot_id, state__in=("submitted", "in_progress"))
+        .filter(lot_id=lot_id, state__in=("submitted", "in_progress"), purpose=ResaleRequest.SALE)
         .exists()
     )
 

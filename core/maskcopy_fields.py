@@ -1157,6 +1157,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "ledger.CarriedCollectionStage": {"stage": K, "citation": TEXT, "source": K, "reason": TEXT},
     "ledger.DoublePaymentCheck": {"month": K, "note": TEXT},
     "ledger.ResaleRequest": {
+        "purpose": K,
         "requester_name": NAME,
         "requester_email": EMAIL,
         "state": K,
