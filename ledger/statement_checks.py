@@ -31,19 +31,28 @@ ATTORNEY = "its account is with the association's attorney, who writes to the ow
 def _rose(lot_id: int, account_id, since: datetime.date, seen_at, allowed: int) -> bool:
     """More was added since the last statement than is usual. What it showed: entries
     dated by ``since`` and recorded by ``seen_at``, so a charge dated back counts as new.
-    A special assessment installment goes to every home and is no surprise."""
+    A special assessment installment goes to every home and is no surprise, and neither it
+    nor the payment that settled it hides another charge."""
     shown = Q(posted_on__lte=since)
     if seen_at is not None:
         shown &= Q(created_at__lte=seen_at)
-    special = Q(kind=EntryKind.SPECIAL_ASSESSMENT)
+    kind, reverses = EntryKind, "reverses__kind"  # a reversal goes with what it reverses
+    special = Q(kind=kind.SPECIAL_ASSESSMENT) | Q(**{reverses: kind.SPECIAL_ASSESSMENT})
+    paid = Q(kind=kind.PAYMENT) | Q(**{reverses: kind.PAYMENT})
     with system_access("paper statements: how much a balance rose"):
         entries = LedgerEntry.objects.filter(lot_id=lot_id)
         if account_id:
             entries = entries.filter(account_id=account_id)
         sums = entries.aggregate(
-            now=Sum("amount_cents"), added=Sum("amount_cents", filter=~shown & ~special)
+            now=Sum("amount_cents"),
+            every=Sum("amount_cents", filter=~shown),
+            special=Sum("amount_cents", filter=~shown & special),
+            paid=Sum("amount_cents", filter=~shown & paid),
         )
-    return (sums["now"] or 0) > 0 and (sums["added"] or 0) > allowed
+    levied, received = sums["special"] or 0, sums["paid"] or 0
+    added = (sums["every"] or 0) - levied - received
+    added += min(received + max(levied, 0), 0) if received < 0 else received
+    return (sums["now"] or 0) > 0 and added > allowed
 
 
 def _deposits(today: datetime.date, since: datetime.date) -> set[int]:
