@@ -194,6 +194,8 @@ class ClaimCreditChoice(ScopedAppendOnlyModel):
         "community.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     agreed_words = models.TextField(blank=True)
+    # The words named every owner on the account: they agreed to share the credit.
+    shared = models.BooleanField(default=False)
     by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(default=timezone.now)
 

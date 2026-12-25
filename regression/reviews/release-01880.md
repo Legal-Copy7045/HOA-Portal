@@ -20,3 +20,18 @@ The feature had three review rounds while it was built (`stand-in/claude-project
 ## Not reviewed
 
 No real check, transfer or bank line paid a request (MAN-1645, MAN-1646).
+
+## Second round, on the release as rebuilt on 0.187.0 (2026-12-25)
+
+Three security reviewers (bugs, claims, exposure) and the line-level logic pass read the rebuilt release; a fifth reviewer read the fixes.
+
+**Counts:** critical 0, high 0, medium 0, low 8, info 2. 52 of the 53 claims held; CLM-018 (former owners are read-only) holds since the fix of SEC-001. The claims reviewer checked 21 of the claims only in part, and says so in its notes.
+
+- **EXP-001 (low), fixed:** a bank transfer could be recorded while a printed check for the same claim could still be cashed. It is refused until the check is recorded and voided, as for a credit.
+- **SEC-001 (low), fixed:** a former owner's read-only login could withdraw its own waiting claim.
+- **SIR-510 (low), fixed:** a board member who credited a claim because the chosen office let it wait could not undo it, and the page didn't say who may.
+- **SIR-511 (low), fixed:** whether the claimant agreed to a shared account was read from the words, which a masked copy replaces. It is a field of its own now.
+- **SIR-509, SIR-512 (low), fixed:** the unusual-activity check named items that had two approvals as just under the limit, and a credit as a vendor payment.
+- **BUG-001 (low), fixed:** the annual letter counted a claim paid back as a credit, and a credit taken back, among the credits given to owners.
+- **EXP-002 (low), left for the owner's decision (#742):** a co-owner on the board may approve and pay the other owner's claim. Older than this release.
+- **BUG-002, EXP-003 (info), left for the catch-up releases (#742).**

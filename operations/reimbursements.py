@@ -354,10 +354,25 @@ def _period(covers_from, covers_months):
     return covers_from, covers_months
 
 
+def may_withdraw(actor, submitted) -> bool:
+    """``submitted``: a claim or a whole request. Its submitter, but not once
+    their login is a former owner's, which is read-only."""
+    from core.policy import FORMER_OWNER
+
+    return submitted.submitted_by_id == actor.pk and roles_for(actor).groups != {FORMER_OWNER}
+
+
+def refuse_withdrawal(actor, submitted) -> None:
+    from community.services import _refuse_read_only
+
+    if submitted.submitted_by_id != actor.pk:
+        raise ReimbursementError("Only the person who submitted the claim can withdraw it.")
+    _refuse_read_only(actor)
+
+
 def withdraw(claim, *, actor, request=None, whole: bool = False) -> ReimbursementDecision:
     refuse_item(claim, whole)
-    if claim.submitted_by_id != actor.pk:
-        raise ReimbursementError("Only the person who submitted the claim can withdraw it.")
+    refuse_withdrawal(actor, claim)
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(ReimbursementClaim, claim.pk)
@@ -702,6 +717,12 @@ def refuse_payment(actor, claim, action: str, request=None) -> None:
         raise ReimbursementError(reason)
 
 
+PRINTED = (
+    "A check was printed for this claim, so a bank transfer could pay it twice. If the check was "
+    "destroyed, record it on Checks and void it there; then record the transfer."
+)
+
+
 def pay_by_transfer(claim, *, paid_on: datetime.date, reference: str, actor, request=None):
     """Record that the claim was paid by bank transfer (reference only)."""
     refuse_item(claim, False)
@@ -734,6 +755,7 @@ def _transfer(claim, paid_on, reference, actor, request):
     if waits:
         raise ReimbursementError(waits)
     invoice = st["invoice"]
+    claim_credit.refuse_printed(invoice, PRINTED)
     try:
         payment = ops.record_payment(
             invoice,

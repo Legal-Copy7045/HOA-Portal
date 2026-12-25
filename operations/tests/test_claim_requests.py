@@ -789,3 +789,136 @@ def test_the_form_says_how_much_can_be_sent(client, w):  # noqa: F811
     client.force_login(w.steve)
     words = client.get(reverse("reimbursement_new")).content.decode()
     assert "all items together can be up to" in words
+
+
+# --- The points of the last release review ----------------------------------------------------
+
+
+def test_no_bank_transfer_while_a_printed_check_may_be_on_its_way(w, tools):  # noqa: F811
+    """The paper could still be cashed: the claimant would be paid twice."""
+    req = _request(w, tools)
+    _decide(w, req)
+    [payable] = vc.payables(w.board2)
+    vc.checks_pdf([payable.invoice.pk], on=TODAY, actor=w.board2)
+    pay = {"paid_on": TODAY, "reference": "T-1", "actor": w.board2}
+    with pytest.raises(rb.ReimbursementError, match="could pay it twice"):
+        cr.pay_by_transfer(req, cents=TOTAL, **pay)
+    assert not InvoicePayment.objects.exists()
+    # The way out the words give: record the check, void it, then the transfer.
+    [check] = vc.issue([payable.invoice.pk], first_number="7001", issued_on=TODAY, actor=w.board2)
+    vc.void_check(check, reason="Destroyed", actor=w.board2)
+    cr.pay_by_transfer(req, cents=TOTAL, **pay)
+    assert cr.state(req)["status"] == "paid"
+    one = _claim(w)
+    rb.approve(one, actor=w.board2)
+    vc.checks_pdf([rb.state(one)["invoice"].pk], on=TODAY, actor=w.board2)
+    with pytest.raises(rb.ReimbursementError, match="could pay it twice"):
+        rb.pay_by_transfer(one, **pay)
+
+
+def test_a_former_owners_login_withdraws_nothing(w, tools, monkeypatch):  # noqa: F811
+    req, one = _request(w, tools), _claim(w)
+    real = policy.roles_for
+    left = policy.Roles(person_id=w.steve.person.pk, groups=frozenset({policy.FORMER_OWNER}))
+    assert rb.may_withdraw(w.steve, req) and rb.may_withdraw(w.steve, one)
+    monkeypatch.setattr(policy, "roles_for", lambda u: left if u == w.steve else real(u))
+    monkeypatch.setattr(rb, "roles_for", policy.roles_for)
+    assert not rb.may_withdraw(w.steve, req) and not rb.may_withdraw(w.steve, one)
+    for step in (lambda: cr.withdraw(req, actor=w.steve), lambda: rb.withdraw(one, actor=w.steve)):
+        with pytest.raises(PermissionDenied):
+            step()
+    assert cr.state(req)["status"] == "awaiting" and rb.state(one)["status"] == "awaiting"
+
+
+def test_who_credited_after_waiting_may_undo_it_and_others_read_why_not(
+    client,
+    w,  # noqa: F811
+    tools,
+    monkeypatch,
+):
+    from core import board_matrix
+
+    req = _request(w, tools)
+    _decide(w, req)
+    _narrow(cc.PERMISSION, w.renter)
+    choice = _ask(w, req)
+    with monkeypatch.context() as m:
+        m.setattr(board_matrix, "_waited", lambda since: since is not None)
+        cr.credit(req, choice_id=choice.pk, cents=TOTAL, actor=w.board2)
+        row = cr.standing_credits(req)[0]
+        url = reverse("reimbursement_request", args=[req.pk])
+        client.force_login(w.spouse)  # on the board, but did not make it
+        words = client.get(url).content.decode()
+        assert "claim-credit-no-undo" in words and 'data-testid="claim-credit-undo"' not in words
+        with pytest.raises(PermissionDenied):
+            cr.undo_credit(req, credit_id=row.pk, reason="No", actor=w.spouse)
+        client.force_login(w.board2)
+        assert 'data-testid="claim-credit-undo"' in client.get(url).content.decode()
+        cr.undo_credit(req, credit_id=row.pk, reason="Pay it out", actor=w.board2)
+    assert cr.standing_credits(req) == []
+
+
+def test_a_masked_copy_keeps_a_credit_a_co_owner_shares(w, tools):  # noqa: F811
+    """What was agreed to is a field of its own, not read from masked words."""
+    req = _request(w, tools, who="member")
+    _decide(w, req)
+    choice = _ask(w, req, who="member", lot=w.joint)
+    assert choice.shared
+    choice.agreed_words = "Words 12"  # as masked, never saved
+    assert cc._stands(choice, cc.homes(cr.items(req)[0]))
+    own = _request(w, tools)
+    _decide(w, own)
+    assert not _ask(w, own).shared
+
+
+def test_a_claim_with_two_approvals_split_nothing(w, tools):  # noqa: F811
+    from ledger import anomalies
+
+    community.set_rule(key="invoice.dual_approval_cents", value="50000", citation="t", actor=SYSTEM)
+    since = TODAY - datetime.timedelta(days=5)
+
+    def under():
+        return [f for f in anomalies._limit_rules(since, {}) if f.key.startswith("under:")]
+
+    req = _request(w, tools, cents=(48_000, 48_000))  # $960.00 in all: two approvals
+    _decide(w, req)
+    _decide(w, req, "renter")
+    assert cr.state(req)["status"] == "approved" and under() == []
+    one = rb.submit(**_row(w.category, 48_000, "Hardware store"), actor=w.steve)
+    rb.approve(one, actor=w.board2)  # one approval was enough, just under the limit
+    assert [f.key for f in under()] == [f"under:{rb.state(one)['invoice'].pk}"]
+
+
+def test_a_credited_claim_is_no_vendor_payment(w, tools, monkeypatch):  # noqa: F811
+    from ledger import anomalies
+
+    req = _request(w, tools)
+    _decide(w, req)
+    choice = _ask(w, req)
+    cr.credit(req, choice_id=choice.pk, cents=TOTAL, actor=w.board2)
+    since = TODAY - datetime.timedelta(days=5)
+    monkeypatch.setattr(anomalies, "rule", lambda key: 0)  # every hour is off hours
+    titles = [f.title for f in anomalies._off_hours(since, {})]
+    assert any(t.startswith("Owner credit") for t in titles)
+    assert not any(t.startswith("Vendor payment") for t in titles)
+    assert anomalies._unusual_actor(since, {}) == []
+
+
+def test_the_annual_letter_counts_only_credits_that_were_given(w, tools):  # noqa: F811
+    from governance.letter_facts import Years, credits_and_special
+    from ledger.books import periods
+
+    def given():
+        return credits_and_special(year)[0]["value"]
+
+    ledger.post_credit(lot=w.home, amount_cents=1000, description="Goodwill", actor=w.board2)
+    year = Years.of(periods.fiscal_year_of(TODAY))
+    before = given()
+    assert "10.00" in str(before)
+    req = _request(w, tools)
+    _decide(w, req)
+    cr.credit(req, choice_id=_ask(w, req).pk, cents=TOTAL, actor=w.board2)
+    assert given() == before
+    wrong = ledger.post_credit(lot=w.home, amount_cents=700, description="X", actor=w.board2)
+    ledger.reverse_entry(wrong, reason="Wrong home", actor=w.board2)
+    assert given() == before

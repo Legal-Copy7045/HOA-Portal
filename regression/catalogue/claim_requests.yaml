@@ -7,7 +7,7 @@
 - feature: "One check, bank transfer or homeowner credit for everything approved on a request: the bank line matches it whole and is undone whole, voiding the check or undoing the credit opens every item again"
   since: "0.188.0"
   docs: docs/manual/finance.md
-  match: ["^unit:operations/tests/test_claim_requests\\.py::test_(one_transfer|a_bank_line|a_reconciled_item|one_check|the_claimant_never|everything_approved|the_words|no_credit|a_co_owners|a_request_credited|an_owner_of|a_new_owner_on|with_the_feature)"]
+  match: ["^unit:operations/tests/test_claim_requests\\.py::test_(one_transfer|a_bank_line|a_reconciled_item|one_check|the_claimant_never|everything_approved|the_words|no_credit|a_co_owners|a_request_credited|an_owner_of|a_new_owner_on|with_the_feature|no_bank|a_former_owners|who_credited|a_masked|a_claim_with|a_credited_claim|the_annual)"]
 - feature: "The approver puts an expense claim on another expense line before anyone approved it: the budget is judged on the new line (over budget needs a note), the change is kept with who made it, the claimant is told, and the claimant can never do it"
   since: "0.188.0"
   docs: docs/manual/finance.md
