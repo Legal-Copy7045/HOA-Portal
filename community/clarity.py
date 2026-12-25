@@ -122,6 +122,7 @@ EXCLUDED_NAMES = frozenset(
         "sysadmin_area",
         "emergency_sheet",
         "emergency_sheet_lines",
+        "failed_work",
         "system_update_review",
         "provider_checks",
         "ops_timeline",

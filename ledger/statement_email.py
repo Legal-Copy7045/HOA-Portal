@@ -15,7 +15,8 @@ these emails, and the account statement PDF attached.
   account gets its own statement: ledger/former_owners.py).
 * Once per account per month: a ``StatementEmail`` row is written first
   (unique per account and month), so a re-run or a second posting sends
-  nothing more.
+  nothing more. Only what the mail service refused is tried again, and what
+  bounced goes on paper (``ledger/statement_again.py``).
 * The owner accepted that the email carries financial details (the amount
   and the PDF); it carries no sign-in tokens, only links to signed-in pages.
 * Fail-soft per recipient; logs counts only, never addresses.
@@ -65,6 +66,8 @@ class Recipient:
     # D-NOLOGIN: False for someone emailed at the email on file without a
     # login (no signed-in links; how to sign up instead).
     has_login: bool = True
+    on_deed: bool = False
+    people: frozenset = frozenset()  # who reads this address (person ids)
 
 
 def recipients(account: Account, on: datetime.date | None = None) -> list[Recipient]:
@@ -126,6 +129,8 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
                 email,
                 people[person.pk] or bool(prior and prior.may_pay),
                 has_login or bool(prior and prior.has_login),
+                person.pk in on_deed or bool(prior and prior.on_deed),
+                (prior.people if prior else frozenset()) | {person.pk},
             )
     return [out[e] for e in sorted(out)]
 
@@ -362,11 +367,20 @@ _WHY_LINES = [
 ABOUT = "monthly_statement"  # core.email.mail_about, with the StatementEmail's id
 
 
-def send_for_account(account: Account, *, year: int, month: int, term: Term | None = None) -> int:
+def send_for_account(
+    account: Account,
+    *,
+    year: int,
+    month: int,
+    term: Term | None = None,
+    again: bool = False,
+) -> int:
     """Email this month's statement to the account's people, once. Returns
-    how many emails were sent (0 when it was sent before or nobody wants it)."""
+    how many emails were sent (0 when it was sent before or nobody wants it).
+    ``again``: only to the people the month's email was refused for, while they
+    have it no other way (``ledger.statement_again``)."""
     from core.locks import lock
-    from ledger import collection_holds, services
+    from ledger import collection_holds, services, statement_again
     from ledger.accounts import current_account_id, no_sale_meanwhile
     from ledger.models_auto import CollectionHold, HoldReason
     from payments import pay_codes
@@ -392,15 +406,21 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
         if not people:
             return 0
         with system_access("statement email marker"):
-            if StatementEmail.objects.filter(account=account, period=period).exists():
+            marker = StatementEmail.objects.filter(account=account, period=period).first()
+            if again:
+                people = statement_again.to_try(marker, people) if marker else []
+                if not people:
+                    return 0
+            elif marker is not None:
                 return 0
-            try:
-                with transaction.atomic():
-                    marker = StatementEmail.objects.create(
-                        account=account, period=period, recipients=len(people)
-                    )
-            except IntegrityError:
-                return 0  # another run got here first
+            else:
+                try:
+                    with transaction.atomic():
+                        marker = StatementEmail.objects.create(
+                            account=account, period=period, recipients=len(people)
+                        )
+                except IntegrityError:
+                    return 0  # another run got here first
         line = month_line(account, year=year, month=month, term=term)
         pay_url = _pay_url(account) if line.to_pay_cents > 0 else ""
         pdf = services.statement_pdf(account.lot)
@@ -444,16 +464,17 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
         except Exception:
             failed += 1
             no_login_failed += 0 if person.has_login else 1
-    record_event(
-        "ledger.statement_emailed",
-        actor=None,
-        target=account,
-        metadata={"account_id": account.pk, "period": period, "recipients": sent},
-    )
+    if sent or not again:
+        record_event(
+            "ledger.statement_emailed",
+            actor=None,
+            target=account,
+            metadata={"account_id": account.pk, "period": period, "recipients": sent},
+        )
     if failed:
         logger.warning("ledger.statement_email_failed", extra={"failed": failed})
-    if no_login_failed:
-        _mail_after_failed_email(account, year=year, month=month)
+    if no_login_failed and not again:  # nobody without a login on the deed is tried again
+        mail_instead(account, period)
     return sent
 
 
@@ -464,11 +485,12 @@ def _code_lines(account) -> list[str]:
     return pay_codes.email_lines(account.lot, account.pk)
 
 
-def _mail_after_failed_email(account: Account, *, year: int, month: int) -> None:
+def mail_instead(account: Account, period: str) -> None:
     """Aikido PR 224 (D-NOLOGIN): an owner without a login has no My account
     to fall back on, so when their statement email fails their
     statement goes by mail (``deliver_mail_fallback``), and the
-    once-a-month marker never leaves them with neither. Kept as a send
+    once-a-month marker never leaves them with neither. The same when the
+    email went and bounced (``statement_again.bounced``). Kept as a send
     record and tried until done (D-SENDREC, ``comms.after_commit``). A
     failure here is logged and audited, never raised."""
     from comms import after_commit
@@ -480,7 +502,7 @@ def _mail_after_failed_email(account: Account, *, year: int, month: int) -> None
                 AfterCommitSend.STATEMENT_MAIL,
                 target=account,
                 lot_ids=[account.lot_id],
-                period=f"{year:04d}-{month:02d}",
+                period=period,
             )
     except Exception:
         logger.exception("ledger.statement_mail_after_failed_email")
@@ -503,7 +525,7 @@ def _had_email(person, at: datetime.datetime) -> bool:
 
 
 def _owed_a_letter(account: Account, send) -> set[int]:
-    """The owners whose statement email failed and who have no sign-in: the
+    """The owners whose statement email bounced, and those it failed for who have no sign-in: the
     only ones the fallback writes to (owner 2026-12-17: as little by post as
     possible). An owner whose own email went, or who takes statements on
     paper anyway (``comms.paper_statements``), gets no second one; nor does a
@@ -515,6 +537,7 @@ def _owed_a_letter(account: Account, send) -> set[int]:
     from comms.owner_comms import one_owner_rule
     from community.models import Person
     from community.services import EMAIL, delivery_choice, email_on_file
+    from ledger import statement_again
     from ledger.accounts import current_account_id
     from ledger.statement_send import _account_owner_ids
     from payments.pay_codes import signed_up
@@ -542,6 +565,8 @@ def _owed_a_letter(account: Account, send) -> set[int]:
         people = list(Person.objects.filter(pk__in=owners).select_related("user"))
         profiles = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=owners)}
         signs_in = signed_up([p.user_id for p in people if p.user_id and p.user.is_active])
+        returned = statement_again.returned(marker) & went if marker is not None else set()
+        have_it = statement_again.on_paper_already(marker) if marker is not None else set()
     missed = marker is None or len(went) < marker.recipients
     blocked = Blocked()
     out, dead, owner_emailed = set(), set(), False
@@ -552,6 +577,10 @@ def _owed_a_letter(account: Account, send) -> set[int]:
             # They went back to mail since the email failed.
             profile and profile.consent_changed_at and profile.consent_changed_at >= send.created_at
         )
+        if email and address_hash(email) in returned:  # it went, and came back
+            if chose or (profile.consent_changed_at or marker.sent_at) > marker.sent_at:
+                out.add(person.pk)
+            continue
         if delivery_choice(profile) == EMAIL and email and blocked(person.pk, email):
             dead.add(person.pk)  # takes statements on paper while it bounces
             continue
@@ -566,7 +595,7 @@ def _owed_a_letter(account: Account, send) -> set[int]:
         out |= {
             p.pk for p in people if delivery_choice(profiles.get(p.pk)) != EMAIL or p.pk in dead
         }
-    return out
+    return out - have_it
 
 
 def deliver_mail_fallback(send) -> None:
@@ -617,7 +646,7 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
     from ledger.models_auto import HoldReason
 
     term = charge_term()
-    accounts = emails = 0
+    accounts = emails = failed = 0
     with system_access("statement emails"):
         rows = list(Account.objects.active().select_related("lot").order_by("lot__number"))
     # A bill is never emailed by itself to an owner in bankruptcy; My account still has
@@ -631,6 +660,7 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
             n = send_for_account(account, year=year, month=month, term=term)
         except Exception:
             logger.warning("ledger.statement_email_account_failed", extra={"count": 1})
+            failed += 1
             continue
         if n:
             accounts += 1
@@ -644,6 +674,7 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
         emails += former_owners.email_statements(year=year, month=month)
     except Exception:
         logger.warning("ledger.former_statement_emails_failed", extra={"count": 1})
+        failed += 1
     # Owner 2026-12-07: the homes that get statements on paper, and former
     # owners who still owe and chose paper, are mailed from the same run
     # (an owner communication, queued on Paper mail; no approval).
@@ -653,5 +684,6 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
         comms_services.mail_paper_statements(year=year, month=month)
     except Exception:
         logger.warning("ledger.paper_statements_failed", extra={"count": 1})
+        failed += 1
     logger.info("ledger.statement_emails", extra={"accounts": accounts, "emails": emails})
-    return {"accounts": accounts, "emails": emails}
+    return {"accounts": accounts, "emails": emails, "failed": failed}

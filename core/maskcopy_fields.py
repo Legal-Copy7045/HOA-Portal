@@ -159,6 +159,8 @@ DROPPED: frozenset[str] = frozenset(
         # Catch-up #290: production's board notices not sent yet must never go out from the
         # test box; their words may name owners.
         "comms.BoardNotice",
+        # D-FAILED-WORK: production's jobs, runs and server tasks, not the test box's.
+        "core.FailedWork",
         # D-EMERGENCY-SHEET: production's paper; the test box has its own address, people
         # and keys, so production's rows would call its sheet out of date.
         "core.EmergencySheet",
@@ -210,6 +212,7 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.AfterCommitSendAttempt",
     "comms.AfterCommitSend",
     "comms.BoardNotice",
+    "core.FailedWork",
     "core.EmergencySheetEvent",
     "core.EmergencySheet",
     "core.EmergencySheetAnswer",

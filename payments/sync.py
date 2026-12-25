@@ -210,7 +210,7 @@ def poll_recorded(now=None) -> int:
     if not config().available:
         return 0
     now = now or timezone.now()
-    count = 0
+    count = failed = 0
     from django.db.models import Q
 
     from payments.refund_receipts import pending_payment_ids
@@ -240,8 +240,11 @@ def poll_recorded(now=None) -> int:
                 "payments.watch_failed",
                 extra={"payment": payment.pk, "error": type(exc).__name__},
             )
+            failed += 1
             continue
         count += 1
+    if failed:  # run again (D-FAILED-WORK): each payment keeps what it has seen
+        raise RuntimeError(f"{failed} payment(s) could not be checked")
     return count
 
 

@@ -152,7 +152,22 @@ def send_statement_emails(year: int, month: int) -> int:
         return 0
     from ledger.statement_email import send_monthly_statements
 
-    return send_monthly_statements(year=year, month=month)["emails"]
+    result = send_monthly_statements(year=year, month=month)
+    if result["failed"]:
+        # Ends as failed, so it is run again and sends only what is missing (D-FAILED-WORK).
+        raise RuntimeError(f"{result['failed']} part(s) of the month's statements failed")
+    return result["emails"]
+
+
+@schedule.local("26 8,11,14,17,20 * * *")  # in the daytime (community time)
+@app.task(queue="email", queueing_lock="statements_again", lock="statements_again")
+def statements_again(timestamp: int) -> int:
+    """The month's statement emails the mail service refused, for six days (D-REACH)."""
+    if environment.paused("send_statement_emails"):  # the test box (D132)
+        return 0
+    from ledger import statement_again
+
+    return statement_again.run()
 
 
 @schedule.local("37 6 * * *")  # daily, 06:37 community time
@@ -227,7 +242,9 @@ def build_audit_export(export_id: int) -> int:
     export = AuditExport.objects.filter(pk=export_id).first()
     if export is None:
         return 0
-    return int(audit_export.build(export).ok)
+    if not audit_export.build(export).ok:
+        raise RuntimeError("The audit export was not built")  # told by D-FAILED-WORK
+    return 1
 
 
 @schedule.local("13 4 * * *")  # daily, 04:13 community time

@@ -1692,3 +1692,64 @@ class EmergencySheetAnswer(models.Model):
 
     def __str__(self) -> str:
         return f"emergency sheet line {self.slot}"
+
+
+class FailedWork(models.Model):
+    """Something the portal does by itself that failed, never ran or was cut
+    off (owner 2026-12-25, D-FAILED-WORK, ``core/failed_work.py``): what it
+    was, how often it was tried and how it ended. A working record like
+    ``BackgroundRun``: names, ids and times only, never a job's arguments, an
+    error's text or personal data."""
+
+    class Source(models.TextChoices):
+        JOB = "job", "A background job"
+        RUN = "run", "Work started from a page"
+        SERVER = "server", "A server task"
+        CHECK = "check", "A health check"
+
+    class State(models.TextChoices):
+        TRYING = "trying", "The portal is trying again"
+        OPEN = "open", "Needs someone"
+        DONE = "done", "Recovered"
+        CLOSED = "closed", "Dealt with"
+
+    LIVE = (State.TRYING, State.OPEN)
+
+    source = models.CharField(max_length=8, choices=Source.choices)
+    # The scheduled job's name, "<job name>:<job id>" for a single one,
+    # "<run id>", the server task's kind, or the health check's key.
+    key = models.CharField(max_length=160)
+    name = models.CharField(max_length=128)  # core.failed_work_kinds
+    ref = models.BigIntegerField(null=True, blank=True)  # job, run or server task id
+    state = models.CharField(max_length=8, choices=State.choices, default=State.TRYING)
+    first_at = models.DateTimeField()
+    last_at = models.DateTimeField()  # the newest failure counted
+    count = models.PositiveIntegerField(default=1)
+    tries = models.PositiveSmallIntegerField(default=0)  # by the portal itself
+    next_try_at = models.DateTimeField(null=True, blank=True)
+    pressed_at = models.DateTimeField(null=True, blank=True)
+    told_at = models.DateTimeField(null=True, blank=True)  # the board's email
+    ended_at = models.DateTimeField(null=True, blank=True)
+    # again, pressed, scheduled, late, passed or closed (failed_work.HOW)
+    how = models.CharField(max_length=10, blank=True)
+    ended_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    # Only this person is concerned (their own page work): not the board.
+    only_for = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-last_at", "-id"]
+        indexes = [models.Index(fields=["state", "last_at"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source", "key"],
+                condition=models.Q(state__in=["trying", "open"]),
+                name="failed_work_one_live",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"failed work #{self.pk} ({self.name}, {self.state})"

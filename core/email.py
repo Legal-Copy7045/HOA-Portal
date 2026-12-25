@@ -43,6 +43,9 @@ class EmailUnavailable(Exception):
     """The mail server could not be reached; shown as a friendly page."""
 
 
+ADDRESS_REFUSED = "address refused"  # EmailSendFailure.reason; the APIs say "rejected"
+
+
 def smtp_refused_for_good(cause) -> bool:
     """Whether an SMTP server refused this very message or every address of
     it (5xx), not mail in general."""
@@ -562,6 +565,8 @@ def _record_failed(messages, exc, accepted: int) -> None:
             # and nothing says which (0.109.0 review BUG-004).
             failed = list(messages)
             reason = "smtp_stopped" if len(messages) > 1 else type(exc).__name__
+            if len(messages) == 1 and smtp_refused_for_good(exc):
+                reason = ADDRESS_REFUSED
         delivery.record_failed(failed, provider=provider_name(), reason=reason)
     except Exception as err:  # the record is missing; the failure is still raised
         logger.warning("email.failure_not_recorded", extra={"exc_type": type(err).__name__})

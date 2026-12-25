@@ -235,7 +235,7 @@ def run_reminders(today: datetime.date | None = None) -> int:
     from arc.models import ArcRequest, ArcState
 
     today = today or timezone.localdate()
-    sent = 0
+    sent = failed = 0
     with system_access("ARC appeal reminders"):
         for req, decision in _due(today):
             try:
@@ -244,4 +244,7 @@ def run_reminders(today: datetime.date | None = None) -> int:
                     sent += _remind(req, decision, today)
             except Exception:
                 logger.exception("arc.appeal_reminder_failed", extra={"request_id": req.pk})
+                failed += 1
+    if failed:  # run again for these only (D-FAILED-WORK)
+        raise RuntimeError(f"{failed} appeal reminder(s) failed")
     return sent
