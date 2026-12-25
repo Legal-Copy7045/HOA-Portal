@@ -14,6 +14,8 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.my_items import items_for
 from core.scoping import system_access
+from documents import services as documents
+from documents.tests.helpers import pdf as pdf_upload
 from governance import agenda, meeting_prep, packets, services
 from governance.models import AgendaItem, MeetingPacket
 from operations.standing_specs import MEETINGS
@@ -151,6 +153,31 @@ def test_the_packet_is_built_again_when_the_agenda_changed(w):
     meeting_prep.run()
     item(w)
     assert meeting_prep.run()["packets"] == 1 and built(m).count() == 2
+
+
+def test_its_packet_holds_the_draft_minutes_and_the_items_papers(w):
+    allow(w)
+
+    def paper(title, category):
+        return documents.create_document(
+            title=title,
+            category=category,
+            visibility="board",
+            file=pdf_upload(f"{title}.pdf"),
+            actor=w["b1"],
+        )
+
+    last = meeting(w, days=-20, title="December board meeting")
+    services.set_meeting_status(last, "held", actor=w["b1"])
+    minutes = paper("December minutes", "minutes")
+    services.attach_minutes(last, minutes, actor=w["b1"])
+    m = meeting(w)
+    quote = paper("Light quote", "financial")
+    item(w, document_ids=[quote.pk])
+    assert meeting_prep.run()["packets"] == 1
+    with system_access("t"):
+        held = set(built(m).get(variant="board").items.values_list("document_id", flat=True))
+    assert {minutes.pk, quote.pk} <= held
 
 
 def test_only_a_board_meeting_that_is_near(w):

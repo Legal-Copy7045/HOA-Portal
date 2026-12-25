@@ -217,7 +217,7 @@ def _backups():
 
     drill_at, drill_lasts = last_drill()
     drill_days = None if drill_at is None else (now - drill_at).days
-    drill_late = drill_days is None or drill_days > drill_lasts
+    drill_late = drill_at is None or now - drill_at > datetime.timedelta(days=drill_lasts)
     drill = (
         "restore drill never run" if drill_days is None else f"restore drill {drill_days} days ago"
     )

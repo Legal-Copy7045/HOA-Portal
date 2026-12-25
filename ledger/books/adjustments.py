@@ -53,6 +53,7 @@ from ledger.models_adjustments import (
 JOURNAL_NAME = "Adjusting entries"
 ACTION = "books.journal_approve"
 MAX_LINES = 20
+REPEAT_MINUTES = 5  # the same entry again within this is a form sent twice
 FILE_LABEL = "Journal entry"
 
 RULE = "books.adjustment"  # its approval rule (D181, core.approval_rules)
@@ -325,6 +326,20 @@ def _refuse_date(day: datetime.date | None) -> None:
     periods.refuse_closed(day, error=JournalError, what="The entry's date")
 
 
+def _refuse_repeat(actor, **same) -> None:
+    """A form sent twice makes one entry: a small one is in the books at once, with nobody
+    else to notice the second (D-ONE-APPROVER)."""
+    lock(JournalEntry, f"typed:{actor.pk}")
+    since = timezone.now() - datetime.timedelta(minutes=REPEAT_MINUTES)
+    before = JournalEntry.objects.filter(entered_by=actor, entered_at__gte=since, **same)
+    for entry in before.order_by("-pk")[:5]:
+        if status(entry) in ("waiting", Outcome.APPROVED):
+            raise JournalError(
+                f"You just saved this entry as {entry.number}. If you need another one like it, "
+                "say in the reason how it differs."
+            )
+
+
 def enter(
     *,
     entry_on: datetime.date,
@@ -358,6 +373,8 @@ def enter(
     fits = typed and not prepared and small(total, lines)
     alone = can(actor, ACTION) and approval_rules.alone(RULE, actor, request, within_limit=fits)
     with transaction.atomic():
+        if typed and reverses is None:
+            _refuse_repeat(actor, entry_on=entry_on, reason=reason, basis=basis, total_cents=total)
         if reverses is not None:
             # Append-only: an advisory lock, never a row lock (core.locks).
             lock(JournalEntry, reverses.pk)

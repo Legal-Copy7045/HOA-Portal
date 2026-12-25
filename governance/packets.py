@@ -102,8 +102,10 @@ def attachment_choices(user, variant: str, *, own_matters: bool = False):
     owner-wide (owner packet) or owner-wide and board-only (board packet).
     Never lot or committee documents, and never other packets. ``own_matters``: a rebuild
     keeps the first build's choices, also what is withheld from its builder since (#606)."""
+    from governance.packet_sections import library
+
     return (
-        Document.objects.for_user(user, own_matters=own_matters)
+        library(user, own_matters=own_matters)
         .filter(
             archived=False,
             current_version__isnull=False,

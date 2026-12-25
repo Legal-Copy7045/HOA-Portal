@@ -221,6 +221,11 @@ def _build(meeting: Meeting, st: standing.State) -> bool:
         return False
     try:
         with transaction.atomic():
+            # Again under the lock a build takes: a person's packet may be done meanwhile.
+            Meeting.objects.select_for_update().filter(pk=meeting.pk).exists()
+            latest = _latest_packet(meeting)
+            if latest is not None and latest.built_by_id is not None:
+                return False
             packet = packets.build_packet(
                 meeting,
                 variant=PacketVariant.BOARD,
