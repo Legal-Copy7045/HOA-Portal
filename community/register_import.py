@@ -1107,7 +1107,9 @@ def _plan_contacts(result: Check, *, actor, sole: bool) -> None:
 
     # Asked on this page already ("Use the file's" for a home they have on
     # record): the board's choice there decides, never this other home's row.
-    asked = {(c.person_id, c.field) for c in result.conflicts}
+    asked: dict[tuple, list] = defaultdict(list)
+    for c in result.conflicts:
+        asked[c.person_id, c.field].append(c.value)
     # One person has one mailing address: the first the file gives.
     first: dict[object, dict] = {}
     planned: set[tuple] = set()  # what an earlier home's row already adds
@@ -1116,9 +1118,13 @@ def _plan_contacts(result: Check, *, actor, sole: bool) -> None:
         who = pid or o["email"].lower()  # a new person has one name per address
         tel = phone_rules.tel(o["phone"]) if o.get("phone") else ""
         mailing = o.get("mailing")
-        if (pid, "phone") in asked:
+        if tel and (pid, "phone") in asked:
+            if tel not in asked[pid, "phone"]:
+                note(ASKED_OTHER.format(what="phone"), number)
             tel = ""
-        if (pid, "mailing") in asked:
+        if mailing and (pid, "mailing") in asked:
+            if not any(_same_mailing(mailing, m) for m in asked[pid, "mailing"]):
+                note(ASKED_OTHER.format(what="mailing address"), number)
             mailing = None
         if mailing and pid in chose_post:
             if not _same_mailing(mailing, on_file.get(pid)):
@@ -1186,6 +1192,8 @@ def _add_contacts(
         if not planned[name_]:
             continue
         try:
+            # Outside the savepoint: its refusal stays in the audit log.
+            services._refuse_after_own_reset(who["actor"], person, who["request"])
             with transaction.atomic():
                 add(person, planned[name_], **who)
         except services.CommunityError:
@@ -1263,6 +1271,10 @@ OTHER_MAILING = (
 SECOND_MAILING = (
     "an owner here has a different mailing address on another home in the file; a person "
     "has one, so the first is used. Change it on their page if this one is right"
+)
+ASKED_OTHER = (
+    "an owner here has a different {what} on another home in the file, which is the one asked "
+    "about under Conflicts. Add this one on their page if it is right"
 )
 OWN_ADDRESS = "is your home: its address is left for another board member"
 FIELD_LABELS = {
@@ -2252,7 +2264,8 @@ INSTRUCTIONS = [
         "Optional",
         "Their email, used for the invitation to sign in. Someone already in the portal "
         "with this email and the same name is matched, not added twice. Joint owners who "
-        "share one email: it goes to the first of them listed, and the others can add their "
+        "share one email: it stays with the one who has it in the portal already, else goes to "
+        "the first of them listed, and the others can add their "
         "own later. The same goes for owners of two homes with one email, or an email that "
         "belongs to someone with another name: the check page lists each one.",
     ),

@@ -160,6 +160,28 @@ def test_a_date_saved_after_the_1st_of_its_own_month_posts_on_its_day(w):
         assert autopost.catch_up() == 2
 
 
+def test_a_date_moved_into_this_month_never_posts_before_its_day(client, w):
+    """Automatic posting was on already, with a later first charge."""
+    with _on(2027, 3, 1):
+        _rule("golive.first_charge_on", "2027-05-01")
+    with _on(2027, 4, 5):
+        _rule("golive.first_charge_on", "2027-04-15")
+        client.force_login(w["board"])
+        page = client.get(reverse("ledger_home")).content.decode()
+        assert "Next: April 2027 on Apr 15, 2027." in page
+    with _on(2027, 4, 6):
+        assert autopost.catch_up() == 0 and autopost.missed() is None
+    with _on(2027, 4, 15):
+        assert autopost.catch_up() == 2
+
+
+def test_a_run_that_failed_on_the_1st_is_told_before_a_first_charge_later_in_the_month(w):
+    with _on(2027, 3, 1):
+        _rule("golive.first_charge_on", "2027-04-15")
+    with _on(2027, 4, 2):
+        assert autopost.missed() is not None
+
+
 def test_saving_the_date_says_that_posting_is_on(client, w):
     client.force_login(w["board"])
     data = {"key": "golive.first_charge_on", "value": "2027-04-01", "citation": CITE, "notes": ""}

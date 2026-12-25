@@ -52,8 +52,8 @@ def missed(now=None) -> dict | None:
     status = services.auto_post_status(now)
     if go_live.period_before_first_charge(status["month"].year, status["month"].month):
         return None  # G3: nothing is posted before the portal's first charge
-    first = go_live.first_charge_on()
-    if first and first.day > 1 and _now(now).date() <= first:
+    late = go_live.late_first_day(status["month"])
+    if late and _now(now).date() <= late:
         return None  # nobody is charged yet: a date saved after the 1st posts on its own day
     row = AssessmentPostingCheck.objects.filter(period=status["period"]).first()
     # A recorded failure counts at once; otherwise only after the 1st's run.
@@ -102,6 +102,15 @@ def _missed_by_hand(now=None) -> dict | None:
     }
 
 
+def next_run(status: dict) -> datetime.date:
+    """The day the next automatic posting is due: the next 1st, or this month still when
+    the first charge date was saved after the 1st and nobody is charged yet."""
+    from ledger import go_live
+
+    late = None if status["homes"] else go_live.late_first_day(status["month"])
+    return late or status["next"]
+
+
 def health():
     """core.health check "Monthly assessment posting": only when it is on."""
     if not rule("dues.auto_post"):
@@ -114,7 +123,7 @@ def health():
     status = services.auto_post_status()
     if status["homes"]:
         return True, f"{status['month']:%B} posted to {status['homes']} homes"
-    return True, f"Next run {status['next']:%b %-d}"
+    return True, f"Next run {next_run(status):%b %-d}"
 
 
 def board_emails() -> list[str]:
@@ -150,20 +159,15 @@ def catch_up(now=None) -> int:
         return 0
     # Switched on after the 1st's run: nothing was lost, and this month is the
     # board's to post. It starts by itself with the next 1st. Not so for the very
-    # first charge, when its date too was saved after that run: it posts on its day.
+    # first charge, when its date was saved after that run: it posts on its day.
+    late = go_live.late_first_day(month)
+    if late and _now(now).date() < late:
+        return 0
     run_over = timezone.make_aware(
         datetime.datetime.combine(month, datetime.time(services.AUTO_POST_DEADLINE_HOUR))
     )
-    if not rule_at("dues.auto_post", run_over):
-        first = go_live.first_charge_on()
-        late_start = (
-            first is not None
-            and first.replace(day=1) == month
-            and first <= _now(now).date()
-            and rule_at("golive.first_charge_on", run_over) != first
-        )
-        if not late_start:
-            return 0
+    if not late and not rule_at("dues.auto_post", run_over):
+        return 0
     if go_live.period_before_first_charge(month.year, month.month):
         return 0
     try:

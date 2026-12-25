@@ -34,7 +34,7 @@ import datetime
 
 from django.utils import timezone
 
-from community.rules import rule, rule_origin, rule_with_citation
+from community.rules import rule, rule_at, rule_origin, rule_with_citation
 from core.money import format_cents
 from ledger.accounts import ALL
 
@@ -359,6 +359,23 @@ def period_before_first_charge(year: int, month: int) -> bool:
     """Is the month (year, month) before the month of the first charge?"""
     first = first_charge_on()
     return first is not None and (year, month) < (first.year, first.month)
+
+
+def late_first_day(month: datetime.date) -> datetime.date | None:
+    """The first charge day in ``month`` (its 1st) when the board saved that date only
+    after the month's automatic run: the charge then posts on the day itself, never
+    before it. None in every other case (it posts with the run on the 1st)."""
+    from ledger.services import AUTO_POST_DEADLINE_HOUR
+
+    first = first_charge_on()
+    if first is None or first.day == 1 or first.replace(day=1) != month:
+        return None
+    run_over = timezone.make_aware(
+        datetime.datetime.combine(month, datetime.time(AUTO_POST_DEADLINE_HOUR))
+    )
+    if timezone.now() < run_over or rule_at(FIRST_CHARGE_RULE, run_over) == first:
+        return None
+    return first
 
 
 def refusal_for_period(year: int, month: int) -> str:

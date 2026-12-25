@@ -311,3 +311,31 @@ def test_a_repeated_row_with_another_phone_is_said(client, board):
     _page, result = _plan(client, _upload(client, _csv(*rows)))
     (note,) = [n.message for n in result.notes]
     assert "row 3 repeats row 2" in note and "a different phone, which was not used" in note
+
+
+def test_another_phone_on_a_second_home_is_said_while_the_first_is_asked(client, board):
+    _owner(
+        LotFactory(number=1, street_address="100 Fictional Lane"),
+        "Pat Imaginary",
+        "pat.i@example.com",
+    )
+    rows = (PAT.format("215-555-0100", ",,,"), SECOND.format("215-555-0111", ",,,"))
+    _page, result = _plan(client, _upload(client, _csv(*rows)))
+    assert result.contacts == []
+    assert [(n.lot, n.message) for n in result.notes] == [(2, ri.ASKED_OTHER.format(what="phone"))]
+
+
+def test_a_refused_change_is_audited_and_the_import_goes_on(client, board):
+    from audit.models import AuditEvent
+
+    member = make_member(email="pat.i@example.com")
+    with system_access("t"):
+        Person.objects.filter(pk=member.person.pk).update(
+            display_name="Pat Imaginary", email="pat.i@example.com"
+        )
+    record = _upload(client, _csv(PAT.format("215-555-0100", POST)))
+    with mock.patch("accounts.mfa_reset.approved_reset_pending", return_value=True):
+        _import(client, record)
+    record.refresh_from_db()
+    assert record.imported_at and _phones(member.person) == []
+    assert AuditEvent.objects.filter(action="contact.staff_change_refused").count() == 2

@@ -672,6 +672,7 @@ def ledger_home(request):
         missed = autopost.missed()
         auto["missed"] = missed is not None
         auto["reason_text"] = missed["reason_text"] if missed else ""
+        auto["next"] = autopost.next_run(auto)
     # Months in words, not the browser's month grid (D48): the next month not
     # yet posted is chosen, starting from next month, or this month when it was missed.
     default_period = f"{next_month:%Y-%m}"

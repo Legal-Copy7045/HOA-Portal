@@ -27401,3 +27401,7 @@ UNIT-55144: "ledger/tests/test_first_charge_posting.py::test_clearing_the_date_l
 UNIT-55145: "ledger/tests/test_first_charge_posting.py::test_a_date_saved_after_the_1st_of_its_own_month_posts_on_its_day"
 UNIT-55146: "accounts/tests/test_closed_signups.py::test_someone_with_an_email_by_now_is_invited_by_email_instead"
 UNIT-55147: "arc/tests/test_appeal_answer.py::test_a_former_owner_reads_the_answer_and_the_file_has_no_past_due_date"
+UNIT-55148: "ledger/tests/test_first_charge_posting.py::test_a_date_moved_into_this_month_never_posts_before_its_day"
+UNIT-55149: "ledger/tests/test_first_charge_posting.py::test_a_run_that_failed_on_the_1st_is_told_before_a_first_charge_later_in_the_month"
+UNIT-55150: "community/tests/test_register_matched_contacts.py::test_another_phone_on_a_second_home_is_said_while_the_first_is_asked"
+UNIT-55151: "community/tests/test_register_matched_contacts.py::test_a_refused_change_is_audited_and_the_import_goes_on"
