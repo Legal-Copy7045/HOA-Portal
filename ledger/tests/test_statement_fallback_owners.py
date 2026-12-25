@@ -239,3 +239,21 @@ def test_an_owner_whose_email_bounces_is_on_paper_already(lot, django_capture_on
     _sent, letters = _run(lot, ["casey@example.com"], django_capture_on_commit_callbacks)
     assert letters == {casey.pk}
     assert [g["people"] for g in community.paper_statement_groups()] == [[morgan.pk]]
+
+
+def test_an_owner_whose_login_is_off_is_on_paper_already(lot, django_capture_on_commit_callbacks):
+    casey = _owner(lot, "Casey Madeup", "casey@example.com", True)
+    off = make_member(email="off@example.com")
+    community.record_ownership(person=off.person, lot=lot, start_date=days_ago(300), actor=SYSTEM)
+    with system_access("test"):
+        ContactProfile.objects.update_or_create(
+            person=off.person,
+            defaults={
+                "electronic_notice_consent": True,
+                "consent_changed_at": timezone.now() - datetime.timedelta(days=30),
+            },
+        )
+        type(off).objects.filter(pk=off.pk).update(is_active=False)
+    _sent, letters = _run(lot, ["casey@example.com"], django_capture_on_commit_callbacks)
+    assert letters == {casey.pk}
+    assert [g["people"] for g in community.paper_statement_groups()] == [[off.person.pk]]

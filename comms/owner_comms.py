@@ -427,14 +427,13 @@ def is_prelaunch(comm: OwnerCommunication) -> bool:
 def prelaunch_plan() -> list[dict]:
     """``owner_notice_plan`` with every owner who has an email address on
     file moved to email (reason ``on_file``); paper only for the rest."""
+    from comms.bounces import Blocked
     from community.models import Person
     from community.services import notice_emails, owner_notice_plan
 
     plan = owner_notice_plan()
-    # A letter stays a letter for an owner none of whose addresses accepts mail.
-    waiting = [
-        row["person_id"] for row in plan if row["channel"] == "paper" and row["reason"] != "bounced"
-    ]
+    waiting = [row["person_id"] for row in plan if row["channel"] == "paper"]
+    blocked = Blocked()  # a letter stays a letter when none of their addresses accepts mail
     with system_access("pre-launch send recipients"):
         people = {p.pk: p for p in Person.objects.filter(pk__in=waiting).select_related("user")}
     out = []
@@ -442,7 +441,11 @@ def prelaunch_plan() -> list[dict]:
         person = people.get(row["person_id"])
         if row["channel"] == "paper" and person is not None:
             first = (person.user.email if person.user_id else "") or person.email or ""
-            emails = list(dict.fromkeys(e for e in [first, *notice_emails(person)] if e))
+            emails = [
+                e
+                for e in dict.fromkeys([first, *notice_emails(person)])
+                if e and not blocked(person.pk, e)
+            ]
             if emails:
                 row = {**row, "emails": emails, "channel": "email", "reason": "on_file"}
         out.append(row)

@@ -388,9 +388,10 @@ def _mail_after_failed_email(account: Account, *, year: int, month: int) -> None
 
 
 def _had_email(person, at: datetime.datetime) -> bool:
-    """Whether email could go to them at ``at``; with none they were on paper already."""
+    """Whether email could go to them at ``at``; with none, or with their login
+    switched off, they were on paper already."""
     if person.user_id:
-        return True
+        return False
     was = person.history.filter(history_date__lte=at).order_by("-history_date").first()
     return bool(was and was.email)
 

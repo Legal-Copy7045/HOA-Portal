@@ -808,11 +808,12 @@ def _on_paper_instead(payload, reason: str) -> None:
 
 def _elsewhere(payload, address: str, people) -> set[int]:
     """Of ``people``, those the same notice went to at another address of
-    theirs, or still waits to go to there."""
+    theirs, or still waits to go to there and may."""
     from comms.bounces import _person_addresses, address_hash
     from comms.mailhold import HELD_PROVIDER
     from comms.models import HeldPayload, OutgoingEmail
     from community.models import Person
+    from core.email import NOTICE
 
     with system_access("held owner notice: other addresses"):
         found = {
@@ -832,7 +833,10 @@ def _elsewhere(payload, address: str, people) -> set[int]:
         return {
             p.pk
             for p in Person.objects.filter(pk__in=people).select_related("user")
-            if any(address_hash(a) in found for a in _person_addresses(p))
+            if any(
+                address_hash(a) in found and not _email_problem(p, a, NOTICE)
+                for a in _person_addresses(p)
+            )
         }
 
 
@@ -842,11 +846,12 @@ def _paper_for_the_others(payload, content: dict) -> None:
     since, say) gets it on paper, before the email goes: when that fails, both
     wait for the next pass."""
     from comms import bounces, owner_comms
-    from comms.models import DeliveryReason, OwnerCommunication
+    from comms.models import DeliveryReason, OutgoingEmail, OwnerCommunication
     from community.models import Person
 
     about, address = content.get("about") or "", content["to"]
-    if not owner_comms.emailed(about):
+    emailed = owner_comms.emailed(about)
+    if not emailed:
         return
     with system_access("held owner notice: paper copy"):
         people = list(
@@ -855,8 +860,22 @@ def _paper_for_the_others(payload, content: dict) -> None:
             ).select_related("user")
         )
         comm = OwnerCommunication.objects.get(pk=int(about.partition(":")[2]))
+        # Anyone it was for whose address changed since: no copy, held or sent, names theirs.
+        copies = {
+            h
+            for hashes in OutgoingEmail.objects.filter(about=about).values_list(
+                "address_hashes", flat=True
+            )
+            for h in hashes.split()
+        }
+        moved = {
+            p.pk
+            for p in Person.objects.filter(pk__in=emailed).select_related("user")
+            if copies
+            and not any(bounces.address_hash(a) in copies for a in bounces._person_addresses(p))
+        }
     who = {p.pk for p in people if _email_problem(p, address, content.get("kind", ""))}
-    who -= _elsewhere(payload, address, who)
+    who = (who - _elsewhere(payload, address, who)) | moved
     if who:
         owner_comms.paper_instead(comm, sorted(who), reason=DeliveryReason.NO_CONSENT)
 

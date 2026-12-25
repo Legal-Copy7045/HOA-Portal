@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-vq1ppy",
- "reviewed_commit": "1774025509e0bbbfae83576adbe5f1a80da81b33",
- "reviewed_at": "2026-12-25 05:55 UTC",
+ "reviewed_commit": "2c7150a46158b64d574ecba09270e5cf38e787e2",
+ "reviewed_at": "2026-12-25 06:00 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -128,9 +128,11 @@
    "severity": "low",
    "title": "A held notice for someone who withdrew consent is emailed, with no letter, when a co-owner shares the address",
    "file": "comms/mailhold_release.py",
-   "line": 775,
-   "outcome": "fixed",
-   "note": "b8175a27"
+   "line": 809,
+   "outcome": "open",
+   "history": [
+    "fixed: b8175a27"
+   ]
   },
   {
    "id": "SIR-5059",
@@ -164,9 +166,83 @@
    "severity": "low",
    "title": "A pre-launch send still emails an address known to bounce",
    "file": "comms/owner_comms.py",
-   "line": 434,
+   "line": 445,
+   "outcome": "open",
+   "history": [
+    "fixed: b8175a27"
+   ]
+  },
+  {
+   "id": "SIR-5101",
+   "severity": "medium",
+   "title": "The new ownership history read is not on the guard's list, so the scoping guard test fails",
+   "file": "community/services.py",
+   "line": 4725,
    "outcome": "fixed",
-   "note": "b8175a27"
+   "note": "d6fe4f42"
+  },
+  {
+   "id": "SIR-5102",
+   "severity": "low",
+   "title": "A mailed letter is read as of the day after it was mailed, so a co-owner who left that next day loses their name",
+   "file": "comms/papermail.py",
+   "line": 895,
+   "outcome": "fixed",
+   "note": "d6fe4f42"
+  },
+  {
+   "id": "SIR-5103",
+   "severity": "low",
+   "title": "An owner whose login is switched off gets a second paper statement when a household member's email fails",
+   "file": "ledger/statement_email.py",
+   "line": 392,
+   "outcome": "fixed",
+   "note": "d6fe4f42"
+  },
+  {
+   "id": "SIR-5105",
+   "severity": "low",
+   "title": "A held notice sent to a shared address leaves out the co-owner who has changed their address since",
+   "file": "comms/mailhold_release.py",
+   "line": 854,
+   "outcome": "fixed",
+   "note": "d6fe4f42"
+  },
+  {
+   "id": "SIR-5151",
+   "severity": "medium",
+   "title": "The new read of the ownership history is not on the guard test's list, so the suite fails",
+   "file": "community/services.py",
+   "line": 4725,
+   "outcome": "fixed",
+   "note": "d6fe4f42"
+  },
+  {
+   "id": "SIR-5153",
+   "severity": "low",
+   "title": "A co-owner whose login is switched off gets two paper statements when another owner's email fails",
+   "file": "ledger/statement_email.py",
+   "line": 454,
+   "outcome": "fixed",
+   "note": "d6fe4f42"
+  },
+  {
+   "id": "SIR-5155",
+   "severity": "low",
+   "title": "A letter already mailed loses a co-owner's name when their leaving is recorded between sending and the service's acceptance",
+   "file": "comms/papermail.py",
+   "line": 895,
+   "outcome": "fixed",
+   "note": "d6fe4f42"
+  },
+  {
+   "id": "SIR-5156",
+   "severity": "low",
+   "title": "The Publish form still says members get only the title and a link",
+   "file": "templates/comms/announcements.html",
+   "line": 18,
+   "outcome": "fixed",
+   "note": "d6fe4f42"
   }
  ]
 }

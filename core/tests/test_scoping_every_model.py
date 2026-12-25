@@ -39,6 +39,8 @@ HISTORY_READS = {
     # When the seller's end of one home on one day was recorded: only the time leaves.
     ("core/policy.py", "at = Ownership.history.filter(id__in=list(ended), end_date=day)"),
     ("core/policy.py", "Ownership.history.filter(person_id=person.pk"),
+    # Who was on the deed when a letter was mailed: ids only (D-REACH).
+    ("community/services.py", "for r in Ownership.history.filter("),
     ("documents/models.py", "Ownership.history.filter(person_id=roles.person_id"),
 }
 

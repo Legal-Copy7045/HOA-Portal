@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-53464
+# highest issued: UNIT-53471
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -26012,3 +26012,10 @@ UNIT-53461: "comms/tests/test_messages_reach_everyone.py::test_a_letter_mailed_a
 UNIT-53462: "ledger/tests/test_statement_fallback_owners.py::test_a_household_members_email_never_stands_for_the_owners"
 UNIT-53463: "ledger/tests/test_statement_fallback_owners.py::test_an_address_taken_off_since_still_gets_the_letter"
 UNIT-53464: "ledger/tests/test_statement_fallback_owners.py::test_an_owner_whose_email_bounces_is_on_paper_already"
+UNIT-53465: "comms/tests/test_messages_reach_everyone.py::test_everyone_the_held_notice_was_for_gets_it[new_address]"
+UNIT-53466: "comms/tests/test_messages_reach_everyone.py::test_everyone_the_held_notice_was_for_gets_it[own_address_too]"
+UNIT-53467: "comms/tests/test_messages_reach_everyone.py::test_a_pre_launch_send_writes_no_email_to_a_bouncing_address[True]"
+UNIT-53468: "comms/tests/test_messages_reach_everyone.py::test_a_pre_launch_send_writes_no_email_to_a_bouncing_address[False]"
+UNIT-53469: "comms/tests/test_messages_reach_everyone.py::test_a_letter_keeps_the_names_it_was_made_with[recorded_late]"
+UNIT-53470: "comms/tests/test_messages_reach_everyone.py::test_a_letter_keeps_the_names_it_was_made_with[by_service]"
+UNIT-53471: "ledger/tests/test_statement_fallback_owners.py::test_an_owner_whose_login_is_off_is_on_paper_already"

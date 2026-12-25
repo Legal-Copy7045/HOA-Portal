@@ -542,6 +542,39 @@ def test_a_co_owner_back_on_paper_gets_the_held_notice_there(production, people)
     assert pat.pk in _on_paper(comm) and sam.pk not in _on_paper(comm)
 
 
+@pytest.mark.parametrize("why", ["new_address", "own_address_too"])
+def test_everyone_the_held_notice_was_for_gets_it(production, people, why):  # noqa: F811
+    """Two shared an address; one has a new one since, or withdrew with one of their own."""
+    pat, sam = _shared(LotFactory(), True, True)
+    with system_access("test"):
+        if why == "own_address_too":
+            ContactMethod.objects.create(
+                person=pat, kind="email", value="pat.own@example.com", notices=True
+            )
+    comm = _notice()
+    with system_access("test"):
+        if why == "new_address":
+            pat.email = "pat.new@example.com"
+            pat.save()
+        else:
+            ContactProfile.objects.filter(person=pat).update(electronic_notice_consent=False)
+    _decide_and_run(people["board"])
+    assert [SHARED] in [m.to for m in mail.outbox]
+    assert pat.pk in _on_paper(comm) and sam.pk not in _on_paper(comm)
+
+
+@pytest.mark.parametrize("consent", [True, False])
+def test_a_pre_launch_send_writes_no_email_to_a_bouncing_address(consent):
+    features.set_feature(bounces.FEATURE, True, actor=SYSTEM)
+    owner = make_member(lots=[LotFactory()], email="o@example.com")
+    _consent(owner, electronic_notice_consent=consent)
+    [row] = owner_comms.prelaunch_plan()
+    assert row["emails"] == ["o@example.com"]
+    _bounced(owner.person, "o@example.com")
+    [row] = owner_comms.prelaunch_plan()
+    assert (row["channel"], row["emails"]) == ("paper", [])
+
+
 @pytest.mark.parametrize("first", [True, False])
 def test_a_held_notice_that_went_to_another_address_makes_no_letter(production, people, first):  # noqa: F811
     owner = people["owner"]
@@ -673,6 +706,29 @@ def test_a_letter_already_mailed_keeps_its_names(two_owners):
     w = two_owners
     papermail.record_mailed(w.mailing, actor=w.board, mailed_on=timezone.localdate())
     _leave(w, w.pat)
+    [letter] = papermail.letters(w.mailing)
+    assert len(letter["names"]) == 2
+
+
+@pytest.mark.parametrize("how", ["recorded_late", "by_service"])
+def test_a_letter_keeps_the_names_it_was_made_with(two_owners, how):
+    """Marked mailed days later, or once the service has taken it: the co-owner
+    left after it was made."""
+    from comms.models import MailingEvent, ProviderMailing
+
+    w, now = two_owners, timezone.now()
+    if how == "by_service":
+        with system_access("test"):
+            ProviderMailing.objects.create(mailing=w.mailing, sent_by=w.board)
+    _leave(w, w.pat)
+    with system_access("test"):
+        MailingEvent.objects.create(
+            mailing=w.mailing,
+            kind="mailed",
+            mailed_on=timezone.localdate(now - datetime.timedelta(days=how == "recorded_late")),
+            recorded_by=w.board,
+            recorded_at=now + datetime.timedelta(minutes=5),
+        )
     [letter] = papermail.letters(w.mailing)
     assert len(letter["names"]) == 2
 
