@@ -253,6 +253,9 @@ def test_someone_with_an_email_by_now_is_invited_by_email_instead(client, board)
     # Not while that letter is in Paper mail: its code would stop on the way.
     with mock.patch("comms.document_send.mailed_since", return_value=True):
         assert not _status(person)["can_email"]
+        client.force_login(board)
+        page = client.get(reverse("rollout")).content.decode()
+        assert "mark it there as not sent" in page and "Choose them to print" not in page
     client.force_login(board)
     page = client.get(reverse("rollout")).content.decode()
     assert "They have an email now" in page

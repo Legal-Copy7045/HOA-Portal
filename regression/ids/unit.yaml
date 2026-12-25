@@ -27447,3 +27447,6 @@ UNIT-55164: "ledger/tests/test_first_charge_posting.py::test_the_daily_checks_ti
 UNIT-55165: "community/tests/test_register_matched_contacts.py::test_an_address_typed_before_the_one_for_post_is_kept_and_said[profile]"
 UNIT-55166: "community/tests/test_register_matched_contacts.py::test_an_address_typed_before_the_one_for_post_is_kept_and_said[list]"
 UNIT-55167: "community/tests/test_register_matched_contacts.py::test_an_address_saved_while_the_import_runs_is_kept"
+UNIT-55168: "community/tests/test_register_matched_contacts.py::test_the_importers_second_home_under_another_email_is_left_for_another_member"
+UNIT-55169: "community/tests/test_register_matched_contacts.py::test_the_only_board_members_second_home_lists_them_first"
+UNIT-55170: "community/tests/test_register_matched_contacts.py::test_an_address_nobody_has_yet_stays_with_the_new_owner"

@@ -219,9 +219,13 @@ def check_and_alert(now=None) -> bool:
             f"change that here:\n{settings_link}#rule-dues.auto_post\n\n"
         )
     else:
+        from ledger import go_live
+
+        late = go_live.late_first_day(m["month"])
+        day = f"on {late:%B} {late.day}" if late else "on the 1st"
         why = (
             f"The monthly {{term}} for {m['month']:%B %Y} should have been posted automatically "
-            "on the 1st, but it isn't on every home yet. Reason: "
+            f"{day}, but it isn't on every home yet. Reason: "
             f"{m['reason_text'].lower()}.\n\n"
         )
     body = term_text(

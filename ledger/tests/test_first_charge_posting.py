@@ -179,7 +179,8 @@ def test_a_try_that_fails_on_a_late_first_day_is_told_the_same_day(
         with django_capture_on_commit_callbacks(execute=True):
             assert ledger_tasks.monthly_assessments_check(timestamp=0) is True
         assert autopost.missed()["reason"] == "no_amount"
-    assert "April" in mail.outbox[-1].subject
+    (message,) = mail.outbox
+    assert "April" in message.subject and "automatically on April 30, but" in message.body
 
 
 @pytest.mark.parametrize(

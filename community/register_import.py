@@ -919,11 +919,18 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         holders[fill_in["email"].lower()].append(
             (fill_in["person_id"], names_of.get(fill_in["person_id"], []))
         )
-    # The same for an owner whose email on record differs from the file's: whichever
-    # the board keeps, their row on another home is still them.
+    # An owner whose email on record differs from the file's: whichever the board
+    # keeps, their row on another home is still them. The address isn't theirs yet,
+    # so another name with it keeps it.
+    differs: dict[str, list[tuple[int, list[str]]]] = defaultdict(list)
     for c in result.conflicts:
         if c.field == "email" and c.person_id and c.file:
-            holders[c.file.lower()].append((c.person_id, names_of.get(c.person_id, [])))
+            differs[c.file.lower()].append((c.person_id, names_of.get(c.person_id, [])))
+
+    def person_of(owner: dict) -> int | None:
+        email = owner["email"].lower()
+        return _matching(owner["name"], [*holders.get(email, ()), *differs.get(email, ())])
+
     planned_new: dict[str, tuple[str, int]] = {}  # email -> (name, lot) of a new person
     # The importer's own row is theirs on the email alone: they are signed in
     # with it, whatever short name their profile carries (D177: the sole
@@ -973,7 +980,9 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         # The sole board member (D177) imports their own home like any other,
         # confirming it's them at the import (``alone_lots``).
         lists_me = me is not None and any(
-            known.get(o["email"].lower()) == me for o in lot["owners"] if o["email"]
+            known.get(o["email"].lower()) == me or person_of(o) == me
+            for o in lot["owners"]
+            if o["email"]
         )
         if lists_me and sole:
             lists_me = False
@@ -1005,7 +1014,7 @@ def check(sheet: Sheet, *, actor=None) -> Check:
             result.notes.append(Problem(DELIVERY_NEW, lot=number))
         for owner in lot["owners"]:
             email = owner["email"].lower()
-            matched = _matching(owner["name"], holders.get(email, ())) if email else None
+            matched = person_of(owner) if email else None
             if (
                 matched is None
                 and by_email_alone
@@ -1778,7 +1787,15 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
             # owner yet (review 0.84.0 M3), so their co-owners come after.
             mine = _importer_email(actor)
             importer = _person_of(actor)
-            owners = sorted(owners, key=lambda o: (o["email"] or "").lower() != mine)
+            owners = sorted(
+                owners,
+                key=lambda o: (
+                    not (
+                        (o["email"] or "").lower() == mine
+                        or (importer is not None and o.get("person_id") == importer)
+                    )
+                ),
+            )
             for owner in owners:
                 person = None
                 email = owner["email"]
