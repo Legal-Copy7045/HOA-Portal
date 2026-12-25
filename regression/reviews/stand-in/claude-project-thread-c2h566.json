@@ -1,0 +1,91 @@
+{
+ "branch": "claude/project-thread-c2h566",
+ "reviewed_commit": "70b9a00dc1f6530102346937dfaa1ddab1e5c929",
+ "reviewed_at": "2026-12-25 03:06 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The Treasurer can sign the disbursement register that lists a credit to their own home's account",
+   "file": "operations/register.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "4a748272"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Declining an item inside a request's decision is a 403 for board members whom decide() itself lets in",
+   "file": "operations/claim_requests.py",
+   "line": 225,
+   "outcome": "fixed",
+   "note": "4a748272"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The form offers 10 items with 5 receipts each, but the whole request may only be 25 MB, and the error's advice cannot be followed",
+   "file": "operations/payout_views.py",
+   "line": 90,
+   "outcome": "fixed",
+   "note": "4a748272"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Crediting a request with several items raises 'one credit split into parts' against the board member who did it, and its invoices raise 'split to avoid the second approval'",
+   "file": "ledger/anomalies.py",
+   "line": 504,
+   "outcome": "fixed",
+   "note": "4a748272"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "An owner of the credited home may sign the disbursement register that lists the credit to their own account",
+   "file": "operations/register.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "4a748272"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A credit is made under words that are no longer true when an owner joined the account after the claimant agreed",
+   "file": "operations/claim_credit.py",
+   "line": 333,
+   "outcome": "fixed",
+   "note": "4a748272"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Lists and My items show a partly declined request at its full total as 'approved, to be paid', 'paid' or waiting for approval",
+   "file": "operations/reimbursements.py",
+   "line": 928,
+   "outcome": "fixed",
+   "note": "4a748272"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "change_line honors the 'waited N days' fallback but the decision on the same request or claim does not",
+   "file": "operations/claim_requests.py",
+   "line": 197,
+   "outcome": "fixed",
+   "note": "4a748272"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "With Expense reimbursements switched off, a claim credit cannot be corrected: the ledger refuses and its link is a 404",
+   "file": "templates/ledger/lot.html",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "4a748272"
+  }
+ ]
+}
