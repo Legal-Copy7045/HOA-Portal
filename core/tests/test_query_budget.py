@@ -156,8 +156,6 @@ pytestmark = pytest.mark.django_db
 # payments start is read once; My account +1 more, whether they wait for the opening balances.
 # D-FAILED-WORK (owner 2026-12-25): +1 on board, manager and sysadmin pages, My items asks once
 # for what the portal does by itself and could not finish.
-# D-FAILED-WORK (0.192.0): board pages +1: My items asks once for work the portal could
-# not finish by itself (core.failed_work.board_items, one query).
 BUDGETS = {
     # 0.82.0: measured 73 once the three branches met: the next payment reads
     # the home's special assessment installments (one query, B082) and My

@@ -190,8 +190,8 @@
    "title": "A statement letter still waiting to be made ignores a bankruptcy hold placed meanwhile",
    "file": "ledger/statement_email.py",
    "line": 602,
-   "outcome": "catch-up",
-   "note": "low: a hold placed in the minutes a letter is waiting; a person still prints it",
+   "outcome": "fixed",
+   "note": "deliver_mail_fallback stops for a bankruptcy hold",
    "issue": "#766"
   }
  ]

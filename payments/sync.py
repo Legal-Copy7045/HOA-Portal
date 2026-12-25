@@ -901,12 +901,12 @@ def reconcile(now=None) -> StripeReconciliation | None:
 
     close_for_test_resets(problems, cfg.livemode)
     problems, closed = split(problems, cfg.livemode)
-    # The day's job may run again (D-FAILED-WORK): one email a day about the same number.
+    # The day's job may run again (D-FAILED-WORK): one email a day about the same differences.
     before = StripeReconciliation.objects.filter(ran_at__lt=now).order_by("-ran_at").first()
     told = (
         before is not None
         and timezone.localdate(before.ran_at) == timezone.localdate(now)
-        and len(before.problems) == len(problems[:200])
+        and before.problems == problems[:200]
     )
     run = StripeReconciliation.objects.create(
         ran_at=now,

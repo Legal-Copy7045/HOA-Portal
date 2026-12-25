@@ -11,11 +11,12 @@ Diff-scoped security review (bugs, claims, exposure) and the line-level logic pa
 - **A bounced statement** made no letter when a co-owner shared the address and had no contact profile (SEC-001, BUG-004, SIR-502), and made one for a home in bankruptcy (SEC-002).
 - The board's item says how many homes a statement reached nobody in, and homes added later are told too (BUG-007, SIR-505).
 - The daily payment check, run again, emails about the same Stripe differences once a day, and compares nothing when Stripe gave no balance (SIR-503).
+- A letter still waiting when the board places a bankruptcy hold is not made (SIR-509, second read of the fixes).
 - Reviewers' deadline reminders that fail are tried again (SIR-508). After a restore the page says to look first (EXP-001).
 
 ## Left for later (#766)
 
-BUG-003, BUG-005, BUG-006, EXP-002, SIR-504, SIR-506, SIR-507 and, from the second read of the fixes, SIR-509. All low.
+BUG-003, BUG-005, BUG-006, EXP-002, SIR-504, SIR-506, SIR-507, all low.
 
 ## Not tried
 
