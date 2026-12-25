@@ -471,7 +471,8 @@ def _act_reach(request, action):
             messages.error(
                 request,
                 f"That code is for your number {sms.masked(now['text_pending'].number)}. For "
-                "another number, leave the code empty, check the box and press Continue.",
+                "another number, type it again, leave the code empty, check the box and press "
+                "Continue.",
             )
             return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#text-code")
         try:
