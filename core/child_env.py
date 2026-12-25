@@ -36,10 +36,11 @@ def python_libdirs() -> list[str]:
     return found
 
 
-def loader_env() -> dict[str, str]:
-    """The dynamic loader's variables from this process, where set, with the
+def loader_env(given: Mapping[str, str] | None = None) -> dict[str, str]:
+    """The dynamic loader's variables from this process (or ``given``), where set, with the
     interpreter's own libpython directory added to LD_LIBRARY_PATH."""
-    env = {name: os.environ[name] for name in LOADER_VARS if os.environ.get(name)}
+    given = os.environ if given is None else given
+    env = {name: given[name] for name in LOADER_VARS if given.get(name)}
     parts = [p for p in env.get("LD_LIBRARY_PATH", "").split(os.pathsep) if p]
     parts += [folder for folder in python_libdirs() if folder not in parts]
     if parts:
@@ -48,5 +49,8 @@ def loader_env() -> dict[str, str]:
 
 
 def child_env(own: Mapping[str, str] | None = None) -> dict[str, str]:
-    """The whole environment for a child: ``own`` and the loader's variables."""
-    return {**loader_env(), **(own or {})}
+    """The whole environment for a child: ``own`` and the loader's variables.
+    A search path in ``own`` (a copy of this process's, say) goes first and is
+    completed, never left without this Python's own library folder."""
+    own = own or {}
+    return {**own, **loader_env({**os.environ, **own})}

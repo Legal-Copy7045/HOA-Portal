@@ -22,6 +22,10 @@ FOLLOWED_BY_HAND = {
     # in a pair, which the reader of the source does not follow. An edit to
     # that file makes every test computer build its test database again.
     "core/tests/template_db.py": 2,
+    # These hand on their caller's options: the whole environment, or it less
+    # the names of other database servers.
+    "regression/gate.py": 1,
+    "scripts/dev_cleanup.py": 1,
     "core/tests/test_child_env.py": 1,  # ``_start``, which leaves it out on purpose
 }
 
@@ -58,6 +62,9 @@ def test_every_program_started_with_its_own_environment_can_start_python():
         "asyncio.create_subprocess_exec('x', env={})",
         "os.execve(p, a, {})",
         "e = e\nsubprocess.run(c, env=e)",
+        "def f(**kw):\n    subprocess.run(c, **kw)",
+        "o = {'env': {}}\nsubprocess.run(c, **o)",
+        "e = child_env()\nfor e in x:\n    subprocess.run(c, env=e)",
     ],
     ids=[
         "empty",
@@ -77,6 +84,9 @@ def test_every_program_started_with_its_own_environment_can_start_python():
         "asyncio",
         "by_place",
         "names_itself",
+        "options_handed_in",
+        "options_with_one",
+        "set_in_a_loop",
     ],
 )
 def test_the_guard_names_a_start_that_skips_the_helper(start):
@@ -98,6 +108,7 @@ def test_the_guard_names_a_start_that_skips_the_helper(start):
         "def f():\n    env = _env()\n    subprocess.run(c, env=env)",
         "def f(env=None):\n    subprocess.run(c, env=None if env is None else child_env(env))",
         "client.run(c, env={})",
+        "o = {'check': False}\nsubprocess.run(c, **o)",
     ],
     ids=[
         "no_environment",
@@ -111,6 +122,7 @@ def test_the_guard_names_a_start_that_skips_the_helper(start):
         "a_function_of_the_file",
         "none_or_child_env",
         "not_a_program",
+        "options_without_one",
     ],
 )
 def test_the_guard_leaves_a_safe_start_alone(start):
@@ -124,7 +136,10 @@ def test_a_child_gets_what_it_is_handed_and_the_loaders_variable_only(monkeypatc
     paths = os.pathsep.join(["/pretend/lib", "/pretend/python/lib"])
     assert child_env() == {"LD_LIBRARY_PATH": paths}
     assert child_env({"PATH": "/usr/bin"}) == {"LD_LIBRARY_PATH": paths, "PATH": "/usr/bin"}
-    assert child_env({"LD_LIBRARY_PATH": "/own"}) == {"LD_LIBRARY_PATH": "/own"}
+    assert child_env({"LD_LIBRARY_PATH": "/own"}) == {
+        "LD_LIBRARY_PATH": os.pathsep.join(["/own", "/pretend/python/lib"])
+    }
+    assert child_env({"LD_LIBRARY_PATH": ""}) == {"LD_LIBRARY_PATH": "/pretend/python/lib"}
 
 
 @pytest.fixture
@@ -132,7 +147,7 @@ def particular_python(tmp_path, monkeypatch):
     """This test's ``sys.executable`` is as particular as the runner's."""
     python, library = runner_python.build(tmp_path, sys.executable)
     monkeypatch.setattr(sys, "executable", str(python))
-    monkeypatch.setenv("LD_LIBRARY_PATH", str(library))
+    monkeypatch.setenv("LD_LIBRARY_PATH", str(library), prepend=os.pathsep)
     return python
 
 

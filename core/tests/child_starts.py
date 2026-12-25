@@ -5,7 +5,9 @@ Read from the source, nothing is run. An environment passes when it begins
 with the whole of this process's (``{**os.environ, ...}``, ``os.environ.copy()``)
 or comes from ``child_env``, ``loader_env`` or the tests' ``script_env``, also
 through a variable, ``a or b``, ``a if x else b`` or a function of the same
-file. Everything else is named, also what can't be followed.
+file. Everything else is named, also what can't be followed: options handed
+over as ``**options``, an environment given by place, a name set in a loop or
+a pair. Not seen: a variable taken out of an environment after it was made.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from pathlib import Path
 
 STARTS = {"run", "Popen", "call", "check_call", "check_output"}
 ASYNC_STARTS = {"create_subprocess_exec", "create_subprocess_shell", "subprocess_exec"}
+ENV_PLACE = 10  # ``subprocess.run(args, bufsize, ..., cwd, env)``
 # These take the environment by place, not by name: none is used, none is followed.
 BY_PLACE = {"execve", "execvpe", "execle", "execlpe", "posix_spawn", "posix_spawnp"} | {
     f"spawn{kind}" for kind in ("ve", "vpe", "le", "lpe")
@@ -57,7 +60,7 @@ class _File:
     def starts(self, call: ast.Call) -> bool:
         func = call.func
         if isinstance(func, ast.Name):
-            return func.id in self.names
+            return func.id in self.names | ASYNC_STARTS | BY_PLACE
         if not isinstance(func, ast.Attribute):
             return False
         if func.attr in ASYNC_STARTS or func.attr in BY_PLACE:
@@ -67,15 +70,17 @@ class _File:
     def _values(self, name: str, scopes: list[Scope]) -> tuple[list[ast.expr], list[Scope]]:
         """What ``name`` is set to where it is known, nearest function first."""
         for i, scope in enumerate(scopes):
-            found = []
+            found, named = [], 0
             for node in self._own(scope):
+                if isinstance(node, ast.Name) and node.id == name:
+                    named += isinstance(node.ctx, ast.Store)
                 targets = node.targets if isinstance(node, ast.Assign) else []
                 if isinstance(node, ast.AnnAssign | ast.NamedExpr):
                     targets = [node.target]
                 if any(isinstance(t, ast.Name) and t.id == name for t in targets) and node.value:
                     found.append(node.value)
-            if found:
-                return found, scopes[i:]
+            if named:  # set somewhere else too (a loop, a pair, ``with``): not followed
+                return found if len(found) == named else [], scopes[i:]
             if not isinstance(scope, ast.Module):
                 args = scope.args
                 if name in {a.arg for a in (*args.posonlyargs, *args.args, *args.kwonlyargs)}:
@@ -131,6 +136,22 @@ class _File:
                 )
         return False
 
+    def hidden_env(self, call: ast.Call, scopes: list[Scope]) -> bool:
+        """Whether an environment may be given where it can't be read."""
+        if len(call.args) > ENV_PLACE or _name(call.func) in BY_PLACE:
+            return True
+        for options in (k.value for k in call.keywords if k.arg is None):
+            values = [options]
+            if isinstance(options, ast.Name):
+                values = self._values(options.id, scopes)[0]
+            if not values or not all(
+                isinstance(v, ast.Dict)
+                and all(isinstance(k, ast.Constant) and k.value != "env" for k in v.keys)
+                for v in values
+            ):
+                return True
+        return False
+
 
 def unsafe_starts(source: str) -> list[int]:
     """The lines that start a program without making sure Python could start."""
@@ -140,8 +161,7 @@ def unsafe_starts(source: str) -> list[int]:
         if not isinstance(node, ast.Call) or not file.starts(node):
             continue
         env = [k.value for k in node.keywords if k.arg == "env"]
-        by_place = _name(node.func) in BY_PLACE
-        if by_place or any(not file.starts_python(e, scopes) for e in env):
+        if file.hidden_env(node, scopes) or any(not file.starts_python(e, scopes) for e in env):
             lines.append(node.lineno)
     return sorted(lines)
 
@@ -150,6 +170,6 @@ def unsafe_in(root: Path, names: list[str]) -> list[str]:
     found = []
     for name in names:
         text = (root / name).read_text(encoding="utf-8")
-        if "subprocess" in text or any(f"{start}(" in text for start in BY_PLACE):
+        if "subprocess" in text or any(start in text for start in BY_PLACE):
             found += [f"{name}:{line}" for line in unsafe_starts(text)]
     return found
