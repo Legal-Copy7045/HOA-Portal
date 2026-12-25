@@ -187,8 +187,9 @@
    "title": "The sysadmin manual and the reminder-days rule still say dues and payment texts, and urgent alerts, are for owners only",
    "file": "docs/manual/sysadmin-setup.md",
    "line": 438,
-   "outcome": "fixed",
-   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+   "outcome": "catch-up",
+   "note": "Words only; patch ready for 0.183.1",
+   "issue": "#637"
   }
  ]
 }

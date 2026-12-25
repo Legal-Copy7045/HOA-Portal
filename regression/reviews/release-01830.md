@@ -21,12 +21,12 @@ The note on who emailed a paper ARC form (D-ARC-SENDER) joined after that review
 
 ## The round on the final version (2026-12-25)
 
-Two fresh reviewers read the release on 0.182.0's final version: 0 critical, high or medium, 2 low, 2 info, all fixed.
+Two fresh reviewers read the release on 0.182.0's final version: 0 critical, high or medium, 2 low, 2 info. Three are fixed; SIR-603 (words) goes in 0.183.1.
 
 - **SIR-001 (low):** a refused second confirmation of a scanned signature no longer moves its objection to another home.
 - **SIR-601 (low):** the emails about a neighbor's answer say "before the request is decided", which also holds during an appeal.
 - **SIR-602 (info):** a paper form with several neighbors passes the request on after its last row, so the rows' order changes nothing.
-- **SIR-603 (info):** the reminder rule names owners and household members; the setup manual follows with 0.183.1.
+- **SIR-603 (info), 0.183.1:** the reminder rule's label and the setup manual still say texts are for owners only.
 
 ## Left for later
 
