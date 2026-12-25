@@ -1,0 +1,376 @@
+{
+ "branch": "claude/project-thread-6zyc8a",
+ "reviewed_commit": "da626459caf8852735654a8a2569fb4cd86fbf69",
+ "reviewed_at": "2026-12-25 13:52 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 5,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "The buyer still reads the seller's steps and the note to the board on the notice's full history page",
+   "file": "core/subject_timeline.py",
+   "line": 380,
+   "outcome": "fixed",
+   "note": "The history page uses the same steps and files as the notice page"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "After a sale recorded late, the buyer sees the set-aside notice as Reported, with a letter in their own name",
+   "file": "compliance/models.py",
+   "line": 77,
+   "outcome": "fixed",
+   "note": "A set-aside notice is out of the buyer's reach"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "medium",
+   "title": "Couples written with '&' and companies written 'L.L.C.' are still taken for one person on a shared email",
+   "file": "community/register_import.py",
+   "line": 695,
+   "outcome": "fixed",
+   "note": "Couples and companies match only on the whole name"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "medium",
+   "title": "Two of the branch's own tests can't pass: the scoping allowlist was not updated and a test reads a field that doesn't exist",
+   "file": "core/scoping_allowlist.yaml",
+   "line": 1085,
+   "outcome": "fixed",
+   "note": "Allowlist entries added, the test reads the right field"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "The sole board member is recorded as owner of another person's home that shares their email",
+   "file": "community/register_import.py",
+   "line": 870,
+   "outcome": "catch-up",
+   "note": "Needs the sole board member and a mistyped file; the check page lists it",
+   "issue": "#746"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "A violation upheld and already closed still can't be cleared from resale certificates",
+   "file": "compliance/services.py",
+   "line": 108,
+   "outcome": "fixed",
+   "note": "New board step: Record as put right"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "low",
+   "title": "Resume automatic jobs says the board was emailed when nothing was held",
+   "file": "core/server_task_views.py",
+   "line": 719,
+   "outcome": "fixed",
+   "note": "Says the jobs were already running"
+  },
+  {
+   "id": "BUG-008",
+   "severity": "low",
+   "title": "The board's Online payments page shows automatic payments as running while a restore holds them",
+   "file": "payments/autopay_pause.py",
+   "line": 246,
+   "outcome": "fixed",
+   "note": "Online payments names the hold and where to lift it"
+  },
+  {
+   "id": "BUG-009",
+   "severity": "low",
+   "title": "A restore hold that the payment service never answers stays on without anyone being told",
+   "file": "payments/restore_catchup.py",
+   "line": 183,
+   "outcome": "fixed",
+   "note": "The board is told once after three hours without an answer"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "New owner reads the former owner's steps, board notes and photo names on a violation's History page",
+   "file": "core/subject_timeline.py",
+   "line": 376,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-001"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "Search and list filters show a former owner the notice's status after the sale",
+   "file": "compliance/search.py",
+   "line": 42,
+   "outcome": "catch-up",
+   "note": "Search fixed; the two list filters are left",
+   "issue": "#746"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "Two people written with '&' as one owner match a single person's record",
+   "file": "community/register_import.py",
+   "line": 703,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-003"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "info",
+   "title": "The security reference does not list the two new keys in the recovery kit",
+   "file": "docs/claude/security.md",
+   "line": 43,
+   "outcome": "catch-up",
+   "note": "Two lines of reference text",
+   "issue": "#746"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "The new owner reads the former owner's steps, notes and file names on a violation's History page and in the home's documents",
+   "file": "core/subject_timeline.py",
+   "line": 371,
+   "outcome": "fixed",
+   "note": "History page and home documents use the reader's own steps and files"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "medium",
+   "title": "When a sale is recorded after its deed date, the buyer sees the seller's notice before the board sends them one",
+   "file": "compliance/models.py",
+   "line": 76,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-002"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A former owner still learns the new owner's violation status through search, the yearly summary, the home's history and the list filter",
+   "file": "compliance/search.py",
+   "line": 42,
+   "outcome": "catch-up",
+   "note": "Search and history fixed; the filters and the yearly summary are left",
+   "issue": "#746"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "Which photos the buyer may open depends on the uploader's role today, not on whether they uploaded as the owner",
+   "file": "compliance/services.py",
+   "line": 343,
+   "outcome": "fixed",
+   "note": "Decided by the label written at upload"
+  },
+  {
+   "id": "EXP-005",
+   "severity": "medium",
+   "title": "An off-site storage outage blocks every release that changes the database, security fixes included, and automatic installs do not try again",
+   "file": "infra/poc/update-portal.sh",
+   "line": 293,
+   "outcome": "fixed",
+   "note": "The backup before an update is enough when it is whole on the server"
+  },
+  {
+   "id": "EXP-006",
+   "severity": "low",
+   "title": "The hold after a restore does not cover queued texts or payment plan defaults",
+   "file": "ledger/tasks.py",
+   "line": 196,
+   "outcome": "fixed",
+   "note": "Texts and payment plans wait too"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "The buyer still reads the seller's steps, hearing note and photo names on the notice's timeline page",
+   "file": "core/subject_timeline.py",
+   "line": 380,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-001"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "medium",
+   "title": "A backdated end of ownership is no longer seen as a sale, so a leaver's request can still be deemed approved",
+   "file": "community/services.py",
+   "line": 5160,
+   "outcome": "fixed",
+   "note": "The end of an ownership is read as it was recorded at that moment"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "medium",
+   "title": "After a sale recorded late, the buyer sees the restarted notice, and its letter in their own name, before the board sends one",
+   "file": "compliance/models.py",
+   "line": 61,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-002"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "medium",
+   "title": "Two owners written with '&' and companies written L.L.C. are still matched to another person by first and last word",
+   "file": "community/register_import.py",
+   "line": 695,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-003"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "medium",
+   "title": "A record already closed as upheld still can't be cleared from the resale certificate",
+   "file": "compliance/services.py",
+   "line": 108,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-006"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "low",
+   "title": "Approving an owner who already signs in tells the board they cannot sign in",
+   "file": "community/account_views.py",
+   "line": 527,
+   "outcome": "fixed",
+   "note": "The invitation follows the set-up link's own rule; message corrected with SIR-704"
+  },
+  {
+   "id": "SIR-607",
+   "severity": "low",
+   "title": "A turn its holder left on a daily run can open with nobody told",
+   "file": "operations/volunteering.py",
+   "line": 1011,
+   "outcome": "fixed",
+   "note": "The daily run stays silent only when its own notice still goes"
+  },
+  {
+   "id": "SIR-608",
+   "severity": "low",
+   "title": "Search, the home's timeline and the Open/Closed filters still show the seller the live status",
+   "file": "compliance/search.py",
+   "line": 42,
+   "outcome": "catch-up",
+   "note": "Search and history fixed; the filters and the yearly summary are left",
+   "issue": "#746"
+  },
+  {
+   "id": "SIR-609",
+   "severity": "low",
+   "title": "The board's evidence photos vanish for the buyer when the uploader leaves the board",
+   "file": "compliance/services.py",
+   "line": 343,
+   "outcome": "fixed",
+   "note": "Same fix as EXP-004"
+  },
+  {
+   "id": "SIR-610",
+   "severity": "low",
+   "title": "Resume says the board was emailed when nothing was held any more",
+   "file": "payments/restore_catchup.py",
+   "line": 228,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-007"
+  },
+  {
+   "id": "SIR-611",
+   "severity": "low",
+   "title": "The board's Online payments page still shows nothing about the restore hold",
+   "file": "templates/payments/board.html",
+   "line": 27,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-008"
+  },
+  {
+   "id": "SIR-612",
+   "severity": "low",
+   "title": "A request closes as 'the home was sold' though the same household keeps the home",
+   "file": "community/services.py",
+   "line": 5160,
+   "outcome": "catch-up",
+   "note": "Rare, and a new request can be made",
+   "issue": "#746"
+  },
+  {
+   "id": "SIR-613",
+   "severity": "low",
+   "title": "A missed first day read late is never paired with the second day already kept",
+   "file": "operations/rain_watch.py",
+   "line": 198,
+   "outcome": "fixed",
+   "note": "The pair with the next kept day is tested"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "The new read of ownership history is not on the guard's list, so the required check fails",
+   "file": "community/services.py",
+   "line": 5182,
+   "outcome": "fixed",
+   "note": "Added to the list with its reason"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "medium",
+   "title": "Withdrawing the set-aside notice shows the seller's notice to the buyer after a sale recorded late",
+   "file": "compliance/models.py",
+   "line": 79,
+   "outcome": "fixed",
+   "note": "Decided by the last sale or notice step, not by the status"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "medium",
+   "title": "Companies written 'L.L.C' (no last dot) or 'L L C', and couples written with ';' or ',', still match another owner",
+   "file": "community/register_import.py",
+   "line": 701,
+   "outcome": "fixed",
+   "note": "Letters without dots, semicolons and two full names are recognized"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "Approving an owner who already signs in still tells the board that they cannot sign in",
+   "file": "community/account_views.py",
+   "line": 524,
+   "outcome": "fixed",
+   "note": "The message says they sign in with the login they have"
+  },
+  {
+   "id": "SIR-705",
+   "severity": "low",
+   "title": "Texts the backup had waiting still go out during the restore hold when any payment text is queued",
+   "file": "comms/tasks.py",
+   "line": 127,
+   "outcome": "fixed",
+   "note": "Both text jobs wait"
+  },
+  {
+   "id": "SIR-706",
+   "severity": "low",
+   "title": "An after-storm inspection opened by the late first day never asks the volunteer helpers",
+   "file": "operations/rain_watch.py",
+   "line": 227,
+   "outcome": "fixed",
+   "note": "The volunteers are asked for the following day"
+  },
+  {
+   "id": "SIR-707",
+   "severity": "low",
+   "title": "Recording an old record as put right counts it again as a matter resolved this year",
+   "file": "compliance/services.py",
+   "line": 169,
+   "outcome": "fixed",
+   "note": "The closing date stays"
+  },
+  {
+   "id": "SIR-708",
+   "severity": "info",
+   "title": "Resume can still say the board was emailed about a step that lifted nothing",
+   "file": "core/server_task_views.py",
+   "line": 718,
+   "outcome": "fixed",
+   "note": "The board is emailed only when the hold was lifted by that press"
+  }
+ ]
+}
