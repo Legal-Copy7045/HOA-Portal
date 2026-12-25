@@ -1,0 +1,5 @@
+# The safety backup before a restore when the off-site bucket can't be written to.
+# `match` runs over "<stage>:<check>".
+- feature: "A restore goes on when its safety backup is whole on the server but could not go off-site (the bucket out of reach, or a new server with only the recovery kit's read-only key), and says so; nothing is uploaded or recorded as off-site without the write key; a nightly backup whose off-site copy fails is still a failed backup"
+  since: "0.186.0"
+  match: ["^unit:core/tests/test_safety_backup_offsite\\.py::"]

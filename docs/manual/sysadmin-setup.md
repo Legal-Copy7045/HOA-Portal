@@ -764,7 +764,7 @@ Tasks with their own page (marked "…") ask for a **fresh passkey or authentica
 
 Replaces the portal's database and files with a backup point you choose (`local:<stamp>` or `offsite:<stamp>`, from the list).
 
-1. A safety backup of the portal as it is now is taken first (kept, not cleaned up).
+1. A safety backup of the portal as it is now is taken first (kept, not cleaned up). It goes off-site too when it can; the copy on the server is enough to go on.
 2. The portal stops; the database and files are replaced; it is brought up to the installed release; it starts again. Several minutes without the portal.
 3. Everything entered after that backup is no longer in the portal (it stays in the safety backup). Logins and authenticators are the ones in the backup; everyone signs in again; Keys and connections values go back to what they were.
 4. If anything fails, the server puts the safety backup back.
@@ -785,7 +785,7 @@ Not in the kit, on purpose: the Django secret key, the database passwords and th
 
 Kits made from 0.53.0 on state the ids (one-way fingerprints, never the keys) of the backup key, the key-encryption key and the off-site endpoint's host; older kits still open.
 
-**Restore from a recovery kit** (only on a new server): install with the one-time command, sign in, System administration → Recovery kit → **Restore from a recovery kit**: **Recovery kit file**, **Its passphrase**, **Type RESTORE to confirm**, then **Restore the keys** (a fresh check; a board member who did not ask approves, or you alone while setup mode is on). The task's page shows **What it would replace**: each key id on this server now and from the kit. It is refused on a server whose setup is complete ("Restore from a recovery kit is only for a new server, before its setup is complete"), so a kit cannot replace the keys of a working portal. Then **Restore from a backup** with the newest off-site backup. Full procedure: [docs/disaster-recovery.md](../disaster-recovery.md).
+**Restore from a recovery kit** (only on a new server): install with the one-time command, sign in, System administration → Recovery kit → **Restore from a recovery kit**: **Recovery kit file**, **Its passphrase**, **Type RESTORE to confirm**, then **Restore the keys** (a fresh check; a board member who did not ask approves, or you alone while setup mode is on). The task's page shows **What it would replace**: each key id on this server now and from the kit. It is refused on a server whose setup is complete ("Restore from a recovery kit is only for a new server, before its setup is complete"), so a kit cannot replace the keys of a working portal. Then **Restore from a backup** with the newest off-site backup made before the server was lost. Full procedure: [docs/disaster-recovery.md](../disaster-recovery.md).
 
 System administration and My items say when the kit is out of date.
 

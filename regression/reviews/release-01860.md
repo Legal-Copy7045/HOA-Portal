@@ -16,6 +16,11 @@ The first review ran on 2026-12-25 on the change against the prepared 0.185.0. I
 - **EXP-004, SEC-003 (info):** the standard privacy policy names insurance certificates among what Gemini reads.
 - **SIR-001 to SIR-003 and SIR-501 to SIR-508 (low):** requests somebody canceled late, days without cover, the key a certificate is sent with, early renewals, reminder wording, a shorter link life, letters PostGrid may still mail after a stop, wording of held statements, and deposits early in a quarter.
 
+## Folded in afterwards
+
+- **Programs started with their own environment** (PR 691): two passes on 2026-12-25 at 96d44035, seven lows, six fixed. Left for the owner's OK, because it changes the CI process: the new guard (`core/tests/test_child_env.py`) isn't in the list a fix push reruns (`regression/tools/release_rerun.py`); every full run has it.
+- **A restore whose safety backup can't go off-site** (PR 727): read in the review round on the final build.
+
 ## Not reviewed
 
 No real statement batch (MAN-1625), vendor email (MAN-1626) or certificate (MAN-1627) was tried.
