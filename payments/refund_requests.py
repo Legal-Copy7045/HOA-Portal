@@ -543,6 +543,11 @@ def _approve(req, actor, request, *, note, alone=""):
             raise RefundRequestError(
                 "This payment was reversed on the account. Refuse this request."
             )
+        if _made(req):
+            raise RefundRequestError(
+                "Stripe already shows a refund of this payment since this one was asked for. "
+                "Record that one on Online payments, and refuse this request."
+            )
         if _account_now(req.payment) != req.account_id:
             raise RefundRequestError(
                 "This payment moved to another account of the home after the refund was asked "

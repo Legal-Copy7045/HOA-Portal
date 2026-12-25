@@ -318,6 +318,8 @@ def _carry(g, today: datetime.date) -> list:
         # Reserve money operating came to hold for another reason (F1).
         | {today}
     )
+    if owed_in_all(today) <= 0:
+        return []
     # Every day the balance changed: a later transfer may have paid that month already, and
     # an earlier date must not take the balance below zero in between.
     changed = set(

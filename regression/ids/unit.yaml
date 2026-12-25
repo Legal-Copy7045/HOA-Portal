@@ -26996,6 +26996,7 @@ UNIT-55274: "payments/tests/test_bank_taken_back.py::test_the_daily_job_looks_ag
 UNIT-55275: "payments/tests/test_refund_hold.py::test_a_refund_of_another_amount_pays_the_month_posted_before_it"
 UNIT-55276: "payments/tests/test_catch_up_650.py::test_nothing_is_sent_again_while_the_opening_balances_wait"
 UNIT-55277: "ledger/tests/test_catch_up_656.py::test_a_part_left_out_before_never_pays_a_month_a_later_transfer_paid"
+UNIT-55278: "payments/tests/test_refund_requests.py::test_one_already_refunded_at_stripe_is_not_approved"
 UNIT-50539: "ledger/tests/test_collection_auto.py::test_lifting_the_sellers_hold_leaves_the_buyers"
 UNIT-50540: "ledger/tests/test_collection_auto.py::test_nobody_reads_the_bankruptcy_hold_on_their_own_former_account"
 UNIT-50541: "ledger/tests/test_collection_auto.py::test_a_prepared_notice_stays_stopped_after_a_sale_in_bankruptcy"
