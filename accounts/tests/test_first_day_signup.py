@@ -152,6 +152,34 @@ def test_the_co_owner_with_their_own_address_gets_the_homes_letter(board, rented
     assert n == 1 and made.call_args.args[0][0]["invitation"].person_id == away.pk
 
 
+@pytest.mark.parametrize(
+    ("home", "typed", "held"),
+    [
+        ("7 Rented Lane", "7 Rented Ln\nHillcrest, PA 17000", True),
+        ("7 Rented Lane, Hillcrest, PA 17000", "", True),
+        ("7 Rented Lane", "7 Rented Ln, Hillcrest, PA 17000", True),
+        ("7 Rented Lane", "Morgan Lee\n7 Rented Lane\nHillcrest, PA 17000", True),
+        ("7 Rented Lane", "17 Rented Lane\nHillcrest, PA 17000", False),
+    ],
+)
+def test_a_rented_home_is_recognized_however_its_address_is_typed(paper_on, home, typed, held):
+    lot = LotFactory(street_address=home)
+    owner = _owner("Morgan Lee (demo)", "", lot)
+    _add_tenant(lot)
+    if typed:
+        _own_address(owner, typed)
+    assert rollout.reaches_tenant(owner, lot) is held
+
+
+def test_a_letter_sent_to_another_home_of_theirs_with_a_tenant_waits_too(board, rented):
+    owner, rented_lot = rented
+    lives_in = LotFactory(street_address="9 Quiet Court")
+    community.record_ownership(lot=lives_in, person=owner, start_date=days_ago(30), actor=SYSTEM)
+    assert not rollout.reaches_tenant(owner, lives_in)
+    _own_address(owner, rented_lot.street_address + "\nHillcrest, PA 17000")
+    assert rollout.reaches_tenant(owner, lives_in)
+
+
 def test_a_tenant_who_moved_out_holds_nothing(board, rented):
     from community.models import AccountContact
 
@@ -198,6 +226,18 @@ def test_a_letter_stops_on_the_day_a_planned_sale_takes_effect(client, board, pa
     assert client.post(reverse("invite_code"), {"code": code}).status_code != 302
 
 
+def test_the_owner_who_stays_can_still_use_the_homes_letter(client, board, paper_on):
+    lot = LotFactory()
+    stays = _owner("Morgan Lee (demo)", "", lot)
+    leaves = _owner("Avery Lee (demo)", "", lot)
+    code = _pdf_code(rollout.print_letters([stays.pk, leaves.pk], actor=board)[0])
+    with system_access("test"):
+        Ownership.objects.filter(person=leaves).update(end_date=days_ago(1))
+        found = services.find_open_invitation(rollout.normalize_code(code))
+    assert found.person_id == stays.pk
+    assert client.post(reverse("invite_code"), {"code": code}).status_code == 302
+
+
 # --- One board member records a first email (#676 point 2) ------------------------------
 
 
@@ -228,6 +268,17 @@ def test_the_board_hears_who_recorded_a_first_email_when_it_makes_a_login(
     with system_access("test"):
         name = Person.objects.get(user=board).display_name
     assert name in told[0][1] and "new-address@example.com" not in told[0][1]
+
+
+def test_the_board_hears_the_name_of_whoever_recorded_the_address_used(
+    rf, client, board, django_capture_on_commit_callbacks
+):
+    other = make_member(board=True)
+    person = _owner("Morgan Lee (demo)", "", LotFactory())
+    for actor, email in ((board, "first@example.com"), (other, "second@example.com")):
+        community.set_email_by_board(person, email, actor=actor, request=_fresh_request(rf, actor))
+        person.refresh_from_db()
+    assert services._first_email_set_by(person.pk) == other
 
 
 def test_an_older_or_imported_email_tells_nobody(
@@ -270,6 +321,23 @@ def test_a_replaced_and_an_expired_link_say_so(client):
     page = client.get(reverse("invite_landing", args=[token])).content.decode()
     # The same invitation is renewed or a new one is made: either way there is a newer link.
     assert "There&#x27;s a newer invitation" in page or "There's a newer invitation" in page
+
+
+def test_an_old_link_of_an_account_with_no_way_to_sign_in_never_says_just_sign_in(client):
+    person, first = _invited_owner()
+    _accept_passwordless(client, first)
+    person.refresh_from_db()
+    again = services.create_invitation(person=person, actor=SYSTEM, send_email=False)
+    token = services.issue_invitation_link(again).rstrip("/").rsplit("/", 1)[-1]
+    with system_access("test"):
+        Invitation.objects.filter(pk=again.pk).update(
+            expires_at=timezone.now() - datetime.timedelta(hours=1)
+        )
+    page = client.__class__().get(reverse("invite_landing", args=[token])).content.decode()
+    assert "This invitation expired" in page and reverse("signin_help_setup") in page
+    assert "Ask the board" not in page
+    enroll_totp(person.user)  # once they can sign in, that is the answer
+    assert invite_reasons.why_token(token)["why"] == invite_reasons.USED
 
 
 def test_a_made_up_link_or_code_learns_nothing(client):

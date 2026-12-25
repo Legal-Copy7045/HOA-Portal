@@ -32,6 +32,7 @@ from django.utils import timezone
 from accounts.models import Invitation, User
 from audit.models import AuditEvent
 from audit.services import record_event
+from core.locks import lock
 from core.scoping import system_access
 
 ACTION = "auth.setup_link_requested"
@@ -85,8 +86,9 @@ def _send_to_self(user, person) -> bool:
     if phone_signin.elevated(user):
         return False
     with transaction.atomic():
-        # One request at a time per login, so the limits hold.
-        User.objects.select_for_update().filter(pk=user.pk).first()
+        # One request at a time per login, so the limits hold. Not the login's row: an
+        # acceptance takes the invitation first and the login after it.
+        lock("accounts_setup_self_send", user.pk)
         confirmed = EmailAddress.objects.filter(
             user=user, email__iexact=user.email, verified=True
         ).exists()

@@ -293,7 +293,7 @@ def overview(now=None) -> Overview:
         for e in entries.values()
         if e["can_letter"]
     }
-    tenants = tenant_lot_ids([lot.pk for lot in letter_lots.values() if lot is not None])
+    tenants = tenant_lot_ids()
     for pid, lot in letter_lots.items():
         entries[pid]["tenant_home"] = reaches_tenant(entries[pid]["person"], lot, tenants)
     homes = []
@@ -730,8 +730,9 @@ class HeldLetters(RolloutError):
     """Some chosen letters would go to a home a tenant lives in. Nothing was made:
     a board member adds the owner's own mailing address, or says to send them there."""
 
-    def __init__(self, held):
+    def __init__(self, held, others: int = 0):
         self.held = held  # [{"lot", "owners": [person, ...]}]
+        self.others = others  # owners of other homes whose letters are made either way
         self.person_ids = [p.pk for h in held for p in h["owners"]]
         super().__init__(
             "A tenant lives at one of these homes and the owner has no mailing address of "
@@ -739,8 +740,8 @@ class HeldLetters(RolloutError):
         )
 
 
-def tenant_lot_ids(lot_ids) -> set[int]:
-    """Of these homes, those with a tenant on record today."""
+def tenant_lot_ids() -> set[int]:
+    """The homes with a tenant on record today."""
     from community.models import AccountContact, ContactKind
 
     today = timezone.localdate()
@@ -750,42 +751,50 @@ def tenant_lot_ids(lot_ids) -> set[int]:
                 Q(end_date__isnull=True) | Q(end_date__gt=today),
                 kind=ContactKind.TENANT,
                 start_date__lte=today,
-                account__lot_id__in=[pk for pk in lot_ids if pk],
+                account__lot_id__isnull=False,
             ).values_list("account__lot_id", flat=True)
         )
 
 
-def _street(text: str) -> str:
-    """The first line of an address, to compare two spellings of one street."""
-    line = next((x for x in (text or "").splitlines() if x.strip()), "")
-    return " ".join(line.replace(".", " ").replace(",", " ").split()).casefold()
+def _streets(address: str) -> set[str]:
+    """The lines of an address as keys that compare two spellings of one street ("12
+    Example Ln." and "12 Example Lane"), a whole address kept on one line included."""
+    from comms.postgrid import split_one_line
+    from community.transfer_flow import _street_key
+
+    lines = [x.strip() for x in (address or "").splitlines() if x.strip()]
+    return {_street_key((split_one_line(x) or [x])[0]) for x in lines} - {""}
 
 
 def reaches_tenant(person, lot, tenants=None) -> bool:
-    """Whether a letter to ``person`` about ``lot`` would be delivered to that home
-    while a tenant lives there: no address of the owner's own is on record, or the
-    one on record is the home's."""
-    from community.services import postal_address
+    """Whether a letter to ``person`` about ``lot`` would be delivered to a home a
+    tenant lives in: that home, or another of the person's own homes their mail goes
+    to. True too when a rented home has no address of the owner's to send it to."""
+    from community.services import current_homes, postal_address
 
-    if lot is None:
+    tenants = tenant_lot_ids() if tenants is None else tenants
+    if lot is None or not tenants:
         return False
-    if lot.pk not in (tenant_lot_ids([lot.pk]) if tenants is None else tenants):
+    homes = {h.pk: h for h in [lot, *current_homes(person)]}
+    rented = [h for pk, h in homes.items() if pk in tenants]
+    if not rented:
         return False
-    address, source = postal_address(person, lot)
-    if source == "home":
-        # Another home of theirs they picked for their mail (0.86.0) is not this one.
-        return _street(address) == _street(lot.street_address) or not address
-    return bool(address) and _street(address) == _street(lot.street_address)
+    address, _source = postal_address(person, lot)
+    if not address.strip():
+        return lot.pk in tenants
+    goes_to = _streets(address)
+    # The street alone: the lot's first line (its town may be on the same line).
+    return any(_streets((h.street_address or "").strip().split("\n")[0]) & goes_to for h in rented)
 
 
 def _own_address_first(groups) -> tuple[list, list]:
-    """``(groups, held)``: each home's letter is addressed to its first owner, so at
-    a home with a tenant an owner with an address of their own comes first; a home
-    where no chosen owner has one is held."""
-    tenants = tenant_lot_ids([lot.pk for lot, _g in groups if lot is not None])
+    """``(groups, held)``: each home's letter is addressed to its first owner, so
+    where that would reach a tenant an owner with an address of their own comes first;
+    a home where no chosen owner has one is held."""
+    tenants = tenant_lot_ids()
     out, held = [], []
     for lot, group in groups:
-        if lot is not None and lot.pk in tenants:
+        if lot is not None and tenants:
             group = sorted(group, key=lambda e: reaches_tenant(e["person"], lot, tenants))
             if reaches_tenant(group[0]["person"], lot, tenants):
                 held.append({"lot": lot, "owners": [e["person"] for e in group]})
@@ -802,7 +811,8 @@ def _confirmed_groups(entries, *, to_home, seen) -> tuple[list[tuple], list[int]
     to_home, seen = _ids(to_home), _ids(seen)
     new = [h for h in held if not {p.pk for p in h["owners"]} & (to_home | seen)]
     if new:
-        raise HeldLetters(held)
+        waiting = sum(len(h["owners"]) for h in held)
+        raise HeldLetters(held, others=sum(len(g) for _lot, g in groups) - waiting)
     out_of, sent_home = set(), []
     for h in held:
         ids = {p.pk for p in h["owners"]}

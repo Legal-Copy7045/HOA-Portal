@@ -465,8 +465,10 @@ def find_open_invitation(token: str) -> Invitation | None:
     if not token or len(token) > 100:
         return None
     with system_access("find_open_invitation"):
-        invitation = Invitation.objects.filter(token_hash=_hash(token)).pending().first()
-    return invitation
+        rows = list(Invitation.objects.filter(token_hash=_hash(token)).pending())
+    # A home's owners share one letter's code: one of them who has left the deed must not
+    # stop it for the owner who stays (#676 1b).
+    return next((inv for inv in rows if _matches_record(inv)), rows[0] if rows else None)
 
 
 def mark_opened(invitation: Invitation, request=None) -> None:
@@ -666,25 +668,24 @@ FIRST_EMAIL_WINDOW = timedelta(days=30)
 
 
 def _first_email_set_by(person_id: int):
-    """The login of the board member who, in the last 30 days, recorded an email for
-    someone who had none, else None. An email that replaced another isn't meant: the
-    older address is told of the sign-up itself."""
+    """When a board member recorded an email in the last 30 days for someone who had
+    none: the login of whoever recorded the one on record now, else None. An email that
+    replaced an owner's own isn't meant: the older address is told of the sign-up."""
     from audit.models import AuditEvent
 
-    event = (
+    events = list(
         AuditEvent.objects.filter(
             action="person.email_set_by_board",
             target_type=Person._meta.label_lower,
             target_id=str(person_id),
             occurred_at__gte=timezone.now() - FIRST_EMAIL_WINDOW,
-            metadata__replaced=False,
             actor__isnull=False,
         )
         .select_related("actor")
-        .order_by("-occurred_at")
-        .first()
+        .order_by("-occurred_at", "-pk")
     )
-    return event.actor if event else None
+    first = any(not e.metadata.get("replaced", True) for e in events)
+    return events[0].actor if first else None
 
 
 def _tell_board_first_email_signup(invitation: Invitation) -> None:

@@ -20,7 +20,8 @@ USED, HOME_USED, REPLACED, EXPIRED = "used", "home_used", "replaced", "expired"
 
 
 def why(code_hash: str) -> dict:
-    """{"why": USED | HOME_USED | REPLACED | EXPIRED, "letter": bool, "expired_on": date}
+    """{"why": USED | HOME_USED | REPLACED | EXPIRED, "letter": bool,
+    "setup": the login exists but has no way to sign in yet, "expired_on": date}
     for the hash of a link or code that was real, else {}."""
     if not code_hash:
         return {}
@@ -34,13 +35,20 @@ def why(code_hash: str) -> dict:
             return {}
         letter = rows[0].channel == InvitationChannel.PAPER
         # The board corrected the email since: that mailbox is told nothing.
+        on_file = (rows[0].person.email or "").strip().lower()
         if rows[0].channel == InvitationChannel.EMAIL and not services.matches_record(rows[0]):
             return {}
-        out = {"letter": letter}
-        signed_up = [r for r in rows if r.person.user_id is not None]
-        if signed_up:
-            # One code covers the owners of a home: which of them is typing isn't known.
-            return {**out, "why": USED if len(rows) == 1 else HOME_USED}
+        if rows[0].channel == InvitationChannel.COOWNER and on_file not in ("", rows[0].email):
+            return {}
+        # A login that never had a way to sign in is sent new setup links (#658): for it an
+        # older link was replaced or ran out, and "just sign in" would lead nowhere.
+        logins = [r.person for r in rows if r.person.user_id is not None]
+        set_up = [p for p in logins if services.setup_again_refusal(p)]
+        out = {"letter": letter, "setup": bool(logins) and not set_up}
+        # One code covers the owners of a home: which of them is typing isn't known.
+        used = {**out, "why": USED if len(rows) == 1 else HOME_USED}
+        if set_up:
+            return used
         newer = (
             Invitation.objects.pending()
             .filter(person__in=[r.person_id for r in rows], channel=rows[0].channel)
@@ -49,6 +57,8 @@ def why(code_hash: str) -> dict:
         )
         if newer:
             return {**out, "why": REPLACED}
+        if any(r.accepted_at is not None for r in rows):
+            return used
         ended = [r for r in rows if r.revoked_at is None and r.expires_at <= timezone.now()]
         if ended:
             on = timezone.localdate(max(r.expires_at for r in ended))

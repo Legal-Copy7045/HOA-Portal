@@ -169,7 +169,7 @@ def _held_page(request, held, *, mail: bool):
             "held": held.held,
             "held_ids": held.person_ids,
             "person_ids": sorted(chosen),
-            "others": len(chosen - set(held.person_ids)),
+            "others": held.others,
             "mail": mail,
             "can_open_people": policy.can(request.user, "person.manage"),
         },
