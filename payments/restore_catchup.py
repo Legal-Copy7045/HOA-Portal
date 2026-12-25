@@ -192,9 +192,10 @@ def run(now=None) -> str:
                 f"The portal was restored from the backup of {when}. The payment service has not "
                 "answered yet, so the portal can't tell which online payments were made since "
                 f"then, and {restored.HELD_WORDS} are on hold. The portal keeps asking.\n\n"
-                "What to do: check the payment service's keys on Keys and connections. If it "
-                "stays out of reach, compare its own list of payments with the homes' accounts; "
-                "then a sysadmin presses Resume automatic jobs on Restore from a backup.",
+                "What to do: ask a sysadmin whether the payment service's key still passes its "
+                "test. If it stays out of reach, compare its own list of payments with "
+                "the homes' accounts; then a sysadmin presses Resume automatic jobs on Restore "
+                "from a backup.",
             )
         return "waiting"
     if not missing:

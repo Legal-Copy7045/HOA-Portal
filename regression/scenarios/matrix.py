@@ -3330,6 +3330,7 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
     },
     "contact.staff_change": {
         "rule:notices.electronic_consent_required": "notice consent, not a contact change",
+        "feature:volunteering": "opens a seller's volunteer turns at a sale, not a contact change",
         "feature:directory": (
             "the Neighbor directory switch decides what Board and committees shows "
             "(0.89.0), not who may change a contact or who is told"
