@@ -69,11 +69,16 @@ def _screen_words() -> str:
 
 
 def test_every_button_a_step_names_is_on_a_screen():
+    from governance.models import PacketVariant
     from payments import hub
 
     words = _screen_words()
     # Written by the code from its parts.
     words += "\n".join(hub._button(option, None) for option in (hub.MONTHLY, hub.ANNUAL))
+    words += (
+        f"\nBuild {PacketVariant.BOARD.label.lower()}\nBuild {PacketVariant.OWNER.label.lower()}"
+    )
+    words += "\nRecord my decisions for the board"  # core.workflow.for_board
     missing = [
         f"{h.title}: {label}"
         for h in ALL

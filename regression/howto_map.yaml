@@ -82,3 +82,4 @@ features:
   neighbor_objections_1224.yaml@0.183.0: guide_only
   arc_paper_inbox_071.yaml@0.183.0: guide_only
   alerts.yaml@0.183.0: ["Turn text messages on or off", "Send an urgent text message"]
+  board_first_month_1225.yaml@0.190.0: ["Start in a new board office or as an ARC reviewer", "Correct or take down an announcement", "Change your ARC vote, or settle a disagreement", "Waive a late fee", "Decide what is waiting for you"]

@@ -1,4 +1,8 @@
-"""Search provider: the "How it works" help pages (D73, core.search).
+"""Search providers: the how-tos and the "How it works" help pages (D73, core.search).
+
+The how-tos (community/howtos.py) are found by the words of the task, each on its own
+("approve invoice", "how do I add a vendor"), with the finder the help assistant falls back on:
+no AI. Only tasks the person may take are searched.
 
 Same rule as the pages themselves: only topics this person may open
 (community.help.may_open), and the whole area leaves search while the help
@@ -10,6 +14,7 @@ from django.urls import reverse
 
 from community import help as helpdocs
 from community.terms import term_text
+from core import policy
 from core.search import LIMIT, Result, contains, register, snippet
 
 
@@ -29,3 +34,22 @@ def help_pages(user, q):
             )
         )
     return out[:LIMIT]
+
+
+@register("howtos", "How to", url_name="help")
+def howto_steps(user, q):
+    from community import howtos
+    from community.assistant import search_howtos
+
+    if not policy.can(user, "help.view"):
+        return []
+    mine = [howtos.get(k) for k in howtos.keys_for(user, board_view=True)]
+    return [
+        Result(
+            title=h.title,
+            url=reverse("howto", args=[h.key]),
+            snippet=snippet(q, " ".join(h.text.split())),
+            detail="How-to",
+        )
+        for h in search_howtos(q, mine)[:LIMIT]
+    ]

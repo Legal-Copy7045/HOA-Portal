@@ -18,7 +18,10 @@ about a backup (owner 2026-12-21: don't let the backup prompt nag owners).
 
 from __future__ import annotations
 
+import datetime
+
 from django.conf import settings
+from django.utils import timezone
 
 OFFER_KEY = "offer_passkey"
 COOKIE = "hoa_passkey_later"
@@ -93,6 +96,12 @@ def needs_backup(user) -> bool:
         user=user, type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
     ).count()
     return count == 1
+
+
+def backup_reminded(user) -> bool:
+    """After its first day the backup question is one line (issue 695): on a
+    phone the whole sentence took a third of every page until a backup was added."""
+    return timezone.now() - user.date_joined > datetime.timedelta(days=1)
 
 
 def on_added(sender, request, user, authenticator, **kwargs) -> None:

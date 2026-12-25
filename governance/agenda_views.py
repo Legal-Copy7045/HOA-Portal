@@ -18,6 +18,7 @@ from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from django.views.decorators.http import require_POST
 
 from audit.services import record_event
@@ -163,9 +164,14 @@ def _schedule(request):
     if meeting.kind == MeetingKind.EXECUTIVE:
         words += " Executive sessions are not noticed to owners."
     elif sent is not None:
-        words += (
-            " The owners' notice is drafted: another board member approves it on Owner "
-            "notices, then email and paper go out together."
+        from comms import owner_comms
+
+        words = format_html(
+            '{} The owners\' notice is drafted. {} on <a href="{}">its page</a>, then email and '
+            "paper go out together.",
+            words,
+            owner_comms.approvers_line(),
+            reverse("owner_communication", args=[sent.pk]),
         )
     else:
         from governance import services as gov

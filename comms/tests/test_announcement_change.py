@@ -1,0 +1,126 @@
+"""A published announcement can be corrected or taken down, never changed (issue 698), and the
+words about who approves a notice follow today's approval rule. Fictional data only."""
+
+from __future__ import annotations
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from django.urls import reverse
+
+from audit.models import AuditEvent
+from comms import owner_comms, services, tasks
+from comms.models import Announcement, AnnouncementChange, Audience
+from community.models import Role
+from community.tests.factories import LotFactory, make_member
+from core.append_only import AppendOnlyError
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def w():
+    board = make_member(board=True)
+    return {
+        "board": board,
+        "owner": make_member(lots=[LotFactory()]),
+        "auditor": make_member(roles=[Role.AUDITOR]),
+        "news": services.publish_announcement(
+            title="Pool opens May 1", body="Come along.", actor=board
+        ),
+    }
+
+
+def _page(client, user, name, *args):
+    client.force_login(user)
+    return client.get(reverse(name, args=args))
+
+
+def test_a_correction_is_a_new_announcement_the_old_one_links_to(client, w):
+    client.force_login(w["board"])
+    page = client.get(reverse("announcement_detail", args=[w["news"].pk])).content.decode()
+    assert "Correction: Pool opens May 1" in page and "Take down" in page
+    client.post(
+        reverse("announcement_correct", args=[w["news"].pk]),
+        {"title": "Correction: Pool opens May 8", "body": "A week later."},
+    )
+    new = Announcement.objects.get(title="Correction: Pool opens May 8")
+    old = _page(client, w["owner"], "announcement_detail", w["news"].pk).content.decode()
+    assert "This has been corrected." in old and f"/announcements/{new.pk}/" in old
+    assert "Pool opens May 1" in old and "Post a correction" not in old
+    # The dashboard shows the correction only.
+    assert [a.pk for a, _read in services.dashboard_news(w["owner"])] == [new.pk]
+    assert AuditEvent.objects.filter(action="announcement.corrected").count() == 1
+    with pytest.raises(services.CommsError, match="already has a correction"):
+        services.correct_announcement(w["news"], title="x", body="y", actor=w["board"])
+
+
+def test_taken_down_leaves_owners_and_stays_with_the_board(client, w):
+    client.force_login(w["board"])
+    url = reverse("announcement_take_down", args=[w["news"].pk])
+    client.post(url, {"action": "take_down"})
+    assert _page(client, w["owner"], "announcement_detail", w["news"].pk).status_code == 404
+    assert "Pool opens" not in _page(client, w["owner"], "announcements").content.decode()
+    assert services.dashboard_news(w["owner"]) == services.dashboard_news(w["board"]) == []
+    board = _page(client, w["board"], "announcement_detail", w["news"].pk).content.decode()
+    assert "Taken down: owners don&#x27;t see it" in board or "Taken down" in board
+    client.post(url, {"action": "take_down"})  # pressed twice: one record
+    assert AnnouncementChange.objects.count() == 1
+    client.post(url, {"action": "put_back"})
+    assert _page(client, w["owner"], "announcement_detail", w["news"].pk).status_code == 200
+    actions = set(AuditEvent.objects.values_list("action", flat=True))
+    assert {"announcement.taken_down", "announcement.put_back"} <= actions
+
+
+def test_nothing_is_emailed_after_it_was_taken_down(w, mailoutbox):
+    services.set_taken_down(w["news"], down=True, actor=w["board"])
+    mailoutbox.clear()
+    assert tasks.email_announcement(w["news"].pk) == 0 and not mailoutbox
+
+
+@pytest.mark.parametrize("who", ["owner", "auditor"])
+def test_only_who_publishes_can_correct_or_take_down(client, w, who):
+    page = _page(client, w[who], "announcement_detail", w["news"].pk).content.decode()
+    assert "Take down" not in page and "Post a correction" not in page
+    for name in ("announcement_correct", "announcement_take_down"):
+        response = client.post(reverse(name, args=[w["news"].pk]), {"title": "x", "body": "y"})
+        assert response.status_code == 403
+    with pytest.raises(PermissionDenied):
+        services.set_taken_down(w["news"], down=True, actor=w[who])
+    assert not AnnouncementChange.objects.exists()
+
+
+def test_a_board_only_correction_stays_with_the_board(client, w):
+    news = services.publish_announcement(
+        title="Board memo", body="x", audience=Audience.BOARD, actor=w["board"]
+    )
+    new = services.correct_announcement(news, title="Memo 2", body="y", actor=w["board"])
+    assert new.audience == Audience.BOARD
+    assert _page(client, w["owner"], "announcement_detail", new.pk).status_code == 404
+
+
+def test_changes_are_append_only(w):
+    services.set_taken_down(w["news"], down=True, actor=w["board"])
+    row = AnnouncementChange.objects.get()
+    row.taken_down = False
+    with pytest.raises(AppendOnlyError):
+        row.save()
+    with pytest.raises(AppendOnlyError):
+        row.delete()
+
+
+@pytest.mark.parametrize(
+    ("need", "second", "words"),
+    [
+        (1, True, "Another board member approves it"),
+        (2, True, "Two other board members approve it"),
+        (1, False, "A board member approves it"),
+    ],
+)
+def test_who_approves_a_notice_follows_the_rule(client, w, monkeypatch, need, second, words):
+    from core import approval_rules
+
+    monkeypatch.setattr(approval_rules, "approvals_needed", lambda rule: need)
+    monkeypatch.setattr(approval_rules, "needs_second", lambda rule: second)
+    assert owner_comms.approvers_line() == words
+    page = _page(client, w["board"], "announcements").content.decode()
+    assert f"{words[0].lower()}{words[1:]} first." in page

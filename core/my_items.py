@@ -100,11 +100,26 @@ LEGAL_AREAS = frozenset(
 )
 
 
+DECIDE_WITHIN_DAYS = 7
+
+
+def decide_now(item: Item, today: datetime.date | None = None) -> bool:
+    """A decision only this person's vote can settle, due within a week (or
+    late): a written consent about to lapse goes ahead of a renewal that has
+    been overdue for a year (issue 693)."""
+    if not item.decision or not item.due:
+        return False
+    today = today or timezone.localdate()
+    return item.due <= today + datetime.timedelta(days=DECIDE_WITHIN_DAYS)
+
+
 def priority(item: Item) -> tuple:
-    """Sort key for a shortened list: overdue first, then items with a legal
-    deadline, then anything else with a due date, soonest first; the rest
-    keep their order (sorted() is stable)."""
-    if item.overdue:
+    """Sort key for a shortened list: decisions due within a week, then
+    overdue, then items with a legal deadline, then anything else with a due
+    date, soonest first; the rest keep their order (sorted() is stable)."""
+    if decide_now(item):
+        rank = -1
+    elif item.overdue:
         rank = 0
     elif item.area in LEGAL_AREAS:
         rank = 1
@@ -907,6 +922,8 @@ def items_for(user) -> list[Item]:
                     else "In the next packet: approve them at the next meeting",
                     reverse("live_minutes", args=[minutes.meeting_id]),
                     "warning",
+                    # Left for the next meeting, they are not a decision to take now.
+                    decision=("live_minutes", minutes.pk) if minutes.mode == "now" else (),
                 )
             )
         for answer in live_meeting.disputes_waiting(user):
@@ -2008,11 +2025,15 @@ def _paper_mail_items() -> list[Item]:
         held = owner_comms.held_mailing_ids()
         mailings = [m for m in mailings if m.pk not in held]
     titles = papermail.meeting_titles({m.meeting_id for m in mailings if m.meeting_id})
+    from governance import paper_voting
+
+    votes = paper_voting.titles(mailings)
     out = []
     for m in mailings:
         if m.kind == "voting":
             n = m.homes_count
-            title = f"Send the paper voting notices ({n} home{'s' if n != 1 else ''})"
+            vote = f" for {votes[m.pk]}" if m.pk in votes else ""
+            title = f"Send the paper voting notices{vote} ({n} home{'s' if n != 1 else ''})"
         elif m.meeting_id and m.meeting_id in titles:
             title = f"Paper notices for {titles[m.meeting_id]} not marked as mailed"
         else:

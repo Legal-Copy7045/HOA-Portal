@@ -18,6 +18,7 @@ words: upload bill read photo scan pdf draft invoice fill in automatically vendo
 2. Compare each value on [[Check the bill]] with the bill itself. If the vendor is new, add it under Vendors first.
 3. Read every warning. If the bank details look new, call the vendor on a number you already have before you confirm.
 4. Choose [[Save as draft invoice]], then submit it so the board can approve it.
+While the AI reader is off, the values are blank and you type them from the bill.
 A duplicate or something that isn't a bill: choose [[Set aside]]. No invoice is made from it.
 
 ### Pay an invoice from a vendor who isn't in the portal yet
@@ -483,3 +484,21 @@ words: gemini google key tier free confirm ai reading off
 2. Open [[Outside service costs]] from the Finance overview.
 3. If it is paid, choose [[This key is on a paid Google plan]].
 Until this is confirmed, vendors' bills and added documents are not sent to Google and you fill in the form by hand. PDF bank statements, insurance pages, governing documents, scans and signed forms wait for it too. A portal that already read them goes on for 14 days after the update that began asking. A new key asks again.
+
+### Waive a late fee
+for: books.waive_late_fee
+page: books_close
+feature: books
+words: waive forgive skip excuse
+1. Open [[Month and year close]] from the Finance overview and open the month.
+2. Under the late fees, find the home, type the [[Reason for waiving]] and choose [[Waive]].
+A late fee already on the account is taken off there instead: open the home under [[Owner accounts]] and reverse the charge.
+
+### Understand money in transit on a reconciliation
+for: books.view
+page: books_close
+feature: books
+words: in transit outstanding check deposit reconciliation difference bank statement books not cleared mean
+1. Open [[Month and year close]] from the Finance overview, open the month and look at the reconciliation.
+2. In transit means the books have it and the bank doesn't yet, such as a check nobody has cashed or a deposit on its way.
+3. It is already counted. Only the difference that is left needs a cause.

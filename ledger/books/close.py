@@ -88,6 +88,7 @@ class Check:
     # Finance review U2: a check that needs the books set up, while they are
     # not, reads "Not started" (neutral) instead of a green OK.
     pending: str = ""
+    note: str = ""  # one plain line under the result, whatever it is
 
     @property
     def open_items(self) -> list[Item]:
@@ -471,6 +472,16 @@ CHECK_KEYS = {
 }
 
 
+LEFT_OUT = "account-left-out:"
+
+
+def accounts_left_out(setup: Check | None) -> int:
+    """How many bank accounts are missing from books that are otherwise set
+    up (0: something else is missing too, or nothing is)."""
+    left = setup.open_items if setup else []
+    return len(left) if all(i.key.startswith(LEFT_OUT) for i in left) else 0
+
+
 def _setup_check() -> Check:
     check = Check(
         "setup",
@@ -529,7 +540,7 @@ def _setup_check() -> Check:
         if conn.pk not in in_books:
             check.items.append(
                 Item(
-                    f"account:{conn.pk}",
+                    f"{LEFT_OUT}{conn.pk}",
                     f"{conn.label} is not in the books",
                     "Choose its fund (operating or reserve).",
                     obj=url,
@@ -677,9 +688,27 @@ def _assessment_check(key: str) -> Check:
     return check
 
 
-def _late_fee_check(key: str) -> Check:
+def late_fee_rows(period: str) -> tuple[list[dict], int]:
+    """(the homes late at the month's end that still are today, how many of
+    the late ones no longer are). The check and "Post all" read this one list,
+    so what is asked for is what can be posted: a home that has paid since, or
+    has a payment plan now, owes no fee and never holds the month open."""
     from ledger.services import late_fee_candidates
 
+    start, end = periods.month_bounds(period)
+    rows = late_fee_candidates(year=start.year, month=start.month, on=end)
+    today = timezone.localdate()
+    if not rows or today <= end:
+        return rows, 0
+    still = {
+        r["lot"].pk: r for r in late_fee_candidates(year=start.year, month=start.month, on=today)
+    }
+    # Today's amount: part of the month may have been paid since.
+    due = [still[r["lot"].pk] for r in rows if r["lot"].pk in still]
+    return due, len(rows) - len(due)
+
+
+def _late_fee_check(key: str) -> Check:
     check = Check(
         "late_fees",
         "Late fees due under the rules are posted or waived",
@@ -690,8 +719,15 @@ def _late_fee_check(key: str) -> Check:
     if not rule("late_fee.cents") or not settings.LEDGER_LATE_FEES_ENABLED:
         check.skipped = "No late fee is set."
         return check
-    start, end = periods.month_bounds(key)
-    for row in late_fee_candidates(year=start.year, month=start.month, on=end):
+    rows, settled = late_fee_rows(key)
+    if settled:
+        _start, end = periods.month_bounds(key)
+        homes = "1 home was" if settled == 1 else f"{settled} homes were"
+        check.note = (
+            f"{homes} late on {end:%B %-d} and owe{'s' if settled == 1 else ''} no late fee now: "
+            "paid since, or on a payment plan."
+        )
+    for row in rows:
         check.items.append(
             Item(
                 f"lot:{row['lot'].pk}",

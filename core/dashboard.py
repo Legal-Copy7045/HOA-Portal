@@ -426,6 +426,9 @@ def build(user, request=None) -> dict:
     from governance.presidents_letter import dashboard_letter
 
     data["letter"] = dashboard_letter(user)
+    from community import first_month
+
+    data["first_month"] = first_month.dashboard_line(user, request)
     if policy.can(user, "calendar.view"):
         from comms.rsvp import my_upcoming
 

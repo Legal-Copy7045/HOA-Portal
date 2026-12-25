@@ -28,6 +28,41 @@ class AudienceQuerySet(models.QuerySet):
         return self.filter(audience=Audience.MEMBERS)
 
 
+class AnnouncementQuerySet(AudienceQuerySet):
+    """Announcements, with what the board did to them after publishing (AnnouncementChange):
+    owners never see one that was taken down; the board does, marked."""
+
+    def _noted(self):
+        rows = AnnouncementChange.objects.filter(announcement=models.OuterRef("pk"))
+        return self.annotate(
+            taken_down=models.functions.Coalesce(
+                models.Subquery(
+                    rows.filter(correction__isnull=True)
+                    .order_by("-at", "-id")
+                    .values("taken_down")[:1]
+                ),
+                False,
+            ),
+            corrected_by=models.Subquery(
+                rows.filter(correction__isnull=False)
+                .order_by("-at", "-id")
+                .values("correction_id")[:1]
+            ),
+        )
+
+    def for_user(self, user):
+        from core import policy
+
+        found = super().for_user(user)._noted()
+        if policy.can(user, "document.view_board"):
+            return found
+        return found.filter(taken_down=False)
+
+    def current(self):
+        """What a dashboard or a link shows: not taken down, and not replaced by a correction."""
+        return self._noted().filter(taken_down=False, corrected_by__isnull=True)
+
+
 class Announcement(models.Model):
     """Published announcements are never edited; post a correction instead."""
 
@@ -75,7 +110,7 @@ class Announcement(models.Model):
         related_name="+",
     )
 
-    objects = AudienceQuerySet.as_manager()
+    objects = AnnouncementQuerySet.as_manager()
 
     class Meta:
         ordering = ["-published_at", "-id"]
@@ -88,6 +123,26 @@ class Announcement(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Announcements are kept; publish a correction instead.")
+
+
+class AnnouncementChange(AppendOnlyModel):
+    """What the board did to a published announcement (issue 698), which itself never changes:
+    posted a correction (``correction``, a new announcement the old one links to), or took it
+    down or put it back (``taken_down``, the newest such row decides)."""
+
+    announcement = models.ForeignKey(Announcement, on_delete=models.PROTECT, related_name="+")
+    correction = models.OneToOneField(
+        Announcement, null=True, blank=True, on_delete=models.PROTECT, related_name="corrects"
+    )
+    taken_down = models.BooleanField(default=False)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"announcement change #{self.pk}"
 
 
 class AnnouncementRead(models.Model):

@@ -2,7 +2,8 @@
 waits on a board member (``core/decisions.py``).
 
 Choose Approve, Object / Decline / Cancel (with a reason where the step
-takes one) or Skip for each batch item, see the summary and submit; each
+takes one) or Skip for each batch item and press Check my decisions; the
+check page shows only the summary and the one button that records them. Each
 choice is recorded as its own decision through its own service. No fresh
 second-factor check for the list (D168); only when a sensitive kind is
 chosen (granting sysadmin or a board seat, lowering a security setting)
@@ -95,13 +96,27 @@ def _chosen(request, consents, others) -> list:
     return batch_decisions.clean(out)
 
 
-def _here(filter_key: str, review: bool = False) -> str:
+def _choose_again(request, consents, others) -> None:
+    """ "Change my choices": the list opens on what was chosen, not on Skip."""
+    _list_id, stored = _kept(request)
+    chosen = {(row[0], row[1]): (row[2], row[3]) for row in stored}
+    for row in others:
+        row["chosen"], row["chosen_note"] = chosen.get((row["kind"], row["target_id"]), ("", ""))
+    for row in consents:
+        row["chosen"], row["chosen_note"] = chosen.get(
+            ("board_consent", row["decision"].pk), ("", "")
+        )
+
+
+def _here(filter_key: str, review: bool = False, change: bool = False) -> str:
     url = reverse("decisions")
     params = []
     if filter_key:
         params.append(f"kind={filter_key}")
     if review:
         params.append("review=1")
+    if change:
+        params.append("change=1")
     return url + ("?" + "&".join(params) if params else "")
 
 
@@ -201,6 +216,12 @@ def decisions_page(request):
         chosen = [batch_decisions.Decision(*row) for row in stored]
         pending_summary = batch_decisions.summary(chosen)
         pending_sensitive = batch_decisions.needs_sensitive(chosen)
+        if not pending:  # nothing kept, or all of it settled since: the list instead
+            pending = None
+            if stored:
+                messages.info(request, "What you chose no longer waits for you.")
+    elif request.method == "GET" and request.GET.get("change"):
+        _choose_again(request, consents, others)
     batch_others = [r for r in others if r["batch"]]
     single = [r for r in others if not r["batch"]]
     return render(
@@ -223,6 +244,7 @@ def decisions_page(request):
             "filter_label": decisions.filter_label(filter_key) if filter_key else "",
             "total": decisions.count(user, items=items),
             "here": _here(filter_key),
+            "change": _here(filter_key, change=True),
             "any_sensitive": any(r["sensitive"] for r in batch_others),
         },
     )

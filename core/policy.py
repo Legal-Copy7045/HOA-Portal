@@ -526,8 +526,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # A sysadmin reads them too (WD-010: Help in their menu).
     "help.view": COMMUNITY | {SYSADMIN},
     "help.edit": frozenset({BOARD}),
-    # Residents; sysadmins get their own setup checklist (owner, 2026-11-30).
-    "help.checklist": RESIDENTS | {SYSADMIN},
+    # Residents; sysadmins get their own setup checklist (owner, 2026-11-30); the board and
+    # ARC reviewers their first-month list, with or without a home (community/first_month.py).
+    "help.checklist": RESIDENTS | {SYSADMIN, BOARD, ARC_REVIEWER},
     # Illustrated guides in Help (owner 2026-12-12, community/guides.py): each role
     # reads its own guide; the board reads every guide so it can help the others.
     "guide.owners": RESIDENTS | {BOARD, MANAGER},
