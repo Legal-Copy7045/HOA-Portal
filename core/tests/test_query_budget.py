@@ -150,6 +150,8 @@ pytestmark = pytest.mark.django_db
 # board member are read once.
 # D-MEETING-PREP (owner 2026-12-24): +1 on the manager's pages, whose My items also asks once
 # which automations are on. D-TEST-IS-DRILL: +1 where the backups' health is checked.
+# D-NOTICE-AUTO (0.189.0): +1 on the manager's pages that draw My items: whether the board
+# ever let the portal send its standard notices is read once (one query until it did).
 BUDGETS = {
     # 0.82.0: measured 73 once the three branches met: the next payment reads
     # the home's special assessment installments (one query, B082) and My
@@ -208,9 +210,9 @@ BUDGETS = {
         # 0.179.6 +1: papers of one's own matter (#606).
     ): 217,  # see history note above BUDGETS; 0.88.0 +5; 0.107.0 +7 (D-HOME-DOCS); D-LETTERS +1
     ("manager", "home"): 121,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110; 0.88.0 +4; live +1
-    ("manager", "my_items"): 81,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
-    ("manager", "finance_overview"): 126,  # 0.55.0: 120, 0.56.0: 109
-    ("manager", "people"): 81,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
+    ("manager", "my_items"): 82,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
+    ("manager", "finance_overview"): 127,  # 0.55.0: 120, 0.56.0: 109
+    ("manager", "people"): 82,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
     # 0.87.0 +2: the Email usage health check counts the day's and the month's email.
     # D-AI-USAGE +2: the month's AI use and its limit (System status health check).
     # D-AI-RETRY +1: the last failed AI call and why (System status, once).
@@ -254,15 +256,15 @@ BUDGETS = {
         "board",
         "work_orders",
     ): 206,  # history note above; 0.88.0 +4; 0.89.0 186 (was 187); 0.108.0 +1; D-LETTERS +1
-    ("manager", "lot_list"): 85,  # new budget in 0.56.0: 68; 0.88.0 +5
-    ("manager", "paper_mail"): 97,  # 0.89.0: measured 92, lowered from 104; D-STATEMENT-AUTO +1
-    ("manager", "print_mail_choice"): 81,  # new budget in 0.56.0: 64; 0.88.0 +5
-    ("manager", "chart_of_accounts"): 105,  # new budget in 0.56.0: 88; 0.88.0 +5
+    ("manager", "lot_list"): 86,  # new budget in 0.56.0: 68; 0.88.0 +5
+    ("manager", "paper_mail"): 98,  # 0.89.0: measured 92, lowered from 104; D-STATEMENT-AUTO +1
+    ("manager", "print_mail_choice"): 82,  # new budget in 0.56.0: 64; 0.88.0 +5
+    ("manager", "chart_of_accounts"): 106,  # new budget in 0.56.0: 88; 0.88.0 +5
     (
         "manager",
         "board_agenda",
-    ): 118,  # 0.56.0: 96; 0.88.0 +5; 0.110.0 +2 (agenda sync lock); 0.123 +1 (Forms 1099)
-    ("manager", "work_orders"): 84,  # new budget in 0.56.0: 67; 0.88.0 +5
+    ): 119,  # 0.56.0: 96; 0.88.0 +5; 0.110.0 +2 (agenda sync lock); 0.123 +1 (Forms 1099)
+    ("manager", "work_orders"): 85,  # new budget in 0.56.0: 67; 0.88.0 +5
     # Go-live (D169): new budgets in 0.59.0.
     (
         "board",
@@ -276,7 +278,7 @@ BUDGETS = {
         "board",
         "double_payments",
     ): 203,  # 0.78.0 +1 (Settings, Server and Committees menus); 0.88.0 +3; 0.90.0 +2; 0.108.0 +1
-    ("manager", "opening_statements"): 81,  # refused (403), the menu still drawn; 0.88.0 +5
+    ("manager", "opening_statements"): 82,  # refused (403), the menu still drawn; 0.88.0 +5
     # Our community (0.81.0): every card's rows read once, never per row.
     # 0.177.0 +1: the names of the places, for an inspection of one renamed since (#321).
     ("owner", "our_community"): 67,  # 0.81.0 review: hidden announcements, bookable homes

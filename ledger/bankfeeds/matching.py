@@ -307,6 +307,33 @@ def suggestions(lines=None, *, limit: int | None = SUGGESTIONS_PER_LINE) -> list
     return out
 
 
+def unrecorded(lines) -> list[BankTransaction]:
+    """The money-in lines that nothing in the books explains yet, not even a deposit of
+    the same amount around the same days. Each item explains one line only: homes pay the
+    same amounts."""
+    items = _open_items(timezone.localdate())
+    out = []
+    for line in sorted(lines, key=lambda x: (x.posted_on, x.pk)):
+        if line.amount_cents <= 0:
+            continue
+        item = next((i for i in items if _may_explain(line, i)), None)
+        if item is None:
+            out.append(line)
+        else:
+            items.remove(item)
+    return out
+
+
+def _may_explain(line: BankTransaction, item: Candidate) -> bool:
+    if _fits(line, item) is not None:
+        return True
+    return (
+        item.kind == "deposit"
+        and item.amount_cents == line.amount_cents
+        and abs((line.posted_on - item.on).days) <= DEPOSIT_DAYS
+    )
+
+
 def confirm(line: BankTransaction, *, kind: str, object_id: int, actor, request=None) -> BankMatch:
     require(actor, "bank_feed.match")
     if kind not in ("deposit", "payment", "returned", "payout", "check"):

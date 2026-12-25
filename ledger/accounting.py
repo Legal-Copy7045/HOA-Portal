@@ -1460,7 +1460,7 @@ def send_courtesy_reminders(*, today=None) -> int:
     a past-due balance. Off unless the board sets the day. Once per lot per
     month; never to the board's legal-notice standard (that is the letters)."""
     from community.models import Ownership
-    from ledger import carried_stage, go_live
+    from ledger import carried_stage, collection_holds, go_live
     from ledger.services import past_due
 
     day = rule("collections.courtesy_reminder_day") or 0
@@ -1469,6 +1469,7 @@ def send_courtesy_reminders(*, today=None) -> int:
         return 0
     period = today.strftime("%Y-%m")
     sent = 0
+    held = collection_holds.in_force_map()
     with system_access("courtesy reminders"):
         for lot in Lot.objects.order_by("number"):
             owed = past_due(lot.pk, today, account=CURRENT)
@@ -1478,7 +1479,7 @@ def send_courtesy_reminders(*, today=None) -> int:
             if owed <= 0 or CourtesyReminder.objects.filter(lot=lot, period=period).exists():
                 continue
             # D169: an account with the attorney gets nothing from the portal.
-            if carried_stage.with_attorney(lot.pk, today):
+            if carried_stage.with_attorney(lot.pk, today) or lot.pk in held:
                 continue
             emails = {
                 o.person.user.email
@@ -1559,10 +1560,12 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
     )
     if case.state in ("closed", "referred"):
         raise AccountingError("This case is closed or referred.")
-    from ledger import carried_stage
+    from ledger import carried_stage, collection_holds
 
     if carried_stage.with_attorney(case.lot_id):
         raise AccountingError(carried_stage.ATTORNEY_REFUSAL)
+    if held := collection_holds.refusal(case.lot_id):
+        raise AccountingError(held)
     with transaction.atomic():
         # Locked so a double-click cannot record the same letter twice (BUG-013).
         case = CollectionCase.objects.unscoped("letter").select_for_update().get(pk=case.pk)
@@ -1610,7 +1613,7 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
             case=case,
             kind=kind,
             amount_cents=owed,
-            generated_by=actor,
+            generated_by=_user(actor),
             generated_on=timezone.localdate(),
             emailed_to=len(to),
         )
@@ -1620,7 +1623,7 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
             COLLECTION.apply(case, action, actor=actor, request=request)
     record_event(
         "ledger.notice_generated",
-        actor=actor,
+        actor=_user(actor),
         request=request,
         target=case.lot,
         metadata={"kind": kind, "lot_id": case.lot_id, "emailed": len(to)},

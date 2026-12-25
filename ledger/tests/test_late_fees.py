@@ -61,13 +61,14 @@ def test_manager_cannot_charge_late_fees(w):
 
 def test_automatic_posting_is_off_by_default(w):
     assert services.post_late_fees(year=2026, month=10, actor=SYSTEM, on=AFTER_GRACE) == 0
-    community.set_rule(
-        key="late_fee.auto_apply", value="true", citation="Board resolution (test)", actor=SYSTEM
-    )
+    from operations.standing_specs import LATE_FEES
+    from operations.tests.standing_helpers import turn_on
+
+    turn_on(LATE_FEES, by=w["board"], second=make_member(board=True), limits={"homes": 5})
     assert services.post_late_fees(year=2026, month=10, actor=SYSTEM, on=AFTER_GRACE) == 1
 
 
 def test_late_list_on_the_owner_accounts_page(client, w):
     client.force_login(w["board"])
     page = client.get(reverse("ledger_home")).content
-    assert b"Late this month" in page and b"Automatic posting is <strong>off" in page
+    assert b"Late this month" in page and b"The board reviews this list and posts it" in page

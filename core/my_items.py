@@ -944,6 +944,9 @@ def items_for(user) -> list[Item]:
         from ledger import collection_policy
 
         out.extend(collection_policy.my_items(user, today))
+        from ledger import late_fee_auto
+
+        out.extend(late_fee_auto.my_items(user))
     if can(user, "collections.manage"):
         # Owner 2026-12-02: former owners who still owe on their old account.
         from ledger import former_owners
@@ -1776,6 +1779,9 @@ def items_for(user) -> list[Item]:
         from comms import owner_comms
 
         out.extend(owner_comms.my_items(user))
+        from comms import notice_auto
+
+        out.extend(notice_auto.my_items(user))
     # DocuPost's prepaid balance running low (owner 2026-11-30): the board.
     if policy.BOARD in policy.roles_for(user).groups:
         out.extend(_docupost_balance_items())

@@ -250,7 +250,6 @@ def test_the_late_fees_step_shows_only_late_fees(client, board):
     assert keys == [
         "late_fee.grace_days",
         "late_fee.cents",
-        "late_fee.auto_apply",
         "ledger.assessments_before_fees",
     ]
     page = _page(client, "late_fees")
@@ -381,11 +380,11 @@ def test_no_example_or_default_is_a_prefilled_value(client, board):
 def test_use_the_default_records_it_on_purpose(client, board):
     response = client.post(
         _url("late_fees"),
-        {"action": "save", "late_fee-auto_apply__use_default": "on"},
+        {"action": "save", "ledger-assessments_before_fees__use_default": "on"},
     )
     assert response.status_code == 302
-    row = GoverningRule.objects.get(key="late_fee.auto_apply")
-    assert row.value == REGISTRY["late_fee.auto_apply"].default
+    row = GoverningRule.objects.get(key="ledger.assessments_before_fees")
+    assert row.value == REGISTRY["ledger.assessments_before_fees"].default
     assert GoverningRule.objects.count() == 1
 
 

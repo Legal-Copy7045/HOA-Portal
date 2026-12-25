@@ -5227,6 +5227,46 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Trade-off**: this removes the second look on purpose, so a wrong small entry is seen afterwards, in the email and on the page, not before. The 30-day total keeps a large amount from being split.
 
+## D-COLLECT-AUTO. The reminder and the first two collection notices go out by themselves (owner, 2026-12-24)
+
+**Asked**: step 15 of the automation review: "the adopted collection policy sends the first and second notices on its own schedule", with disputes, payment plans, a board member's own home and every step after the second notice left to people. Homes on a hardship plan, in dispute, in bankruptcy or with a payment in flight are a person's.
+
+**Decision**: an automation the board turns on (off until then) with the most notices in a day, the amount above which a home is a person's, the most one letter may cost, and how old the bank information may be. The cited collection policy decides when a step is due. It can't be turned on before one collection notice went through PostGrid by a person's click.
+
+**No work where waiting is enough** (owner, 2026-12-25: lean toward automation and simplicity): a payment on its way, an unnamed deposit of what the home owes, a credit still to be made and a day with too many notices only delay the step. The page says why; My items asks nobody. Too many notices are spread over the next working days, the longest due first, instead of stopping them all. Late fees still stop above their limit, because charging only some homes would be unfair.
+
+**Holds**: the portal knew plans and attorney cases, but not hardship, a dispute or a bankruptcy. The board or the manager can now hold a home, with a reason; only the board lifts it. A hold also stops notices by hand, the courtesy email and late fees, so nobody writes to that home by mistake. Interest goes on. It ends with a sale. Owners don't see it, and the audit record doesn't hold the reason.
+
+**Statements to a home on hold** (2026-12-25): the paper statement that mails itself is held back for a person. The monthly email the owner chose goes on, except in a bankruptcy.
+
+**A letter to someone who just paid** is the risk. The job runs after the day's bank news, not at all when that news is old, and leaves a home alone while a payment is under way or an unmatched bank deposit may be theirs: it names them, or it names nobody and is exactly what they owe. An expense claim whose credit is still to be made counts too. A payment made that same afternoon can still cross with the letter; the letter says what was owed on its date.
+
+**Our choices**: a first notice waits a week after the reminder email, also when the policy's days are closer together; a second notice waits until the first was really mailed, plus the policy's days between them; the portal never opens a legal step.
+
+## D-LATE-FEE-AUTO. Late fees need a resolution, and can then post by themselves (owner, 2026-12-24)
+
+**Asked**: step 16. The Declaration provides for interest (§ 8.12) and names no late fee; the board adopts one by resolution first, and none may be posted for the 60 days without late fees.
+
+**Decision**: no late fee is charged by anyone, by hand or by the portal, without a citation on its amount, never above that amount, and never for a charge in the go-live period without late fees. The setting "Post late fees automatically" becomes an automation with limits (highest fee, most homes in a month, age of the bank information) and a second board member's approval. **A portal that had the setting on stops posting by itself** until the board approves the automation; the board's button works as before.
+
+**Paid on the day it was sent** (2026-12-25): a bank payment sent inside the grace days that pays the charge in full means no late fee while it is on its way, by hand, by the portal or at month close. If it fails, the fee follows. Fees that fall late in the next month (long grace days) are on Late this month too.
+
+**Must be on record first**: the fee with its resolution, the grace days, the first charge date, and the period without late fees for every charge.
+
+**Unlike the notices**, a board member's own home is charged as every other is: leaving it to a person would be favor, and the waiver stays another member's decision.
+
+## D-NOTICE-AUTO. Adopting the budget or calling a board meeting sends its standard notice (owner, 2026-12-24)
+
+**Asked**: step 17: "adopting the budget or calling the meeting approves its standard notice. Email and paper go out together, with the estimated cost shown at the decision", for standard wording only.
+
+**Decision**: an automation with the most a notice may cost to mail and how many days before a board meeting it goes (never fewer than the notice rule). The budget's page, its agenda item and the meeting's notice step show the date, the numbers and the estimate. The adopted budget's notice goes the next working day, which leaves time to stop it. A meeting's notice whose day falls on a weekend goes the Friday before, never later than the notice rule allows.
+
+**Changing the words is drafting it yourself**: any draft a person made for that budget or meeting, even one canceled, makes the notice a person's.
+
+**Not included**: annual and special owners' meetings (68 Pa.C.S. § 5308 sets what their notice must say, and a flaw can undo the vote), the proposed budget, special assessments, a meeting only the manager put on the calendar, and one with no place or too few days left.
+
+**All or nothing**: if the paper letters can't go, the emails don't either.
+
 ## D-POSTGRID-BILLS. PostGrid may bill more than once a month (owner's first real bill, 2026-12-24)
 
 **Seen**: PostGrid's first real bill covered one day of "wallet spend", at exactly the portal's estimate, for a letter the portal sent the evening before. The bill step took one bill a month and counted by calendar month.

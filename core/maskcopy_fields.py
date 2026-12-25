@@ -1218,6 +1218,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "ledger.CourtesyReminder": {"period": K},
     "ledger.StatementEmail": {"period": K},
     "ledger.CollectionLetter": {"kind": K},
+    "ledger.CollectionHold": {"reason": K, "note": TEXT},
+    "ledger.CollectionAutoStep": {"step": K, "outcome": K, "reason": TEXT},
     "ledger.ReserveComponent": {"name": K, "category": K, "quantity": K, "notes": TEXT},
     "ledger.ReservePlanSettings": {},
     "ledger.ReserveStudySnapshot": {"components": K, "next_items": K},
@@ -1904,6 +1906,7 @@ _LATER: dict[str, dict[str, str]] = {
     },
     "comms.HeldStatement": {"reason": TEXT},
     "comms.StatementRun": {"period": K, "outcome": K, "reason": TEXT},
+    "comms.NoticeAutoRun": {"kind": K, "outcome": K, "reason": TEXT},
     "comms.ProviderPiece": {
         "copy": K,
         "idempotency_key": K,

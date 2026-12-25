@@ -228,7 +228,7 @@ _RESET = {
         ProviderPiece ProviderPieceEvent HeldStatement HeldStatementMark EmailSendFailure
         AfterCommitSend AfterCommitSendAttempt BoardNotice ProviderSettlement CaseLetterCopy
         PrintMailState PostGridTrueUp PostGridBillPiece ServiceSend ServiceSendStep
-        StatementRun
+        StatementRun NoticeAutoRun
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
         InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant
         ThreadParticipantEnd
@@ -342,7 +342,7 @@ _RESET = {
         InvestmentDecision InvestmentEvent InvestmentBankLink LegalEvent ChargeReversalRequest
         ChargeReversalDecision WriteOff WriteOffCharge WriteOffDecision WriteOffPosting
         WriteOffRecovery YearEndProposal ReserveSweep ExpectedTransferLine ExpectedTransferMatch
-        YearEndOutcome StatementSend ReserveDue
+        YearEndOutcome StatementSend ReserveDue CollectionHold CollectionAutoStep
     """,
     "payments": """
         PendingCheckout StripePayment StripeEvent PaymentAlert StripeBalanceTransaction

@@ -178,11 +178,15 @@ def _adopt_budget(budget, resolution, actor, request, fingerprint="") -> str:
         resolution=resolution,
     )
     budget.refresh_from_db()
+    number = f", Resolution {resolution.number}" if resolution else ""
+    from comms import notice_auto
+
+    if notice_auto.on():  # adopting it approved its standard notice (D-NOTICE-AUTO)
+        return f"Adopted{number}; the portal sends the owners' notice on the next working day"
     # The owners' notice is drafted for the board's approval (owner
     # 2026-12-07): email and paper go out together once another board
     # member approves it.
     ledger.draft_budget_notice(budget, stage="adopted", actor=actor, request=request)
-    number = f", Resolution {resolution.number}" if resolution else ""
     return (
         f"Adopted{number}; the owners' notice is drafted for another board member to approve "
         "(Owner notices)"
@@ -193,6 +197,13 @@ def _budget_blocked(budget) -> str:
     from ledger import budget_versions
 
     return budget_versions.balance_problem(budget)
+
+
+def _budget_notice(budget) -> str:
+    """What adopting it also sends, with the estimated cost."""
+    from comms import notice_auto
+
+    return notice_auto.budget_words(budget)
 
 
 def _budget_fingerprint(budget) -> str:
@@ -214,6 +225,7 @@ register(
         on_adopted=_adopt_budget,
         blocked=lambda b: _budget_blocked(b),
         fingerprint=lambda b: _budget_fingerprint(b),
+        status=lambda b: _budget_notice(b),
     )
 )
 
