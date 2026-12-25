@@ -100,7 +100,7 @@ def _finish(row: SpendAuthorization) -> Invoice:
     invoice = Invoice.objects.select_for_update().get(pk=row.invoice_id)
     if invoice.state == "pending_approval" and is_active(invoice.vendor_id):
         invoice = services.INVOICE.apply(
-            invoice, "approve", actor=SYSTEM, note="Its cost was authorized when it was sent"
+            invoice, "approve", actor=SYSTEM, note="Its cost was already authorized"
         )
     return invoice
 

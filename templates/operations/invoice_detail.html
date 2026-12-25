@@ -70,9 +70,9 @@
     </div>
     <aside>
       <section class="card">
-        <h3>Approvals <span class="muted small">({{ approvals|length }} of {{ needed }})</span></h3>
+        <h3>Approvals{% if not authorized %} <span class="muted small">({{ approvals|length }} of {{ needed }})</span>{% endif %}</h3>
         {% if approvals %}<ul class="list">{% for a in approvals %}<li>{% if a.decision == "approve" %}{% icon "check-circle" %}{% else %}{% icon "alert" %}{% endif %}<div class="grow"><div>{% actor_label a.approver %}</div><div class="small muted">{{ a.get_decision_display }} · {{ a.created_at|date:"M j" }}{% if a.note %} · {{ a.note }}{% endif %}</div></div></li>{% endfor %}</ul>
-        {% else %}<p class="muted small">None yet.</p>{% endif %}
+        {% else %}<p class="muted small">{% if authorized %}None needed: the cost was authorized.{% else %}None yet.{% endif %}</p>{% endif %}
       </section>
       <section class="card">
         <h3>Payments</h3>
