@@ -48,3 +48,15 @@ Three security reviewers (bugs, claims, exposure) and the line-level logic pass 
 - **BUG-004, SIR-509 (low), decided and written down:** a late fee still waiting at the end of the next month is not charged by itself.
 - **BUG-005 (left for the owner's decision), BUG-006, EXP-005, SIR-510, SIR-513, SIR-514, SIR-515, SIR-517 (low):** left for the catch-up releases (#743).
 - **The fixes, read by a fifth reviewer:** 2 medium and 4 low, all fixed. The bankruptcy stop on a former owner's account couldn't be lifted and the pages still asked for the letter; a reminder one address always refuses kept its home waiting with nobody asked; the case page showed a board member the reason of the hold on their own home; a coded bank line that names an owner still counted; a button and a sentence promised what is refused. A hold that stands is no longer replaced: the board lifts it first.
+
+## Third round, on what the second round's fixes added (2026-12-25)
+
+Two fresh reviewers (design and line-level logic) read everything added since the reviewed commit, with 0.188.0's last changes.
+
+**Counts:** critical 0, high 0, medium 1 (found by both), low 4.
+
+- **SIR-520, SIR-523 (medium), fixed:** lifting a former owner's bankruptcy hold also ended a hold on the home's current owners.
+- **SIR-521 (low), fixed:** a board member or manager read the bankruptcy hold on their own former account.
+- **SIR-522 (low), fixed:** a notice prepared before a bankruptcy hold could be sent by hand after the sale.
+- **SIR-524, SIR-525 (low):** left for the catch-up releases (#743).
+- **The fixes, read by two more fresh reviewers:** 2 low, both fixed. A hold placed while a home had no owner's account came back at the next sale after it was lifted, and a stopped notice named the bankruptcy on the mailing page. A third point (a button on one's own row) was not real: the button isn't shown there, and a test now says so.
