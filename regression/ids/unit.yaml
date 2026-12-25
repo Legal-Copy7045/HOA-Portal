@@ -27467,3 +27467,5 @@ UNIT-54359: "payments/tests/test_restore_catchup.py::test_a_payment_the_portal_s
 UNIT-54360: "payments/tests/test_restore_catchup.py::test_a_payment_the_portal_still_follows_is_never_listed[processing]"
 UNIT-54361: "payments/tests/test_restore_catchup.py::test_a_key_alone_is_enough_to_ask"
 UNIT-55171: "ledger/tests/test_first_charge_posting.py::test_the_1st_saved_minutes_after_its_run_still_posts_that_day"
+UNIT-55172: "community/tests/test_register_matched_contacts.py::test_an_owner_whose_email_waits_is_one_person_on_both_homes[household]"
+UNIT-55173: "community/tests/test_register_matched_contacts.py::test_an_owner_whose_email_waits_is_one_person_on_both_homes[other owners]"

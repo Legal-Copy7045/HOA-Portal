@@ -1466,6 +1466,12 @@ def send_queued(lot_id: int, person_ids, actor_id: int, attempt: int = 1) -> int
     later = result.capped_ids + result.closed_ids  # sign-ups may open again
     if later and attempt < QUEUE_DAYS:
         _queue(lot_id, later, actor_id, attempt=attempt + 1)
+    elif later:  # not tried again: My items asks for it (_invitation_items)
+        record_event(
+            "transfer_flow.invitations",
+            actor=actor,
+            metadata={"lot_id": lot_id, "closed": ",".join(str(pid) for pid in later)},
+        )
     record_event(
         "transfer_flow.queued_sent",
         actor=actor,
@@ -1748,8 +1754,10 @@ def dismiss_forwarding(lot, person, *, actor, request=None) -> None:
 def _invitation_items(user) -> list:
     """My items: a new owner recorded by Transfer to new owner who could not
     be invited (no email, printed invitations off) or whose printed letter
-    still waits, while they have no login and no open invitation. Never on
+    still waits, or who was not invited because sign-ups were closed (once
+    they are open), while they have no login and no open invitation. Never on
     one's own home (D65)."""
+    from accounts import rollout
     from accounts.models import Invitation
     from audit.models import AuditEvent
     from core import conflicts
@@ -1762,7 +1770,7 @@ def _invitation_items(user) -> list:
     for meta in AuditEvent.objects.filter(
         action="transfer_flow.invitations", occurred_at__gte=since
     ).values_list("metadata", flat=True):
-        for how in ("none", "letter"):
+        for how in ("none", "letter", "closed"):
             for pid in (meta.get(how) or "").split(","):
                 if pid.isdigit():
                     wanted[int(pid)] = (int(meta.get("lot_id") or 0), how)
@@ -1787,7 +1795,12 @@ def _invitation_items(user) -> list:
             continue
         if conflicts.own_matter(user, own.lot):
             continue
-        if how == "letter" and _paper_on():
+        if how == "closed" and own.person.email:
+            if rollout.signups_closed():
+                continue  # nothing to do yet: Invitations says why
+            detail = "Their invitation could not go out earlier: invite them from Invitations"
+            url = reverse("rollout") + "?status=needs"
+        elif how == "letter" and _paper_on():
             detail = "No email on record: print their invitation letter from Invitations"
             url = reverse("rollout") + "?status=paper"
         else:
