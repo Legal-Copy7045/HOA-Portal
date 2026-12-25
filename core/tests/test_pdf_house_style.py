@@ -91,6 +91,7 @@ EXEMPT = {
     "documents/esign_seal.py": "a one-line seal test, never printed",
     "comms/inbox_documents.py": "an email's own words kept as a file (D-EMAIL-DOC), not a letter",
     "reports/pdf.py": "builds core/report_pdf.ReportDoc",
+    "operations/authorize.py": "builds core/report_pdf.ReportDoc (who authorized a mailing)",
     "operations/service_invoices.py": "builds core/report_pdf.ReportDoc (what a service reported)",
     "comms/paper_statements.py": "each statement is ledger/letters.py's, with its letterhead",
     "governance/amendment_paper.py": "the booklet and coded ballot printed after the cover letter "

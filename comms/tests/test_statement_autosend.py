@@ -287,7 +287,7 @@ def test_turned_off_before_the_letters_go_nothing_is_mailed(s):
 def test_the_cost_is_checked_again_as_the_letters_go(s, monkeypatch):
     on(s)
     go()
-    monkeypatch.setattr(print_mail, "price", lambda *a, **k: 200_00)
+    monkeypatch.setattr(print_mail, "_tenths", lambda *a, **k: 200_000)
     run_sends(batch())
     assert print_mail.provider_mailing(batch()) is None and not Invoice.objects.exists()
     canceled = [c for c in s["fake"].calls if c["method"] == "DELETE"]
