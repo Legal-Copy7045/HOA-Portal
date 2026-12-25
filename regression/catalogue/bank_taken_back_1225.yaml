@@ -1,0 +1,5 @@
+# A bank payment taken back after it cleared (D-BANK-TAKEN-BACK), 2026-12-25.
+- feature: "A bank payment that the bank takes back after it cleared is reversed on the account by itself, once, with the payer and the board told; a bank's question and a card dispute stay with the board"
+  since: "0.184.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:payments/tests/test_bank_taken_back\\.py::", "^manual:a bank payment taken back on the test site"]

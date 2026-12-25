@@ -813,6 +813,8 @@ def remind(now=None) -> int:
             continue
         if any(s.kind == RefundStepKind.REMINDED for s in rows):
             continue
+        if _reversed(req.payment):
+            continue  # never ask for a refund of a payment that no longer stands
         with transaction.atomic():
             lock(RefundRequest, req.pk)
             # Made, canceled or reminded about while this waited.
@@ -847,6 +849,11 @@ def stripe_steps(req) -> list[str]:
     """What the approver does in the Stripe Dashboard for this exact payment
     (Stripe's own help, docs.stripe.com/refunds, 2026-12)."""
     p = req.payment
+    if _reversed(p):  # the bank took it back since (sync._returned)
+        return [
+            "Don't make this refund: the payment was reversed on the home's account, so there "
+            "is nothing left to give back. Cancel the refund below."
+        ]
     full = req.stripe_cents >= p.total_cents
     amount = format_cents(req.stripe_cents)
     surcharge = ""

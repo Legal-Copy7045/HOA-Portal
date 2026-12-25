@@ -5100,3 +5100,13 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Choices**: any owner of the requesting home is the requester. Someone on the association's records who owns no home (a tenant, a household member, the manager, a board member) is called what they are, not unknown. A From address the mail server did not confirm is matched to nobody, since anyone can write one. The note is worked out from today's records while the form waits and is not kept; the email itself keeps the address. A vendor's address reads as unknown: vendor records are not opened to ARC reviewers for this. An ARC reviewer checking the form does see the sender's name, home and tie to the community, even when the home has nothing to do with the request: they need it to judge the form, and the Inbox already shows them the sender's name.
 
 **Not chosen**: refusing or accepting a form by its sender. A person checks every form.
+
+## D-BANK-TAKEN-BACK. A bank payment taken back after it cleared (2026-12-25)
+
+A bank can take an ACH payment back for some weeks after it cleared. Stripe reports that as a dispute and leaves the charge "succeeded" (docs.stripe.com/payments/ach-direct-debit); the portal had expected the charge to turn "failed".
+
+- **The portal reverses it by itself**, as it does a failed charge: Stripe says such a dispute is final and always for the whole amount, so there is nothing for a person to decide. The charges are open again, the payer is emailed and the board gets an item.
+- **A card dispute stays with the board**: it can be answered and won.
+- **An inquiry** (the bank asks before it takes anything) reverses nothing. The board is asked to answer it, and the payment is followed until 120 days after the question.
+- **No fee is added.** The returned-check fee rule covers checks and payments recorded by hand; charging it for online payments would be a board decision.
+- **Not chosen**: reversing on any dispute, whatever its status, since an inquiry or a won dispute takes no money.

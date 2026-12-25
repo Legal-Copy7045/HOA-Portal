@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-51398
+# highest issued: UNIT-54116
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25948,3 +25948,19 @@ UNIT-51395: "arc/tests/test_paper_sender.py::test_a_paper_application_says_who_s
 UNIT-51396: "arc/tests/test_paper_sender.py::test_a_paper_application_says_who_sent_it[left_owner-homeowner-not an owner of the home it was printed for]"
 UNIT-51397: "arc/tests/test_paper_sender.py::test_a_paper_application_says_who_sent_it[None-unknown-Sent in from an unknown email address.]"
 UNIT-51398: "arc/tests/test_paper_sender.py::test_an_owner_of_two_homes_is_named_with_the_one_that_matters"
+UNIT-54101: "payments/tests/test_bank_taken_back.py::test_the_quarter_hour_check_reverses_it_once_whatever_runs_after[insufficient_funds]"
+UNIT-54102: "payments/tests/test_bank_taken_back.py::test_the_quarter_hour_check_reverses_it_once_whatever_runs_after[incorrect_account_details]"
+UNIT-54103: "payments/tests/test_bank_taken_back.py::test_the_quarter_hour_check_reverses_it_once_whatever_runs_after[debit_not_authorized]"
+UNIT-54104: "payments/tests/test_bank_taken_back.py::test_a_banks_question_takes_nothing_until_the_bank_decides"
+UNIT-54105: "payments/tests/test_bank_taken_back.py::test_a_question_on_an_old_payment_is_still_followed"
+UNIT-54106: "payments/tests/test_bank_taken_back.py::test_a_question_settled_for_the_association_changes_nothing[won]"
+UNIT-54107: "payments/tests/test_bank_taken_back.py::test_a_question_settled_for_the_association_changes_nothing[warning_closed]"
+UNIT-54108: "payments/tests/test_bank_taken_back.py::test_a_question_settled_for_the_association_changes_nothing[prevented]"
+UNIT-54109: "payments/tests/test_bank_taken_back.py::test_a_card_dispute_stays_the_boards_to_answer[needs_response]"
+UNIT-54110: "payments/tests/test_bank_taken_back.py::test_a_card_dispute_stays_the_boards_to_answer[lost]"
+UNIT-54111: "payments/tests/test_bank_taken_back.py::test_a_charge_stripe_calls_failed_is_still_reversed"
+UNIT-54112: "payments/tests/test_bank_taken_back.py::test_one_the_board_reversed_by_hand_is_not_reversed_again"
+UNIT-54113: "payments/tests/test_bank_taken_back.py::test_the_daily_job_finds_one_on_an_old_payment_after_an_outage"
+UNIT-54114: "payments/tests/test_bank_taken_back.py::test_refunds_are_still_seen_when_disputes_cannot_be_read"
+UNIT-54115: "payments/tests/test_bank_taken_back.py::test_an_approved_refund_of_it_is_stopped"
+UNIT-54116: "payments/tests/test_bank_taken_back.py::test_no_returned_check_fee_is_added_by_itself"
