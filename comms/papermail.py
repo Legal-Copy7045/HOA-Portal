@@ -885,16 +885,20 @@ MARGIN = pdf.HOUSE_MARGIN
 WINDOW_W = 3.9 * IN  # the text width inside a 4.5 inch window, with room
 
 
-def _mailed_on(mailing: Mailing) -> datetime.date | None:
-    """The day its letters were mailed: who they were to does not change after."""
+def _mailed_at(mailing: Mailing) -> datetime.datetime | None:
+    """When its letters were mailed: who they were to does not change after."""
     event = closing_event(mailing) if mailing.pk else None
-    return event.mailed_on if event is not None else None
+    if event is None or event.mailed_on is None:
+        return None
+    day_after = event.mailed_on + datetime.timedelta(days=1)
+    end = timezone.make_aware(datetime.datetime.combine(day_after, datetime.time.min))
+    return min(event.recorded_at, end)
 
 
 def _letters(mailing: Mailing) -> list[dict]:
     from community.services import paper_mail_letters
 
-    letters = paper_mail_letters(mailing.groups, on=_mailed_on(mailing))
+    letters = paper_mail_letters(mailing.groups, at=_mailed_at(mailing))
     for i, letter in enumerate(letters):
         letter.setdefault("index", i)
     return letters

@@ -1,20 +1,20 @@
 # Every message reaches the people it is for, once (D-REACH, docs/decisions.md).
 # `match` runs over "<stage>:<check>".
-- feature: "An announcement goes on past an address the email service refuses; only the addresses it has not taken are tried again, and nobody gets it twice"
+- feature: "An announcement goes on past an address the email service refuses; only the addresses it has not taken are tried again, and nobody gets it twice; owners who chose email and can't sign in get its whole text"
   since: "next"
-  match: ["^unit:comms/tests/test_messages_reach_everyone\\.py::test_(an_announcement_refused|an_address_always_refused|an_extra_address_two_people|the_mail_error_is)"]
+  match: ["^unit:comms/tests/test_messages_reach_everyone\\.py::test_(an_announcement_refused|an_address_always_refused|an_extra_address_two_people|the_mail_error_is|an_owner_who_cannot_sign_in|a_board_announcement)"]
 - feature: "An owner notice whose email bounces goes on paper once with SMTP2GO, Amazon SES and plain SMTP, to everyone emailed at that address; a letter that can't be made is tried again; while Bounced email is on, the next notice to an address known to bounce goes straight on paper"
   since: "next"
-  match: ["^unit:comms/tests/test_messages_reach_everyone\\.py::test_(a_notice_that_bounces|both_owners_of_a_bouncing|a_letter_that_fails|the_worker_makes_no_letter|the_next_notice|an_extra_address_that_works|a_cleared_address)", "^manual:a bounced owner notice becomes a letter with Amazon SES$"]
+  match: ["^unit:comms/tests/test_messages_reach_everyone\\.py::test_(a_notice_that_bounces|both_owners_of_a_bouncing|a_letter_that_fails|a_letter_about_something_else|the_worker_makes_no_letter|the_next_notice|an_extra_address_that_works|a_cleared_address)", "^manual:a bounced owner notice becomes a letter with Amazon SES$"]
 - feature: "Held mail the email service does not take is kept and tried again for six days, never marked skipped; the page says how many wait; a held owner notice that can't be emailed goes on paper, and its recipient is judged by whom it was for"
   since: "next"
-  match: ["^unit:comms/tests/test_messages_reach_everyone\\.py::test_(an_email_the_service|a_pass_stops|an_address_refused_for_good|it_gives_up|a_few_refused|tried_every_ten|the_page_says|a_held_notice|a_paper_copy_that_fails|the_hold_switched_on)"]
+  match: ["^unit:comms/tests/test_messages_reach_everyone\\.py::test_(an_email_the_service|a_pass_stops|an_address_refused_for_good|it_gives_up|a_few_refused|tried_every_ten|the_page_says|a_held_notice|a_paper_copy_that_fails|the_hold_switched_on|a_co_owner_back_on_paper|hourly_passes|a_release_already_waiting)"]
 - feature: "A letter to co-owners goes to the owner still on the deed at their own address; a letter already mailed keeps its names"
   since: "next"
-  match: ["^unit:comms/tests/test_messages_reach_everyone\\.py::test_a_letter_(goes_to_the_co_owner|already_mailed|when_everyone)"]
-- feature: "A failed statement email makes a paper statement only for the owners left without one, never for a co-owner who was emailed or is already in the paper batch"
+  match: ["^unit:comms/tests/test_messages_reach_everyone\\.py::test_a_letter_(goes_to_the_co_owner|already_mailed|mailed_after|when_everyone)"]
+- feature: "A failed statement email makes a paper statement only for the owners left without one, never for a co-owner who was emailed or is already in the paper batch; statements go on paper while an owner's email bounces"
   since: "next"
-  match: ["^unit:ledger/tests/test_statement_fallback_owners\\.py::"]
+  match: ["^unit:ledger/tests/test_statement_fallback_owners\\.py::", "^unit:comms/tests/test_messages_reach_everyone\\.py::test_statements_go_on_paper"]
 - feature: "People added to a conversation stay for the owners they were added under; the board sees who is off and may add them again"
   since: "next"
   match: ["^unit:comms/tests/test_thread_people_owners\\.py::"]

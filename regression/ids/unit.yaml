@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-53448
+# highest issued: UNIT-53464
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25996,3 +25996,19 @@ UNIT-53445: "ledger/tests/test_statement_fallback_owners.py::test_an_owner_who_s
 UNIT-53446: "ledger/tests/test_statement_fallback_owners.py::test_an_owner_who_went_back_to_mail_meanwhile_gets_it"
 UNIT-53447: "ledger/tests/test_statement_fallback_owners.py::test_the_owners_one_email_covered_get_the_letter_too"
 UNIT-53448: "ledger/tests/test_statement_fallback_owners.py::test_a_home_sold_since_writes_to_the_seller_whose_email_failed"
+UNIT-53449: "comms/tests/test_thread_people_owners.py::test_someone_added_again_is_on_once_and_comes_off_for_good[taken_off]"
+UNIT-53450: "comms/tests/test_thread_people_owners.py::test_someone_added_again_is_on_once_and_comes_off_for_good[stop]"
+UNIT-53451: "comms/tests/test_messages_reach_everyone.py::test_an_owner_who_cannot_sign_in_gets_the_announcement_itself"
+UNIT-53452: "comms/tests/test_messages_reach_everyone.py::test_a_board_announcement_goes_to_no_owner"
+UNIT-53453: "comms/tests/test_messages_reach_everyone.py::test_a_letter_about_something_else_is_not_the_paper_copy"
+UNIT-53454: "comms/tests/test_messages_reach_everyone.py::test_a_co_owner_back_on_paper_gets_the_held_notice_there"
+UNIT-53455: "comms/tests/test_messages_reach_everyone.py::test_a_held_notice_that_went_to_another_address_makes_no_letter[True]"
+UNIT-53456: "comms/tests/test_messages_reach_everyone.py::test_a_held_notice_that_went_to_another_address_makes_no_letter[False]"
+UNIT-53457: "comms/tests/test_messages_reach_everyone.py::test_hourly_passes_start_at_every_message"
+UNIT-53458: "comms/tests/test_messages_reach_everyone.py::test_a_release_already_waiting_in_the_queue_stops_nothing"
+UNIT-53459: "comms/tests/test_messages_reach_everyone.py::test_statements_go_on_paper_while_an_owners_email_bounces[True]"
+UNIT-53460: "comms/tests/test_messages_reach_everyone.py::test_statements_go_on_paper_while_an_owners_email_bounces[False]"
+UNIT-53461: "comms/tests/test_messages_reach_everyone.py::test_a_letter_mailed_after_one_left_names_the_other"
+UNIT-53462: "ledger/tests/test_statement_fallback_owners.py::test_a_household_members_email_never_stands_for_the_owners"
+UNIT-53463: "ledger/tests/test_statement_fallback_owners.py::test_an_address_taken_off_since_still_gets_the_letter"
+UNIT-53464: "ledger/tests/test_statement_fallback_owners.py::test_an_owner_whose_email_bounces_is_on_paper_already"

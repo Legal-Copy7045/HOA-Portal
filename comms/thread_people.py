@@ -178,7 +178,19 @@ def _split_by_owners(kind: str, subject_id: int, rows: list, added_at, now=None)
     on, off = [], []
     for r in rows:
         (off if stale(r) and r.person_id not in home else on).append(r)
-    return on, off
+    return _newest(on), [r for r in _newest(off) if _who(r) not in {_who(o) for o in on}]
+
+
+def _who(row):
+    """Whom a row is for: an outside code's address, or the member."""
+    return getattr(row, "address", "") or row.person_id
+
+
+def _newest(rows: list) -> list:
+    """One row for each person or address, the newest: the board may add
+    someone again after the home's owners changed, beside their old row."""
+    last = {_who(r): r.pk for r in sorted(rows, key=lambda r: r.pk)}
+    return [r for r in rows if last[_who(r)] == r.pk]
 
 
 def _split_participants(kind: str, subject_id: int, now=None):
@@ -687,13 +699,29 @@ def end_participant(kind: str, obj, participant_id: int, *, actor, request=None)
         ).first()
         if row is None:
             raise Http404
-        ThreadParticipantEnd.objects.create(participant=row, ended_by=actor)
+        # Every row still open for them: they stay off if they join the home later.
+        for each in ThreadParticipant.objects.filter(
+            person_id=row.person_id, subject_kind=kind, subject_id=obj.pk, ended__isnull=True
+        ):
+            ThreadParticipantEnd.objects.create(participant=each, ended_by=actor)
     record_event(
         "thread.participant_ended",
         actor=actor,
         request=request,
         target=obj,
         metadata={"kind": kind, "object_id": obj.pk, "person_id": row.person_id},
+    )
+
+
+def _open_codes(code: ThreadOutsideCode) -> list[ThreadOutsideCode]:
+    """Every code of this address on this thread not revoked yet, ``code`` with them."""
+    return list(
+        ThreadOutsideCode.objects.filter(
+            address=code.address,
+            subject_kind=code.subject_kind,
+            subject_id=code.subject_id,
+            revoked__isnull=True,
+        )
     )
 
 
@@ -707,9 +735,10 @@ def revoke_code(kind: str, obj, code_id: int, *, actor, request=None):
         ).first()
         if row is None:
             raise Http404
-        ThreadOutsideCodeRevoke.objects.create(
-            outside_code=row, revoked_by=actor, why=RevokeWhy.BOARD
-        )
+        for each in _open_codes(row):
+            ThreadOutsideCodeRevoke.objects.create(
+                outside_code=each, revoked_by=actor, why=RevokeWhy.BOARD
+            )
     record_event(
         "thread.outside_revoked",
         actor=actor,
@@ -1062,7 +1091,8 @@ def stop_code(code: ThreadOutsideCode, email=None) -> bool:
     with transaction.atomic(), system_access("outside code stop"):
         if ThreadOutsideCodeRevoke.objects.filter(outside_code=code).exists():
             return False
-        ThreadOutsideCodeRevoke.objects.create(outside_code=code, why=RevokeWhy.STOP)
+        for each in _open_codes(code):
+            ThreadOutsideCodeRevoke.objects.create(outside_code=each, why=RevokeWhy.STOP)
     from audit.models import Channel
 
     record_event(
@@ -1141,15 +1171,11 @@ def discard(kind: str, obj, message_id: int, *, why: str, block: bool = False, a
         row = ThreadMessageDiscard.objects.create(
             message=message, why=why, blocked=blocked, by=actor
         )
-        if (
-            message.outside_code_id
-            and not ThreadOutsideCodeRevoke.objects.filter(
-                outside_code_id=message.outside_code_id
-            ).exists()
-        ):
-            ThreadOutsideCodeRevoke.objects.create(
-                outside_code_id=message.outside_code_id, revoked_by=actor, why=RevokeWhy.DISCARD
-            )
+        if message.outside_code_id:
+            for each in _open_codes(message.outside_code):
+                ThreadOutsideCodeRevoke.objects.create(
+                    outside_code=each, revoked_by=actor, why=RevokeWhy.DISCARD
+                )
     record_event(
         "thread.message_discarded",
         actor=actor,

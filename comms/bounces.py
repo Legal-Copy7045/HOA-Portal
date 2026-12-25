@@ -1081,20 +1081,27 @@ def paper_copies_needed(now=None) -> list[PaperCopy]:
     return out
 
 
-def homes_waiting(person_id: int, about: str) -> set[int] | None:
-    """The person's homes that still need the paper copy of this bounced
-    notice (the board may have sent one meanwhile); None: all of them, when
-    the bounce is kept under the co-owner who shares their address."""
-    from comms.models import EmailBounce
+def homes_done(person_id: int, about: str) -> set[int]:
+    """The homes whose paper copy of this bounced notice the board has marked
+    sent another way since. A letter about something else, or to a co-owner,
+    is not that copy; one that is, ``owner_comms`` finds itself."""
+    from comms import owner_comms
+    from comms.models import BounceFollowUp
+    from community.models import Person
 
+    sent_at = owner_comms.released_at(about)
     with system_access("bounced official notices"):
-        if not EmailBounce.objects.filter(
-            person_id=person_id, kind__in=BLOCKING_BOUNCES, mail_kind="notice"
-        ).exists():
-            return None
-    return {
-        c.lot.pk for c in paper_copies_needed() if any(b.person_id == person_id for b in c.bounces)
-    }
+        person = Person.objects.select_related("user").filter(pk=person_id).first()
+        if person is None or sent_at is None:
+            return set()
+        hashes = {address_hash(a) for a in _person_addresses(person)}
+        return set(
+            BounceFollowUp.objects.filter(
+                bounce__address_hash__in=hashes,
+                bounce__mail_kind="notice",
+                bounce__received_at__gte=sent_at,
+            ).values_list("lot_id", flat=True)
+        )
 
 
 def paper_url(lot) -> str:

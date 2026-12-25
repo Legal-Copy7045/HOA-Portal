@@ -5111,4 +5111,7 @@ A check of everything the portal sends found places where a message was lost, se
 - **A letter to co-owners follows the deed.** One who has left it is no longer named and their address is not used; a letter already mailed keeps its names.
 - **People added to a conversation stay for the owners they were added under.** The board can add someone again.
 
-**Not changed**: a statement to an address that bounces still goes by email only, as the owner chose; sending it on paper too is the owner's decision.
+- **A login is optional** (owner's rule, 2026-12-17), so an announcement also goes to owners who chose email and can't sign in, with its whole text instead of a link.
+- **Statements go on paper while an owner's email bounces** (bounces are one of the owner's exceptions to posting as little as possible), while Bounced email is on, and by email again once the address is fixed or marked fixed. The paper statement fee is never charged for them: it is for owners who chose paper. A household member's bouncing address changes nothing.
+
+**Not changed**: a statement that bounces is not sent again that month; the next one goes on paper.

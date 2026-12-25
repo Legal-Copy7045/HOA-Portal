@@ -123,6 +123,7 @@ def test_the_board_sees_who_is_off_and_adds_again(notice, django_capture_on_comm
         _add(v, board, [notice["neighbor"].person.pk], CONTRACTOR)
     assert _codes(notice) == {CONTRACTOR}
     assert _people(notice) == {notice["neighbor"].person.pk}
+    assert thread_people.panel("violation", v, board)["earlier_owners"] == 1
     with system_access("test"):  # rows of their own: the earlier ones stay as they were
         assert ThreadOutsideCode.objects.filter(address=CONTRACTOR).count() == 2
         assert ThreadParticipant.objects.count() == 2
@@ -196,3 +197,28 @@ def test_a_homes_first_owners_are_no_change(notice):
     with system_access("test"):
         assert Account.objects.filter(lot=notice["lot"]).count() == 1
     assert thread_people.owners_changed_at(notice["lot"].pk) is None
+
+
+@pytest.mark.parametrize("how", ["taken_off", "stop"])
+def test_someone_added_again_is_on_once_and_comes_off_for_good(
+    notice, django_capture_on_commit_callbacks, how
+):
+    """Even when they join the home later: their earlier row ends too."""
+    v, board, neighbor = notice["v"], notice["board"], notice["neighbor"].person
+    _sell(notice)
+    with django_capture_on_commit_callbacks(execute=True):
+        _add(v, board, [neighbor.pk, notice["co"].pk])
+    community.record_ownership(
+        person=neighbor, lot=notice["lot"], start_date=timezone.localdate(), actor=SYSTEM
+    )
+    community.record_ownership(
+        person=notice["co"], lot=notice["lot"], start_date=timezone.localdate(), actor=SYSTEM
+    )
+    [member] = thread_people.participants("violation", v.pk)
+    [code] = thread_people.outside_codes("violation", v.pk)
+    thread_people.end_participant("violation", v, member.pk, actor=board)
+    if how == "stop":
+        assert thread_people.stop_code(code)
+    else:
+        thread_people.revoke_code("violation", v, code.pk, actor=board)
+    assert _people(notice) == set() and _codes(notice) == set()

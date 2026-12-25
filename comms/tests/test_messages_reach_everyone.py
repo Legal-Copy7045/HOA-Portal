@@ -25,7 +25,6 @@ from comms.models import (
     HeldPayload,
     HeldRelease,
     Mailing,
-    MailingEvent,
     OutgoingEmail,
     OwnerCommunication,
 )
@@ -42,7 +41,7 @@ from comms.tests.test_mailhold_release import (  # noqa: F401
 )
 from comms.tests.test_ses import FakeAws, _bounce, fake  # noqa: F401
 from community import services as community
-from community.models import ContactMethod, ContactProfile, Ownership, Person
+from community.models import Account, ContactMethod, ContactProfile, Ownership, Person
 from community.tests.factories import LotFactory, make_member
 from core import features
 from core.email import EmailUnavailable
@@ -122,6 +121,42 @@ def test_an_address_always_refused_never_stops_the_others(fake, monkeypatch, fou
     assert len(took) == 4 and set(took.values()) == {1}
     assert "own1@example.com" not in took
     assert Announcement.objects.get(pk=a.pk).emailed_count == 4
+
+
+def test_an_owner_who_cannot_sign_in_gets_the_announcement_itself():
+    from comms.tasks import email_announcement
+
+    board = make_member(board=True, email="b@example.com")
+    with system_access("test"):
+        for name, consent in (("Pat Reed", True), ("Sam Mail", False)):
+            person = Person.objects.create(
+                display_name=name, email=f"{name.split()[0].lower()}@example.com"
+            )
+            community.record_ownership(
+                person=person, lot=LotFactory(), start_date=datetime.date(2020, 1, 1), actor=SYSTEM
+            )
+            ContactProfile.objects.update_or_create(
+                person=person, defaults={"electronic_notice_consent": consent}
+            )
+    a = _announcement(board)
+    mail.outbox.clear()
+    assert email_announcement(a.pk) == 2
+    bodies = {m.to[0]: m.body for m in mail.outbox}
+    assert set(bodies) == {"b@example.com", "pat@example.com"}
+    assert "Pond work" in bodies["pat@example.com"] and "sign in" not in bodies["pat@example.com"]
+    assert "Pond work" not in bodies["b@example.com"]
+
+
+def test_a_board_announcement_goes_to_no_owner():
+    from comms.tasks import email_announcement
+
+    board = make_member(board=True, email="b@example.com")
+    _shared(LotFactory(), True, True)
+    with mock.patch("comms.tasks.email_announcement.defer"):
+        a = publish_announcement(title="Pond", body="Pond work", audience="board", actor=board)
+    mail.outbox.clear()
+    email_announcement(a.pk)
+    assert {m.to[0] for m in mail.outbox} == {"b@example.com"}
 
 
 def test_an_extra_address_two_people_share_gets_one_announcement():
@@ -244,6 +279,32 @@ def test_the_worker_makes_no_letter_the_board_sent_meanwhile(fake):  # noqa: F81
     assert bounces.mark_paper_sent(lot, actor=board) == 1
     bounced_notice_on_paper(person_id=owner.person.pk, about=f"owner_comm:{comm.pk}")
     assert _on_paper(comm) == set()
+
+
+def test_a_letter_about_something_else_is_not_the_paper_copy(fake):  # noqa: F811
+    """The home got another letter, or its co-owner's, before the worker tried again."""
+    from comms.tasks import bounced_notice_on_paper
+
+    lot = LotFactory(street_address="12 Bounce Lane")
+    owner = make_member(lots=[lot], email="o@example.com")
+    _consent(owner, electronic_notice_consent=True)
+    _bounced(owner.person, "old@example.com")
+    comm = _notice()
+    with (
+        mock.patch("comms.owner_comms.on_bounce", side_effect=RuntimeError),
+        mock.patch("comms.tasks.bounced_notice_on_paper.configure"),
+    ):
+        _report_bounce(fake, comm, "o@example.com")
+    papermail.create_mailing(
+        actor=make_member(board=True, email="b2@example.com"),
+        defaults=papermail.source_defaults(),
+        subject="Leaves",
+        body="B",
+        everyone=True,
+        lot_id=lot.pk,
+    )
+    bounced_notice_on_paper(person_id=owner.person.pk, about=f"owner_comm:{comm.pk}")
+    assert _on_paper(comm) == {owner.person.pk}
 
 
 def _bounced(person, address):
@@ -470,6 +531,95 @@ def test_a_held_notice_is_judged_by_whom_it_was_for(production, people):  # noqa
     assert [m.to for m in mail.outbox].count([SHARED]) == 1
 
 
+def test_a_co_owner_back_on_paper_gets_the_held_notice_there(production, people):  # noqa: F811
+    """The notice still goes to the address for the other owner."""
+    pat, sam = _shared(LotFactory(), True, True)
+    comm = _notice()
+    with system_access("test"):
+        ContactProfile.objects.filter(person=pat).update(electronic_notice_consent=False)
+    _decide_and_run(people["board"])
+    assert [SHARED] in [m.to for m in mail.outbox]
+    assert pat.pk in _on_paper(comm) and sam.pk not in _on_paper(comm)
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_a_held_notice_that_went_to_another_address_makes_no_letter(production, people, first):  # noqa: F811
+    owner = people["owner"]
+    _consent(owner, electronic_notice_consent=True)
+    with system_access("test"):
+        extra = ContactMethod.objects.create(
+            person=owner.person, kind="email", value="extra@example.com", notices=True
+        )
+    comm = _notice()
+    with system_access("test"):
+        extra.delete()
+    order = mailhold_release._still_to_send
+    with mock.patch.object(
+        mailhold_release, "_still_to_send", lambda r: order(r) if first else order(r)[::-1]
+    ):
+        _decide_and_run(people["board"])
+    assert [owner.email] in [m.to for m in mail.outbox]
+    assert ["extra@example.com"] not in [m.to for m in mail.outbox]
+    assert owner.person.pk not in _on_paper(comm)
+
+
+def test_hourly_passes_start_at_every_message():
+    release = SimpleNamespace(
+        chosen_ids=[1, 2, 3, 4, 5, 6], decided_at=timezone.now() - datetime.timedelta(days=2)
+    )
+    first = set()
+    for hours in range(6):
+        now = timezone.now() + datetime.timedelta(hours=hours)
+        with mock.patch("comms.mailhold_release.timezone.now", lambda now=now: now):
+            first.add(mailhold_release._still_to_send(release)[0])
+    assert first == {1, 2, 3, 4, 5, 6}
+
+
+def test_a_release_already_waiting_in_the_queue_stops_nothing(production, people):  # noqa: F811
+    from procrastinate.exceptions import AlreadyEnqueued
+
+    _send("owner.a@example.com")
+    with _down():
+        release, _told = _decide_and_run(people["board"])
+    later = release.decided_at + datetime.timedelta(minutes=20)
+    with mock.patch("comms.tasks.release_held_mail.configure") as configure:
+        configure.return_value.defer.side_effect = AlreadyEnqueued
+        assert mailhold_release.resume_stalled(later) == 1
+    configure.assert_called_once_with(queueing_lock=f"release_held_mail:{release.pk}")
+
+
+# --- Statements ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_statements_go_on_paper_while_an_owners_email_bounces(on):
+    from ledger import notice_email, statement_email
+
+    features.set_feature(bounces.FEATURE, on, actor=SYSTEM)
+    lot = LotFactory(street_address="12 Bounce Lane")
+    owner = make_member(lots=[lot], email="o@example.com")
+    _consent(owner, electronic_notice_consent=True)
+    _bounced(owner.person, "o@example.com")
+    with system_access("test"):
+        account = Account.objects.get(lot=lot)
+
+    def how():
+        return (
+            [p for g in community.paper_statement_groups() for p in g["people"]],
+            [r.email for r in statement_email.recipients(account)],
+            community.statement_emailed_lots([lot.pk]),
+            notice_email.recipients(lot.pk, working=True),
+            notice_email.recipients_by_lot(),
+        )
+
+    paper = ([owner.person.pk], [], set(), [], {})
+    email = ([], ["o@example.com"], {lot.pk}, ["o@example.com"], {lot.pk: ["o@example.com"]})
+    assert how() == (paper if on else email)
+    if on:
+        bounces.clear(owner.person, actor=make_member(board=True, email="b2@example.com"))
+        assert how() == email
+
+
 # --- Letters to co-owners --------------------------------------------------------------------
 
 
@@ -519,16 +669,20 @@ def test_a_letter_goes_to_the_co_owner_still_on_the_deed(two_owners, who):
 
 
 def test_a_letter_already_mailed_keeps_its_names(two_owners):
+    """Also when the change recorded later is dated before the mailing."""
     w = two_owners
     papermail.record_mailed(w.mailing, actor=w.board, mailed_on=timezone.localdate())
-    with system_access("test"):
-        MailingEvent.objects.get(mailing=w.mailing)
-    with mock.patch(
-        "comms.papermail._mailed_on", lambda m: timezone.localdate() - datetime.timedelta(days=1)
-    ):
-        _leave(w, w.pat)
-        [letter] = papermail.letters(w.mailing)
+    _leave(w, w.pat)
+    [letter] = papermail.letters(w.mailing)
     assert len(letter["names"]) == 2
+
+
+def test_a_letter_mailed_after_one_left_names_the_other(two_owners):
+    w = two_owners
+    _leave(w, w.pat)
+    papermail.record_mailed(w.mailing, actor=w.board, mailed_on=timezone.localdate())
+    [letter] = papermail.letters(w.mailing)
+    assert letter["names"] == [w.sam.display_name]
 
 
 def test_a_letter_when_everyone_has_left_is_as_before(two_owners):

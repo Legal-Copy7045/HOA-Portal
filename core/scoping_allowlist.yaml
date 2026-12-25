@@ -327,13 +327,16 @@
 "comms/board_digest.py":
   "send_digests": {uses: 1, reason: "board digest"}
 "comms/bounces.py":
+  "Blocked.__init__": {uses: 1, reason: "background and board-side delivery planning: which address hashes bounce, compared in memory, never shown"}
+  "_about_of": {uses: 1, reason: "the worker reads what a bounced email was about from its own send record, no person's data"}
+  "_emailed_people": {uses: 1, reason: "the worker matches a bounce's address hash to the people that notice was emailed to"}
   "_known_addresses": {uses: 1, reason: "bounce matching"}
   "_person_addresses": {uses: 1, reason: "person addresses for bounces"}
   "_was_recipient": {uses: 1, reason: "bounce recipients"}
   "bouncing": {uses: 1, reason: "bouncing addresses"}
   "health": {uses: 1, reason: "bounce counts"}
+  "homes_done": {uses: 1, reason: "the worker asks for which homes the board already sent this notice's paper copy another way"}
   "paper_copies_needed": {uses: 1, reason: "bounced official notices"}
-  "record": {uses: 1, reason: "bounced notice"}
 "comms/combine.py":
   "envelope_pdf": {uses: 1, reason: "the mailings whose letters one combined envelope carries, printed for a board or manager page already checked for mail.print"}
   "holders": {uses: 1, reason: "which combined mailing carries each listed mailing and its closing records, for mail.print pages and the send refusals"}
@@ -482,19 +485,24 @@
 "comms/mailhold_release.py":
   "_contact": {uses: 1, reason: "held mail: consent"}
   "_current": {uses: 1, reason: "held mail: still current"}
+  "_elsewhere": {uses: 1, reason: "the worker checks whether the same held notice reached the person at another address of theirs"}
   "_for_owners_now": {uses: 1, reason: "A held paper mailing being released by the worker: reads the homes' owners and accounts now to re-address a notice or leave out a sold home's letter (Aikido #18); writes only a new mailing"}
+  "_on_paper_instead": {uses: 1, reason: "the worker reads the released notice to queue its own paper copy, on the board's approval of it"}
+  "_paper_for_the_others": {uses: 1, reason: "the worker reads the released notice to queue its own paper copy, on the board's approval of it"}
   "_person": {uses: 1, reason: "held mail: recipient"}
   "_person_for_number": {uses: 1, reason: "held text: whose number"}
   "_release_one": {uses: 1, reason: "held push: devices"}
   "_release_paper": {uses: 2, reason: "The held mailing the board chose to release and whether it was mailed, called off or sent meanwhile; run by the worker, nothing shown"}
   "_role_words": {uses: 1, reason: "held mail review: roles"}
+  "_settle": {uses: 1, reason: "SEC-002: clears the kept copy of a held message the board's release has settled"}
+  "_sharing": {uses: 1, reason: "the worker finds who else uses a held message's address, to re-check whom it was for"}
   "_source_changed": {uses: 1, reason: "held mail review: source"}
   "_store": {uses: 2, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
   "decide": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
   "expire_old": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
   "keep_none": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
   "keep_push": {uses: 1, reason: "held push: whose login"}
-  "run": {uses: 2, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
+  "run": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
 "comms/models.py":
   "_inbox_scope": {uses: 1, reason: "inbox scope: moved to ARC"}
   "_staff_hidden": {uses: 3, reason: "inbox: paper ballot items are hidden from staff and the board (only the teller reads them, D-AMEND-PAPER card 4), and an email whose document or file is a paper of the reader's own private matter; ids only"}
@@ -512,6 +520,7 @@
   "_waiting_paper": {uses: 1, reason: "owner communications"}
   "deliveries": {uses: 1, reason: "owner communication deliveries"}
   "email_people": {uses: 1, reason: "owner communication deliveries"}
+  "emailed": {uses: 1, reason: "the worker reads one released notice's email recipients or release time by its id"}
   "for_mailing": {uses: 1, reason: "owner communication"}
   "held_mailing_ids": {uses: 1, reason: "owner communications"}
   "on_bounce": {uses: 1, reason: "owner communication bounce"}
@@ -522,6 +531,7 @@
   "reached_by_paper": {uses: 1, reason: "How many of the owners an approved notice's email missed have a letter; counts only, for the worker's message"}
   "recorded_elsewhere": {uses: 1, reason: "Whether a letter is already named on another communication, so the monthly run names it once; a yes or no, nothing shown"}
   "release_of": {uses: 1, reason: "owner communication release"}
+  "released_at": {uses: 1, reason: "the worker reads one released notice's email recipients or release time by its id"}
   "status": {uses: 1, reason: "owner communication"}
 "comms/owner_comms_views.py":
   "owner_communication": {uses: 1, reason: "owner communication decisions"}
@@ -638,6 +648,7 @@
   "_announcement_link": {uses: 1, reason: "announcement link"}
   "case_letter_sent_by_service": {uses: 1, reason: "case letter copies"}
   "mailing_outcome": {uses: 1, reason: "mailing outcome"}
+  "owners_by_email_without_sign_in": {uses: 1, reason: "the worker's recipient list for a community announcement: owners who chose email, addresses never shown"}
   "paper_copy_of_case_letter": {uses: 1, reason: "own matter: case of the letter"}
   "paper_fee_entry_ids": {uses: 1, reason: "the books: which entries are paper fees, association-wide, ids only"}
   "send_if_service_ready": {uses: 1, reason: "send a prepared mailing through the service"}
@@ -675,6 +686,8 @@
   "remove_bring_item": {uses: 1, reason: "bring list: remove line"}
   "remove_want": {uses: 1, reason: "bring list: detach lines"}
   "wants_for": {uses: 1, reason: "bring list: wants"}
+"comms/tasks.py":
+  "email_announcement": {uses: 1, reason: "the worker reads address hashes already sent this announcement, so a retry repeats nobody"}
 "comms/testmail.py":
   "_insert": {uses: 4, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
   "remove": {uses: 2, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
@@ -707,6 +720,9 @@
   "_issue_outside_code": {uses: 1, reason: "outside code issue"}
   "_previous": {uses: 1, reason: "thread previous message"}
   "_record_outside": {uses: 1, reason: "thread delivery"}
+  "_split_by_owners": {uses: 1, reason: "decides who may still be on a conversation from the home's owners, for every reader alike"}
+  "_split_codes": {uses: 1, reason: "reply codes of one thread for the callers' own access checks (thread_people), split by the home's owners"}
+  "_split_participants": {uses: 1, reason: "participants of one thread for the callers' own access checks (thread_people), split by the home's owners"}
   "code_valid": {uses: 1, reason: "outside code valid"}
   "conversation_for": {uses: 1, reason: "thread conversation"}
   "deliver": {uses: 1, reason: "thread delivery"}
@@ -717,8 +733,7 @@
   "is_participant": {uses: 1, reason: "thread participant check"}
   "match_outside": {uses: 1, reason: "outside reply subject"}
   "outside_code_record": {uses: 1, reason: "outside code lookup"}
-  "outside_codes": {uses: 1, reason: "thread outside codes"}
-  "participants": {uses: 1, reason: "thread participants"}
+  "owners_changed_at": {uses: 1, reason: "account dates of one home, to tell whom a conversation's people were added for; dates only"}
   "refuse_address": {uses: 1, reason: "outside address block check"}
   "revoke_code": {uses: 1, reason: "outside code revoke"}
   "stop_code": {uses: 1, reason: "outside code stop"}
@@ -2036,6 +2051,7 @@
   "_batch_state": {uses: 1, reason: "stage tracker"}
   "_budget_state": {uses: 1, reason: "budget stage"}
 "ledger/statement_email.py":
+  "_owed_a_letter": {uses: 1, reason: "the worker finds the account's own owners whose statement email failed, ids only"}
   "deliver_mail_fallback": {uses: 1, reason: "statement mailed after a failed email (system after-commit send, that account only)"}
   "recipients": {uses: 1, reason: "statement email recipients"}
   "send_for_account": {uses: 2, reason: "The one account a statement email is for and its sent mark, kept from changing hands while it is sent; run for the board's send or the owner's own"}

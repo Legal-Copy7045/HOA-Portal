@@ -205,5 +205,6 @@ not_persona:
   no_counsel_asides.yaml: layout_or_wording
   neighbor_objections_1224.yaml: layout_or_wording  # who sees and who decides is unchanged
   busy_warning_1223.yaml: tooling  # D-BUSY: a warning on the sysadmin pages that restart the portal; who may restart is unchanged and walked by the server tasks
+  messages_reach_1225.yaml: tooling  # D-REACH: background sends (retries, the paper copy, held mail, who a letter names), each tested in its own area across the people it reaches; who may add people, open mail or mail letters is unchanged
   where_you_are_068.yaml: layout_or_wording
 baseline_b083: []

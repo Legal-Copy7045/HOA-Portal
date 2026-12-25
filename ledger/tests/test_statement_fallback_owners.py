@@ -183,3 +183,59 @@ def test_a_home_sold_since_writes_to_the_seller_whose_email_failed(
 
     _sent, letters = _run(lot, ["casey@example.com"], django_capture_on_commit_callbacks, sold)
     assert letters == {casey.pk}
+
+
+def test_a_household_members_email_never_stands_for_the_owners(
+    lot, django_capture_on_commit_callbacks
+):
+    casey = _owner(lot, "Casey Madeup", "casey@example.com", True)
+    morgan = _owner(lot, "Morgan Madeup")
+    with system_access("test"):
+        kit = Person.objects.create(display_name="Kit Helper", email="kit@example.com")
+        ContactProfile.objects.create(person=kit, electronic_notice_consent=True)
+        AccountContact.objects.create(
+            account=Account.objects.get(lot=lot),
+            person=kit,
+            kind=ContactKind.VIEW_ONLY,
+            start_date=days_ago(9),
+        )
+    with mock.patch("comms.owner_comms.one_owner_rule", return_value=(True, "Bylaws 1")):
+        sent, letters = _run(lot, ["casey@example.com"], django_capture_on_commit_callbacks)
+    assert sent == {"kit@example.com"} and letters == {casey.pk, morgan.pk}
+
+
+def test_an_address_taken_off_since_still_gets_the_letter(lot, django_capture_on_commit_callbacks):
+    casey = _owner(lot, "Casey Madeup", "casey@example.com", True)
+
+    def gone():
+        with system_access("test"):
+            person = Person.objects.get(pk=casey.pk)
+            person.email = ""
+            person.save()
+
+    _sent, letters = _run(lot, ["casey@example.com"], django_capture_on_commit_callbacks, gone)
+    assert letters == {casey.pk}
+
+
+def test_an_owner_whose_email_bounces_is_on_paper_already(lot, django_capture_on_commit_callbacks):
+    from comms import bounces
+    from comms.models import EmailBounce
+    from core import features
+
+    features.set_feature(bounces.FEATURE, True, actor=SYSTEM)
+    casey = _owner(lot, "Casey Madeup", "casey@example.com", True)
+    morgan = _owner(lot, "Morgan Madeup", "morgan@example.com", True)
+    with system_access("test"):
+        EmailBounce.objects.create(
+            person=morgan,
+            address_hash=bounces.address_hash("morgan@example.com"),
+            kind="hard",
+            mail_kind="statement",
+            status="5.1.1",
+            sent_at=timezone.now(),
+            received_at=timezone.now(),
+            dedupe="m",
+        )
+    _sent, letters = _run(lot, ["casey@example.com"], django_capture_on_commit_callbacks)
+    assert letters == {casey.pk}
+    assert [g["people"] for g in community.paper_statement_groups()] == [[morgan.pk]]

@@ -43,7 +43,8 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # 0.165.0 board +1: My items reads the newest printed emergency sheet (D-EMERGENCY-SHEET).
 # D-BILL-READER both +1: the Invoices count includes uploaded bills not yet entered.
 # D-SERVICE-INVOICES board +1: My items asks whether the board chose to enter a service's bills.
-BUDGET = {"board": 219, "manager": 98}
+# D-REACH both +1: whether the mailing was mailed, so that a mailed letter keeps its names.
+BUDGET = {"board": 220, "manager": 99}
 
 
 @pytest.fixture(autouse=True)

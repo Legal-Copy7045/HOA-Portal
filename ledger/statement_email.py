@@ -73,6 +73,7 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
     on = on or timezone.localdate()
     with system_access("statement email recipients"):
         people: dict[int, bool] = {}
+        on_deed: set[int] = set()
         if account.closed_on is None or account.closed_on > on:
             for person_id in (
                 Ownership.objects.active(on)
@@ -80,6 +81,7 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
                 .values_list("person_id", flat=True)
             ):
                 people[person_id] = True
+            on_deed = set(people)
             for person_id, kind in (
                 AccountContact.objects.active(on)
                 .filter(account=account, kind__in=[ContactKind.AUTHORIZED, ContactKind.VIEW_ONLY])
@@ -95,6 +97,7 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
                 person_id__in=list(people), electronic_notice_consent=True
             ).values_list("person_id", flat=True)
         )
+        from comms.bounces import Blocked
         from community.models import Person
         from community.services import email_on_file
 
@@ -110,12 +113,13 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
                 pk__in=list(people), user__isnull=False, user__is_active=True
             ).values_list("user_id", flat=True)
         )
+        blocked = Blocked()
         for person in Person.objects.filter(
             pk__in=[p for p in people if p in chose_email]
         ).select_related("user"):
             email = email_on_file(person)
-            if not email:
-                continue
+            if not email or (person.pk in on_deed and blocked(person.pk, email)):
+                continue  # an owner whose email bounces gets it on paper (D-REACH)
             has_login = person.user_id in signs_in
             prior = out.get(email)
             out[email] = Recipient(
@@ -383,15 +387,23 @@ def _mail_after_failed_email(account: Account, *, year: int, month: int) -> None
         )
 
 
+def _had_email(person, at: datetime.datetime) -> bool:
+    """Whether email could go to them at ``at``; with none they were on paper already."""
+    if person.user_id:
+        return True
+    was = person.history.filter(history_date__lte=at).order_by("-history_date").first()
+    return bool(was and was.email)
+
+
 def _owed_a_letter(account: Account, send) -> set[int]:
     """The owners whose statement email failed and who have no sign-in: the
     only ones the fallback writes to (owner 2026-12-17: as little by post as
     possible). An owner whose own email went, or who takes statements on
     paper anyway (``comms.paper_statements``), gets no second one; nor does a
     household member, who is not on the deed. While one owner's email counts
-    for the home (``ONE_OWNER_RULE``) and none went, the owners it covered
-    get the letter too."""
-    from comms.bounces import address_hash
+    for the home (``ONE_OWNER_RULE``) and no owner's went, the owners it
+    covered get the letter too."""
+    from comms.bounces import Blocked, address_hash
     from comms.models import OutgoingEmail
     from comms.owner_comms import one_owner_rule
     from community.models import Person
@@ -423,7 +435,9 @@ def _owed_a_letter(account: Account, send) -> set[int]:
         people = list(Person.objects.filter(pk__in=owners).select_related("user"))
         profiles = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=owners)}
         signs_in = signed_up([p.user_id for p in people if p.user_id and p.user.is_active])
-    out = set()
+    missed = marker is None or len(went) < marker.recipients
+    blocked = Blocked()
+    out, dead, owner_emailed = set(), set(), False
     for person in people:
         profile = profiles.get(person.pk)
         email = email_on_file(person)
@@ -431,10 +445,20 @@ def _owed_a_letter(account: Account, send) -> set[int]:
             # They went back to mail since the email failed.
             profile and profile.consent_changed_at and profile.consent_changed_at >= send.created_at
         )
-        if chose and email and person.user_id not in signs_in and address_hash(email) not in went:
+        if delivery_choice(profile) == EMAIL and email and blocked(person.pk, email):
+            dead.add(person.pk)  # takes statements on paper while it bounces
+            continue
+        if email:
+            got = address_hash(email) in went
+        else:  # taken off their record since: theirs is the one that did not go
+            got = not (missed and _had_email(person, send.created_at))
+        owner_emailed = owner_emailed or bool(email and got)
+        if chose and person.user_id not in signs_in and not got:
             out.add(person.pk)
-    if out and not went and one_owner_rule()[0]:
-        out |= {p.pk for p in people if delivery_choice(profiles.get(p.pk)) != EMAIL}
+    if out and not owner_emailed and one_owner_rule()[0]:
+        out |= {
+            p.pk for p in people if delivery_choice(profiles.get(p.pk)) != EMAIL or p.pk in dead
+        }
     return out
 
 

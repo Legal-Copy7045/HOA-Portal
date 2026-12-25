@@ -6,8 +6,8 @@ from django.urls import reverse
 from procrastinate import RetryStrategy
 from procrastinate.contrib.django import app
 
-from comms.models import Announcement
-from comms.services import recipients_for
+from comms.models import Announcement, Audience
+from comms.services import owners_by_email_without_sign_in, recipients_for
 from core import schedule
 from core.email import EmailUnavailable
 from core.site_name import short_name
@@ -26,6 +26,7 @@ ANNOUNCEMENT_ABOUT = "announcement"  # core.email.mail_about
 def email_announcement(announcement_id: int) -> int:
     """One email to each address. One the mail service refuses never stops the
     others, and a retry goes only to the addresses it has not taken yet.
+    Owners who chose email and can't sign in get the announcement itself.
     Returns how many addresses have it."""
     from comms.bounces import address_hash
     from comms.models import OutgoingEmail
@@ -53,8 +54,19 @@ def email_announcement(announcement_id: int) -> int:
                 about=f"{ANNOUNCEMENT_ABOUT}:{announcement.pk}"
             ).values_list("address_hash", flat=True)
         )
+    full = (
+        f"{settings.SITE_NAME} has a new announcement:\n\n"
+        f"{announcement.title}\n\n{announcement.body}\n\n{volunteer}-- \n"
+        f"{settings.SITE_NAME}"
+    )
+    no_sign_in = (
+        {a.strip().lower(): a for a in owners_by_email_without_sign_in()}
+        if announcement.audience == Audience.MEMBERS
+        else {}
+    )
+    to = {a.strip().lower(): a for a in recipients_for(announcement.audience)} | no_sign_in
     reached, failed = 0, None
-    for address in recipients_for(announcement.audience):
+    for key, address in to.items():
         if address_hash(address) in have:
             reached += 1
             continue
@@ -62,7 +74,7 @@ def email_announcement(announcement_id: int) -> int:
             with mail_about(ANNOUNCEMENT_ABOUT, announcement.pk):
                 send_mail(
                     f"[{short_name()}] {prefix}{single_line(announcement.title)}",
-                    body,
+                    full if key in no_sign_in else body,
                     None,
                     [address],
                 )
@@ -154,10 +166,10 @@ def bounced_notice_on_paper(person_id: int, about: str) -> list[int]:
     """The paper copy of a notice whose email bounced, when making it at once
     failed (comms.bounces). Made once, however often this runs, and not for a
     home the board has sent its paper copy to meanwhile."""
-    from comms.bounces import homes_waiting
+    from comms.bounces import homes_done
     from comms.owner_comms import on_bounce
 
-    return on_bounce(person_id, about, only=homes_waiting(person_id, about))
+    return on_bounce(person_id, about, skip=homes_done(person_id, about))
 
 
 @app.task(queue="email", retry=0)
