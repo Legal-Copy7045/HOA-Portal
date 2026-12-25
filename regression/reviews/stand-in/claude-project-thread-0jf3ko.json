@@ -35,6 +35,15 @@
    "outcome": "catch-up",
    "note": "Low; queued for catch-up.",
    "issue": "#635"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "CodeRabbit: details in a picture stay when its filter is named by a reference",
+   "file": "documents/pdf_sheets.py",
+   "line": 232,
+   "outcome": "fixed",
+   "note": "The filter is followed before it is compared; a test covers a reference alone and in a list."
   }
  ]
 }
