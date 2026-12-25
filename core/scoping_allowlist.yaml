@@ -510,6 +510,7 @@
   "_drafted": {uses: 1, reason: "automatic notices: which sources somebody drafted a notice for already; ids only"}
   "_last": {uses: 1, reason: "automatic notices: what the portal did last with one budget or meeting; no home in it"}
   "_meetings": {uses: 1, reason: "automatic notices: the board meetings whose notice is due, for the daily job and its tasks"}
+  "called_by_board": {uses: 1, reason: "automatic notices: whether the one who called a meeting sat on the board that day; yes or no"}
   "recent": {uses: 1, reason: "automatic notices: last six for the Automations page; kind, cost and reason, no home"}
 "comms/notify.py":
   "_wants_digest": {uses: 1, reason: "digest preferences"}
@@ -1780,10 +1781,11 @@
   "_first_mailed_on": {uses: 1, reason: "automatic collection: the day one case's first notice was mailed; a date, nothing shown"}
   "_last_steps": {uses: 1, reason: "automatic collection: the newest record per home, joined to the scoped timelines a page shows"}
   "_mail": {uses: 1, reason: "automatic collection: the letter the job made a moment ago, kept with its record"}
+  "_next_reminder": {uses: 1, reason: "automatic collection: which homes got this month's reminder already, so none goes twice; ids only"}
   "_plan_waits": {uses: 1, reason: "automatic collection: homes with a plan waiting are left to a person; ids only"}
+  "_room": {uses: 1, reason: "automatic collection: how many notices went out today; a count"}
   "_said_spread": {uses: 1, reason: "automatic collection: whether the board heard already that notices are spread out; yes or no"}
   "_sent_by_hand": {uses: 1, reason: "automatic collection: whether one notice ever went through PostGrid by hand; yes or no"}
-  "_spread": {uses: 1, reason: "automatic collection: how many notices went out today; a count"}
   "_week_after_reminder": {uses: 1, reason: "automatic collection: the day each home's last reminder went, so the first notice waits a week; dates only"}
   "board_homes": {uses: 1, reason: "automatic collection: board members' own homes are left to a person; ids only"}
   "failed": {uses: 1, reason: "automatic collection: whether PostGrid may still print a stopped letter, for the board's email, which names no home"}
@@ -1795,6 +1797,7 @@
   "existing": {uses: 1, reason: "collection mailing cost"}
 "ledger/collection_holds.py":
   "_newest": {uses: 1, reason: "collection holds: the newest row per home; callers show it only on a page scoped to that home"}
+  "bankrupt": {uses: 1, reason: "collection holds: whether one former owner's account is on hold for a bankruptcy, before anything is written; yes or no"}
   "in_force": {uses: 1, reason: "collection holds: one home's newest row, checked before a letter or a fee whoever asks"}
 "ledger/collection_policy.py":
   "_former_owners_address": {uses: 1, reason: "The mailing address of the case's own former owners, for the referral packet the board makes; never another home's"}
