@@ -125,6 +125,8 @@ INVENTORY = {
     "Dispose of a vendor W-9 or document past retention": "vendor.w9_dispose",
     "Approve a vendor invoice": "invoice.approve",
     "Approve a contract": "contract.approve",
+    # D-SERVICE-TOPUPS: a prepaid service's bank lines booked within limits.
+    "Approve a service's top-up rule and its limits": "service.topup",
     "Approve a work-order estimate": "workorder.estimate",
     "Approve a disbursement": "disbursement.approve",
     "Write, void or clear a disbursement check": None,  # own matter only (D66)
@@ -162,7 +164,7 @@ INVENTORY = {
 
 
 def test_the_registry_covers_every_inventory_action():
-    assert len(INVENTORY) == 57
+    assert len(INVENTORY) == 58
     for action, key in INVENTORY.items():
         if key is None:
             continue  # a pure own-matter rule: the fixed rule, not a row
@@ -396,6 +398,8 @@ OLD = {
     "records.dispose": [(OTHER, None, 0, True, True)] + [(ONE, None, 168, True, True)] * 2,
     "vendor.w9_dispose": [(OTHER, None, 0, True, True)] + [(ONE, None, 168, True, True)] * 2,
     "invoice.approve": [(OTHER, TWO, None, True, False)] * 3,
+    # D-SERVICE-TOPUPS: a second board member approves the rule and its limits.
+    "service.topup": [(OTHER, None, None, True, False)] * 3,
     "contract.approve": [(OTHER, TWO, None, True, False)] * 3,
     "workorder.estimate": [(OTHER, None, None, True, False)] * 3,
     "disbursement.approve": [(OTHER, TWO, None, True, False)] * 3,

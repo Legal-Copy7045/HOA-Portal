@@ -222,3 +222,32 @@ def test_a_second_sale_recorded_the_next_day_leaves_the_sale_day_to_the_middle_o
     with time_machine.travel(_at(DAY + datetime.timedelta(days=3), 12), tick=False):
         assert community.letter_owner_ids(lot, _at(DAY, 9)) == [seller.person.pk]
         assert community.letter_owner_ids(lot, _at(DAY, 12)) == [middle.person.pk]
+
+
+def test_a_later_deed_change_that_keeps_the_account_moves_no_hours(home):
+    """#597 point 7: adding a co-owner the same afternoon hid what came between the two from
+    the household's contact."""
+    from community.models import Account, ContactKind
+
+    lot, board, _seller = home
+    _added(lot, board, "Seller's (test)", _at(DAY, 9))
+    buyer = _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 14))
+    _added(lot, board, "Between (test)", _at(DAY, 16))
+    contact, spouse = make_member(), make_member()
+    with time_machine.travel(_at(DAY, 18), tick=False), system_access("test: deed"):
+        account = Account.objects.get(lot=lot, closed_on__isnull=True)
+        community.add_account_contact(
+            account,
+            person=contact.person,
+            kind=ContactKind.AUTHORIZED,
+            start_date=DAY,
+            actor=SYSTEM,
+        )
+        first = Ownership.objects.get(lot=lot, person=buyer.person)
+        first.end_date = DAY
+        first.save()
+        for person in (buyer.person, spouse.person):
+            Ownership.objects.create(
+                lot=lot, person=person, account=account, ownership_type="joint", start_date=DAY
+            )
+    assert _seen(contact, lot) == {"Between (test)"}

@@ -900,7 +900,13 @@ def result_words(result: dict) -> list[tuple[str, str]]:
             (
                 "success",
                 f"Sent {pieces} piece(s) to {name} for printing and mailing; estimated cost "
-                f"{format_cents(cents)}, entered as {name}'s invoice for approval.",
+                f"{format_cents(cents)}"
+                + (
+                    f", entered as {name}'s invoice for approval."
+                    if result.get("invoice", True)
+                    else f". No invoice is entered: {name} is not billed to the association "
+                    "afterward (Outside service costs)."
+                ),
             )
         )
     elif which == print_mail.CLICK2MAIL:

@@ -55,6 +55,10 @@ def test_only_test_and_builder_databases_are_dropped(tmp_path):
         ("postgres://u:p@localhost:5432,db.example.com:5432/postgres", False),
         ("host=db.example.com dbname=postgres", False),
         ("postgres://u@db.example.com@localhost/postgres", False),
+        # Python and libpq read these differently: refused as malformed (#606).
+        ("postgres://db.example.com\\@localhost/postgres", False),
+        ("postgres://localhost\t.example.com/postgres", False),
+        ("postgres://[::1]db.example.com/postgres", False),
     ],
 )
 def test_only_a_server_on_this_machine_is_cleaned(url, local):

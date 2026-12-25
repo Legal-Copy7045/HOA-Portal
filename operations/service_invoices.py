@@ -28,7 +28,7 @@ import logging
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -136,14 +136,18 @@ def _refuse_own(actor, vendor, action: str, request) -> None:
 def set_rule(
     service: str, *, category_id, actor, vendor_id=None, add_vendor=False, request=None
 ) -> ServiceInvoiceRule:
-    """Start, or change, entering a service's bills, from last month's on.
+    """Start, or change, entering a service's bills, from the first month the
+    association pays.
     ``add_vendor``: put the service on the vendor list first (refused while a
     vendor of its name is there, in use or not)."""
-    from core.service_costs import add_months, first_of
+    from operations.models import ServiceBilling
+    from operations.service_topups import SERVICES
 
     require(actor, PERMISSION)
     if service not in VENDORS:
         raise ServiceInvoiceError("Choose a service from the list.")
+    if reason := _not_billed(service):
+        raise ServiceInvoiceError(reason)
     category = categories().filter(pk=category_id).first() if category_id else None
     if category is None:
         raise ServiceInvoiceError("Choose the expense line.")
@@ -162,12 +166,18 @@ def set_rule(
         lock(ServiceInvoiceRule, list(VENDORS).index(service))
         if vendor is None:
             vendor = _add_vendor(service, actor, request)
-        last = add_months(first_of(timezone.localdate()), -1)
         rule = ServiceInvoiceRule.objects.select_for_update().filter(service=service).first()
+        # Read again under the lock of whoever says how it is paid, in the same order.
+        lock(ServiceBilling, list(SERVICES).index(service))
+        if reason := _not_billed(service):
+            raise ServiceInvoiceError(reason)
+        # From the first month the association pays, however long ago it was chosen, and
+        # never a month somebody else paid (D-SERVICE-TOPUPS).
+        first = _paid_from(service)
         if rule is None:
-            rule = ServiceInvoiceRule(service=service, first_month=last)
+            rule = ServiceInvoiceRule(service=service, first_month=first)
         elif not rule.active:
-            rule.first_month = last
+            rule.first_month = first
         rule.active, rule.vendor, rule.category = True, vendor, category
         rule.set_by, rule.set_at, rule.trouble = actor, timezone.now(), ""
         rule.save()
@@ -244,10 +254,36 @@ def waiting_for_approval(vendor) -> bool:
     )
 
 
+def _not_billed(service: str) -> str:
+    """Why the service's bills are not the association's to pay, or "": the
+    board says first how it is paid (D-SERVICE-TOPUPS)."""
+    from operations import service_topups as topups
+
+    how = topups.paid_how(service)
+    if not how:
+        return (
+            f"Say under How each service is paid whether {VENDORS[service]} bills the "
+            "association afterward. No bill is entered until then."
+        )
+    if how == topups.PaidHow.PREPAID:
+        return f"{VENDORS[service]} is topped up in advance: its top-ups are the expense."
+    if how == topups.PaidHow.NOT_OURS:
+        return f"{VENDORS[service]} is not on the association's account yet."
+    return ""
+
+
+def _paid_from(service: str) -> datetime.date:
+    from operations.models import ServiceBilling
+
+    return ServiceBilling.objects.get(service=service).first_month
+
+
 def _blocked(rule: ServiceInvoiceRule) -> str:
     """Why this service's bills can't be entered as chosen, or ""."""
     from operations.vendor_onboarding import person_conflicted
 
+    if reason := _not_billed(rule.service):
+        return reason
     if not rule.category.active:
         return "Its expense line is no longer used. Choose another one."
     if not rule.vendor.active:
@@ -565,6 +601,12 @@ def decide(
                     raise ServiceInvoiceError(
                         "This bill can still change. Enter it once it is final."
                     )
+                if reason := _not_billed(rule.service):
+                    raise ServiceInvoiceError(reason)
+                if row.month < _paid_from(rule.service):
+                    raise ServiceInvoiceError(
+                        "The association didn't pay this service's bill yet in that month."
+                    )
                 if not rule.category.active or not rule.vendor.active:
                     raise ServiceInvoiceError(_blocked(rule))
                 row.invoice = _create(rule, bill, sender=actor, actor=actor, request=request)
@@ -587,7 +629,23 @@ def decide(
 
 
 def _held_rows():
-    return ServiceInvoice.objects.filter(state=ServiceInvoiceState.HELD).select_related("vendor")
+    """Not those of a service the association doesn't pay afterward, or of a
+    month before it did: nothing is entered for them."""
+    from operations.service_topup_models import PaidHow, ServiceBilling
+
+    others = ServiceBilling.objects.exclude(how=PaidHow.AFTER).values("service")
+    return (
+        ServiceInvoice.objects.filter(state=ServiceInvoiceState.HELD)
+        .exclude(service__in=others)
+        .exclude(
+            Exists(
+                ServiceBilling.objects.filter(
+                    service=OuterRef("service"), first_month__gt=OuterRef("month")
+                )
+            )
+        )
+        .select_related("vendor")
+    )
 
 
 def held(user) -> list[dict]:
@@ -628,6 +686,8 @@ def page(user) -> dict:
         rule = rules.get(service)
         if rule is None and service not in service_bills.wanted():
             continue
+        if _not_billed(service) and not (rule and rule.active):
+            continue
         on = rule is not None and rule.active
         # Never another vendor's name shown as if it had been chosen.
         waits = rule is not None and waiting_for_approval(rule.vendor)
@@ -640,6 +700,7 @@ def page(user) -> dict:
                 "name": name,
                 "rule": rule,
                 "on": on,
+                "unanswered": bool(_not_billed(service)),
                 "problem": problem(rule) if on else "",
                 "vendor": chosen,
                 "waits": waits,

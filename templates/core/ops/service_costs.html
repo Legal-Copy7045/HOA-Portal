@@ -12,6 +12,8 @@
       {% if h.alike %}<ul class="small">{% for d in h.alike %}<li><a href="{{ d.url }}">{{ d.text }}</a> <form method="post">{% csrf_token %}<input type="hidden" name="action" value="held-same"><input type="hidden" name="bill" value="{{ h.row.pk }}"><input type="hidden" name="cents" value="{{ h.row.amount_cents }}"><input type="hidden" name="match" value="{{ d.key }}"><button type="submit" class="secondary small" aria-label="It's the same bill: {{ h.name }}, {{ h.row.month|date:'F Y' }}. {{ d.text }}">It's the same bill</button></form></li>{% endfor %}</ul>{% else %}<p class="small muted">What it looked like is no longer there. Enter it if it still needs paying.</p>{% endif %}</div>
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="held-enter"><input type="hidden" name="bill" value="{{ h.row.pk }}"><input type="hidden" name="cents" value="{{ h.row.amount_cents }}"><button type="submit" class="small" aria-label="Enter {{ h.name }}, {{ h.row.month|date:'F Y' }} for approval">Enter it for approval</button></form></li>{% endfor %}</ul>
   </section>{% endif %}
+  {% for s in paid_services %}{% if s.can_approve %}{% include "core/ops/_service_topup_approve.html" %}{% endif %}{% endfor %}
+  {% if topups_waiting %}{% include "core/ops/_service_topups_waiting.html" %}{% endif %}
   {% if problems %}<section class="card tone-warning" data-testid="sc-problems"><h2>Bills the portal can't read</h2>
     <ul class="stack">{% for p in problems %}<li data-testid="sc-problem-{{ p.key }}">{{ p.words|place_links:request.user }} <span class="small muted">Tried {{ p.at|date:"M j, g:i A" }}.</span></li>{% endfor %}</ul>
   </section>{% endif %}
@@ -52,19 +54,20 @@
       <tr data-testid="sc-history-total"><td class="cell-title"><strong>Total</strong></td>{% for m, t in history_totals %}<td class="num" data-label="{{ m|date:'M' }}"><strong>{{ t }}</strong></td>{% endfor %}</tr></tbody></table></div>
     <p class="small muted">* Estimated.</p></section>{% endif %}
 
+  {% if paid_services %}{% include "core/ops/_service_topups.html" %}{% endif %}
   {% if invoice_services %}<section class="card" id="service-invoices" data-testid="sc-invoices"><h2>Enter these bills as invoices</h2>
     <p class="small muted">Choose the expense line once. A few days after each month ends, the portal enters that month's real bill as an invoice and sends it for approval. Estimates are never entered. You count as the person who entered it, so another board member approves.</p>
     {% for s in invoice_services %}<details class="panel" data-testid="sc-invoice-{{ s.service }}"{% if s.problem %} open{% endif %}><summary>{{ s.name }}: {% if s.on %}{{ s.rule.category }}{% else %}not entered{% endif %}</summary><div class="panel-body">
       {% if s.problem %}<div class="alert warning">{% icon "alert" %}<span>{{ s.problem }}</span></div>{% endif %}
       {% if s.done %}<ul class="small">{% for d in s.done %}<li>{{ d.month|date:"F Y" }}: {{ d.amount_cents|cents }}, {% if d.invoice %}<a href="{% url 'invoice_detail' d.invoice.pk %}">invoice {{ d.invoice.number }}</a>{% else %}already entered by hand{% endif %}</li>{% endfor %}</ul>{% endif %}
-      {% if invoice_categories %}<form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="invoice-rule"><input type="hidden" name="service" value="{{ s.service }}">
+      {% if s.unanswered %}<p class="small"><a href="#service-topups">Say how {{ s.name }} is paid</a> first.</p>{% elif invoice_categories %}<form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="invoice-rule"><input type="hidden" name="service" value="{{ s.service }}">
         <div class="field"><label for="si-c-{{ s.service }}">Expense line</label><select id="si-c-{{ s.service }}" name="category" required><option value="">Choose one</option>{% for c in invoice_categories %}<option value="{{ c.pk }}"{% if s.rule.category_id == c.pk %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
         <div class="field"><label for="si-v-{{ s.service }}">Vendor</label><select id="si-v-{{ s.service }}" name="vendor" required>{% if s.can_add and not s.waits %}<option value="new">Add {{ s.name }} to the vendor list</option>{% elif not s.vendor %}<option value="">Choose one</option>{% elif s.waits %}<option value="{{ s.vendor.pk }}" selected>{{ s.vendor.name }} (waits for approval)</option>{% endif %}{% for v in invoice_vendors %}<option value="{{ v.pk }}"{% if s.vendor.pk == v.pk %} selected{% endif %}>{{ v.name }}</option>{% endfor %}</select></div>
         <div class="form-actions"><button type="submit" class="{% if s.on %}secondary{% endif %}">{% if s.on %}Save{% else %}Start entering {{ s.name }}'s bills{% endif %}</button></div></form>
       {% else %}<p class="small">Add an expense line on the <a href="{% url 'budgets' %}">Budgets</a> page first.</p>{% endif %}
       {% if s.on %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="invoice-stop"><input type="hidden" name="service" value="{{ s.service }}"><button type="submit" class="secondary small">Stop entering {{ s.name }}'s bills</button></form>{% endif %}
     </div></details>{% endfor %}
-    <p class="small muted">Stripe's fees and each mailing are already in the books. PostGrid's bill has its own page.</p>
+    <p class="small muted">Stripe's fees are already in the books. PostGrid's bill has its own page.</p>
   </section>{% endif %}
 
   <div class="split">

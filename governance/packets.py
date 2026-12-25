@@ -28,6 +28,7 @@ download rules at that moment (others are listed as not included).
 from __future__ import annotations
 
 import datetime
+import logging
 import zipfile
 from dataclasses import replace
 
@@ -750,13 +751,13 @@ def build_packet(
     if len(ids) > MAX_ATTACHMENTS:
         raise PacketError(f"Attach at most {MAX_ATTACHMENTS} documents.")
     chosen = list(attachment_choices(actor, variant, own_matters=rebuild).filter(pk__in=ids))
-    if len(chosen) != len(ids):
+    if len(chosen) != len(ids) and not rebuild:  # a rebuild leaves out one archived since
         raise PacketError("One of the chosen documents can't go in this packet.")
     if variant == PacketVariant.BOARD:
         minutes_doc = None
         if minutes_id:
             minutes_doc = minutes_choices(actor).filter(pk=minutes_id).first()
-            if minutes_doc is None:
+            if minutes_doc is None and not rebuild:
                 raise PacketError("Choose minutes from the Minutes documents.")
     else:
         minutes_doc = approved_minutes(meeting)
@@ -950,8 +951,7 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
     builder, attachments and minutes), which makes their copy and hides the
     full packet from them. ``made_private``: an item was just made private, so a copy
     someone already has can still hold it. Whether it rebuilt."""
-    import logging
-
+    from core import sole_board
     from governance import packet_sections
 
     latest = MeetingPacket.objects.filter(
@@ -962,7 +962,13 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
     meeting = Meeting.objects.get(pk=meeting_id)
     if meeting.status == MeetingStatus.CANCELLED:
         return False
-    recused = packet_sections.recused_members(meeting)
+    # A sole board member reads all (D177): nothing is made again for them alone. Whoever joins
+    # them ends that, so a build and the minutes still record whose own matter it is.
+    recused = {
+        user: ids
+        for user, ids in packet_sections.recused_members(meeting).items()
+        if not sole_board.applies(user)
+    }
     copies = MeetingPacket.objects.filter(
         meeting=meeting, variant=PacketVariant.RECUSED, built_at__gte=latest.built_at
     )
@@ -981,13 +987,20 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
         return False
     minutes = next((r.document_id for r in rows if r.role == "minutes"), None)
     try:
-        build_packet(
+        made = build_packet(
             meeting,
             variant=PacketVariant.BOARD,
             attachment_ids=[r.document_id for r in rows if r.role == "attachment"],
             minutes_id=minutes,
-            actor=latest.built_by,
+            actor=_rebuilder(latest.built_by),
             rebuild=True,
+        )
+        # Its builds are recorded in a board member's name: say that the portal did it.
+        record_event(
+            "meeting.packet_rebuilt",
+            actor=None,
+            target=meeting,
+            metadata={"in_the_name_of": made.built_by_id},
         )
     except (PacketError, PermissionDenied):
         logging.getLogger(__name__).warning(
@@ -995,6 +1008,34 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
         )
         return False
     return True
+
+
+def _rebuilder(first):
+    """Who built it, or, once they may not any more, a serving board member who may (#615)."""
+    from core import policy
+    from governance import agenda
+
+    serving = (p.user for p in agenda.serving_people() if p.user_id is not None)
+    able = (u for u in (first, *serving) if policy.can(u, "meeting.packet_build"))
+    return next(able, first)
+
+
+def rebuild_coming() -> int:
+    """Nightly: the packets of meetings still to come that hold a paper withheld from one of
+    their readers since they were built, in an item of another meeting (#615). Past meetings
+    keep theirs: that member has had it."""
+    built = MeetingPacket.objects.filter(variant=PacketVariant.BOARD).values("meeting_id")
+    with system_access("packets: coming meetings to look at again"):
+        coming = Meeting.objects.filter(pk__in=built, starts_at__gte=timezone.now())
+        done = 0
+        for pk in list(coming.values_list("pk", flat=True)):
+            try:
+                done += rebuild_for_new_recusals(pk)
+            except Exception as exc:  # the file store is away: the others still get theirs
+                logging.getLogger(__name__).warning(
+                    "packets.nightly_rebuild_failed", extra={"exc_type": type(exc).__name__}
+                )
+        return done
 
 
 def _needs_auditor_copy(meeting, items) -> bool:

@@ -440,6 +440,7 @@ SUBPAGES = {
         "backup_schedule",
         "backup_now",
         "emergency_sheet",
+        "emergency_sheet_lines",
         "testers",
         "server_update_log",
     ],
