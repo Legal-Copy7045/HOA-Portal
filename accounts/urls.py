@@ -3,8 +3,8 @@ from django.urls import path, re_path
 from accounts import (
     access_review,
     board_views,
-    insights_views,
     connector_views,
+    insights_views,
     phone_views,
     recovery_views,
     reminder_views,

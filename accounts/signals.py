@@ -123,6 +123,8 @@ def country(request) -> dict:
     value = request.META.get("HTTP_CF_IPCOUNTRY", "") if request is not None else ""
     ok = len(value) == 2 and value.isascii() and value.isalpha()
     return {"country": value.upper()} if ok else {}
+
+
 def _user_saved(sender, instance, update_fields=None, **kwargs):
     """Signing out everywhere (a recovery, an MFA reset, a suspension bumps
     ``session_generation``) ends the login's Claude connections at once, with

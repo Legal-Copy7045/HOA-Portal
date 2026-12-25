@@ -495,6 +495,7 @@ PAGE_NAMES = {
     "assistant_asked": "What people asked",
     "base_calendar": "Base calendar",
     "community_guide": "Community guide",
+    "connector_page": "Claude connector",
     "error_reports": "Error reports",
     "helper_insights": "Helper insights",
     "incidents": "Incidents",
