@@ -27405,3 +27405,5 @@ UNIT-55148: "ledger/tests/test_first_charge_posting.py::test_a_date_moved_into_t
 UNIT-55149: "ledger/tests/test_first_charge_posting.py::test_a_run_that_failed_on_the_1st_is_told_before_a_first_charge_later_in_the_month"
 UNIT-55150: "community/tests/test_register_matched_contacts.py::test_another_phone_on_a_second_home_is_said_while_the_first_is_asked"
 UNIT-55151: "community/tests/test_register_matched_contacts.py::test_a_refused_change_is_audited_and_the_import_goes_on"
+UNIT-55152: "ledger/tests/test_first_charge_posting.py::test_a_first_charge_on_the_1st_saved_days_later_posts_at_the_next_check"
+UNIT-55153: "community/tests/test_register_matched_contacts.py::test_a_phone_already_on_record_is_not_noted_again"

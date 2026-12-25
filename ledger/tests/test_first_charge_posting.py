@@ -175,6 +175,16 @@ def test_a_date_moved_into_this_month_never_posts_before_its_day(client, w):
         assert autopost.catch_up() == 2
 
 
+def test_a_first_charge_on_the_1st_saved_days_later_posts_at_the_next_check(client, w):
+    with _on(2027, 4, 3):
+        _rule("golive.first_charge_on", "2027-04-01")
+        client.force_login(w["board"])
+        page = client.get(reverse("ledger_home")).content.decode()
+        assert "on Apr 4, 2027." in page
+    with _on(2027, 4, 4):
+        assert autopost.catch_up() == 2 and autopost.missed() is None
+
+
 def test_a_run_that_failed_on_the_1st_is_told_before_a_first_charge_later_in_the_month(w):
     with _on(2027, 3, 1):
         _rule("golive.first_charge_on", "2027-04-15")

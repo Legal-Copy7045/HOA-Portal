@@ -1119,11 +1119,14 @@ def _plan_contacts(result: Check, *, actor, sole: bool) -> None:
         tel = phone_rules.tel(o["phone"]) if o.get("phone") else ""
         mailing = o.get("mailing")
         if tel and (pid, "phone") in asked:
-            if tel not in asked[pid, "phone"]:
+            on_list = phones[pid]["tels"] if pid in phones else set()
+            if tel not in {*asked[pid, "phone"], *on_list}:
                 note(ASKED_OTHER.format(what="phone"), number)
             tel = ""
         if mailing and (pid, "mailing") in asked:
-            if not any(_same_mailing(mailing, m) for m in asked[pid, "mailing"]):
+            if not any(
+                _same_mailing(mailing, m) for m in (*asked[pid, "mailing"], on_file.get(pid))
+            ):
                 note(ASKED_OTHER.format(what="mailing address"), number)
             mailing = None
         if mailing and pid in chose_post:

@@ -339,3 +339,17 @@ def test_a_refused_change_is_audited_and_the_import_goes_on(client, board):
     record.refresh_from_db()
     assert record.imported_at and _phones(member.person) == []
     assert AuditEvent.objects.filter(action="contact.staff_change_refused").count() == 2
+
+
+def test_a_phone_already_on_record_is_not_noted_again(client, board):
+    pat = _owner(
+        LotFactory(number=1, street_address="100 Fictional Lane"),
+        "Pat Imaginary",
+        "pat.i@example.com",
+    )
+    with system_access("t"):
+        ContactMethod.objects.create(person=pat, kind="phone", value="+12155550111")
+    rows = (PAT.format("215-555-0100", ",,,"), SECOND.format("215-555-0111", ",,,"))
+    _page, result = _plan(client, _upload(client, _csv(*rows)))
+    assert [c.field for c in result.conflicts] == ["phone"]
+    assert result.contacts == [] and result.notes == []
