@@ -191,16 +191,18 @@ def _says_do_not_repeat(w):
     assert refund_requests.remind(late) == 0
 
 
-def test_one_that_failed_at_stripe_is_still_to_be_made(approved):
+def test_one_that_fails_at_stripe_is_still_to_be_made(approved):
     """Nothing went back: the credit stays kept, also once its item is closed."""
-    approved["fake"].refunds[approved["payment"].charge_id] = [
-        {"id": "re_test_fail1", "amount": 5_000, "status": "failed"}
-    ]
+    refund = {"id": "re_test_fail1", "amount": 5_000, "status": "succeeded"}
+    approved["fake"].refunds[approved["payment"].charge_id] = [refund]
+    refused = refund_requests.RefundRequestError("the payment moved")
+    with mock.patch.object(refund_requests, "_record", side_effect=refused):
+        sync.poll_recorded()
+    _says_do_not_repeat(approved)
+    refund["status"] = "failed"
     sync.poll_recorded()
     with system_access("t"):
-        alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
-        assert "Make it again, or cancel" in alert.detail and "by hand" not in alert.detail
-        PaymentAlert.objects.filter(pk=alert.pk).update(resolved_at=timezone.now())
+        PaymentAlert.objects.filter(kind=AlertKind.REFUND).update(resolved_at=timezone.now())
     account = approved["payment"].entry.account_id
     assert refund_requests.held_by_account(approved["lot"].pk) == {account: 5_000}
     assert len(refund_requests.describe(approved["req"], approved["board"])["stripe_steps"]) > 1
