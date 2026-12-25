@@ -161,6 +161,11 @@ def _refuse_while_closed(email: str) -> None:
         raise SignupsClosed(SIGNUPS_CLOSED)
 
 
+def enqueue_reminder(invitation: Invitation) -> None:
+    """Send a reminder's email again: the first try failed, so nobody has its link."""
+    _enqueue_send(invitation, reminder=True)
+
+
 PENDING_KEPT = "An invitation is already waiting for you. Use it, or ask the board for a new one."
 
 
@@ -280,7 +285,7 @@ def resend_invitation(
         invitation.save(update_fields=fields)
         record_event(
             "invite.resent",
-            actor=actor,
+            actor=_actor_user(actor),
             request=request,
             target=invitation,
             metadata={"person_id": invitation.person_id, "reminder": reminder},
@@ -397,6 +402,9 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
             return False
         if invitation.channel not in (InvitationChannel.EMAIL, InvitationChannel.COOWNER):
             return False
+        reminded, sent = invitation.reminded_at, invitation.sent_at
+        if reminder and invitation.token_hash and reminded and sent and sent > reminded:
+            return False  # queued twice, and it went: this link stays good
         from comms import mailhold
 
         if mailhold.invitation_held(invitation.email):

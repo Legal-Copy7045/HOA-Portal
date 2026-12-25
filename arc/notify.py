@@ -329,8 +329,8 @@ def decision_email(
                 if attached
                 else f"The decision letter{inside_paren} is on the request's page. "
             )
-            + "Until someone from your home acknowledges the approval, we will remind you every "
-            f"few days.\n\n-- \n{settings.SITE_NAME}"
+            + "Until someone from your home acknowledges the approval, we will remind you now "
+            f"and then, {approval_notice.MAX_REMINDERS} times at most.\n\n-- \n{settings.SITE_NAME}"
         )
         return subject[:200], body
     if decision.outcome == ArcState.DENIED and not decision.is_appeal:

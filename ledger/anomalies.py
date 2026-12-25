@@ -159,6 +159,14 @@ def _one_apart(a: str, b: str) -> bool:
     return any(b[:i] + b[i + 1 :] == a for i in range(len(b)))
 
 
+def _retyped(a: str, b: str, *, days: int, window: int) -> bool:
+    """One character apart, and not just the vendor's next bills (1041 in May, 1042 in
+    June; #655): two plain numbers of the same length only when dated close together."""
+    if not _one_apart(a, b):
+        return False
+    return days <= window or not (a.isdigit() and b.isdigit() and len(a) == len(b))
+
+
 def _local(dt) -> datetime.datetime:
     return timezone.localtime(dt)
 
@@ -181,9 +189,9 @@ def _duplicate_invoices(since, today, names) -> list[Found]:
             ):
                 continue  # compare each new invoice with the earlier ones only
             a, b = _norm_number(inv.number), _norm_number(other.number)
-            same_number = a == b or _one_apart(a, b)
             days = abs((inv.invoice_date - other.invoice_date).days)
             same_amount = inv.amount_cents == other.amount_cents
+            same_number = a == b or _retyped(a, b, days=days, window=window)
             contract_periods = (
                 inv.contract_id
                 and other.contract_id
@@ -516,6 +524,7 @@ def _credited_together(since) -> tuple[dict[int, int], set[int]]:
 
 
 def _owner_credits(since, names) -> list[Found]:
+    from ledger import opening_import
     from ledger.models import EntryKind, LedgerEntry
 
     floor = rule("anomaly.owner_credit_cents")
@@ -528,6 +537,8 @@ def _owner_credits(since, names) -> list[Found]:
         ).select_related("lot"):
             if e.moved_from_id or e.pk in inside:
                 continue
+            if opening_import.agreed(e):
+                continue  # paid ahead before the portal, checked by two members (#655)
             cents = abs(e.amount_cents) + joined.get(e.pk, 0)
             if cents < floor:
                 small.setdefault((e.posted_by_id, e.lot_id), []).append((e.created_at, e, cents))

@@ -33,6 +33,9 @@
   "start_from_pay_code": {uses: 1, reason: "pay code sign-up: the chosen owner, checked to be an owner of the pay code's home with no login"}
 "accounts/invite_email.py":
   "_has_coming_home": {uses: 1, reason: "invitation email: a home on the way"}
+"accounts/invite_last_days.py":
+  "_never_went": {uses: 1, reason: "daily job, no signed-in user: open reminders with no link sent yet, by the invitation's own address"}
+  "due": {uses: 1, reason: "daily job, no signed-in user: open emailed invitations about to run out, for one email each to the invitee"}
 "accounts/invite_reasons.py":
   "why": {uses: 1, reason: "invitation: what happened to the whole link or code typed, no name shown"}
 "accounts/keep_logins.py":
@@ -131,6 +134,7 @@
 "accounts/rollout.py":
   "_bind_letter": {uses: 1, reason: "ties one mailed letter's invitations (made by the board in this call) to a shared placeholder hash"}
   "_home_invitations": {uses: 1, reason: "printed invitation: the owners of record of the home the board prints for (invite.send)"}
+  "_invited_since": {uses: 1, reason: "weekly job, no actor: whether any owner still waiting was invited or reminded lately; yes or no only"}
   "_letter_under_way": {uses: 1, reason: "which printed invitations one home letter covers, so none of its owners is sent a second one (board, invite.send); ids only"}
   "_mark_mailed": {uses: 1, reason: "a home letter went out: every open printed invitation sharing its code is marked (board, invite.send, or its Paper mail mailing closing)"}
   "_share_code": {uses: 1, reason: "printed invitation: the sibling invitations of one home letter (board, invite.send)"}
@@ -251,6 +255,11 @@
   "waiting_requests": {uses: 1, reason: "arc paper waiting requests"}
 "arc/paper_sender.py":
   "_home": {uses: 1, reason: "the label of one home, for the note on who emailed a form; only people who may check the form read it"}
+"arc/review_emails.py":
+  "_send": {uses: 1, reason: "background job, no actor: address hashes this email went to already, so nobody gets it twice"}
+  "run_reminders": {uses: 1, reason: "daily job, no actor: requests in review near their deadline; emails only to who may vote, by number and street"}
+  "send_deemed": {uses: 1, reason: "background job, no actor: one decision's request, emailed to reviewers and board members not recused from it"}
+  "send_started": {uses: 1, reason: "background job, no actor: one request, emailed to who may vote on it, never a recused reviewer"}
 "arc/services.py":
   "_acknowledgment_note": {uses: 1, reason: "the request's own acknowledgment, read for a request already in scope"}
   "_add_neighbors_as_affected": {uses: 2, reason: "neighbors are affected lots; affected lots"}
@@ -1043,6 +1052,7 @@
   "staff_people": {uses: 1, reason: "staff people"}
   "statement_emailed_lots": {uses: 1, reason: "paper statement recipients"}
   "stop_sms": {uses: 1, reason: "stop sms"}
+  "term_before": {uses: 1, reason: "the caller holds board.manage: the same person's present seat, which their next term ends"}
   "text_choice_counts": {uses: 1, reason: "how many owners turned each switch on, for the board's Urgent texts page; counts only"}
   "text_choices": {uses: 1, reason: "the signed-in person's own switches"}
   "text_numbers": {uses: 1, reason: "the numbers of the logins given who turned that switch on, for sending; never shown"}
@@ -1768,6 +1778,7 @@
   "ensure_deadlines": {uses: 3, reason: "SEC-002: the association's tax filing deadlines in its compliance calendar"}
   "form_1120h": {uses: 1, reason: "books: form_1120h"}
   "iris_rows": {uses: 1, reason: "books: iris_rows"}
+  "missing_months": {uses: 1, reason: "the tax worksheet's caller holds books.view: the first month of the books and whole-association totals"}
   "package_files": {uses: 1, reason: "books: package_files"}
   "recipient_paragraphs": {uses: 1, reason: "books: recipient_paragraphs"}
   "residential_test": {uses: 1, reason: "tax: counts every lot for the 85% residential test (no personal data)"}
@@ -1848,8 +1859,9 @@
   "_letter": {uses: 1, reason: "timeline letter"}
   "_letters": {uses: 1, reason: "collection timeline"}
   "_reminded": {uses: 1, reason: "collection timeline"}
+  "_reminder_recipients": {uses: 1, reason: "the home's own owners today, as the address list of its reminder; nobody else is told who they are"}
   "referral_packet_pdf": {uses: 4, reason: "The packet the board makes for the association's counsel: one case and only its own account's entries, owners and letters"}
-  "reminder_emails": {uses: 1, reason: "reminder recipients"}
+  "reminder_asks": {uses: 1, reason: "daily job, no actor: the home's own open case, to leave out debt a formal notice already asks for"}
   "send_courtesy_email": {uses: 1, reason: "Whether this home already had its reminder this month, before the daily run or a board member sends one"}
   "timeline": {uses: 1, reason: "collection timeline"}
   "timelines": {uses: 1, reason: "collection timeline"}
@@ -2016,18 +2028,27 @@
   "check_plans": {uses: 1, reason: "payment plan check"}
   "covered_charges": {uses: 1, reason: "payment plan charges"}
   "for_owner": {uses: 1, reason: "owner payment plans"}
+  "kept_plan": {uses: 1, reason: "the home's own approved plan, for its statement, reminder and late fees; the caller read the account"}
   "late_fee_suspended": {uses: 1, reason: "late fees suspended"}
   "late_fee_suspended_lots": {uses: 1, reason: "late fees suspended"}
+  "not_due_yet": {uses: 1, reason: "amounts of a plan the caller already read, for the same home's statement"}
+  "on_the_way": {uses: 1, reason: "what bank payments on their way pay of a plan the caller already read, same home"}
   "paid_cents": {uses: 1, reason: "payment plan progress"}
   "plan_for_case": {uses: 1, reason: "payment plan of a case"}
   "plan_kept": {uses: 1, reason: "payment plan kept"}
   "prepare": {uses: 1, reason: "plan case"}
   "schedule": {uses: 1, reason: "payment plan schedule"}
+  "statement_words": {uses: 1, reason: "a statement whose caller already read the account: its own plan's next installment in one sentence"}
 "ledger/payment_slips.py":
   "homes": {uses: 1, reason: "payment slips: every home"}
   "slips": {uses: 1, reason: "payment slips: the home's installments"}
 "ledger/period_statements.py":
   "download": {uses: 1, reason: "period statement account"}
+"ledger/prepaid_gap.py":
+  "gap_for": {uses: 1, reason: "an account the caller already read: its own credit and posted months, for its statement and My account"}
+  "line_for_account": {uses: 1, reason: "the statement being made: its own account by id, one sentence printed on it"}
+  "line_for_home": {uses: 1, reason: "My account calls it for a home in the viewer's own scope: the open account's one sentence"}
+  "only_the_rise_is_open": {uses: 1, reason: "late fees read one charge's own home and account: which payments paid its months"}
 "ledger/resale.py":
   "_prefill": {uses: 3, reason: "resale certificate prefill for the board member preparing it: the last certificate and settings"}
   "current_insurance": {uses: 1, reason: "resale certificate insurance"}
@@ -2147,12 +2168,12 @@
   "_rose": {uses: 1, reason: "The sum of one account's entries, for the worker to compare; only whether it jumped is kept"}
   "_with_attorney": {uses: 1, reason: "automatic statements: whether a home on the batch has a case with the attorney (its statement waits)"}
 "ledger/statement_email.py":
+  "_nothing_to_pay": {uses: 1, reason: "the statement email's own account: whether this month was covered by its credit"}
   "_owed_a_letter": {uses: 1, reason: "the worker finds the account's own owners whose statement email failed, ids only"}
   "deliver_mail_fallback": {uses: 1, reason: "statement mailed after a failed email (system after-commit send, that account only)"}
   "recipients": {uses: 1, reason: "statement email recipients"}
   "send_for_account": {uses: 2, reason: "The one account a statement email is for and its sent mark, kept from changing hands while it is sent; run for the board's send or the owner's own"}
   "send_monthly_statements": {uses: 1, reason: "statement emails"}
-  "status_line": {uses: 1, reason: "statement email charge"}
 "ledger/statement_send.py":
   "_account_owner_ids": {uses: 1, reason: "statement send: the account's owners"}
   "_names_of": {uses: 1, reason: "statement send: owner names"}
@@ -2372,6 +2393,7 @@
   "installment_amount": {uses: 1, reason: "the closing day of the account being charged, so a seller pays no installment due after the sale; callers check who may see the amount"}
   "next_charge": {uses: 1, reason: "autopay next date"}
   "next_charge_kind": {uses: 1, reason: "autopay next date"}
+  "on_hold": {uses: 1, reason: "whether the board, a restore or the opening balances hold the home's automatic payments; a yes or no, no owner data"}
   "ownership_changed": {uses: 1, reason: "autopay ownership ended"}
   "payer_emails": {uses: 1, reason: "autopay emails"}
   "payer_items": {uses: 1, reason: "autopay to-dos"}
@@ -2379,12 +2401,17 @@
   "pays_installments": {uses: 1, reason: "the home's own autopay state; callers already scoped the home"}
   "poll_attempts": {uses: 1, reason: "autopay poll"}
   "poll_setups": {uses: 1, reason: "autopay setups poll"}
+  "posted_late_cents": {uses: 1, reason: "daily job, no actor: the home's own months posted late, amounts only, for reminders and collection steps"}
+  "posted_late_pays": {uses: 1, reason: "daily job, no actor: only among the home's own charges the reminder already read, an amount only"}
   "prepaid_through": {uses: 1, reason: "autopay prepaid"}
+  "retry_cents": {uses: 1, reason: "daily job, no actor: the home's own failed automatic payment, an amount only"}
   "retry_due": {uses: 1, reason: "autopay retries"}
+  "retry_pays": {uses: 1, reason: "daily job, no actor: which of the home's own late charges the second try pays, an amount only"}
   "set_installments": {uses: 1, reason: "payer checked by flow.require_can_pay before the account is read"}
   "shortfall": {uses: 1, reason: "autopay shortfall: one home's own figures for the note on its My account and Dashboard (callers pass a lot already in the viewer's scope)"}
   "start_setup_with_id": {uses: 2, reason: "the payer checked by flow.require_can_pay; counts the payer's own set-ups for the hourly limit, then stores the new set-up's Stripe session id"}
   "state": {uses: 1, reason: "autopay state"}
+  "statement_line": {uses: 1, reason: "the statement email's own account: what its automatic payment covers of the amount due"}
   "status_line": {uses: 1, reason: "autopay status line"}
   "will_pay": {uses: 1, reason: "whether the board turned down the yearly payment a month belongs to, for one account the dues reminder job names"}
 "payments/autopay_review.py":

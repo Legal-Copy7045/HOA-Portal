@@ -224,6 +224,18 @@ def test_a_payment_on_its_way_waits_and_shows(due):
     assert not [t for t in titles(due["board"]) if "First notice" in t]  # nothing to do
 
 
+@pytest.mark.parametrize(
+    ("name", "value", "why"),
+    [("retry_cents", 150_00, "RETRY"), ("posted_late_cents", {"2026-05": 150_00}, "POSTED_LATE")],
+)
+def test_an_automatic_payment_about_to_be_made_waits(due, name, value, why):
+    with mock.patch(f"payments.autopay.{name}", return_value=value):
+        on(due)
+        assert collection_auto.run() == "0 sent"
+        assert held_reason(due) == getattr(collection_auto, why)
+    assert not letters().exists()
+
+
 def test_the_page_says_why_the_portal_waits(due, client):
     deposit(150_00, "ZELLE FROM SPOUSE LLC")
     on(due)

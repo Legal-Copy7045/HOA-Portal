@@ -2,6 +2,7 @@
 month, what it says, the attached PDF, the autopay hook and the audit."""
 
 import datetime
+import re
 import sys
 import types
 
@@ -133,7 +134,8 @@ def test_owner_gets_the_statement_with_pdf_amount_and_links(
     assert msg.subject.endswith(f"Your {month} assessment statement")
     assert w["lot"].street_address in msg.body
     assert "Amount due now: $45.00" in msg.body
-    assert "Please pay $45.00 by" in msg.body
+    # By the due day; "now" once it has passed.
+    assert re.search(r"Please pay \$45\.00 (by \w+ \d+, \d{4}|now)\.", msg.body)
     assert reverse("my_account") in msg.body and reverse("my_profile") in msg.body
     assert "you chose email for notices, statements and letters" in msg.body
     assert "token" not in msg.body.lower()
@@ -270,7 +272,9 @@ def test_nothing_to_pay_wording(w, mailoutbox):
 
 def test_autopay_hook_is_used_when_present(w, mailoutbox, monkeypatch):
     module = types.ModuleType("payments.autopay")
-    module.describe_for_statement = lambda account: f"Autopay will pay this ({account.pk})."
+    said = "Autopay will pay this ({})."
+    module.describe_for_statement = lambda account: said.format(account.pk)
+    module.statement_line = lambda account: (said.format(account.pk), 0)
     monkeypatch.setitem(sys.modules, "payments.autopay", module)
     services.post_monthly_assessments(year=YEAR, month=MONTH, actor=SYSTEM)
     statement_email.send_for_account(w["account"], year=YEAR, month=MONTH)

@@ -22,7 +22,9 @@ owner's acknowledgment of it (D-ARC-ACK, owner 2026-12-04).
 * **Reminders** (``ApprovalReminder``): the daily job (paused on the test box)
   emails the letter again every ``arc.approval_reminder_days`` (3) while
   nobody acknowledged it, to the owners who owned the home at the decision
-  and still do (a new owner is never nagged). Stops on acknowledgment, when
+  and still do (a new owner is never nagged). Stops after ``MAX_REMINDERS``
+  emails (the page says so, and the owner can still acknowledge), on
+  acknowledgment, when
   the request is withdrawn or completed, when a later decision replaced the
   approval, when the home is sold, or when a board member stops them.
 * **The board** sees "Approval not acknowledged: <home>" on My items after
@@ -222,6 +224,8 @@ def paragraphs(text: str) -> list[str]:
 # Reminders pause while the owner appeals the approval (review L2).
 PAUSED_STATES = frozenset({"appeal"})
 WEEKLY = 7  # owner 2026-12-04 (review M4): every few days for the first weeks, then weekly
+MAX_REMINDERS = 12  # about seven weeks at every 3 days, then they end (#655)
+STOP_ENDED = "Take off the board's list"
 
 
 def latest_decision(req):
@@ -425,6 +429,11 @@ class Waiting:
     def paused(self) -> bool:
         return self.req.state in PAUSED_STATES
 
+    @property
+    def ended(self) -> bool:
+        """Every reminder went out: no more are emailed."""
+        return len(self.sent) >= MAX_REMINDERS
+
     def age(self, today=None) -> int:
         return ((today or timezone.localdate()) - timezone.localdate(self.decision.decided_at)).days
 
@@ -434,7 +443,7 @@ class Waiting:
     def reminder_due(self, today=None) -> bool:
         from community.rules import rule
 
-        if self.stop is not None or self.paused or not self.targets:
+        if self.stop is not None or self.paused or self.ended or not self.targets:
             return False
         today = today or timezone.localdate()
         every = rule("arc.approval_reminder_days") or 3
@@ -443,13 +452,14 @@ class Waiting:
         return timezone.localdate(self.last_sent()) + datetime.timedelta(days=every) <= today
 
     def board_item_due(self, today=None) -> bool:
-        """The board is asked after the set number of days, or at once when
-        no owner gets email; not while stopped or under appeal."""
+        """The board is asked after the set number of days, once the reminders
+        have ended, or at once when no owner gets email; not while stopped or
+        under appeal."""
         from community.rules import rule
 
         if self.stop is not None or self.paused:
             return False
-        if not self.targets:
+        if self.ended or not self.targets:
             return True
         return self.age(today) >= (rule("arc.approval_unacknowledged_days") or 30)
 
@@ -813,7 +823,9 @@ def board_item_due(req, decision, today: datetime.date | None = None) -> bool:
     return bool(w and w.decision.pk == decision.pk and w.board_item_due(today))
 
 
-def _reminder_email(req, decision, notice, *, attached: bool) -> tuple[str, str]:
+def _reminder_email(
+    req, decision, notice, *, attached: bool, last: bool = False
+) -> tuple[str, str]:
     from django.conf import settings
 
     from core.site_name import short_name
@@ -843,6 +855,11 @@ def _reminder_email(req, decision, notice, *, attached: bool) -> tuple[str, str]
         )
     else:
         start = "Once you acknowledge, you may start the work as the approval allows."
+    after = (
+        "This is our last reminder. You can still acknowledge it on the request's page at any time."
+        if last
+        else "We will remind you again until someone from your home acknowledges it."
+    )
     body = (
         f"Your architectural request “{title}”{at} was approved on {day:%B} {day.day}, "
         f"{day.year}. Nobody from your home has acknowledged the approval yet.\n\n"
@@ -850,8 +867,7 @@ def _reminder_email(req, decision, notice, *, attached: bool) -> tuple[str, str]
         "Sign in, read “About this approval” on the request's page, "
         f"check “{CHECKBOX}” and press {ACK_BUTTON}:\n{link}\n\n"
         f"{HEADING}\n\n{notice.text}\n\n"
-        f"{letter} We will keep reminding you until someone from your home acknowledges "
-        f"it.\n\n-- \n{settings.SITE_NAME}"
+        f"{letter} {after}\n\n-- \n{settings.SITE_NAME}"
     )
     return subject[:200], body
 
@@ -877,7 +893,13 @@ def send_reminder(w: Waiting) -> int:
                 continue
             done.add(address.lower())
             data = letters.for_person(pid)
-            subject, body = _reminder_email(req, decision, w.notice, attached=data is not None)
+            subject, body = _reminder_email(
+                req,
+                decision,
+                w.notice,
+                attached=data is not None,
+                last=len(w.sent) + 1 >= MAX_REMINDERS,
+            )
             message = EmailMessage(subject, body, None, [address], connection=connection)
             # Owner 2026-12-12: the button reads Acknowledge Approval.
             message.portal_buttons = {_ack_link(req): ACK_BUTTON}
@@ -995,12 +1017,16 @@ def page_context(user, req) -> dict:
         and may_acknowledge(user, req),
         "approval_staff": staff,
     }
-    if staff and ack is None:
+    if ack is None and (staff or out["can_acknowledge"]):
         w = waiting_for(req)
+        # The owner reads it too: the emails are over, acknowledging is not.
+        out["approval_ended"] = bool(w and w.ended and w.stop is None and not w.paused)
+    if staff and ack is None:
         stop = w.stop if w else stopped(decision)
         out.update(
             {
                 "approval_reminders": len(w.sent) if w else 0,
+                "approval_max_reminders": MAX_REMINDERS,
                 "approval_stopped": stop,
                 "approval_stopped_name": _user_name(stop.stopped_by_id) if stop else "",
                 "approval_waiting": w is not None,
@@ -1106,10 +1132,17 @@ def my_items(user) -> list:
                     f"Approval not acknowledged: {req.lot.label}",
                     f"Request #{req.pk} · {req.title}: approved "
                     f"{short_date(timezone.localdate(w.decision.decided_at))}; no owner has "
-                    "acknowledged it. Reminders go on until you stop them.",
+                    "acknowledged it. "
+                    + (
+                        "The email reminders have ended; the owner can still acknowledge it."
+                        if w.ended
+                        else f"Email reminders end after {MAX_REMINDERS}, or when you stop them."
+                        if w.has_email
+                        else "No owner gets official notices by email, so none are emailed."
+                    ),
                     url + "#approval-notice",
                     "warning",
-                    action_label="Stop reminders",
+                    action_label=STOP_ENDED if w.ended else "Stop reminders",
                     action_url=url + "#approval-notice",
                 )
             )

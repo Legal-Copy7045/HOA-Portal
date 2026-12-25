@@ -21,6 +21,19 @@ def rollout_board_nudge(timestamp: int) -> int:
     return rollout.weekly_board_nudge()
 
 
+@schedule.local("37 10 * * *")  # daily, 10:37 community time
+@app.task(queue="maintenance", queueing_lock="invitation_last_days", lock="invitation_last_days")
+def invitation_last_days(timestamp: int) -> int:
+    """One reminder with a fresh link in the last days of an emailed invitation (#655);
+    paused on the test box."""
+    from accounts import invite_last_days
+    from core import environment
+
+    if environment.paused("invitation_last_days"):
+        return 0
+    return invite_last_days.send()
+
+
 @app.task(queue="email", retry=3)
 def send_signup_notice(user_id: int) -> bool:
     """ "Your account was activated" with "This wasn't me" (D-OWNER-SETUP): only

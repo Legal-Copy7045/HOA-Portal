@@ -50,13 +50,15 @@ NOT_MAILED = "the first notice isn't marked as mailed"
 HAS_PLAN = "a payment plan waits for the board's decision"
 QUESTION = "a billing question from this home is still open"
 ON_ITS_WAY = "a bank payment is on its way"
+RETRY = "a failed automatic payment is about to be tried again"
+POSTED_LATE = "an automatic payment is about to charge a month that was posted late"
 DEPOSIT = "a bank deposit that may be this owner's payment isn't on the account yet"
 SAME_AMOUNT = "a bank deposit that names nobody is exactly what this home owes"
 CREDIT = "an expense claim the owner asked to have credited isn't on the account yet"
 MAIL_DOWN = "the mail service did not take the reminder, so it is tried again"
 TURN = "more notices are due than go out in one day, so it follows on a next working day"
 # Time settles these, so nobody is asked: the page shows them and the portal goes on by itself.
-ONLY_WAITS = (ON_ITS_WAY, SAME_AMOUNT, CREDIT, TURN, MAIL_DOWN)
+ONLY_WAITS = (ON_ITS_WAY, RETRY, POSTED_LATE, SAME_AMOUNT, CREDIT, TURN, MAIL_DOWN)
 BOARD_HOME = "it is a board member's own home"
 REFUSED = "the portal's checks refused it; the home's collection page says why"
 OVER = "it owes more than the {most} the portal may write about"
@@ -133,6 +135,7 @@ def payment_concerns(lot_ids) -> dict[int, str]:
     from ledger import statement_checks
     from ledger.accounts import current_account_id
     from operations import claim_credit
+    from payments.autopay import posted_late_cents, retry_cents
     from payments.bank_status import all_processing_cents
 
     if not lot_ids:
@@ -146,6 +149,10 @@ def payment_concerns(lot_ids) -> dict[int, str]:
         account_id = current_account_id(lot_id)
         if all_processing_cents(lot_id) > 0:
             out[lot_id] = ON_ITS_WAY
+        elif retry_cents(lot_id) > 0:
+            out[lot_id] = RETRY
+        elif posted_late_cents(lot_id):
+            out[lot_id] = POSTED_LATE
         elif account_id in deposits:
             out[lot_id] = DEPOSIT
         elif account_id in credits:

@@ -730,3 +730,65 @@ def test_l7_a_letter_that_cannot_be_made_still_sends_the_email_and_alerts(w):
     assert "on the request's page" in owner_mail[0].body
     alerts = [m for m in mail.outbox if "could not be made" in m.subject]
     assert alerts and alerts[0].to == [sysadmin.email]
+
+
+# --- The reminders end (#655, D-PRACTICE-YEAR) ------------------------------------------------
+
+
+def _until_ended(w, days=60):
+    """Run the daily job for ``days`` days; the emails and the day the last one went."""
+    mail.outbox.clear()
+    last = 0
+    for day in range(1, days + 1):
+        with _later(day):
+            if an.run_reminders()["reminded"]:
+                last = day
+    return list(mail.outbox), last
+
+
+def test_the_reminders_end_after_a_set_number_and_the_last_one_says_so(w):
+    _approve(w)
+    sent, last = _until_ended(w, 70)
+    assert len(sent) == an.MAX_REMINDERS and 45 <= last <= 50
+    assert "This is our last reminder" in sent[-1].body
+    assert all("This is our last reminder" not in m.body for m in sent[:-1])
+    assert all("We will remind you again" in m.body for m in sent[:-1])
+
+
+def test_the_page_says_the_reminders_ended_and_the_owner_can_still_acknowledge(w, client):
+    req, _decision = _approve(w)
+    client.force_login(w["owner"])
+    url = reverse("arc_detail", args=[req.pk])
+    _until_ended(w, 40)
+    assert 'data-testid="approval-ended"' not in client.get(url).content.decode()
+    _until_ended(w)
+    with _later(61):
+        client.force_login(w["owner"])
+        page = client.get(url).content.decode()
+        assert 'data-testid="approval-ended"' in page and "acknowledge it here at any time" in page
+        client.force_login(w["board"])
+        page = client.get(url).content.decode()
+        assert "The email reminders have ended: 12 were sent" in page
+        assert "Take off the board" in page
+        title = f"Approval not acknowledged: {req.lot.label}"
+        assert title in _titles(w["board"])  # still the board's to look at
+        assert f"Acknowledge the approval of request #{req.pk}" in _titles(w["owner"])
+        _ack(req, w["owner"])
+        assert title not in _titles(w["board"])
+
+
+def test_the_board_can_take_an_ended_one_off_its_list(w):
+    req, _ = _approve(w)
+    _until_ended(w)
+    with _later(61):
+        an.stop_reminders(req, actor=w["board"])
+        assert f"Approval not acknowledged: {req.lot.label}" not in _titles(w["board"])
+
+
+def test_the_board_hears_as_soon_as_the_reminders_end(w):
+    community.set_rule(key="arc.approval_reminder_days", value="1", citation="", actor=SYSTEM)
+    req, _ = _approve(w)
+    sent, last = _until_ended(w, 20)
+    assert len(sent) == an.MAX_REMINDERS and last == 12
+    with _later(13):
+        assert f"Approval not acknowledged: {req.lot.label}" in _titles(w["board"])

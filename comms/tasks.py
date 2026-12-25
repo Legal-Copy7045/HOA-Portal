@@ -342,6 +342,26 @@ def send_arc_appeal_email(context, request_id: int) -> int:
         return send_board_email(request_id)
 
 
+@app.task(queue="email", retry=EMAIL_RETRY, pass_context=True)
+def send_arc_review_email(context, request_id: int) -> int:
+    """Tell the reviewers that a request waits for their vote (once per person and round)."""
+    from arc.review_emails import send_started
+    from core.email import mail_tried
+
+    with mail_tried(again=bool(context.job.attempts)):
+        return send_started(request_id)
+
+
+@app.task(queue="email", retry=EMAIL_RETRY, pass_context=True)
+def send_arc_deemed_email(context, decision_id: int) -> int:
+    """Tell the reviewers and the board that a request was approved by the deadline."""
+    from arc.review_emails import send_deemed
+    from core.email import mail_tried
+
+    with mail_tried(again=bool(context.job.attempts)):
+        return send_deemed(decision_id)
+
+
 # Send pressed on a mailing (owner 2026-12-04): the letters go from here, one
 # by one, while the page follows. Tried again when the service could not be
 # reached (about 25 s, 2 min, 10 min and 52 min later); each try carries on

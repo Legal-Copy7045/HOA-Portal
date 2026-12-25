@@ -193,6 +193,11 @@ PEOPLE_FACING_JOBS: tuple[Job, ...] = (
         "arc.tasks.arc_approval_reminders",
     ),
     Job(
+        "invitation_last_days",
+        "Reminders before an invitation's link runs out",
+        "accounts.tasks.invitation_last_days",
+    ),
+    Job(
         "owner_comm_reminders",
         "Reminders to mail owner notices' paper letters",
         "comms.tasks.owner_comm_reminders",

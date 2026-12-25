@@ -2314,6 +2314,8 @@ def record_board_seat(
         with transaction.atomic(), system_access("record_board_seat"):
             sole_board.serialize()  # Aikido #16
             before = sole_board.board_people_now()
+            if _elected or _second_approval:
+                _close_term_before(person, term_start, actor=actor, request=request)
             seat = BoardSeat.objects.create(
                 person=person,
                 seat_type=seat_type,
@@ -2337,7 +2339,10 @@ def record_board_seat(
             # D177: a second board member seated ends the sole-board rule.
             sole_board.seat_recorded(before, actor=actor, request=request)
     except IntegrityError as exc:
-        raise CommunityError("That person already holds a seat during that period.") from exc
+        raise CommunityError(
+            "That person already holds a seat during that period. End that seat first, "
+            "on the person's page, or choose a start day after it."
+        ) from exc
     # D121: a newly seated board member is sent the standing acknowledgements
     # (code of conduct, confidentiality...) once the seat starts; the daily
     # sweep catches future-dated seats and logins made later.
@@ -2349,6 +2354,54 @@ def record_board_seat(
         # login for themselves; the whole board now hears about every seat.
         _board_notice("board_seat_recorded")
     return seat
+
+
+def term_before(person: Person, term_start: datetime.date) -> BoardSeat | None:
+    """The open seat a new term from ``term_start`` follows: the person is on the board
+    already, with no end recorded (re-elected, or appointed again; #655)."""
+    with system_access("the seat a new term follows"):
+        return (
+            BoardSeat.objects.active(term_start)
+            .filter(person=person, ended_on__isnull=True, term_start__lt=term_start)
+            .first()
+        )
+
+
+def seat_follows(nomination) -> str:
+    """For whoever approves a proposed seat: that it ends the member's present term."""
+    if term_before(nomination.person, nomination.term_start) is None:
+        return ""
+    day = nomination.term_start
+    return (
+        f". Already on the board: approving it ends the present term on {day:%B} {day.day}, "
+        f"{day.year} and starts the new one that day"
+    )
+
+
+def _close_term_before(person: Person, term_start: datetime.date, *, actor, request) -> None:
+    """End the seat the new term follows on the day it starts, so the member keeps their
+    access and offices without a gap. Only with the owners' vote or a second board
+    member's approval behind the new term."""
+    seat = term_before(person, term_start)
+    if seat is None:
+        return
+    seat = BoardSeat.objects.select_for_update().get(pk=seat.pk)
+    if seat.ended_on is not None:  # a resignation saved meanwhile is never written over
+        raise CommunityError("That person's present seat was just ended. Look again, then decide.")
+    seat.ended_on, seat.end_reason = term_start, SeatEndReason.TERM_EXPIRED
+    seat.save(update_fields=["ended_on", "end_reason"])
+    _audit(
+        "seat.ended",
+        actor=actor,
+        request=request,
+        target=seat,
+        metadata={
+            "person_id": person.pk,
+            "ended_on": _iso(term_start),
+            "reason": SeatEndReason.TERM_EXPIRED.value,
+            "new_term": True,  # not a removal (core.sole_board)
+        },
+    )
 
 
 def end_board_seat(

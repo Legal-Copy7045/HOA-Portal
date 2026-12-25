@@ -208,8 +208,10 @@ def test_an_automatic_bank_debit_on_its_way_is_not_asked_for_again(client, aw):
     assert short["left_cents"] == OLD
 
 
-@pytest.mark.parametrize("included", [False, True])
-def test_an_installment_a_bank_payment_is_paying_is_not_the_next_payments(client, aw, included):
+@pytest.mark.parametrize(("included", "automatic"), [(False, False), (True, False), (True, True)])
+def test_an_installment_a_bank_payment_is_paying_is_not_the_next_payments(
+    client, aw, included, automatic
+):
     """Catch-up #321: 5,000 of installments posted, and a one-time bank payment for them on its
     way. The next automatic payment does not pay them, and they are not offered for it."""
     from ledger import allocation
@@ -225,7 +227,20 @@ def test_an_installment_a_bank_payment_is_paying_is_not_the_next_payments(client
         for v in allocation.open_charges(aw["lot"].pk)
         if v.entry.kind == "special_assess" and v.open_cents
     ]
-    _bank_payment_for(aw, installment)
+    checkout = _bank_payment_for(aw, installment)
+    if automatic:  # one of ours on its way is not taken off a second time either
+        from core.scoping import system_access
+        from payments.models import AutopayAttempt
+        from payments.tests.test_autopay import _account
+
+        with system_access("t"):
+            AutopayAttempt.objects.create(
+                lot=aw["lot"],
+                account=_account(aw["lot"]),
+                charge=installment,
+                period=aw["period"],
+                checkout=checkout,
+            )
     short = autopay.shortfall(aw["lot"].pk)
     assert short["left_cents"] == OLD and short["installments_cents"] == 0
 

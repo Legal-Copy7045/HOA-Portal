@@ -313,11 +313,13 @@ def standing(account: Account, today: datetime.date | None = None) -> Standing:
         return s
     if owed <= 0 or not collection_policy.active():
         return s
-    owed, since = s.asked_cents, min(on for on, _c in asked)
+    owed = s.asked_cents
     minimum = rule(collection_policy.MIN_RULE) or 0
     if owed < minimum:
         s.status += f" · below the policy's minimum ({format_cents(minimum)})"
         return s
+    # The notices' days start when the go-live grace period ends, as for today's owners.
+    since, _let_go = go_live.notices_start(asked, today, minimum)
     days = {st["key"]: st["days"] for st in collection_policy.steps()}
     notice_days = int(rule("collections.notice_days") or 10)
     previous = None

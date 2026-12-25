@@ -389,6 +389,7 @@ def items_for(user) -> list[Item]:
             )
     if can(user, "seat.manage"):
         from community.models import BoardSeatNomination
+        from community.services import seat_follows
 
         for n in (
             BoardSeatNomination.objects.for_user(user).filter(outcome="").exclude(nominated_by=user)
@@ -398,7 +399,7 @@ def items_for(user) -> list[Item]:
                     Item(
                         "Second approvals",
                         f"Proposed board seat: {n.person.display_name}",
-                        "Needs a second board member",
+                        "Needs a second board member" + seat_follows(n),
                         decisions_url("second"),
                         "warning",
                         nav="approvals",
@@ -952,6 +953,23 @@ def items_for(user) -> list[Item]:
         from ledger import former_owners
 
         out.extend(former_owners.my_items(user, today))
+    if can(user, "history.view_own"):
+        # #654: what a former owner still owes on their own old account.
+        from community.account_views import former_debts
+        from core.money import format_cents
+
+        for label, cents in former_debts(user):
+            out.append(
+                Item(
+                    "My home",
+                    f"You still owe {format_cents(cents)} for {label}",
+                    "On your account from before the sale: see how to pay it",
+                    reverse("my_history"),
+                    "warning",
+                    nav="my_history",
+                    icon="wallet",
+                )
+            )
     if can(user, "workorder.manage"):
         from operations.models import WorkOrder
 

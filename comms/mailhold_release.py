@@ -438,6 +438,7 @@ def _source_changed(source: str, held_at) -> str:
     """Words when the record a message is about changed after it was held
     (a notice withdrawn or canceled, a record gone or edited), else ""."""
     area, _, pk = (source or "").partition(":")
+    pk = pk.partition(".")[0]  # "12.2.10": request 12, round 2 (arc.review_emails)
     if not pk.isdigit():
         return ""
     pk = int(pk)
@@ -475,7 +476,14 @@ def _source_changed(source: str, held_at) -> str:
         row = manager.filter(pk=pk).first()
         if row is None:
             return "What it is about no longer exists."
-        for name in ("updated_at", "changed_at", "modified_at", "withdrawn_at", "canceled_at"):
+        for name in (
+            "updated_at",
+            "changed_at",
+            "state_changed_at",
+            "modified_at",
+            "withdrawn_at",
+            "canceled_at",
+        ):
             when = getattr(row, name, None)
             if isinstance(when, datetime.datetime) and when > held_at:
                 return "What it is about changed after it was held."

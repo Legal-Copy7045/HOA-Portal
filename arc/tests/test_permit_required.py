@@ -369,6 +369,26 @@ def test_a_permit_nobody_looked_at_waits_when_the_review_time_runs_out(client, w
     assert final.outcome == req.state == ArcState.APPROVED and not final.deemed
 
 
+@pytest.mark.parametrize("on_file", [True, False])
+def test_the_deadline_email_says_who_the_permit_waits_for(w, kinds, on_file):
+    """A permit on file waits for the committee's check, a missing one for the owner."""
+    from django.core import mail
+
+    from arc import review_emails
+
+    if on_file:
+        decision = _deemed_with_a_permit(w)[1]
+    else:
+        req = _req(w, ["Fence"])
+        services.apply_deemed_approvals(timezone.localdate() + timedelta(days=60))
+        decision = Decision.objects.get(request=req)
+    mail.outbox = []
+    assert review_emails.send_deemed(decision.pk)
+    body = mail.outbox[0].body
+    assert ("committee member has checked the uploaded township permit" in body) == on_file
+    assert ("once the owner uploads the township permit" in body) == (not on_file)
+
+
 def test_a_permit_that_does_not_match_goes_back_after_the_time_ran_out(client, w, kinds):
     req, _decision = _deemed_with_a_permit(w)
     services.decide_permit(
