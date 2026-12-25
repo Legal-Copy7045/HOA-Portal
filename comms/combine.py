@@ -411,12 +411,13 @@ def create(mailings, *, actor, request=None, double_sided: bool | None = None) -
 
 
 def _part_letter(part: Mailing, index: int) -> dict | None:
+    from comms import papermail
     from community.services import paper_mail_letters
 
     groups = part.groups or []
     if index >= len(groups):
         return None
-    found = paper_mail_letters([groups[index]])
+    found = paper_mail_letters([groups[index]], on=papermail._mailed_on(part))
     if not found:
         return None
     letter = found[0]

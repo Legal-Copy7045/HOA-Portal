@@ -15,9 +15,23 @@ from core.text import single_line
 
 logger = logging.getLogger(__name__)
 
+# Sending in the worker: tried again after about 25 s, 2 min, 10 min and
+# 52 min when the relay could not be reached or refused for now.
+EMAIL_RETRY = RetryStrategy(max_attempts=5, exponential_wait=5, retry_exceptions={EmailUnavailable})
 
-@app.task(queue="email", retry=3)
+ANNOUNCEMENT_ABOUT = "announcement"  # core.email.mail_about
+
+
+@app.task(queue="email", retry=EMAIL_RETRY)
 def email_announcement(announcement_id: int) -> int:
+    """One email to each address. One the mail service refuses never stops the
+    others, and a retry goes only to the addresses it has not taken yet.
+    Returns how many addresses have it."""
+    from comms.bounces import address_hash
+    from comms.models import OutgoingEmail
+    from core.email import mail_about
+    from core.scoping import system_access
+
     announcement = Announcement.objects.get(pk=announcement_id)
     link = settings.PORTAL_BASE_URL + reverse("announcement_detail", args=[announcement.pk])
     prefix = "URGENT: " if announcement.urgent else ""
@@ -33,17 +47,34 @@ def email_announcement(announcement_id: int) -> int:
         f"  {announcement.title}\n\nRead it here (sign in first):\n{link}\n\n{volunteer}-- \n"
         f"{settings.SITE_NAME}"
     )
-    sent = 0
-    for address in recipients_for(announcement.audience):
-        send_mail(
-            f"[{short_name()}] {prefix}{single_line(announcement.title)}",
-            body,
-            None,
-            [address],
+    with system_access("announcement email: who has it"):
+        have = set(
+            OutgoingEmail.objects.filter(
+                about=f"{ANNOUNCEMENT_ABOUT}:{announcement.pk}"
+            ).values_list("address_hash", flat=True)
         )
-        sent += 1
-    Announcement.objects.filter(pk=announcement.pk).update(emailed_count=sent)
-    return sent
+    reached, failed = 0, None
+    for address in recipients_for(announcement.audience):
+        if address_hash(address) in have:
+            reached += 1
+            continue
+        try:
+            with mail_about(ANNOUNCEMENT_ABOUT, announcement.pk):
+                send_mail(
+                    f"[{short_name()}] {prefix}{single_line(announcement.title)}",
+                    body,
+                    None,
+                    [address],
+                )
+        except Exception as exc:  # one refused address never stops the others
+            if not isinstance(failed, EmailUnavailable):
+                failed = exc  # the one the worker tries again for wins
+            continue
+        reached += 1
+    Announcement.objects.filter(pk=announcement.pk).update(emailed_count=reached)
+    if failed is not None:
+        raise failed
+    return reached
 
 
 @app.task(queue="email", retry=3)
@@ -112,6 +143,21 @@ def event_reminders(timestamp: int) -> int:
         return 0
 
     return send_reminders()
+
+
+# The first try is 5 minutes after the bounce was read; then 1, 2, 3 ... hours later, about a day.
+PAPER_RETRY = RetryStrategy(max_attempts=7, linear_wait=3600)
+
+
+@app.task(queue="email", retry=PAPER_RETRY)
+def bounced_notice_on_paper(person_id: int, about: str) -> list[int]:
+    """The paper copy of a notice whose email bounced, when making it at once
+    failed (comms.bounces). Made once, however often this runs, and not for a
+    home the board has sent its paper copy to meanwhile."""
+    from comms.bounces import homes_waiting
+    from comms.owner_comms import on_bounce
+
+    return on_bounce(person_id, about, only=homes_waiting(person_id, about))
 
 
 @app.task(queue="email", retry=0)
@@ -255,11 +301,6 @@ def poll_email_activity(timestamp: int) -> dict:
     if not delivery.active():
         return {"state": "off"}
     return delivery.pull()
-
-
-# Sending in the worker: tried again after about 25 s, 2 min, 10 min and
-# 52 min when the relay could not be reached or refused for now.
-EMAIL_RETRY = RetryStrategy(max_attempts=5, exponential_wait=5, retry_exceptions={EmailUnavailable})
 
 
 @app.task(queue="email", retry=EMAIL_RETRY)

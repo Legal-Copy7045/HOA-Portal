@@ -308,6 +308,7 @@ def ingest(events, *, now=None, provider: str = "smtp2go") -> dict:
             mail_kind=outgoing.mail_kind,
             sent_at=outgoing.sent_at,
             dedupe=dedupe,
+            about=outgoing.about,
         )
         known = bounces._known_addresses() if known is None else known
         r, h = bounces.record([parsed], known=known, now=now)

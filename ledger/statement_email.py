@@ -37,7 +37,7 @@ from audit.services import record_event
 from community.models import Account, AccountContact, ContactKind, ContactProfile, Ownership
 from community.rules import rule
 from community.terms import Term, charge_term
-from core.email import KIND_HEADER, STATEMENT
+from core.email import KIND_HEADER, STATEMENT, mail_about
 from core.money import format_cents
 from core.scoping import system_access
 from core.site_name import short_name
@@ -260,6 +260,9 @@ _WHY_LINES = [
 ]
 
 
+ABOUT = "monthly_statement"  # core.email.mail_about, with the StatementEmail's id
+
+
 def send_for_account(account: Account, *, year: int, month: int, term: Term | None = None) -> int:
     """Email this month's statement to the account's people, once. Returns
     how many emails were sent (0 when it was sent before or nobody wants it)."""
@@ -284,7 +287,7 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
                 return 0
             try:
                 with transaction.atomic():
-                    StatementEmail.objects.create(
+                    marker = StatementEmail.objects.create(
                         account=account, period=period, recipients=len(people)
                     )
             except IntegrityError:
@@ -325,7 +328,8 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
         # No names or numbers in the file name.
         message.attach(f"statement-{period}.pdf", pdf, "application/pdf")
         try:
-            message.send()
+            with mail_about(ABOUT, marker.pk):
+                message.send()
             sent += 1
         except Exception:
             failed += 1
@@ -352,7 +356,7 @@ def _code_lines(account) -> list[str]:
 
 def _mail_after_failed_email(account: Account, *, year: int, month: int) -> None:
     """Aikido PR 224 (D-NOLOGIN): an owner without a login has no My account
-    to fall back on, so when their statement email fails the account's
+    to fall back on, so when their statement email fails their
     statement goes by mail (``deliver_mail_fallback``), and the
     once-a-month marker never leaves them with neither. Kept as a send
     record and tried until done (D-SENDREC, ``comms.after_commit``). A
@@ -379,8 +383,64 @@ def _mail_after_failed_email(account: Account, *, year: int, month: int) -> None
         )
 
 
+def _owed_a_letter(account: Account, send) -> set[int]:
+    """The owners whose statement email failed and who have no sign-in: the
+    only ones the fallback writes to (owner 2026-12-17: as little by post as
+    possible). An owner whose own email went, or who takes statements on
+    paper anyway (``comms.paper_statements``), gets no second one; nor does a
+    household member, who is not on the deed. While one owner's email counts
+    for the home (``ONE_OWNER_RULE``) and none went, the owners it covered
+    get the letter too."""
+    from comms.bounces import address_hash
+    from comms.models import OutgoingEmail
+    from comms.owner_comms import one_owner_rule
+    from community.models import Person
+    from community.services import EMAIL, delivery_choice, email_on_file
+    from ledger.accounts import current_account_id
+    from ledger.statement_send import _account_owner_ids
+    from payments.pay_codes import signed_up
+
+    today = timezone.localdate()
+    with system_access("statement mailed after a failed email"):
+        marker = StatementEmail.objects.filter(account=account, period=send.period).first()
+        went = (
+            set(
+                OutgoingEmail.objects.filter(about=f"{ABOUT}:{marker.pk}").values_list(
+                    "address_hash", flat=True
+                )
+            )
+            if marker is not None
+            else set()
+        )
+        if account.pk == current_account_id(account.lot_id):
+            owners = set(
+                Ownership.objects.active(today)
+                .filter(lot_id=account.lot_id)
+                .values_list("person_id", flat=True)
+            )
+        else:
+            owners = set(_account_owner_ids(account, today))
+        people = list(Person.objects.filter(pk__in=owners).select_related("user"))
+        profiles = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=owners)}
+        signs_in = signed_up([p.user_id for p in people if p.user_id and p.user.is_active])
+    out = set()
+    for person in people:
+        profile = profiles.get(person.pk)
+        email = email_on_file(person)
+        chose = delivery_choice(profile) == EMAIL or bool(
+            # They went back to mail since the email failed.
+            profile and profile.consent_changed_at and profile.consent_changed_at >= send.created_at
+        )
+        if chose and email and person.user_id not in signs_in and address_hash(email) not in went:
+            out.add(person.pk)
+    if out and not went and one_owner_rule()[0]:
+        out |= {p.pk for p in people if delivery_choice(profiles.get(p.pk)) != EMAIL}
+    return out
+
+
 def deliver_mail_fallback(send) -> None:
-    """Mail the statement whose email failed (``comms.after_commit``): the
+    """Mail the statement to the owners whose email failed
+    (``_owed_a_letter``; ``comms.after_commit``): the
     board's Send statement, Mail, by the system, for that account itself
     (Aikido PR 224 round 3: never the home's account of the day, which may
     be a newer owners'), the failed month when it falls in the account,
@@ -392,6 +452,9 @@ def deliver_mail_fallback(send) -> None:
 
     with system_access("statement mailed after a failed email"):
         account = Account.objects.select_related("lot").get(pk=send.target_id)
+    owed = _owed_a_letter(account, send)
+    if not owed:
+        return  # a household member's email failed, or everyone has it by now
     statement_send.send(
         account.lot,
         channel=statement_send.MAIL,
@@ -399,6 +462,7 @@ def deliver_mail_fallback(send) -> None:
         again=True,
         actor=SYSTEM,
         account=account,
+        only=owed,
     )
 
 

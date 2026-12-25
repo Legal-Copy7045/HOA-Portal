@@ -426,8 +426,11 @@ def recipients_for(audience: str) -> list[str]:
     out = [u.email for u in users]
     if audience == Audience.MEMBERS:
         # Extra addresses people asked to get notices at (their own choice).
-        out += [e for e in notice_emails_for_users(users) if e not in out]
-    return out
+        out += notice_emails_for_users(users)
+    once: dict[str, str] = {}  # an address two people share gets one email
+    for address in out:
+        once.setdefault(address.strip().lower(), address)
+    return list(once.values())
 
 
 def create_event(

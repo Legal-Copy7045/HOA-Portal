@@ -2685,3 +2685,7 @@
   check: "On an iPhone set to High Efficiency (Settings, Camera, Formats), take a photo upright and one sideways. Add both to a home change request (ARC) from Safari, from the photo library and from Files: each is listed as a .jpg, its small picture shows, it opens the right way up and the colors look as they do on the phone. Do the same with a .heic file on a Windows computer: the file window shows it. Email one to the association's inbox: it opens there too. Upload a 48 megapixel photo: it is taken within a few seconds (MAN-1600, D-HEIC)."
   steps: "Test site with the malware scanner running; an owner login; an iPhone and a Windows computer; made-up photos."
   last: "not done yet"
+- key: "a bounced owner notice becomes a letter with Amazon SES"
+  check: "On the test site sending through Amazon SES, with a demo owner who chose email and whose address is bounce@simulator.amazonses.com (Amazon's own test address): draft an owner notice and have another board member approve it. Within 10 minutes the notice's page shows that owner as Email bounced and a letter for that home, and only that home, waits on Paper mail. With Bounced email switched on, a second notice shows a letter for that owner at once and sends them no email. Do the same with SMTP2GO and an address that rejects mail (D-REACH)."
+  steps: "Test site with fictional data and Amazon SES connected with its reports; two demo board members; made-up owners only; never mark the letters mailed."
+  last: "not done yet"

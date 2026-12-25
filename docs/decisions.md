@@ -5100,3 +5100,15 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Choices**: any owner of the requesting home is the requester. Someone on the association's records who owns no home (a tenant, a household member, the manager, a board member) is called what they are, not unknown. A From address the mail server did not confirm is matched to nobody, since anyone can write one. The note is worked out from today's records while the form waits and is not kept; the email itself keeps the address. A vendor's address reads as unknown: vendor records are not opened to ARC reviewers for this. An ARC reviewer checking the form does see the sender's name, home and tie to the community, even when the home has nothing to do with the request: they need it to judge the form, and the Inbox already shows them the sender's name.
 
 **Not chosen**: refusing or accepting a form by its sender. A person checks every form.
+
+## D-REACH. Every message reaches the people it is for, once (2026-12-25)
+
+A check of everything the portal sends found places where a message was lost, sent twice or prepared for the wrong co-owner.
+
+- **Refused for now is not refused for good.** An announcement goes on past an address the email service refuses, and only that address is tried again. Held mail that can't go when the hold opens keeps its copy for six more days instead of being marked skipped. Six days, because a release is resumed for seven.
+- **A notice that can't go by email goes on paper**, whichever email service is used, and when a held one is skipped. While Bounced email is on, a new notice to an address known to bounce goes straight on paper. With it off nobody could see or clear a bounce, so the portal tries the address again and mails the letter when it bounces.
+- **Paper only for who needs it.** A failed statement email makes a letter for the owners left without a statement, not for the whole home (the owner's rule: post as little as possible).
+- **A letter to co-owners follows the deed.** One who has left it is no longer named and their address is not used; a letter already mailed keeps its names.
+- **People added to a conversation stay for the owners they were added under.** The board can add someone again.
+
+**Not changed**: a statement to an address that bounces still goes by email only, as the owner chose; sending it on paper too is the owner's decision.
