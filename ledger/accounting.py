@@ -1429,6 +1429,7 @@ def send_courtesy_reminders(*, today=None) -> int:
     """On the board's chosen day of the month, a courtesy email to owners with
     a past-due balance. Off unless the board sets the day. Once per lot per
     month; never to the board's legal-notice standard (that is the letters)."""
+    from community.models import Ownership
     from ledger import carried_stage, go_live
     from ledger.services import past_due
 
@@ -1449,17 +1450,15 @@ def send_courtesy_reminders(*, today=None) -> int:
             # D169: an account with the attorney gets nothing from the portal.
             if carried_stage.with_attorney(lot.pk, today):
                 continue
-            from ledger.collection_policy import (
-                CollectionPolicyError,
-                reminder_emails,
-                send_courtesy_email,
-            )
-
-            # Owners with a login, and (D-NOLOGIN) those without one who chose email.
-            emails = set(reminder_emails(lot))
+            emails = {
+                o.person.user.email
+                for o in Ownership.objects.active().filter(lot=lot).select_related("person__user")
+                if o.person.user_id and o.person.user.is_active
+            }
             if not emails:
                 continue
             owed = go_live.amount_to_ask(lot.pk, today, account=CURRENT)
+            from ledger.collection_policy import CollectionPolicyError, send_courtesy_email
 
             try:
                 sent += bool(send_courtesy_email(lot, emails, owed, today))

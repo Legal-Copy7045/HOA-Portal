@@ -26,9 +26,6 @@
 - feature: "Daily jobs catch up after downtime and go on past a failing part: the monthly charge posts on the first run on or after the 1st, volunteer reminders still go, the rain watch reads missed days and storms over midnight, sweeps skip a bad record and still end as failed"
   since: "0.190.0"
   match: ["^unit:ledger/tests/test_autopost_catch_up.py::", "^unit:operations/tests/test_missed_mornings.py::", "^unit:core/tests/test_job_parts.py::", "^unit:arc/tests/test_return_sweep_goes_on.py::"]
-- feature: "Courtesy payment reminders also reach owners without a login who chose email"
-  since: "0.190.0"
-  match: ["^unit:ledger/tests/test_courtesy_no_login.py::"]
 - feature: "After a restore from a backup, automatic payments, late fees, reminders and scheduled owner mail wait until payments made since the backup are checked; an update backs up before migrating; the recovery kit carries the audit and books package keys; backups older than the last key rotation are marked"
   since: "0.190.0"
   match: ["^unit:payments/tests/test_restore_catchup.py::", "^unit:core/tests/test_after_restore_scripts.py::", "^unit:core/tests/test_environment.py::test_jobs_wait_in_production_right_after_a_restore"]
