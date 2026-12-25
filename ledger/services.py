@@ -3529,17 +3529,19 @@ def post_late_fees(
     on=None,
     skip_lots=frozenset(),
     only_lots=None,
-    most_cents: int | None = None,
+    approval=None,
 ) -> int:
     """Post the late fee to each late lot for the month (once per lot and month).
     The board does this by button; SYSTEM only under the board's standing approval
     (``ledger.late_fee_auto``). ``skip_lots``: lot ids whose fee for the month was
     waived on Month close, or waits for a person. ``only_lots``: the homes that were
-    checked, nobody else; ``most_cents``: post nothing if the fee is over it by now."""
-    if actor is SYSTEM:
-        from ledger import late_fee_auto
+    checked, nobody else. ``approval``: the standing approval (its State) the portal acts
+    under; every fee asks again whether it stands, and the fee is within it."""
+    from ledger import late_fee_auto
 
-        if not late_fee_auto.on():
+    if actor is SYSTEM:
+        approval = approval or late_fee_auto.approved()
+        if approval is None:
             return 0
     else:
         _authorize(actor, "late_fee.post")
@@ -3552,7 +3554,7 @@ def post_late_fees(
         )
     if not late_fee_cited():
         raise LedgerError(LATE_FEE_UNCITED)
-    if most_cents is not None and int(fee) > most_cents:
+    if approval is not None and int(fee) > approval.limits["fee_cents"]:
         return 0
     _refuse_closed(on or timezone.localdate(), "The date of the fee")
     period = _period(year, month)
@@ -3562,6 +3564,8 @@ def post_late_fees(
             continue
         try:
             with transaction.atomic():
+                if not late_fee_auto.may_save(approval, row):
+                    continue
                 LedgerEntry.objects.create(
                     lot=row["lot"],
                     account_id=row["account_id"],

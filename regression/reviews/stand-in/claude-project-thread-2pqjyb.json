@@ -1,0 +1,108 @@
+{
+ "branch": "claude/project-thread-2pqjyb",
+ "reviewed_commit": "ef070d33a83cd2a57405f5e64962b169e29f6090",
+ "reviewed_at": "2026-12-25 19:41 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A late fee a board member typed is charged a second time when the month was posted late",
+   "file": "ledger/late_fee_auto.py",
+   "line": 157,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A hold or the go-live period on the day the fee really falls due is ignored when the month was posted late",
+   "file": "ledger/late_fee_auto.py",
+   "line": 120,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "After a sale, the late fee of a former owner in bankruptcy is listed and posted",
+   "file": "ledger/collection_holds.py",
+   "line": 119,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The late fee run does not use standing.hold, so fees can still post after a stop or a lowered limit",
+   "file": "ledger/late_fee_auto.py",
+   "line": 274,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A lowered tolerance is not noticed by collection notices and paper statements while they run",
+   "file": "ledger/collection_auto.py",
+   "line": 442,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A bank payment returned after about two months never brings its fee to Late this month, as month close promises",
+   "file": "ledger/late_fee_auto.py",
+   "line": 149,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A late fee a person typed for a month posted late is charged a second time by the portal",
+   "file": "ledger/late_fee_auto.py",
+   "line": 153,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A hold over the day a late-posted month really falls late does not spare it after the hold is lifted",
+   "file": "ledger/late_fee_auto.py",
+   "line": 109,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Late fees and collection notices do not use standing.hold, so a stop, a lowered limit or a new hold during the run is missed",
+   "file": "ledger/late_fee_auto.py",
+   "line": 244,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "With automatic late fees on, Late this month hides a month posted late, although the release notes say the board's list goes by the due day",
+   "file": "ledger/late_fee_auto.py",
+   "line": 196,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Automatic late fees and collection notices do not re-check the approval and its limits in the transaction that saves them",
+   "file": "ledger/services.py",
+   "line": 3560,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "The refusal to send a held notice is worded differently for a bankruptcy",
+   "file": "comms/print_mail.py",
+   "line": 946,
+   "outcome": "catch-up",
+   "note": "Older code, not changed here; only the sole board member could read it about their own home.",
+   "issue": "#759"
+  }
+ ]
+}

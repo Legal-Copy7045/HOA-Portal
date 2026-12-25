@@ -916,16 +916,17 @@ def post_late_fees(
     request=None,
     on: datetime.date | None = None,
     only: frozenset[int] | None = None,
-    most_cents: int | None = None,
+    approval=None,
 ) -> int:
     """Post the late fee on each late installment (once). The board by
     button; SYSTEM only under the board's standing approval (``ledger.late_fee_auto``).
-    ``only``: the charges (ids) to post for; None: every late one. ``most_cents``:
-    post nothing if the fee is over it by now."""
-    if actor is SYSTEM:
-        from ledger import late_fee_auto
+    ``only``: the charges (ids) to post for; None: every late one. ``approval``: the
+    State the portal acts under, asked again for every fee."""
+    from ledger import late_fee_auto
 
-        if not late_fee_auto.on():
+    if actor is SYSTEM:
+        approval = approval or late_fee_auto.approved()
+        if approval is None:
             return 0
     else:
         require(actor, "late_fee.post")
@@ -940,7 +941,7 @@ def post_late_fees(
 
     if not services.late_fee_cited():
         raise SpecialAssessmentError(services.LATE_FEE_UNCITED)
-    if most_cents is not None and int(fee) > most_cents:
+    if approval is not None and int(fee) > approval.limits["fee_cents"]:
         return 0
     from core import conflicts
 
@@ -953,6 +954,8 @@ def post_late_fees(
             continue  # own matters (D65): another board member posts it
         try:
             with transaction.atomic():
+                if not late_fee_auto.may_save(approval, row):
+                    continue
                 conflicts.record_own_step(
                     actor, c.lot, area="special assessment", action="late_fee"
                 )

@@ -115,8 +115,14 @@ class PastHolds:
                 open_[key] = row
             elif (began := open_.pop(key, None)) is not None:
                 self._add(began, day)
-        for row in open_.values():  # in force, or ended by the sale
-            self._add(row, row.account.closed_on if row.account_id else self._bought(row))
+        for row in open_.values():
+            self._add(row, self._ended(row))
+
+    def _ended(self, row) -> datetime.date | None:
+        """When a hold nobody lifted ended: at the sale, except a bankruptcy's (``bankrupt``)."""
+        if row.account_id is None:
+            return self._bought(row)
+        return None if row.reason == HoldReason.BANKRUPTCY else row.account.closed_on
 
     @staticmethod
     def _bought(row) -> datetime.date | None:

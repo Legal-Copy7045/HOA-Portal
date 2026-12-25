@@ -548,9 +548,10 @@ def _hold_back(mailing: Mailing, the_plan: Plan, job=None) -> list[dict]:
     unseen = mailing.kind == MailingKind.STATEMENT and job is not None and job.standing is not None
     if unseen:
         from comms import statement_autosend
-        from operations.standing import state
+        from operations import standing
 
-        unusual = statement_autosend.unusual(mailing, state(job.standing).limits["rise_cents"])
+        approval = standing.state(job.standing)
+        unusual = statement_autosend.unusual(mailing, approval.limits["rise_cents"])
     for index in dict.fromkeys(piece.group for piece in the_plan.pieces):
         if job is not None and job.asked_for(index):
             continue
@@ -564,10 +565,9 @@ def _hold_back(mailing: Mailing, the_plan: Plan, job=None) -> list[dict]:
                 held.append({**x, "why": "its mailing address can't be used"})
         already = {x["index"] for x in held}
         the_plan.skipped[:] = [x for x in the_plan.skipped if x["index"] not in already]
-        from operations import standing
 
-        # Checking a batch takes a while: a stop pressed meanwhile still counts.
-        if not standing.still(job.standing.pk):
+        # Checking a batch takes a while: a stop or a new limit meanwhile still counts.
+        if not standing.same(approval):
             raise PrintMailError(
                 "The board turned off or changed the automatic mailing of statements before the "
                 "letters went."

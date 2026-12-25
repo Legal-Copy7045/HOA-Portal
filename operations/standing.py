@@ -256,13 +256,18 @@ def still(approval_id: int) -> bool:
     return row is not None and state(row).status == IN_FORCE
 
 
-def hold(st: State) -> bool:
-    """In the transaction that saves an action: whether ``st`` is in force with the same
-    limits. Turning it off or changing it waits for that transaction, or comes first."""
-    _lock(st.approval.kind)
+def same(st: State) -> bool:
+    """Whether ``st`` is in force with the same limits as when it was read."""
     row = StandingApproval.objects.get(pk=st.approval.pk)  # its steps read again
     now = state(row)
     return now.status == IN_FORCE and now.limits == st.limits
+
+
+def hold(st: State) -> bool:
+    """``same`` in the transaction that saves an action: turning it off or changing it
+    waits for that transaction, or comes first."""
+    _lock(st.approval.kind)
+    return same(st)
 
 
 def _refuse_own(actor, spec: Spec, action: str, request, vendor) -> None:

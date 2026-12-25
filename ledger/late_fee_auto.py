@@ -27,7 +27,7 @@ from community.rules import rule, rule_with_citation
 from core.money import format_cents
 from core.policy import SYSTEM, can
 from core.scoping import system_access
-from ledger import bank_news, go_live
+from ledger import bank_news, collection_holds, go_live
 from ledger.models_auto import CollectionAutoStep as Auto
 from operations import standing
 from operations.standing_specs import LATE_FEES
@@ -36,8 +36,13 @@ JOB = "late_fees"
 SOLD = "the home was sold, so the fee would be a former owner's"
 
 
+def approved():
+    """The State of the board's approval in force, or None."""
+    return standing.in_force(LATE_FEES)
+
+
 def on() -> bool:
-    return standing.in_force(LATE_FEES) is not None
+    return approved() is not None
 
 
 def not_ready() -> str:
@@ -109,21 +114,32 @@ def _typed(first: datetime.date) -> set[tuple[int, int | None, datetime.date]]:
 def _counted(late: list[dict], today: datetime.date) -> list[dict]:
     """The rows late by the days owners really had: a charge posted after its due day
     counts its grace days from the day it was posted. The portal posts nothing earlier;
-    ``late_from`` moves with it."""
+    ``late_from`` moves with it, and a hold or the time without late fees counts on that
+    day too. ``by_due_day`` stays the day the board's own list goes by."""
     from payments.bank_status import paid_in_time
 
     out = []
+    past_holds = None
     for r in late:
         entry = r["entry"] if "entry" in r else r["charge"].entry
         posted = timezone.localdate(entry.created_at)
         if entry.posted_on < posted:
-            r = {**r, "late_from": r["late_from"] + (posted - entry.posted_on)}
-            if today < r["late_from"]:
+            past_holds = past_holds or collection_holds.PastHolds()
+            moved = r["late_from"] + (posted - entry.posted_on)
+            r = {**r, "late_from": moved, "by_due_day": r["late_from"]}
+            if today < moved or go_live.late_fee_waived(entry.posted_on, moved, today):
+                continue
+            if past_holds.cover(entry.lot_id, entry.account_id, moved):
                 continue
             if paid_in_time(entry, _open(entry, today), r["late_from"], today):
                 continue
         out.append(r)
     return out
+
+
+def _late_by_due_day(r: dict) -> datetime.date:
+    """From when a person could type this fee: the board's list goes by the due day."""
+    return r.get("by_due_day", r["late_from"])
 
 
 def _open(entry, today: datetime.date) -> int:
@@ -152,9 +168,11 @@ def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int
 
     def by_hand(r, first) -> bool:  # typed once this month was late and before the next one was
         following = (first + datetime.timedelta(days=32)).replace(day=1)
-        until = r["late_from"] + (following - first)
+        start = _late_by_due_day(r)
+        # Posted so late that the portal's day comes after that: typed until then counts too.
+        until = max(start + (following - first), r["late_from"])
         return any(
-            (lot, account) == (r["lot"].pk, r["account_id"]) and r["late_from"] <= day < until
+            (lot, account) == (r["lot"].pk, r["account_id"]) and start <= day < until
             for lot, account, day in typed
         )
 
@@ -182,12 +200,12 @@ def _special(today: datetime.date, since: datetime.date) -> list[dict]:
 
     late = _counted(sa.late_fee_candidates(today), today)
     late = [r for r in late if r["late_from"] >= since]
-    typed = _typed(since) if late else set()
+    typed = _typed(min(_late_by_due_day(r) for r in late)) if late else set()
     return [
         r
         for r in late
         if not any(
-            (lot, account) == (r["lot"].pk, r["account_id"]) and day >= r["late_from"]
+            (lot, account) == (r["lot"].pk, r["account_id"]) and day >= _late_by_due_day(r)
             for lot, account, day in typed
         )
     ]
@@ -237,6 +255,19 @@ def _former(rows: list[dict]) -> set[int]:
     return {r["lot"].pk for r in rows if r["account_id"] != current_account_id(r["lot"].pk)}
 
 
+def may_save(state, row: dict) -> bool:
+    """In the transaction that saves one fee: the board didn't turn the automation off or
+    change its limits (``state``; None for a person's), nor put the home on hold meanwhile."""
+    from core.locks import lock
+    from ledger.models_auto import CollectionHold
+
+    if state is not None and not standing.hold(state):
+        return False
+    lock(CollectionHold, row["lot"].pk)
+    held = collection_holds.in_force(row["lot"].pk)
+    return held is None or held.account_id not in (None, row["account_id"])
+
+
 def _since() -> datetime.date:
     return timezone.localdate(standing.on_since(LATE_FEES))
 
@@ -277,13 +308,13 @@ def run(today: datetime.date | None = None) -> int:
                 actor=SYSTEM,
                 on=today,
                 only_lots=frozenset(take),
-                most_cents=state.limits["fee_cents"],
+                approval=state,
             )
         posted += sa.post_late_fees(
             actor=SYSTEM,
             on=today,
             only=frozenset(r["charge"].pk for r in special if r["lot"].pk not in waits),
-            most_cents=state.limits["fee_cents"],
+            approval=state,
         )
     except ValueError:  # the month's books are closed
         reason = "the books of this month are closed"

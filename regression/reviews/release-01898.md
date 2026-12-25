@@ -1,0 +1,24 @@
+# Review of 0.189.8 (2026-12-25)
+
+Diff-scoped review of the follow-ups for collection notices, late fees, automations and expense claims, on 0.189.7's branch: bugs, security claims, and the line-level logic pass, each by a fresh reader. The late-fee change that counts the grace days from the day a month was posted had not been read independently before; this review read it whole.
+
+**Counts:** critical 0, high 0, medium 2 (the first found twice), low 6, info 1. The security claims held. bandit found nothing; pip-audit nothing but the one accepted advisory.
+
+**Gap:** the separate exposure pass was cut short by the tool's own permission check. It read the server script, comms, core, documents, governance and ledger, and found nothing there. It did not read operations, payments and the templates; the other passes did.
+
+## Fixed in this release
+
+- **BUG-001, SIR-501 (medium):** a late fee a person typed for a month posted late could be charged a second time by the portal, because the portal looked for typed fees only from its own later day. It looks from the due day now, for monthly charges and special assessments.
+- **SIR-502 (medium), BUG-002 (low):** a hold, or the time without late fees, on the later day a late-posted month really falls late was not counted.
+- **SIR-503 (low):** a former owner's bankruptcy hold goes on after the sale, so no late fee goes on that account.
+- **BUG-003, SIR-504, SIR-505, SEC-001 (low):** late fees, collection notices and automatic statements ask again, as each one is saved or sent, whether the automation is still on with the same limits; late fees also whether the home was put on hold.
+- **BUG-004 (low):** the release notes said the board's list always goes by the due day. While the portal charges the fees, it goes by the portal's day.
+
+## Left
+
+- **SIR-506 (low):** a bank payment returned about two months later doesn't bring its month back to Late this month. Filed as catch-up #759.
+- **SEC-002 (info, older code):** the refusal to mail a held notice is worded differently for a bankruptcy. Only the sole board member could read it about their own home. Filed as catch-up #759.
+
+## Not tried
+
+A real mail service, PostGrid and a real bank payment.

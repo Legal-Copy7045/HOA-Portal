@@ -5253,7 +5253,7 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **After a hold** (2026-12-25, chosen while building; the owner may change it): a late fee not posted yet is not charged after the board lifts the hold if the hold was on when the fee fell due or later in that month. A hold that ended before that day changes nothing. The hold was the association's own decision not to press that home. Interest was never stopped. A board member can still type a fee by hand.
 
-**A month posted late** (2026-12-25): a charge posted after its due day counts its grace days from the day it was posted, so owners get the days they were promised. This is for what the portal posts by itself; month close and the board's own button before the automation is on still go by the due day, and a person decides.
+**A month posted late** (2026-12-25): a charge posted after its due day counts its grace days from the day it was posted, so owners get the days they were promised. This is for what the portal posts by itself; month close and the board's own button before the automation is on still go by the due day, and a person decides. A hold, or the time without late fees, on that later day counts as well. A fee a person typed from the due day on is never charged again.
 
 **Must be on record first**: the fee with its resolution, the grace days, the first charge date, and the period without late fees for every charge.
 

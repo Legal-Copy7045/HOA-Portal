@@ -1016,6 +1016,19 @@ def test_a_question_asked_during_the_run_leaves_the_home_to_a_person(due):
     assert held_reason(due) == collection_auto.QUESTION
 
 
+def test_a_lowered_limit_during_the_run_stops_the_later_steps(due):
+    row = on(due)
+    real = collection_auto.concerns
+
+    def lowered(lines, most):
+        out = real(lines, most)
+        standing.set_tolerances(row.pk, {"owed_cents": 1_00}, actor=due["board"])
+        return out
+
+    with mock.patch.object(collection_auto, "concerns", side_effect=lowered):
+        assert collection_auto.run() == "0 sent"
+
+
 def test_lifting_ends_only_the_hold_the_page_showed(c):
     lot = c["lot_a"]
     first = collection_holds.place(lot, reason="dispute", actor=c["board"])

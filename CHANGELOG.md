@@ -24,7 +24,7 @@ Follow-ups for the automatic collection notices, late fees and notices, and for 
 ### Changed
 
 - No late fee is charged for a month that fell late while the home's account was on hold, also after the board lifts the hold. The button that lifts it says so.
-- A month posted after its due day gives owners the full grace days from the day it was posted before the portal charges a late fee by itself. The board's own list, and month close, still go by the due day.
+- A month posted after its due day gives owners the full grace days from the day it was posted before the portal charges a late fee by itself. While the portal charges them, Late this month lists the home from that day too. A list without the automation, and month close, still go by the due day.
 - A bank payment counts for late fees from the day it was sent, not from the day its payment page was opened.
 - When two owners of one home are involved in an expense claim, another board member decides, pays or credits it if one can. If nobody else can, the co-owner still may.
 - A bank line that names a vendor is matched to a bill of that vendor, never to another vendor's bill of the same amount.

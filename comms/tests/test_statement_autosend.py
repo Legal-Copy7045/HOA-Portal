@@ -308,6 +308,20 @@ def test_turned_off_while_the_letters_are_checked_nothing_is_mailed(s, monkeypat
     assert statement_autosend.trouble() is not None
 
 
+def test_a_lowered_limit_while_the_letters_are_checked_stops_them(s, monkeypatch):
+    approval, real = on(s), statement_autosend.unusual
+
+    def lowered_meanwhile(mailing, rise):
+        values = {"rise_cents": rise - 1}
+        standing.set_tolerances(approval.pk, values, actor=s["board2"])
+        return real(mailing, rise)
+
+    go()
+    monkeypatch.setattr(statement_autosend, "unusual", lowered_meanwhile)
+    run_sends(batch())
+    assert not letters(s) and not Invoice.objects.exists()
+
+
 def test_the_cost_is_checked_again_as_the_letters_go(s, monkeypatch):
     on(s)
     go()

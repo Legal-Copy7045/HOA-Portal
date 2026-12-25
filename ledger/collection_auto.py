@@ -407,7 +407,7 @@ def run(today: datetime.date | None = None) -> str:
     for t in lines:
         if t.lot.pk in waits:
             record(row, Auto.HELD, lot=t.lot, step=t.next_key, reason=waits[t.lot.pk])
-    sent = sum(_take(t, row, limits) for t in go if t.next_key == cp.REMINDER)
+    sent = sum(_take(t, on) for t in go if t.next_key == cp.REMINDER)
     # Never more notices in a day than the board allows, the longest due first. One that
     # can't go takes nobody's place.
     room, later = _room(limits), []
@@ -416,7 +416,7 @@ def run(today: datetime.date | None = None) -> str:
             continue
         if room <= 0:
             later.append(t)
-        elif _take(t, row, limits):
+        elif _take(t, on):
             sent, room = sent + 1, room - 1
     if later and not _said_spread(today):
         _tell_spread(len(later), limits["day_notices"])
@@ -427,19 +427,20 @@ def run(today: datetime.date | None = None) -> str:
     return f"{sent} sent"
 
 
-def _take(t: cp.Timeline, row, limits: dict) -> bool:
-    """One home's step: all of it or none of it."""
+def _take(t: cp.Timeline, st) -> bool:
+    """One home's step under the approval ``st``: all of it or none of it."""
     from comms import auto_mail, papermail, print_mail
 
+    row, limits = st.approval, st.limits
     # Again just before it goes: the homes before it took a while.
     if why := concerns([t], limits["owed_cents"]).get(t.lot.pk):
         record(row, Auto.HELD, lot=t.lot, step=t.next_key, reason=why)
         return False
     if t.next_key == cp.REMINDER:
-        return _remind(t, row)
+        return _remind(t, st)
     try:
         with transaction.atomic():
-            if not standing.still(row.pk):
+            if not standing.hold(st):
                 return False
             result = cp.take_step(t.lot, t.next_key, actor=SYSTEM)
             if result.mailing is None:
@@ -455,11 +456,12 @@ def _take(t: cp.Timeline, row, limits: dict) -> bool:
     return False
 
 
-def _remind(t: cp.Timeline, row) -> bool:
+def _remind(t: cp.Timeline, st) -> bool:
     """The reminder email. Not in one transaction with the rest: what the mail service
     refused stays on record (SIR-6301)."""
-    if not standing.still(row.pk):
+    if not standing.same(st):
         return False
+    row = st.approval
     try:
         cp.take_step(t.lot, t.next_key, actor=SYSTEM)
     except cp.MailNotTaken:
