@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-8057
+# highest issued: SCN-8278
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6882,3 +6882,11 @@ SCN-8051: "scenarios: area_governance::test_a_a_denial_is_appealed_once_and_the_
 SCN-8052: "scenarios: area_governance::test_a_a_denial_is_appealed_once_and_the_boards_decision_is_final[approved_with_conditions]"
 SCN-8056: "scenarios: area_governance::test_a_the_checker_sees_the_requester_sent_the_form_in_and_can_still_confirm_it"
 SCN-8057: "scenarios: area_governance::test_a_the_applicant_is_never_shown_who_sent_the_form_in"
+SCN-8271: "scenarios: finance_more::test_a_vendors_first_bill_needs_a_second_person_under_any_rule[president]"
+SCN-8272: "scenarios: finance_more::test_a_vendors_first_bill_needs_a_second_person_under_any_rule[treasurer]"
+SCN-8273: "scenarios: finance_more::test_a_vendors_first_bill_needs_a_second_person_under_any_rule[secretary]"
+SCN-8274: "scenarios: finance_more::test_a_vendors_first_bill_needs_a_second_person_under_any_rule[director]"
+SCN-8275: "scenarios: owner_comms_083::test_a_board_member_sends_their_own_announcement_after_seeing_the_letters[president]"
+SCN-8276: "scenarios: owner_comms_083::test_a_board_member_sends_their_own_announcement_after_seeing_the_letters[treasurer]"
+SCN-8277: "scenarios: owner_comms_083::test_a_board_member_sends_their_own_announcement_after_seeing_the_letters[secretary]"
+SCN-8278: "scenarios: owner_comms_083::test_a_board_member_sends_their_own_announcement_after_seeing_the_letters[director]"

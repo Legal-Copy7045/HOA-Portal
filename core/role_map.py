@@ -708,7 +708,7 @@ THRESHOLD_RULES = {
 # The fresh passkey (or authenticator code until a passkey exists) check
 # (core.fresh_mfa, D168, owner 2026-12-01): asked ONLY for destructive or
 # security-root actions, within the security level's one window (5 minutes
-# at High, 15 at Medium and Low, the board may set 1-30). Everything else
+# at High, 30 at Medium and Low, the board may set 1-30). Everything else
 # (approvals that need a second person, signing, publishing, voting,
 # auto-pay, routine server tasks) needs only the signed-in session; sign-in
 # itself always needs strong authentication. Each entry names the actions
@@ -766,8 +766,6 @@ FRESH_MFA_ACTIONS = {
     "12 hours older than the planned end plus an hour; otherwise one check when the page opens, "
     "before the meeting starts; it covers the member's votes in that meeting on that browser "
     "session until the planned end plus an hour (D-LIVE), nothing else",
-    # D-INBOX-ADDRESS (owner 2026-12-04): saving it alone asks instead.
-    "inbox.save_address_propose": "saving an emailed address for a person from the Inbox",
 }
 # Self-service steps that ask too (D164, no policy action of their own).
 FRESH_MFA_SELF = (

@@ -138,6 +138,9 @@ class Entry:
     decision: str = ""
     role: str = "board member"  # who the approvers are
     note: str = ""  # a sentence shown under the row
+    # One person finishes it with the signed-in session alone, unless the board
+    # switches the row's fresh check on (D-SIMPLER: small steps that can be undone).
+    no_check: bool = False
 
     @property
     def settings(self) -> tuple[str, ...]:
@@ -329,8 +332,10 @@ _ENTRIES: tuple[Entry, ...] = (
         allowed=(OTHER,),
         wait_words="wait",
         decision="D164",
-        note="The wait applies to every passkey or app added from a phone-code session; the "
-        "confirmation to board and staff logins (never the person themselves).",
+        note="Both apply to logins with a board or staff role now or in the last 30 days: the "
+        "wait, and the confirmation (never by the person themselves), which also ends the wait. "
+        "An owner's new passkey or "
+        "app works at once; every email on file is told, with a link that removes it.",
     ),
     _entry(
         "accounts.suspension_confirm",
@@ -365,7 +370,7 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=True,
         escalate=False,
         was_always_two=True,
-        start={APPROVERS: ONE, WAIT: 168},
+        start={APPROVERS: ONE, WAIT: 24},
         notice_from_start=True,
         decision="D-SUSPEND",
     ),
@@ -415,7 +420,10 @@ _ENTRIES: tuple[Entry, ...] = (
         setup=True,
         fresh=True,
         escalate=False,
-        decision="D-NOLOGIN",
+        high_before=True,
+        start={FRESH: False},
+        no_check=True,
+        decision="D-NOLOGIN, D-SIMPLER",
         note="The board records when and how the owner asked; the owner is emailed a "
         "confirmation. An owner with a login chooses on My profile.",
     ),
@@ -637,7 +645,9 @@ _ENTRIES: tuple[Entry, ...] = (
         "Approve a work-order estimate",
         "Authorizing work one entered oneself.",
         approvers=OTHER,
-        decision="D150",
+        high_before=True,
+        start={APPROVERS: ONE},
+        decision="D150, D-SIMPLER",
     ),
     _entry(
         "disbursement.approve",
@@ -767,10 +777,12 @@ _ENTRIES: tuple[Entry, ...] = (
         "A fake vendor set up and paid by one person.",
         approvers=(TWO, OTHER, OTHER),
         allowed=(ONE, OTHER, TWO),
-        decision="D79, D111",
-        note="Never the board member who sent the vendor its form or on to the board, so 'one "
-        "board member' at Medium and Low is someone else. Nor the one who added the vendor, as "
-        "long as enough other board members can approve it.",
+        high_before=True,
+        start={APPROVERS: ONE},
+        decision="D79, D111, D-SIMPLER",
+        note="With 'one board member', the one who added the vendor or sent its form may "
+        "approve it alone, after confirming it's them; the board is emailed. Every vendor's "
+        "first bill still needs a second person, whatever is chosen here.",
     ),
     # --- Books -----------------------------------------------------------------------------
     _entry(
@@ -781,7 +793,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         was_always_two=True,
         high_before=True,
-        start={APPROVERS: ONE, WAIT: 24, FRESH: True},
+        start={APPROVERS: ONE, WAIT: 0, FRESH: True},
         notice_from_start=True,
         decision="D70, D111",
     ),
@@ -804,7 +816,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         was_always_two=True,
         high_before=True,
-        start={APPROVERS: ONE, WAIT: 168, FRESH: True},
+        start={APPROVERS: ONE, WAIT: 24, FRESH: True},
         notice_from_start=True,
         decision="D138",
     ),
@@ -952,11 +964,28 @@ _ENTRIES: tuple[Entry, ...] = (
     _entry(
         "owner_comms.approve",
         A_COMMS,
-        "Approve an owner communication (notices, announcements)",
+        "Approve a notice to owners (meetings, budget, special assessments)",
         "A legally binding notice going out with one person's wording.",
         approvers=(TWO, OTHER, OTHER),
         allowed=(ONE, OTHER, TWO),
         decision="owner 2026-12-07, D111",
+        note="Announcements have their own rule below.",
+    ),
+    # D-SIMPLER (owner 2026-12-25): an announcement binds nobody, so its writer
+    # sends it, with the number of letters and their price shown first.
+    _entry(
+        "owner_comms.announcement",
+        A_COMMS,
+        "Send an announcement by mail and email",
+        "One person's wording, and the postage, going out to every owner.",
+        approvers=(TWO, OTHER, OTHER),
+        allowed=(ONE, OTHER, TWO),
+        high_before=True,
+        start={APPROVERS: ONE},
+        decision="D-SIMPLER",
+        note="With 'one board member', the writer sends it after seeing how many letters go "
+        "out and what they cost, and confirming it's them. The manager still needs a board "
+        "member. Before the portal opens, the pre-launch rule below applies instead.",
     ),
     _entry(
         "owner_comms.prelaunch",
@@ -1012,15 +1041,17 @@ _ENTRIES: tuple[Entry, ...] = (
     _entry(
         "inbox.address",
         A_COMMS,
-        "Save an emailed address for a person (proposals from before 0.71.0)",
+        "Save an emailed address for a person",
         "Linking an attacker's address to a person.",
         approvers=OTHER,
         fresh=True,
         escalate=False,
-        start={APPROVERS: ONE},
-        decision="D-INBOX-ADDRESS",
-        note="Today one board member or the manager saves an address with a fresh check; "
-        "this row governs the older waiting proposals.",
+        start={APPROVERS: ONE, FRESH: False},
+        no_check=True,
+        decision="D-INBOX-ADDRESS, D-SIMPLER",
+        note="One board member or the manager saves an address at once; the person is emailed "
+        "at the addresses already on file and the board is told. The fresh check here applies to "
+        "saving one, and the whole row to the older waiting proposals.",
     ),
     _entry(
         "requests.household_private",
@@ -1054,8 +1085,9 @@ _ENTRIES: tuple[Entry, ...] = (
         "One board member brushing off an owner.",
         approvers=OTHER,
         setup=False,
-        start={APPROVERS: ONE, FRESH: True},
-        decision="D124",
+        start={APPROVERS: ONE, FRESH: False},
+        no_check=True,
+        decision="D124, D-SIMPLER",
     ),
     _entry(
         "board_letter.approve",
@@ -1131,7 +1163,7 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=True,
         escalate=False,
         was_always_two=True,
-        start={APPROVERS: ONE},
+        start={APPROVERS: ONE, WAIT: 24},
         decision="D111",
     ),
     _entry(
@@ -1143,7 +1175,7 @@ _ENTRIES: tuple[Entry, ...] = (
         wait=168,
         fresh=True,
         escalate=False,
-        start={APPROVERS: ONE},
+        start={APPROVERS: ONE, WAIT: 24},
         decision="D168",
     ),
     _entry(
@@ -1181,7 +1213,7 @@ _ENTRIES: tuple[Entry, ...] = (
         wait=168,
         fresh=True,
         escalate=False,
-        start={APPROVERS: ONE},
+        start={APPROVERS: ONE, WAIT: 24},
         decision="D181",
         note="A sysadmin who is not on the board may propose a loosening; a board member "
         "must agree. Tightening is one person's, at once.",
@@ -1457,7 +1489,10 @@ def _rule_fresh_missing(key: str, request) -> bool:
     """Completing alone by the row's own value always asks a fresh second factor,
     also with the row's own check off (owner 2026-12-08: every "one board member"
     row needs one; #556), and also at once when it is proposed: without it the
-    step waits. ``request`` None is trusted server code."""
+    step waits. A ``no_check`` row asks only while its own check is on (D-SIMPLER).
+    ``request`` None is trusted server code."""
+    if REGISTRY[key].no_check and not fresh_on(key):
+        return False
     return request is not None and not is_fresh(key, request)
 
 
@@ -1559,7 +1594,7 @@ def starter_alone(
         return ""
     if not starter_may_approve(key, amount_cents):
         return ""
-    if request is not None:
+    if request is not None and not (REGISTRY[key].no_check and not fresh_on(key)):
         from core import fresh_mfa, fresh_resume
 
         seconds = fresh_seconds(key, request)

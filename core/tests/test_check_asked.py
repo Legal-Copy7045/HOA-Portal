@@ -66,8 +66,9 @@ REVIEWED: dict[str, tuple[int, str]] = {
     "ledger/views_finextras.py": (1, "the one who asked withdraws a loan"),
     "ledger/writeoff_views.py": (2, "beside proposer_alone, which offers the button"),
     "operations/finance_views.py": (
-        2,
-        "who entered a contract may finish it alone; who entered an invoice gets no Reject",
+        3,
+        "who entered a contract may finish it alone; who entered an invoice gets no Reject, "
+        "and reads that a vendor's first bill needs someone else",
     ),
     "operations/onboarding_views.py": (1, "words beside the Approve button"),
     "operations/payout_views.py": (1, "the one who claimed withdraws"),
@@ -150,6 +151,7 @@ DECIDED_ON = {
     "ledger.capital_contribution": "capital_contribution_detail",
     "ledger.petty_cash_count": "petty_cash",
     "owner_comms.approve": "owner_communication",
+    "owner_comms.announcement": "owner_communication",
     "owner_comms.prelaunch": "owner_communication",
     "mail_hold.signups_open": "mail_hold",
     "inbox.purge": "inbox",

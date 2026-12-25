@@ -13,6 +13,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import features, setup_mode
 from core.models import FeatureSetting
+from core.tests.approval_before import before_0870
 from operations import vendor_onboarding as vo
 from operations.models import ProfileStatus, RoundStatus, Vendor, VendorProfile
 from operations.tests.vendor_helpers import enable, fresh_request
@@ -21,7 +22,8 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def w(settings):
+def w(settings, monkeypatch):
+    before_0870(monkeypatch, "vendor.activate")
     enable(settings)
     return {
         "manager": make_member(roles=[Role.MANAGER]),

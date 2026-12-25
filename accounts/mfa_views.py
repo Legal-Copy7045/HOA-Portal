@@ -24,7 +24,8 @@ def last_one(request) -> str:
     new one added from this session would have one (#503)."""
     from accounts import new_methods
 
-    wait = new_methods.wait() if new_methods.needs_hold(request, request.user) else None
+    user = request.user
+    wait = new_methods.wait_for(user) if new_methods.needs_hold(request, user) else None
     waits = f" (a new one works after {new_methods.hours_words(wait)})" if wait else ""
     return (
         f"This is the only passkey or authenticator app you can sign in with now{waits}, so it "

@@ -5100,3 +5100,21 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Choices**: any owner of the requesting home is the requester. Someone on the association's records who owns no home (a tenant, a household member, the manager, a board member) is called what they are, not unknown. A From address the mail server did not confirm is matched to nobody, since anyone can write one. The note is worked out from today's records while the form waits and is not kept; the email itself keeps the address. A vendor's address reads as unknown: vendor records are not opened to ARC reviewers for this. An ARC reviewer checking the form does see the sender's name, home and tie to the community, even when the home has nothing to do with the request: they need it to judge the form, and the Inbox already shows them the sender's name.
 
 **Not chosen**: refusing or accepting a form by its sender. A person checks every form.
+
+## D-SIMPLER. Fewer approvals, waits and checks (owner, 2026-12-25)
+
+Owner: "I want to err more on automation and simplicity, ease of use, over absolute security"; "we're also running a HOA not a nuclear power plant. We need to be mindful of the full risk profile". He answered a list of ten changes one by one. This is the part that changes who approves, how long a step waits and when the portal asks again. The automations are a later part.
+
+**What changed** (starting values at Medium and Low; High keeps what applied before; a value the board recorded itself stays):
+- *Announcements by mail* have their own rule: the board member who wrote one sends it, after the page shows the letters and their price. Meeting, budget and special assessment notices keep a second reader, since a mistake in one can void a vote or a charge. The pre-launch send keeps two others.
+- *New vendors and work-order estimates*: one board member, who may be the one who entered them. **A vendor's first bill always needs a second person**, whatever its amount and whatever the rule says: a made-up vendor is caught when money would first leave. A contract that one person entered and approved does not count as that second person.
+- *Waits of 7 days became 24 hours*: loosening an approval rule, lowering the level, a longer check, removing a login, changing the reporting basis. Reopening a month has none. The board is still emailed and any member can cancel. Disposing of records and keeping fewer backups keep 7 days, because nothing brings those back.
+- *Owners' sign-in*: recovery waits 24 hours and locks sensitive steps for 24 hours after (both were 48); a remembered device lasts a year; a new passkey or app works at once, and the email about it has a link that removes it and signs everyone out.
+- *Board and staff sign-in*: a new passkey or app added after a text code still needs another board member's confirmation, which now ends the 24-hour wait (owner, the same day).
+- *The check* lasts 30 minutes, not 15 (High 5), and is not asked for closing an agenda topic with a reply, recording an owner's email or mail choice, or saving an emailed address. Fewer "Are you sure?" boxes come with the automations.
+
+**Not changed**: bills and contracts of $2,500 or more keep two approvers besides the one who entered them, and the quarterly access review stays (the owner said no to both); own matters; refunds, write-offs and opening balances; the 72-hour wait to move a bank account; two-step sign-in; the 12-hour board session.
+
+**Trade-offs, accepted**: someone who has an owner's phone number and email can use a passkey of theirs until the owner opens the email's link, where before they had a day's delay; they could already sign in as that owner, and money and board powers are not reachable that way. A board member acting in bad faith has 24 hours of notice against them instead of seven days, with every other member emailed. The confirmation boxes stay for money, mass mailings, deleting and taking access away.
+
+**The link that removes a new passkey** is public, signed, lasts 7 days and is asked for by button, since mail scanners open links. It can only take access away, never give it. A login with no email on file can't be told, so its new passkey still waits.

@@ -7,7 +7,7 @@
   <div class="page-head"><div><h1>Onboarding record: {{ vendor.name }}</h1><div class="meta"><span>{{ status_text }}</span><a href="{% url 'vendor_file_summary' vendor.pk %}">Vendor file (PDF)</a></div></div></div>
   {% workflow_stages rounds.0 %}
   {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<div>{{ error }}</div></div>{% endif %}
-  {% if not active %}<div class="alert warning" role="status">{% icon "alert" %}<div>This vendor's invoices can't be approved or paid until two board members approve its onboarding.</div></div>{% endif %}
+  {% if not active %}<div class="alert warning" role="status">{% icon "alert" %}<div>This vendor's invoices can't be approved or paid until the board approves its onboarding.</div></div>{% endif %}
   <div class="split">
     <div>
       <dl class="facts">
@@ -41,7 +41,7 @@
       {% if grandfathered and not open_round %}<section class="card"><h3>Complete onboarding</h3>
         <form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'complete' %}">{% csrf_token %}<label for="vt">Work type</label><select id="vt" name="vendor_type">{% for v, l in vendor_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select><p class="small muted">Emails {{ vendor.email|default:"(no email on file)" }} the full form. The vendor stays active meanwhile.</p><div class="form-actions"><button type="submit">Send the form</button></div></form></section>{% endif %}
       {% if profile.approved_at or grandfathered %}<section class="card"><h3>Ask for updated documents</h3>
-        <form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'update' %}">{% csrf_token %}<fieldset><legend class="sr-only">Documents</legend>{% for i in update_items %}<label class="check"><input type="checkbox" name="items" value="{{ i.key }}"> {{ i.label }}</label>{% endfor %}</fieldset><p class="small muted">The link shows only these items; two board members approve the update.</p><div class="form-actions"><button type="submit" class="secondary">Send update link</button></div></form></section>{% endif %}
+        <form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'update' %}">{% csrf_token %}<fieldset><legend class="sr-only">Documents</legend>{% for i in update_items %}<label class="check"><input type="checkbox" name="items" value="{{ i.key }}"> {{ i.label }}</label>{% endfor %}</fieldset><p class="small muted">The link shows only these items; the board approves the update.</p><div class="form-actions"><button type="submit" class="secondary">Send update link</button></div></form></section>{% endif %}
     {% elif open_round %}<section class="card"><p class="small">An onboarding request is open: <a href="{% url 'vendor_onboarding_review' open_round.pk %}">see it</a>.</p></section>{% endif %}</aside>
   </div>
 {% endblock %}

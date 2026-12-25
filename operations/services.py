@@ -333,6 +333,34 @@ def _starter_may_approve(key: str, amount_cents) -> bool:
     return approval_rules.starter_may_approve(key, amount_cents)
 
 
+FIRST_BILL = (
+    "This is the first bill from this vendor and you entered it: another board member approves "
+    "it. After that, the approval rule for invoices applies."
+)
+# An invoice in one of these states was never approved.
+_NEVER_APPROVED = ("draft", "pending_approval", "rejected", "void")
+
+
+def first_bill(invoice: Invoice) -> bool:
+    """No other bill of this vendor was ever approved. Such a bill always needs
+    a second person, whatever its amount or the approval rule (D-SIMPLER, owner
+    2026-12-25): one board member may add a vendor alone, so nobody else has
+    looked at it yet. A voided bill counts if it was approved first."""
+    others = Invoice.objects.filter(vendor_id=invoice.vendor_id).exclude(pk=invoice.pk)
+    return not (
+        others.exclude(state__in=_NEVER_APPROVED).exists()
+        or InvoiceApproval.objects.filter(
+            invoice__in=others.exclude(state__in=("draft", "pending_approval")),
+            decision=ApprovalDecision.APPROVE,
+        ).exists()
+    )
+
+
+def entrant_may_approve(invoice: Invoice) -> bool:
+    """Whether the one who entered it may also approve it."""
+    return _starter_may_approve(INVOICE_RULE, invoice.amount_cents) and not first_bill(invoice)
+
+
 def approvals_required(invoice: Invoice) -> int:
     if invoice.required_approvals is not None:
         return invoice.required_approvals
@@ -387,6 +415,10 @@ def _contract_period(invoice) -> str:
     # pre-approving only invoices below the two-approver threshold.
     if len(contract_approvers(contract)) < _approvals_by_rule(invoice):
         return ""
+    # A contract one person entered and approved alone doesn't stand in for the
+    # second person a vendor's first bill needs.
+    if first_bill(invoice) and not contract_approvers(contract) - {contract.entered_by_id}:
+        return ""
     # Never past the contract's total (not to exceed): such an invoice needs
     # the usual approvals, with the warning on its page (0.55).
     if contract.total_cap_cents is not None:
@@ -434,9 +466,11 @@ def _not_entrant(obj, actor):
     if (
         actor is not SYSTEM
         and obj.entered_by_id == actor.pk
-        and not _starter_may_approve(INVOICE_RULE, obj.amount_cents)
+        and not entrant_may_approve(obj)
         and not _alone(obj, "invoice.approve")
     ):
+        if _starter_may_approve(INVOICE_RULE, obj.amount_cents):
+            return FIRST_BILL
         return "You entered this invoice; other board members must approve it."
     return None
 
@@ -821,16 +855,16 @@ def approve(invoice: Invoice, *, note: str = "", actor, request=None) -> Invoice
         invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
         if invoice.state != "pending_approval":
             raise OperationsError("Only invoices awaiting approval can be approved.")
-        entrant = invoice.entered_by_id == actor.pk and not _starter_may_approve(
-            INVOICE_RULE, invoice.amount_cents
-        )
+        entrant = invoice.entered_by_id == actor.pk and not entrant_may_approve(invoice)
         short = entrant or len(approvers(invoice)) + 1 < approvals_required(invoice)
         alone = short and approval_rules.fallback(
             INVOICE_RULE, actor, request, started_at=invoice.created_at
         )
         problem = None if alone else _not_entrant(invoice, actor)
         if problem:
-            raise OperationsError(approval_rules.refusal(INVOICE_RULE, problem))
+            raise OperationsError(
+                approval_rules.refusal(INVOICE_RULE, problem, starter=problem != FIRST_BILL)
+            )
         if actor.pk in approvers(invoice):
             raise OperationsError(
                 approval_rules.refusal(

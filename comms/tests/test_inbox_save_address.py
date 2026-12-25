@@ -22,6 +22,7 @@ from comms.models import InboundEmail, InboxAction, InboxActionKind, ThreadMessa
 from comms.tests import test_inbox_ui as _ui
 from community.models import ContactMethod
 from community.tests.factories import LotFactory, make_member
+from core import approval_rules
 from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
@@ -76,11 +77,13 @@ def test_one_board_member_saves_it_and_the_person_and_board_are_told(
 
 
 def test_without_a_fresh_check_the_service_refuses(world):
+    """Once the board switches the rule's check on (off at the start, D-SIMPLER)."""
+    approval_rules._record("inbox.address", approval_rules.FRESH, True, actor=None, how="test")
     email = mail(sender=NEW)
     request = RequestFactory().post("/")
     request.user = world["board"]
     request.session = {}
-    with pytest.raises(PermissionDenied):
+    with pytest.raises(inbox_ui.InboxUIError, match="fresh check"):
         inbox_ui.save_address(email, world["person_a"], world["board"], request=request)
     assert not saved()
 

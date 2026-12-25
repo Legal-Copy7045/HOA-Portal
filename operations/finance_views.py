@@ -763,11 +763,13 @@ def invoice_detail(request, pk):
     from operations.reimbursements import claim_for_invoice
 
     claim = claim_for_invoice(inv)
+    first_bill = inv.state in ("draft", "pending_approval") and services.first_bill(inv)
     return render(
         request,
         "operations/invoice_detail.html",
         {
             "obj": inv,
+            "first_bill": first_bill and claim is None,
             "approvals": inv.approvals.select_related("approver"),
             "payments": inv.payments.all(),
             "paid": services.paid_cents(inv),
@@ -804,12 +806,18 @@ def invoice_detail(request, pk):
             "can_approve": (
                 inv.state == "pending_approval"
                 and policy.can(user, "invoice.approve")
-                and approval_rules.decide_offered(
-                    services.INVOICE_RULE,
-                    user,
-                    inv.entered_by_id,
-                    started_at=inv.created_at,
-                    amount_cents=inv.amount_cents,
+                and (
+                    approval_rules.could_fall_back(
+                        services.INVOICE_RULE, user, started_at=inv.created_at
+                    )
+                    if first_bill and inv.entered_by_id == user.pk
+                    else approval_rules.decide_offered(
+                        services.INVOICE_RULE,
+                        user,
+                        inv.entered_by_id,
+                        started_at=inv.created_at,
+                        amount_cents=inv.amount_cents,
+                    )
                 )
                 and not already
             ),

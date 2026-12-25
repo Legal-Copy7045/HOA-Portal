@@ -39,6 +39,7 @@
           </form>
         </section>
       {% endif %}
+      {% if first_bill and obj.state == "pending_approval" %}<p class="alert info small" data-testid="first-bill">{% icon "alert" %}<span>This is the first bill from this vendor, so a board member who did not enter it approves it.</span></p>{% endif %}
       {% include "operations/_invoice_checks.html" %}
       {% if can_pay %}
         <section class="card"><h2>Record a payment</h2>

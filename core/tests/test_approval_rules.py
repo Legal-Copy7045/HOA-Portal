@@ -200,6 +200,8 @@ def test_the_registry_covers_every_inventory_action():
         "payments.autopay_resume",
         # D-LETTERS (owner 2026-12-21): another board member agrees a letter's wording.
         "board_letters.agree",
+        # D-SIMPLER (owner 2026-12-25): announcements apart from the legal notices.
+        "owner_comms.announcement",
     }
 
 
@@ -423,6 +425,9 @@ OLD = {
     "ledger.petty_cash_count": [(OTHER, None, None, False, None)] * 3,
     "owner_comms.approve": [(TWO, None, None, True, False)]
     + [(OTHER, None, None, True, False)] * 2,
+    # D-SIMPLER (owner 2026-12-25): was one row with owner_comms.approve.
+    "owner_comms.announcement": [(TWO, None, None, True, False)]
+    + [(OTHER, None, None, True, False)] * 2,
     "inbox.purge": [(OTHER, None, None, True, True)] + [(ONE, None, None, True, True)] * 2,
     "thread.anonymity_off": [(OTHER, None, None, True, False)]  # fresh: fixed by D181
     + [(ONE, None, None, True, False)] * 2,
@@ -483,8 +488,8 @@ START = {
     ("accounts.mfa_reset", ar.APPROVERS): ONE,  # 1
     ("accounts.mfa_reset_contact", ar.APPROVERS): ONE,  # D193 addendum, owner 2026-12-09
     ("accounts.recovery_shorten", ar.APPROVERS): ONE,  # 2
-    ("accounts.login_remove", ar.APPROVERS): ONE,  # 6: + 7-day notice
-    ("accounts.login_remove", ar.WAIT): 168,
+    ("accounts.login_remove", ar.APPROVERS): ONE,  # 6: + 24 h notice (D-SIMPLER)
+    ("accounts.login_remove", ar.WAIT): 24,
     ("community.person_merge", ar.APPROVERS): ONE,  # 9
     ("keys.bank_connection", ar.APPROVERS): ONE,  # 12
     ("keys.stripe_change", ar.APPROVERS): ONE,  # 13
@@ -494,13 +499,20 @@ START = {
     ("server.guarded_task", ar.APPROVERS): ONE,  # 16
     ("server.backups_fewer", ar.APPROVERS): ONE,  # 17: + 7-day notice
     ("server.backups_fewer", ar.WAIT): 168,
-    ("security.lower", ar.APPROVERS): ONE,  # 18: + 7-day notice (kept)
-    ("security.window_longer", ar.APPROVERS): ONE,  # 19 (its 7-day notice kept)
-    ("books.reopen", ar.APPROVERS): ONE,  # 36: + 24 h notice
-    ("books.reopen", ar.WAIT): 24,
+    ("security.lower", ar.APPROVERS): ONE,  # 18: + 24 h notice (D-SIMPLER)
+    ("security.lower", ar.WAIT): 24,
+    ("security.window_longer", ar.APPROVERS): ONE,  # 19: + 24 h notice (D-SIMPLER)
+    ("security.window_longer", ar.WAIT): 24,
+    # D-SIMPLER (owner 2026-12-25): one board member, small steps without a check.
+    ("workorder.estimate", ar.APPROVERS): ONE,  # 25
+    ("vendor.activate", ar.APPROVERS): ONE,  # 35
+    ("owner_comms.announcement", ar.APPROVERS): ONE,
+    ("community.delivery_request", ar.FRESH): False,
+    ("books.reopen", ar.APPROVERS): ONE,  # 36: no notice (D-SIMPLER)
+    ("books.reopen", ar.WAIT): 0,
     ("books.reopen", ar.FRESH): True,
-    ("books.basis", ar.APPROVERS): ONE,  # 38: + 7-day notice
-    ("books.basis", ar.WAIT): 168,
+    ("books.basis", ar.APPROVERS): ONE,  # 38: + 24 h notice (D-SIMPLER)
+    ("books.basis", ar.WAIT): 24,
     ("books.basis", ar.FRESH): True,
     ("books.start_history", ar.APPROVERS): ONE,  # 39
     ("books.opening_correction", ar.APPROVERS): ONE,  # 40: + 24 h notice
@@ -510,9 +522,11 @@ START = {
     ("ledger.interfund", ar.WAIT): 24,
     ("ledger.interfund", ar.FRESH): True,
     ("inbox.address", ar.APPROVERS): ONE,  # 53
+    ("inbox.address", ar.FRESH): False,  # D-SIMPLER
     ("agenda.reply", ar.APPROVERS): ONE,  # 55
-    ("agenda.reply", ar.FRESH): True,
+    ("agenda.reply", ar.FRESH): False,
     (ar.LOOSEN_KEY, ar.APPROVERS): ONE,  # loosening guarded like row 18
+    (ar.LOOSEN_KEY, ar.WAIT): 24,
 }
 # Owner 2026-12-08 (second answer): at High the rows that touch money, keys or
 # server secrets keep what applied before (two people); the starting values
@@ -532,6 +546,11 @@ HIGH_BEFORE = {
     "books.start_history",
     "books.opening_correction",
     "ledger.interfund",
+    # D-SIMPLER (owner 2026-12-25)
+    "workorder.estimate",
+    "vendor.activate",
+    "community.delivery_request",
+    "owner_comms.announcement",
 }
 
 
@@ -563,7 +582,8 @@ def test_defaults_equal_the_old_behaviour(level):
                 level == H
                 and key in HIGH_BEFORE
                 and (key, setting) in START
-                and setting != ar.FRESH  # a fresh check stays on at High
+                # A fresh check the starting value adds stays on at High.
+                and (setting != ar.FRESH or START[(key, setting)] is False)
             ):
                 # The High preset keeps what applied before (no notice, no
                 # fresh check where there was none).
@@ -742,11 +762,16 @@ def test_two_and_the_amount_money(b1, b2, b3):
     assert ops.approvals_required(_invoice(60_000, "A-3", manager)) == 2
 
 
-def test_one_lets_the_entrant_approve_an_invoice(b1):
+def test_one_lets_the_entrant_approve_an_invoice(b1, b2):
     from operations import services as ops
 
     set_now("invoice.approve", ar.APPROVERS, ONE)
-    inv = _invoice(10_000, "B-1", b1)
+    first = _invoice(10_000, "B-1", b1)
+    # A vendor's first bill always needs a second person (D-SIMPLER).
+    with pytest.raises(ops.OperationsError, match="first bill from this vendor"):
+        ops.approve(first, actor=b1)
+    assert ops.approve(first, actor=b2).state == "approved"
+    inv = _invoice(10_000, "B-2", b1)
     assert ops.approve(inv, actor=b1).state == "approved"
 
 
@@ -909,8 +934,8 @@ def test_the_recovery_lock_can_be_switched_off_with_a_warning(
     ar.change(changes=[("accounts.recovery_lock", ar.WAIT, 0)], actor=b1, request=fresh(b1))
     action = ar.pending()[0]
     # A loosening: the owner's starting value is one board member and a
-    # 7-day notice (like lowering the security level).
-    assert action.approvals_needed == 0 and action.delay_hours == 168
+    # 24-hour notice (like lowering the security level).
+    assert action.approvals_needed == 0 and action.delay_hours == 24
     set_now("accounts.recovery_lock", ar.WAIT, 0)
     assert recovery.lock_hours() == 0
     row = next(r for r in ar.rows() if r.entry.key == "accounts.recovery_lock")
@@ -972,7 +997,7 @@ def test_loosening_waits_for_a_second_board_member_and_the_notice(
         _, proposal = ar.change(
             changes=[("books.adjustment", ar.APPROVERS, ONE)], actor=b1, request=fresh(b1)
         )
-    assert proposal.kind == ar.LOOSEN_KIND and proposal.delay_hours == 168
+    assert proposal.kind == ar.LOOSEN_KIND and proposal.delay_hours == 24
     assert ar.value("books.adjustment", ar.APPROVERS) == OTHER  # nothing yet
     assert mail.outbox  # the board is told
     with pytest.raises(delayed.DelayedError):
