@@ -609,7 +609,7 @@
   "completes_notice": {uses: 1, reason: "Whether a letter the service did not send holds back its mailing, after the page's or service's own permission check; yes or no"}
   "failed_pieces": {uses: 2, reason: "service pieces; homes of letters not sent"}
   "held_statements": {uses: 1, reason: "statements held back from a live send, for My items of those who may mail them"}
-  "is_own": {uses: 1, reason: "TODO: own matter: case of the letter"}
+  "is_own": {uses: 1, reason: "own matter: the collection case of a letter, so a hold on it is never named to the home's own board member"}
   "mark_checked": {uses: 1, reason: "service pieces"}
   "mark_held_mailed": {uses: 1, reason: "marks a held statement as mailed by hand, after its own mail.print check"}
   "none_sent": {uses: 1, reason: "Counts only: whether the service finished one mailing and sent none of it; the caller already holds the mailing after its own permission check"}
@@ -2054,7 +2054,7 @@
   "certificate_issued": {uses: 1, reason: "yes or no only: was a certificate issued for the account the caller asks for (request_resale checked the home)"}
   "closing_payment_ids": {uses: 1, reason: "ids only, of one home's closing payments, for the move of entries when its sale is recorded"}
   "figures": {uses: 1, reason: "internal: the caller holds a request already scoped to the reader"}
-  "is_paid": {uses: 1, reason: "TODO: payoff: is its check recorded"}
+  "is_paid": {uses: 1, reason: "one certificate request the caller already resolved: whether its closing check stands"}
   "keep_payment": {uses: 1, reason: "writes the link on the one request record_payment checked with pays()"}
   "pays": {uses: 1, reason: "yes or no only, for a request the caller already holds"}
 "ledger/period_statements.py":
