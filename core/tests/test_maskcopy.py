@@ -580,7 +580,7 @@ def test_a_masked_copy_still_knows_an_opening_balance():
 
 
 def test_a_first_approval_of_a_vendor_still_counts_in_a_masked_copy():
-    """0.183.1 SIR-502: the version kept with it comes from the name and email the copy masks;
+    """0.183.1 SIR-504: the version kept with it comes from the name and email the copy masks;
     an empty one counts, as for approvals from before it was kept."""
     assert F.FIELDS["operations.Vendor"]["name"] != F.KEEP
     assert F.FIELDS["operations.OnboardingDecision"]["version"] == F.CLEAR

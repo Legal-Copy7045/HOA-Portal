@@ -774,7 +774,7 @@ def test_the_weekly_run_checks_a_kept_update_first(host):
 
 @needs_bash
 def test_an_update_of_the_monitoring_alone_is_not_called_unchecked(host):
-    """0.183.1 BUG-001: the check of the kept update, just before, still found the outage."""
+    """0.183.1 SIR-506: the check of the kept update, just before, still found the outage."""
     _kept_in_an_outage(host, falco="0.41.0")
     _cands(host, falco="0.42.0")
     result = _run(host)
