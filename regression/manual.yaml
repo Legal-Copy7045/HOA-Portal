@@ -2751,3 +2751,7 @@
   check: "On the test site with Stripe test keys, sign in as an owner who owes something and pay it by bank account with Stripe's test bank whose payments are disputed. The payment clears and the charge shows as paid; within about 15 minutes of the dispute, the charge is open again on My account with a reversal line, the owner has one email saying the payment was returned, and the board has one Bank payment returned item. An hour later nothing was added twice (MAN-1690, D-BANK-TAKEN-BACK)."
   steps: "Test site with Stripe test keys only; an owner login and a board login."
   last: "not done yet"
+- key: "a bounced owner notice becomes a letter with Amazon SES"
+  check: "On the test site sending through Amazon SES, with a demo owner who chose email and whose address is bounce@simulator.amazonses.com (Amazon's own test address): draft an owner notice and have another board member approve it. Within 10 minutes the notice's page shows that owner as Email bounced and a letter for that home, and only that home, waits on Paper mail. With Bounced email switched on, a second notice shows a letter for that owner at once and sends them no email. Do the same with SMTP2GO and an address that rejects mail (D-REACH)."
+  steps: "Test site with fictional data and Amazon SES connected with its reports; two demo board members; made-up owners only; never mark the letters mailed."
+  last: "not done yet"

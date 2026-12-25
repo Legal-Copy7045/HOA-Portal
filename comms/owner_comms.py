@@ -427,11 +427,13 @@ def is_prelaunch(comm: OwnerCommunication) -> bool:
 def prelaunch_plan() -> list[dict]:
     """``owner_notice_plan`` with every owner who has an email address on
     file moved to email (reason ``on_file``); paper only for the rest."""
+    from comms.bounces import Blocked
     from community.models import Person
     from community.services import notice_emails, owner_notice_plan
 
     plan = owner_notice_plan()
     waiting = [row["person_id"] for row in plan if row["channel"] == "paper"]
+    blocked = Blocked()  # a letter stays a letter when none of their addresses accepts mail
     with system_access("pre-launch send recipients"):
         people = {p.pk: p for p in Person.objects.filter(pk__in=waiting).select_related("user")}
     out = []
@@ -439,7 +441,11 @@ def prelaunch_plan() -> list[dict]:
         person = people.get(row["person_id"])
         if row["channel"] == "paper" and person is not None:
             first = (person.user.email if person.user_id else "") or person.email or ""
-            emails = list(dict.fromkeys(e for e in [first, *notice_emails(person)] if e))
+            emails = [
+                e
+                for e in dict.fromkeys([first, *notice_emails(person)])
+                if e and not blocked(person.pk, e)
+            ]
             if emails:
                 row = {**row, "emails": emails, "channel": "email", "reason": "on_file"}
         out.append(row)
@@ -1196,33 +1202,67 @@ def deliver_now(comm: OwnerCommunication) -> int:
 # --- A bounced email gets the same communication on paper (D74) --------------------------
 
 
-def on_bounce(person_id: int | None, about: str) -> list[int]:
+def _about_id(about: str) -> int | None:
+    """The owner communication an email's ``about`` names, if it names one."""
+    kind, _sep, number = (about or "").partition(":")
+    return int(number) if kind == ABOUT and number.isdigit() else None
+
+
+def emailed(about: str) -> set[int]:
+    """The people emailed the owner communication ``about`` names."""
+    comm_id = _about_id(about)
+    if comm_id is None:
+        return set()
+    with system_access("owner communication bounce"):
+        return set(
+            CommunicationDelivery.objects.filter(
+                communication_id=comm_id, channel=DeliveryChannel.EMAIL
+            ).values_list("person_id", flat=True)
+        )
+
+
+def released_at(about: str):
+    """When the owner communication ``about`` names went out (None: it has not)."""
+    comm_id = _about_id(about)
+    if comm_id is None:
+        return None
+    with system_access("owner communication bounce"):
+        return (
+            CommunicationRelease.objects.filter(communication_id=comm_id)
+            .values_list("released_at", flat=True)
+            .first()
+        )
+
+
+def on_bounce(person_id: int | None, about: str, *, skip=()) -> list[int]:
     """An official-notice email about one communication bounced: queue that
     communication's letter for the person's homes (one mailing per home,
-    once), unless a letter to them already carries it. Returns the mailing
-    ids made."""
-    if not person_id or not (about or "").startswith(f"{ABOUT}:"):
-        return []
-    try:
-        comm_id = int(about.split(":", 1)[1])
-    except ValueError:
+    once), unless a letter to them already carries it. ``skip``: not for these
+    homes. Returns the mailing ids made."""
+    comm_id = _about_id(about)
+    if not person_id or comm_id is None:
         return []
     with system_access("owner communication bounce"):
         comm = OwnerCommunication.objects.filter(pk=comm_id).first()
     if comm is None or release_of(comm) is None:
         return []
-    return paper_instead(comm, [person_id])
+    return paper_instead(comm, [person_id], skip=skip)
 
 
 def paper_instead(
-    comm: OwnerCommunication, person_ids, *, reason: str = DeliveryReason.BOUNCED, still=None
+    comm: OwnerCommunication,
+    person_ids,
+    *,
+    reason: str = DeliveryReason.BOUNCED,
+    still=None,
+    skip=(),
 ) -> list[int]:
     """Each person's paper copy of a released communication their email did
     not carry: bounced, never taken by the email service, or no longer
     agreed to. Made by the portal on the board's approval of the notice (its
     release names who gave it), never as that board member, who may have
     left the board since. ``still``: the homes they own now, so only for the
-    others. Returns the mailing ids made."""
+    others. ``skip``: not for these homes. Returns the mailing ids made."""
     made = []
     for person_id in person_ids:
         with system_access("owner communication: paper copy"):
@@ -1232,7 +1272,7 @@ def paper_instead(
                 ).values_list("lot_id", flat=True)
             )
         for lot_id in lots:
-            if still is not None and lot_id in still:
+            if (still is not None and lot_id in still) or lot_id in skip:
                 continue
             mailing_id = _paper_copy(comm, person_id, lot_id, reason)
             if mailing_id is not None:

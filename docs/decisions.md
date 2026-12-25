@@ -5460,3 +5460,13 @@ Credit the board had approved to refund still paid the next charge posted before
 **The November sweep** takes off what operating still owes the reserve on a loan, on a row of its own, before it works out what goes to the reserve and to owners. The loan counts toward the reserve's target, so its repayment never overfills it.
 
 **Left as they are**: the points money.md lists as accepted, such as a yearly payer with one month of credit, whose page names the yearly payment while one month's payment comes first.
+## D-REACH. Every message reaches the people it is for, once (2026-12-25)
+A check of everything the portal sends found places where a message was lost, sent twice or prepared for the wrong co-owner.
+- **Refused for now is not refused for good.** An announcement goes on past an address the email service refuses, and only that address is tried again. Held mail that can't go when the hold opens keeps its copy for six more days instead of being marked skipped. Six days, because a release is resumed for seven.
+- **A notice that can't go by email goes on paper**, whichever email service is used, and when a held one is skipped. While Bounced email is on, a new notice to an address known to bounce goes straight on paper. With it off nobody could see or clear a bounce, so the portal tries the address again and mails the letter when it bounces.
+- **Paper only for who needs it.** A failed statement email makes a letter for the owners left without a statement, not for the whole home (the owner's rule: post as little as possible).
+- **A letter to co-owners follows the deed.** One who has left it is no longer named and their address is not used; a letter already mailed keeps its names.
+- **People added to a conversation stay for the owners they were added under.** The board can add someone again.
+- **A login is optional** (owner's rule, 2026-12-17), so an announcement also goes to owners who chose email and can't sign in, with its whole text instead of a link.
+- **Statements go on paper while an owner's email bounces** (bounces are one of the owner's exceptions to posting as little as possible), while Bounced email is on, and by email again once the address is fixed or marked fixed. The paper statement fee is never charged for them: it is for owners who chose paper. A household member's bouncing address changes nothing.
+**Not changed**: a statement that bounces is not sent again that month; the next one goes on paper.

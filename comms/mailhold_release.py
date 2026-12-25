@@ -31,14 +31,18 @@ normal channel after its recipient is checked again now (still an owner,
 contact, board member or staff; the address or number still theirs and not
 bouncing; consent for official notices, statements and texts); otherwise it
 is skipped with a counted reason. Each gets its ``HeldOutcome`` and its
-payload is cleared. When all are done the board is emailed a summary by
-count. The page follows the job (``progress``). If the hold is switched on
-again meanwhile, the rest are skipped ("hold_on"): the hold still holds.
+payload is cleared. An email the mail service did not take for now has no
+outcome yet: its kept copy stays and ``resume_stalled`` tries it again, up
+to ``GIVE_UP``. An owner notice that is skipped goes on paper instead. When
+all are done the board is emailed a summary by count. The page follows the
+job (``progress``). If the hold is switched on again meanwhile, the rest are
+skipped ("hold_on"): the hold still holds.
 """
 
 from __future__ import annotations
 
 import base64
+import contextlib
 import datetime
 import json
 import logging
@@ -49,6 +53,7 @@ from django.utils import timezone
 
 from comms.mailhold import MailHoldError
 from core import policy
+from core.email import EmailUnavailable
 from core.scoping import system_access
 
 logger = logging.getLogger(__name__)
@@ -62,6 +67,11 @@ OLD_DAYS = 14  # older than this: a warning on the review page
 # for months must not keep personal data in the database and its backups).
 EXPIRE_DAYS = 60
 EXPIRED_REASON = "age"
+# An email the mail service does not take is kept and tried again, every 10
+# minutes for a day and then every hour, until this long after the decision
+# (within the 7 days ``resume_stalled`` and ``_busy_ids`` allow).
+GIVE_UP = datetime.timedelta(days=6)
+STOP_AFTER = 3  # failures in a row: mail is down, so this pass sends no more email
 SIGNIN, KEYS, LARGE, UNKNOWN = "signin", "keys", "large", "unknown"
 
 # Why a chosen message was skipped (counted; never an address).
@@ -104,6 +114,11 @@ CHANNEL_WORDS = {
     "paper": "Paper letter",
     "code": "Sign-in code by phone",
 }
+
+
+RESUME_AFTER = datetime.timedelta(minutes=10)  # how often ``resume_stalled`` runs
+OFTEN = datetime.timedelta(days=1)  # tried every time for this long, then once an hour
+HOURLY = datetime.timedelta(hours=1)
 
 
 class ReleaseError(MailHoldError):
@@ -689,9 +704,14 @@ def decide(*, actor, request=None, choice: str = "none", selected=(), shown=None
 
 
 def _queue(release_id: int) -> None:
+    from procrastinate.exceptions import AlreadyEnqueued
+
     from comms.tasks import release_held_mail
 
-    release_held_mail.defer(release_id=release_id)
+    # Each release waits in the queue once, whatever other release waits there.
+    job = release_held_mail.configure(queueing_lock=f"release_held_mail:{release_id}")
+    with contextlib.suppress(AlreadyEnqueued), transaction.atomic():
+        job.defer(release_id=release_id)
 
 
 # --- Sending (the worker) -------------------------------------------------------------------
@@ -718,6 +738,160 @@ def _person(payload):
         return None
     with system_access("held mail: recipient"):
         return Person.objects.filter(pk=payload.person_id).select_related("user").first()
+
+
+def _sharing(person, address: str) -> list:
+    """``person``, then anyone else with this address: two people may share
+    one, and a held message is kept under only one of them."""
+    from django.db.models import Q
+
+    from community.models import ContactMethodKind, Person
+
+    with system_access("held mail: who shares the address"):
+        others = (
+            Person.objects.filter(
+                Q(email__iexact=address)
+                | Q(user__email__iexact=address)
+                | Q(
+                    contact_methods__kind=ContactMethodKind.EMAIL,
+                    contact_methods__value__iexact=address,
+                )
+            )
+            .exclude(pk=person.pk)
+            .select_related("user")
+            .distinct()
+            .order_by("pk")
+        )
+        return [person, *others]
+
+
+def _recipient_problem(person, content: dict) -> str:
+    """Why it can't go to its address now ("" when it can): judged for the
+    people it was for. An owner notice was for those it was emailed to."""
+    from comms import owner_comms
+
+    address, kind = content["to"], content.get("kind", "")
+    first = _email_problem(person, address, kind)
+    if not first or person is None:
+        return first
+    people = _sharing(person, address)
+    emailed = owner_comms.emailed(content.get("about") or "")
+    if emailed:
+        people = [p for p in people if p.pk in emailed]
+        if people and person not in people:
+            first = _email_problem(people[0], address, kind)
+    return "" if any(not _email_problem(p, address, kind) for p in people) else first
+
+
+def _on_paper_instead(payload, reason: str) -> None:
+    """A held owner notice that will not be emailed goes on paper, as one
+    whose email bounced does (comms.owner_comms)."""
+    from comms import bounces, owner_comms
+    from comms.models import DeliveryReason, OwnerCommunication
+
+    about = payload.source if payload is not None else ""
+    people = owner_comms.emailed(about)
+    if not people or reason == "hold_on":
+        return
+    try:
+        address = open_body(payload)["to"]
+    except Exception:  # nothing readable was kept: the person it was kept under
+        address = ""
+    who = set(bounces._emailed_people(bounces.address_hash(address), about)) if address else set()
+    who = who or ({payload.person_id} & people)
+    who -= _elsewhere(payload, address, who)
+    why = {"bouncing": DeliveryReason.BOUNCED, "no_consent": DeliveryReason.NO_CONSENT}
+    with system_access("held owner notice: paper copy"):
+        comm = OwnerCommunication.objects.get(pk=int(about.partition(":")[2]))
+    owner_comms.paper_instead(comm, sorted(who), reason=why.get(reason, DeliveryReason.NO_EMAIL))
+
+
+def _elsewhere(payload, address: str, people) -> set[int]:
+    """Of ``people``, those the same notice went to at another address of
+    theirs, or still waits to go to there and may."""
+    from comms.bounces import _person_addresses, address_hash
+    from comms.mailhold import HELD_PROVIDER
+    from comms.models import HeldPayload, OutgoingEmail
+    from community.models import Person
+    from core.email import NOTICE
+
+    with system_access("held owner notice: other addresses"):
+        found = {
+            h
+            for hashes in OutgoingEmail.objects.filter(about=payload.source)
+            .exclude(provider=HELD_PROVIDER)
+            .values_list("address_hashes", flat=True)
+            for h in hashes.split()
+        }
+        others = HeldPayload.objects.filter(
+            source=payload.source, held__channel="email", held__outcome__isnull=True, kept=True
+        ).exclude(held_id=payload.held_id)
+        for other in others:
+            with contextlib.suppress(Exception):  # unreadable: it will not go either
+                found.add(address_hash(open_body(other)["to"]))
+        found.discard(address_hash(address))
+        return {
+            p.pk
+            for p in Person.objects.filter(pk__in=people).select_related("user")
+            if any(
+                address_hash(a) in found and not _email_problem(p, a, NOTICE)
+                for a in _person_addresses(p)
+            )
+        }
+
+
+def _paper_for_the_others(payload, content: dict) -> None:
+    """A held owner notice goes to an address two people share because one of
+    them may still get it there. Another it was for who may not (back to mail
+    since, say) gets it on paper, before the email goes: when that fails, both
+    wait for the next pass."""
+    from comms import bounces, owner_comms
+    from comms.models import DeliveryReason, OutgoingEmail, OwnerCommunication
+    from community.models import Person
+
+    about, address = content.get("about") or "", content["to"]
+    emailed = owner_comms.emailed(about)
+    if not emailed:
+        return
+    with system_access("held owner notice: paper copy"):
+        people = list(
+            Person.objects.filter(
+                pk__in=bounces._emailed_people(bounces.address_hash(address), about)
+            ).select_related("user")
+        )
+        comm = OwnerCommunication.objects.get(pk=int(about.partition(":")[2]))
+        # Anyone it was for whose address changed since: no copy, held or sent, names theirs.
+        copies = {
+            h
+            for hashes in OutgoingEmail.objects.filter(about=about).values_list(
+                "address_hashes", flat=True
+            )
+            for h in hashes.split()
+        }
+        moved = {
+            p.pk
+            for p in Person.objects.filter(pk__in=emailed).select_related("user")
+            if copies
+            and not any(bounces.address_hash(a) in copies for a in bounces._person_addresses(p))
+        }
+    who = {p.pk for p in people if _email_problem(p, address, content.get("kind", ""))}
+    who = (who - _elsewhere(payload, address, who)) | moved
+    if who:
+        owner_comms.paper_instead(comm, sorted(who), reason=DeliveryReason.NO_CONSENT)
+
+
+class NotNow(Exception):
+    """The mail service did not take the email for now: tried again later."""
+
+
+def _for_good(exc: Exception) -> bool:
+    """Whether the mail service refused this very message or its address, so
+    that sending it again would only be refused again."""
+    from comms.email_backup import MESSAGE_FAULTS
+    from core.email import smtp_refused_for_good
+
+    cause = exc.__cause__
+    return smtp_refused_for_good(cause) or getattr(cause, "code", "") in MESSAGE_FAULTS
 
 
 def _contact(person):
@@ -808,10 +982,23 @@ def _release_one(release, held, payload) -> tuple[str, str]:
         return "skipped", "unreadable"
     person = _person(payload)
     if held.channel == "email":
-        problem = _email_problem(person, content["to"], content.get("kind", ""))
+        problem = _recipient_problem(person, content)
         if problem:
             return "skipped", problem
-        return ("released", "") if _send_email(content) else ("skipped", "not_sent")
+        try:
+            with transaction.atomic():
+                _paper_for_the_others(payload, content)
+        except Exception as exc:
+            logger.error("mailhold.no_paper_copy", extra={"exc_type": type(exc).__name__})
+            if timezone.now() <= release.decided_at + GIVE_UP:
+                raise NotNow from exc
+        try:
+            sent = _send_email(content)
+        except EmailUnavailable as exc:
+            if _for_good(exc) or timezone.now() > release.decided_at + GIVE_UP:
+                return "skipped", "not_sent"
+            raise NotNow from exc
+        return ("released", "") if sent else ("skipped", "not_sent")
     if held.channel == "text":
         from comms import sms
         from community.services import gets_urgent_texts
@@ -1014,36 +1201,83 @@ def _queue_paper(mailing, release, content: dict) -> tuple[str, str]:
     return "released", ""
 
 
+def _still_to_send(release) -> list[int]:
+    """The chosen messages without an outcome. A later pass starts at another
+    one each time, so that a few the mail service keeps refusing never stand
+    in front of the rest."""
+    from comms.models import HeldOutcome
+
+    chosen = [int(i) for i in release.chosen_ids or []]
+    done = set(HeldOutcome.objects.filter(held_id__in=chosen).values_list("held_id", flat=True))
+    left = [i for i in chosen if i not in done]
+    now = timezone.now()
+    if left and now - release.decided_at > RESUME_AFTER:
+        every = RESUME_AFTER if now - release.decided_at <= OFTEN else HOURLY
+        start = int(now.timestamp() // every.total_seconds()) % len(left)
+        left = left[start:] + left[:start]
+    return left
+
+
+def _settle(release, held, payload) -> None:
+    """Send or skip one message, and record which. Its transaction is the
+    caller's: raising leaves the message as it was, to be tried again."""
+    from comms.models import HeldOutcome, HeldPayload
+
+    try:
+        outcome, reason = _release_one(release, held, payload)
+    except NotNow:
+        raise
+    except Exception as exc:  # one message never stops the others
+        logger.warning("mailhold.release_failed", extra={"exc_type": type(exc).__name__})
+        outcome, reason = "skipped", "not_sent"
+    if outcome == "skipped" and held.channel == "email":
+        try:
+            with transaction.atomic():
+                _on_paper_instead(payload, reason)
+        except Exception as exc:
+            logger.error("mailhold.no_paper_copy", extra={"exc_type": type(exc).__name__})
+            if timezone.now() <= release.decided_at + GIVE_UP:
+                raise NotNow from exc
+    HeldOutcome.objects.create(
+        held=held,
+        release=release,
+        outcome=outcome,
+        reason=reason,
+        decided_by=release.decided_by,
+    )
+    HeldPayload.objects.unscoped("run: held mail").filter(held_id=held.pk).delete()
+
+
 def run(release_id: int) -> dict:
     """The worker: send each chosen message not yet decided. Each in its own
     transaction, its payload row locked (two workers never send the same
-    one); its outcome recorded and its payload cleared after the send."""
+    one); its outcome recorded and its payload cleared after the send. One
+    the mail service does not take for now keeps both for a later pass
+    (``resume_stalled``)."""
     from comms.models import HeldMessage, HeldOutcome, HeldPayload, HeldRelease
 
     release = HeldRelease.objects.select_related("decided_by").filter(pk=release_id).first()
     if release is None:
         return {}
-    for held_id in list(release.chosen_ids or []):
+    in_a_row = 0
+    for held_id in _still_to_send(release):
         with transaction.atomic():
             held = (
                 HeldMessage.objects.select_for_update(skip_locked=True).filter(pk=held_id).first()
             )
             if held is None or HeldOutcome.objects.filter(held_id=held_id).exists():
                 continue
+            email = held.channel == "email"
+            if email and in_a_row >= STOP_AFTER:
+                continue  # mail is down: texts, notifications and paper still go
             payload = HeldPayload.objects.unscoped("run: held mail").filter(held_id=held_id).first()
             try:
-                outcome, reason = _release_one(release, held, payload)
-            except Exception as exc:  # one message never stops the others
-                logger.warning("mailhold.release_failed", extra={"exc_type": type(exc).__name__})
-                outcome, reason = "skipped", "not_sent"
-            HeldOutcome.objects.create(
-                held=held,
-                release=release,
-                outcome=outcome,
-                reason=reason,
-                decided_by=release.decided_by,
-            )
-            HeldPayload.objects.unscoped("run: held mail").filter(held_id=held_id).delete()
+                _settle(release, held, payload)
+            except NotNow:  # nothing was recorded: it waits, its kept copy with it
+                in_a_row += 1
+                continue
+            if email:
+                in_a_row = 0
     state = progress(release)
     if state["finished"]:
         _finish(release, state)
@@ -1077,6 +1311,10 @@ def progress(release) -> dict:
         "discarded": counts["discarded"],
         "skip_reasons": sorted(reasons.items()),
         "finished": done >= release.chosen,
+        # Not the first minutes: the job may still be on its first pass.
+        "waiting": max(0, release.chosen - done)
+        if timezone.now() - release.decided_at > RESUME_AFTER
+        else 0,
     }
 
 
@@ -1216,16 +1454,20 @@ def expire_old(now=None) -> int:
 
 
 def resume_stalled(now=None) -> int:
-    """Queue again a release a stopped worker left unfinished."""
+    """Queue again a release left unfinished: by a worker that stopped, or
+    with emails the mail service did not take. Every 10 minutes for a day,
+    then once an hour."""
     from comms.models import HeldRelease
 
     now = now or timezone.now()
     queued = 0
     for release in HeldRelease.objects.filter(
-        decided_at__lt=now - datetime.timedelta(minutes=10),
+        decided_at__lt=now - RESUME_AFTER,
         decided_at__gt=now - datetime.timedelta(days=7),
         chosen__gt=0,
     ):
+        if now - release.decided_at > OFTEN and now.minute >= 10:
+            continue
         if not progress(release)["finished"]:
             _queue(release.pk)
             queued += 1

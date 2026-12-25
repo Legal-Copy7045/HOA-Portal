@@ -202,7 +202,6 @@ comms/bounces.py :: _was_recipient :: 1
 comms/bounces.py :: bouncing :: 1
 comms/bounces.py :: health :: 1
 comms/bounces.py :: paper_copies_needed :: 1
-comms/bounces.py :: record :: 1
 comms/delivery.py :: _sent_recently :: 1
 comms/delivery.py :: bounce_counts :: 1
 comms/delivery.py :: ingest :: 1
@@ -446,8 +445,6 @@ comms/thread_people.py :: former_owner_user_ids :: 1
 comms/thread_people.py :: is_participant :: 1
 comms/thread_people.py :: match_outside :: 1
 comms/thread_people.py :: outside_code_record :: 1
-comms/thread_people.py :: outside_codes :: 1
-comms/thread_people.py :: participants :: 1
 comms/thread_people.py :: refuse_address :: 1
 comms/thread_people.py :: revoke_code :: 1
 comms/thread_people.py :: stop_code :: 1

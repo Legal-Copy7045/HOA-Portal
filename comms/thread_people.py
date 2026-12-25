@@ -45,7 +45,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import OuterRef, Subquery
+from django.db.models import F, OuterRef, Subquery
 from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
@@ -85,6 +85,8 @@ MAX_OUTSIDE_PER_THREAD = 20
 MAX_OUTSIDE_PER_ACTOR_DAY = 30
 # Owner 2026-12-04 (review F4): only a board member adds people to these.
 NOTICE_KINDS = ("arc", "violation")
+# A notice still open when the home is sold goes to the new owner.
+CARRIED_KINDS = frozenset({"violation"})
 STOP_WORDS = frozenset({"stop", "unsubscribe"})
 
 
@@ -97,14 +99,114 @@ def _error(text: str):
 # --- Who is on a thread ----------------------------------------------------------------------
 
 
-def participants(kind: str, subject_id: int) -> list[ThreadParticipant]:
-    """The portal members the board added and has not taken off."""
+def owners_changed_at(lot_id: int, now=None) -> datetime.datetime | None:
+    """When the home's present owners took over from earlier ones: the start
+    of their account's first day, or when the change was recorded if that was
+    later. None while the first owners on record have it, before a change
+    dated ahead, and when nobody owns it today. Owners who stay on the deed
+    keep the account, so adding or removing a co-owner is not a change."""
+    from community.models import Account
+
+    now = now or timezone.now()
+    today = timezone.localdate(now)
+    with system_access("home's present owners since"):
+        accounts = list(
+            Account.objects.filter(lot_id=lot_id)
+            .order_by("opened_on", "id")
+            .values_list("opened_on", "closed_on", "created_at")
+        )
+    for i in range(len(accounts) - 1, 0, -1):  # never the first: nobody came before it
+        opened, closed, recorded = accounts[i]
+        if opened <= today and (closed is None or closed > today):
+            first = datetime.datetime.combine(
+                opened, datetime.time.min, tzinfo=timezone.get_current_timezone()
+            )
+            return max(first, recorded)
+    return None
+
+
+def _split_by_owners(kind: str, subject_id: int, rows: list, added_at, now=None):
+    """(still on the thread, no longer on it) of the people the board added.
+
+    A notice stays with the home, so its conversation goes on with whoever
+    owns the home. People were added to talk with the owners of that time:
+    once the home has other owners they are off it, and so is a co-owner who
+    has left the deed since; the board adds again anyone the conversation
+    needs (a contractor, say). Today's owners and household keep their place.
+    Requests, ARC requests and work orders never pass to a new owner."""
+    if kind not in CARRIED_KINDS or not rows:
+        return rows, []
+    from comms import threads
+    from community.models import AccountContact, Ownership
+
+    today = timezone.localdate(now)
+    with system_access("thread people and the home's owners"):
+        lot_id = (
+            threads._model(kind).objects.filter(pk=subject_id).values_list("lot_id", flat=True)
+        ).first()
+        since = owners_changed_at(lot_id, now) if lot_id else None
+        people = {r.person_id for r in rows if r.person_id}
+        # Someone added while on the deed who has left it since, whoever stays.
+        left = dict(
+            Ownership.objects.filter(
+                lot_id=lot_id,
+                person_id__in=people,
+                end_date__gt=F("start_date"),
+                end_date__lte=today,
+            )
+            .order_by("end_date")
+            .values_list("person_id", "end_date")
+        )
+
+        def stale(row) -> bool:
+            at, end = added_at(row), left.get(row.person_id)
+            return (since is not None and at < since) or (
+                end is not None and timezone.localdate(at) < end
+            )
+
+        if not any(stale(r) for r in rows):
+            return rows, []
+        home = set(
+            Ownership.objects.active(today)
+            .filter(lot_id=lot_id, person_id__in=people)
+            .values_list("person_id", flat=True)
+        ) | set(
+            AccountContact.objects.active(today)
+            .filter(account__lot_id=lot_id, person_id__in=people)
+            .values_list("person_id", flat=True)
+        )
+    on, off = [], []
+    for r in rows:
+        (off if stale(r) and r.person_id not in home else on).append(r)
+    return _newest(on), [r for r in _newest(off) if _who(r) not in {_who(o) for o in on}]
+
+
+def _who(row):
+    """Whom a row is for: an outside code's address, or the member."""
+    return getattr(row, "address", "") or row.person_id
+
+
+def _newest(rows: list) -> list:
+    """One row for each person or address, the newest: the board may add
+    someone again after the home's owners changed, beside their old row."""
+    last = {_who(r): r.pk for r in sorted(rows, key=lambda r: r.pk)}
+    return [r for r in rows if last[_who(r)] == r.pk]
+
+
+def _split_participants(kind: str, subject_id: int, now=None):
     with system_access("thread participants"):
-        return list(
+        rows = list(
             ThreadParticipant.objects.filter(
                 subject_kind=kind, subject_id=subject_id, ended__isnull=True
             ).select_related("person__user")
         )
+    return _split_by_owners(kind, subject_id, rows, lambda r: r.added_at, now)
+
+
+def participants(kind: str, subject_id: int) -> list[ThreadParticipant]:
+    """The portal members the board added and has not taken off, for the
+    home's present owners (``_split_by_owners``)."""
+    return _split_participants(kind, subject_id)[0]
 
 
 def is_participant(kind: str, subject_id: int, user) -> bool:
@@ -112,9 +214,12 @@ def is_participant(kind: str, subject_id: int, user) -> bool:
     if not person_id or kind not in RECIPIENT_KINDS:
         return False
     with system_access("thread participant check"):
-        return ThreadParticipant.objects.filter(
-            subject_kind=kind, subject_id=subject_id, person_id=person_id, ended__isnull=True
-        ).exists()
+        rows = list(
+            ThreadParticipant.objects.filter(
+                subject_kind=kind, subject_id=subject_id, person_id=person_id, ended__isnull=True
+            )
+        )
+    return bool(_split_by_owners(kind, subject_id, rows, lambda r: r.added_at)[0])
 
 
 def _last_sent_query():
@@ -135,7 +240,8 @@ def _fresh(code, last, now) -> bool:
 
 
 def code_valid(code: ThreadOutsideCode | None, now=None) -> bool:
-    """Not revoked, and an email went to it within ``OUTSIDE_CODE_DAYS``."""
+    """Not revoked, an email went to it within ``OUTSIDE_CODE_DAYS``, and
+    given for the home's present owners (``_split_by_owners``)."""
     if code is None:
         return False
     with system_access("outside code valid"):
@@ -145,12 +251,14 @@ def code_valid(code: ThreadOutsideCode | None, now=None) -> bool:
             .values_list("last", flat=True)
         )
         found = list(row)
-    return bool(found) and _fresh(code, found[0], now)
+    if not found or not _fresh(code, found[0], now):
+        return False
+    return bool(
+        _split_by_owners(code.subject_kind, code.subject_id, [code], lambda c: c.issued_at, now)[0]
+    )
 
 
-def outside_codes(kind: str, subject_id: int, now=None) -> list[ThreadOutsideCode]:
-    """The outside addresses still on the thread (valid codes), in one query
-    (review F15)."""
+def _split_codes(kind: str, subject_id: int, now=None):
     with system_access("thread outside codes"):
         rows = list(
             ThreadOutsideCode.objects.filter(
@@ -159,7 +267,14 @@ def outside_codes(kind: str, subject_id: int, now=None) -> list[ThreadOutsideCod
             .annotate(last=_last_sent_query())
             .select_related("person")
         )
-    return [c for c in rows if _fresh(c, c.last, now)]
+    rows = [c for c in rows if _fresh(c, c.last, now)]
+    return _split_by_owners(kind, subject_id, rows, lambda c: c.issued_at, now)
+
+
+def outside_codes(kind: str, subject_id: int, now=None) -> list[ThreadOutsideCode]:
+    """The outside addresses still on the thread (valid codes), read together
+    (review F15)."""
+    return _split_codes(kind, subject_id, now)[0]
 
 
 def outside_code_record(code: str) -> ThreadOutsideCode | None:
@@ -457,12 +572,10 @@ def _issue_outside_code(*, address, kind, subject_id, actor, name="", person=Non
 
 
 def _add_participant(person, kind, subject_id, actor):
+    found = next((p for p in participants(kind, subject_id) if p.person_id == person.pk), None)
+    if found is not None:
+        return found, False
     with system_access("thread participant add"):
-        found = ThreadParticipant.objects.filter(
-            person=person, subject_kind=kind, subject_id=subject_id, ended__isnull=True
-        ).first()
-        if found is not None:
-            return found, False
         return (
             ThreadParticipant.objects.create(
                 person=person, subject_kind=kind, subject_id=subject_id, added_by=actor
@@ -586,13 +699,29 @@ def end_participant(kind: str, obj, participant_id: int, *, actor, request=None)
         ).first()
         if row is None:
             raise Http404
-        ThreadParticipantEnd.objects.create(participant=row, ended_by=actor)
+        # Every row still open for them: they stay off if they join the home later.
+        for each in ThreadParticipant.objects.filter(
+            person_id=row.person_id, subject_kind=kind, subject_id=obj.pk, ended__isnull=True
+        ):
+            ThreadParticipantEnd.objects.create(participant=each, ended_by=actor)
     record_event(
         "thread.participant_ended",
         actor=actor,
         request=request,
         target=obj,
         metadata={"kind": kind, "object_id": obj.pk, "person_id": row.person_id},
+    )
+
+
+def _open_codes(code: ThreadOutsideCode) -> list[ThreadOutsideCode]:
+    """Every code of this address on this thread not revoked yet, ``code`` with them."""
+    return list(
+        ThreadOutsideCode.objects.filter(
+            address=code.address,
+            subject_kind=code.subject_kind,
+            subject_id=code.subject_id,
+            revoked__isnull=True,
+        )
     )
 
 
@@ -606,9 +735,10 @@ def revoke_code(kind: str, obj, code_id: int, *, actor, request=None):
         ).first()
         if row is None:
             raise Http404
-        ThreadOutsideCodeRevoke.objects.create(
-            outside_code=row, revoked_by=actor, why=RevokeWhy.BOARD
-        )
+        for each in _open_codes(row):
+            ThreadOutsideCodeRevoke.objects.create(
+                outside_code=each, revoked_by=actor, why=RevokeWhy.BOARD
+            )
     record_event(
         "thread.outside_revoked",
         actor=actor,
@@ -961,7 +1091,8 @@ def stop_code(code: ThreadOutsideCode, email=None) -> bool:
     with transaction.atomic(), system_access("outside code stop"):
         if ThreadOutsideCodeRevoke.objects.filter(outside_code=code).exists():
             return False
-        ThreadOutsideCodeRevoke.objects.create(outside_code=code, why=RevokeWhy.STOP)
+        for each in _open_codes(code):
+            ThreadOutsideCodeRevoke.objects.create(outside_code=each, why=RevokeWhy.STOP)
     from audit.models import Channel
 
     record_event(
@@ -1040,15 +1171,11 @@ def discard(kind: str, obj, message_id: int, *, why: str, block: bool = False, a
         row = ThreadMessageDiscard.objects.create(
             message=message, why=why, blocked=blocked, by=actor
         )
-        if (
-            message.outside_code_id
-            and not ThreadOutsideCodeRevoke.objects.filter(
-                outside_code_id=message.outside_code_id
-            ).exists()
-        ):
-            ThreadOutsideCodeRevoke.objects.create(
-                outside_code_id=message.outside_code_id, revoked_by=actor, why=RevokeWhy.DISCARD
-            )
+        if message.outside_code_id:
+            for each in _open_codes(message.outside_code):
+                ThreadOutsideCodeRevoke.objects.create(
+                    outside_code=each, revoked_by=actor, why=RevokeWhy.DISCARD
+                )
     record_event(
         "thread.message_discarded",
         actor=actor,
@@ -1090,7 +1217,7 @@ def panel(kind: str, obj, user) -> dict:
 
     if kind in RECIPIENT_KINDS:
         board_side = threads.access(kind, obj, user).read_internal
-    codes = outside_codes(kind, obj.pk) if kind in RECIPIENT_KINDS else []
+    codes, codes_off = _split_codes(kind, obj.pk) if kind in RECIPIENT_KINDS else ([], [])
     out = {
         "enabled": kind in RECIPIENT_KINDS,
         "manage": manage,
@@ -1106,7 +1233,9 @@ def panel(kind: str, obj, user) -> dict:
         "outside_enabled": outside_enabled(),
     }
     if board_side:
-        out["participants"] = participants(kind, obj.pk)
+        out["participants"], people_off = _split_participants(kind, obj.pk)
+        # Added while the home had earlier owners: off the conversation since.
+        out["earlier_owners"] = len(people_off) + len(codes_off)
         out["codes"] = [(c, board_side_outside_label(c)) for c in codes]
     elif kind in RECIPIENT_KINDS:
         out["added"] = added_notes(kind, obj, user, codes=codes)

@@ -426,8 +426,44 @@ def recipients_for(audience: str) -> list[str]:
     out = [u.email for u in users]
     if audience == Audience.MEMBERS:
         # Extra addresses people asked to get notices at (their own choice).
-        out += [e for e in notice_emails_for_users(users) if e not in out]
-    return out
+        out += notice_emails_for_users(users)
+    once: dict[str, str] = {}  # an address two people share gets one email
+    for address in out:
+        once.setdefault(address.strip().lower(), address)
+    return list(once.values())
+
+
+def owners_by_email_without_sign_in() -> list[str]:
+    """Emails of current owners who chose email and have no working sign-in
+    (a login is optional, D-NOLOGIN), with the extra addresses they gave for
+    notices: an announcement's link would show them nothing."""
+    from community.models import ContactProfile, Ownership, Person
+    from community.services import email_on_file, notice_emails
+    from core.scoping import system_access
+    from payments.pay_codes import signed_up
+
+    with system_access("announcement: owners without a sign-in"):
+        people = list(
+            Person.objects.filter(
+                pk__in=Ownership.objects.active().values("person_id"),
+            )
+            .filter(
+                pk__in=ContactProfile.objects.filter(electronic_notice_consent=True).values(
+                    "person_id"
+                )
+            )
+            .select_related("user")
+            .order_by("pk")
+        )
+        signs_in = signed_up([p.user_id for p in people if p.user_id and p.user.is_active])
+        out: dict[str, str] = {}
+        for person in people:
+            address = email_on_file(person)  # none while their login is switched off
+            if not address or person.user_id in signs_in:
+                continue
+            for each in [address, *notice_emails(person)]:
+                out.setdefault(each.strip().lower(), each)
+    return list(out.values())
 
 
 def create_event(

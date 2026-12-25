@@ -491,7 +491,7 @@ def resend(account: Account, *, actor, request=None) -> dict[str, int]:
             "This account is with the attorney: the statement is not sent from the portal."
         )
     day = first.day_zero
-    to = notice_email.recipients(lot.pk)
+    to = notice_email.recipients(lot.pk, working=True)
     paper = paper_mail_groups(lot_id=lot.pk)
     if not to and not paper:
         raise OpeningStatementError("Nobody on this home's deed can be sent a statement.")
