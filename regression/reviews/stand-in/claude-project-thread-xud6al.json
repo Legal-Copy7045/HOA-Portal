@@ -1,0 +1,245 @@
+{
+ "branch": "claude/project-thread-xud6al",
+ "reviewed_commit": "3be824fc7552ba59098f9aa39b700bc4802da355",
+ "reviewed_at": "2026-12-25 17:27 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Late fee waived for some owners who paid after a raise took effect",
+   "file": "ledger/prepaid_gap.py",
+   "line": 109,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Printed statement tells an owner keeping a payment plan that they are past due since the plan's oldest charge",
+   "file": "ledger/letters.py",
+   "line": 461,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "An owner keeping a payment plan gets no friendly reminder for new missed months once any formal notice was sent",
+   "file": "ledger/collection_policy.py",
+   "line": 221,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "Send reminder now can refuse or ask too little when a bank payment on its way pays a balance held at go-live",
+   "file": "ledger/collection_policy.py",
+   "line": 595,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "The paid-ahead shortfall counts credit that is kept for an approved refund",
+   "file": "ledger/prepaid_gap.py",
+   "line": 138,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "A buyer invited before the closing day gets no last-days reminder",
+   "file": "accounts/invite_last_days.py",
+   "line": 68,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "info",
+   "title": "The reminder confirmation still says the email goes only to owners with a login",
+   "file": "templates/ledger/collections.html",
+   "line": 32,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Pay codes now also go out in payment reminder emails, beyond the documented and approved carriers",
+   "file": "ledger/collection_policy.py",
+   "line": 556,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "The resale certificate's Attachment A now tells the buyer about the seller's payment plan and yearly automatic payment",
+   "file": "ledger/letters.py",
+   "line": 511,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "info",
+   "title": "A failed invitation reminder is retried with a working sign-up link even after the invitee has sold",
+   "file": "accounts/invite_last_days.py",
+   "line": 93,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "The printed statement of a home on a kept payment plan still says Past due for the plan's money",
+   "file": "ledger/letters.py",
+   "line": 852,
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A statement sent by hand after the due day asks the owner to pay by a date already past",
+   "file": "ledger/statement_send.py",
+   "line": 853,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Send reminder takes a payment meant for a held opening balance off a debt that is not held, and refuses",
+   "file": "ledger/collection_policy.py",
+   "line": 597,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The friendly reminder asks an automatic payer for a month posted late that the portal will charge in three days",
+   "file": "ledger/collection_policy.py",
+   "line": 229,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The automatic collection reminder still asks for a failed automatic payment about to be tried again",
+   "file": "ledger/collection_policy.py",
+   "line": 575,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The paid-ahead message counts credit that will not pay the coming months",
+   "file": "ledger/prepaid_gap.py",
+   "line": 138,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Re-sending an invitation does not restart the board's weekly sign-up email",
+   "file": "accounts/rollout.py",
+   "line": 635,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The 1099 page says payments from before the books are not in the list, although they are when recorded in the portal",
+   "file": "ledger/books/views.py",
+   "line": 1027,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Send reminder's confirmations and help still say only owners with a login get the email",
+   "file": "templates/ledger/collections.html",
+   "line": 32,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "A new test expects a message send_reminder can never give, so the unit suite fails",
+   "file": "ledger/tests/test_reminders_and_statements.py",
+   "line": 348,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "The friendly reminder takes a month posted late off twice, or off when automatic payments won't charge it",
+   "file": "ledger/collection_policy.py",
+   "line": 242,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "The portal's own collection steps and late fees don't wait for a month posted late that automatic payments are about to charge",
+   "file": "ledger/collection_auto.py",
+   "line": 151,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "The first-year tax test still asserts the 1099 sentence this change replaced, so the suite fails",
+   "file": "ledger/tests/test_first_year_tax.py",
+   "line": 52,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "medium",
+   "title": "The statement email test expects \"Please pay $45.00 by\", which the code now says only until the due day",
+   "file": "ledger/tests/test_statement_email.py",
+   "line": 136,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "The friendly reminder takes a month posted late off twice when a bank payment for it is on its way",
+   "file": "payments/autopay.py",
+   "line": 3649,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "The portal's own collection steps still ask for a month posted late that automatic payments are about to charge",
+   "file": "ledger/collection_auto.py",
+   "line": 151,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-705",
+   "severity": "low",
+   "title": "On a kept plan's last installment the printed statement again says Past due since the plan's oldest charge",
+   "file": "ledger/letters.py",
+   "line": 467,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-706",
+   "severity": "low",
+   "title": "Automatic late fees now wait for an automatic payment's second try too, which nothing says",
+   "file": "ledger/collection_auto.py",
+   "line": 151,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-707",
+   "severity": "low",
+   "title": "The setup manual still says the reminder email goes to owners with a login",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 622,
+   "outcome": "fixed"
+  }
+ ]
+}

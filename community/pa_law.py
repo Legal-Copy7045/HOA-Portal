@@ -409,12 +409,12 @@ GUIDES: dict[str, Guide] = {
         BOARD,
         "Not covered by the Act. How often the portal reminds owners to acknowledge the approval "
         "wording; the approval itself stands either way.",
-        "Every 3 days until acknowledged (Board choice).",
+        "Every 3 days, up to 12 emails (Board choice).",
     ),
     "arc.approval_unacknowledged_days": Guide(
         BOARD,
         "Not covered by the Act. When the board is told an approval is still not acknowledged; "
-        "reminders go on until it stops them.",
+        "reminders go on weekly until it stops them or 12 have gone out.",
         "30 days (Board choice).",
     ),
     "arc.signoff_respond_days": Guide(

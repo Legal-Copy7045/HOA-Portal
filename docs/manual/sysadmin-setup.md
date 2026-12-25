@@ -619,7 +619,7 @@ The board's adopted collection policy, each with its citation. Nothing has a def
 
 | Setting | Default | Notes |
 |---|---|---|
-| Days past due for a reminder email | blank (no reminder step) | An email to owners with a login, one click (or the courtesy email day). |
+| Days past due for a reminder email | blank (no reminder step) | An email to the owners who get email, one click (or the courtesy email day). |
 | Days past due for the first notice | blank (no timeline) | Turns the timeline on. |
 | Days past due for the second notice | blank | Never sooner than the notice period after the first; blank: as soon as it runs out. |
 | Days past due for the final notice (intent to lien) | blank | As above, after the second notice. |

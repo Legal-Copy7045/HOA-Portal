@@ -405,6 +405,23 @@ def test_the_my_item_turns_overdue_on_day_3(w):  # noqa: F811
     assert item.tone == "danger"
 
 
+@pytest.mark.parametrize("people", [0, 3])
+def test_the_my_item_names_emails_only_when_some_went_out(w, people):  # noqa: F811
+    """#655 point 9: "the emails went out" when every owner gets paper."""
+    import dataclasses
+
+    _sa, comm = _sent(w)
+    st = owner_comms.status(comm)
+    st.release.email_people = people
+    with mock.patch.object(owner_comms, "status", return_value=dataclasses.replace(st)):
+        [item] = [i for i in items_for(w["board"]) if "Mail the paper letters" in i.title]
+        mail.outbox = []
+        owner_comms._remind(st, 1)
+    assert ("the emails went out" in item.detail) == bool(people)
+    assert ("no emails to send" in item.detail) == (not people)
+    assert ("The emails have gone out" in mail.outbox[0].body) == bool(people)
+
+
 @pytest.mark.parametrize("how", ["mailed", "cancelled", "service"])
 def test_no_reminder_once_mailed_cancelled_or_with_the_service(w, how):  # noqa: F811
     _sa, comm = _sent(w)

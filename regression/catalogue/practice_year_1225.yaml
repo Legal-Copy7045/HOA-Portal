@@ -1,0 +1,37 @@
+# D-PRACTICE-YEAR (2026-12-25): what the practice first year found (#653, #654, #655, #674).
+- feature: "The statement email never asks for money already coming: a bank payment on its way, an automatic payment, or later installments of a payment plan being kept; a missed installment or paused automatic payments ask for everything as before"
+  since: "0.189.7"
+  match: ["^unit:payments/tests/test_autopay_statement_words.py::test_(only_|nothing_|a_paused)", "^unit:ledger/tests/test_reminders_and_statements.py::test_(plain_|a_payment_on|only_the_rest|a_kept|a_plan_with|the_amount_line|a_statement_sent|the_line_names|a_plan_and|the_resale|the_last_inst)"]
+- feature: "A friendly reminder reaches an owner without a login who chose email, never with a pay code; it leaves out money on its way, a planned second try and debt a formal notice asks for"
+  since: "0.189.7"
+  match: ["^unit:ledger/tests/test_reminders_and_statements.py::test_(an_owner|the_reminder|a_reminder|a_failed|a_charge|a_login|a_new_charge|a_payment_for|a_month_an)", "^unit:payments/tests/test_autopay_posted_late.py::test_(a_friendly|without_an|money_already|a_month_that)", "^unit:ledger/tests/test_collection_auto.py::test_an_automatic_payment", "^unit:payments/tests/test_autopay_statement_words.py::test_a_planned"]
+- feature: "An owner who paid ahead is told when a new assessment uses the money up, by how much and when to pay the rest; the yearly payment's estimate takes off only the credit left after the months before it"
+  since: "0.189.7"
+  match: ["^unit:ledger/tests/test_prepaid_gap.py::test_(the_|no_gap|money_kept|special_|a_monthly|a_yearly|email_|another|a_sold|months_before_the_portals|a_bank|a_planned)", "^unit:payments/tests/test_autopay_statement_words.py::test_(the_yearly|a_yearly)"]
+- feature: "A re-elected board member's next seat can be recorded and approved: it ends the present term on the day the new one starts, and the approver reads that first"
+  since: "0.189.7"
+  match: ["^unit:community/tests/test_reelected_seat.py::"]
+- feature: "ARC reviewers are emailed when a review starts and before its deadline, once each and never when recused; the board is told of an approval by the deadline"
+  since: "0.189.7"
+  match: ["^unit:arc/tests/test_review_emails.py::", "^unit:arc/tests/test_permit_required.py::test_the_deadline_email"]
+- feature: "A former owner who still owes reads it on their home page and how to pay it; How paying works explains the grace period first until it ends"
+  since: "0.189.7"
+  match: ["^unit:community/tests/test_practice_year_pages.py::"]
+- feature: "The first year's Form 1120-H worksheet and 1099 list name the months the books don't hold"
+  since: "0.189.7"
+  match: ["^unit:ledger/tests/test_first_year_tax.py::"]
+- feature: "Fewer false alarms: a vendor's next monthly bill, an agreed opening credit, the weekly sign-up email after four weeks, and emails named when every owner gets paper"
+  since: "0.189.7"
+  match: ["^unit:ledger/tests/test_anomalies.py::test_(a_vendors_next|a_retyped|an_agreed)", "^unit:accounts/tests/test_rollout.py::test_the_weekly_email_stops", "^unit:comms/tests/test_owner_comms_083.py::test_the_my_item_names_emails"]
+- feature: "No late fee on a month paid ahead that is short only by a later raise; the difference is still owed, and any other shortfall is late as before"
+  since: "0.189.7"
+  match: ["^unit:ledger/tests/test_prepaid_gap.py::test_(no_late|paying_part|a_month_short|a_payment_after|an_owner_who|a_reversed|posting_late|a_year_paid|months_before_the_payment|money_from)"]
+- feature: "Formal collection notices count their days from the end of the go-live grace period, for today's and former owners; the Collections page says so; a home the previous manager gave notice keeps its place"
+  since: "0.189.7"
+  match: ["^unit:ledger/tests/test_go_live_grace.py::test_(notice_days|an_opening_balance_counts|a_charge_the_grace|the_friendly|the_wait|no_grace_period_counts|a_home_already|a_former_owners|the_collections_page_says|a_small_charge)"]
+- feature: "Reminders to acknowledge an ARC approval end after 12 emails; the page tells the owner, who can still acknowledge, and the board can take it off its list"
+  since: "0.189.7"
+  match: ["^unit:arc/tests/test_approval_acknowledgement.py::test_(the_reminders_end|the_page_says_the_reminders|the_board_can_take|the_board_hears)"]
+- feature: "One reminder with a fresh link in the last two days of an emailed invitation: once, under the daily cap, never to somebody signed up, bouncing or on paper"
+  since: "0.189.7"
+  match: ["^unit:accounts/tests/test_invite_last_days.py::"]

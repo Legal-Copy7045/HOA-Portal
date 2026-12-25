@@ -599,6 +599,62 @@ def plan_kept(
     return False
 
 
+@internal("payment plan kept")
+def kept_plan(lot_id: int, account_id, today: datetime.date | None = None) -> PaymentPlan | None:
+    """The account's approved plan with no installment missed, or None."""
+    from core import features
+
+    if account_id is None or not features.enabled("payment_plans"):
+        return None
+    for plan in PaymentPlan.objects.filter(lot_id=lot_id, account_id=account_id):
+        if status(plan) != "active":
+            continue
+        if not any(r["status"] == "missed" for r in schedule(plan, today)):
+            return plan
+    return None
+
+
+@internal("payment plan: not due yet")
+def not_due_yet(plan: PaymentPlan, today: datetime.date | None = None) -> tuple[int, dict | None]:
+    """(what is left of the plan that no installment asks for yet, the next installment
+    still to come): a statement never asks for the whole debt while the plan is kept."""
+    today = today or timezone.localdate()
+    rows, paid = schedule(plan, today), paid_cents(plan, today)
+    asked = max(
+        (r["cumulative_cents"] for r in rows if r["installment"].due_on <= today), default=0
+    )
+    later = [r for r in rows if r["installment"].due_on > today and r["status"] != "met"]
+    left = max(plan.total_cents - max(paid, asked), 0)
+    return left, later[0] if later else None
+
+
+@internal("payment plan: what a statement says")
+def statement_words(lot_id: int, account_id, on: datetime.date) -> tuple[int, str]:
+    """(what is not due yet, the sentence for the printed statement) of a plan being kept,
+    or (0, "")."""
+    plan = kept_plan(lot_id, account_id, on)
+    if plan is None:
+        return 0, ""
+    later, nxt = not_due_yet(plan, on)
+    if not later or nxt is None:
+        # The last installment, due and within its grace days.
+        rest = plan.total_cents - paid_cents(plan, on)
+        rows = schedule(plan, on)
+        if rest <= 0 or not rows or rows[-1]["status"] != "due":
+            return 0, ""
+        day = rows[-1]["installment"].due_on
+        return 0, (
+            f"{format_cents(rest)} of this is the last installment of your payment plan, due "
+            f"{day:%B} {day.day}, {day.year}. Please pay it now."
+        )
+    day = nxt["installment"].due_on
+    return later, (
+        f"{format_cents(later)} of this is in your payment plan and not due yet. The next "
+        f"installment of {format_cents(nxt['installment'].amount_cents)} is due "
+        f"{day:%B} {day.day}, {day.year}."
+    )
+
+
 @internal("late fees suspended")
 def late_fee_suspended(on: datetime.date | None = None) -> set[tuple[int, int]]:
     """(lot id, account id) of each current plan (no missed installment) that

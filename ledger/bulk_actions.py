@@ -33,7 +33,7 @@ bulk.register(
         verb="Send",
         noun=("reminder", "reminders"),
         what=(
-            "Each home gets the courtesy reminder email, sent to its owners with a login, "
+            "Each home gets the courtesy reminder email, sent to its owners who get email, "
             "at most once a month. No letter, fee or case is made."
         ),
         page="collections",

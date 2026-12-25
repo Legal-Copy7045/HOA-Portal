@@ -959,7 +959,6 @@ ledger/collection_costs.py :: existing :: 1
 ledger/collection_policy.py :: _letter :: 1
 ledger/collection_policy.py :: _letters :: 1
 ledger/collection_policy.py :: _reminded :: 1
-ledger/collection_policy.py :: reminder_emails :: 1
 ledger/collection_policy.py :: timeline :: 1
 ledger/collection_policy.py :: timelines :: 1
 ledger/demo_anomalies.py :: seed :: 1
@@ -1143,7 +1142,6 @@ ledger/stages.py :: _batch_state :: 1
 ledger/stages.py :: _budget_state :: 1
 ledger/statement_email.py :: recipients :: 1
 ledger/statement_email.py :: send_monthly_statements :: 1
-ledger/statement_email.py :: status_line :: 1
 ledger/statement_send.py :: _account_owner_ids :: 1
 ledger/statement_send.py :: _names_of :: 1
 ledger/statement_send.py :: _owner_names :: 1

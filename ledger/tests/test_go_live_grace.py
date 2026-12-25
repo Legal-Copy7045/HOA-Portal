@@ -347,8 +347,7 @@ def test_statement_email_carries_the_line(held_today):
         year=TODAY.year,
         month=TODAY.month,
         term=charge_term(),
-        owed=30000,
-        line="Please pay.",
+        line=statement_email.MonthLine("Please pay.", 30000, 30000),
         may_pay=True,
         pay_url="",
     )
@@ -521,3 +520,134 @@ def test_held_amount_and_day_come_from_one_reading(all_today, monkeypatch):
     assert (held, soonest) == (go_live.held_cents(lot, TODAY), go_live.soonest_held(lot, TODAY))
     assert owed == go_live.past_due_not_held(lot, TODAY) and kept == held
     assert owed + kept == services.past_due(lot, TODAY)
+
+
+# --- Formal notices count from the end of the grace period (#655, D-PRACTICE-YEAR) -----------
+
+
+def _policy():
+    for key, value in (("reminder", "15"), ("first_notice", "30"), ("second_notice", "60")):
+        _rule(f"collections.{key}_days", value, "Collection policy (test)")
+
+
+def _ended(days_ago=10):
+    _grace(TODAY - datetime.timedelta(days=70), TODAY - datetime.timedelta(days=days_ago))
+
+
+def test_notice_days_start_when_the_grace_period_ends(w):
+    _rule("collections.first_notice_days", "30", "Collection policy (test)")
+    _ended()
+    _all()
+    _charge(w["held"], 5000, TODAY - datetime.timedelta(days=60))
+    t = collection_policy.timeline(w["held"])
+    start = TODAY - datetime.timedelta(days=9)
+    assert t.since == TODAY - datetime.timedelta(days=60) and t.days_past_due == 60
+    assert t.next_key == collection_policy.FIRST and not t.due
+    assert t.due_on == start + datetime.timedelta(days=30)
+    assert t.counted_from == start and "when the go-live period ended" in t.counted_words
+    with pytest.raises(collection_policy.CollectionPolicyError):
+        collection_policy.take_step(w["held"], collection_policy.FIRST, actor=w["board"])
+
+
+def test_an_opening_balance_counts_from_the_end_too(w):
+    _rule("collections.first_notice_days", "30", "Collection policy (test)")
+    _ended()
+    _charge(w["held"], 30000, TODAY - datetime.timedelta(days=200))
+    t = collection_policy.timeline(w["held"])
+    assert t.due_on == TODAY + datetime.timedelta(days=21)
+
+
+def test_a_charge_the_grace_period_never_held_counts_from_its_own_day(w):
+    _rule("collections.first_notice_days", "30", "Collection policy (test)")
+    _ended()  # opening balances only
+    _charge(w["held"], 5000, TODAY - datetime.timedelta(days=60))
+    _charge(w["fresh"], 5000, TODAY - datetime.timedelta(days=4))
+    t = collection_policy.timeline(w["held"])
+    assert t.due and t.counted_from is None
+    fresh = collection_policy.timeline(w["fresh"])
+    assert fresh.due_on == TODAY + datetime.timedelta(days=26) and fresh.counted_from is None
+
+
+def test_the_friendly_reminder_still_goes_soon_after_the_grace_period(w):
+    _policy()
+    _ended(1)
+    _all()
+    _charge(w["held"], 5000, TODAY - datetime.timedelta(days=60))
+    t = collection_policy.timeline(w["held"])
+    assert t.next_key == collection_policy.REMINDER and t.due and t.counted_from is None
+
+
+def test_the_wait_for_the_first_portal_charge_counts_the_same(w):
+    _rule("collections.first_notice_days", "30", "Collection policy (test)")
+    _rule("golive.first_charge_on", (TODAY - datetime.timedelta(days=5)).isoformat())
+    _charge(w["held"], 30000, TODAY - datetime.timedelta(days=100))
+    t = collection_policy.timeline(w["held"])
+    assert t.counted_from == TODAY - datetime.timedelta(days=5)
+
+
+def test_no_grace_period_counts_from_the_charge(w):
+    assert go_live.notices_count_from(D(2026, 5, 1), TODAY) == D(2026, 5, 1)
+
+
+def test_a_home_already_given_notice_by_the_old_manager_keeps_its_place(w, monkeypatch):
+    """D169: its next notice waits the notice period after the last one, not the grace."""
+    from ledger import carried_stage
+
+    _rule("collections.first_notice_days", "30", "Collection policy (test)")
+    _rule("collections.second_notice_days", "60", "Collection policy (test)")
+    _ended()
+    _charge(w["held"], 30000, TODAY - datetime.timedelta(days=200))
+    monkeypatch.setattr(
+        carried_stage,
+        "letters_sent",
+        lambda rec: {"first": TODAY - datetime.timedelta(days=100)},
+    )
+    t = collection_policy.timeline(w["held"])
+    assert t.next_key == collection_policy.SECOND and t.due and t.counted_from is None
+
+
+def test_a_former_owners_notices_count_the_same(w):
+    from community.models import Account
+    from core.scoping import system_access
+    from ledger import former_owners
+
+    _rule("collections.first_notice_days", "30", "Collection policy (test)")
+    _ended()
+    _charge(w["held"], 30000, TODAY - datetime.timedelta(days=200))
+    community.transfer_lot(
+        w["held"],
+        new_owners=[make_member().person],
+        transfer_date=TODAY - datetime.timedelta(days=1),
+        actor=SYSTEM,
+    )
+    with system_access("t"):
+        account = Account.objects.filter(lot=w["held"], closed_on__isnull=False).get()
+    s = former_owners.standing(account, TODAY)
+    assert s.next_key == "first" and s.due_on == TODAY + datetime.timedelta(days=21)
+
+
+def test_the_collections_page_says_where_the_days_start(w, client):
+    _rule("collections.first_notice_days", "30", "Collection policy (test)")
+    _ended()
+    _charge(w["held"], 30000, TODAY - datetime.timedelta(days=200))
+    client.force_login(w["board"])
+    page = client.get(reverse("collections")).content.decode()
+    assert "when the go-live period ended" in page
+
+
+@pytest.mark.parametrize("minimum, waits", [("", False), ("10000", True)])
+def test_a_small_charge_in_the_period_starts_no_notice_for_the_opening_balance(w, minimum, waits):
+    """Below the policy's minimum it doesn't count; at or above it, it starts its own."""
+    _rule("collections.first_notice_days", "30", "Collection policy (test)")
+    if minimum:
+        _rule("collections.min_balance_cents", minimum, "Collection policy (test)")
+    _ended()  # opening balances only
+    _charge(w["held"], 30000, TODAY - datetime.timedelta(days=200))
+    _charge(w["held"], 4000, TODAY - datetime.timedelta(days=40), "Gate repair share")
+    t = collection_policy.timeline(w["held"])
+    assert t.past_due_cents == 34000
+    if waits:
+        assert not t.due and t.due_on == TODAY + datetime.timedelta(days=21)
+        assert t.counted_from == TODAY - datetime.timedelta(days=9)
+    else:
+        assert t.due and t.counted_from is None and t.counted_words == ""

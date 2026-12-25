@@ -228,6 +228,14 @@ def _start_clock(obj, actor):
     obj.complete_at = timezone.now()
     obj.review_due_on = (timezone.localdate() + datetime.timedelta(days=days)) if days else None
     obj.save(update_fields=["complete_at", "review_due_on"])
+    _tell_reviewers(obj)
+
+
+def _tell_reviewers(obj) -> None:
+    """The people who may vote are emailed that a review started (#655)."""
+    from arc.review_emails import tell_started
+
+    tell_started(obj)
 
 
 def _may_accept(obj, actor):
@@ -435,6 +443,7 @@ def _resume_clock(obj, actor):
     obj.paused_days_left = None
     obj.save(update_fields=["review_due_on", "complete_at", "paused_days_left"])
     _new_round(obj)
+    _tell_reviewers(obj)
 
 
 def _resubmit_to_neighbors(obj, actor):
@@ -3032,6 +3041,8 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
     one, so the requirement cannot be bypassed by waiting. D-ARC-LOOK: one
     that is on file goes to the committee's permit check, since nobody has
     looked at it yet."""
+    from arc.review_emails import tell_deemed
+
     if not rule("arc.deemed_approval"):
         return 0
     today = today or timezone.localdate()
@@ -3068,7 +3079,7 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
                 req = ARC.apply(
                     req, action, actor=SYSTEM, note="Deemed approved: review period expired."
                 )
-                _record_decision(
+                decision = _record_decision(
                     req,
                     outcome=outcome,
                     reasons="Review period expired.",
@@ -3079,6 +3090,7 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
                 )
                 if to_check:
                     ARC.apply(req, "submit_permit", actor=SYSTEM)
+                tell_deemed(decision)
         except WorkflowError:
             # Decided by a person in the meantime: leave it, carry on with the rest.
             continue

@@ -457,9 +457,19 @@ def statement_paragraphs(
         if c.due_on > as_of and c.open_cents < c.original_cents and not c.reversed
     ]
     coming = [c for c in open_rows if c.due_on > as_of and c not in paid_ahead]
-    overdue = [c.due_on for c in open_rows if c.due_on < as_of]
+    # A payment plan being kept is never asked for in full (#653). The resale certificate's
+    # copy goes to the buyer: it never speaks of the seller's plan or automatic payments.
+    from ledger import payment_plans
+
+    later, plan_words, in_plan = 0, "", frozenset()
+    if balance > 0 and not certificate:
+        later, plan_words = payment_plans.statement_words(lot.pk, account, as_of)
+        plan = payment_plans.kept_plan(lot.pk, account, as_of)
+        in_plan = frozenset(int(pk) for pk in plan.charge_ids) if plan is not None else in_plan
+    overdue = [c.due_on for c in open_rows if c.due_on < as_of and c.entry.pk not in in_plan]
     past_due_since = min(overdue) if balance > 0 and overdue else None
-    pay_by = min((c.due_on for c in due_rows), default=as_of)
+    others = [c.due_on for c in due_rows if c.entry.pk not in in_plan]
+    pay_by = min(others, default=as_of)
     from ledger.services import dues_current_amount
 
     dues_cents = dues_current_amount(as_of) or 0  # the amount in effect (D149)
@@ -506,7 +516,11 @@ def statement_paragraphs(
     paras += [("gap", ""), ("box_start", "")]
     if balance > 0:
         paras.append(("big", f"Amount due: {format_cents(amount)}"))
-        if past_due_since:
+        if plan_words:
+            paras.append(("normal", f"**{pdf.plain(plan_words)}**"))
+        if later >= balance or (plan_words and not later and not others):
+            pass  # the plan's sentence says it all
+        elif past_due_since:
             paras.append(
                 (
                     "normal",
@@ -520,6 +534,11 @@ def statement_paragraphs(
         see = " (see Paid ahead below)" if dues_cents else ""
         if ours:  # the home's next charges are never a former owner's (SIR-652)
             paras.append(("normal", f"Your credit pays your next charges automatically{see}."))
+            from ledger import prepaid_gap
+
+            short = "" if certificate else prepaid_gap.line_for_account(account, as_of)
+            if short:  # #674
+                paras.append(("note", f"**{pdf.plain(short)}**"))
     else:
         paras.append(("big", "Nothing to pay. Thank you."))
     if dues_cents and ours:
@@ -536,7 +555,7 @@ def statement_paragraphs(
             text += f" of each month; the next is due {_long(nxt[0].due_on)}." if nxt else "."
         paras.append(("note", text))
     past_due_amount = _past_due(lot, as_of) if ours else 0
-    if past_due_amount > 0:
+    if past_due_amount > 0 and not (balance > 0 and plan_words):
         message = fill(template(LetterKind.STATEMENT).body, _values(lot, past_due_amount))
         paras.append(("note", pdf.plain(message)))
     if (paperless is not None or certified) and paper_fee:
@@ -830,7 +849,7 @@ def statement_paragraphs(
     # 6. The tear-off slip, at the foot of the last page: for mailing a
     # check, so none while checks are not accepted (owner, 2026-12-01), and
     # small, titled "Paying by check?" (owner 2026-12-04).
-    due_label = "Past due:" if amount and past_due_since else "Amount due:"
+    due_label = "Past due:" if amount and past_due_since and not plan_words else "Amount due:"
     slip = [
         ("bottom", ""),
         ("cut", ""),

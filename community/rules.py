@@ -474,7 +474,8 @@ REGISTRY: dict[str, RuleSpec] = {
             "3",
             "Architectural review",
             "Until an owner of the home acknowledges the approval wording, the decision letter "
-            "is emailed again this often, with the link to the request. Reminders stop when "
+            "is emailed again this often, with the link to the request. Reminders stop after 12 "
+            "emails, when "
             "an owner acknowledges, when the request is withdrawn or closed, or when the home "
             "is sold.",
             minimum=1,
@@ -487,8 +488,8 @@ REGISTRY: dict[str, RuleSpec] = {
             "30",
             "Architectural review",
             'The board then sees "Approval not acknowledged" on My items, with Stop '
-            "reminders. Reminders go on until someone stops them. A home whose owners have no "
-            "email is shown at once.",
+            "reminders. From then on the owners are reminded weekly, until 12 emails in all. A "
+            "home whose owners have no email is shown at once.",
             minimum=1,
             maximum=365,
         ),
@@ -2203,7 +2204,7 @@ REGISTRY.update(
                 DAYS,
                 None,
                 COLLECTION_POLICY_GROUP,
-                "Blank: no reminder step. The reminder is an email to the owners with a login; "
+                "Blank: no reminder step. The reminder is an email to the owners who get email; "
                 "someone clicks Send (or the courtesy email day sends it).",
             ),
             RuleSpec(
@@ -2213,7 +2214,8 @@ REGISTRY.update(
                 None,
                 COLLECTION_POLICY_GROUP,
                 "Blank: no timeline. With a value, the Collections page shows each home's next "
-                "step and its date, and My items says when one is due.",
+                "step and its date, and My items says when one is due. For what the go-live grace "
+                "period held, the notices' days start when it ends.",
             ),
             RuleSpec(
                 "collections.second_notice_days",
@@ -2466,7 +2468,8 @@ _A = [
         "days",
         "14",
         "Invoices whose numbers match (ignoring spaces, punctuation and leading zeros, "
-        "or one character apart) are flagged at any distance.",
+        "or one character apart) are flagged at any distance; two numbers of the same length "
+        "one digit apart, like a vendor's next invoice, only when dated within these days.",
         0,
     ),
     (

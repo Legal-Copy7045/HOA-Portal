@@ -27,7 +27,7 @@ from ledger.accounts import ALL, CURRENT, MOVED_AWAY, account_q
 from ledger.dues import amount_for as dues_amount_for
 from ledger.dues import amount_for_period as dues_amount_for_period  # noqa: F401  (other apps)
 from ledger.dues import amount_with_citation as dues_amount_with_citation
-from ledger.dues import current_amount as dues_current_amount  # noqa: F401  (other apps)
+from ledger.dues import current_amount as dues_current_amount
 from ledger.dues import current_with_citation as dues_current_with_citation  # noqa: F401
 from ledger.dues import default_effective as dues_default_effective  # noqa: F401  (other apps)
 from ledger.dues import next_change as dues_next_change  # noqa: F401  (other apps)
@@ -3446,7 +3446,8 @@ def late_fee_candidates(*, year: int, month: int, on=None, on_the_way=None) -> l
     charge not yet due, never make the month's dues late; a credit that paid
     the dues (a prepayment) means they are not late, and so does a bank payment
     sent in time that is still on its way (``payments.bank_status.paid_in_time``):
-    ``on_the_way``, a list, is given those homes' labels.
+    ``on_the_way``, a list, is given those homes' labels. Nor is money paid ahead
+    that is short only by a later raise (``ledger.prepaid_gap.only_the_rise_is_open``).
     ``balance_cents`` is what is still open of that month's dues."""
     on = on or timezone.localdate()
     fee = rule("late_fee.cents")
@@ -3457,7 +3458,7 @@ def late_fee_candidates(*, year: int, month: int, on=None, on_the_way=None) -> l
     out = []
     # D76: no late fee while the home keeps a payment plan (rule
     # payment_plan.suspend_late_fees, fixed on each plan).
-    from ledger import collection_holds, go_live
+    from ledger import collection_holds, go_live, prepaid_gap
     from ledger.payment_plans import late_fee_suspended
     from payments.bank_status import paid_in_time
 
@@ -3494,6 +3495,8 @@ def late_fee_candidates(*, year: int, month: int, on=None, on_the_way=None) -> l
                 if on_the_way is not None:
                     on_the_way.append(entry.lot.label)
                 continue
+            if prepaid_gap.only_the_rise_is_open(entry, on):
+                continue  # paid ahead at the old amount
             out.append(
                 {
                     "lot": entry.lot,
@@ -3811,6 +3814,13 @@ def budget_notice_values(budget: Budget, stage: str) -> dict:
         body = (
             "The board adopted the {budget} on {adopted_on}.\n\n"
             + (f"Monthly {term['term']}: {{monthly_amount}}\n\n" if dues else "")
+            + (
+                "If you paid ahead or pay once a year: this uses up the money you paid sooner. "
+                "Your next statement and My account say if it runs short, by how much and "
+                "when to pay the rest.\n\n"
+                if dues and dues > (dues_current_amount() or dues)
+                else ""
+            )
             + ("{where_it_goes}\n\n" if where else "")
             + "You can read the details online (sign in first): {budget_link}\n\n"
             "If you have questions, please contact {contact}."

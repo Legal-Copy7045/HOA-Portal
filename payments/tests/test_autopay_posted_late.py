@@ -318,3 +318,44 @@ def test_an_installment_the_next_month_takes_is_not_called_unpaid(client, aw, on
     on(LATE)  # tells the payer: the month is then charged alone
     short = on(LATE + 1, lambda: autopay.shortfall(aw["lot"].pk))
     assert short["left_cents"] == 15_000  # only the charges automatic payments never pay
+
+
+def test_a_friendly_reminder_leaves_out_the_month_about_to_be_charged(client, aw, on):
+    """D-PRACTICE-YEAR: the payer was just told it is charged in a few days."""
+    _enrol(client, aw)
+    dues = on(LATE, lambda: _post_dues(aw))
+    on(LATE)
+    owed = {dues.pk: dues.amount_cents}
+    assert on(LATE + 1, lambda: autopay.posted_late_pays(aw["lot"].pk, owed)) == dues.amount_cents
+    assert on(LATE + 1, lambda: autopay.posted_late_pays(aw["lot"].pk, {})) == 0
+    on(LATE + 1, lambda: _pay_by_check(aw, dues.amount_cents, dues))
+    assert on(LATE + 2, lambda: autopay.posted_late_pays(aw["lot"].pk, {})) == 0
+
+
+def test_without_an_automatic_payment_nothing_is_left_out(client, aw, on):
+    dues = on(LATE, lambda: _post_dues(aw))
+    owed = {dues.pk: dues.amount_cents}
+    assert on(LATE + 1, lambda: autopay.posted_late_pays(aw["lot"].pk, owed)) == 0
+
+
+def test_money_already_on_its_way_for_that_month_is_not_counted_twice(client, aw, on, monkeypatch):
+    _enrol(client, aw)
+    dues = on(LATE, lambda: _post_dues(aw))
+    owed = {dues.pk: dues.amount_cents}
+    monkeypatch.setattr(autopay, "_credit_and_on_the_way", lambda *a: 1500)
+    left = on(LATE + 1, lambda: autopay.posted_late_pays(aw["lot"].pk, owed))
+    assert left == dues.amount_cents - 1500
+    monkeypatch.setattr(autopay, "_credit_and_on_the_way", lambda *a: dues.amount_cents)
+    assert on(LATE + 1, lambda: autopay.posted_late_cents(aw["lot"].pk)) == {}
+
+
+@pytest.mark.parametrize("why", ["setup", "opening"])
+def test_a_month_that_is_not_charged_now_is_asked_for(client, aw, on, monkeypatch, why):
+    _enrol(client, aw)
+    on(LATE, lambda: _post_dues(aw))
+    assert on(LATE + 1, lambda: autopay.posted_late_cents(aw["lot"].pk))
+    if why == "setup":
+        monkeypatch.setattr(autopay, "_no_real_money", lambda: True)
+    else:
+        monkeypatch.setattr(opening_hold, "waiting_lot_ids", lambda: {aw["lot"].pk})
+    assert on(LATE + 1, lambda: autopay.posted_late_cents(aw["lot"].pk)) == {}

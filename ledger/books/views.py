@@ -1024,6 +1024,9 @@ def tax_worksheet(request):
             "calendar_year": end.year,
             "w": tax.form_1120h(year) if ready else None,
             "vendors": tax.vendor_1099s(end.year),
+            "missing_1099": tax.missing_months(
+                datetime.date(end.year, 1, 1), datetime.date(end.year, 12, 31)
+            ),
             "checklist": tax.checklist_1099(end.year),
             "due": datetime.date(end.year + 1, 1, 31),
             "show_last4": policy.can(request.user, "vendor.w9_view"),

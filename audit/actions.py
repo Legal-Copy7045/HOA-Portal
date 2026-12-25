@@ -53,7 +53,9 @@ _SPECS = [
     _spec(
         "seat.recorded", "Board seat recorded", "person_id", "seat_type", "term_start", "term_end"
     ),
-    _spec("seat.ended", "Board seat ended", "person_id", "ended_on", "reason", "kept_by"),
+    _spec(
+        "seat.ended", "Board seat ended", "person_id", "ended_on", "reason", "kept_by", "new_term"
+    ),
     _spec("office.recorded", "Office holding recorded", "person_id", "office", "start_date"),
     _spec("office.ended", "Office holding ended", "person_id", "office", "end_date"),
     _spec(

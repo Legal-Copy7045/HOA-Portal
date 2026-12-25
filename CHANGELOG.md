@@ -11,6 +11,35 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.189.7 — 2026-12-25
+
+What a practice run of the portal's first full year found. Statements and reminders ask only for what an owner still has to pay, reviewers of architectural requests are emailed before a deadline passes, and formal collection notices and late fees leave more room at the start.
+
+- Action needed: After installing, tell the architectural reviewers that the portal now emails them when a review starts, and again 10 and 3 days before its deadline while they have not voted.
+
+### Added
+
+- Reviewers are emailed when an architectural review starts and before its deadline. The reviewers and the board are told when a request is approved because the deadline passed.
+- An owner whose emailed sign-up link is about to run out gets one reminder with a fresh link, by itself, in the link's last two days. Links still last 7 days.
+- An owner who paid ahead is told when a new assessment uses the money up sooner, in which month, by how much, and when to pay the rest.
+- A friendly payment reminder reaches owners who chose email and have no sign-in.
+- A former owner who still owes money sees the balance on the home page, with how to pay it.
+- The first year's Form 1120-H worksheet and the 1099 list name the months the books don't hold.
+
+### Changed
+
+- No late fee is charged on a month paid ahead that is short only because the assessment was raised later. The difference is still owed.
+- Formal collection notices count their days from the end of the grace period at the start, also for former owners. The Collections page says from which day. A home the previous manager already gave a formal notice keeps its place.
+- Reminders to acknowledge an architectural approval end after 12 emails. The owner can still acknowledge it, and the board can take it off its list.
+- Statement emails and reminders leave out a bank payment on its way, what an automatic payment will pay, and the later installments of a payment plan that is being kept.
+- The weekly email to the board about owners who haven't signed up stops four weeks after it first goes out, unless somebody is invited or reminded again.
+
+### Fixed
+
+- A re-elected board member's next term can be recorded and approved while the present one still runs. It ends the present term on the day the new one starts.
+- A vendor's next monthly bill is no longer reported as the same number typed twice.
+- The yearly automatic payment's estimate takes off only the credit that is left after the months before it.
+
 ## 0.189.6 — 2026-12-25
 
 An owner's first day, part two: setting up, paying and the first letter. Owners who already live in the community get a letter of their own instead of a welcome to the neighborhood, and no document uploaded for an architectural request counts until a person has looked at it.

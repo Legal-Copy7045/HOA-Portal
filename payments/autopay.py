@@ -3570,6 +3570,101 @@ def describe_for_statement(account) -> str | None:
     return text + "."
 
 
+@internal("autopay statement")
+def statement_line(account) -> tuple[str, int] | None:
+    """(``describe_for_statement``, what of the amount due now the owner still has to pay):
+    0 when automatic payments cover it; -1 when they can't be counted on now (paused, a
+    payment tried again, a review waiting), so everything due is asked for as before. None
+    when they are not set up."""
+    account = _account(account)
+    text = describe_for_statement(account)
+    if text is None:
+        return None
+    st = state(account.pk)
+    if st.status == PAUSED or _retry_on(st) is not None or _waiting_review(account) is not None:
+        return text, -1
+    short = shortfall(account.lot_id)
+    if short is None:
+        return text, 0
+    left = short["left_cents"]
+    if short["next_cents"] <= 0 or short["annual"] or st.schedule == ANNUAL:
+        return text, left
+    return (
+        f"{format_cents(short['next_cents'])} will be paid automatically on "
+        f"{_date_text(short['when'])} from your {st.label}.",
+        left,
+    )
+
+
+@internal("autopay retry")
+def retry_cents(lot_id: int) -> int:
+    """What the second try of a failed automatic payment will pay in a few days (before
+    any fee); 0 when none is planned."""
+    account = _current_account(lot_id) if autopay_enabled() else None
+    if account is None:
+        return 0
+    st = state(account.pk)
+    if st.status != ON or _retry_on(st) is None:
+        return 0
+    return _still_to_pay((st.last_failure or st.earlier_failure).attempt, st)
+
+
+@internal("autopay retry: the charges it pays")
+def retry_pays(lot_id: int, open_cents: dict[int, int]) -> int:
+    """How much of ``open_cents`` (charge id -> what is open) the second try will pay: never
+    a fee or an older month it leaves out, nor months not charged yet."""
+    total = retry_cents(lot_id)
+    if not total:
+        return 0
+    account = _current_account(lot_id)
+    st = state(account.pk)
+    attempt = (st.last_failure or st.earlier_failure).attempt
+    if attempt.schedule == ANNUAL:
+        views, _cents = annual_amount(
+            lot_id, account.pk, attempt.covers_from, attempt.covers_through
+        )
+    else:
+        views, _cents = month_amount(
+            lot_id, account.pk, attempt.period, installments=st.pays_installments
+        )
+    return min(total, sum(open_cents.get(v.entry.pk, 0) for v in views))
+
+
+@internal("autopay: the months posted late that it is about to charge")
+def posted_late_cents(lot_id: int) -> dict[str, int]:
+    """{period: cents} of the months posted after their week, which automatic payments
+    charge a few days after telling the payers. What they would charge, as
+    ``_charge_posted_late`` has it: less credit and bank payments on their way, and
+    nothing while real money is held."""
+    from payments import opening_hold
+
+    account = _current_account(lot_id) if autopay_enabled() else None
+    if account is None:
+        return {}
+    st = state(account.pk)
+    if st.status != ON or st.method is None:
+        return {}
+    late = _posted_late(account, st, _today())
+    if not late or _no_real_money() or lot_id in opening_hold.waiting_lot_ids():
+        return {}
+    costs = {period: _late_cost(account, st, period)[0] for period, _due_on in late}
+    return {period: cents for period, cents in costs.items() if cents >= flow.MIN_CENTS}
+
+
+@internal("autopay: the charges of a month posted late that it is about to pay")
+def posted_late_pays(lot_id: int, open_cents: dict[int, int]) -> int:
+    """How much of ``open_cents`` (charge id -> what is open) those months' charges are."""
+    from ledger.models import EntryKind, LedgerEntry
+
+    costs = posted_late_cents(lot_id) if open_cents else {}
+    if not costs:
+        return 0
+    entries = LedgerEntry.objects.filter(
+        pk__in=list(open_cents), kind=EntryKind.ASSESSMENT, period__in=list(costs)
+    ).values_list("pk", "period")
+    return sum(min(open_cents[pk], costs[period]) for pk, period in entries)
+
+
 def _waiting_review(account):
     from payments import autopay_review
 

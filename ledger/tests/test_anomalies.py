@@ -119,6 +119,37 @@ def test_the_same_number_written_two_ways_is_flagged(w):
     assert len(_by(anomalies.detect(), "duplicate_invoice")) == 1
 
 
+@pytest.mark.parametrize("cents", [8000, 9500])
+def test_a_vendors_next_monthly_bill_is_not_a_duplicate(w, cents):
+    """#655 point 7: 1041, then 1042 a month later, whatever the amounts."""
+    _invoice(w, "1041", 8000, days_ago=33, approve=False)
+    _invoice(w, "1042", cents, approve=False)
+    assert not _by(anomalies.detect(), "duplicate_invoice")
+
+
+@pytest.mark.parametrize("again, days", [("1047", 8), ("1041-A", 8), ("01041", 60)])
+def test_a_retyped_invoice_number_is_still_flagged(w, again, days):
+    _invoice(w, "1041", 8000, days_ago=days, approve=False)
+    _invoice(w, again, 8000, approve=False)
+    (found,) = _by(anomalies.detect(), "duplicate_invoice")
+    assert found.severity == "danger" and "match" in found.explanation
+
+
+def test_an_agreed_opening_credit_is_not_a_large_credit(w):
+    """#655 point 8: paid ahead before the portal, loaded with a second member's yes. A
+    credit a person typed with the same reference still counts."""
+    for actor in (SYSTEM, w["board2"]):
+        ledger.post_credit(
+            lot=w["lot"],
+            amount_cents=480_00,
+            description="Balance carried over",
+            actor=actor,
+            reference="opening:7",
+        )
+    ledger.post_credit(lot=w["lot"], amount_cents=480_00, description="Goodwill", actor=SYSTEM)
+    assert len(_by(anomalies.detect(), "owner_credit")) == 2
+
+
 def test_the_same_bill_under_a_look_alike_second_vendor_is_flagged(w):
     """Adversarial simulation 0.60.0: one bill entered again under a second
     vendor record (same number and amount) is listed; another vendor's own

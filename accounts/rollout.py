@@ -45,7 +45,7 @@ from accounts import services
 from accounts.models import Invitation, InvitationChannel
 from audit.services import record_event
 from core import locks
-from core.policy import require
+from core.policy import SYSTEM, require
 from core.scoping import system_access
 
 STATUS_LABELS = {
@@ -470,7 +470,7 @@ def send_capped(items, *, actor, request=None, reminder: bool = False) -> BatchR
             result.sent_ids.append(pid)
         record_event(
             "invite.batch_sent",
-            actor=actor,
+            actor=None if actor is SYSTEM else actor,
             request=request,
             metadata={
                 "count": result.sent,
@@ -632,21 +632,42 @@ def board_items(user) -> list:
     ]
 
 
+# The board email stops this many weeks after its first one (#655): a login is optional.
+NUDGE_WEEKS = 4
+
+
+def _invited_since(person_ids, since) -> bool:
+    """Whether any of them was invited, reminded or sent a new link after ``since``."""
+    with system_access("roll-out: invited lately"):
+        return (
+            Invitation.objects.filter(person_id__in=person_ids, revoked_at__isnull=True)
+            .filter(Q(created_at__gt=since) | Q(reminded_at__gt=since) | Q(sent_at__gt=since))
+            .exists()
+        )
+
+
 def weekly_board_nudge(now=None) -> int:
     """The Monday board email (held for a digest by members who chose one):
-    the count only, and a link to Invitations. Returns the count."""
+    the count only, and a link to Invitations. Returns the count. It stops after
+    ``NUDGE_WEEKS`` weeks without a new invitation or reminder to any of them; the
+    line on My items stays."""
     from comms.notify import mail_board
     from community.services import board_emails
 
     days = nudge_days()
-    n = len(stale_person_ids(days, now=now))
+    waiting = stale_person_ids(days, now=now)
+    n = len(waiting)
     if not n:
+        return 0
+    since = (now or timezone.now()) - datetime.timedelta(days=days, weeks=NUDGE_WEEKS)
+    if not _invited_since(waiting, since):
         return 0
     body = (
         f"{stale_title(n, days)[len('Invitations: ') :]}.\n\n"
         "From Invitations you can send them a gentle reminder (a new link; the old one "
         "stops working) or print a letter with an activation code for owners whose email is "
-        "missing or bouncing.\n\n"
+        "missing or bouncing. A login is optional: this email stops a few weeks after the "
+        "last invitation or reminder.\n\n"
         f"{settings.PORTAL_BASE_URL}{reverse('rollout')}?status=stale\n\n"
         f"-- \n{settings.SITE_NAME}"
     )

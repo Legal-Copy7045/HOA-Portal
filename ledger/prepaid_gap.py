@@ -1,0 +1,210 @@
+"""Money paid ahead that runs short because the monthly amount rose (#674 point 2).
+
+An owner who paid a year at $40.00 a month is $3.00 short once the amount is $41.00
+for the last three months. Nobody told them until the charge was past due. From the day
+the new amount is adopted, My account and the statements (emailed and on paper) say how
+much is short, in which month, and that no automatic payment collects it.
+
+That difference is still owed, but draws no late fee (``only_the_rise_is_open``, asked by
+``ledger.services.late_fee_candidates``).
+"""
+
+from __future__ import annotations
+
+import datetime
+from dataclasses import dataclass
+
+from django.utils import timezone
+
+from community.terms import term_text
+from core.money import format_cents
+from core.scoping import internal
+
+MONTHS_AHEAD = 24
+MONTHS_BACK = 11  # a rise this long ago can still use up a year paid ahead
+
+
+@dataclass(frozen=True)
+class Gap:
+    short_cents: int  # what the paid-ahead money leaves open
+    covered_cents: int  # what it pays of that month
+    due_on: datetime.date
+    old_cents: int
+    new_cents: int
+    changes_on: datetime.date  # the first month at the new amount
+    yearly_on: datetime.date | None  # the yearly automatic payment, which leaves it out
+
+    def text(self, today: datetime.date | None = None) -> str:
+        today = today or timezone.localdate()
+        verb = "rises" if self.changes_on > today else "rose"
+        out = (
+            f"The monthly {{term}} {verb} from {format_cents(self.old_cents)} to "
+            f"{format_cents(self.new_cents)} in {self.changes_on:%B %Y}. The money you paid ahead "
+            f"covers only {format_cents(self.covered_cents)} of {self.due_on:%B %Y}, so "
+            f"{format_cents(self.short_cents)} is left to pay by "
+            f"{self.due_on:%B} {self.due_on.day}, {self.due_on.year}."
+        )
+        if self.yearly_on is not None:
+            out += (
+                f" Your yearly automatic payment on {self.yearly_on:%B} {self.yearly_on.day}, "
+                f"{self.yearly_on.year} doesn't include it, so please pay it yourself."
+            )
+        return term_text(out)
+
+
+def _rise(month: datetime.date) -> tuple[int, int, datetime.date] | None:
+    """(old amount, new amount, its first month) of the newest rise within the year up to
+    ``month``."""
+    from ledger import dues
+
+    for back in range(MONTHS_BACK + 1):
+        at = dues.add_months(month, -back)
+        before = dues.add_months(at, -1)
+        new = dues.amount_for(at.year, at.month) or 0
+        old = dues.amount_for(before.year, before.month) or 0
+        if old and new > old:
+            return old, new, at
+    return None
+
+
+@internal("late fee: money paid ahead of a rise")
+def only_the_rise_is_open(entry, on: datetime.date) -> bool:
+    """Whether a payment made before this month's charge was posted would have paid it but
+    for what the monthly amount rose by since. A payment covers as many months, from the
+    first one it paid, as it holds of the amount in effect when it was made: $480.00 at
+    $40.00 is twelve months, though a rise uses it up sooner. Whoever paid at the present
+    amount, or never paid ahead, is as late as before."""
+    from ledger import dues
+    from ledger.models import EntryKind, PaymentApplication
+
+    paid: dict[int, dict[str, int]] = {}
+    paid_on: dict[int, datetime.date] = {}
+    open_cents = entry.amount_cents
+    for source, day, charge, period, cents in PaymentApplication.objects.filter(
+        lot_id=entry.lot_id,
+        charge__account_id=entry.account_id,
+        charge__kind=EntryKind.ASSESSMENT,
+        effective_on__lte=on,
+    ).values_list("source_id", "source__posted_on", "charge_id", "charge__period", "amount_cents"):
+        if charge == entry.pk:
+            open_cents -= cents
+        if day < entry.posted_on and period:
+            months = paid.setdefault(source, {})
+            months[period] = months.get(period, 0) + cents
+            paid_on[source] = day
+    return any(
+        _rise_since(entry.period, months, paid_on[source], dues) >= open_cents
+        for source, months in paid.items()
+    )
+
+
+def _rise_since(period: str, months: dict[str, int], day: datetime.date, dues) -> int:
+    """What the monthly amount rose by, over the months this payment covers up to
+    ``period``; 0 when it doesn't reach that month."""
+    months = {m: cents for m, cents in months.items() if cents > 0}
+    if not months or min(months) > period:
+        return 0
+    first = datetime.date.fromisoformat(f"{min(months)}-01")
+    # Money from before the first scheduled amount: the amount of the first month it paid.
+    then = next((c for d in (day, first) if (c := dues.amount_for(d.year, d.month) or 0) > 0), 0)
+    if then <= 0:
+        return 0
+    last = dues.add_months(first, sum(months.values()) // then - 1)
+    if f"{last:%Y-%m}" < period:
+        return 0
+    risen, month = 0, first
+    while f"{month:%Y-%m}" <= period:
+        risen += max((dues.amount_for(month.year, month.month) or 0) - then, 0)
+        month = dues.add_months(month, 1)
+    return risen
+
+
+@internal("prepaid credit runs short after a rise")
+def gap_for(account, today: datetime.date | None = None) -> Gap | None:
+    """The gap on this account, or None: no money paid ahead, no rise, an amount a monthly
+    automatic payment collects, or a shortfall the rise did not cause."""
+    from community.rules import rule
+    from ledger import allocation, dues, go_live, services
+    from ledger.models import EntryKind, LedgerEntry
+    from payments import autopay, bank_status
+
+    if account is None:
+        return None
+    today = today or timezone.localdate()
+    closes = account.closed_on
+    if closes is not None and closes <= today:
+        return None
+    # Less what is kept for an approved refund: only the rest pays the coming months.
+    credit = allocation.free_credit(account.lot_id, account=account.pk)
+    if credit <= 0:
+        return None
+    # A bank payment on its way is paid ahead too once it posts (#653).
+    credit += max(bank_status.all_processing_cents(account.lot_id), 0)
+    st = autopay.state(account.pk)
+    yearly_on = None
+    if st.status == autopay.ON:
+        if st.schedule != autopay.ANNUAL:
+            return None  # the monthly payment takes what the credit leaves
+        yearly_on = autopay.next_annual_date(account, st)
+    posted = set(
+        LedgerEntry.objects.filter(
+            account_id=account.pk, kind=EntryKind.ASSESSMENT, reverses__isnull=True
+        ).values_list("period", flat=True)
+    )
+    day = min(rule("dues.due_day") or 1, 28)
+    month = dues.this_month(today)
+    if first := go_live.first_charge_on():
+        month = max(month, first.replace(day=1))  # nothing is charged before it
+    # Special assessment installments use the same credit, each on its day.
+    specials = {}
+    for c in services._upcoming_specials(account.lot_id, today):
+        specials[c.due_on] = specials.get(c.due_on, 0) + c.amount_cents
+    for _ in range(MONTHS_AHEAD):
+        for due_on in [d for d in specials if d < month.replace(day=day)]:
+            credit -= specials.pop(due_on)
+        if credit <= 0:
+            return None  # the installments use it up, not the rise
+        if closes is not None and month.replace(day=day) >= closes:
+            return None  # a planned sale: the buyers' charges from that day on
+        if f"{month:%Y-%m}" not in posted:
+            if yearly_on is not None and month >= yearly_on.replace(day=1):
+                return None  # the yearly payment pays from here
+            amount = dues.amount_for(month.year, month.month) or 0
+            if amount <= 0:
+                return None
+            if credit < amount:
+                if yearly_on and not autopay.covered_by_annual(account.pk, f"{month:%Y-%m}", st):
+                    return None  # charged monthly until the first yearly payment
+                break
+            credit -= amount
+        month = dues.add_months(month, 1)
+    else:
+        return None
+    rise = _rise(month)
+    if credit <= 0 or rise is None:
+        return None  # it ends with a whole month
+    old, new, changes_on = rise
+    short = amount - credit
+    if short > (new - old) * 12:
+        return None  # more than a year of the difference: not the rise's doing
+    return Gap(short, credit, month.replace(day=day), old, new, changes_on, yearly_on)
+
+
+def line(account, today: datetime.date | None = None) -> str:
+    gap = gap_for(account, today)
+    return gap.text(today) if gap else ""
+
+
+@internal("prepaid credit runs short: the home's open account")
+def line_for_home(lot_id: int) -> str:
+    from community.models import Account
+    from ledger.accounts import current_account_id
+
+    return line(Account.objects.filter(pk=current_account_id(lot_id)).first())
+
+
+@internal("prepaid credit runs short: a statement's account")
+def line_for_account(account_id, today: datetime.date | None = None) -> str:
+    from community.models import Account
+
+    return line(Account.objects.filter(pk=account_id).first(), today)
