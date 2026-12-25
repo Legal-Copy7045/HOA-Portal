@@ -132,6 +132,8 @@ def first_months() -> list[datetime.date]:
 def choose(service: str, how: str, *, first_month=None, actor, request=None) -> ServiceBilling:
     """The board says how a service is paid. Anything but "billed afterward"
     also stops entering its monthly bills."""
+    from operations.service_invoices import VENDORS
+
     require(actor, PERMISSION)
     if service not in SERVICES or how not in PaidHow.values:
         raise TopUpError("Choose how the service is paid from the list.")
@@ -143,7 +145,10 @@ def choose(service: str, how: str, *, first_month=None, actor, request=None) -> 
         first_month = None
     _refuse_own(actor, service, "service_paid", request)
     with transaction.atomic():
-        # The same order as the worker entering bills: the invoice rule first.
+        # One at a time with whoever switches the bills on (``set_rule``), then the same
+        # order as the worker entering bills: the invoice rule first.
+        if service in VENDORS:
+            lock(ServiceInvoiceRule, list(VENDORS).index(service))
         rule = ServiceInvoiceRule.objects.select_for_update().filter(service=service).first()
         lock(ServiceBilling, list(SERVICES).index(service))
         row = ServiceBilling.objects.filter(service=service).first() or ServiceBilling(

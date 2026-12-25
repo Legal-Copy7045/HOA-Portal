@@ -69,7 +69,7 @@ _NAMED = re.compile(
     r"(?:\s*[:=]\s*\S|(?:\s+[a-z]+){1,3}\s*[:=](?!//)\s*[^\s,;]*\d"
     r"|(?:\s+[a-z]+){1,4}\s+(?:is|are)\s+[^\s,;]*\d"
     r"|\s+(?:is|are)\s+\S+\s*$"  # "Password is Swordfish", not "is in the safe"
-    r"|\s*(?:is\s+|are\s+|[#\u2013-]\s*)?[^\s,;]*\d)",
+    r"|\s*(?:is\s+|are\s+|[#\u2013\u2014-]\s*)?[^\s,;]*\d)",
     re.IGNORECASE,
 )
 # "safe: 12-34-56", "combination of the vault 12 34 56"
@@ -85,8 +85,8 @@ _KEY = re.compile(
 # Recovery codes and authenticator keys in groups of four: "K7QF 9ZTM 2XWB", "4821 9034".
 _FOUR = re.compile(r"(?<![\w-])(?:[A-Za-z0-9]{4}[ -]){2,}[A-Za-z0-9]{4}(?![\w-])")
 # A mailbox's app password: four groups of four letters, "abcd efgh ijkl mnop".
-_APP = re.compile(r"(?<![\w-])[a-z]{4}(?:[ -][a-z]{4}){3}(?![\w-])")
-_NO_WORD = re.compile(r"[^aeiouy]{3}")
+_APP = re.compile(r"(?<![\w-])[a-z]{4}(?:[ -][a-z]{4}){3}(?![\w-])", re.IGNORECASE)
+_NO_WORD = re.compile(r"[^aeiouy]{3}", re.IGNORECASE)
 _TWO_FOURS = re.compile(r"(?<![\w-])(?!(?:19|20)\d\d )\d{4} \d{4}(?![\w-])")
 _ORDINAL = re.compile(r"\d+(?:st|nd|rd|th)", re.IGNORECASE)
 _EMAILS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")

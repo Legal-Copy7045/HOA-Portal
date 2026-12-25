@@ -4822,9 +4822,9 @@ Left as it is, on purpose:
 
 **Owner's request** (2026-12-22): asked whether these charges need to be coded in the accounting, then "Yes" to having the portal draft a coded invoice for the board to approve when a service's real monthly bill comes in; and "Can we pull in postgrid real bill?".
 
-**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From last month on, when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
+**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From the first month the association pays (D-SERVICE-TOPUPS; before 0.184.0, last month), when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
 
-**Never entered**: an estimate, a typed price, an open month, a month before the choice, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
+**Never entered**: an estimate, a typed price, an open month, a month before the first one the association pays, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
 
 **Who entered it**: the board member who chose the expense line, so another one approves it. If the vendor's conflict disclosure later names that member, or they leave the board, the portal stops until another one saves the choice (D65). A vendor added here waits for the board's approval like any other when Vendor onboarding is on (D-VENDOR-APPROVAL); its bills are entered after that. The invoice names no contract, so a contract never pre-approves it.
 

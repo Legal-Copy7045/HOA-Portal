@@ -143,6 +143,8 @@ def test_what_the_association_does_not_have_is_left_off(admin, browser):
         "safe: 12-34-56",
         "combination of the safe 12-34-56",
         "abcd efgh ijkl mnop",
+        "ABCD EFGH IJKL MNOP",
+        "password \u2014 Hunter2",
     ],
 )
 def test_what_looks_like_a_password_is_refused_and_nothing_is_saved(admin, browser, text):

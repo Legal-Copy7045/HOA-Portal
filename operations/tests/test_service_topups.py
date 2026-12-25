@@ -753,3 +753,20 @@ def test_a_top_up_that_could_not_be_booked_says_how_to_find_out_why(client, t):
     client.force_login(t["board"])
     html = client.get(reverse("service_costs")).content.decode()
     assert "The portal hasn't booked this one by itself" in html
+
+
+def test_the_answer_and_the_switch_for_bills_never_run_at_the_same_time(t, monkeypatch):
+    """Both take the invoice rule's lock first, also while there is no rule yet."""
+    real, taken = st.lock, []
+    monkeypatch.setattr(st, "lock", lambda m, *k, **kw: (taken.append((m, *k)), real(m, *k, **kw)))
+    st.choose("amazon", "after", first_month=st.first_months()[0], actor=t["board"])
+    one = (ServiceInvoiceRule, list(si.VENDORS).index("amazon"))
+    assert taken[0] == one and taken[1][0] is ServiceBilling
+    monkeypatch.undo()
+    taken.clear()
+    real_si = si.lock
+    monkeypatch.setattr(
+        si, "lock", lambda m, *k, **kw: (taken.append((m, *k)), real_si(m, *k, **kw))
+    )
+    si.set_rule("amazon", category_id=t["cat"].pk, add_vendor=True, actor=t["board"])
+    assert taken[0] == one and taken[1][0] is ServiceBilling
