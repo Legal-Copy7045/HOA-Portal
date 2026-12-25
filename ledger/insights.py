@@ -1014,7 +1014,7 @@ def align_with_progress(ctx: dict, progress: dict) -> dict:
     totals = progress["totals"]
     income = totals["income"]["actual"]
     expense = totals["expense"]["actual"]
-    to_reserve = totals["reserve"]["actual"] + progress["other_transfers"]
+    to_reserve = totals["reserve"]["actual"] + progress.get("other_transfers", 0)
     result = income - expense - to_reserve
     ctx["surplus"] = result
     ctx["working"] = {
