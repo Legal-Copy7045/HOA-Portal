@@ -2904,6 +2904,7 @@ from comms.models_owner_comms import (  # noqa: E402,F401
     CommunicationReminder,
     DeliveryChannel,
     DeliveryReason,
+    NoticeAutoRun,
     OwnerCommunication,
 )
 from comms.models_threads import (  # noqa: E402,F401

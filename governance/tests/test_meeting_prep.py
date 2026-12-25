@@ -215,6 +215,24 @@ def test_the_notice_is_left_to_the_automation_that_sends_it(w, monkeypatch):
     assert st.limits == {"days_ahead": 5}
 
 
+def test_a_meeting_the_manager_called_still_gets_its_draft(w, monkeypatch):
+    from community.models import Role
+    from community.tests.factories import make_member
+
+    allow(w)
+    m = meeting(w)
+    m.created_by = make_member(roles=[Role.MANAGER])
+    m.save(update_fields=["created_by"])
+
+    class Notices:
+        limits = {"days_ahead": 20}
+
+    monkeypatch.setattr(meeting_prep, "_notices", lambda: Notices)
+    assert any("notice to owners" in x for x in meeting_prep.missing(m))
+    meeting_prep.run()
+    assert services.notice_status(m) is not None
+
+
 def test_missing_papers_show_to_the_board_and_not_to_owners(w, client):
     allow(w)
     m = meeting(w)

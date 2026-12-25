@@ -121,10 +121,13 @@ def _late_fee(gl, include_fees: bool) -> Fee:
     cents, citation = _cited("late_fee.cents")
     grace = rule("late_fee.grace_days")
     special = bool(rule("special_assessment.late_fees"))
-    on = bool(cents) and settings.LEDGER_LATE_FEES_ENABLED
+    cited = bool((citation or "").strip())  # none without the resolution (D-LATE-FEE-AUTO)
+    on = bool(cents) and cited and settings.LEDGER_LATE_FEES_ENABLED
     why = ""
     if not cents:
         why = "The board has set no late fee."
+    elif not cited:
+        why = "The board resolution that sets it isn't recorded yet."
     elif not settings.LEDGER_LATE_FEES_ENABLED:
         why = "Late fees are switched off on this server."
     applies = term_text(

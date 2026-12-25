@@ -2326,13 +2326,13 @@ def test_use_the_default_records_the_default_on_purpose(world, as_, effects):
     from community.rules import REGISTRY
 
     response = as_("secretary").post(
-        _step("late_fees"), {"action": "save", "late_fee-auto_apply__use_default": "on"}
+        _step("late_fees"), {"action": "save", "ledger-assessments_before_fees__use_default": "on"}
     )
     assert response.status_code == 302
-    row = GoverningRule.objects.get(key="late_fee.auto_apply")
-    assert row.value == REGISTRY["late_fee.auto_apply"].default
+    row = GoverningRule.objects.get(key="ledger.assessments_before_fees")
+    assert row.value == REGISTRY["ledger.assessments_before_fees"].default
     event = effects.audit("community.rule_changed")[-1]
-    assert event.metadata["key"] == "late_fee.auto_apply"
+    assert event.metadata["key"] == "ledger.assessments_before_fees"
     assert event.actor_id == world.user("secretary").pk
 
 

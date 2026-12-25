@@ -907,7 +907,7 @@ def preview_letters(
 
 
 def _release(
-    comm, *, actor, request=None, mailing=None, paper: bool = True, plan=None
+    comm, *, actor, request=None, mailing=None, paper: bool = True, plan=None, standing=None
 ) -> CommunicationRelease:
     """Record who gets it how, queue the paper letters as one mailing and the
     emails on the worker, and let the source record its marker. Inside the
@@ -915,7 +915,8 @@ def _release(
     (the monthly statements); ``paper`` False: no letters here; ``plan``:
     who gets it how when the source decides that itself (rows as
     ``owner_notice_plan`` gives them; statements follow each owner's
-    statement choice, not notice consent)."""
+    statement choice, not notice consent); ``standing``: the board's standing
+    approval it goes out under when no person released it."""
     from comms import papermail
 
     if release_of(comm) is not None:
@@ -981,6 +982,7 @@ def _release(
     release = CommunicationRelease.objects.create(
         communication=comm,
         released_by=None if who is SYSTEM else who,
+        standing=standing,
         email_people=email_people,
         email_addresses=addresses,
         paper_people=paper_people,
@@ -991,12 +993,12 @@ def _release(
     )
     CommunicationDelivery.objects.bulk_create(rows)
     src = source_of(comm)
-    if src is not None and src.emails and email_people and who is not SYSTEM:
+    if src is not None and src.emails and email_people and (who is not SYSTEM or standing):
         from core import background
 
         background.start(
             RUN,
-            actor=who,
+            actor=None if who is SYSTEM else who,
             key=str(comm.pk),
             params={"communication_id": comm.pk},
             page=reverse("owner_communication", args=[comm.pk]),
@@ -1041,6 +1043,22 @@ def release_routine(
         return _release(
             comm, actor=SYSTEM, request=request, mailing=mailing, paper=paper, plan=plan
         )
+
+
+def release_standing(comm: OwnerCommunication, *, standing) -> CommunicationRelease:
+    """Send a standard notice the portal drafted itself, under the board's standing
+    approval in force (``comms.notice_auto``, D-NOTICE-AUTO). Never one a person
+    drafted: the board approves that."""
+    from core import locks
+    from operations import standing as approvals
+
+    if comm.drafted_by_id is not None:
+        raise CommunicationError("This notice needs the board's approval.")
+    with transaction.atomic():
+        locks.lock(OwnerCommunication, comm.pk)
+        if not approvals.still(standing.pk) or status(comm).state != WAITING:
+            raise CommunicationError("This notice is no longer the portal's to send.")
+        return _release(comm, actor=SYSTEM, standing=standing)
 
 
 def recorded_elsewhere(comm: OwnerCommunication, mailing_id: int) -> bool:

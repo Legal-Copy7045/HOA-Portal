@@ -339,8 +339,9 @@ class CollectionCase(ScopedModel):
     )
     state = models.CharField(max_length=24, default="open")
     state_changed_at = models.DateTimeField(default=timezone.now)
+    # None: the portal, under the board's standing approval (D-COLLECT-AUTO).
     opened_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     opened_at = models.DateTimeField(default=timezone.now)
     notes = models.TextField(blank=True)
@@ -880,8 +881,9 @@ class CollectionLetter(ScopedAppendOnlyModel):
     case = models.ForeignKey(CollectionCase, on_delete=models.PROTECT, related_name="letters")
     kind = models.CharField(max_length=10, choices=LetterKind.choices)
     amount_cents = models.BigIntegerField()
+    # None: the portal, under the board's standing approval (D-COLLECT-AUTO).
     generated_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     generated_on = models.DateField(default=timezone.localdate)
     emailed_to = models.PositiveIntegerField(default=0)
@@ -1663,6 +1665,9 @@ from ledger.models_adjustments import *  # noqa: E402, F403
 # Release 0.49.0: financial anomaly checks (D106), budget versions and the
 # reserve minimum (D115).
 from ledger.models_anomalies import *  # noqa: E402, F403
+
+# Collection holds and the automatic collection steps (D-COLLECT-AUTO).
+from ledger.models_auto import CollectionAutoStep, CollectionHold  # noqa: E402, F401
 from ledger.models_budget import *  # noqa: E402, F403
 
 # Capital contribution on a sale (0.55.0).

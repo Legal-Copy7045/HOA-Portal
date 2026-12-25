@@ -30,6 +30,8 @@ from django.utils.safestring import mark_safe
 
 from community.terms import term_text
 from core import policy
+from operations import standing
+from operations.standing_specs import LATE_FEES
 
 FEATURE = "owner_help"
 MAX_TEXT = 5000
@@ -269,7 +271,8 @@ def _paying(request=None) -> list[Section]:
     late = Section("If a payment is late")
     grace, grace_cite = _rule("late_fee.grace_days")
     fee, fee_cite = _rule("late_fee.cents")
-    auto, _auto_cite = _rule("late_fee.auto_apply")
+    fee = fee if fee_cite else None  # none is owed without the board's resolution
+    auto = standing.shown(LATE_FEES) is not None
     notice, notice_cite = _rule("collections.notice_days")
     if grace is not None:
         late.paras.append(

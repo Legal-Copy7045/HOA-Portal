@@ -23,7 +23,7 @@ from documents import attachments
 from documents.attachments import pdf_response
 from governance import record_sources
 from ledger import accounts as ledger_accounts
-from ledger import allocation, period_statements, services
+from ledger import allocation, collection_holds, late_fee_auto, period_statements, services
 from ledger.accounts import CURRENT
 from ledger.models import (
     Budget,
@@ -36,6 +36,7 @@ from ledger.models import (
     LineKind,
     ResaleRequest,
 )
+from ledger.models_auto import HoldReason
 from payments.checkout import payable_lot_ids
 from payments.providers import config as payments_config
 from payments.services import (
@@ -635,9 +636,7 @@ def ledger_home(request):
         today = timezone.localdate()
         _flash(
             request,
-            lambda: services.post_late_fees(
-                year=today.year, month=today.month, actor=request.user, request=request
-            ),
+            lambda: late_fee_auto.post_by_hand(today, actor=request.user, request=request),
             "Late fees posted to the homes on the late list.",
         )
         return redirect("ledger_home")
@@ -730,9 +729,10 @@ def ledger_home(request):
             "dues_lots": len(lots),
             "dues_total": dues * len(lots),
             "can_manage": policy.can(request.user, "ledger.manage"),
-            "late": services.late_fee_candidates(year=today.year, month=today.month),
+            "late": late_fee_auto.rows(today),
             "late_fee": rule_with_citation("late_fee.cents"),
-            "late_auto": rule("late_fee.auto_apply"),
+            "late_auto": late_fee_auto.panel(today),
+            "late_fee_cited": services.late_fee_cited(),
             "can_post_late_fees": policy.can(request.user, "late_fee.post"),
         },
     )
@@ -816,6 +816,11 @@ def lot_ledger(request, pk):
             },
             "own_matter": own,
             "own_note": conflicts.note_for(lot, request.user),
+            # On one's own home it stays unseen, as for every owner.
+            "hold": None if own else collection_holds.in_force(lot.pk),
+            "hold_reasons": HoldReason.choices,
+            "can_hold": policy.can(request.user, collection_holds.PLACE) and not own,
+            "can_lift": policy.can(request.user, collection_holds.LIFT) and not own,
             "entries": page,
             "page": page,
             "entry_count": len(entries),
@@ -932,6 +937,31 @@ def lot_ledger_action(request, pk, action):
                 entry, reason=request.POST.get("reason", ""), actor=actor, request=request
             ),
             "Reversal posted.",
+        )
+    elif action == "hold":
+        _flash(
+            request,
+            lambda: collection_holds.place(
+                lot,
+                reason=request.POST.get("reason", ""),
+                note=request.POST.get("note", ""),
+                actor=actor,
+                request=request,
+            ),
+            "On hold: no reminder, notice or late fee goes to this home until the board lifts it.",
+        )
+    elif action == "lifthold":
+        former = request.POST.get("former", "")  # a former owner's account, from Collections
+        _flash(
+            request,
+            lambda: collection_holds.lift(
+                lot,
+                note=request.POST.get("note", ""),
+                actor=actor,
+                request=request,
+                former=int(former) if former.isdecimal() else None,
+            ),
+            "The hold is lifted.",
         )
     elif action == "proposereversal":
         from ledger import charge_reversals
@@ -1295,6 +1325,7 @@ COLLECTIONS_PAGE_SIZE = 15
 def collections(request):
     _finance(request)
     from core.lists import paginate
+    from ledger import collection_auto
     from ledger import collection_policy as cp
 
     # 0.55.0: with a collection policy recorded, every home past due is
@@ -1302,6 +1333,7 @@ def collections(request):
     # 30 days); without one, the homes over 30 days as before.
     on = cp.active()
     lines = cp.timelines() if on else {}
+    notes = collection_auto.notes(list(lines.values()))
     rows = services.delinquent_lots(min_age_days=1 if on else 30)
     if on:
         rows = [r for r in rows if r[0].pk in lines and lines[r[0].pk].past_due_cents > 0]
@@ -1310,6 +1342,9 @@ def collections(request):
         t = lines.get(lot.pk)
         if t is not None:
             t.may_take = cp.may_take(request.user, t)
+            t.auto_taking, t.auto_waits = notes.get(lot.pk, (False, ""))
+            if t.hold is not None:
+                _hide_own_hold(t, conflicts.is_own(request.user, lot))
         delinquent.append((lot, bal, services.aging_columns(a), t))
     cases = list(CollectionCase.objects.for_user(request.user).select_related("lot"))
     page = paginate(request, delinquent, COLLECTIONS_PAGE_SIZE)
@@ -1334,6 +1369,7 @@ def collections(request):
         "ledger/collections.html",
         {
             "page": page,
+            "auto": collection_auto.panel(),
             "remind_ids": remind_ids,
             "delinquent_count": len(delinquent),
             "delinquent_total": sum(row[1] for row in delinquent),
@@ -1347,6 +1383,7 @@ def collections(request):
             **_carried_context(request),
             # Owner 2026-12-02: former owners still owing on their old account.
             "former_rows": _former_rows(request.user),
+            "can_lift": policy.can(request.user, collection_holds.LIFT),
         },
     )
 
@@ -1357,6 +1394,8 @@ def _former_rows(user) -> list:
     rows = former_owners.standings()
     for row in rows:
         row.may_act = former_owners.may_act(user, row.account)
+        if row.bankrupt and former_owners.own(user, row.account):
+            row.status = "Former owner: paused"  # the reason isn't shown to its own person
     return rows
 
 
@@ -1383,8 +1422,8 @@ def _next_letter(case):
         return None  # the service refuses it in each of these
     from ledger.collection_policy import is_sellers_case
 
-    if is_sellers_case(case):
-        return None  # never offered after a sale: the service refuses it
+    if is_sellers_case(case) or collection_holds.in_force(case.lot_id):
+        return None  # never offered after a sale, or on hold: the service refuses it
     return {"label": LetterKind(kind).label, "due_on": acc.letter_due_on(case)}
 
 
@@ -1423,24 +1462,33 @@ def collection_detail(request, pk):
             and not own["own_matter"]
             and policy.can(request.user, "collections.manage")
             and policy.can(request.user, "mail.print")
-            and not sold,
+            and not sold
+            and collection_holds.in_force(case.lot_id) is None,
             # A reprint is addressed to today's owners, so it is refused once sold (#490).
             "can_reprint": can_collect and not sold,
             "action_url_name": "collection_action",
             # 0.55.0: the packet for counsel and the policy's next step.
             "can_packet": policy.can(request.user, "collections.refer") and not own["own_matter"],
-            "policy_step": _policy_step(case),
+            "policy_step": _policy_step(case, own["own_matter"]),
             **_case_plan(request, case, own["own_matter"]),
         },
     )
 
 
-def _policy_step(case):
+def _policy_step(case, own_matter: bool):
     from ledger import collection_policy as cp
 
     if case.state == "closed" or not cp.active():
         return None
-    return cp.timeline(case.lot, case=case)
+    t = cp.timeline(case.lot, case=case)
+    _hide_own_hold(t, own_matter)
+    return t
+
+
+def _hide_own_hold(t, own_matter: bool) -> None:
+    """Why one's own home is on hold is not theirs to see, as for every owner."""
+    if own_matter and t.hold is not None:
+        t.status = "Paused"
 
 
 def _case_plan(request, case, own_matter: bool) -> dict:
@@ -1779,6 +1827,7 @@ def _increase_votes(budget) -> list:
 def _budget_detail_context(request, budget, *, line_forms=None, form=None, restate=None) -> dict:
     """The budget page's context; ``line_forms`` re-shows typed line edits
     (a refused save keeps what was typed, never a redirect)."""
+    from comms import notice_auto
     from ledger import budget_grid
 
     report = services.budget_vs_actual(budget)
@@ -1797,6 +1846,7 @@ def _budget_detail_context(request, budget, *, line_forms=None, form=None, resta
         "notices": {
             stage: services.budget_notice_status(budget, stage) for stage in ("proposed", "adopted")
         },
+        "auto_notice": notice_auto.budget_words(budget),
         **extra,
         "reserve": _reserve_suggestion(request),
         # Paper copies of a notice emailed before 0.83.0 (D55); since then the

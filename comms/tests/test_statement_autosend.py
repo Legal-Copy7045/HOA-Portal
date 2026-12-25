@@ -624,7 +624,7 @@ def test_a_deposit_since_the_last_statement_counts_however_long_ago(monkeypatch,
 
     from ledger.bankfeeds import matching, owner_hints
 
-    line = SimpleNamespace(amount_cents=5000, posted_on=TODAY - datetime.timedelta(days=70))
+    line = SimpleNamespace(pk=1, amount_cents=5000, posted_on=TODAY - datetime.timedelta(days=70))
     monkeypatch.setattr(matching, "unmatched_lines", lambda limit: [line])
     hint = SimpleNamespace(account_id=7)
     monkeypatch.setattr(
@@ -735,3 +735,12 @@ def test_paper_mail_does_not_ask_to_print_what_is_on_its_way(s, client, settings
         page = client.get(reverse("paper_mail")).content.decode()
         assert "auto-statements-gone" in page and "print them and mark" not in page
         run_sends(batch())
+
+
+def test_a_home_on_hold_is_held_back(s):
+    """A bankruptcy: a person decides whether to write (D-COLLECT-AUTO)."""
+    from ledger import collection_holds
+
+    on(s)
+    collection_holds.place(s["lot_a"], reason="bankruptcy", actor=s["board2"])
+    held(s, s["lot_a"], "on hold")

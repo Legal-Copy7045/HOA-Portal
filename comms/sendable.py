@@ -118,7 +118,7 @@ NOTICE_TITLES = {
 
 
 def collection_notice(key: str, user, *, final: bool = False) -> Document | None:
-    from ledger import letters
+    from ledger import collection_holds, letters
     from ledger.models import CollectionCase
 
     case_id, _, which = (key or "").partition("-")
@@ -126,6 +126,14 @@ def collection_notice(key: str, user, *, final: bool = False) -> Document | None
         return None
     case = _scoped(CollectionCase, user, _int(case_id))
     if case is None or _sold_since(case):
+        return None
+    if (
+        user is not None
+        and which != "statement"
+        and collection_holds.in_force(case.lot_id) is not None
+    ):
+        # On hold: nobody is offered a notice to send (D-COLLECT-AUTO). One made before
+        # still prints from its mailing; ``print_mail.on_hold`` refuses its sending.
         return None
     lot = _lot(case.lot_id)
 

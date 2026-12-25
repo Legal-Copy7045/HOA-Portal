@@ -267,15 +267,9 @@ REGISTRY: dict[str, RuleSpec] = {
             CENTS,
             None,
             "Dues",
-            "Posted by the board from the late list, or automatically if switched on below.",
-        ),
-        RuleSpec(
-            "late_fee.auto_apply",
-            "Post late fees automatically after the grace period",
-            BOOL,
-            "false",
-            "Dues",
-            "Off: the board reviews the late list and posts fees with a button.",
+            "The Declaration provides for interest, not for a late fee: nobody can charge one "
+            "until the board's resolution is recorded here as the citation. The board posts it "
+            "from the late list, or the portal does once turned on in Settings, Automations.",
         ),
         RuleSpec(
             "collections.notice_days",
@@ -3012,6 +3006,10 @@ def citation_problem(key: str, value: str, citation: str, silent: bool | None = 
 # database (rules are never deleted, their history is kept) but nothing reads
 # it and the settings page does not list it.
 RETIRED: dict[str, str] = {
+    "late_fee.auto_apply": (
+        "D-LATE-FEE-AUTO (owner 2026-12-24): replaced by the automation Post the late fees, with "
+        "its limits and a second board member's approval."
+    ),
     "inspection.rain_station": (
         "D-INSPECT (owner 2026-12-19): the rain watch reads an open weather service at the "
         "community's location (weather.location), not an airport's station."
@@ -3691,7 +3689,6 @@ OPERATIONAL_KEYS: frozenset[str] = frozenset(
         "statements.pay_code_days",
         # Dues: how the portal posts and reminds, not what is owed.
         "dues.auto_post",
-        "late_fee.auto_apply",
         "collections.courtesy_reminder_day",
         # Invoices: flags for a person to look at.
         "workorder.estimate_over_percent",

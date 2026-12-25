@@ -90,6 +90,9 @@ def test_late_fees_stop_when_the_emergency_switch_is_off(w, settings):
             actor=w["board"],
         )
     settings.LEDGER_LATE_FEES_ENABLED = True
+    community.set_rule(
+        key="late_fee.cents", value="600", citation="Board resolution (test)", actor=SYSTEM
+    )
     services.post_charge(
         lot=w["lot"], kind="late_fee", amount_cents=600, description="Late fee", actor=w["board"]
     )

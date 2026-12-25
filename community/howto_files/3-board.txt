@@ -328,6 +328,15 @@ words: vendor approve activate onboarding pending documents w-9 insurance certif
 2. Check its documents and answers.
 3. Approve it, or decline it with a reason. Whoever invited it normally can't approve it.
 
+### Have budget and board meeting notices sent by themselves
+for: community.manage_rules
+page: automations
+words: automatic automatically notice owners budget adopted board meeting email paper standard turn on off
+1. Open [[Automations]] and find Send the standard budget and board meeting notices.
+2. Fill in the most a notice may cost to mail and how many days before a meeting it goes, choose the expense line and propose it. Another board member approves it.
+3. The budget's page and the meeting's page then say when the notice goes and about what it costs.
+To change the wording, draft that notice yourself; the portal then leaves it to you. Annual and special meetings are always yours.
+
 ### Let the portal ask vendors for certificates and W-9s
 for: community.manage_rules
 page: automations

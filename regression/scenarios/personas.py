@@ -497,6 +497,7 @@ def _money(personas, lots) -> None:
     """Last month's assessment on every home; everyone but the arrears owner
     and the credit owner pays it; the credit owner paid double; the arrears
     owner owes three months and has a collection case open."""
+    from community import services as community
     from core.policy import SYSTEM
     from ledger import services as ledger
     from ledger.models import EntryKind
@@ -529,6 +530,9 @@ def _money(personas, lots) -> None:
             reference=f"PERSONA-{lot.number}",
             actor=SYSTEM,
         )
+    community.set_rule(
+        key="late_fee.cents", value="2500", citation="Board resolution (persona)", actor=SYSTEM
+    )
     ledger.post_charge(
         lot=lots["arrears_owner"],
         kind=EntryKind.LATE_FEE,

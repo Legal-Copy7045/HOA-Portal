@@ -297,7 +297,9 @@ def test_the_recusal_pass_reads_only_the_page_shown(client, w, monkeypatch):
 # (write-offs, opening corrections, estimates and contracts waiting for a board member).
 # 0.116.0 +1: My items reads whether a closed year's Annual Board Letter is skipped (D-LETTER-SKIP).
 # PR 417 +1: the board backup check counts passkeys and apps (one query).
-BUDGET = 245  # D-REFUND-REQUEST +1: My items reads open refund requests (one query)
+# D-NOTICE-AUTO +1: My items reads once whether the board ever let the portal send its
+# standard notices.
+BUDGET = 246  # D-REFUND-REQUEST +1: My items reads open refund requests (one query)
 
 
 def test_new_since_counts_only_arc_submissions_needing_action(w):
