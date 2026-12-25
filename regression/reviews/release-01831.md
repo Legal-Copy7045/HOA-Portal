@@ -18,12 +18,16 @@ A second full round ran on 2026-12-25 on the release rebuilt on the final 0.183.
 - **SEC-001, EXP-002 (low):** a packet the portal makes again stands in a board member's name. The audit log's line about it, which names nobody as its author, now says whose name was used.
 - **SEC-002, EXP-004 (info):** the message about the kept settings file says what it holds and to delete it.
 - **SIR-503, SIR-508 (medium):** a change added while rebuilding filed a board member's emailed reply to an appeal notice on the request, where the owner reads it, without a warning. The change was taken back out before release; such a reply waits in the Inbox, as before.
-- **SIR-504 (low):** in a masked test copy, a vendor's first approval stopped counting.
+- **CodeRabbit, two Major points:** the fix of BUG-001 above also stopped the packet and the minutes from recording whose own matter an item is while that member sits on the board alone, so a second member's arrival would not have closed those papers to them. They record it again; only the nightly check passes a sole member over. The second was the first fix of SIR-504, below.
 - **SIR-505, BUG-002 (info):** the page with the earlier certified minutes and the Verify page now say the same about it.
 - **SIR-506 (info):** a weekly update of the intrusion monitoring alone could be reported as not checked.
 
+A short third round read those last fixes: 4 low points, of which SIR-001 (the record was not made while the sole member had just passed the sign-in check) and SIR-002 (the masked copy kept a hash of a vendor's name and email) are fixed.
+
 ## Left for the catch-up releases
 
+- **SIR-509, SIR-510 (low):** two narrower cases of a sole board member who is joined by a second one (#675).
+- **SIR-504 (low):** in a masked test copy, a vendor that waits for its second approval starts again. Emptying the kept version there could stop the copy from being made, so it is hashed again instead (#615).
 - **SIR-507 (low):** a packet the portal makes again overnight can carry the name of a serving member who did not build it; a separate audit line says so (#615).
 - **EXP-001 (low):** an older stored version of a member's own packet copy still names a paper withheld from them since. The paper itself stays closed. Older than this release.
 

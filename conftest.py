@@ -44,11 +44,15 @@ def _hold_began_before_the_run() -> None:
     began, and nothing counted as held (#598 to #605)."""
     import datetime
 
+    from django.db import connection
     from django.utils import timezone
 
     from comms.models import MailHold
 
     MailHold.objects.update(since=timezone.now() - datetime.timedelta(days=1))
+    if getattr(connection, "_test_serialized_contents", None):
+        # What a committed test's flush is followed by (core/tests/seeded_rows.py).
+        connection._test_serialized_contents = connection.creation.serialize_db_to_string()
 
 
 # --- Test databases under pytest-xdist: migrate once, copy per worker (D160) -------------
