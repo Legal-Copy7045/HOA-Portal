@@ -1600,10 +1600,13 @@
   "apply": {uses: 1, reason: "allocation"}
   "charge_status": {uses: 1, reason: "allocation"}
   "charges": {uses: 1, reason: "allocation"}
+  "free_credit": {uses: 1, reason: "allocation: autopay sees the credit that will pay later charges, a sum only"}
+  "left_of_next": {uses: 1, reason: "allocation: autopay sees what the next charge will cost, a sum only"}
   "load_book": {uses: 1, reason: "allocation"}
   "on_the_way_to": {uses: 1, reason: "allocation: autopay sees which charges a bank payment still processing will pay, in memory only"}
   "open_before": {uses: 1, reason: "allocation"}
   "post_moved": {uses: 1, reason: "allocation"}
+  "release_held": {uses: 1, reason: "allocation: after payments.manage on the refund request, applies the home's own credit; nothing is shown"}
   "state_as_of": {uses: 1, reason: "allocation"}
   "unapplied_credit": {uses: 1, reason: "allocation"}
 "ledger/anomalies.py":
@@ -2218,6 +2221,7 @@
   "_enrolled_accounts": {uses: 1, reason: "autopay accounts"}
   "_failed": {uses: 1, reason: "autopay failed"}
   "_failed_after_window": {uses: 1, reason: "autopay: a one-time bank payment that failed after the window (system task)"}
+  "_late_notice": {uses: 1, reason: "autopay: the account's own notice about a month posted late, for its amount and day"}
   "_monthly_held": {uses: 1, reason: "autopay monthly in flight"}
   "_payer_emails": {uses: 1, reason: "autopay emails"}
   "_read_back": {uses: 1, reason: "autopay check"}
@@ -2331,6 +2335,7 @@
   "_matters": {uses: 1, reason: "The accounts a payment was and is on, only to say whether its refund is the asker's own matter; nothing of them is shown"}
   "_open_on_account": {uses: 1, reason: "after payments.manage on the payment: sums open requests on that account so two requests cannot exceed the credit"}
   "_record": {uses: 1, reason: "system, no actor: books a refund Stripe reports against its approved request (append-only ledger entry)"}
+  "_taken_back": {uses: 1, reason: "after payments.manage on the payment: whether its bank took it back"}
   "board_items": {uses: 1, reason: "My items for board members with payments.manage or refund_approve: open requests' home names and amounts only"}
   "limits": {uses: 1, reason: "after payments.manage on the payment: refunds already made and open requests, to show the most that can be refunded"}
   "open_for_payment": {uses: 1, reason: "after payments.manage on the payment: whether that payment already has an open request"}
@@ -2364,6 +2369,7 @@
   "_email_board_and_sysadmins": {uses: 1, reason: "reconciliation alert"}
   "close_before_first_charge": {uses: 1, reason: "poller: payment pages opened before the first portal charge day, closed at the processor; ids only"}
   "health": {uses: 1, reason: "payments health"}
+  "poll_missed_refunds": {uses: 1, reason: "system nightly check, no actor: when the last one finished, then poll_recent_refunds"}
   "poll_open_checkouts": {uses: 1, reason: "payments poll"}
   "poll_processing": {uses: 1, reason: "payments poll"}
   "poll_recent_refunds": {uses: 1, reason: "system 15-minute poll, no actor: matches refunds and disputes Stripe lists to their payments by charge id; nothing is shown"}

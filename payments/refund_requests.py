@@ -174,12 +174,26 @@ def _open_on_account(account_id, *, exclude=None) -> int:
 
 
 def held_by_account(lot_id) -> dict[int, int]:
-    """Account -> cents of the home's approved requests whose refund is still to come."""
+    """Account -> cents of the home's approved requests whose refund is still to come:
+    on the account the payment is on now, and not one the board finishes by hand since a
+    refund of another amount was seen."""
     held: dict[int, int] = {}
     for req in _approved_open(lot_id=lot_id):
-        if req.account_id is not None and not _reversed(req.payment):
-            held[req.account_id] = held.get(req.account_id, 0) + req.account_cents
+        account_id = _account_now(req.payment)
+        if account_id is None or _taken_back(req.payment):
+            continue
+        if any(s.kind == RefundStepKind.MISMATCH for s in steps(req)):
+            continue
+        held[account_id] = held.get(account_id, 0) + req.account_cents
     return held
+
+
+def _taken_back(payment) -> bool:
+    """Nothing is left to refund: the payment was reversed on the account, or its bank took
+    it back (also when that waits for the board, ``sync._returned``)."""
+    with system_access("refund request: payment returned"):
+        returned = StripeEvent.objects.filter(payment=payment, kind=EventKind.RETURNED).exists()
+    return returned or _reversed(payment)
 
 
 def _check_refunds_reserved(account_id) -> int:
@@ -226,7 +240,7 @@ def limits(payment) -> dict:
             f"This payment is more than {MAX_DAYS} days old, too late to refund it online. "
             "Refund the credit by check instead (Finance, Disbursements)."
         )
-    elif _reversed(payment):
+    elif _taken_back(payment):
         why = "This payment was reversed on the account."
     elif open_for_payment(payment) is not None:
         why = "A refund request for this payment is already open."
@@ -494,7 +508,7 @@ def _approve(req, actor, request, *, note, alone=""):
                 "online. Refuse this request and refund the credit by check (Finance, "
                 "Disbursements)."
             )
-        if _reversed(req.payment):
+        if _taken_back(req.payment):
             raise RefundRequestError(
                 "This payment was reversed on the account. Refuse this request."
             )
@@ -827,7 +841,7 @@ def remind(now=None) -> int:
             continue
         if any(s.kind == RefundStepKind.REMINDED for s in rows):
             continue
-        if _reversed(req.payment):
+        if _taken_back(req.payment):
             continue  # never ask for a refund of a payment that no longer stands
         with transaction.atomic():
             lock(RefundRequest, req.pk)
@@ -863,9 +877,9 @@ def stripe_steps(req) -> list[str]:
     """What the approver does in the Stripe Dashboard for this exact payment
     (Stripe's own help, docs.stripe.com/refunds, 2026-12)."""
     p = req.payment
-    if _reversed(p):  # the bank took it back since (sync._returned)
+    if _taken_back(p):  # the bank took it back since (sync._returned)
         return [
-            "Don't make this refund: the payment was reversed on the home's account, so there "
+            "Don't make this refund: the payment was taken back or reversed, so there "
             "is nothing left to give back. Cancel the refund below."
         ]
     full = req.stripe_cents >= p.total_cents

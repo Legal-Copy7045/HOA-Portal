@@ -1766,6 +1766,8 @@ def includes_installments(lot_id: int, account_id: int, period: str) -> bool:
     """Whether a monthly charge for ``period`` on an account that includes
     installments pays any (for the statement description and the board's
     review wording; 0.92.0 review BUG-003, BUG-004)."""
+    if _late_notice(account_id, period) is not None:
+        return False
     views, ahead = installment_amount(lot_id, account_id, period)
     return bool(ahead or any(v.open_cents for v in views))
 
@@ -1866,7 +1868,7 @@ def _charge(
         charge_ids = [v.entry.pk for v in views]
         if base < flow.MIN_CENTS:
             return None  # credit already covers the year
-    elif st.pays_installments:
+    elif st.pays_installments and _late_notice(account, period) is None:
         # Owner 2026-12-10: the month's assessment and the special assessment
         # installments due by the end of the month. Waits for the month's
         # assessment to post, so the two go in one charge.
@@ -2546,8 +2548,13 @@ def _posted_late(account, st: State, today: datetime.date) -> list[tuple[str, da
             today - datetime.timedelta(days=POSTED_LATE_DAYS), datetime.time.min
         )
     )
+    # One the payers were told about stays until it is charged or paid.
+    told = AutopayEvent.objects.filter(account=account, kind=AutopayEventKind.LATE)
     for entry in LedgerEntry.objects.filter(
-        account=account, kind=EntryKind.ASSESSMENT, amount_cents__gt=0, created_at__gte=since
+        Q(created_at__gte=since) | Q(period__in=told.values("code")),
+        account=account,
+        kind=EntryKind.ASSESSMENT,
+        amount_cents__gt=0,
     ).order_by("period", "pk"):
         if not entry.period:
             continue
@@ -2568,7 +2575,11 @@ def _posted_late(account, st: State, today: datetime.date) -> list[tuple[str, da
     return list(out.items())
 
 
+@internal("autopay late notice")
 def _late_notice(account, period: str) -> AutopayEvent | None:
+    """The last notice about this month posted late. Such a month is charged without
+    installments, which the next month's charge collects: the two may be sent close
+    together, and one still on its way does not lower the other."""
     return (
         AutopayEvent.objects.filter(account=account, kind=AutopayEventKind.LATE, code=period)
         .order_by("-created_at", "-id")
@@ -2586,9 +2597,7 @@ def _was_told(notice: AutopayEvent) -> bool:
 
 def _late_cost(account, st: State, period: str) -> tuple[int, int]:
     """(amount, surcharge) of the charge for a month posted late, as ``_charge``."""
-    _views, base = month_amount(
-        account.lot_id, account.pk, period, installments=st.pays_installments
-    )
+    base = amount_for(account.lot_id, account.pk, period)[1]
     return base, fees.surcharge(base, _surcharge_method(st.method))
 
 
@@ -3351,7 +3360,12 @@ def _posted(account, period: str) -> bool:
 
 def _monthly_after_credit(account, monthly: int) -> int:
 
-    return max(monthly - _credit_and_on_the_way(account.lot_id, account.pk), 0)
+    from ledger import allocation
+
+    left = allocation.left_of_next(account.lot_id, account.pk, monthly)
+    free = allocation.free_credit(account.lot_id, account=account.pk)
+    on_the_way = _credit_and_on_the_way(account.lot_id, account.pk) - free
+    return max(left - on_the_way, 0)
 
 
 def _still_to_pay(attempt: AutopayAttempt, st: State) -> int:
@@ -3359,7 +3373,7 @@ def _still_to_pay(attempt: AutopayAttempt, st: State) -> int:
     lot_id, account_id = attempt.lot_id, attempt.account_id
     if attempt.schedule == ANNUAL:
         return annual_amount(lot_id, account_id, attempt.covers_from, attempt.covers_through)[1]
-    if st.pays_installments:
+    if st.pays_installments and _late_notice(account_id, attempt.period) is None:
         return month_amount(lot_id, account_id, attempt.period, installments=True)[1]
     return amount_for(lot_id, account_id, attempt.period)[1]
 
@@ -3685,7 +3699,11 @@ def shortfall(lot_id: int) -> dict | None:
         period = _period(due_on)
         view = _assessment(lot_id, account.pk, period)
         collected = [view] if view is not None else []
-        if st.pays_installments:
+        # A month posted late is charged too, or first, on a day of its own.
+        for late, _due in _posted_late(account, st, _today()):
+            if late != period and (more := _assessment(lot_id, account.pk, late)) is not None:
+                owed -= still_open([more])
+        if st.pays_installments and _late_notice(account, period) is None:
             end = _month_end(period)
             collected += [v for v in installments if v.entry.posted_on <= end]
     # Credit or a bank payment on its way already lowers the next charge

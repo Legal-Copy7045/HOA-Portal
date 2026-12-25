@@ -18,8 +18,10 @@ How money is applied (governing rule ``ledger.assessments_before_fees``):
   the reversal to the entry, so a bounced payment reopens the charges it
   paid, and a reversed charge frees whatever paid it.
 * Credit the board approved to refund online is kept for that refund until it is
-  recorded or canceled (D-REFUND-HOLD): later charges stay open rather than paid
-  by money on its way back, and the refund then takes it first.
+  recorded or canceled (D-REFUND-HOLD): a later charge stays open for that much rather
+  than paid by money on its way back, and the refund then takes it first. Only while
+  the account owes something: a charge is never left open (reminders, late fees) when
+  the balance says that nothing is due.
 * Money is applied only to charges of the same ownership account
   (D33-acctfix-1, ledger/accounts.py): a seller's credit never pays the
   buyer's dues. Readers take ``account=`` (the whole lot by default).
@@ -123,15 +125,20 @@ class LotBook:
             self.load_application(source_id, charge_id, cents)
             out.append((source_id, charge_id, cents, kind))
 
-    def free_credit(self, account) -> int:
-        """The account's credit not applied yet, less what is kept for refunds."""
-        credit = sum(
+    def unapplied(self, account) -> int:
+        return sum(
             self.remaining(e.id)
             for e in self.entries.values()
             if e.amount < 0 and (account == ALL or e.account == account)
         )
+
+    def balance(self, account) -> int:
+        return sum(e.amount for e in self.entries.values() if e.account == account)
+
+    def free_credit(self, account) -> int:
+        """The account's credit not applied yet, less what is kept for refunds."""
         held = sum(self.held.values()) if account == ALL else self.held.get(account, 0)
-        return max(credit - held, 0)
+        return max(self.unapplied(account) - held, 0)
 
     def _charge_key(self, e: _Entry):
         if self.assessments_first:
@@ -149,7 +156,9 @@ class LotBook:
             (e for e in self.entries.values() if e.amount > 0 and self.remaining(e.id) > 0),
             key=self._charge_key,
         )
-        free = {account: self.free_credit(account) for account in self.held}
+        free = {
+            account: self.free_credit(account) for account in self.held if self.balance(account) > 0
+        }
         for credit in credits:
             for charge in charges:
                 if charge.account != credit.account:
@@ -737,13 +746,7 @@ def open_before(lot_id: int, since, *, account=ALL) -> int:
 
 @internal("allocation")
 def unapplied_credit(lot_id: int, *, account=ALL) -> int:
-    book = load_book(lot_id)
-    account = resolve(lot_id, account)
-    return sum(
-        book.remaining(e.id)
-        for e in book.entries.values()
-        if e.amount < 0 and (account == ALL or e.account == account)
-    )
+    return load_book(lot_id).unapplied(resolve(lot_id, account))
 
 
 @internal("allocation")
@@ -753,11 +756,12 @@ def free_credit(lot_id: int, *, account=ALL) -> int:
 
 
 @internal("allocation")
-def held_credit(lot_id: int, account_id: int) -> int:
-    """Credit on the account now that is kept for a refund. While it is, an open charge
-    of as much was never left unpaid by its owner: no late fee or interest on it."""
-    held = _held_for_refunds(lot_id).get(account_id, 0)
-    return min(held, unapplied_credit(lot_id, account=account_id)) if held else 0
+def left_of_next(lot_id: int, account_id: int, cents: int) -> int:
+    """What stays open of a charge of ``cents`` posted next, once credit paid its part."""
+    book = load_book(lot_id, holding=True)
+    if book.balance(account_id) + cents <= 0:
+        return 0
+    return max(cents - book.free_credit(account_id), 0)
 
 
 @internal("allocation")
@@ -771,7 +775,7 @@ def on_the_way_to(lot_id: int, payments: list, targets, *, account=ALL) -> int:
     account = resolve(lot_id, account)
     targets = set(targets or ())
     before = {t: book.remaining(t) for t in targets if t in book.entries}
-    fake = []
+    credit = book.unapplied(account)
     for n, (cents, chosen) in enumerate(payments):
         if cents <= 0:
             continue
@@ -784,9 +788,10 @@ def on_the_way_to(lot_id: int, payments: list, targets, *, account=ALL) -> int:
             None if account == ALL else account,
         )
         book.post(entry, [int(c) for c in (chosen or [])])
-        fake.append(entry.id)
     paid = sum(before[t] - book.remaining(t) for t in before)
-    return paid + sum(book.remaining(f) for f in fake)
+    # The change in credit, not what is left of these payments: credit kept for a refund
+    # may pay a charge in their place, and the payment then stays as that credit.
+    return paid + book.unapplied(account) - credit
 
 
 @dataclass

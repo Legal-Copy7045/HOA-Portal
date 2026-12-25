@@ -2,8 +2,6 @@
 charge posted before it is made stays open, and the refund then takes the credit. A fake
 stands in for api.stripe.com."""
 
-import datetime
-
 import pytest
 from django.utils import timezone
 
@@ -11,7 +9,7 @@ from community import services as community
 from community.tests.factories import make_member
 from core.policy import SYSTEM
 from core.scoping import system_access
-from ledger import allocation, interest
+from ledger import allocation
 from ledger import services as ledger
 from ledger.models import EntryKind, LedgerEntry
 from payments import autopay, refund_requests, sync
@@ -27,8 +25,6 @@ def approved(client, w):
     for key, value in {
         "dues.monthly_cents": 20000,
         "dues.due_day": 1,
-        "late_fee.cents": 2500,
-        "late_fee.grace_days": 15,
     }.items():
         community.set_rule(key=key, value=str(value), citation="Decl. (test)", actor=w["board"])
     _paid(client, w, "debit", funding="debit")
@@ -99,23 +95,48 @@ def test_an_automatic_payment_charges_the_whole_month(approved):
     assert autopay.amount_for(approved["lot"].pk, account, "2027-03")[1] == 20_000
 
 
-def test_no_late_fee_or_interest_while_the_credit_covers_what_is_open(approved):
-    """The owner paid all they owe: what is open only waits for the refund."""
-    dues = _post_month(approved)
+def _pay(w, cents: int, number: str):
     ledger.record_payment(
-        lot=approved["lot"],
-        amount_cents=15_000,
+        lot=w["lot"],
+        amount_cents=cents,
         method="check",
         received_on=timezone.localdate(),
-        reference="102",
-        actor=approved["board"],
+        reference=number,
+        actor=w["board"],
     )
-    assert _open(approved) == {dues.pk: 5_000} and ledger.balance(approved["lot"].pk) == 0
-    late = datetime.date(2027, 3, 20)
-    lots = [c["lot"].pk for c in ledger.late_fee_candidates(year=2027, month=3, on=late)]
-    assert approved["lot"].pk not in lots
-    policy = interest.current_policy()
-    assert interest.principal_for(approved["lot"].pk, dues.account_id, late, policy) == 0
+
+
+def test_nothing_stays_open_once_the_balance_says_nothing_is_due(approved):
+    """No reminder or late fee for a charge the owner was told they don't owe."""
+    dues = _post_month(approved)
+    _pay(approved, 14_000, "102")
+    assert _open(approved) == {dues.pk: 6_000}  # $10 due, and $50 kept
+    _pay(approved, 1_000, "103")
+    assert _open(approved) == {} and ledger.balance(approved["lot"].pk) == 0
+
+
+def test_a_bank_payment_on_its_way_is_counted_once(approved):
+    dues = _post_month(approved)
+    lot, account = approved["lot"].pk, dues.account_id
+    assert allocation.on_the_way_to(lot, [(6_000, [])], [dues.pk], account=account) == 6_000
+    assert allocation.on_the_way_to(lot, [(6_000, [])], [], account=account) == 0
+
+
+def test_what_the_next_month_will_cost(approved):
+    lot = approved["lot"].pk
+    account = approved["payment"].entry.account_id
+    assert allocation.left_of_next(lot, account, 20_000) == 20_000
+    assert allocation.left_of_next(lot, account, 4_000) == 0  # the credit covers all of it
+
+
+def test_a_refund_of_another_amount_ends_it(approved):
+    """The board records that one by hand, then cancels the request."""
+    approved["fake"].refunds[approved["payment"].charge_id] = [
+        {"id": "re_test_other1", "amount": 1_000, "status": "succeeded"}
+    ]
+    sync.poll_recorded()
+    dues = _post_month(approved)
+    assert _open(approved) == {dues.pk: 15_000}
 
 
 def test_a_check_refund_never_leaves_the_kept_credit_short(approved):

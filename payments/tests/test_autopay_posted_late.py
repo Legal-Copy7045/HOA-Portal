@@ -16,6 +16,7 @@ from ledger import services as ledger
 from payments import autopay, autopay_review
 from payments.models import AutopayAttempt, AutopayEvent, AutopayEventKind, AutopayReview
 from payments.tests.test_autopay import _account, _enrol, _intent_posts, _post_dues
+from payments.tests.test_autopay_installments import _levy
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 LATE = 9  # days after the due day that the month is posted
@@ -221,3 +222,26 @@ def test_the_notice_changes_nothing_about_automatic_payments(client, aw, on):
     on(LATE, lambda: _post_dues(aw))
     on(LATE)
     assert len(_notices()) == 1 and autopay.state(_account(aw["lot"]).pk) == before
+
+
+def test_one_told_near_the_limit_is_still_charged(client, aw, on):
+    _enrol(client, aw)
+    on(LATE, lambda: _post_dues(aw))
+    last = LATE + autopay.POSTED_LATE_DAYS
+    assert on(last) == 0 and len(_told()) == 1
+    assert on(last + autopay.NOTICE_DAYS) == 1
+
+
+def test_installments_wait_for_the_next_months_charge(client, aw, on):
+    """Sent close together, the two charges would otherwise both pay the installment."""
+    _enrol(client, aw, "us_bank_account")
+    _levy(aw, aw["due"])
+    autopay.set_installments(aw["owner"], aw["lot"], include=True)
+    on(LATE, lambda: _post_dues(aw))
+    on(LATE)
+    assert "$200.00" in _told()[0].body
+    assert on(LATE + autopay.NOTICE_DAYS) == 1
+    with system_access("t"):
+        attempt = AutopayAttempt.objects.select_related("checkout").get()
+        assert attempt.checkout.base_cents == 20_000
+        assert "installments" not in aw["fake"].posts()[-1]["body"]["description"]

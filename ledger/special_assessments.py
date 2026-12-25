@@ -892,9 +892,8 @@ def late_fee_candidates(on: datetime.date | None = None) -> list[dict]:
         due_late = c.entry.posted_on + datetime.timedelta(days=int(grace) + 1)
         if go_live.late_fee_waived(c.entry.posted_on, due_late, on):
             continue  # held, or fell late inside the go-live grace period
-        open_cents = allocation.load_book(c.lot_id).remaining(c.entry_id)
-        if open_cents <= allocation.held_credit(c.lot_id, c.entry.account_id):
-            continue  # paid, or would be but for credit waiting for a refund
+        if allocation.load_book(c.lot_id).remaining(c.entry_id) <= 0:
+            continue
         out.append({"charge": c, "lot": c.lot, "account_id": c.entry.account_id})
     return out
 

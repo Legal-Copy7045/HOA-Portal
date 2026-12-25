@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-54141
+# highest issued: UNIT-54153
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25984,8 +25984,19 @@ UNIT-54133: "payments/tests/test_refund_hold.py::test_a_canceled_refund_pays_the
 UNIT-54134: "payments/tests/test_refund_hold.py::test_one_only_asked_for_keeps_nothing"
 UNIT-54135: "payments/tests/test_refund_hold.py::test_new_money_and_credit_beyond_the_refund_still_pay_the_month"
 UNIT-54136: "payments/tests/test_refund_hold.py::test_an_automatic_payment_charges_the_whole_month"
-UNIT-54137: "payments/tests/test_refund_hold.py::test_no_late_fee_or_interest_while_the_credit_covers_what_is_open"
 UNIT-54138: "payments/tests/test_refund_hold.py::test_a_check_refund_never_leaves_the_kept_credit_short"
 UNIT-54139: "payments/tests/test_refunds_after_outage.py::test_a_refund_on_an_old_payment_is_found_after_an_outage[down0]"
 UNIT-54140: "payments/tests/test_refunds_after_outage.py::test_a_refund_on_an_old_payment_is_found_after_an_outage[down1]"
 UNIT-54141: "payments/tests/test_refunds_after_outage.py::test_a_refund_on_an_old_payment_is_found_after_an_outage[down2]"
+UNIT-54142: "payments/tests/test_bank_taken_back.py::test_a_question_already_over_asks_nothing_of_the_board[won]"
+UNIT-54143: "payments/tests/test_bank_taken_back.py::test_a_question_already_over_asks_nothing_of_the_board[warning_closed]"
+UNIT-54144: "payments/tests/test_bank_taken_back.py::test_a_question_already_over_asks_nothing_of_the_board[prevented]"
+UNIT-54145: "payments/tests/test_bank_taken_back.py::test_part_of_a_payment_taken_back_is_the_boards_to_correct"
+UNIT-54146: "payments/tests/test_bank_taken_back.py::test_a_refund_of_a_payment_taken_back_says_the_payer_may_have_it_twice"
+UNIT-54147: "payments/tests/test_refunds_after_outage.py::test_no_list_from_stripe_leaves_the_day_unfinished"
+UNIT-54148: "payments/tests/test_autopay_posted_late.py::test_one_told_near_the_limit_is_still_charged"
+UNIT-54149: "payments/tests/test_autopay_posted_late.py::test_installments_wait_for_the_next_months_charge"
+UNIT-54150: "payments/tests/test_refund_hold.py::test_nothing_stays_open_once_the_balance_says_nothing_is_due"
+UNIT-54151: "payments/tests/test_refund_hold.py::test_a_bank_payment_on_its_way_is_counted_once"
+UNIT-54152: "payments/tests/test_refund_hold.py::test_what_the_next_month_will_cost"
+UNIT-54153: "payments/tests/test_refund_hold.py::test_a_refund_of_another_amount_ends_it"

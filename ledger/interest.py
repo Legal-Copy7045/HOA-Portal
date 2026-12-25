@@ -203,8 +203,7 @@ def principal_for(lot_id: int, account_id: int, on: datetime.date, policy: Polic
             and (held_before is None or entry.posted_on >= held_before)
         ):
             total += open_cents
-    # Credit waiting for a refund would have paid it (D-REFUND-HOLD).
-    return max(total - allocation.held_credit(lot_id, account_id), 0) if total else 0
+    return total
 
 
 def candidates(*, year: int, month: int, policy: Policy | None = None) -> list[Candidate]:

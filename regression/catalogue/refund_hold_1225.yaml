@@ -1,5 +1,5 @@
 # Credit kept for an approved online refund (D-REFUND-HOLD), 2026-12-25.
-- feature: "Credit approved for an online refund is kept for it: the next month's charge stays open under its own name, automatic payments charge all of it, and no late fee or interest is added for what that credit covers"
+- feature: "Credit approved for an online refund is kept for it: the next month's charge stays open under its own name, and automatic payments charge all of it; a home whose balance shows nothing due never has a charge left open by this"
   since: "0.184.0"
   docs: docs/claude/finance.md
   match: ["^unit:payments/tests/test_refund_hold\\.py::"]

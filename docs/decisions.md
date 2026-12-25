@@ -5124,6 +5124,6 @@ A month's charge posted more than a week after its due day was never charged aut
 Credit the board had approved to refund still paid the next charge posted before the refund was made. The balance was right, but the owner was left owing on a line called a refund, which automatic payments never pay.
 
 - **Kept aside** from approval until the refund is recorded or canceled. The month stays open under its own name and automatic payments charge all of it.
-- **No late fee or interest** on what that credit would have covered: the balance shows the owner owes nothing.
+- **Only while the home owes something.** When the balance says that nothing is due, the credit pays the charge as before, so nobody gets a reminder or a late fee for a charge they were told they don't owe. In that case the refund, once made, is still a line of its own.
 - **A request still waiting for approval keeps nothing**: it may be refused.
 - **Not chosen**: moving the money afterwards, when the refund is recorded, since an automatic payment made in between would already have charged too little.
