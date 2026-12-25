@@ -67,7 +67,7 @@ def own_item_document_ids(user) -> set[int]:
     from core.scoping import system_access
     from documents.models import Visibility
     from governance import agenda
-    from governance.models_agenda import AgendaItem, AgendaState
+    from governance.models_agenda import AgendaItem, AgendaState, BoardDecisionRecord
 
     if getattr(user, "pk", None) is None:
         return set()
@@ -83,6 +83,12 @@ def own_item_document_ids(user) -> set[int]:
                 .filter(document__visibility=Visibility.BOARD)
                 .exclude(document_id__in=public.values("document_id"))
                 .values_list("agendaitem_id", "document_id")
+                # The PDF record of a private decision too, also from a manager (#606).
+                .union(
+                    BoardDecisionRecord.objects.filter(
+                        result__decision__item__private=True
+                    ).values_list("result__decision__item_id", "document_id")
+                )
             )
             if not pairs:
                 return set()
@@ -100,7 +106,11 @@ def own_item_document_ids(user) -> set[int]:
 
 
 def withheld_document_ids(user):
-    """The documents withheld from ``user`` (a subquery)."""
+    """The documents withheld from ``user`` (a subquery). None from the sole board member,
+    who reads all (D177), also what was withheld while there were others (#606)."""
+    from core import sole_board
     from governance.models_live import MinutesWithheld
 
+    if sole_board.applies(user):
+        return MinutesWithheld.objects.none().values("document_id")
     return MinutesWithheld.objects.filter(member_id=getattr(user, "pk", None)).values("document_id")

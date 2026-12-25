@@ -1,0 +1,208 @@
+{
+ "branch": "claude/project-thread-13ja7x",
+ "reviewed_commit": "a285a48895b52cf787ee72981d42bd04f3b4b36c",
+ "reviewed_at": "2026-12-24 15:50 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A saved line that can't be opened and isn't on the page blocks every print, with no way to clear it",
+   "file": "core/emergency_sheet.py",
+   "line": 472,
+   "outcome": "fixed",
+   "note": "Only lines the sheet prints can stop it; test added"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The password check lets through the portal's own recovery codes and plainly named passwords",
+   "file": "core/emergency_answers.py",
+   "line": 80,
+   "outcome": "fixed",
+   "note": "Digit codes, plurals, a word with digits after password, Word-2026 refused; tests added"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A line saved just as the key rotation starts can be lost, and the rotation's check doesn't notice",
+   "file": "core/emergency_answers.py",
+   "line": 170,
+   "outcome": "fixed",
+   "note": "Saves and the reseal share one lock; a save after it sees the keys being replaced"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Opening the page that shows where everything is kept leaves no audit event",
+   "file": "core/browser_ops_views.py",
+   "line": 387,
+   "outcome": "fixed",
+   "note": "Opening the page is audited"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "info",
+   "title": "An edited line keeps the date it was first typed",
+   "file": "core/emergency_answers.py",
+   "line": 197,
+   "outcome": "fixed",
+   "note": "The date is updated"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "An unreadable line of a service no longer listed blocks every print, and the page never shows it",
+   "file": "core/emergency_sheet.py",
+   "line": 472,
+   "outcome": "fixed",
+   "note": "As SIR-001"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The new catalogue file is not registered, so the catalogue guard fails",
+   "file": "regression/catalogue/emergency_lines_1224.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "Added to ops.emergency_sheet in matrix.py"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Recovery codes, plural labels and dotted passwords pass the 'never a password' check",
+   "file": "core/emergency_answers.py",
+   "line": 62,
+   "outcome": "fixed",
+   "note": "As SIR-002, and an address must look like one"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Ordinary places and phone numbers are refused as passwords",
+   "file": "core/emergency_answers.py",
+   "line": 73,
+   "outcome": "fixed",
+   "note": "Ordinals, label:phone and zip codes are accepted; tests added"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A line saved while the keys are being replaced can be lost, and the rotation's verify step does not notice",
+   "file": "core/emergency_answers.py",
+   "line": 170,
+   "outcome": "fixed",
+   "note": "As SIR-003"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The fresh check before printing is decided outside the lock",
+   "file": "core/browser_ops_views.py",
+   "line": 362,
+   "outcome": "fixed",
+   "note": "print_sheet checks inside the lock"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "After the fresh check the print lands on 'Finish saving your change', whose Save button prints a second sheet",
+   "file": "core/browser_ops_views.py",
+   "line": 363,
+   "outcome": "fixed",
+   "note": "The check comes on a GET, then back to the page to press Print once"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Ticking only 'We don't have one' hides the 'Nothing is typed in yet' note",
+   "file": "core/emergency_sheet.py",
+   "line": 571,
+   "outcome": "fixed",
+   "note": "The note counts typed words only"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The new page is missing from the System administration page list",
+   "file": "core/navigation.py",
+   "line": 442,
+   "outcome": "fixed",
+   "note": "Added to the System administration pages"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The decision record and security reference still say that printing needs no fresh check",
+   "file": "docs/decisions.md",
+   "line": 4322,
+   "outcome": "fixed",
+   "note": "decisions.md and security.md updated"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The password check exempts any web address, and passes lowercase-and-digit passwords and dashed digit codes",
+   "file": "core/emergency_answers.py",
+   "line": 82,
+   "outcome": "fixed",
+   "note": "Addresses are looked into; maple7742river and grouped digits refused, tests added. hunter22 alone still passes, as it reads like suite200: documented"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Ordinary answers are still refused as passwords: 'Password manager: ...' and a phone number right after a comma",
+   "file": "core/emergency_answers.py",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "Commas split words, extensions and Password manager: accepted; tests added"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A web address that carries a password or a one-time token passes the 'never a password' check",
+   "file": "core/emergency_answers.py",
+   "line": 82,
+   "outcome": "fixed",
+   "note": "As SIR-512"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Naming the password manager or who knows a code is refused as a password",
+   "file": "core/emergency_answers.py",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "Labels with words between look at what follows; curly quotes read as straight; tests added"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A service connected while the form is open can have its saved line deleted without a word",
+   "file": "core/browser_ops_views.py",
+   "line": 418,
+   "outcome": "fixed",
+   "note": "Only submitted lines are drawn again; test added"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "After a refused save, the 'can't be opened any more' marks are gone, and the save then says to print a sheet that is refused",
+   "file": "core/browser_ops_views.py",
+   "line": 418,
+   "outcome": "fixed",
+   "note": "The mark stays, and the save says to type them before printing; test added"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "info",
+   "title": "The test added for SIR-001 is not claimed by any catalogue feature",
+   "file": "regression/catalogue/emergency_lines_1224.yaml",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "Pattern extended"
+  }
+ ]
+}

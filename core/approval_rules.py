@@ -620,6 +620,15 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="D150, D170",
     ),
     _entry(
+        "service.topup",
+        A_MONEY,
+        "Approve a service's top-up rule and its limits",
+        "One person letting any payment to a service through as an expense.",
+        approvers=OTHER,
+        decision="D-SERVICE-TOPUPS",
+        note="It covers each top-up within the limits: those are booked without another approval.",
+    ),
+    _entry(
         "contract.approve",
         A_MONEY,
         "Approve a contract",

@@ -229,7 +229,7 @@ def known_addresses(vendor) -> list[str]:
 class Duplicate:
     """Something already in the portal that looks like the same bill."""
 
-    kind: str  # "invoice", "claim" or "bill" (uploaded, not entered yet)
+    kind: str  # "invoice", "claim", "topup" or "bill" (uploaded, not entered yet)
     pk: int
     text: str  # one plain sentence
     url: str
@@ -303,6 +303,9 @@ def possible_duplicates(
     if amount_cents:
         names = _vendor_names(vendor) if vendor is not None else [vendor_name]
         out += _claims(names, amount_cents, invoice_date, user)
+        from operations import service_topups
+
+        out += service_topups.like_topups(names, amount_cents, invoice_date)
     return out
 
 
@@ -803,10 +806,19 @@ STRIPE = ("Stripe", "Stripe Payments", "Stripe Payments Company")
 def _service_warning(vendor, printed_name: str = "", user=None) -> list[Caution]:
     """Costs the portal books by itself: the print-and-mail services'
     mailings and the card processor's fees."""
-    from comms.print_mail import POSTGRID, PROVIDER_NAMES
+    from comms.print_mail import POSTGRID, PROVIDER_NAMES, enters_invoice
 
     names = [printed_name, vendor.name]
     if any(same_name(n, PROVIDER_NAMES[POSTGRID]) for n in names):
+        if not enters_invoice(POSTGRID):
+            return [
+                Caution(
+                    "service_posted",
+                    DUPLICATE,
+                    "The board said PostGrid is topped up in advance or not on the association's "
+                    "account yet, so its bills are not the association's to enter.",
+                )
+            ]
         return [
             Caution(
                 "service_posted",

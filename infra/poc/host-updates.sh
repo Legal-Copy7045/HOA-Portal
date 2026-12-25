@@ -24,8 +24,9 @@
 #  4. if not, puts the noted versions back (apt-get --allow-downgrades) and
 #     checks again, and says so on System administration (Updates);
 #  5. an update kept during an outage at Cloudflare is checked again every six
-#     hours until the tunnel could be checked (`recheck`); one undone although
-#     the tunnel stayed away without it too is tried again once, six hours later.
+#     hours until the tunnel could be checked (`recheck`), also by the weekly run and after a
+#     server restart; one undone although the tunnel stayed away without it too is tried again
+#     once, six hours later (`retry`; a try that could not start is not the one).
 #
 # A Docker update restarts every container: about a minute without the site,
 # at night. `report` prints one line per component for the agent (key=value
@@ -78,7 +79,8 @@ record_run() {
   case "$1" in
     # An update kept in an outage was not checked to the end: it clears nothing.
     rolled-back|failed) printf '%s %s\n' "$1" "$(now)" >"$DIR/attention" ;;
-    updated|current) rm -f "$DIR/attention" "$DIR/retried" ;;
+    # "keep": a check of the tunnel alone says nothing about Falco (#597).
+    updated|current) [ -n "${2:-}" ] || rm -f "$DIR/attention" "$DIR/retried" "$DIR/retry" ;;
   esac
 }
 
@@ -152,9 +154,10 @@ wait_healthy() {
   done
 }
 
-# again_later run|recheck: this script once more in six hours (a server restart drops it; the
-# weekly run then goes on as usual).
+# again_later retry|recheck: this script once more in six hours. A server restart drops it: the
+# boot timer below then checks, and the weekly run goes on as usual. One check waits at a time.
 again_later() {
+  if [ -n "$(systemctl list-units --no-legend --plain --state=waiting "hoa-host-updates-$1-*.timer" 2>/dev/null)" ]; then return 0; fi
   systemd-run --quiet --collect --unit="hoa-host-updates-$1-$(now)" --on-active=6h \
     /bin/bash "$APP_DIR/infra/poc/host-updates.sh" "$1" >/dev/null 2>&1 \
     || echo "WARNING: the next check could not be scheduled; the weekly run looks again." >&2
@@ -167,24 +170,29 @@ falco_ok() {
   systemctl is-active --quiet falco-modern-bpf.service 2>/dev/null
 }
 
+# run: the weekly run. RETRY=1 (`retry`): the second try of an update that was put back; one that
+# can't start now is tried again in six hours, so it isn't used up (#597).
+RETRY=0
+not_now() { [ "$RETRY" -eq 0 ] || again_later retry; }
 run() {
   local comp pkg cur cand docker_changed=0 falco_changed=0 problem=""
   local -a upgrade=() rollback=()
   declare -A OLD=() NEW=()
-  if [ -e "$PAUSED" ]; then echo "Paused ($PAUSED); not updating."; record_run paused; return 0; fi
+  OUTAGE=0  # not what the check of an earlier update, just before, found
+  if [ -e "$PAUSED" ]; then echo "Paused ($PAUSED); not updating."; record_run paused; not_now; return 0; fi
   exec 8>"$LOCK"
-  if ! flock -w 1800 8; then echo "The server agent stayed busy; trying next week." >&2; record_run busy; return 0; fi
+  if ! flock -w 1800 8; then echo "The server agent stayed busy; trying again later." >&2; record_run busy; not_now; return 0; fi
   # Again: it may have been paused during the wait.
-  if [ -e "$PAUSED" ]; then echo "Paused ($PAUSED); not updating."; record_run paused; return 0; fi
+  if [ -e "$PAUSED" ]; then echo "Paused ($PAUSED); not updating."; record_run paused; not_now; return 0; fi
   if [ -z "$(installed_version docker-ce)" ]; then
     echo "Docker is not installed from Docker's packages here; nothing to update."; record_run not-managed; return 0
   fi
   if ! portal_healthy >/dev/null; then
     echo "The portal is not healthy now; not updating ($(portal_healthy | tr '\n' ' '))." >&2
-    record_run skipped-unhealthy; return 0
+    record_run skipped-unhealthy; not_now; return 0
   fi
   rm -f "$UNCHECKED"  # healthy with its tunnel: checked
-  apt-get update -q -o DPkg::Lock::Timeout=600 >/dev/null 2>&1 || { record_run failed-download; echo "Package lists could not be downloaded." >&2; return 0; }
+  apt-get update -q -o DPkg::Lock::Timeout=600 >/dev/null 2>&1 || { record_run failed-download; not_now; echo "Package lists could not be downloaded." >&2; return 0; }
   for comp in "${COMPONENTS[@]}"; do
     for pkg in $(packages_of "$comp"); do
       cur="$(installed_version "$pkg")"
@@ -200,6 +208,8 @@ run() {
   done
   if [ ${#upgrade[@]} -eq 0 ]; then echo "Everything is current."; record_run current; return 0; fi
   echo "Updating: ${upgrade[*]}"
+  # The second try begins here, whichever run makes it; of other versions it is a first try.
+  if [ "$(cat "$DIR/retry" 2>/dev/null)" = "$(versions)" ]; then mv -f "$DIR/retry" "$DIR/retried"; else rm -f "$DIR/retry"; fi
   if ! apt-get install "${APT_OPTS[@]}" --only-upgrade "${upgrade[@]}" >/dev/null 2>&1; then
     problem="the packages did not install"
   elif [ "$docker_changed" -eq 1 ] && ! wait_healthy; then
@@ -229,10 +239,12 @@ run() {
 # versions: the packages of this update and their new versions, on one line.
 versions() { local pkg; for pkg in "${upgrade[@]}"; do printf '%s=%s ' "$pkg" "${NEW[$pkg]}"; done; echo; }
 
+UNDONE=0
 # undo: put the versions of rollback back and check. Uses the caller's (run, recheck) problem,
 # upgrade, rollback, OLD, NEW, docker_changed and falco_changed.
 undo() {
   local pkg tunnel_only=0
+  UNDONE=1
   echo "WARNING: $problem; putting back ${rollback[*]}" >&2
   if apt-get install "${APT_OPTS[@]}" --allow-downgrades "${rollback[@]}" >/dev/null 2>&1 \
      && { [ "$docker_changed" -eq 0 ] || { systemctl restart docker >/dev/null 2>&1 || true; wait_healthy; } \
@@ -245,9 +257,9 @@ undo() {
       if [ "$(cat "$DIR/retried" 2>/dev/null)" = "$(versions)" ]; then
         echo "Put back the earlier versions; the portal is healthy, but its tunnel is still not connected. The update was tried again already; the weekly run looks again." >&2
       else
-        versions >"$DIR/retried"
+        versions >"$DIR/retry"
         echo "Put back the earlier versions; the portal is healthy, but its tunnel is still not connected. The update is tried again in six hours." >&2
-        again_later run
+        again_later retry
       fi
     elif [ "$OUTAGE" -eq 1 ]; then
       echo "Put back the earlier versions; the portal is healthy. Its tunnel could not be checked during the outage." >&2
@@ -287,7 +299,7 @@ recheck() {
   if wait_healthy; then
     if [ "$OUTAGE" -eq 1 ]; then again_later recheck; return 0; fi
     rm -f "$UNCHECKED"
-    record_run updated
+    record_run updated keep
     echo "Checked now: the tunnel is connected."
     return 0
   fi
@@ -379,16 +391,41 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 UNIT
+  # A restart drops the six-hour check of an update kept in an outage: it is made then (#597).
+  cat >/etc/systemd/system/hoa-host-updates-boot.service <<UNIT
+[Unit]
+Description=HOA portal: check an update kept during an outage at Cloudflare
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $APP_DIR/infra/poc/host-updates.sh recheck
+TimeoutStartSec=7200
+UNIT
+  cat >/etc/systemd/system/hoa-host-updates-boot.timer <<'UNIT'
+[Unit]
+Description=HOA portal: check a kept update after a server restart
+
+[Timer]
+OnBootSec=15min
+
+[Install]
+WantedBy=timers.target
+UNIT
   systemctl daemon-reload
   systemctl enable --now hoa-host-updates.timer >/dev/null 2>&1 \
     || echo "WARNING: the weekly Docker and Falco update timer could not be started." >&2
+  systemctl enable --now hoa-host-updates-boot.timer >/dev/null 2>&1 \
+    || echo "WARNING: the check after a server restart could not be set up." >&2
 }
 
 case "${1:-}" in
-  run) run ;;
+  # A kept update is checked first; one undone just now isn't installed again at once (#597).
+  run) recheck; [ "$UNDONE" -eq 1 ] || run ;;
+  retry) [ -s "$DIR/retry" ] || exit 0; RETRY=1; run ;;
   recheck) recheck ;;
   report) report ;;
   install-timer) install_timer ;;
   -h|--help) sed -n '2,33p' "$0" ;;
-  *) echo "Usage: host-updates.sh run|recheck|report|install-timer" >&2; exit 2 ;;
+  *) echo "Usage: host-updates.sh run|recheck|retry|report|install-timer" >&2; exit 2 ;;
 esac

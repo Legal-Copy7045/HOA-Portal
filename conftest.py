@@ -38,6 +38,23 @@ def app_role_connection(settings):
         conn.close()
 
 
+def _hold_began_before_the_run() -> None:
+    """The migrations switch the pre-launch mail hold on at the moment they run. A test whose
+    clock is put back near midnight (core/tests/clock.py) then held mail before the hold
+    began, and nothing counted as held (#598 to #605)."""
+    import datetime
+
+    from django.db import connection
+    from django.utils import timezone
+
+    from comms.models import MailHold
+
+    MailHold.objects.update(since=timezone.now() - datetime.timedelta(days=1))
+    if getattr(connection, "_test_serialized_contents", None):
+        # What a committed test's flush is followed by (core/tests/seeded_rows.py).
+        connection._test_serialized_contents = connection.creation.serialize_db_to_string()
+
+
 # --- Test databases under pytest-xdist: migrate once, copy per worker (D160) -------------
 # pytest-django's own django_db_setup, except that an xdist worker gets a copy of
 # one migrated template database instead of running every migration itself
@@ -68,6 +85,7 @@ def django_db_setup(
             old_name = template_db.setup(
                 request.config, verbosity, serialize=bool(serialized_aliases)
             )
+            _hold_began_before_the_run()
         yield
         with django_db_blocker.unblock():
             try:
@@ -88,6 +106,8 @@ def django_db_setup(
             serialized_aliases=serialized_aliases,
             **({"keepdb": True} if keepdb else {}),
         )
+        if "default" in aliases and django_db_use_migrations:
+            _hold_began_before_the_run()
     yield
     if django_db_keepdb:
         # The kept database is used again as it is: put back the rows and id sequences

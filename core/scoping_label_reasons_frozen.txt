@@ -338,11 +338,7 @@ comms/papermail.py :: open_mailings :: 1
 comms/papermail.py :: record_mailed :: 1
 comms/papermail_views.py :: _service_context :: 1
 comms/papermail_views.py :: postgrid_bill :: 1
-comms/postgrid_trueup.py :: _expense_account :: 1
-comms/postgrid_trueup.py :: _standing :: 1
-comms/postgrid_trueup.py :: estimated_cents :: 1
 comms/postgrid_trueup.py :: history :: 1
-comms/postgrid_trueup.py :: record :: 1
 comms/print_mail.py :: case_letter :: 1
 comms/print_mail.py :: failed_pieces :: 2
 comms/print_mail.py :: mark_checked :: 1

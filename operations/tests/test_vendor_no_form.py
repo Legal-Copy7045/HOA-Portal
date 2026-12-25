@@ -452,7 +452,11 @@ def test_in_setup_mode_approve_shows_and_asks_for_the_check_itself(w, age):
 
     action = reverse("vendor_onboarding_action", args=[rnd.pk, "approve"])
     url = _resume_url(
-        client.post(action, {"note": "Ours"}, HTTP_REFERER=f"http://testserver{page}")
+        client.post(
+            action,
+            {"note": "Ours", "seen": vo.approved_version(rnd)},
+            HTTP_REFERER=f"http://testserver{page}",
+        )
     )
     rnd.refresh_from_db()
     assert rnd.status == RoundStatus.SUBMITTED  # nothing happens without the check
@@ -468,7 +472,8 @@ def test_outside_setup_mode_whoever_added_it_still_cannot_approve(w):
     rnd, client = _asked_by(w["b1"], w, age=0)
     page = client.get(reverse("vendor_onboarding_review", args=[rnd.pk])).content.decode()
     assert "Approve for the board" not in page and "approve-alone" not in page
-    client.post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]))
+    seen = {"seen": vo.approved_version(rnd)}
+    client.post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]), seen)
     rnd.refresh_from_db()
     assert rnd.status == RoundStatus.SUBMITTED
 
@@ -484,7 +489,8 @@ def test_after_the_rules_days_approve_asks_whoever_added_it_for_the_check(w):
     action = reverse("vendor_onboarding_action", args=[rnd.pk, "approve"])
     with mock.patch("core.approval_rules._escalated", return_value=True):
         assert "Approve for the board" in client.get(page).content.decode()
-        assert _resume_url(client.post(action, HTTP_REFERER=f"http://testserver{page}"))
+        seen = {"seen": vo.approved_version(rnd)}
+        assert _resume_url(client.post(action, seen, HTTP_REFERER=f"http://testserver{page}"))
 
 
 # --- Leftovers of the 0.172.1 review (#548) --------------------------------------------------

@@ -2,10 +2,10 @@
 
 One sheet of paper, both sides, for a sealed envelope that a second board
 member can also reach: how to get back in when nobody can sign in, when the
-sysadmin is gone, or when the server is lost, and lines to write by hand
-where each login is kept. The portal never prints or stores a secret: no
-password, passphrase, key or recovery code is on it, and the lines are filled
-in with a pen.
+sysadmin is gone, or when the server is lost, and a line for each login that
+says where it is kept: typed in the portal (``core.emergency_answers``, owner
+2026-12-24) or, left empty there, written with a pen. The portal never prints
+or stores a secret: no password, passphrase, key or recovery code is on it.
 
 "The worst situation would be the need for it and it's incorrect" (owner), so
 three things keep it right:
@@ -21,9 +21,9 @@ three things keep it right:
    date: System administration, My items and an email say so, naming the
    part, until a new one is printed **and** someone confirms that it is in
    the envelope. Printing alone never clears it.
-3. **The handwritten part.** The portal cannot see it, so every
-   ``CHECK_DAYS`` it asks a sysadmin or a board member to open the envelope
-   and confirm that it is still right.
+3. **Where things are kept.** The portal cannot see whether that is still
+   true, so every ``CHECK_DAYS`` it asks a sysadmin or a board member to open
+   the envelope and confirm that it is.
 
 This paper is the one exception to "nothing names a script or a command"
 (D117): it is needed exactly when the portal's own pages cannot be opened.
@@ -43,15 +43,17 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Subquery
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 
-from core import pdf
+from core import emergency_answers, pdf
 from core.models import ChainEpoch, EmergencySheet, EmergencySheetEvent
 
 Kind = EmergencySheetEvent.Kind
+_BLANK = emergency_answers.Answer()
 
 NAMED = 4  # sysadmins listed by name: more would push the steps onto a third side
 LINE_CHARS = 96  # a longer command line would be cut at the edge of the paper
-CHECK_DAYS = 180  # how often someone confirms the handwritten part
+CHECK_DAYS = 180  # how often someone confirms where things are kept
 REMIND_DAYS = 30  # the same reminder is emailed again after this long
 UNSTORED_GRACE = datetime.timedelta(days=1)  # before an unconfirmed print is emailed about
 
@@ -105,15 +107,32 @@ ACCOUNTS: dict[str, str] = {
     "payments_live": "",
     "test_box": "",
 }
-# Always listed: the portal cannot run or be reached without them.
-ALWAYS = (
-    "Server provider or host (the server's console)",
-    "Cloudflare (the web address and the tunnel)",
-    "Domain name registrar",
-    "The association's email mailbox",
-    "Shared password manager",
-    "GitHub (the portal's program)",
-)
+# Always listed: the portal cannot run or be reached without them. The key is
+# the line's slot (``EmergencySheetAnswer.slot``): never change one.
+ALWAYS: dict[str, str] = {
+    "server": "Server provider or host (the server's console)",
+    "cloudflare": "Cloudflare (the web address and the tunnel)",
+    "domain": "Domain name registrar",
+    "mailbox": "The association's email mailbox",
+    "vault": "Shared password manager",
+    "github": "GitHub (the portal's program)",
+}
+# Not every association has these: "we don't have one" leaves the line out.
+OPTIONAL = frozenset({"vault", "github"})
+KIT_LINES = {"kit": "The kit is kept", "kit_words": "Its passphrase is kept"}
+PEOPLE_LINES = {
+    "envelope_1": "Can open this envelope (name, phone)",
+    "envelope_2": "Can open this envelope too (name, phone)",
+}
+
+
+def slot_for(label: str) -> str:
+    """The slot of a login's line: its own, or the first service that shares it."""
+    for named in (ALWAYS, ACCOUNTS):
+        for slot, known in named.items():
+            if known == label:
+                return slot
+    raise KeyError(label)
 
 
 def account_for(service_key: str) -> str:
@@ -155,7 +174,7 @@ def accounts() -> list[str]:
     """The accounts to write down, in a stable order, each once."""
     from core import credentials
 
-    out = list(ALWAYS)
+    out = list(ALWAYS.values())
     for service in credentials.SERVICES:
         label = account_for(service.key)
         if label and label not in out and _in_use(service):
@@ -351,11 +370,12 @@ class Facts:
     actor: str
     kit: object
     logins: list
+    saved: list  # EmergencySheetAnswer, still sealed
 
 
 def read_facts() -> Facts:
     people = sysadmins()
-    return Facts(people, printed_actor(people), _kit(), accounts())
+    return Facts(people, printed_actor(people), _kit(), accounts(), emergency_answers.rows())
 
 
 def parts(facts: Facts | None = None) -> list[Part]:
@@ -374,6 +394,13 @@ def parts(facts: Facts | None = None) -> list[Part]:
         ),
         Part("kit", "the recovery kit", _kit_words(kit) if kit is None else str(kit.pk)),
         Part("accounts", "the outside services in use", json.dumps(compared)),
+        # Each line's revision, never its words. "" while none is typed, so a sheet
+        # printed before lines could be typed stays right.
+        Part(
+            "kept",
+            "where things are kept",
+            json.dumps([[r.slot, r.revision] for r in facts.saved]) if facts.saved else "",
+        ),
         Part("steps", "the steps or commands", steps_text()),
     ]
 
@@ -401,7 +428,7 @@ def _storage_notes() -> list:
 
 
 def render(number: str, printed_at, printed_by: str, facts: Facts | None = None) -> bytes:
-    """The sheet as PDF bytes: the steps on one side, the lines on the other."""
+    """The sheet as PDF bytes: the steps on one side, where things are kept on the other."""
     from community.models import CommunityProfile
 
     facts = facts or read_facts()
@@ -441,26 +468,42 @@ def render(number: str, printed_at, printed_by: str, facts: Facts | None = None)
             f"shorter name (now {settings.HOST_APP_DIR}), then print again."
         )
 
+    answers = emergency_answers.read(facts.saved)
+    shown = {*KIT_LINES, *PEOPLE_LINES, *map(slot_for, logins)}
+    if any(not a.readable for slot, a in answers.items() if slot in shown):
+        raise SheetError(
+            "Some of the lines typed in can't be opened any more. Open Where things are kept, "
+            "type the marked ones again, then print."
+        )
+    lines = {slot_for(label): label for label in logins}
+    lines = {s: label for s, label in lines.items() if not answers.get(s, _BLANK).unused}
     # Room to write on every line, and still one side of paper with every service on.
-    line = 20.0 if len(logins) <= 16 else 16.0
+    line = 20.0 if len(lines) <= 16 else 16.0
 
     def cells(labels):
         return [
             pdf.SignatureCell(
-                box=pdf.SignatureBox(key=n, width=240.0, height=line), name=pdf.plain(label)
+                box=pdf.SignatureBox(key=n, width=emergency_answers.PRINT_WIDTH, height=line),
+                name=pdf.plain(label),
+                written=answers.get(slot, _BLANK).text,
             )
-            for n, label in enumerate(labels)
+            for n, (slot, label) in enumerate(labels.items())
         ]
 
+    printed = [*KIT_LINES, *lines, *PEOPLE_LINES]
+    blank = any(not answers.get(slot, _BLANK).text for slot in printed)
     back = [
         ("pagebreak", ""),
-        ("title", "Where everything is kept (fill in by hand)"),
+        (
+            "title",
+            "Where everything is kept" + (" (fill in empty lines by hand)" if blank else ""),
+        ),
         *_storage_notes(),
         ("formhead", "Recovery kit"),
         ("para", pdf.plain(_kit_words(facts.kit))),
-        ("signatures", cells(["The kit is kept", "Its passphrase is kept"])),
+        ("signatures", cells(KIT_LINES)),
         ("formhead", "Logins"),
-        ("signatures", cells([*logins, *2 * ["Can open this envelope (name, phone)"]])),
+        ("signatures", cells(lines | PEOPLE_LINES)),
     ]
     return pdf.render(front + back, title=f"Emergency access sheet no. {number}")
 
@@ -471,26 +514,27 @@ def render(number: str, printed_at, printed_by: str, facts: Facts | None = None)
 def changes(sheet: EmergencySheet, now: list[Part] | None = None) -> list[str]:
     """The parts of ``sheet`` that are no longer what the portal would print."""
     now = parts() if now is None else now
-    return [p.label for p in now if sheet.facts.get(p.key) != _fingerprint(p, sheet.salt)]
-
-
-def _print_lock() -> None:
-    """One print or confirmation at a time, held to the end of the transaction."""
-    from core.locks import lock
-
-    lock(EmergencySheet, 0)
+    return [
+        p.label
+        for p in now
+        # A part that an older sheet knows nothing of counts once it says something.
+        if (p.key in sheet.facts or p.text)
+        and sheet.facts.get(p.key) != _fingerprint(p, sheet.salt)
+    ]
 
 
 def print_sheet(actor, *, request=None) -> tuple[EmergencySheet, bytes]:
     """A new numbered sheet: what it says is fingerprinted, the PDF is not kept."""
     from audit.services import record_event
-    from core import policy
+    from core import fresh_mfa, policy
 
     policy.require(actor, "system.run_task")
     with transaction.atomic():
-        _print_lock()
+        emergency_answers.lock_lines()
         salt = secrets.token_hex(16)
         facts = read_facts()
+        if facts.saved:  # it says where things are kept
+            fresh_mfa.require(request, error=SheetError)
         sheet = EmergencySheet.objects.create(
             printed_by=actor,
             release=settings.APP_RELEASE,
@@ -508,6 +552,75 @@ def print_sheet(actor, *, request=None) -> tuple[EmergencySheet, bytes]:
     return sheet, data
 
 
+# --- The typed lines ---------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Line:
+    slot: str
+    label: str
+    optional: bool
+    answer: emergency_answers.Answer
+
+
+def has_answers(*, words: bool = False) -> bool:
+    """Whether a line is saved; ``words``: other than "we don't have one"."""
+    saved = emergency_answers.EmergencySheetAnswer.objects.all()
+    return (saved.filter(unused=False) if words else saved).exists()
+
+
+def record_seen(actor, *, request=None) -> None:
+    """Someone opened the page that shows the typed lines."""
+    from audit.services import record_event
+
+    record_event("system.emergency_sheet_lines_viewed", actor=actor, request=request)
+
+
+def lines_to_fill() -> tuple[list[tuple[str, list[Line]]], str]:
+    """(the lines of the back in groups, with what is saved; the version they were read at)."""
+    saved = emergency_answers.rows()
+    answers = emergency_answers.read(saved)
+    logins = {slot_for(label): label for label in accounts()}
+    groups = [
+        (
+            title,
+            [Line(s, label, s in OPTIONAL, answers.get(s, _BLANK)) for s, label in named.items()],
+        )
+        for title, named in (
+            ("Recovery kit", KIT_LINES),
+            ("Logins", logins),
+            ("Who can open the envelope", PEOPLE_LINES),
+        )
+    ]
+    return groups, emergency_answers.version(saved)
+
+
+@sensitive_variables("typed")
+def save_answers(actor, typed: dict, *, seen: str, request=None) -> int:
+    """Save the typed lines (``emergency_answers.save``); how many changed."""
+    from audit.services import record_event
+    from core import policy
+
+    policy.require(actor, "system.run_task")
+    known = {*ALWAYS, *ACCOUNTS, *KIT_LINES, *PEOPLE_LINES}
+    typed = {
+        s: emergency_answers.Answer() if a.unused and s not in OPTIONAL else a
+        for s, a in typed.items()
+        if s in known
+    }
+    with transaction.atomic():
+        emergency_answers.lock_lines()
+        changed = emergency_answers.save(typed, actor, seen=seen)
+        if changed:
+            record_event(
+                "system.emergency_sheet_lines_changed",
+                actor=actor,
+                request=request,
+                metadata={"lines": changed},
+            )
+    return changed
+
+
 def _name(user) -> str:
     person = getattr(user, "person", None)
     return person.display_name if person is not None else "a sysadmin"
@@ -517,7 +630,7 @@ def status(*, ask_restored: bool = False) -> dict:
     """``state``: "none" (never printed), "unstored" (a right one is printed,
     nobody confirmed that it is in the envelope), "stale" (what is in the
     envelope, or was printed last, is no longer right), "check" (time to look
-    at the handwritten part, or in the envelope after a restore: ``restored``)
+    at where things are kept, or in the envelope after a restore: ``restored``)
     or "current". ``ask_restored``: also say so when no sheet is known (one more query, so
     not for My items, which every page of the board reads)."""
     restores = ChainEpoch.objects.filter(reason="restore").order_by("-pk")
@@ -601,7 +714,7 @@ def confirm(actor, number: str, kind: str, *, request=None) -> EmergencySheetEve
 
     policy.require(actor, "system.confirm_emergency_sheet")
     with transaction.atomic():
-        _print_lock()
+        emergency_answers.lock_lines()
         st = status()
         if kind == Kind.STORED:
             if _is(st["envelope"], number) and not st["changed"]:
@@ -657,7 +770,7 @@ def words(st: dict) -> tuple[str, str]:
     if st["state"] == "check":
         return (
             "Check the emergency sheet in the envelope",
-            f"The handwritten part was last confirmed on {when_words(st['checked'].at)}",
+            f"Where things are kept was last confirmed on {when_words(st['checked'].at)}",
         )
     return "", ""
 

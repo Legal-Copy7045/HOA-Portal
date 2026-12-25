@@ -1022,6 +1022,10 @@ class BallotLink(ScopedModel):
     token_hash = models.CharField(max_length=64, unique=True)
     created_at = models.DateTimeField(default=timezone.now)
     used_at = models.DateTimeField(null=True, blank=True)
+    # The opening's send that emailed it (governance.ballot_links.deliver); empty for a
+    # reminder's link, made before its email goes, so no proof that one did (#516, #597). A
+    # plain number: the masked copy empties the sends but keeps the links.
+    send_id = models.PositiveBigIntegerField(null=True, blank=True)
 
     class Meta:
         constraints = [
