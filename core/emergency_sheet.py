@@ -310,7 +310,8 @@ def _steps(address: str, email: str, tag: str) -> list:
         step(
             "Open the link it shows. Under System administration choose **Restore from a recovery "
             "kit** (you need the kit and its passphrase), then **Restore from a backup** and pick "
-            "the newest off-site backup. Then sign in again as you always did."
+            "the newest off-site backup made before the server was lost. Then sign in again as "
+            "you always did."
         ),
     ]
 

@@ -65,7 +65,7 @@ The full procedure, roles, severities and the Pennsylvania breach notification d
 
 **Restoring the live portal** (System administration → Backups → Restore from a backup…, D98): choose a backup point, type RESTORE, confirm with your passkey or app. A safety backup is taken first; everything entered after the chosen backup is no longer in the portal; logins and keys are the ones in the backup; the board is told before and after.
 
-**Losing the server**: install on a new server with the one command, sign in with the printed link, **Restore from a recovery kit** on System administration (only possible while the new server is still in initial setup mode; a set-up portal refuses it), then **Restore from a backup** with the newest off-site backup, then test every service on Keys and connections. Targets: about 2 hours; data loss at most since the last off-site backup.
+**Losing the server**: install on a new server with the one command, sign in with the printed link, **Restore from a recovery kit** on System administration (only possible while the new server is still in initial setup mode; a set-up portal refuses it), then **Restore from a backup** with the newest off-site backup made before the server was lost, then test every service on Keys and connections. Targets: about 2 hours; data loss at most since the last off-site backup.
 
 ## Making this the production site, and held mail
 

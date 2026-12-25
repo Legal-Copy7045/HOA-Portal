@@ -157,19 +157,32 @@ du -sh "$DEST" | awk '{print "    size: "$1}'
 # System status and the health alerts read these (core/health.py "Backups").
 "${COMPOSE[@]}" exec -T web python manage.py backup_heartbeat --kind local
 
-# Off-site backups are set up on Keys and connections (D136; the keys are
-# read inside the worker, D-KEYS) or, as before, with BACKUP_S3_ in .env.
-if "${COMPOSE[@]}" exec -T worker python manage.py offsite_configured >/dev/null 2>&1; then
-  echo "==> Copying off-site"
-  # KEEP goes first: a safety backup is never there without its mark.
-  # APP_VERSION is a label only (which code made the backup), not covered
-  # by the keyed checksum; the restore drill shows it sanitised.
-  # HMAC-SHA256 goes last: a copy counts as whole once it is there (core/offsite.py).
+# KEEP goes first: a safety backup is never there without its mark.
+# APP_VERSION is a label only (which code made the backup), not covered
+# by the keyed checksum; the restore drill shows it sanitised.
+# HMAC-SHA256 goes last: a copy counts as whole once it is there (core/offsite.py).
+copy_offsite() {
+  local f
   for f in KEEP APP_VERSION MANIFEST.json db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do
     [ -f "$DEST/$f" ] || continue
-    "${COMPOSE[@]}" exec -T worker python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f"
+    "${COMPOSE[@]}" exec -T worker python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f" || return 1
   done
   "${COMPOSE[@]}" exec -T web python manage.py backup_heartbeat --kind offsite
+}
+
+# Off-site backups are set up on Keys and connections (D136; the keys are
+# read inside the worker, D-KEYS) or, as before, with BACKUP_S3_ in .env.
+if "${COMPOSE[@]}" exec -T worker python manage.py offsite_configured --for-upload >/dev/null 2>&1; then
+  echo "==> Copying off-site"
+  if ! copy_offsite; then
+    # A safety backup is for going back on this server: whole here is enough, or
+    # nothing could be restored while the bucket does not answer.
+    [ "$KEEP_MARK" -eq 1 ] || { echo "ERROR: the off-site copy failed; the copy on this server is complete." >&2; exit 1; }
+    echo "WARNING: the off-site copy failed; this safety backup is on this server only."
+  fi
+elif "${COMPOSE[@]}" exec -T worker python manage.py offsite_configured >/dev/null 2>&1; then
+  # A new server with the recovery kit's read-only key.
+  echo "    (the off-site bucket's write key is not on this server; local copy only)"
 else
   echo "    (no off-site bucket set up on Keys and connections; local copy only)"
 fi
