@@ -194,7 +194,6 @@ def _features_on() -> bool:
 
 def not_ready() -> str:
     """Why the automation can't be turned on yet, or ""."""
-    from core.needs import Need
 
     if not features.enabled("books"):
         return Need(
