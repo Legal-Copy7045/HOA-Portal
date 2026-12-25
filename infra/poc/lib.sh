@@ -837,6 +837,44 @@ wait_services_ready() {
   done
 }
 
+# database_setup_running: whether the one-shot migrate container is still at work.
+database_setup_running() {
+  [ -n "$("${COMPOSE[@]}" ps -q --status running migrate </dev/null 2>/dev/null)" ]
+}
+
+# wait_database_setup <seconds>: until it is done, for at most <seconds>.
+wait_database_setup() {
+  local deadline=$((SECONDS + $1))
+  while database_setup_running; do
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep "${SERVICE_POLL_SECONDS:-5}"
+  done
+}
+
+# left_unstarted (#728): web's container id when an update or start was cut off (a power
+# failure) after its containers were made and before they were started: Docker restarts what
+# was running, never these. Not one a person stopped ("exited"), nor while the database set-up
+# or a script that starts the portal runs, nor in a half-restored database. Three tries per
+# container, ten minutes apart.
+LEFT_UNSTARTED_FILE="${LEFT_UNSTARTED_FILE:-/var/lib/hoa-portal/left-unstarted}"
+left_unstarted() {
+  local id made tried=0 last="" now
+  ! half_restored && ! database_setup_running || return 1
+  id="$("${COMPOSE[@]}" ps -aq --status created web </dev/null 2>/dev/null | head -1 | tr -cd '0-9a-f')" || id=""
+  [ -n "$id" ] || return 1
+  ! pgrep -f '(start|update|restart|restore)-portal\.sh|infra/poc/(install|make-production|reseed-demo|server-secrets|refresh-test-copy)\.sh' >/dev/null || return 1
+  now="$(date +%s)"
+  made="$(date -d "$(docker inspect -f '{{.Created}}' "$id" 2>/dev/null)" +%s 2>/dev/null)" || return 1
+  [ $((now - made)) -ge 600 ] || return 1
+  if [ -f "$LEFT_UNSTARTED_FILE" ]; then
+    read -r last tried made <"$LEFT_UNSTARTED_FILE" || true
+    [ "$last" = "$id" ] || tried=0
+    if [ "$tried" -gt 0 ]; then [ "$tried" -lt 3 ] && [ $((now - made)) -ge 600 ] || return 1; fi
+  fi
+  printf '%s %s %s\n' "$id" $((tried + 1)) "$now" >"$LEFT_UNSTARTED_FILE" || return 1
+  printf '%s' "$id"
+}
+
 # worker_restarts: how often Docker restarted the worker's container.
 worker_restarts() {
   local id

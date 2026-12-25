@@ -503,7 +503,7 @@ step_harden() {
 }
 
 step_start() {
-  say "Step 4 of 5: building and starting the portal (start-portal.sh: the first build takes 5-10 minutes, then the database set-up 2-5 minutes and the virus signatures up to 10 more; progress is shown every 30 seconds)"
+  say "Step 4 of 5: building and starting the portal (start-portal.sh: the first build takes 5-10 minutes, then the database set-up 5-15 minutes and the virus signatures up to 10 more; progress is shown every 30 seconds)"
   run_logged bash "$POC/start-portal.sh" </dev/null \
     || fail "Starting the portal failed (see the lines above)." "Run this again: finished steps are skipped."
 }

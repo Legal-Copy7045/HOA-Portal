@@ -644,7 +644,8 @@ To take a backup at any other time, use the portal: **Admin → System administr
 Back up now** (sysadmins; also on System administration next to the Backups
 check). The server's agent runs it within a minute and the page shows the
 result, for example "Backup 2026-11-26T1830Z, 5.3M, copied off-site" (D36).
-If the portal is down, run `sudo bash /opt/hoa-portal/infra/poc/backup.sh`.
+If the portal is down, run `sudo bash /opt/hoa-portal/infra/poc/backup.sh`. It works
+while the web site is stopped; only the database has to run.
 
 Prove a backup restores, without touching the live portal: **Admin → Server
 tasks → Restore drill → Start**. If the portal is down:

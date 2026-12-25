@@ -47,7 +47,8 @@ def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails="", no_write_key
             bash,
             "-c",
             f"set -euo pipefail\ntrap 'echo TRAPPED' ERR\nCOMPOSE=({fake})\n"
-            f"STAMP=2026-12-25T0230Z\nDEST={dest}\nKEEP_MARK={keep}\n{part}\necho WENT-ON",
+            "WEB=(exec -T web)\nWORKER=(exec -T worker)\n"
+            f"STAMP=2026-12-25T0230Z\nDEST={dest}\nHERE_IS_ENOUGH={keep}\n{part}\necho WENT-ON",
         ],
         capture_output=True,
         text=True,
