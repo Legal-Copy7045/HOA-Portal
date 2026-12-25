@@ -108,14 +108,16 @@ def missing_months(start: datetime.date, end: datetime.date) -> dict | None:
 
 
 def _history_for(start: datetime.date, last: datetime.date) -> dict | None:
-    from ledger.historic.models import HistoricFile, HistoricRecord
+    from ledger.historic import services as historic
+    from ledger.historic.models import HistoricFile
 
-    newest: dict[str, HistoricRecord] = {}
-    for r in HistoricRecord.objects.filter(
-        file=HistoricFile.LINES, month__gte=start, month__lte=last
-    ).order_by("version"):
-        newest[r.row_id] = r
-    months = {r.month for r in newest.values()}
+    # A correction can move a row to another month, so the newest version comes first.
+    newest = [
+        r
+        for r in historic.current_records(HistoricFile.LINES).values()
+        if r.month and start <= r.month <= last
+    ]
+    months = {r.month for r in newest}
     day, wanted = start, set()
     while day <= last:
         wanted.add(day)
@@ -123,7 +125,7 @@ def _history_for(start: datetime.date, last: datetime.date) -> dict | None:
     if not newest or wanted - months:
         return None
     totals = {"income": 0, "expense": 0}
-    for r in newest.values():
+    for r in newest:
         kind = r.values.get("kind")
         if kind in totals:
             totals[kind] += r.values.get("amount") or 0
@@ -320,6 +322,13 @@ def form_choice(w: dict) -> dict:
             f"{'test fails' if len(failing) == 1 else 'tests fail'}. File Form 1120 instead, "
             "and ask the tax preparer."
         )
+        if w.get("missing"):
+            text = (
+                f"{form}: the {' and '.join(failing)} "
+                f"{'test fails' if len(failing) == 1 else 'tests fail'} on the months in the "
+                f"books, but {w['missing']['months']} is missing. Check the tests on the whole "
+                "year before you choose between it and Form 1120."
+            )
     else:
         tone = "info"
         text = (

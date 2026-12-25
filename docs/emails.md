@@ -127,7 +127,7 @@ Status: **changed** = rewritten in 0.60.0 (this inventory's branch); **specific*
 | Welcome letter after a sale | transfer with a login | the new owner | the letter's subject | the welcome letter (PDF) | `community/welcome_letter.py:send_after_sale` | other 0.60 branch (transfer notices) |
 | Previous owners' notice, agent copy, board copy | Transfer to new owner | previous owners, the agent, board | `…: your home's transfer is recorded` and copies | transfer facts | `community/transfer_flow.py:_send_notice`, `community/transfer_flow.py:_agent_copy`, `community/transfer_flow.py:_board_copy` | other 0.60 branch (seller and transfer notices) |
 | Staff changed your contact details | staff edit | the person (old and new address) | `[OCF] Your contact details were changed` | what changed, by whom, when, what to do | `community/services.py:_staff_change_notice` | specific |
-| Invitations: owners not signed up | weekly, until 4 weeks pass with no new invitation or reminder to anybody waiting (#655) | board | `[Board] Invitations: 3 owners haven't signed up after 14 days` | count, what to do, link | `accounts/rollout.py:weekly_board_nudge` | specific |
+| Invitations: owners not signed up | weekly, for 4 weeks after it first goes out; an invitation or reminder to anybody waiting starts it again (#655) | board | `[Board] Invitations: 3 owners haven't signed up after 14 days` | count, what to do, link | `accounts/rollout.py:weekly_board_nudge` | specific |
 | USPS tracking sign-in refused | USPS poll | sysadmins | `[OCF] USPS tracking: sign-in refused` | what failed, what to do | `comms/usps_tracking.py:_alert_auth_failure` | specific |
 
 ## People, sign-in and security

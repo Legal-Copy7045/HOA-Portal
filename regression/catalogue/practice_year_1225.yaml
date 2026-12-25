@@ -1,10 +1,10 @@
 # D-PRACTICE-YEAR (2026-12-25): what the practice first year found (#653, #654, #655, #674).
 - feature: "The statement email never asks for money already coming: a bank payment on its way, an automatic payment, or later installments of a payment plan being kept; a missed installment or paused automatic payments ask for everything as before"
   since: "0.191.0"
-  match: ["^unit:payments/tests/test_autopay_statement_words.py::test_(only_|nothing_|a_paused)", "^unit:ledger/tests/test_reminders_and_statements.py::test_(plain_|a_payment_on|only_the_rest|a_kept|a_plan_with|the_amount_line)"]
+  match: ["^unit:payments/tests/test_autopay_statement_words.py::test_(only_|nothing_|a_paused)", "^unit:ledger/tests/test_reminders_and_statements.py::test_(plain_|a_payment_on|only_the_rest|a_kept|a_plan_with|the_amount_line|a_statement_sent)"]
 - feature: "A friendly reminder reaches an owner without a login who chose email, with the pay code; it leaves out money on its way, a planned second try and debt a formal notice asks for"
   since: "0.191.0"
-  match: ["^unit:ledger/tests/test_reminders_and_statements.py::test_(an_owner|the_reminder|a_reminder|a_failed|a_charge)", "^unit:payments/tests/test_autopay_statement_words.py::test_a_planned"]
+  match: ["^unit:ledger/tests/test_reminders_and_statements.py::test_(an_owner|the_reminder|a_reminder|a_failed|a_charge|a_login)", "^unit:payments/tests/test_autopay_statement_words.py::test_a_planned"]
 - feature: "An owner who paid ahead is told when a new assessment uses the money up, by how much and when to pay the rest; the yearly payment's estimate takes off only the credit left after the months before it"
   since: "0.191.0"
   match: ["^unit:ledger/tests/test_prepaid_gap.py::", "^unit:payments/tests/test_autopay_statement_words.py::test_(the_yearly|a_yearly)"]

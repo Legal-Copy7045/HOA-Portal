@@ -71,15 +71,17 @@ def gap_for(account, today: datetime.date | None = None) -> Gap | None:
     """The gap on this account, or None: no money paid ahead, no rise, an amount a monthly
     automatic payment collects, or a shortfall the rise did not cause."""
     from community.rules import rule
-    from ledger import allocation, dues
+    from ledger import allocation, dues, go_live
     from ledger.models import EntryKind, LedgerEntry
-    from payments import autopay
+    from payments import autopay, bank_status
 
     if account is None or account.closed_on is not None:
         return None
     credit = allocation.unapplied_credit(account.lot_id, account=account.pk)
     if credit <= 0:
         return None
+    # A bank payment on its way is paid ahead too once it posts (#653).
+    credit += max(bank_status.all_processing_cents(account.lot_id), 0)
     today = today or timezone.localdate()
     st = autopay.state(account.pk)
     yearly_on = None
@@ -94,6 +96,8 @@ def gap_for(account, today: datetime.date | None = None) -> Gap | None:
     )
     day = min(rule("dues.due_day") or 1, 28)
     month = dues.this_month(today)
+    if first := go_live.first_charge_on():
+        month = max(month, first.replace(day=1))  # nothing is charged before it
     for _ in range(MONTHS_AHEAD):
         if f"{month:%Y-%m}" not in posted:
             if yearly_on is not None and month >= yearly_on.replace(day=1):
@@ -130,3 +134,10 @@ def line_for_home(lot_id: int) -> str:
     from ledger.accounts import current_account_id
 
     return line(Account.objects.filter(pk=current_account_id(lot_id)).first())
+
+
+@internal("prepaid credit runs short: a statement's account")
+def line_for_account(account_id, today: datetime.date | None = None) -> str:
+    from community.models import Account
+
+    return line(Account.objects.filter(pk=account_id).first(), today)

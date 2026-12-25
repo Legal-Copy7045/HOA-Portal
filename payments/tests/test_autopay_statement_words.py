@@ -9,7 +9,7 @@ from core.scoping import system_access
 from ledger import collection_policy, statement_email
 from payments import autopay
 from payments.tests.test_autopay import MONTHLY, _account, _enrol, _events, _post_dues
-from payments.tests.test_autopay_annual import _clear_other_charges, _shift
+from payments.tests.test_autopay_annual import _clear_other_charges, _limit, _shift
 from payments.tests.test_autopay_annual import _enrol as _enrol_yearly
 
 pytestmark = pytest.mark.django_db
@@ -70,6 +70,21 @@ def test_a_planned_second_try_is_counted_until_it_is_made(
     assert autopay.retry_cents(aw["lot"].pk) == MONTHLY
     after = aw["due"] + datetime.timedelta(days=1)
     assert collection_policy.reminder_asks(aw["lot"].pk, after) == 0
+
+
+def test_a_planned_second_try_never_hides_an_older_debt(
+    client, aw, django_capture_on_commit_callbacks
+):
+    """Review: a yearly try is for twelve months, most of them not charged yet."""
+    _limit(aw, 1_000_000)
+    _enrol_yearly(client, aw, "card")
+    _post_dues(aw)
+    aw["fake"].outcomes[_events()[0].payment_method_id] = ["decline:insufficient_funds"]
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay.run()
+    assert autopay.retry_cents(aw["lot"].pk) > OLD + MONTHLY
+    after = aw["due"] + datetime.timedelta(days=1)
+    assert collection_policy.reminder_asks(aw["lot"].pk, after) == OLD
 
 
 @pytest.mark.parametrize(

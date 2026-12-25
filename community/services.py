@@ -2321,6 +2321,8 @@ def _close_term_before(person: Person, term_start: datetime.date, *, actor, requ
     if seat is None:
         return
     seat = BoardSeat.objects.select_for_update().get(pk=seat.pk)
+    if seat.ended_on is not None:  # a resignation saved meanwhile is never written over
+        raise CommunityError("That person's present seat was just ended. Look again, then decide.")
     seat.ended_on, seat.end_reason = term_start, SeatEndReason.TERM_EXPIRED
     seat.save(update_fields=["ended_on", "end_reason"])
     _audit(
@@ -2332,6 +2334,7 @@ def _close_term_before(person: Person, term_start: datetime.date, *, actor, requ
             "person_id": person.pk,
             "ended_on": _iso(term_start),
             "reason": SeatEndReason.TERM_EXPIRED.value,
+            "new_term": True,  # not a removal (core.sole_board)
         },
     )
 

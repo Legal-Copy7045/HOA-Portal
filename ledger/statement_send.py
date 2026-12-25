@@ -784,19 +784,16 @@ def _email_body(p: Plan, *, has_login: bool = True, code_lines=()) -> str:
     else:
         what = f"{p.as_of:%B %Y} {v['term']} statement"
         lines = [f"Your {what} for {p.lot.street_address}.", ""]
-    lines.append(f"Amount due now: {format_cents(max(owed, 0))}")
+    # On its way, paid automatically or not due yet: never asked for again (#653).
+    ahead = _month_line(p, owed)
+    lines.append(f"Amount due now: {format_cents(ahead.due_cents if ahead else max(owed, 0))}")
+    if ahead is not None:
+        lines[-1] += " (payment on its way)" if ahead.on_the_way else ""
+        lines.append(ahead.text)
     grace = go_live.owner_line(p.lot.pk)
     if grace:
         lines.append(grace)
-    ahead = None
-    if owed > 0 and p.period == CURRENT and p.account.closed_on is None:
-        from ledger.statement_email import month_line
-
-        ahead = month_line(p.account, year=p.as_of.year, month=p.as_of.month)
-    if ahead is not None and not ahead.to_pay_cents:
-        # On its way, paid automatically or not due yet: nothing to pay (#653).
-        lines.append(ahead.text)
-    elif owed > 0:
+    if owed > 0 and (ahead is None or ahead.to_pay_cents):
         # Online first (owner 2026-12-04).
         from ledger.statement_email import autopay_line
         from payments.services import email_pay_lines
@@ -823,6 +820,16 @@ def _email_body(p: Plan, *, has_login: bool = True, code_lines=()) -> str:
     return "\n".join(lines)
 
 
+def _month_line(p: Plan, owed: int):
+    """What to do about today's statement (``statement_email.month_line``), or None for a
+    past period, a former owner's account or nothing owed."""
+    if owed <= 0 or p.period != CURRENT or p.account.closed_on is not None:
+        return None
+    from ledger.statement_email import month_line
+
+    return month_line(p.account, year=p.as_of.year, month=p.as_of.month)
+
+
 def _gets_code(recipient: dict) -> bool:
     return not recipient.get("has_login", True) and bool(recipient.get("may_pay"))
 
@@ -834,8 +841,12 @@ def _code_lines(p: Plan) -> list[str]:
     from ledger import services
     from payments import pay_codes
 
-    if p.period != CURRENT or services.balance(p.lot.pk, account=p.account.pk) <= 0:
+    owed = services.balance(p.lot.pk, account=p.account.pk)
+    if p.period != CURRENT or owed <= 0:
         return []
+    ahead = _month_line(p, owed)
+    if ahead is not None and not ahead.to_pay_cents:
+        return []  # nothing left to pay
     return pay_codes.email_lines(p.lot, p.account.pk)
 
 

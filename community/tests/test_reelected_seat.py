@@ -127,3 +127,26 @@ def test_whoever_approves_reads_that_the_present_term_ends(board):
     items = [i for i in my_items.items_for(approver) if i.title.startswith("Proposed board seat")]
     said = ["approving it ends the present term" in i.detail for i in items]
     assert sorted(said) == [False, True]
+
+
+def test_approving_a_re_election_is_not_removing_a_colleague(board):
+    """Review: else the approver could not act alone for 90 days once alone on the board."""
+    from core import sole_board
+
+    again, proposer, approver = board
+    _status, nomination = _elect(again.person, proposer)
+    services.decide_seat_nomination(nomination, approve=True, actor=approver)
+    assert not sole_board.removed_a_colleague(approver)
+
+
+def test_a_resignation_saved_meanwhile_is_never_written_over(board, monkeypatch):
+    again, proposer, approver = board
+    _status, nomination = _elect(again.person, proposer)
+    with system_access("t"):
+        stale = BoardSeat.objects.get(person=again.person)
+        BoardSeat.objects.filter(pk=stale.pk).update(ended_on=days_ago(1), end_reason="resigned")
+    monkeypatch.setattr(services, "term_before", lambda person, start: stale)
+    with pytest.raises(services.CommunityError, match="just ended"):
+        services.decide_seat_nomination(nomination, approve=True, actor=approver)
+    (seat,) = _seats(again.person)
+    assert (seat.ended_on, seat.end_reason) == (days_ago(1), "resigned")

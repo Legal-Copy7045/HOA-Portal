@@ -5,6 +5,7 @@ without a login who chose email gets the reminder. Fictional data only."""
 from __future__ import annotations
 
 import datetime
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
@@ -134,10 +135,61 @@ def test_a_reminder_never_follows_a_formal_notice_for_the_same_debt(h):
 def test_a_failed_automatic_payment_about_to_be_tried_again_is_left_out(h):
     from payments import autopay
 
-    with mock.patch.object(autopay, "retry_cents", return_value=h["owed"]):
+    with mock.patch.object(autopay, "retry_pays", return_value=h["owed"]):
         assert _asks(h) == 0
-    with mock.patch.object(autopay, "retry_cents", return_value=1000):
+    with mock.patch.object(autopay, "retry_pays", return_value=1000):
         assert _asks(h) == h["owed"] - 1000
+
+
+def test_a_reminder_a_person_sends_leaves_out_money_on_its_way(h, monkeypatch):
+    _paper_or_email(h, email=True)
+    _on_the_way(monkeypatch, h, h["owed"])
+    with pytest.raises(cp.CollectionPolicyError, match="on its way covers"):
+        cp.send_reminder(h["lot"], actor=h["board"])
+    _on_the_way(monkeypatch, h, 1000)
+    mail.outbox = []
+    cp.send_reminder(h["lot"], actor=h["board"])
+    assert _money(h["owed"] - 1000) in mail.outbox[0].subject
+
+
+def _sent_now(h, code_lines=()):
+    from ledger import statement_send
+
+    p = SimpleNamespace(
+        lot=h["lot"],
+        account=h["account"],
+        period=statement_send.CURRENT,
+        period_label="",
+        as_of=TODAY(),
+    )
+    return statement_send._email_body(p, code_lines=code_lines)
+
+
+def test_a_statement_sent_by_hand_says_the_same(h, monkeypatch):
+    assert f"Amount due now: {_money(h['owed'])}\nPlease pay" in _sent_now(h)
+    _on_the_way(monkeypatch, h, 1000)
+    assert "A payment of $10.00 is on its way. Please pay the other" in _sent_now(h)
+
+
+def test_a_kept_plan_reads_the_same_by_hand_and_on_paper(h):
+    from ledger import letters
+
+    _plan(h, TODAY() + datetime.timedelta(days=10))
+    body = _sent_now(h)
+    assert "Amount due now: $0.00\nNothing is due now." in body
+    with system_access("t"):
+        paras, _due = letters.statement_paragraphs(h["lot"])
+    text = " ".join(str(p) for p in paras)
+    assert "is in your payment plan and not due yet" in text and "June 28, 2026" in text
+    assert "Please pay as soon as you can" not in text
+
+
+def test_a_login_with_no_way_in_yet_reads_what_somebody_without_one_reads(h):
+    from payments import pay_codes
+
+    with mock.patch.object(pay_codes, "signed_up", return_value=set()):
+        logins, others = cp._reminder_recipients(h["lot"])
+    assert not logins and others
 
 
 def _paper_or_email(h, *, email: bool):

@@ -506,7 +506,14 @@ def statement_paragraphs(
     paras += [("gap", ""), ("box_start", "")]
     if balance > 0:
         paras.append(("big", f"Amount due: {format_cents(amount)}"))
-        if past_due_since:
+        from ledger import payment_plans
+
+        later, plan_words = payment_plans.statement_words(lot.pk, account, as_of)
+        if plan_words:  # a plan being kept is never asked for in full (#653)
+            paras.append(("normal", f"**{pdf.plain(plan_words)}**"))
+        if later >= balance:
+            pass
+        elif past_due_since:
             paras.append(
                 (
                     "normal",
@@ -522,8 +529,7 @@ def statement_paragraphs(
             paras.append(("normal", f"Your credit pays your next charges automatically{see}."))
             from ledger import prepaid_gap
 
-            open_account = Account.objects.filter(pk=account).first()
-            if short := prepaid_gap.line(open_account, as_of):  # #674
+            if short := prepaid_gap.line_for_account(account, as_of):  # #674
                 paras.append(("note", f"**{pdf.plain(short)}**"))
     else:
         paras.append(("big", "Nothing to pay. Thank you."))
@@ -541,7 +547,7 @@ def statement_paragraphs(
             text += f" of each month; the next is due {_long(nxt[0].due_on)}." if nxt else "."
         paras.append(("note", text))
     past_due_amount = _past_due(lot, as_of) if ours else 0
-    if past_due_amount > 0:
+    if past_due_amount > 0 and not (balance > 0 and plan_words):
         message = fill(template(LetterKind.STATEMENT).body, _values(lot, past_due_amount))
         paras.append(("note", pdf.plain(message)))
     if (paperless is not None or certified) and paper_fee:

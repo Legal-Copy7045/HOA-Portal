@@ -423,6 +423,7 @@ def _source_changed(source: str, held_at) -> str:
     """Words when the record a message is about changed after it was held
     (a notice withdrawn or canceled, a record gone or edited), else ""."""
     area, _, pk = (source or "").partition(":")
+    pk = pk.partition(".")[0]  # "12.2.10": request 12, round 2 (arc.review_emails)
     if not pk.isdigit():
         return ""
     pk = int(pk)

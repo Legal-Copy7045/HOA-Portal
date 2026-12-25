@@ -3343,6 +3343,27 @@ def retry_cents(lot_id: int) -> int:
     return _still_to_pay((st.last_failure or st.earlier_failure).attempt, st)
 
 
+@internal("autopay retry: the charges it pays")
+def retry_pays(lot_id: int, open_cents: dict[int, int]) -> int:
+    """How much of ``open_cents`` (charge id -> what is open) the second try will pay: never
+    a fee or an older month it leaves out, nor months not charged yet."""
+    total = retry_cents(lot_id)
+    if not total:
+        return 0
+    account = _current_account(lot_id)
+    st = state(account.pk)
+    attempt = (st.last_failure or st.earlier_failure).attempt
+    if attempt.schedule == ANNUAL:
+        views, _cents = annual_amount(
+            lot_id, account.pk, attempt.covers_from, attempt.covers_through
+        )
+    else:
+        views, _cents = month_amount(
+            lot_id, account.pk, attempt.period, installments=st.pays_installments
+        )
+    return min(total, sum(open_cents.get(v.entry.pk, 0) for v in views))
+
+
 def _waiting_review(account):
     from payments import autopay_review
 

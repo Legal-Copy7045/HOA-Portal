@@ -616,6 +616,22 @@ def not_due_yet(plan: PaymentPlan, today: datetime.date | None = None) -> tuple[
     return left, later[0] if later else None
 
 
+@internal("payment plan: what a statement says")
+def statement_words(lot_id: int, account_id, on: datetime.date) -> tuple[int, str]:
+    """(what is not due yet, the sentence for the printed statement) of a plan being kept,
+    or (0, "")."""
+    plan = kept_plan(lot_id, account_id, on)
+    later, nxt = not_due_yet(plan, on) if plan is not None else (0, None)
+    if not later or nxt is None:
+        return 0, ""
+    day = nxt["installment"].due_on
+    return later, (
+        f"{format_cents(later)} of this is in your payment plan and not due yet. The next "
+        f"installment of {format_cents(nxt['installment'].amount_cents)} is due "
+        f"{day:%B} {day.day}, {day.year}."
+    )
+
+
 @internal("late fees suspended")
 def late_fee_suspended(on: datetime.date | None = None) -> set[tuple[int, int]]:
     """(lot id, account id) of each current plan (no missed installment) that

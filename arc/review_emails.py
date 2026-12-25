@@ -17,7 +17,6 @@ import datetime
 import logging
 
 from django.conf import settings
-from django.core.mail import EmailMessage
 from django.urls import reverse
 from django.utils import timezone
 
@@ -90,6 +89,19 @@ def _where(req) -> str:
     return f" for {street}" if street else ""
 
 
+def _how(req) -> tuple[str, str]:
+    """(what to do, the button): a review referred to a board meeting is voted on there."""
+    from arc.models import VoteStage
+
+    if req.referred_stage == VoteStage.REVIEW:
+        return (
+            "Too few people may decide it on their own, so it is voted on at a board meeting, "
+            "which has to be held by then. Read the request before it",
+            "Read the request",
+        )
+    return "Sign in, read the request and vote", "Read the request and vote"
+
+
 def _deadline_words(req) -> str:
     """What happens at the deadline, or "" when the rules set none."""
     from arc.services import long_date
@@ -106,29 +118,37 @@ def _deadline_words(req) -> str:
     return f"Decide by {day}."
 
 
-def _send(req, about: str, key, emails, *, subject: str, body: str, button: str) -> int:
-    """One message for each address that has not had this one. A refused address never
-    stops the others; it raises at the end, so the job is tried again."""
+def _send(
+    req, about: str, key, emails, *, subject: str, body: str, button: str, urgent: bool = False
+) -> int:
+    """One message for each address that has not had this one, or a line in the digest of
+    who chose one (unless ``urgent``). A refused address never stops the others; it raises
+    at the end, so the job is tried again."""
     from arc.appeals import _told
     from comms import bounces
-    from comms.notify import board_subject
-    from core.email import BOARD, mail_about, mail_audience, mail_kind
+    from comms.notify import mail_board
+    from core.email import mail_about
 
     with system_access("ARC review emails: who had this one"):
         told = _told(about, key)
     sent, failed = 0, None
-    with mail_kind(BOARD), mail_audience(set(emails)), mail_about(about, key):
-        for address in emails:
-            if bounces.address_hash(address) in told:
-                continue
-            message = EmailMessage(
-                board_subject(subject), f"{body}\n\n-- \n{settings.SITE_NAME}", None, [address]
-            )
-            message.portal_buttons = {link(req): button}
-            try:
-                sent += message.send()
-            except Exception as exc:
-                failed = exc
+    for address in emails:
+        if bounces.address_hash(address) in told:
+            continue
+        try:
+            with mail_about(about, key):
+                sent += mail_board(
+                    {address},
+                    subject=subject,
+                    body=f"{body}\n\n-- \n{settings.SITE_NAME}",
+                    fail_silently=False,
+                    urgent=urgent,
+                    area="Architectural review",
+                    audience=emails,
+                    buttons={link(req): button},
+                )
+        except Exception as exc:
+            failed = exc
     if failed is not None:
         raise failed
     return sent
@@ -142,12 +162,13 @@ def send_started(request_id: int) -> int:
         emails = _to_vote(req)
         where = _where(req)
         words = _deadline_words(req)
+    how, button = _how(req)
     again = (req.review_round or 1) > 1
     body = (
         f"ARC request #{req.pk}{where} "
         + ("is back in review with changes" if again else "is ready for your review")
         + f" and waits for your vote.{' ' + words if words else ''}\n\n"
-        f"Sign in, read the request and vote:\n{link(req)}"
+        f"{how}:\n{link(req)}"
     )
     return _send(
         req,
@@ -156,7 +177,7 @@ def send_started(request_id: int) -> int:
         emails,
         subject=f"Your vote is needed: ARC request #{req.pk}",
         body=body,
-        button="Read the request and vote",
+        button=button,
     )
 
 
@@ -175,19 +196,28 @@ def _remind(req, today: datetime.date) -> int:
     step = _due_step(req, today)
     if step is None:
         return 0
+    from comms.notify import board_digest_modes
+
     left = (req.review_due_on - today).days
+    urgent = step == min(DAYS_BEFORE)
+    emails = _to_vote(req)
+    if not urgent:
+        # Their digest had the start of the review; the last reminder goes to them at once.
+        emails = [e for e in emails if e not in board_digest_modes(emails)]
+    how, button = _how(req)
     when = {0: "today", 1: "tomorrow"}.get(left, f"in {left} days")
     return _send(
         req,
         DEADLINE_ABOUT,
         f"{_key(req)}.{step}",
-        _to_vote(req),
+        emails,
         subject=f"ARC request #{req.pk}: the review ends {when}",
         body=(
             f"ARC request #{req.pk}{_where(req)} still waits for your vote. "
-            f"{_deadline_words(req)}\n\nSign in, read the request and vote:\n{link(req)}"
+            f"{_deadline_words(req)}\n\n{how}:\n{link(req)}"
         ),
-        button="Read the request and vote",
+        button=button,
+        urgent=urgent,
     )
 
 

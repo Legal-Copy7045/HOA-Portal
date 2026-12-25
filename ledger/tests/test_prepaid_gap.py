@@ -183,3 +183,24 @@ def test_the_adopted_budget_notice_warns_only_of_a_rise(w, monkeypatch, new, tol
     monkeypatch.setattr(services, "_budget_dues", lambda b: (new, CITE, D(2028, 1, 1)))
     body = services.budget_notice_values(budget, "adopted")["body"]
     assert ("this uses up the money you paid sooner" in body) == told
+
+
+def test_months_before_the_portals_first_charge_use_nothing(w):
+    """Review: with a first charge on April 1, the credit pays April on, not January on."""
+    from ledger import go_live
+
+    _pay_ahead(w, 12000)
+    _amount(4100, D(2028, 1, 1))
+    community.set_rule(
+        key=go_live.FIRST_CHARGE_RULE, value="2028-04-01", citation=CITE, actor=SYSTEM
+    )
+    assert _gap(w).due_on == D(2028, 6, 1)
+
+
+def test_a_bank_payment_on_its_way_already_fills_it(w, monkeypatch):
+    from payments import bank_status
+
+    _pay_ahead(w, 12000)
+    _amount(4100, D(2028, 1, 1))
+    monkeypatch.setattr(bank_status, "all_processing_cents", lambda lot_id: 300)
+    assert _gap(w) is None

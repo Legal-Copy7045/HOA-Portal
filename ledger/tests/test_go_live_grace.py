@@ -347,8 +347,7 @@ def test_statement_email_carries_the_line(held_today):
         year=TODAY.year,
         month=TODAY.month,
         term=charge_term(),
-        owed=30000,
-        line="Please pay.",
+        line=statement_email.MonthLine("Please pay.", 30000, 30000),
         may_pay=True,
         pay_url="",
     )

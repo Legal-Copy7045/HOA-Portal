@@ -76,3 +76,11 @@ def test_imported_history_for_all_of_the_months_is_named(whole):
         assert "the imported history has $19,800.00 received and $3,000.00 spent" in m["text"]
     else:
         assert m["history"] is None
+
+
+def test_a_failed_test_on_part_of_the_year_names_no_other_form():
+    _books_from(D(2027, 3, 31))
+    w = tax.form_1120h(2027)
+    w["sixty"] = {**w["sixty"], "passes": False}
+    text = tax.form_choice(w)["text"]
+    assert "Check the tests on the whole year before" in text and "File Form 1120 inst" not in text

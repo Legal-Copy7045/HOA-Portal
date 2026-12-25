@@ -15,9 +15,10 @@ from arc import review_emails, services
 from arc.models import ArcRequest, ArcState, Decision
 from arc.tests import test_arc
 from community import services as community
-from community.models import Role
+from community.models import ContactProfile, Role
 from community.tests.factories import make_member
 from core.policy import SYSTEM
+from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
 
@@ -213,3 +214,50 @@ def test_only_the_board_reads_that_the_inbox_is_not_set_up(client, w, monkeypatc
     page = response.content.decode()
     assert ("association inbox is not set up" in page) == told
     assert ("The form says how to return it." in page) == (not told)
+
+
+def _digest(user):
+    with system_access("t"):
+        ContactProfile.objects.update_or_create(
+            person=user.person, defaults={"board_email_mode": "daily"}
+        )
+
+
+def test_who_chose_a_digest_gets_the_start_there_and_the_last_reminder_at_once(w):
+    from comms.models import BoardDigestItem
+
+    _digest(w["reviewer"])
+    req = submitted(w)
+    mail.outbox = []
+    assert review_emails.send_started(req.pk) == 0
+    assert _days_left(req, 10) == _days_left(req, 9) == 0
+    assert BoardDigestItem.objects.filter(user=w["reviewer"]).count() == 1
+    assert _days_left(req, 3) == 1 and mail.outbox[0].to == [w["reviewer"].email]
+
+
+def test_a_review_for_a_board_meeting_says_so(w):
+    from arc.models import ArcRequest, VoteStage
+
+    req = submitted(w)
+    with system_access("t"):
+        ArcRequest.objects.filter(pk=req.pk).update(
+            referred_stage=VoteStage.REVIEW, referred_at=timezone.now()
+        )
+    mail.outbox = []
+    review_emails.send_started(req.pk)
+    assert mail.outbox and all("voted on at a board meeting" in m.body for m in mail.outbox)
+    assert not any("request and vote" in m.body for m in mail.outbox)
+
+
+def test_a_recused_board_member_reads_nothing_of_these_on_the_sends_page(w):
+    """Review: the key "12.1.10" names request 12 to the recusal check too."""
+    from django.apps import apps
+
+    from comms import sends, testmail
+
+    req = submitted(w)
+    for area, pk in (
+        (review_emails.STARTED_ABOUT, f"{req.pk}.1"),
+        ("arc_review_due", f"{req.pk}.1.10"),
+    ):
+        assert sends._send_matter(area, pk, testmail.ABOUT_ITEMS, apps) == req

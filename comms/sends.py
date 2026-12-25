@@ -516,6 +516,7 @@ def _send_matter(area: str, pk: str, about_items, apps):
             raise LookupError("a document that can no longer be checked")
         return matter
     pk, _dash, envelope = pk.partition("-")
+    pk = pk.partition(".")[0]  # "12.2.10": request 12, round 2 (arc.review_emails)
     if not pk.isdigit():
         return None
     with system_access("sends: is the viewer recused from this matter"):

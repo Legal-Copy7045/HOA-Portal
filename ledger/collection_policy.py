@@ -148,6 +148,7 @@ def _reminder_recipients(lot: Lot) -> tuple[set[str], set[str]]:
     read the past due amount on their statement."""
     from community.models import ContactProfile, Ownership
     from community.services import email_on_file
+    from payments.pay_codes import signed_up
 
     logins, others = set(), set()
     with system_access("reminder recipients"):
@@ -160,10 +161,13 @@ def _reminder_recipients(lot: Lot) -> tuple[set[str], set[str]]:
                 person__in=people, electronic_notice_consent=True
             ).values_list("person_id", flat=True)
         )
+        # A login with no way in yet reads what somebody without one reads, as on the
+        # statement email (#411 SIR-503).
+        signs_in = signed_up([p.user_id for p in people if p.user_id])
     for person in people:
         if person.user_id:
             if person.user.is_active and person.user.email:
-                logins.add(person.user.email)
+                (logins if person.user_id in signs_in else others).add(person.user.email)
         elif person.pk in chose and (email := email_on_file(person)):
             others.add(email)
     return logins, others - logins
@@ -182,7 +186,7 @@ def reminder_asks(lot_id: int, today: datetime.date) -> int:
     day's run asks for it. 0 once a formal notice went out for debt that is still open."""
     from ledger import allocation, carried_stage, go_live, payment_plans
     from ledger.accounts import current_account_id
-    from payments import autopay, bank_status
+    from payments import autopay
 
     held = go_live.held_before(today)
     state = allocation.state_as_of(lot_id, today, account=CURRENT)
@@ -208,12 +212,20 @@ def reminder_asks(lot_id: int, today: datetime.date) -> int:
     if plan is not None:
         for pk in plan.charge_ids:
             late.pop(int(pk), None)
-    owed = sum(late.values())
+    owed = sum(late.values()) - _on_the_way(lot_id, late)
+    return max(owed - autopay.retry_pays(lot_id, late), 0) if owed > 0 else 0
+
+
+def _on_the_way(lot_id: int, charges) -> int:
+    """What bank payments on their way will pay of ``charges`` (entry ids)."""
+    from ledger import allocation
+    from payments import bank_status
+
     pending = bank_status.all_on_the_way(lot_id)
-    if owed and pending:
-        spare = allocation.on_the_way_to(lot_id, pending, [], account=CURRENT)
-        owed -= allocation.on_the_way_to(lot_id, pending, list(late), account=CURRENT) - spare
-    return max(owed - autopay.retry_cents(lot_id), 0) if owed > 0 else 0
+    if not pending or not charges:
+        return 0
+    spare = allocation.on_the_way_to(lot_id, pending, [], account=CURRENT)
+    return max(allocation.on_the_way_to(lot_id, pending, list(charges), account=CURRENT) - spare, 0)
 
 
 def _plan_kept(lot_id: int, case, today) -> bool:
@@ -558,7 +570,17 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
             "No reminder until then."
         )
     owed = go_live.amount_to_ask(lot.pk, today, account=CURRENT)
-    from ledger import carried_stage, collection_holds
+    from ledger import allocation, carried_stage, collection_holds
+
+    state = allocation.state_as_of(lot.pk, today, account=CURRENT)
+    owed -= _on_the_way(
+        lot.pk,
+        [pk for pk, cents in state.open.items() if cents and state.entries[pk].posted_on < today],
+    )
+    if owed <= 0:
+        raise CollectionPolicyError(
+            "A bank payment on its way covers what is past due. No reminder is needed now."
+        )
 
     if carried_stage.with_attorney(lot.pk, today):
         raise CollectionPolicyError(carried_stage.ATTORNEY_REFUSAL)
