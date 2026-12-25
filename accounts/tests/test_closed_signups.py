@@ -239,3 +239,20 @@ def test_only_a_letter_the_service_took_counts(board, post, status):
     with mock.patch("comms.document_send.send", return_value=sent):
         assert rollout.mail_letters([owner.pk], actor=board)["sent"] == 1
     assert _status(owner)["status"] == status
+
+
+def test_someone_with_an_email_by_now_is_invited_by_email_instead(client, board):
+    """A letter was printed and never mailed; then their email came."""
+    features.set_feature("paper_invitations", True, actor=board)
+    person = _owner("Casey Paperless", "")
+    rollout.print_letters([person.pk], actor=board)
+    with system_access("t"):
+        type(person).objects.filter(pk=person.pk).update(email="casey@example.com")
+    entry = _status(person)
+    assert entry["status"] == "letter_ready" and entry["can_email"] and not entry["can_letter"]
+    client.force_login(board)
+    page = client.get(reverse("rollout")).content.decode()
+    assert "They have an email now" in page
+    assert f'name="person" value="{person.pk}"' in page
+    rollout.send_batch([person.pk], actor=board)
+    assert _status(person)["status"] == "invited"

@@ -52,6 +52,9 @@ def missed(now=None) -> dict | None:
     status = services.auto_post_status(now)
     if go_live.period_before_first_charge(status["month"].year, status["month"].month):
         return None  # G3: nothing is posted before the portal's first charge
+    first = go_live.first_charge_on()
+    if first and first.day > 1 and _now(now).date() <= first:
+        return None  # nobody is charged yet: a date saved after the 1st posts on its own day
     row = AssessmentPostingCheck.objects.filter(period=status["period"]).first()
     # A recorded failure counts at once; otherwise only after the 1st's run.
     failed = bool(row and row.failed_at and not status["complete"])
@@ -146,12 +149,21 @@ def catch_up(now=None) -> int:
     if status["homes"] or not status["missed"]:
         return 0
     # Switched on after the 1st's run: nothing was lost, and this month is the
-    # board's to post. It starts by itself with the next 1st.
+    # board's to post. It starts by itself with the next 1st. Not so for the very
+    # first charge, when its date too was saved after that run: it posts on its day.
     run_over = timezone.make_aware(
         datetime.datetime.combine(month, datetime.time(services.AUTO_POST_DEADLINE_HOUR))
     )
     if not rule_at("dues.auto_post", run_over):
-        return 0
+        first = go_live.first_charge_on()
+        late_start = (
+            first is not None
+            and first.replace(day=1) == month
+            and first <= _now(now).date()
+            and rule_at("golive.first_charge_on", run_over) != first
+        )
+        if not late_start:
+            return 0
     if go_live.period_before_first_charge(month.year, month.month):
         return 0
     try:

@@ -17,7 +17,6 @@ from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_GET, require_POST
 
 from community import rules_workbook as rw
-from community import services
 from core import policy
 from core.uploads import limit_uploads
 
@@ -105,6 +104,6 @@ def rules_workbook_apply(request):
             "upload the workbook again to see why"
         )
     messages.success(request, "From the workbook: " + "; ".join(parts) + ".")
-    if done["auto_post_on"]:
-        messages.info(request, services.AUTO_POST_ON)
+    if done["auto_post_note"]:
+        messages.info(request, done["auto_post_note"])
     return redirect("community_settings")

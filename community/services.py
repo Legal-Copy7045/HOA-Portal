@@ -3118,11 +3118,17 @@ def set_rule(
             target=row,
             metadata={"key": key, "has_citation": bool(row.citation)},
         )
-        if key == "golive.first_charge_on" and value:
+        if (
+            key == "golive.first_charge_on"
+            and value
+            and _auto_post_with_first_charge(citation=row.citation, actor=actor, request=request)
+        ):
             # The first charge posts itself, unless the board chose otherwise
             # (D-GOLIVE-FIXES): nobody has to remember a second setting.
-            row.auto_post_on = _auto_post_with_first_charge(
-                citation=row.citation, actor=actor, request=request
+            row.auto_post_note = AUTO_POST_ON
+        if key == "golive.first_charge_on" and not value and now[0]:
+            row.auto_post_note = _auto_post_without_first_charge(
+                citation=now[1], actor=actor, request=request
             )
         if key == "dues.prorate_first_month" and actor is not SYSTEM:
             _board_notice("prorate_changed")  # D175 addendum: the board is told
@@ -3133,8 +3139,18 @@ def set_rule(
 
 # Said when the first charge date turned automatic posting on (D-GOLIVE-FIXES).
 AUTO_POST_ON = (
-    "Automatic monthly posting is on too, so the charge goes onto every home on the 1st. "
+    "Automatic monthly posting is on too, so the charge goes onto every home on the 1st "
+    "(on the date you saved, if the 1st of that month has already passed). "
     "If you would rather post by hand, change Post the monthly charge automatically."
+)
+# Said when the date is cleared again before anybody was charged.
+AUTO_POST_OFF = (
+    "Automatic monthly posting, which came on with that date, is off again, so nobody is "
+    "charged. It comes back on when you save a new date."
+)
+AUTO_POST_STAYS = (
+    "Automatic monthly posting is still on, so the charge goes onto every home on the next "
+    "1st. To stop it, change Post the monthly charge automatically to No."
 )
 
 
@@ -3149,6 +3165,23 @@ def _auto_post_with_first_charge(*, citation: str, actor, request) -> bool:
         return False
     set_rule(key="dues.auto_post", value="true", citation=citation, actor=actor, request=request)
     return True
+
+
+def _auto_post_without_first_charge(*, citation: str, actor, request) -> str:
+    """The first charge date was cleared: only the date held the posting back, so the
+    yes that came with it (the same resolution, before any charge) goes back to not
+    decided. A yes of the board's own stays, and the words to show say so ("" when
+    automatic posting is off)."""
+    from community.models import GoverningRule
+    from ledger.services import charges_began
+
+    row = GoverningRule.objects.select_for_update().filter(key="dues.auto_post").first()
+    if row is None or row.value != "true":
+        return ""
+    if not citation or row.citation != citation or charges_began() is not None:
+        return AUTO_POST_STAYS
+    set_rule(key="dues.auto_post", value="", actor=actor, request=request)
+    return AUTO_POST_OFF
 
 
 EMAIL_LIMIT_KEYS = ("email.daily_limit", "email.monthly_limit")

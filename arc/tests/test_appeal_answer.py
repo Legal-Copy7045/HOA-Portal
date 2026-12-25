@@ -8,6 +8,9 @@ from django.urls import reverse
 from arc import services
 from arc.models import ArcState
 from arc.tests import test_arc
+from community import services as community
+from community.tests.factories import days_ago, make_member
+from core.policy import SYSTEM
 
 pytestmark = pytest.mark.django_db
 
@@ -65,3 +68,20 @@ def test_the_kinds_and_places_errors_are_read_out_with_their_group(client, w):
         group = text.split(f'<fieldset id="id_{name}"', 1)[1].split("</fieldset>", 1)[0]
         assert f"id_{name}_error" in group.split(">", 1)[0]
         assert f'id="id_{name}_error"' in group
+
+
+def test_a_former_owner_reads_the_answer_and_the_file_has_no_past_due_date(client, w):
+    req = _decided_appeal(w, ArcState.DENIED, reasons="Still too tall")
+    client.force_login(w["board"])
+    rows = client.get(reverse("arc_list") + "?show=all&export=csv").content.decode()
+    (row,) = [line for line in rows.splitlines() if f"ARC-{req.pk}," in line]
+    assert "Appeal denied" in row and str(req.review_due_on) not in row
+    community.transfer_lot(
+        lot=w["lot"],
+        new_owners=[make_member().person],
+        transfer_date=days_ago(0),
+        actor=SYSTEM,
+    )
+    client.force_login(w["owner"])
+    page = client.get(reverse("my_history")).content.decode()
+    assert "Appeal denied</span>" in page and "Appeal decided" not in page

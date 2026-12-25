@@ -483,7 +483,7 @@ def arc_list(request):
                     else "",
                     r.locations_display,
                     shown.label(r),
-                    r.review_due_on or "",
+                    shown.decision_due(r) or "",
                     timezone.localdate(r.created_at),
                 ]
                 for r in services.with_permit_hints(rows.select_related("lot"))

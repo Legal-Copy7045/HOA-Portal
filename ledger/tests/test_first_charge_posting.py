@@ -98,7 +98,7 @@ def test_before_the_first_charge_its_own_month_is_offered(client, w):
 
 def test_the_first_charge_date_turns_automatic_posting_on(w):
     row = _rule("golive.first_charge_on", "2027-04-01", actor=w["board"])
-    assert row.auto_post_on is True and rule("dues.auto_post") is True
+    assert row.auto_post_note == community.AUTO_POST_ON and rule("dues.auto_post") is True
     assert GoverningRule.objects.get(key="dues.auto_post").citation == CITE
     with _on(2027, 4, 1, 6):
         assert ledger_tasks.monthly_assessments(timestamp=0) == 2
@@ -116,12 +116,48 @@ def test_the_first_charge_date_is_the_next_automatic_posting(client, w):
 def test_a_recorded_no_stays_no(w):
     _rule("dues.auto_post", "false")
     row = _rule("golive.first_charge_on", "2027-04-01", actor=w["board"])
-    assert row.auto_post_on is False and rule("dues.auto_post") is False
+    assert not hasattr(row, "auto_post_note") and rule("dues.auto_post") is False
 
 
 def test_clearing_the_date_turns_nothing_on(w):
     _rule("golive.first_charge_on", "")
     assert not GoverningRule.objects.filter(key="dues.auto_post").exists()
+
+
+def test_clearing_the_date_again_turns_posting_off_until_a_new_one(client, w):
+    """Go-live is put off: only the date held the posting back."""
+    _rule("golive.first_charge_on", "2027-04-01")
+    client.force_login(w["board"])
+    data = {"key": "golive.first_charge_on", "value": "", "citation": "", "notes": ""}
+    page = client.post(reverse("community_rule_save"), data, follow=True).content.decode()
+    assert "is off again, so nobody is charged" in page
+    with _on(2027, 4, 1, 6):
+        assert ledger_tasks.monthly_assessments(timestamp=0) == 0
+    row = _rule("golive.first_charge_on", "2027-06-01")
+    assert row.auto_post_note == community.AUTO_POST_ON and rule("dues.auto_post") is True
+
+
+@pytest.mark.parametrize("why", ["own choice", "already charging"])
+def test_clearing_the_date_leaves_the_boards_own_posting_on_and_says_so(w, why):
+    if why == "own choice":
+        _rule("dues.auto_post", "true", citation="Board resolution 2026-11 (test)")
+    _rule("golive.first_charge_on", "2027-04-01")
+    if why == "already charging":
+        with _on(2027, 4, 1):
+            services.post_monthly_assessments(year=2027, month=4, actor=w["board"])
+    row = _rule("golive.first_charge_on", "")
+    assert row.auto_post_note == community.AUTO_POST_STAYS and rule("dues.auto_post") is True
+
+
+def test_a_date_saved_after_the_1st_of_its_own_month_posts_on_its_day(w):
+    with _on(2027, 4, 5):
+        _rule("golive.first_charge_on", "2027-04-15")
+    with _on(2027, 4, 6):
+        assert autopost.catch_up() == 0 and autopost.missed() is None
+        assert autopost.check_and_alert() is False
+    with _on(2027, 4, 15):
+        assert autopost.missed() is None
+        assert autopost.catch_up() == 2
 
 
 def test_saving_the_date_says_that_posting_is_on(client, w):

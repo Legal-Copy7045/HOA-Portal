@@ -5499,6 +5499,8 @@ A rehearsal of the whole go-live on made-up data found six places where the port
 - **A printed invitation is "Letter not mailed yet" until it is mailed**, whether it waits, was only printed, was a test, or the service refused it.
 - **Automatic payments are not stopped while mail is held.** Owners agreed to them; the board is told in My items that no statement goes out.
 - **The first import keeps the phone and mailing address of people already in the portal** when they have none on record, after a fresh passkey or app check and only when the name matches too. It never replaces a choice; what differs is listed on the check.
+- **An import never guesses who somebody is.** An email two owners share stays with the one who already has it. The importer is matched on the email alone only when a single name in the file has it; with several names and none of them the importer's, the check stops and asks. Two different middle names are two people. An owner with no email is recorded as listed, and the check names each one who may be a second record. A contact detail the portal refuses is listed on the result and never stops the other homes.
+- **Clearing the first charge date takes back the posting it switched on**, before anybody was charged and only while it still carries the date's own citation. Otherwise it stays on and the page says so. A date saved after the 1st of its own month posts on that day.
 
 ## D-OWNER-EASE. Owner pages made easier to use (2026-12-25)
 

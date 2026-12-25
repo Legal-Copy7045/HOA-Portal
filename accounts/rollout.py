@@ -290,7 +290,10 @@ def overview(now=None) -> Overview:
                 "last_label": label,
                 "last_at": at,
                 "invitation": inv,
-                "can_email": status in SENDABLE,
+                # A letter that was never mailed to someone who has a working email now:
+                # an emailed invitation takes its place (the letter's code stops).
+                "can_email": status in SENDABLE
+                or (status == "letter_ready" and bool(person.email) and bounce_at is None),
                 "can_letter": not has_login and (not person.email or bounce_at is not None),
                 "letter_to_mail": live_paper and inv.mailed_at is None,
                 "homes": [],

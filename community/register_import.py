@@ -208,7 +208,7 @@ class Check:
             "stages": len(self.stages),
             "stages_left": len(self.own_stages),
             "emails": len(self.emails),
-            "contacts": len(self.contacts),
+            "contacts": len({c["person_id"] for c in self.contacts}),
             "homes_without_owners": len(self.empty_homes),
             "addresses": len(self.addresses),
             "conflicts": len(self.conflicts),
@@ -454,22 +454,48 @@ def address_key(address: str) -> str:
 OWNER_COLUMNS = ("owner_name", "owner_email", "owner_since", "ownership_type", *CONTACT_COLUMNS)
 
 
+# What two rows for one owner of one home may give differently.
+REPEAT_COLUMNS = (
+    ("phone", ("owner_phone",)),
+    ("mailing address", MAILING),
+    ("owner since date", ("owner_since",)),
+    ("ownership type", ("ownership_type",)),
+    ("collection stage", STAGE_COLUMNS),
+)
+
+
 def _is_example(row: dict) -> bool:
     return any(
         _clean(row.get(col, "")).lower().startswith(EXAMPLE) for col in ("lot", "owner_name")
     )
 
 
-def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
+def _differs(row: dict, kept: dict) -> str:
+    """What a skipped repeat gives that the row kept in its place does not:
+    the board is told, so no phone or address is lost unseen."""
+
+    def cells(source: dict, columns) -> list[str]:
+        return [_clean(source.get(c, "")).lower() for c in columns]
+
+    return " and ".join(
+        label
+        for label, columns in REPEAT_COLUMNS
+        if any(cells(row, columns)) and cells(row, columns) != cells(kept, columns)
+    )
+
+
+def validate(sheet: Sheet, names_by_email: dict | None = None) -> tuple[dict, list[Problem]]:
     """Check every row. Returns the lots (number -> address and owners) and
-    the problems; the messages are the ones the command has always printed."""
+    the problems; the messages are the ones the command has always printed.
+    ``names_by_email``: the names on record in the portal for each address, so
+    an email a couple shares stays with the one who has it already."""
     from community.services import US_STATES
 
     problems: list[Problem] = []
     lots: dict[int, dict] = defaultdict(
         lambda: {"address": None, "owners": [], "rows": [], "empty_row": None, "notes": []}
     )
-    seen: dict[tuple, int] = {}
+    seen: dict[tuple, dict] = {}
     for row in sheet.rows:
         i = row["_row"]
 
@@ -515,9 +541,15 @@ def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
         # 2026-12-07), never a blocking problem.
         key = (number, name.lower(), email.lower())
         if key in seen:
-            lots[number]["notes"].append(f"row {i} repeats row {seen[key]}; it was skipped")
+            note = f"row {i} repeats row {seen[key]['_row']}; it was skipped"
+            if differs := _differs(row, seen[key]):
+                note += (
+                    f". It gives a different {differs}, which was not used: if it is right, "
+                    "record it on the owner's page afterwards"
+                )
+            lots[number]["notes"].append(note)
             continue
-        seen[key] = i
+        seen[key] = row
         if not address:
             problem("street_address is empty", "street_address")
         if not name:
@@ -604,22 +636,39 @@ def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
                 )
             )
         lot["address"] = lot["address"] or ""
-        # One email shared by a couple (owner 2026-12-07): it goes to the
-        # first owner listed; the others are imported without one.
-        first: dict[str, str] = {}
-        for owner in lot["owners"]:
-            email = owner["email"].lower()
-            if not email:
-                continue
-            if email in first:
-                lot["notes"].append(
-                    f"{first[email]} and {owner['name']} share one email; it was given to "
-                    f"{first[email]}. {owner['name']} can add their own later"
-                )
-                owner["email"] = ""
-            else:
-                first[email] = owner["name"]
+        lot["given"] = [(o["email"].lower(), o["name"]) for o in lot["owners"] if o["email"]]
+        _share_out_emails(lot, names_by_email or {})
     return dict(lots), problems
+
+
+def _share_out_emails(lot: dict, names_by_email: dict) -> None:
+    """One email shared by a couple (owner 2026-12-07): it stays with the one
+    who already has it in the portal, else goes to the first owner listed;
+    the others are imported without one."""
+    sharing: dict[str, list[dict]] = defaultdict(list)
+    for owner in lot["owners"]:
+        if owner["email"]:
+            sharing[owner["email"].lower()].append(owner)
+    for email, owners in sharing.items():
+        on_record = names_by_email.get(email, ())
+        holder = next(
+            (o for o in owners if any(same_person_name(o["name"], n) for n in on_record)), None
+        )
+        keeper = holder or owners[0]
+        for owner in owners:
+            if owner is keeper:
+                continue
+            owner["email"] = ""
+            # The address of someone with another name is given to neither.
+            outcome = (
+                f"it was left off {owner['name']}'s record"
+                if on_record and holder is None
+                else f"it was given to {keeper['name']}"
+            )
+            lot["notes"].append(
+                f"{keeper['name']} and {owner['name']} share one email; {outcome}. "
+                f"{owner['name']} can add their own later"
+            )
 
 
 def _stage_of(cells: dict, problem) -> dict | None:
@@ -722,9 +771,10 @@ def _whole_name(name: str) -> str:
 
 def same_person_name(a: str, b: str) -> bool:
     """Whether two names read as one person's: the same first and last name
-    and the same suffix, whatever sits between them ("Mary Imaginary" is
-    "Mary J. Imaginary"; "John Imaginary Jr." is not "John Imaginary Sr.",
-    and a parent is not their grown child). A trust, an estate, a company or
+    and the same suffix, and middle names that don't contradict each other
+    ("Mary Imaginary" is "Mary J. Imaginary"; "John A. Imaginary" is not
+    "John B. Imaginary", nor "John Imaginary Jr." "John Imaginary Sr.": a
+    parent is not their grown child). A trust, an estate, a company or
     two people written together match only on the whole name. An email alone
     never makes two owners one person (review 2026-12-25)."""
     from community.services import name_key
@@ -738,10 +788,16 @@ def same_person_name(a: str, b: str) -> bool:
         suffix = words[-1] if len(words) > 2 and words[-1] in _NAME_SUFFIXES else ""
         if suffix:
             words = words[:-1]
-        return (words[0], words[-1], suffix) if words else None
+        return ((words[0], words[-1], suffix), words[1:-1]) if words else None
 
     first, second = parts(a), parts(b)
-    return first is not None and first == second
+    if first is None or second is None or first[0] != second[0]:
+        return False
+    if not first[1] or not second[1]:
+        return True
+    return any(
+        x == y or (1 in (len(x), len(y)) and x[0] == y[0]) for x in first[1] for y in second[1]
+    )
 
 
 SHARED_EMAIL_HOMES = (
@@ -755,11 +811,52 @@ SHARED_EMAIL_PORTAL = (
 )
 
 
+SAME_NAME = (
+    "{name} has no email here and the same name as {other}; they are recorded as two "
+    "people. If they are one person, merge the two records from the person's page afterwards"
+)
+YOURS_BY_EMAIL = (
+    "{name} is taken to be you, because the row has your email. If it is someone else, take "
+    "the email out of the row and check the file again"
+)
+NOT_YOURS = (
+    "your email is on the rows of different people in the file and none has your name as the "
+    "portal shows it ({mine}). Write your own name that way in the file, or take your email "
+    "off the others' rows"
+)
+
+
+def _holders_of(emails: set[str]) -> dict[str, list[tuple[int, list[str]]]]:
+    """Who has each address on record: (person, their names), the oldest record
+    first. A record merged into another is nobody's any more."""
+    holders: dict[str, list[tuple[int, list[str]]]] = defaultdict(list)
+    with system_access("register import: people with these emails"):
+        for pk, email, name, legal in (
+            Person.objects.filter(email__isnull=False, merged_into__isnull=True)
+            .order_by("pk")
+            .values_list("pk", "email", "display_name", "legal_name")
+        ):
+            if email and email.lower() in emails:
+                holders[email.lower()].append((pk, [n for n in (name, legal) if n]))
+    return holders
+
+
+def _matching(name: str, holders) -> int | None:
+    """The first person on record with the address whose name agrees too."""
+    return next(
+        (pk for pk, names in holders if any(same_person_name(name, n) for n in names)), None
+    )
+
+
 def check(sheet: Sheet, *, actor=None) -> Check:
     """Read-only: what an import of ``sheet`` would do now. ``actor`` is the
     board member importing in the portal; lots listing them are left for
     another board member (nobody records their own ownership)."""
-    lots, problems = validate(sheet)
+    raw = {str(row.get("owner_email") or "").strip().lower() for row in sheet.rows} - {""}
+    holders = _holders_of(raw)
+    lots, problems = validate(
+        sheet, {email: [n for _pk, names in who for n in names] for email, who in holders.items()}
+    )
     result = Check(
         rows=len(sheet.rows),
         lots=lots,
@@ -779,19 +876,14 @@ def check(sheet: Sheet, *, actor=None) -> Check:
     # The sole board member (D177), fresh check or not: their own homes are
     # planned like any other and the import asks the check (``alone_lots``).
     sole = sole_board.applies(actor)
-    emails = {o["email"].lower() for lot in lots.values() for o in lot["owners"] if o["email"]}
+    # Whose each address is; the importer's own first (their rows are left to
+    # another board member, or ask a check).
+    known: dict[str, int] = {
+        email: me if any(pk == me for pk, _names in who) else who[0][0]
+        for email, who in holders.items()
+    }
     with system_access("register import: check"):
         existing = {lot.number: lot for lot in Lot.objects.filter(number__in=list(lots))}
-        known: dict[str, int] = {}
-        # Each email's names on record: a person is matched only when the
-        # name agrees too (review 2026-12-25).
-        known_names: dict[str, list[str]] = defaultdict(list)
-        for pk, email, name, legal in Person.objects.filter(email__isnull=False).values_list(
-            "pk", "email", "display_name", "legal_name"
-        ):
-            if email and email.lower() in emails:
-                known.setdefault(email.lower(), pk)
-                known_names[email.lower()] += [n for n in (name, legal) if n]
         names_of: dict[int, list[str]] = {}
         recorded: dict[int, dict[int, dict]] = defaultdict(dict)
         for number, ownership_id, kind, pk, name, legal, email, user_id in (
@@ -823,12 +915,36 @@ def check(sheet: Sheet, *, actor=None) -> Check:
     _compare(result, lots, existing, recorded, actor=actor, me=me, known=known)
     # Emails the file fills in for current owners: theirs once imported.
     for fill_in in result.emails:
-        known_names[fill_in["email"].lower()] += names_of.get(fill_in["person_id"], [])
+        holders[fill_in["email"].lower()].append(
+            (fill_in["person_id"], names_of.get(fill_in["person_id"], []))
+        )
     planned_new: dict[str, tuple[str, int]] = {}  # email -> (name, lot) of a new person
     # The importer's own row is theirs on the email alone: they are signed in
     # with it, whatever short name their profile carries (D177: the sole
-    # board member imports their own home). The first name listed with it.
-    mine_as: dict[str, tuple[str, int]] = {}
+    # board member imports their own home). Only when that is one person in
+    # the file and nobody there has the importer's name: a co-owner or another
+    # home listed with the same email is never taken for them.
+    by_email_alone = ""
+    mine = {email for email, who in holders.items() if any(pk == me for pk, _n in who)}
+    if me is not None and sole and mine:
+        my_names = [n for who in holders.values() for pk, names in who if pk == me for n in names]
+        listed = [
+            (number, name)
+            for number, lot in sorted(lots.items())
+            for email, name in lot["given"]
+            if email in mine
+        ]
+        if not any(same_person_name(name, n) for _number, name in listed for n in my_names):
+            new = [(number, name) for number, name in listed if number not in owned]
+            if any(not same_person_name(name, new[0][1]) for _number, name in new[1:]):
+                result.problems.append(
+                    Problem(
+                        NOT_YOURS.format(mine=my_names[0] if my_names else "no name yet"),
+                        lot=new[0][0],
+                    )
+                )
+                return result
+            by_email_alone = new[0][1] if new else ""
     for number, lot in sorted(lots.items()):
         if lot.get("stage"):
             result.stages[number] = lot["stage"]
@@ -883,27 +999,19 @@ def check(sheet: Sheet, *, actor=None) -> Check:
             result.notes.append(Problem(DELIVERY_NEW, lot=number))
         for owner in lot["owners"]:
             email = owner["email"].lower()
-            if email and any(
-                same_person_name(owner["name"], n) for n in known_names.get(email, ())
+            matched = _matching(owner["name"], holders.get(email, ())) if email else None
+            if (
+                matched is None
+                and by_email_alone
+                and email in mine
+                and same_person_name(owner["name"], by_email_alone)
             ):
+                matched = me
+                result.notes.append(Problem(YOURS_BY_EMAIL.format(name=owner["name"]), lot=number))
+            if matched is not None:
+                owner["person_id"] = matched
                 result.people_matched += 1
-            elif email and me is not None and known.get(email) == me and email not in mine_as:
-                mine_as[email] = (owner["name"], number)
-                result.people_matched += 1
-            elif email in mine_as and same_person_name(owner["name"], mine_as[email][0]):
-                result.people_matched += 1
-            elif email in mine_as:
-                owner["email"] = ""
-                result.people_new += 1
-                result.notes.append(
-                    Problem(
-                        SHARED_EMAIL_HOMES.format(
-                            name=owner["name"], other=mine_as[email][0], lot=mine_as[email][1]
-                        ),
-                        lot=number,
-                    )
-                )
-            elif email and email in known_names:
+            elif email and holders.get(email):
                 # Someone else's address (another name): never the same
                 # person. The owner is recorded without it and the board is
                 # told (review 2026-12-25).
@@ -931,21 +1039,55 @@ def check(sheet: Sheet, *, actor=None) -> Check:
                 result.people_new += 1
                 if email:
                     planned_new[email] = (owner["name"], number)
-    _plan_contacts(result, known, actor=actor, sole=sole)
+    _note_same_names(result)
+    _plan_contacts(result, actor=actor, sole=sole)
     return result
 
 
-def _plan_contacts(result: Check, known: dict[str, int], *, actor, sole: bool) -> None:
+def _note_same_names(result: Check) -> None:
+    """An owner with no email can't be matched to anybody, so an owner of two
+    homes would be recorded twice: the check says so for each such row."""
+    from community.services import name_key
+
+    rows = [(n, o) for n, owners in sorted(result.fill.items()) for o in owners]
+    lots_of: dict[str, list[int]] = defaultdict(list)
+    for number, owner in rows:
+        lots_of[name_key(owner["name"])].append(number)
+    without = {name_key(o["name"]) for _n, o in rows if not o["email"]} - {""}
+    if not without:
+        return
+    with system_access("register import: people with the same name"):
+        on_record = {
+            name_key(name)
+            for names in Person.objects.filter(merged_into__isnull=True).values_list(
+                "display_name", "legal_name"
+            )
+            for name in names
+            if name
+        }
+    for number, owner in rows:
+        key = name_key(owner["name"])
+        if owner["email"] or key not in without:
+            continue
+        others = [n for n in lots_of[key] if n != number]
+        if others:
+            other = f"an owner of lot {others[0]} in the file"
+        elif key in on_record:
+            other = "someone already in the portal"
+        else:
+            continue
+        result.notes.append(Problem(SAME_NAME.format(name=owner["name"], other=other), lot=number))
+
+
+def _plan_contacts(result: Check, *, actor, sole: bool) -> None:
     """The phone and mailing address of owners who are already in the portal when the
     file gives them a home. Only what they have none of is added; what differs, and a
     household of the importer's own, is noted on the check page and left as it is."""
     from community.models import ContactProfile
     from core import phones as phone_rules
 
-    # Someone whose missing email this same file fills in is known by it then.
-    known = {**known, **{f["email"]: f["person_id"] for f in result.emails}}
     rows = [
-        (number, known.get(o["email"].lower()), o)
+        (number, o.get("person_id"), o)
         for number, owners in sorted(result.fill.items())
         for o in owners
         if o["email"] and (o.get("phone") or o.get("mailing"))
@@ -963,21 +1105,21 @@ def _plan_contacts(result: Check, known: dict[str, int], *, actor, sole: bool) -
     def note(message: str, number: int) -> None:
         result.notes.append(Problem(message, lot=number))
 
-    # One person has one mailing address and here one phone: the first the file gives.
-    # The check left each email on one person's rows only (``same_person_name``).
-    first: dict[str, dict] = {}
-    me = _person_of(actor)
+    # Asked on this page already ("Use the file's" for a home they have on
+    # record): the board's choice there decides, never this other home's row.
+    asked = {(c.person_id, c.field) for c in result.conflicts}
+    # One person has one mailing address: the first the file gives.
+    first: dict[object, dict] = {}
+    planned: set[tuple] = set()  # what an earlier home's row already adds
     for number, pid, o in rows:
         person = people.get(pid)
-        if person is not None and not (
-            pid == me
-            or same_person_name(o["name"], person.display_name)
-            or same_person_name(o["name"], person.legal_name)
-        ):
-            continue  # someone else's email: never their details
-        who = o["email"].lower()
+        who = pid or o["email"].lower()  # a new person has one name per address
         tel = phone_rules.tel(o["phone"]) if o.get("phone") else ""
         mailing = o.get("mailing")
+        if (pid, "phone") in asked:
+            tel = ""
+        if (pid, "mailing") in asked:
+            mailing = None
         if mailing and pid in chose_post:
             if not _same_mailing(mailing, on_file.get(pid)):
                 note(OTHER_MAILING, number)
@@ -991,20 +1133,28 @@ def _plan_contacts(result: Check, known: dict[str, int], *, actor, sole: bool) -
             if tel not in phones[pid]["tels"]:
                 note(OTHER_PHONE, number)
             tel = ""
+        if (pid, tel) in planned:
+            tel = ""
+        if mailing and (pid, "mailing") in planned:
+            mailing = None
         if not tel and not mailing:
             continue
         if _own_or_alone(result, actor, person, number, sole=sole):
             result.household_contacts.append(number)
             note(HOUSEHOLD_CONTACTS, number)
             continue
+        planned |= {(pid, tel)} if tel else set()
+        planned |= {(pid, "mailing")} if mailing else set()
         result.contacts.append({"lot": number, "person_id": pid, "phone": tel, "mailing": mailing})
 
 
 def _add_contacts(
     person, *, name: str, planned: dict | None, given: dict, made: dict, alone: bool, **who
-):
+) -> list[str]:
     """What the check planned for someone on record before, or what this row gives
-    someone the import has just recorded for another home (the same name only)."""
+    someone the import has just recorded for another home (the same name only).
+    Returns the fields that could not be added: one full Phone list, or a rule about
+    this person, never stops everybody else's homes."""
     from community import services
     from core import conflicts
 
@@ -1013,9 +1163,9 @@ def _add_contacts(
             services.record_imported_contact(
                 person, phone=given.get("phone") or "", mailing=given.get("mailing"), **who
             )
-        return
+        return []
     if not planned:
-        return
+        return []
     if alone:  # the sole board member's own household (D177), as the emails are recorded
         conflicts.record_own_step(
             who["actor"],
@@ -1025,31 +1175,52 @@ def _add_contacts(
             request=who["request"],
             household=True,
         )
-    if person.user_id is None or person.user_id == getattr(who["actor"], "pk", None):
+    if person.user_id is not None and person.user_id == getattr(who["actor"], "pk", None):
         services.record_imported_contact(
             person, phone=planned["phone"], mailing=planned["mailing"], **who
         )
-        return
-    # They sign in: told, as of any contact detail the board changes.
+        return []
+    # Anyone else on record is told, as of any contact detail the board changes.
+    failed = []
+    for name_, add in (("phone", _add_phone), ("mailing", _add_mailing)):
+        if not planned[name_]:
+            continue
+        try:
+            with transaction.atomic():
+                add(person, planned[name_], **who)
+        except services.CommunityError:
+            failed.append(name_)
+    return failed
+
+
+def _add_phone(person, number: str, **who) -> None:
+    """Onto the Phone list, unless this import or anyone else put it there."""
+    from community import services
+
     with system_access("register import: phone on record"):
-        listed = bool(planned["phone"]) and services._phone_on_list(person, planned["phone"])
-    if planned["phone"] and not listed:
-        services.add_contact_method(
-            person, kind="phone", value=planned["phone"], untyped=True, **who
-        )
-    if planned["mailing"]:
-        m = planned["mailing"]
-        services.record_mailing_address(
-            person,
-            street=m["street"],
-            city=m["city"],
-            state=m["state"],
-            zip_code=m["zip"],
-            via="register_import",
-            **who,
-        )
+        listed = services._phone_on_list(person, number)
+    if not listed:
+        services.add_contact_method(person, kind="phone", value=number, untyped=True, **who)
 
 
+def _add_mailing(person, m: dict, **who) -> None:
+    from community import services
+
+    services.record_mailing_address(
+        person,
+        street=m["street"],
+        city=m["city"],
+        state=m["state"],
+        zip_code=m["zip"],
+        via="register_import",
+        **who,
+    )
+
+
+NOT_ADDED = (
+    "the file's could not be added for an owner here who was already in the portal; add it "
+    "on their page"
+)
 CONFLICT_OWNERS = (
     "the owners in the file differ from the current owners on record: if the home was "
     "sold, record the sale as a transfer on the home's page"
@@ -1455,21 +1626,9 @@ def _apply(conflict: Conflict, *, actor, request) -> None:
     elif conflict.field == "email":
         services.set_email_by_board(person, conflict.value, actor=actor, request=request)
     elif conflict.field == "phone":
-        services.add_contact_method(
-            person, kind="phone", value=conflict.value, untyped=True, actor=actor, request=request
-        )
+        _add_phone(person, conflict.value, actor=actor, request=request)
     elif conflict.field == "mailing":
-        m = conflict.value
-        services.record_mailing_address(
-            person,
-            street=m["street"],
-            city=m["city"],
-            state=m["state"],
-            zip_code=m["zip"],
-            actor=actor,
-            request=request,
-            via="register_import",
-        )
+        _add_mailing(person, conflict.value, actor=actor, request=request)
     elif conflict.field == "ownership_type":
         services.set_ownership_type(ownership, conflict.value, actor=actor, request=request)
     else:  # owners: never by import (a transfer, D41)
@@ -1509,6 +1668,7 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
     _require_fresh_for_emails(result, actor=actor, request=request)
     created_people = matched_people = created_lots = filled = 0
     left: list[int] = []
+    not_added: list[list] = []  # a contact detail the portal refused, for the done page
     with transaction.atomic():
         # Owner 2026-12-07: homes with no owner yet, and the address of a
         # home recorded while still being built.
@@ -1585,16 +1745,20 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
                     # address that became someone else's since the check is
                     # left off, never a reason to make them this home's owner.
                     with system_access("register import: match person"):
-                        holders = list(Person.objects.filter(email__iexact=email).order_by("pk"))
+                        holders = list(
+                            Person.objects.filter(
+                                email__iexact=email, merged_into__isnull=True
+                            ).order_by("pk")
+                        )
                     person = next(
                         (
                             p
                             for p in holders
                             if same_person_name(owner["name"], p.display_name)
                             or same_person_name(owner["name"], p.legal_name)
-                            # The importer's own row, on the email alone (the
-                            # check left it on one name only).
-                            or (importer is not None and p.pk == importer)
+                            # The importer's own row, on the email alone, where
+                            # the check said so.
+                            or (p.pk == importer and owner.get("person_id") == importer)
                         ),
                         None,
                     )
@@ -1619,7 +1783,7 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
                         )
                 else:
                     matched_people += 1
-                    _add_contacts(
+                    refused = _add_contacts(
                         person,
                         name=owner["name"],
                         planned=contacts.get((number, person.pk)),
@@ -1629,6 +1793,7 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
                         actor=actor,
                         request=request,
                     )
+                    not_added += [[number, FIELD_LABELS[f], NOT_ADDED, "kept"] for f in refused]
                 kind = owner["kind"] or (
                     OwnershipType.JOINT if len(owners) > 1 else OwnershipType.SOLE
                 )
@@ -1729,7 +1894,8 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
         conflict_list=[
             [c.lot, c.label, c.message, "changed" if c in applied else "kept"]
             for c in result.conflicts
-        ],
+        ]
+        + not_added,
         changed=len(applied),
     )
     return counts

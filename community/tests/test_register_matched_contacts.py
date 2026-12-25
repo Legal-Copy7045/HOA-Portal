@@ -209,3 +209,105 @@ def test_details_come_too_when_the_file_fills_in_the_email(client, board):
     )
     _import(client, record)
     assert len(_phones(pat)) == 1 and _profile(pat).mail_street == "PO Box 9"
+
+
+SECOND = "2,102 Fictional Lane,Pat Imaginary,pat.i@example.com,2019-06-14,{},{}"
+
+
+def _with_home(client, board, phone="215-555-0100"):
+    """Pat owns lot 1 on record without a phone; the file gives lot 2 as well."""
+    pat = _owner(
+        LotFactory(number=1, street_address="100 Fictional Lane"),
+        "Pat Imaginary",
+        "pat.i@example.com",
+    )
+    record = _upload(client, _csv(PAT.format(phone, ",,,"), SECOND.format(phone, ",,,")))
+    return pat, record
+
+
+def test_a_phone_asked_about_on_one_home_is_the_boards_choice_alone(client, board):
+    pat, record = _with_home(client, board)
+    _page, result = _plan(client, record)
+    assert [c.field for c in result.conflicts] == ["phone"] and result.contacts == []
+    _import(client, record, choices={f"choice-1-phone-{pat.pk}": "file"})
+    record.refresh_from_db()
+    assert record.imported_at and len(_phones(pat)) == 1
+
+
+def test_the_same_phone_chosen_on_two_homes_is_added_once(client, board):
+    pat, record = _with_home(client, board)
+    from community import services
+    from community.tests.factories import days_ago
+    from core.policy import SYSTEM
+
+    services.record_ownership(
+        person=pat,
+        lot=LotFactory(number=2, street_address="102 Fictional Lane"),
+        start_date=days_ago(300),
+        actor=SYSTEM,
+    )
+    chosen = {f"choice-{n}-phone-{pat.pk}": "file" for n in (1, 2)}
+    _import(client, record, choices=chosen)
+    record.refresh_from_db()
+    assert record.imported_at and len(_phones(pat)) == 1
+
+
+def test_two_homes_with_the_same_details_count_one_person(client, board):
+    pat = _person()
+    rows = (PAT.format("215-555-0100", POST), SECOND.format("215-555-0100", POST))
+    record = _upload(client, _csv(*rows))
+    _page, result = _plan(client, record)
+    assert len(result.contacts) == 1 and result.counts()["contacts"] == 1
+    _import(client, record)
+    assert len(_phones(pat)) == 1
+
+
+def test_a_different_phone_on_each_home_keeps_both(client, board):
+    pat = _person()
+    rows = (PAT.format("215-555-0100", ",,,"), SECOND.format("215-555-0111", ",,,"))
+    record = _upload(client, _csv(*rows))
+    assert _plan(client, record)[1].counts()["contacts"] == 1
+    _import(client, record)
+    assert len(_phones(pat)) == 2
+
+
+def test_details_reach_the_right_one_of_two_people_with_one_email(client, board):
+    casey, morgan = (_person(n, "home@example.com") for n in ("Casey Madeup", "Morgan Madeup"))
+    row = PAT.replace("Pat Imaginary,pat.i@", "Morgan Madeup,home@")
+    record = _upload(client, _csv(row.format("215-555-0100", POST)))
+    _import(client, record)
+    assert len(_phones(morgan)) == 1 and _profile(morgan).mail_street == "PO Box 9"
+    assert _phones(casey) == []
+
+
+def test_someone_without_a_login_is_told_by_email(
+    client, board, mailoutbox, django_capture_on_commit_callbacks
+):
+    _person()
+    record = _upload(client, _csv(PAT.format("215-555-0100", POST)))
+    with django_capture_on_commit_callbacks(execute=True):
+        _import(client, record)
+    told = [m for m in mailoutbox if "pat.i@example.com" in m.to]
+    assert len(told) == 2 and all("555" not in m.body and "Box" not in m.body for m in told)
+
+
+def test_a_full_phone_list_never_stops_the_other_homes(client, board):
+    pat = _person()
+    with system_access("t"):
+        for n in range(10):
+            ContactMethod.objects.create(person=pat, kind="email", value=f"p{n}@example.com")
+    record = _upload(client, _csv(PAT.format("215-555-0100", POST)))
+    _import(client, record)
+    record.refresh_from_db()
+    assert record.imported_at and _phones(pat) == []
+    assert _profile(pat).mail_street == "PO Box 9"
+    assert record.counts["conflict_list"] == [[1, "Phone", ri.NOT_ADDED, "kept"]]
+    done = client.get(reverse("register_import_detail", args=[record.pk])).content.decode()
+    assert "could not be added" in done
+
+
+def test_a_repeated_row_with_another_phone_is_said(client, board):
+    rows = (PAT.format("215-555-0100", POST), PAT.format("215-555-0111", ",,,"))
+    _page, result = _plan(client, _upload(client, _csv(*rows)))
+    (note,) = [n.message for n in result.notes]
+    assert "row 3 repeats row 2" in note and "a different phone, which was not used" in note
