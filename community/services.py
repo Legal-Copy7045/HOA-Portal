@@ -177,9 +177,10 @@ def name_key(name: str) -> str:
     mark: the rule for finding the same person by name (Add a person's
     duplicate warning; the register import's email fill-in, D54 addendum)."""
     import re as _re
+    import unicodedata as _unicode
 
-    name = _re.sub(r"\(demo\)", "", (name or "").lower())
-    return " ".join(_re.sub(r"[^a-z0-9 ]+", " ", name).split())
+    name = _re.sub(r"\(demo\)", "", _unicode.normalize("NFKC", name or "").lower())
+    return " ".join(_re.sub(r"[\W_]+", " ", name).split())  # letters of every alphabet
 
 
 def similar_people(*, display_name: str, email: str = "", actor) -> list:
@@ -5257,9 +5258,10 @@ def owners_all_left(lot_id: int, at: datetime.datetime) -> datetime.date | None:
         if start <= day and ((then := ends.get(pk, end)) is None or then >= day)
     }
     theirs = [r for r in rows if (r[1] or r[0]) in people]
-    if not theirs or any(r[3] is None or r[3] > now for r in theirs):
+    # A start still ahead (they buy the home back next month) owns nothing yet.
+    if any(r[2] <= now and (r[3] is None or r[3] > now) for r in theirs):
         return None
-    return max(r[3] for r in theirs)
+    return max((r[3] for r in theirs if r[3] is not None and r[3] <= now), default=None)
 
 
 def lot_letter_recipient(

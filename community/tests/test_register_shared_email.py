@@ -49,6 +49,9 @@ def _owners(number):
         ("Mary Imaginary, John Imaginary", "Mary Imaginary", False),
         ("T. R. Imaginary", "T R Imaginary", True),
         ("", "", False),
+        ("Morgan Rentals, L. L. C.", "Morgan Rentals LLC", True),
+        ("李 小明", "李 小明", True),
+        ("李 小明", "王 小明", False),
     ],
 )
 def test_a_name_is_the_same_person_only_with_first_last_and_suffix(a, b, same):

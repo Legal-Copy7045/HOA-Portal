@@ -23,11 +23,11 @@ from audit.models import AuditEvent
 from audit.services import record_event
 from comms.models import BoardNotice
 from community.models import Role
-from community.tests.factories import make_member
+from community.tests.factories import LotFactory, make_member
 from core import environment, restored
 from core.scoping import system_access
 from payments import autopay, autopay_pause, restore_catchup
-from payments.models import AutopayAttempt, StripePayment
+from payments.models import AutopayAttempt, PendingCheckout, StripePayment
 from payments.tests.test_autopay import _enrol, _intent_posts, _post_dues
 
 pytestmark = pytest.mark.django_db
@@ -104,6 +104,7 @@ def test_a_missing_payment_is_listed_for_the_board_and_the_hold_stays(
     body = sent[0].body
     assert "1 Alpha Way" in body and "$206.00" in body  # with the card surcharge
     assert "Resume automatic jobs" in body
+    assert "without the surcharge" in body
     told = AuditEvent.objects.filter(action=restored.MISSING_TOLD)
     assert [e.metadata["missing"] for e in told] == [1]  # once, a count only
     with system_access("t"):
@@ -152,6 +153,67 @@ def test_a_payment_recorded_by_hand_with_its_reference_is_no_longer_missing(
         )
         assert restore_catchup.run() == "resumed"
     assert not restored.holding_now()
+
+
+def test_a_payment_recorded_on_another_home_is_still_missing(lost_charge):
+    from ledger import services as ledger
+
+    aw = lost_charge
+    since = timezone.now() - datetime.timedelta(days=2)
+    (missing,) = restore_catchup.missing_since(since)
+    ledger.record_payment(
+        lot=LotFactory(),
+        amount_cents=missing.amount_cents,
+        received_on=timezone.localdate(),
+        method="other",
+        reference=missing.payment_id,
+        actor=aw["board"],
+    )
+    assert restore_catchup.missing_since(since) == [missing]
+
+
+@pytest.mark.parametrize("status", ["succeeded", "processing"])
+def test_a_payment_the_portal_still_follows_is_never_listed(
+    client, aw, status, django_capture_on_commit_callbacks
+):
+    """Started before the backup and paid after it: the portal records it by
+    itself, so the board is not asked to (it would be credited twice)."""
+    from payments import stripe_api
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    down = stripe_api.StripeError(503, "down")
+    with (
+        mock.patch.object(stripe_api, "retrieve_payment_intent", side_effect=down),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        autopay.run()  # taken, and not read back yet
+    (intent,) = aw["fake"].intents.values()
+    intent["status"] = status
+    since = timezone.now() - datetime.timedelta(days=2)
+    if status == "processing":
+        assert restore_catchup.missing_since(since) == []
+        return
+    with pytest.raises(restore_catchup.StillRecording):
+        restore_catchup.missing_since(since)  # the hold stays until it is recorded
+    restored.mark(_stamp())
+    with (
+        mock.patch.object(restore_catchup, "RECORDING_TOLD_AFTER", datetime.timedelta(0)),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        assert restore_catchup.run() == restore_catchup.run() == "waiting"
+    (told, *_more) = _told("Restored from a backup: automatic jobs are still waiting")
+    assert "don't record it by hand" in told.body
+
+
+def test_a_key_alone_is_enough_to_ask(aw):
+    """The backup may be from before the first online payment."""
+    with (
+        mock.patch("core.features.enabled", return_value=False),
+        system_access("t"),
+    ):
+        assert not PendingCheckout.objects.exists()
+        assert restore_catchup._online_payments_used()
 
 
 def test_resuming_without_an_answer_says_that_nothing_could_be_checked(

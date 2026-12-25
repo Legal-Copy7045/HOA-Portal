@@ -628,7 +628,13 @@ def send_reminders(today) -> int:
         days_to = (call.needed_on - today).days
         url = vol.link("volunteer_call", call.pk)
         # The day itself too, when the run of the day before was missed.
-        if days_to in (0, 1) and yes and vol._once(a, None, f"call_1d:{call.pk}"):
+        # but not once its time has come.
+        started = (
+            days_to == 0
+            and call.needed_time is not None
+            and call.needed_time <= timezone.localtime().time()
+        )
+        if days_to in (0, 1) and not started and yes and vol._once(a, None, f"call_1d:{call.pk}"):
             vol._send(
                 vol._emails_of(yes),
                 f"{'Tomorrow' if days_to == 1 else 'Today'}: {a.title}",

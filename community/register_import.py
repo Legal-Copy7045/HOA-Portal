@@ -707,7 +707,8 @@ def _whole_name(name: str) -> str:
     from community.services import name_key
 
     first, comma, second = name.partition(",")
-    if comma and len(first.split()) > 1 and len(second.split()) > 1:
+    company = _SPELLED.search(name_key(second))  # "Morgan Rentals, L. L. C."
+    if comma and not company and len(first.split()) > 1 and len(second.split()) > 1:
         name = f"{first} and {second}"  # "Morgan Lakeview, Casey Lakeview"
     key = name_key(_TOGETHER.sub(" and ", name))
     return _SPELLED.sub(lambda m: m[0].replace(" ", ""), key)

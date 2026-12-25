@@ -17,7 +17,9 @@ Diff-scoped security review (bugs, claims, exposure) and the line-level logic pa
 
 ## Last rounds, on the release joined with 0.189.0 and 0.189.1
 
-Two more fresh reads: 0 critical, 0 high, 0 medium, 6 low, 5 info. Fixed: a month posted while a restore holds the jobs now gets its statements afterwards; every email that lifts the hold warns about letters and statements already sent; the server notes and manuals say what is really held. Left: SIR-801, SIR-803, SIR-804, SIR-805.
+Two more fresh reads: 0 critical, 0 high, 0 medium, 6 low, 5 info. Fixed: a month posted while a restore holds the jobs now gets its statements afterwards; every email that lifts the hold warns about letters and statements already sent; the server notes and manuals say what is really held. Left: SIR-801, SIR-803, SIR-804, SIR-805, and points 12 to 22 of #746.
+
+After CodeRabbit's review (25 comments, all answered) the fixes were read once more: 0 critical, 0 high, 0 medium, 3 low, 5 info. Fixed from both: the check after a restore counts only recorded payments, never lists one the portal still records itself, asks whenever a key works and takes an entry on the right home only; names in every alphabet match; the backup before an update is taken also when only the worker is down; automatic posting switched on after the run waits for the next month; the stages strip shows each owner their own steps.
 
 ## Left for the catch-up releases (#746)
 
