@@ -408,3 +408,63 @@ def test_an_address_saved_while_the_import_runs_is_kept(client, board):
     assert record.imported_at and record.counts["contacts"] == 0
     assert [1, ri.FIELD_LABELS["mailing"], ri.NOT_ADDED, "kept"] in record.counts["conflict_list"]
     assert not _profile(pat) or not _profile(pat).mail_street
+
+
+def _named(user, name, lot):
+    from community.models import Ownership
+
+    with system_access("t"):
+        Person.objects.filter(pk=user.person.pk).update(display_name=name)
+        Ownership.objects.create(
+            person=user.person, lot=lot, start_date="2020-01-01", ownership_type="sole"
+        )
+
+
+BOTH = ("1,100 Fictional Lane,{0},2019-06-14,,,,,", "2,102 Fictional Lane,{0},2019-06-14,,,,,")
+
+
+def test_the_importers_second_home_under_another_email_is_left_for_another_member(client, board):
+    """It never stops the import of everybody else's homes."""
+    make_member(board=True)
+    _named(board, "Morgan Lakeview", LotFactory(number=1, street_address="100 Fictional Lane"))
+    me = "Morgan Lakeview,m.old@example.com"
+    other = "3,104 Fictional Lane,Casey Madeup,casey@example.com,2019-06-14,,,,,"
+    record = _upload(client, _csv(*(row.format(me) for row in BOTH), other))
+    _page, result = _plan(client, record)
+    assert result.own_lots == [2] and list(result.fill) == [3]
+    _import(client, record)
+    record.refresh_from_db()
+    assert record.imported_at
+
+
+def test_the_only_board_members_second_home_lists_them_first(client, board):
+    """Their co-owner's row comes first in the file, and theirs has another email."""
+    from community.models import Ownership
+
+    _named(board, "Morgan Lakeview", LotFactory(number=1, street_address="100 Fictional Lane"))
+    me = "Morgan Lakeview,m.old@example.com"
+    casey = BOTH[1].format("Casey Lakeview,casey@example.com")
+    record = _upload(client, _csv(BOTH[0].format(me), casey, BOTH[1].format(me)))
+    _import(client, record)
+    record.refresh_from_db()
+    assert record.imported_at
+    with system_access("t"):
+        people = set(
+            Ownership.objects.active().filter(lot__number=2).values_list("person_id", flat=True)
+        )
+    assert len(people) == 2 and board.person.pk in people
+
+
+def test_an_address_nobody_has_yet_stays_with_the_new_owner(client, board):
+    pat = _owner(
+        LotFactory(number=1, street_address="100 Fictional Lane"), "Pat Imaginary", "o@example.com"
+    )
+    rows = (
+        BOTH[0].format("Pat Imaginary,family@example.com"),
+        BOTH[1].format("Casey Madeup,family@example.com"),
+    )
+    record = _upload(client, _csv(*rows))
+    _import(client, record)
+    with system_access("t"):
+        assert Person.objects.get(email="family@example.com").display_name == "Casey Madeup"
+        assert Person.objects.get(pk=pat.pk).email == "o@example.com"

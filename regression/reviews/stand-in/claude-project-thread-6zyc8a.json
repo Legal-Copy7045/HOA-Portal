@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-6zyc8a",
- "reviewed_commit": "5ed6503520a74cbbf2c8ef423475c422a9944bbf",
- "reviewed_at": "2026-12-25 16:21 UTC",
+ "reviewed_commit": "e80bd69342bbb00c34f28cc12239f5113c905250",
+ "reviewed_at": "2026-12-25 17:45 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -474,6 +474,182 @@
    "line": 150,
    "outcome": "fixed",
    "note": "Left out"
+  },
+  {
+   "id": "SIR-821",
+   "severity": "low",
+   "title": "A payment could be credited twice while the portal waits to record it itself",
+   "file": "payments/restore_catchup.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "Its own wording after 13 hours: do not record it by hand; really missing ones are listed at once"
+  },
+  {
+   "id": "SIR-822",
+   "severity": "low",
+   "title": "The board's email does not say which payment had a surcharge, or how much",
+   "file": "payments/restore_catchup.py",
+   "line": 173,
+   "outcome": "catch-up",
+   "note": "The email says to leave the surcharge out; the split is left",
+   "issue": "#746"
+  },
+  {
+   "id": "SIR-823",
+   "severity": "low",
+   "title": "The stages strip still shows the buyer the seller's steps",
+   "file": "compliance/services.py",
+   "line": 87,
+   "outcome": "fixed",
+   "note": "The new owner's strip starts at their own notice"
+  },
+  {
+   "id": "SIR-824",
+   "severity": "info",
+   "title": "The portal's own records are read before the payment service's list",
+   "file": "payments/restore_catchup.py",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "The service's list is read first"
+  },
+  {
+   "id": "SIR-825",
+   "severity": "info",
+   "title": "The board is told a month was missed when automatic posting came on after the 1st",
+   "file": "ledger/autopost.py",
+   "line": 60,
+   "outcome": "catch-up",
+   "note": "Rare or older than this release",
+   "issue": "#746"
+  },
+  {
+   "id": "SIR-826",
+   "severity": "info",
+   "title": "The short-of-helpers email can go after the start time",
+   "file": "operations/volunteer_calls.py",
+   "line": 650,
+   "outcome": "catch-up",
+   "note": "Rare or older than this release",
+   "issue": "#746"
+  },
+  {
+   "id": "SIR-827",
+   "severity": "info",
+   "title": "A payment for a home missing from the restored records needs the Resume button",
+   "file": "payments/restore_catchup.py",
+   "line": 150,
+   "outcome": "catch-up",
+   "note": "Rare or older than this release",
+   "issue": "#746"
+  },
+  {
+   "id": "SIR-828",
+   "severity": "info",
+   "title": "A bank payment verified by small deposits may be marked as a mismatch",
+   "file": "payments/checkout.py",
+   "line": 665,
+   "outcome": "catch-up",
+   "note": "Rare or older than this release",
+   "issue": "#746"
+  },
+  {
+   "id": "SIR-831",
+   "severity": "medium",
+   "title": "Names in other alphabets never matched at the import",
+   "file": "community/services.py",
+   "line": 175,
+   "outcome": "fixed",
+   "note": "Letters of every alphabet are kept"
+  },
+  {
+   "id": "SIR-832",
+   "severity": "medium",
+   "title": "A pending payment counted as recorded after a restore",
+   "file": "payments/restore_catchup.py",
+   "line": 102,
+   "outcome": "fixed",
+   "note": "Only recorded payments count"
+  },
+  {
+   "id": "SIR-833",
+   "severity": "medium",
+   "title": "The restore check trusted the restored records on whether payments were ever used",
+   "file": "payments/restore_catchup.py",
+   "line": 184,
+   "outcome": "fixed",
+   "note": "A working key is enough to ask"
+  },
+  {
+   "id": "SIR-834",
+   "severity": "medium",
+   "title": "No backup before an update when only the worker was down",
+   "file": "infra/poc/update-portal.sh",
+   "line": 291,
+   "outcome": "fixed",
+   "note": "Taken whenever the database and the web site run"
+  },
+  {
+   "id": "SIR-835",
+   "severity": "medium",
+   "title": "Automatic posting switched on minutes after the run still posted the month",
+   "file": "ledger/autopost.py",
+   "line": 119,
+   "outcome": "fixed",
+   "note": "The rule is read as of 5:23 AM"
+  },
+  {
+   "id": "SIR-836",
+   "severity": "low",
+   "title": "Company letters after a comma read as a second owner",
+   "file": "community/register_import.py",
+   "line": 711,
+   "outcome": "fixed",
+   "note": "Left whole"
+  },
+  {
+   "id": "SIR-837",
+   "severity": "low",
+   "title": "A sale was checked before the record was locked",
+   "file": "compliance/services.py",
+   "line": 307,
+   "outcome": "fixed",
+   "note": "Checked again on the locked record"
+  },
+  {
+   "id": "SIR-838",
+   "severity": "low",
+   "title": "A turn marked done at the same moment was opened again",
+   "file": "operations/volunteering.py",
+   "line": 995,
+   "outcome": "fixed",
+   "note": "Checked again under the lock"
+  },
+  {
+   "id": "SIR-839",
+   "severity": "low",
+   "title": "Shift reminders after the shift started",
+   "file": "operations/volunteer_shifts.py",
+   "line": 738,
+   "outcome": "fixed",
+   "note": "Only before the start"
+  },
+  {
+   "id": "SIR-840",
+   "severity": "low",
+   "title": "The month note called a corrected charge missing",
+   "file": "ledger/services.py",
+   "line": 515,
+   "outcome": "fixed",
+   "note": "Says to check the account first"
+  },
+  {
+   "id": "SIR-841",
+   "severity": "low",
+   "title": "The backup before an update used the check meant only for calling an update installed",
+   "file": "infra/poc/lib.sh",
+   "line": 867,
+   "outcome": "fixed",
+   "note": "Own helper, backup_can_run"
   }
  ]
 }

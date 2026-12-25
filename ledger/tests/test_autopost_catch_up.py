@@ -84,6 +84,20 @@ def test_switching_it_on_after_the_first_charges_nobody_that_month(w, missed_day
     assert _charged(missed_day) == 0
 
 
+def test_switching_it_on_minutes_after_the_run_waits_for_the_next_first(w, missed_day):
+    """On at 5:45 AM on the 1st, the run was at 5:23: the month was not lost."""
+    first = timezone.localtime().replace(day=1, hour=5, minute=45)
+    with time_machine.travel(first):
+        community.set_rule(
+            key="dues.auto_post",
+            value="true",
+            citation="Board resolution 2026-04 (demo)",
+            actor=w["board"],
+        )
+    assert autopost.catch_up() == 0
+    assert _charged(missed_day) == 0
+
+
 def test_nothing_is_posted_while_automatic_posting_is_off(w, missed_day):
     assert autopost.catch_up() == 0
     assert _charged(missed_day) == 0

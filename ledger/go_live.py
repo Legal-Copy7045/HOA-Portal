@@ -361,20 +361,22 @@ def period_before_first_charge(year: int, month: int) -> bool:
     return first is not None and (year, month) < (first.year, first.month)
 
 
+def monthly_run(month: datetime.date) -> datetime.datetime:
+    """When the month's charge posts by itself: 05:23 on ``month``, its 1st
+    (ledger.tasks.monthly_assessments)."""
+    return timezone.make_aware(datetime.datetime.combine(month, datetime.time(5, 23)))
+
+
 def late_first_day(month: datetime.date) -> datetime.date | None:
     """The first charge day in ``month`` (its 1st) when the board saved that date only
     after the month's automatic run: the charge then posts on the day itself, or with
     the next daily check when the day has passed, never before it.
     None in every other case (it posts with the run on the 1st)."""
-    from ledger.services import AUTO_POST_DEADLINE_HOUR
-
     first = first_charge_on()
     if first is None or first.replace(day=1) != month:
         return None
-    run_over = timezone.make_aware(
-        datetime.datetime.combine(month, datetime.time(AUTO_POST_DEADLINE_HOUR))
-    )
-    if timezone.now() < run_over or rule_at(FIRST_CHARGE_RULE, run_over) == first:
+    run = monthly_run(month)
+    if timezone.now() < run or rule_at(FIRST_CHARGE_RULE, run) == first:
         return None
     return first
 

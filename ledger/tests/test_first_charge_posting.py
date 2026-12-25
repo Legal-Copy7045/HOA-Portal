@@ -179,7 +179,16 @@ def test_a_try_that_fails_on_a_late_first_day_is_told_the_same_day(
         with django_capture_on_commit_callbacks(execute=True):
             assert ledger_tasks.monthly_assessments_check(timestamp=0) is True
         assert autopost.missed()["reason"] == "no_amount"
-    assert "April" in mail.outbox[-1].subject
+    (message,) = mail.outbox
+    assert "April" in message.subject and "automatically on April 30, but" in message.body
+
+
+def test_the_1st_saved_minutes_after_its_run_still_posts_that_day(w):
+    with _on(2027, 4, 1, 5) as clock:
+        clock.shift(datetime.timedelta(minutes=40))
+        _rule("golive.first_charge_on", "2027-04-01")
+    with _on(2027, 4, 1, 8):
+        assert autopost.catch_up() == 2
 
 
 @pytest.mark.parametrize(
@@ -189,7 +198,9 @@ def test_the_next_posting_shown_counts_the_time_of_the_daily_check(w, day, hour,
     with _on(2027, 4, 5):
         _rule("golive.first_charge_on", "2027-04-15")
     with _on(2027, 4, day, hour):
-        assert autopost.next_run(services.auto_post_status()) == datetime.date(2027, 4, due)
+        assert autopost.next_run(services.auto_post_status(timezone.now())) == datetime.date(
+            2027, 4, due
+        )
 
 
 def test_the_daily_checks_time_is_the_schedules():
@@ -198,6 +209,8 @@ def test_the_daily_checks_time_is_the_schedules():
     at = autopost.DAILY_CHECK
     source = Path(ledger_tasks.__file__).read_text()
     assert f'"{at.minute} {at.hour} * * *")' in source.split("def monthly_assessments_check")[0]
+    run = go_live.monthly_run(datetime.date(2027, 4, 1))
+    assert f'"{run.minute} {run.hour} 1 * *")' in source.split("def monthly_assessments(")[0]
 
 
 def test_a_date_moved_into_this_month_never_posts_before_its_day(client, w):

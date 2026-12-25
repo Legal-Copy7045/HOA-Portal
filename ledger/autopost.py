@@ -169,16 +169,14 @@ def catch_up(now=None) -> int:
     month = status["month"]
     if status["homes"] or not status["missed"]:
         return 0
-    # Switched on after the 1st's run: nothing was lost, and this month is the
-    # board's to post. It starts by itself with the next 1st. Not so for the very
-    # first charge, when its date was saved after that run: it posts on its day.
+    # Switched on after the 1st's run (05:23, ledger.tasks.monthly_assessments):
+    # nothing was lost, and this month is the board's to post. It starts by
+    # itself with the next 1st. Not so for the very first charge, when its date
+    # was saved after that run: it posts on its day.
     late = go_live.late_first_day(month)
     if late and _now(now).date() < late:
         return 0
-    run_over = timezone.make_aware(
-        datetime.datetime.combine(month, datetime.time(services.AUTO_POST_DEADLINE_HOUR))
-    )
-    if not late and not rule_at("dues.auto_post", run_over):
+    if not late and not rule_at("dues.auto_post", go_live.monthly_run(month)):
         return 0
     if go_live.period_before_first_charge(month.year, month.month):
         return 0
@@ -219,9 +217,13 @@ def check_and_alert(now=None) -> bool:
             f"change that here:\n{settings_link}#rule-dues.auto_post\n\n"
         )
     else:
+        from ledger import go_live
+
+        late = go_live.late_first_day(m["month"])
+        day = f"on {late:%B} {late.day}" if late else "on the 1st"
         why = (
             f"The monthly {{term}} for {m['month']:%B %Y} should have been posted automatically "
-            "on the 1st, but it isn't on every home yet. Reason: "
+            f"{day}, but it isn't on every home yet. Reason: "
             f"{m['reason_text'].lower()}.\n\n"
         )
     body = term_text(
