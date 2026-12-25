@@ -1128,6 +1128,8 @@
   "sample_kind": {uses: 1, reason: "welcome letter, for the board's preview and links: counts only, how many owners without a login have owned their home for a while and how many are new"}
   "save": {uses: 1, reason: "welcome letter save"}
   "values": {uses: 1, reason: "welcome letter owners"}
+"compliance/models.py":
+  "before_sale": {uses: 1, reason: "the moment one home's sale that day was recorded, to tell the seller's violation decision from the buyer's; no owner data returned"}
 "compliance/services.py":
   "_tell_owners.after.tell": {uses: 1, reason: "the one notice just changed, read again after the save to email that home's own owners"}
   "home_sold": {uses: 1, reason: "system, called by the transfer and the daily job: the sold home's open notices, to put them back to Reported for a fresh notice to the new owner"}
@@ -2542,7 +2544,7 @@
 "payments/restore_catchup.py":
   "_lines": {uses: 1, reason: "system, after a restore: the home of each online payment missing from the books, for the list emailed to the board (home number and amount only)"}
   "_online_payments_used": {uses: 1, reason: "system: whether any online payment exists at all, to skip the check after a restore; a yes or no"}
-  "missing_since": {uses: 1, reason: "system, after a restore with no actor: which payment references the books already hold, to find those made since the backup"}
+  "_since": {uses: 1, reason: "system, after a restore with no actor: which payment references the books already hold, to find those made since the backup"}
 "payments/saved_bank.py":
   "_end": {uses: 1, reason: "saved bank end"}
   "_failed": {uses: 2, reason: "checkout state; saved bank failed"}

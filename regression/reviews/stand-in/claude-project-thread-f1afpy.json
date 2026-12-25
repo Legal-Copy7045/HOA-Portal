@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-f1afpy",
  "reviewed_commit": "f3499b85500d792877fe2446ab941f3230f1e91c",
- "reviewed_at": "2026-12-25 22:13 UTC",
+ "reviewed_at": "2026-12-25 22:32 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -213,7 +213,8 @@
    "file": "compliance/models.py",
    "line": 96,
    "outcome": "catch-up",
-   "issue": "#765"
+   "issue": "#765",
+   "note": "edge case: needs a notice sent between the deed's date and a sale recorded late, decided before it was recorded; older than this release"
   },
   {
    "id": "SIR-603",
@@ -257,8 +258,26 @@
    "title": "The late-budget test stubs the very check it is about",
    "file": "governance/tests/test_adoption_dates_1225.py",
    "line": 174,
-   "outcome": "not-real",
-   "note": "the date filter is tested on its own with the automation; this test is about the draft"
+   "outcome": "fixed",
+   "note": "the test uses the real approval, seven and 45 days late"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A decision made on the sale day, before the sale is recorded, has no decision letter for the seller",
+   "file": "compliance/services.py",
+   "line": 592,
+   "outcome": "fixed",
+   "note": "one rule for both, with a test"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "A co-owner added later loses a matter decided on the morning of the sale day",
+   "file": "compliance/models.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "one rule for both, with a test"
   }
  ]
 }

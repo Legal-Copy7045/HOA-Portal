@@ -159,13 +159,19 @@ BUDGETS = {
     # the home's special assessment installments (one query, B082) and My
     # items what a committee asked the home to bring (one query, b082); each
     # read once per page, not per row.
-    ("owner", "home"): 76,  # 0.56.0: 62, 0.57.0: 66 (D162); +1 weather card (one cache read)
-    ("owner", "my_items"): 55,  # 0.55.0: 50, 0.56.0: 47
-    ("owner", "my_account"): 84,  # 0.56.0: 73; 0.176.0 +3, what can still be ended (#482)
+    (
+        "owner",
+        "home",
+    ): 77,  # 0.56.0: 62, 0.57.0: 66 (D162); +1 weather card (one cache read); 0.191.0 +1 (#682)
+    ("owner", "my_items"): 56,  # 0.55.0: 50, 0.56.0: 47; 0.191.0 +1 (#682)
+    (
+        "owner",
+        "my_account",
+    ): 86,  # 0.56.0: 73; 0.176.0 +3, what can still be ended (#482); 0.191.0 +2 (#682)
     # 0.107.0 (D-HOME-DOCS): +6, Documents for this home reads each source once
     # (library, ARC requests, violations, owner requests, resale certificates,
     # account changes), never per row.
-    ("owner", "my_lot"): 68,  # 0.55.0: 56, 0.56.0: 53
+    ("owner", "my_lot"): 71,  # 0.55.0: 56, 0.56.0: 53; 0.191.0 +3 (#682)
     # 0.58.0 (D166): +2 on board pages, the getting-started checklist's "Review
     # the welcome letter" step asks whether the member may edit letters and
     # whether the board saved its own wording (two real queries).
@@ -210,7 +216,7 @@ BUDGETS = {
         "board",
         "my_lot",
         # 0.179.6 +1: papers of one's own matter (#606).
-    ): 218,  # see history note above BUDGETS; 0.88.0 +5; 0.107.0 +7 (D-HOME-DOCS); D-LETTERS +1
+    ): 219,  # see history above BUDGETS; 0.88.0 +5; 0.107.0 +7 (D-HOME-DOCS); D-LETTERS +1; #682 +1
     ("manager", "home"): 121,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110; 0.88.0 +4; live +1
     ("manager", "my_items"): 82,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
     ("manager", "finance_overview"): 127,  # 0.55.0: 120, 0.56.0: 109
@@ -289,7 +295,7 @@ BUDGETS = {
         "our_community",
     ): 215,  # 0.81.0 review; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1; 0.141.0 +1; 0.144.0 +2; 0.177.0 +1
     # 0.89.0: Board and committees with photos and directory-shared contacts.
-    ("owner", "board_and_committees"): 60,  # 57 measured with fixed data
+    ("owner", "board_and_committees"): 61,  # 57 measured with fixed data; 0.191.0 +1 (#682)
     ("board", "board_and_committees"): 209,  # 187 measured with fixed data; D-LETTERS +1
 }
 
