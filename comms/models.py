@@ -34,6 +34,14 @@ class AnnouncementQuerySet(AudienceQuerySet):
 
     def _noted(self):
         rows = AnnouncementChange.objects.filter(announcement=models.OuterRef("pk"))
+        # Whether the correction itself was taken down: then the old one stands uncorrected.
+        gone = (
+            AnnouncementChange.objects.filter(
+                announcement=models.OuterRef("correction"), correction__isnull=True
+            )
+            .order_by("-at", "-id")
+            .values("taken_down")[:1]
+        )
         return self.annotate(
             taken_down=models.functions.Coalesce(
                 models.Subquery(
@@ -45,6 +53,8 @@ class AnnouncementQuerySet(AudienceQuerySet):
             ),
             corrected_by=models.Subquery(
                 rows.filter(correction__isnull=False)
+                .annotate(gone=models.functions.Coalesce(models.Subquery(gone), False))
+                .filter(gone=False)
                 .order_by("-at", "-id")
                 .values("correction_id")[:1]
             ),
@@ -57,6 +67,9 @@ class AnnouncementQuerySet(AudienceQuerySet):
         if policy.can(user, "document.view_board"):
             return found
         return found.filter(taken_down=False)
+
+    def uncorrected(self):
+        return self._noted().filter(corrected_by__isnull=True)
 
     def current(self):
         """What a dashboard or a link shows: not taken down, and not replaced by a correction."""

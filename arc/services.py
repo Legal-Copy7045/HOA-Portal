@@ -2234,7 +2234,10 @@ def agree_with_vote(req: ArcRequest, vote_id, *, actor, request=None):
     vote, never from the page; a vote its reviewer has changed since is
     refused. ``decide`` makes every check a typed vote gets."""
     # Whoever may not decide learns nothing about the votes.
-    require(actor, "arc.appeal_decide" if would_refer(req, VoteStage.REVIEW) else "arc.decide")
+    from core import policy
+
+    if not policy.can(actor, "arc.decide"):
+        require(actor, "arc.appeal_decide" if would_refer(req, VoteStage.REVIEW) else "arc.decide")
     if is_recused(actor, req):
         _refuse_recused(actor, req, "decide", request, WorkflowError)
     vote = next((v for v in votes_now(req, VoteStage.REVIEW) if str(v.pk) == str(vote_id)), None)

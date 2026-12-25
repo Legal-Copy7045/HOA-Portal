@@ -124,3 +124,13 @@ def test_who_approves_a_notice_follows_the_rule(client, w, monkeypatch, need, se
     assert owner_comms.approvers_line() == words
     page = _page(client, w["board"], "announcements").content.decode()
     assert f"{words[0].lower()}{words[1:]} first." in page
+
+
+def test_a_correction_taken_down_leaves_the_first_open_to_a_new_one(client, w):
+    wrong = services.correct_announcement(w["news"], title="May 9", body="x", actor=w["board"])
+    services.set_taken_down(wrong, down=True, actor=w["board"])
+    page = _page(client, w["owner"], "announcement_detail", w["news"].pk).content.decode()
+    assert "This has been corrected" not in page
+    services.correct_announcement(w["news"], title="May 8", body="x", actor=w["board"])
+    page = _page(client, w["owner"], "announcement_detail", w["news"].pk).content.decode()
+    assert "This has been corrected" in page

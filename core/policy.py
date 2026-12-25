@@ -904,6 +904,9 @@ class Roles:
     # viewer stays ``person_id``/``user_id`` (nothing is done as them).
     previewed_person_id: int | None = None
     previewed_user_id: int | None = None
+    # The day the newest board seat, office or ARC reviewer role began: when the first-month
+    # list starts. Never a permission.
+    volunteer_since: datetime.date | None = None
 
     @property
     def filer_person_id(self) -> int | None:
@@ -1071,14 +1074,23 @@ def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
         groups = set()
         if lots:
             groups.add(OWNER)
-        if BoardSeat.objects.filter(person=person).active(on).exists():
+        seats = list(
+            BoardSeat.objects.filter(person=person).active(on).values_list("term_start", flat=True)
+        )
+        if seats:
             groups.add(BOARD)
-        groups.update(
-            RoleAssignment.objects.filter(person=person).active(on).values_list("role", flat=True)
+        granted = list(
+            RoleAssignment.objects.filter(person=person)
+            .active(on)
+            .values_list("role", "start_date")
         )
-        offices = frozenset(
-            OfficeHolding.objects.filter(person=person).active(on).values_list("office", flat=True)
+        groups.update(role for role, _start in granted)
+        held = list(
+            OfficeHolding.objects.filter(person=person)
+            .active(on)
+            .values_list("office", "start_date")
         )
+        offices = frozenset(office for office, _start in held)
         contacts = _account_contacts(person, on)
         former = _former_ownerships(person, lots | frozenset(contacts["account"]), on)
         former_moments = _former_moments(person, former["periods"]) if former["periods"] else ()
@@ -1116,6 +1128,14 @@ def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
         user_id=user_id,
         committee_ids=frozenset(committees),
         chair_committee_ids=frozenset(k for k, v in committees.items() if v == "chair"),
+        volunteer_since=max(
+            [
+                *seats,
+                *(start for _office, start in held),
+                *(start for role, start in granted if role == ARC_REVIEWER),
+            ],
+            default=None,
+        ),
     )
 
 

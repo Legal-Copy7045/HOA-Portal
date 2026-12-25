@@ -22,7 +22,7 @@ A request's page shows its progress, the owner's plans and photos, the neighbors
 
 ### Vote on the decision
 1. Under [[Vote on the decision]], choose the [[Outcome]]: approve, approve with conditions, send back for changes, or deny.
-2. Add any [[Conditions]] and your [[Reasons or comments]]. For a denial, name the [[Governing section (needed to deny)]].
+2. Add any [[Conditions]] and your [[Reasons or comments]]. A denial needs the [[Governing section (needed to deny)]].
 3. Choose [[Record decision]]. One vote to send it back or to approve pending a township permit returns it to the owner at once (unless someone voted to deny: then the whole committee decides). Other decisions need two reviewers to agree before the owner hears them; the letter names no reviewer.
 
 When the owner sends the township permit, one reviewer checks it: confirm it (no citation needed), or return it with comments if it isn't the permit.

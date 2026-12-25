@@ -2025,15 +2025,11 @@ def _paper_mail_items() -> list[Item]:
         held = owner_comms.held_mailing_ids()
         mailings = [m for m in mailings if m.pk not in held]
     titles = papermail.meeting_titles({m.meeting_id for m in mailings if m.meeting_id})
-    from governance import paper_voting
-
-    votes = paper_voting.titles(mailings)
     out = []
     for m in mailings:
         if m.kind == "voting":
             n = m.homes_count
-            vote = f" for {votes[m.pk]}" if m.pk in votes else ""
-            title = f"Send the paper voting notices{vote} ({n} home{'s' if n != 1 else ''})"
+            title = f"Send the paper voting notices ({n} home{'s' if n != 1 else ''})"
         elif m.meeting_id and m.meeting_id in titles:
             title = f"Paper notices for {titles[m.meeting_id]} not marked as mailed"
         else:

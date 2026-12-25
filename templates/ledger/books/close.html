@@ -8,7 +8,7 @@
 
   <div class="split">
     <div>
-      <section class="card" data-testid="close-period"><h2>{{ ev.label }}{% if ev.is_closed %} <span class="status tone-success">Closed</span>{% elif not ev.ended %} <span class="status">Not ended yet</span>{% elif needs_setup %} <span class="status tone-warning" data-testid="close-blocked">Can't close yet: {{ setup_headline }}</span>{% elif ev.passed %} <span class="status tone-success">Ready to close</span>{% else %} <span class="status tone-warning">{{ ev.blocking }} exception{{ ev.blocking|pluralize }}</span>{% endif %}</h2>
+      <section class="card" data-testid="close-period"><h2>{{ ev.label }}{% if ev.is_closed %} <span class="status tone-success">Closed</span>{% elif not ev.ended %} <span class="status">Not ended yet</span>{% elif needs_setup %} <span class="status tone-warning" data-testid="close-blocked">Can't close yet</span>{% elif ev.passed %} <span class="status tone-success">Ready to close</span>{% else %} <span class="status tone-warning">{{ ev.blocking }} exception{{ ev.blocking|pluralize }}</span>{% endif %}</h2>
         {% if ev.is_closed %}<p class="small">{{ ev.close.get_how_display }} on {{ ev.close.closed_at|date:"M j, Y" }}. Nothing can be posted or backdated into it; corrections go in the open month with a reference.</p>{% endif %}
         {# WD-BOARD-004: before the books are set up, one banner with the steps; the checks that read the books are not run and not listed. #}
         {% if needs_setup %}<div class="alert warning" data-testid="books-setup-first">{% icon "alert" %}<div><p><strong>{% if setup_missing_account %}Put this account in the books first{% else %}Set up the books first{% endif %}</strong></p>

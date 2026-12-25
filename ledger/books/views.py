@@ -158,13 +158,6 @@ def books_close(request):
             "needs_setup": bool(first) and not ev.is_closed,
             "setup_check": setup,
             "setup_missing_account": bool(left_out),
-            "setup_headline": (
-                "one bank account isn't in the books yet"
-                if left_out == 1
-                else f"{left_out} bank accounts aren't in the books yet"
-                if left_out
-                else "the books are not set up"
-            ),
             "waiting_checks": sum(1 for c in ev.checks if c.status == "pending"),
             "months": _month_list(),
             "years": _year_list(),
@@ -320,9 +313,8 @@ def books_action(request):
             else:
                 messages.info(
                     request,
-                    f"No late fee was posted: no home owes one for {start:%B %Y} any more (paid "
-                    "since, waived, on a payment plan, or posted already). There is nothing "
-                    "more to do here.",
+                    f"No late fee was posted: no home owes one for {start:%B %Y} now (paid "
+                    "since, waived, on a payment plan, or posted already).",
                 )
         elif action == "close":
             if period.startswith("FY"):

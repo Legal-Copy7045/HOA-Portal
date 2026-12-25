@@ -836,7 +836,7 @@ def act(user, action: str, request=None) -> str | None:
     elif action == "hide_first_month":
         from community import first_month
 
-        mark(user, K.DISMISSED, first_month.HIDDEN)
+        mark(user, K.DISMISSED, f"{first_month.HIDDEN}:{policy.roles_for(user).volunteer_since}")
         return reverse("home")
     elif action == "hide_all":
         mark(user, K.DISMISSED, ALL)

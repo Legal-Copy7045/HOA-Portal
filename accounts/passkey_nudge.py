@@ -101,7 +101,13 @@ def needs_backup(user) -> bool:
 def backup_reminded(user) -> bool:
     """After its first day the backup question is one line (issue 695): on a
     phone the whole sentence took a third of every page until a backup was added."""
-    return timezone.now() - user.date_joined > datetime.timedelta(days=1)
+    from core import policy
+
+    if timezone.now() - user.date_joined <= datetime.timedelta(days=1):
+        return False
+    # A long-time owner new to the board reads the whole sentence first, too.
+    began = policy.roles_for(user).volunteer_since
+    return began is None or timezone.localdate() > began + datetime.timedelta(days=1)
 
 
 def on_added(sender, request, user, authenticator, **kwargs) -> None:

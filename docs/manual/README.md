@@ -6,7 +6,7 @@ Everyone is invited by the board; there is no open sign-up. Everyone signs in wi
 
 Everyone chooses how the portal looks (System, Light or Dark, and one of seven color schemes) on **My profile → Appearance**, and how they get notices, statements and letters (email or mail) in one choice on My profile.
 
-This manual is kept up to date with each release. All names, addresses and emails in it are fictional.
+This manual matches release 0.86.0. All names, addresses and emails in it are fictional.
 
 ## Illustrated guides in Help
 

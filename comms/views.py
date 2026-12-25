@@ -367,7 +367,8 @@ def _announcement_page(request, announcement, form=None):
     readable = Announcement.objects.for_user(request.user)
     can_change = policy.can(request.user, "announcement.publish")
     corrected = announcement.corrected_by
-    if can_change and form is None and corrected is None:
+    can_correct = can_change and corrected is None and announcement.from_committee_id is None
+    if can_correct and form is None:
         title = announcement.title
         if not title.startswith("Correction: "):
             title = f"Correction: {title}"[:200]
@@ -379,7 +380,7 @@ def _announcement_page(request, announcement, form=None):
             "a": announcement,
             "volunteer_on": features.enabled("volunteering", request),
             "can_change": can_change,
-            "form": form if can_change and corrected is None else None,
+            "form": form if can_correct else None,
             "correction": readable.filter(pk=corrected).first() if corrected else None,
             "corrects": readable.filter(corrected_by=announcement.pk).first(),
         },
@@ -416,13 +417,14 @@ def announcement_take_down(request, pk):
     policy.require(request.user, "announcement.publish")
     down = request.POST.get("action") != "put_back"
     services.set_taken_down(announcement, down=down, actor=request.user, request=request)
-    messages.success(
-        request,
-        "Taken down. Owners no longer see it; the board still does. Emails already sent can't be "
-        "taken back."
-        if down
-        else "Put back. Owners see it again.",
-    )
+    if down:
+        words = "Taken down. Owners no longer see it; the board still does."
+        words += " Emails already sent can't be taken back."
+        if announcement.communication_id:
+            words += " Letters waiting on Paper mail still go out unless you cancel them there."
+    else:
+        words = "Put back. Owners see it again."
+    messages.success(request, words)
     return redirect("announcement_detail", pk=announcement.pk)
 
 

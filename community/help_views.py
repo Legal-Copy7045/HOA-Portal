@@ -464,9 +464,9 @@ def howto(request, key):
     from community import howtos
 
     policy.require(request.user, "help.view")
-    if key not in howtos.keys_for(request.user, request, board_view=True):
-        raise Http404
     found = howtos.get(key)
+    if found is None or key not in howtos.keys_for(request.user, request, board_view=True):
+        raise Http404
     where = found.where
     if found.side == "board":
         where = howtos.board_side_name(request.user)

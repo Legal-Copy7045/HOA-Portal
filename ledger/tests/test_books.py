@@ -968,7 +968,7 @@ def test_a_home_that_paid_after_month_end_is_not_asked_for(late, client):
     assert "1 home was late on October 31 and owes no late fee now" in check.note
     assert "1 late fee posted." in _post_all(client, w)
     assert not _check(close.evaluate_month(OCT), "late_fees").open_items
-    fees = LedgerEntry.objects.unscoped("t").filter(category="late_fee")
+    fees = LedgerEntry.objects.unscoped("t").filter(kind="late_fee")
     assert [f.lot_id for f in fees] == [w["lot_b"].pk]
 
 
@@ -985,5 +985,5 @@ def test_an_account_left_out_is_not_books_not_set_up(w, client):
     BankConnection.objects.create(provider="file", display_name="New", created_by=w["board"])
     client.force_login(w["board"])
     page = client.get(reverse("books_close")).content.decode()
-    assert "one bank account isn&#x27;t in the books yet" in page
+    assert "Put this account in the books first" in page
     assert "the books are not set up" not in page

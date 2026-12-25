@@ -696,8 +696,9 @@ def late_fee_rows(period: str) -> tuple[list[dict], int]:
     from ledger.services import late_fee_candidates
 
     start, end = periods.month_bounds(period)
-    rows = late_fee_candidates(year=start.year, month=start.month, on=end)
     today = timezone.localdate()
+    # Before the month's end, only homes already past the grace days.
+    rows = late_fee_candidates(year=start.year, month=start.month, on=min(today, end))
     if not rows or today <= end:
         return rows, 0
     still = {
@@ -725,7 +726,7 @@ def _late_fee_check(key: str) -> Check:
         homes = "1 home was" if settled == 1 else f"{settled} homes were"
         check.note = (
             f"{homes} late on {end:%B %-d} and owe{'s' if settled == 1 else ''} no late fee now: "
-            "paid since, or on a payment plan."
+            "paid since, on a payment plan, or not to be charged one."
         )
     for row in rows:
         check.items.append(

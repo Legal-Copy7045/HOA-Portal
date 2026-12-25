@@ -1038,7 +1038,8 @@ def arc_permit_decide(request, pk):
     req = _get(request, pk)
     form = PermitDecisionForm(request.POST)
     if not form.is_valid():
-        messages.error(request, "Check the permit form.")
+        chosen = form.errors.get("outcome")
+        messages.error(request, chosen[0] if chosen else "Check the permit form.")
         return redirect("arc_detail", pk=req.pk)
     try:
         decision = services.decide_permit(

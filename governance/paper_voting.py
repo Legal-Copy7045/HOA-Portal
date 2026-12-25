@@ -132,26 +132,6 @@ def existing(target):
         )
 
 
-def titles(mailings) -> dict[int, str]:
-    """Mailing id -> the name of the vote its letters are about, so several
-    voting mailings waiting at once can be told apart (issue 695)."""
-    found: dict[tuple, str] = {}
-    models = {"election_id": Election, "vote_id": Vote, "amendment_ballot_id": AmendmentBallot}
-    wanted = {
-        m.pk: (key, m.shared_values[key])
-        for m in mailings
-        for key in models
-        if m.kind == "voting" and (m.shared_values or {}).get(key)
-    }
-    for key, model in models.items():
-        ids = {pk for k, pk in wanted.values() if k == key}
-        if ids:
-            with system_access("voting mailing titles"):
-                rows = model.objects.filter(pk__in=ids).values_list("pk", "title")
-            found.update({(key, pk): title for pk, title in rows})
-    return {m: found[target] for m, target in wanted.items() if target in found}
-
-
 EMAIL_FAILED = (
     "We could not deliver the email with your voting link, so this letter comes by mail. Please "
     "check the email address on your profile."

@@ -263,7 +263,9 @@ def test_a_long_list_shows_the_most_urgent_and_folds_the_rest(rf, monkeypatch):
     monkeypatch.setattr("core.my_items.on_side", lambda found, side: found)
     monkeypatch.setattr("core.my_items.view_side", lambda r: "")
     monkeypatch.setattr(
-        waiting_strip, "_entry_for", lambda r, nav: {"name": "t", "count": 37, "keys": {"t": 37}}
+        waiting_strip,
+        "_entry_for",
+        lambda r, nav: {"name": "t", "count": len(items), "keys": {"t": len(items)}},
     )
     request = rf.get("/t/")
     request._nav_counts = {"t": 37}

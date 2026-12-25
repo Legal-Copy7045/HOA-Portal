@@ -74,11 +74,12 @@ def correct_announcement(
     require(actor, "announcement.publish")
     if announcement.audience not in (Audience.MEMBERS, Audience.BOARD):
         raise CommsError("Only announcements to all owners or to the board can be corrected here.")
+    if announcement.from_committee_id is not None:
+        # Its replies go to the committee, which a new one from the board would lose.
+        raise CommsError("The committee announces its own event again. You can take this one down.")
     with transaction.atomic():
         locked = Announcement.objects.select_for_update().get(pk=announcement.pk)
-        if AnnouncementChange.objects.filter(
-            announcement=locked, correction__isnull=False
-        ).exists():
+        if not Announcement.objects.uncorrected().filter(pk=locked.pk).exists():
             raise CommsError("This announcement already has a correction. Correct that one.")
         correction = publish_announcement(
             title=title,

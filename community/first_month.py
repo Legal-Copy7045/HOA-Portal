@@ -17,12 +17,12 @@ from django.urls import reverse
 from django.utils import timezone
 
 from community import checklist
-from community.models import Office, Role
+from community.models import Office
 from core import features, policy
 
 BOARD, ARC = "board", "arc"
 DASHBOARD_DAYS = 45  # the dashboard's line, counted from the day the office began
-HIDDEN = "first_month"  # the DISMISSED mark that takes the line off the dashboard
+HIDDEN = "first_month"  # the DISMISSED mark, with the day the office began: a later one shows
 
 
 @dataclass(frozen=True)
@@ -235,8 +235,8 @@ LISTS: dict[str, tuple[str, tuple[Task, ...]]] = {
             Task(
                 "queue",
                 "Look for requests that need you",
-                "Vote on each one, with your reasons for the owner. Two reviewers must agree on "
-                "an approval or a denial. Your own home and your neighbors' are left out.",
+                "Vote on each one, with your reasons for the owner. The request's page says how "
+                "many must agree. Your own home and your neighbors' are left out.",
                 "arc_list",
                 ("arc.view_all",),
                 "ARC review queue",
@@ -342,38 +342,15 @@ def lists(user, request=None) -> list[FirstMonth]:
     return out
 
 
-def _began(user) -> datetime.date | None:
-    """The day the newest of these offices, seats or roles began."""
-    from community.models import BoardSeat, OfficeHolding, RoleAssignment
-    from core.scoping import system_access
-
-    person = policy.roles_for(user).person_id
-    if not person:
-        return None
-    with system_access("own first month"):
-        days = [
-            *BoardSeat.objects.filter(person_id=person)
-            .active()
-            .values_list("term_start", flat=True),
-            *OfficeHolding.objects.filter(person_id=person)
-            .active()
-            .values_list("start_date", flat=True),
-            *RoleAssignment.objects.filter(person_id=person, role=Role.ARC_REVIEWER)
-            .active()
-            .values_list("start_date", flat=True),
-        ]
-    return max(days, default=None)
-
-
 def dashboard_line(user, request=None) -> dict | None:
     """One line on the dashboard while the office is new: its title, how far along, the page."""
     from community.models import HelpMark
 
     if not offices(user) or not checklist.enabled_for(user, request):
         return None
-    if (HelpMark.Kind.DISMISSED, HIDDEN) in checklist._marks(user):
+    began = policy.roles_for(user).volunteer_since
+    if (HelpMark.Kind.DISMISSED, f"{HIDDEN}:{began}") in checklist._marks(user):
         return None
-    began = _began(user)
     if began is None or timezone.localdate() - began > datetime.timedelta(days=DASHBOARD_DAYS):
         return None
     found = lists(user, request)
