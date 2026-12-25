@@ -318,10 +318,17 @@ def _carry(g, today: datetime.date) -> list:
         # Reserve money operating came to hold for another reason (F1).
         | {today}
     )
+    # Every day the balance changed: a later transfer may have paid that month already, and
+    # an earlier date must not take the balance below zero in between.
+    changed = set(
+        ReserveDue.objects.filter(posted_on__gte=g.posted_on, posted_on__lte=today).values_list(
+            "posted_on", flat=True
+        )
+    ) | {today}
     made = []
     for day in days:
         left = g.amount_cents - _paid_with([g.pk]).get(g.pk, 0)
-        cents = min(left, owed_in_all(day), owed_in_all(today))
+        cents = min(left, owed_in_all(day), *(owed_in_all(d) for d in changed if d > day))
         if cents <= 0:
             continue
         posted_on = periods.open_date(day)

@@ -2940,7 +2940,7 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
     """Stripe did not answer when the charge was sent. Look for the
     PaymentIntent it may have made; if there is none, send it again (the
     same idempotency key while Stripe still keeps it)."""
-    from payments import autopay_pause
+    from payments import autopay_pause, opening_hold
 
     checkout = attempt.checkout
     event = _method_event(attempt)
@@ -2976,6 +2976,8 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
         return  # G3: looked for above, but nothing new is sent before the day
     if autopay_pause.paused_now():
         return  # nor while the board paused them; no retry is promised either (#457 BUG-003)
+    if opening_hold.holds(attempt.lot_id):
+        return  # nor while the opening balance waits (#652)
     if state(attempt.account_id).method.payment_method_id != attempt.payment_method_id:
         # The payer changed the method since. The month is still owed: a failed
         # try, so they are told and the retry charges the new method (stand-in

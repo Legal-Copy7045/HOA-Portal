@@ -203,3 +203,21 @@ def test_the_sweep_counts_only_what_is_left_after_a_straddling_transfer(w, books
         _balances(books, 2_100_000, 500_000)
         prop = year_end.propose_sweep(2027, actor=w["board"][0])
         assert prop.release_cents == 10_000
+
+
+def test_a_part_left_out_before_never_pays_a_month_a_later_transfer_paid(move, monkeypatch):
+    """That month's date would take what is owed below zero in between."""
+    with monkeypatch.context() as m:
+        m.setattr(reserve_due, "_carry", lambda g, today: [])
+        _on(datetime.date(2027, 2, 1))
+        move(datetime.date(2027, 2, 10), 40_000)  # January, and $200.00 more
+        _on(datetime.date(2027, 3, 1))
+        move(datetime.date(2027, 3, 10), 20_000)  # February
+        _on(datetime.date(2027, 4, 1))
+    assert reserve_due.owed(datetime.date(2027, 4, 1)) == 20_000
+    _on(datetime.date(2027, 4, 2))
+    assert reserve_due.owed(datetime.date(2027, 4, 2)) == 0
+    assert _settled()[-1] == ("2027-03-31", 20_000)
+    for day in range(1, 60):
+        end = datetime.date(2027, 2, 1) + datetime.timedelta(days=day)
+        assert reserve_due.owed(end) >= 0, end
