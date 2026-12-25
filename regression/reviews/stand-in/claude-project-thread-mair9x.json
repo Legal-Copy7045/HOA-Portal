@@ -66,10 +66,12 @@
    "title": "My items asks a board member to approve a bill of their own vendor, which the service always refuses",
    "file": "core/my_items.py",
    "line": 351,
-   "outcome": "open",
+   "outcome": "catch-up",
    "history": [
     "fixed: Fixed in this release with a test"
-   ]
+   ],
+   "note": "Fixed for the vendor's own name and email; the rest is SIR-523",
+   "issue": "#645"
   },
   {
    "id": "BUG-001",
