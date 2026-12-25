@@ -31,6 +31,18 @@ MANUAL_FROM_DAY = 2
 DAILY_CHECK = datetime.time(7, 15)
 
 
+def on() -> bool:
+    """Whether the portal posts by itself: as the board recorded, else on once the date
+    of the first charge is recorded (D-SIMPLER). Without that date nothing is ever charged
+    because of a default."""
+    from community.rules import rule_origin
+    from ledger import go_live
+
+    if not rule("dues.auto_post"):
+        return False
+    return rule_origin("dues.auto_post") != "default" or go_live.first_charge_on() is not None
+
+
 def _now(now=None) -> datetime.datetime:
     return timezone.localtime(now or timezone.now())
 
@@ -51,6 +63,8 @@ def missed(now=None) -> dict | None:
 
     if not rule("dues.auto_post"):
         return _missed_by_hand(now)
+    if not on():
+        return None
     status = services.auto_post_status(now)
     if go_live.period_before_first_charge(status["month"].year, status["month"].month):
         return None  # G3: nothing is posted before the portal's first charge
@@ -125,7 +139,7 @@ def next_run(status: dict) -> datetime.date:
 
 def health():
     """core.health check "Monthly assessment posting": only when it is on."""
-    if not rule("dues.auto_post"):
+    if not on():
         return None
     m = missed()
     if m:

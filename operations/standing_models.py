@@ -30,8 +30,9 @@ class StandingApproval(AppendOnlyModel):
     # Whole numbers by Limit.key, as the board approved them. What counts now is
     # ``standing.State.limits``: a tolerance may be set below this maximum.
     limits = models.JSONField(default=dict, blank=True)
+    # Empty: on from the start (D-SIMPLER, ``operations.standing_start``).
     proposed_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     proposed_at = models.DateTimeField(default=timezone.now)
 
@@ -55,6 +56,7 @@ class StandingHow(models.TextChoices):
     ALONE = "alone", "Set by one board member alone"
     LOWERED = "lowered", "Limits lowered"
     REPLACED = "replaced", "Replaced by a newer one"
+    START = "start", "On from the start"
 
 
 class StandingApprovalStep(AppendOnlyModel):
@@ -62,7 +64,9 @@ class StandingApprovalStep(AppendOnlyModel):
 
     approval = models.ForeignKey(StandingApproval, on_delete=models.PROTECT, related_name="steps")
     step = models.CharField(max_length=8, choices=StandingStepKind.choices)
-    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     at = models.DateTimeField(default=timezone.now)
     how = models.CharField(max_length=10, choices=StandingHow.choices, blank=True)
     note = models.CharField(max_length=300, blank=True)  # the resolution, with "cited"

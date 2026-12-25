@@ -588,10 +588,20 @@ page: automations
 words: automatic automation automations auto approve bill invoice tolerance percent limit vendor lawn turn on off routine
 1. Open [[Automations]] (under Settings). Each card says what the portal would do and what still comes to a person.
 2. To approve a vendor's routine bills, choose the vendor and expense line under [[Approve routine bills]], fill in the expected amount, the tolerance and the most for a year, and choose [[Propose this vendor]].
-3. For the others, choose [[Propose turning it on]].
-4. Another board member opens the same page and chooses [[Approve]].
+3. To set up several at once, choose [[Set them up together]] instead: the limits are filled in, and another board member approves them all with one button.
+4. The ones that only save work, such as entering clear bills, are on from the start.
 5. To stop one, choose [[Turn off]]. It stops at once.
 The President or the Treasurer can change a tolerance with [[Set the tolerance]], up to what the board approved.
+
+### Turn on the automations that spend money or write to owners
+for: community.manage_rules
+page: automations_together
+words: automatic automation together one approval resolution statements collection notices late fees notices routine bills all at once
+1. Open [[Automations]] (under Settings) and choose [[Set them up together]].
+2. Check the limits, which are filled in for you. Uncheck what you don't want yet, and choose [[Propose the checked ones]].
+3. Another board member opens the same page and chooses the Approve all button.
+4. Copy the wording under [[One board resolution]] into the next board meeting's minutes. Once it has passed, add its number there.
+What isn't ready yet is listed at the bottom with what to do first.
 
 ### Check a bank payment the portal couldn't match
 for: invoice.record_payment
@@ -609,8 +619,8 @@ page: automations
 feature: books
 words: automatic automatically bank line rule learn code coding category repeat same way monthly list
 1. Open [[Automations]] and find Learn how to book bank lines.
-2. Set how many times people must have booked a line the same way, and the most one line may be. Propose it. Another board member approves it.
-3. The portal then starts the rule by itself, and emails the board the month's new rules.
+2. It is on from the start, as soon as it can work. You can change how many times people must have booked a line the same way, and the most one line may be.
+3. The portal starts the rule by itself, and emails the board the month's new rules.
 4. To end one that is wrong, press End beside it on [[Bank categories and rules]].
 
 ### Have next year's budget drafted
@@ -618,7 +628,7 @@ for: community.manage_rules
 page: automations
 words: automatic automatically draft next year budget contracts spending before fiscal year
 1. Open [[Automations]] and find Draft next year's budget.
-2. Choose how many days before the fiscal year to draft it, and propose it. Another board member approves it.
+2. It is on from the start, as soon as it can work. You can change how many days before the fiscal year it drafts.
 3. My items tells you when the draft is there. Change what is wrong, then put it before the board.
 
 ### Waive a late fee

@@ -79,6 +79,41 @@ def test_the_board_turns_it_on_and_a_routine_bill_is_approved(world, as_, effect
     assert standing.in_force("bills_routine", vendor.pk) is None
 
 
+@pytest.mark.scenario(FUNCTION, persona="president")
+def test_the_automations_are_set_up_together(world, as_, effects):
+    """D-SIMPLER-AUTO: one page, one approval by a second board member, one resolution."""
+    from operations import standing
+
+    url = reverse("automations_together")
+    effects.mark()
+    assert as_("president").get(url).status_code == 200
+    assert effects.nothing_changed(), effects.changes()
+    rows = [
+        standing.StandingApproval.objects.create(
+            kind=kind, limits=limits, proposed_by=world.user("president")
+        )
+        for kind, limits in (
+            ("vendor_certificates", {}),
+            ("late_fees", {"fee_cents": 25_00, "homes": 20, "bank_days": 3}),
+        )
+    ]
+    approve = {
+        "action": "approve",
+        "approval": [r.pk for r in rows],
+        "note": "Resolution 2027-02 (test)",
+    }
+    as_("president").post(url, approve)
+    assert standing.in_force("late_fees") is None  # never by the one who asked
+    as_("treasurer").post(url, approve)
+    for r in rows:
+        assert standing.in_force(r.kind).resolution == "Resolution 2027-02 (test)"
+    effects.mark()
+    for who in REFUSED:
+        assert as_(who).get(url).status_code == 403, who
+        assert as_(who).post(url, approve).status_code == 403, who
+    assert effects.nothing_changed(), effects.changes()
+
+
 @pytest.mark.scenario(FUNCTION)
 @pytest.mark.parametrize("who", REFUSED)
 def test_everyone_else_is_refused(world, as_, effects, who):

@@ -9,6 +9,9 @@ itself within the limits and shows people only the exceptions. Turning one on,
 raising a limit or changing its expense line needs that approval; any board member
 turns one off at once, and lowering a limit counts at once. A change is a
 new row: nothing is edited.
+Those marked ``start`` are on from the start (D-SIMPLER, owner 2026-12-25): they save
+work, spend nothing and send owners no bill, fee or notice
+(``operations.standing_start``). The board is emailed at every switch on or off.
 Within the board's approval the Treasurer or the President sets the tolerances
 alone (owner 2026-12-24; ``automation.set_tolerances``, whose offices the board
 chooses on Board permissions): a limit marked ``tolerance`` is approved by the
@@ -27,6 +30,8 @@ from __future__ import annotations
 
 import datetime
 from collections.abc import Callable
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 from django.db import transaction
@@ -90,6 +95,7 @@ class Spec:
     limits: tuple[Limit, ...] = ()
     expense_line: bool = False
     per_vendor: bool = False  # one approval in force for each vendor
+    start: bool = False  # on by itself once it can work, until a board member turns it off
     # Dotted names, imported when asked:
     check: str = ""  # (limits): raises StandingError when they don't go together
     not_ready: str = ""  # () -> why it can't be turned on yet, or ""
@@ -143,6 +149,10 @@ class State:
         return self.how == How.ALONE
 
     @property
+    def from_start(self) -> bool:
+        return self.how == How.START
+
+    @property
     def behind(self) -> list:
         """``people`` in a fixed order, for the pages."""
         return sorted(self.people, key=lambda u: u.pk)
@@ -188,7 +198,7 @@ def _stands_on(st: State, step) -> None:
     the approval it replaced: its people, its resolution and, when one person set
     that one alone, that too."""
     row = st.approval
-    st.how, st.people = step.how, {row.proposed_by, step.by}
+    st.how, st.people = step.how, {row.proposed_by, step.by} - {None}
     st.chain.append(row.pk)
     if step.how == How.LOWERED:
         st.lowered_by, st.lowered_at = step.by, step.at
@@ -206,7 +216,7 @@ def _stands_on(st: State, step) -> None:
         )
         if step is None:
             return
-        st.how, st.people = step.how, {step.approval.proposed_by, step.by}
+        st.how, st.people = step.how, {step.approval.proposed_by, step.by} - {None}
         st.proposed_by, st.approved_by, st.approved_at = step.approval.proposed_by, step.by, step.at
         st.chain.append(step.approval_id)
         said = step.approval.steps.filter(step=Step.CITED).last()
@@ -266,11 +276,11 @@ def same(st: State) -> bool:
 def hold(st: State) -> bool:
     """``same`` in the transaction that saves an action: turning it off or changing it
     waits for that transaction, or comes first."""
-    _lock(st.approval.kind)
+    lock_kind(st.approval.kind)
     return same(st)
 
 
-def _refuse_own(actor, spec: Spec, action: str, request, vendor) -> None:
+def refuse_own(actor, spec: Spec, action: str, request, vendor) -> None:
     """D65, before any transaction so the audit record stays."""
     if spec.refuse:
         named = {"vendor": vendor} if spec.per_vendor else {}
@@ -299,7 +309,7 @@ def _add(approval, step, *, actor, request, how="", note="", values=None) -> Non
     )
 
 
-def _lock(kind: str) -> None:
+def lock_kind(kind: str) -> None:
     lock("operations_standing", kind)
 
 
@@ -309,7 +319,7 @@ def _spec(kind: str) -> Spec:
     return SPECS[kind]
 
 
-def _checked(spec: Spec, limits: dict) -> dict:
+def checked(spec: Spec, limits: dict) -> dict:
     out = {}
     for x in spec.limits:
         value = limits.get(x.key)
@@ -375,16 +385,16 @@ def propose(
         category = ExpenseCategory.objects.filter(pk=category_id or 0, active=True).first()
         if category is None:
             raise StandingError("Choose the expense line.")
-    limits = _checked(spec, limits or {})
+    limits = checked(spec, limits or {})
     refusal = import_string(spec.not_ready)() if spec.not_ready else ""
     # One that is on but can't work now can still have its limits lowered.
     if refusal and in_force(kind, vendor.pk if vendor is not None else None) is None:
         raise StandingError(refusal)
-    _refuse_own(actor, spec, "standing_propose", request, vendor)
+    refuse_own(actor, spec, "standing_propose", request, vendor)
     alone = approval_rules.alone(spec.rule, actor, request)
     vendor_id = vendor.pk if vendor is not None else None
     with transaction.atomic():
-        _lock(kind)
+        lock_kind(kind)
         now = states(kind, vendor_id)
         on = next((s for s in now if s.status == IN_FORCE), None)
         same = (
@@ -393,7 +403,7 @@ def propose(
             and on.approval.category_id == (category.pk if category else None)
         )
         # The same limits with other people behind them is no lowering: it needs their approval.
-        others = same and (on.alone or actor not in on.people)
+        others = same and not on.from_start and (on.alone or actor not in on.people)
         tighter = on is not None and not others and _tightens(spec, on, category, limits)
         for st in now:
             if st.status == WAITING:  # the newest proposal replaces it
@@ -416,24 +426,76 @@ def propose(
             },
         )
         if tighter:
-            _approve(row, actor, request, how=How.LOWERED)
+            record_approval(row, actor, request, how=How.LOWERED)
         elif alone:
             approval_rules.record_alone(
                 spec.rule, actor, request, "standing.approve", row, basis=alone
             )
-            _approve(row, actor, request, how=How.ALONE)
+            record_approval(row, actor, request, how=How.ALONE)
     return row
 
 
-def _approve(row: StandingApproval, actor, request, *, how: str) -> None:
-    carried = {}
+def record_approval(row: StandingApproval, actor, request, *, how: str) -> None:
+    carried, was_on = {}, False
     for st in states(row.kind, row.vendor_id):
         if st.status == IN_FORCE:
+            was_on = True
             _add(st.approval, Step.ENDED, actor=actor, request=request, how=How.REPLACED)
             carried = _carried(SPECS[row.kind], st, row.limits)
     _add(row, Step.APPROVED, actor=actor, request=request, how=how)
     if carried:
         _add(row, Step.SET, actor=actor, request=request, how=How.LOWERED, values=carried)
+    if not was_on:
+        tell_switch([row], "on", actor)
+
+
+# In a batch (``telling_once``) the rows wait here for one email.
+_batch: ContextVar[list | None] = ContextVar("standing_batch", default=None)
+
+
+@contextmanager
+def telling_once(actor):
+    """Several switched on together: the board gets one email, not one each."""
+    rows: list[StandingApproval] = []
+    token = _batch.set(rows)
+    try:
+        yield
+    finally:
+        _batch.reset(token)
+    if rows:
+        tell_switch(rows, "on", actor)
+
+
+def title(row: StandingApproval) -> str:
+    return SPECS[row.kind].title + (f": {row.vendor.name}" if row.vendor else "")
+
+
+def tell_switch(rows: list[StandingApproval], way: str, actor) -> None:
+    """The board hears of every automation switched on or off (#702). ``actor`` None:
+    on from the start."""
+    from core import delayed
+
+    batch = _batch.get()
+    if batch is not None and way == "on":
+        batch.extend(rows)
+        return
+    names = [f"* {title(r)}: {SPECS[r.kind].does}" if way == "on" else title(r) for r in rows]
+    what = "An automation was" if len(rows) == 1 else f"{len(rows)} automations were"
+    if actor is None:
+        said = "From now on the portal does this by itself. The board can turn any of it off."
+    else:
+        said = f"{delayed.name(actor)} turned {way}:"
+    end = (
+        "Any board member can turn it off, or lower a limit, at once."
+        if way == "on"
+        else "People do this work again until it is turned back on."
+    )
+    where = f"#{rows[0].kind}" if len(rows) == 1 else ""
+    delayed.tell_board(
+        f"{what} turned {way}",
+        "\n".join([said, "", *names, "", end]),
+        f"{reverse('automations')}{where}",
+    )
 
 
 def _get(approval_id) -> StandingApproval:
@@ -454,7 +516,7 @@ def approve(approval_id, *, actor, request=None) -> StandingApproval:
         raise StandingError("This is already decided.")
     if row.category is not None and not row.category.active:
         raise StandingError("Its expense line is no longer used. Propose it again.")
-    _refuse_own(actor, spec, "standing_approve", request, row.vendor)
+    refuse_own(actor, spec, "standing_approve", request, row.vendor)
     alone = ""
     if row.proposed_by_id == actor.pk:
         alone = approval_rules.finish_alone(
@@ -468,14 +530,14 @@ def approve(approval_id, *, actor, request=None) -> StandingApproval:
     else:
         approval_rules.require_fresh(spec.rule, request, error=StandingError)
     with transaction.atomic():
-        _lock(row.kind)
+        lock_kind(row.kind)
         if state(_get(row.pk)).status != WAITING:
             raise StandingError("This is already decided.")
         if alone:
             approval_rules.record_alone(
                 spec.rule, actor, request, "standing.approve", row, basis=alone
             )
-        _approve(row, actor, request, how=How.ALONE if alone else How.SECOND)
+        record_approval(row, actor, request, how=How.ALONE if alone else How.SECOND)
     return row
 
 
@@ -486,7 +548,7 @@ def stop(approval_id, *, seen: str = "", actor, request=None) -> str:
     row = _get(approval_id)
     require(actor, STOP_PERMISSION)
     with transaction.atomic():
-        _lock(row.kind)
+        lock_kind(row.kind)
         row = _get(approval_id)
         was = state(row).status
         if was == OVER:
@@ -495,6 +557,8 @@ def stop(approval_id, *, seen: str = "", actor, request=None) -> str:
             raise StandingError("It was approved meanwhile. Turn it off instead, if you want to.")
         step = Step.DECLINED if was == WAITING else Step.ENDED
         _add(row, step, actor=actor, request=request)
+        if was == IN_FORCE:
+            tell_switch([row], "off", actor)
     return was
 
 
@@ -529,7 +593,7 @@ def set_tolerances(approval_id, values: dict, *, actor, request=None) -> State:
     row = _get(approval_id)
     spec = SPECS[row.kind]
     require(actor, SET_PERMISSION, matter=_matter(row), request=request)
-    _refuse_own(actor, spec, "standing_set", request, row.vendor)
+    refuse_own(actor, spec, "standing_set", request, row.vendor)
     mine = [x for x in spec.limits if x.tolerance and x.key in row.limits]
     if not mine:
         raise StandingError("This automation has no tolerance to set.")
@@ -545,7 +609,7 @@ def set_tolerances(approval_id, values: dict, *, actor, request=None) -> State:
             )
         wanted[x.key] = value
     with transaction.atomic():
-        _lock(row.kind)
+        lock_kind(row.kind)
         now = state(_get(row.pk))
         if now.status != IN_FORCE:
             raise StandingError("This is no longer in force.")
@@ -559,7 +623,6 @@ def set_tolerances(approval_id, values: dict, *, actor, request=None) -> State:
 def _tell_tolerances(row, mine, before: dict, after: dict, actor) -> None:
     from core import delayed
 
-    title = SPECS[row.kind].title + (f": {row.vendor.name}" if row.vendor else "")
     lines = [
         f"{x.label}: {x.words(after[x.key])} (was {x.words(before[x.key])}; the board approved at "
         f"most {x.words(row.limits[x.key])})"
@@ -567,10 +630,20 @@ def _tell_tolerances(row, mine, before: dict, after: dict, actor) -> None:
     ]
     delayed.tell_board(
         "An automation's tolerance was changed",
-        "\n".join([f"{delayed.name(actor)} set it for this automation.", "", title, *lines, ""])
+        "\n".join(
+            [f"{delayed.name(actor)} set it for this automation.", "", title(row), *lines, ""]
+        )
         + "\nAny board member can turn the automation off.",
         f"{reverse('automations')}#{row.kind}",
     )
+
+
+def resolution_note(note: str) -> str:
+    """Which board resolution it is, as typed."""
+    note = " ".join((note or "").split())[:300]
+    if len(note) < 5:
+        raise StandingError("Give the resolution's number or date, such as Resolution 2027-02.")
+    return note
 
 
 def cite(approval_id, *, note: str, actor, request=None) -> StandingApproval:
@@ -578,11 +651,9 @@ def cite(approval_id, *, note: str, actor, request=None) -> StandingApproval:
     by one person before there was a second board member."""
     row = _get(approval_id)
     require(actor, SPECS[row.kind].permission)
-    note = " ".join((note or "").split())[:300]
-    if len(note) < 5:
-        raise StandingError("Give the resolution's number or date, such as Resolution 2027-02.")
+    note = resolution_note(note)
     with transaction.atomic():
-        _lock(row.kind)
+        lock_kind(row.kind)
         if state(_get(row.pk)).status != IN_FORCE:
             raise StandingError("This is no longer in force.")
         _add(row, Step.CITED, actor=actor, request=request, note=note)
@@ -606,10 +677,25 @@ def decidable(st: State, user) -> bool:
 def my_items(user) -> list:
     """The standing approvals waiting for another board member."""
     from core.my_items import Item
+    from operations import standing_together
 
     if not any(can(user, p) for p in {s.permission for s in SPECS.values()}):
         return []
-    return [
+    mine = [s for s in request_cache.remember("standing_states", states) if decidable(s, user)]
+    together = [s for s in mine if s.approval.kind in standing_together.KINDS]
+    out = []
+    if len(together) > 1:
+        out.append(
+            Item(
+                "Automations",
+                f"Approve {len(together)} automations together",
+                "A board member proposed them. One approval counts for all of them.",
+                reverse("automations_together"),
+                "warning",
+            )
+        )
+        mine = [s for s in mine if s not in together]
+    return out + [
         Item(
             "Automations",
             f"Approve the portal {st.spec.asks}"
@@ -618,8 +704,7 @@ def my_items(user) -> list:
             reverse("automations") + f"#{st.approval.kind}",
             "warning",
         )
-        for st in request_cache.remember("standing_states", states)
-        if decidable(st, user)
+        for st in mine
     ]
 
 

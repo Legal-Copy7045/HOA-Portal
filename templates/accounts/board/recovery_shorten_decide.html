@@ -14,7 +14,7 @@
     {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
     {# The proposer may also approve when the approval rule allows one person (CodeRabbit sweep signin-security F013). #}
     {% if status == "pending" and mine %}
-      <form method="post" data-confirm="Withdraw your proposal? The recovery keeps its full wait.">{% csrf_token %}<input type="hidden" name="decision" value="withdraw"><div class="form-actions"><button type="submit" class="secondary">Withdraw my proposal</button></div></form>
+      <form method="post">{% csrf_token %}<input type="hidden" name="decision" value="withdraw"><div class="form-actions"><button type="submit" class="secondary">Withdraw my proposal</button></div></form>
     {% endif %}
     {% if status == "pending" and refusal and not mine %}
       <p class="small muted">{{ refusal }}</p>

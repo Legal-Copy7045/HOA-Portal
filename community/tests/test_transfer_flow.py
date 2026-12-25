@@ -312,7 +312,7 @@ def test_a_buyer_with_a_login_gets_the_welcome_letter_email(
     sent = [m for m in mail.outbox if m.to == [buyer.email]]
     assert len(sent) == 1 and sent[0].attachments[0][0] == "welcome-letter.pdf"
     event = AuditEvent.objects.get(action="welcome.letter_sent")
-    assert event.metadata == {"person_id": person.pk, "lot_id": w["lot"].pk, "how": "transfer"}
+    assert event.metadata == {"person_id": person.pk, "lot_id": w["lot"].pk, "how": "after_sale"}
     with system_access("test"):
         assert not Invitation.objects.filter(person=person).exists()
 

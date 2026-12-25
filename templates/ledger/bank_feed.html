@@ -24,7 +24,7 @@
 
       <section class="card"><h2>Matched</h2>
         {% if matches %}<ul class="list">{% for m in matches %}<li><span class="grow">{{ m.transaction.posted_on|short_date }} · {{ m.transaction.description|default:"(no description)" }} · {{ m.get_kind_display }} #{{ m.object_id }}</span><span>{{ m.transaction.amount_cents|cents }}</span>
-          {% if can_match %}<form method="post" action="{% url 'bank_match' %}" data-confirm="Undo this match? The bank line goes back to the lists above.">{% csrf_token %}<input type="hidden" name="action" value="undo"><input type="hidden" name="match" value="{{ m.pk }}"><button type="submit" class="secondary small">Undo</button></form>{% endif %}</li>{% endfor %}</ul>
+          {% if can_match %}<form method="post" action="{% url 'bank_match' %}">{% csrf_token %}<input type="hidden" name="action" value="undo"><input type="hidden" name="match" value="{{ m.pk }}"><button type="submit" class="secondary small">Undo</button></form>{% endif %}</li>{% endfor %}</ul>
         {% else %}<p class="muted small">None yet.</p>{% endif %}
       </section>
     </div>

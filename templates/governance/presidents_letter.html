@@ -13,7 +13,7 @@
 
   {% if skip %}<div class="alert warning" id="skipped" data-testid="letter-skipped">{% icon "alert" %}<div class="grow"><strong>Not sending a letter for {{ letter.fiscal_year }}.</strong> {{ skip.reason }}
     <div class="small muted">Decided by {{ skip.decided_by|person_name }} on {{ skip.decided_at|short_date }}. Nothing asks for this letter and it cannot change until the board sends it after all.</div>
-    <form method="post" action="{% url 'presidents_letter_action' letter.pk 'unskip' %}" class="form-actions" data-confirm="Send the {{ letter.fiscal_year }} letter after all? It carries on where it was.">{% csrf_token %}<input type="hidden" name="seen" value="{{ letter.updated_at.isoformat }}"><button type="submit" class="secondary">Send it after all</button></form></div></div>{% endif %}
+    <form method="post" action="{% url 'presidents_letter_action' letter.pk 'unskip' %}" class="form-actions">{% csrf_token %}<input type="hidden" name="seen" value="{{ letter.updated_at.isoformat }}"><button type="submit" class="secondary">Send it after all</button></form></div></div>{% endif %}
   {% if published %}<section class="card" id="published"><h2>Published</h2>
     <p>Signed by {{ published.signature }} on {{ published.signed_at|date:"F j, Y" }}. On owners' dashboards until {{ published.dashboard_until|date:"F j, Y" }}.</p>
     <ul class="list">

@@ -31,11 +31,11 @@
       <p data-testid="signups-waiting"><strong>Opening sign-ups is waiting for a second board member</strong> (asked {{ signups_waiting.action.proposed_at|date:"M j, g:i A" }}).</p>
       <div class="form-actions">
         {% if signups_can_agree %}<form method="post" action="{% url 'delayed_action' signups_waiting.action.pk 'agree' %}" class="inline">{% csrf_token %}<button type="submit" data-testid="signups-agree">Agree and open sign-ups</button></form>{% endif %}
-        {% if signups_can_close %}<form method="post" class="inline" data-confirm="Cancel opening sign-ups? Nothing changes.">{% csrf_token %}<input type="hidden" name="action" value="signups_close"><button type="submit" class="secondary" data-testid="signups-cancel">Cancel it</button></form>{% endif %}
+        {% if signups_can_close %}<form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="signups_close"><button type="submit" class="secondary" data-testid="signups-cancel">Cancel it</button></form>{% endif %}
       </div>
     {% else %}
       <p>Sign-ups are closed: owners can't get a sign-in code or a home letter yet. Open them when you are ready for owners to activate their accounts. Only account mail and home invitation letters go out; statements, notices and everything else stay held. A different board member agrees first.</p>
-      {% if signups_can_open %}<form method="post" data-confirm="Ask to open owner sign-ups? A different board member agrees first.">{% csrf_token %}<input type="hidden" name="action" value="signups_open"><div class="form-actions"><button type="submit" data-testid="signups-open-ask">Open sign-ups</button></div></form>{% else %}<p class="small muted">Only a board member can open sign-ups.</p>{% endif %}
+      {% if signups_can_open %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="signups_open"><div class="form-actions"><button type="submit" data-testid="signups-open-ask">Open sign-ups</button></div></form>{% else %}<p class="small muted">Only a board member can open sign-ups.</p>{% endif %}
     {% endif %}
   </section>{% endif %}
   {% if sending %}<section class="card" data-testid="mail-hold-sending"><h2>{% icon "lock" %} When mail was last opened</h2>{% include "comms/_held_release.html" %}</section>{% endif %}
@@ -56,6 +56,6 @@
     <p class="small muted" data-testid="mail-hold-board-only">Only a board member can open mail to the community.</p>
   {% elif can_close %}
     <section class="card"><h2>Hold mail again</h2><p>Only the board and the sysadmins will get messages until a board member opens mail again.</p>
-      <form method="post" data-confirm="Switch the pre-launch message hold back on?">{% csrf_token %}<div class="form-actions"><button type="submit" class="secondary" data-testid="mail-hold-on">Switch the hold back on</button></div></form></section>
+      <form method="post">{% csrf_token %}<div class="form-actions"><button type="submit" class="secondary" data-testid="mail-hold-on">Switch the hold back on</button></div></form></section>
   {% endif %}
 {% endblock %}

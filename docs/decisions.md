@@ -5778,3 +5778,17 @@ Owner: "I want to err more on automation and simplicity, ease of use, over absol
 **Trade-offs, accepted**: someone who has an owner's phone number and email can use a passkey of theirs until the owner opens the email's link, where before they had a day's delay; they could already sign in as that owner, and money and board powers are not reachable that way. They could also sign a document electronically with it, which a phone code alone never allows. A board member acting in bad faith has 24 hours of notice against them instead of seven days, with every other member emailed. The confirmation boxes stay for money, mass mailings, deleting and taking access away.
 
 **The link that removes a new passkey** is public, signed, lasts 7 days and is asked for by button, since mail scanners open links. It can only take access away, never give it: the new method, everything added after it and a sign-in phone changed since go, also when the method itself was removed meanwhile. A login with no email on file can't be told, so its new passkey still waits.
+
+## D-SIMPLER-AUTO. Automations on from the start, and the rest set up together (owner, 2026-12-25)
+
+**Asked**: "I want to err more on automation and simplicity, ease of use, over absolute security", and from the list of changes: "yes but keep arcs with the human" (helper automations on from the start), yes to one page and one approval for the ones that spend or write to owners, and yes to one board member for small things from the start. Changes D-AUTOMATIONS ("everything starts off") and D-ONE-APPROVER ("off until the board turns it on").
+
+**On from the start**: clear bills entered, bill payments recorded from the bank, bank rules learned, vendors asked for papers, meetings prepared, owners' requests acknowledged, the budget drafted, the recovery test counted as the drill, and one board member for a journal entry or charge-back up to $100, a letter to one person, and a payment plan up to $1,000 over six months. Each turns on when it can work. One that the board ever proposed, declined, set or turned off is left alone. Also on by default: posting the monthly assessment, but only once the date of the first portal charge is recorded, so a default never charges anybody; and the welcome letter to a new owner with a login.
+
+**Stay with people**: everything of the ARC (requests checked in, neighbors' scanned answers), and the lighter access review.
+
+**Set up together**: paper statements, the first two collection notices, late fees, standard notices, vendors' certificates and routine bills. One page with the limits filled in, one approval by a second board member, one resolution. Each is still its own approval with its own limits, and any one can be turned off.
+
+**The board hears** of every switch on or off by email, in one email when several change together.
+
+**Trade-off**: nobody approves the helper automations first. They spend nothing, send no bill, fee or notice, and what they do is listed on the page. A small journal entry or charge-back can be entered and finished by one person; the board is emailed each time and the total in 30 days is limited.

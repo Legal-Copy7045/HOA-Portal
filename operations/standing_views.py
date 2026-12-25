@@ -13,7 +13,7 @@ from django.utils.module_loading import import_string
 
 from core import features, policy
 from core.money import parse_cents
-from operations import standing
+from operations import standing, standing_start, standing_together
 from operations.models import ExpenseCategory, Vendor
 from operations.standing import SPECS, Limit, Spec, StandingError, State
 
@@ -124,6 +124,7 @@ def _entry(spec: Spec, states: list[State], user) -> dict:
         "waiting": [s for s in mine if s.status == standing.WAITING],
         "fields": _fields(spec, None),
         "not_ready": import_string(spec.not_ready)() if spec.not_ready else "",
+        "waits": not on and standing_start.waits(spec),
         "recent": import_string(spec.recent)() if spec.recent and on else [],
     }
 
@@ -152,7 +153,20 @@ ELSEWHERE = (
         "rule-books.auto_match",
         "bank_feeds",
     ),
-    ("Post the assessments", "dues.auto_post", "community_settings", "rule-dues.auto_post", ""),
+    (
+        "Post the assessments",
+        "ledger.autopost.on",
+        "community_settings",
+        "rule-dues.auto_post",
+        "",
+    ),
+    (
+        "Email the welcome letter to a new owner who has a login",
+        "welcome.after_sale",
+        "community_settings",
+        "rule-welcome.after_sale",
+        "",
+    ),
 )
 
 
@@ -205,6 +219,10 @@ def automations(request):
                 if s.status == standing.WAITING
             ],
             "entries": [_entry(spec, states, request.user) for spec in SPECS.values()],
+            "together": bool(
+                {s.kind for s in SPECS.values() if s.kind in standing_together.KINDS}
+                - {s.approval.kind for s in states if s.status == standing.IN_FORCE}
+            ),
             "elsewhere": _elsewhere(),
             "may_propose": policy.can(request.user, standing.PERMISSION),
             "vendors": Vendor.objects.filter(active=True).order_by("name"),

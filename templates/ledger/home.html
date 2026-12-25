@@ -27,7 +27,7 @@
     {% for m in month_options %}{% for note in m.notes %}<div class="alert warning" data-testid="month-note">{% icon "alert" %}<span>{{ note }}</span></div>{% endfor %}{% endfor %}
     <details class="panel" id="post-monthly-panel"{% if auto.missed %} open{% endif %}><summary>Post the monthly {% term "term" %}</summary><div class="panel-body">
     <section id="post-monthly" aria-label="Post the monthly {% term "term" %}">
-      {% if dues_cents and auto_post %}
+      {% if dues_cents and auto_post and not first_charge_on %}
       <div data-testid="auto-post">
       <p>Posted automatically on the 1st of each month{% if can_change_settings %} (<a href="{% url 'community_settings' %}#rule-dues.auto_post">Community settings → change</a>){% else %} (Community settings){% endif %}.</p>
       {% if first_charge_on %}<p data-testid="first-charge-later">The first portal charge is for {{ first_charge_on|date:"F Y" }}. Nothing is posted before it.</p>{% endif %}
@@ -36,6 +36,8 @@
       {% if auto.missed %}<div class="alert warning" data-testid="auto-post-missed">{% icon "alert" %}<span>{{ auto.month|date:"F" }} hasn't been posted yet{% if auto.homes %} to every home{% endif %}; the automatic posting may have failed.{% if auto.reason_text %} ({{ auto.reason_text }}.){% endif %}</span></div>
       <form method="post" class="inline-form" data-confirm="Charge every home {{ dues_cents|cents }} for {{ auto.month|date:'F Y' }}? Homes already charged for that month are skipped.">{% csrf_token %}<input type="hidden" name="period" value="{{ auto.period }}"><button type="submit">Post {{ auto.month|date:"F Y" }} to every home</button></form>{% endif %}
       </div>
+      {% elif dues_cents and first_charge_on and auto_post %}
+      <p data-testid="first-charge-later">The first portal charge is for {{ first_charge_on|date:"F Y" }}. It is posted by itself on the 1st of that month.</p>
       {% elif dues_cents and first_charge_on and not default_period %}
       <p data-testid="first-charge-later">The first portal charge is for {{ first_charge_on|date:"F Y" }}. That month can be posted here closer to the day.</p>
       {% elif dues_cents %}
@@ -45,7 +47,7 @@
       </form>
       <p class="small" data-testid="dues-preview">Will charge <strong>{{ dues_lots }} home{{ dues_lots|pluralize }} {{ dues_cents|cents }} each</strong> ({{ dues_total|cents }} in all) for the month first offered; each month in the list shows its own amount.</p>
       <p class="muted small">Uses the monthly {% term "term" %} amount in effect for that month (Community settings, or an adopted budget). A home already charged for that month is skipped, so posting twice is safe.</p>
-      <p class="small muted" data-testid="auto-post-hint">Or switch on automatic posting in {% if can_change_settings %}<a href="{% url 'community_settings' %}#rule-dues.auto_post">Community settings</a>{% else %}Community settings{% endif %}.</p>
+      <p class="small muted" data-testid="auto-post-hint">{% if auto_post_waits %}Once the date of the portal's first charge is recorded, the portal posts by itself on the 1st. See{% else %}Or switch on automatic posting in{% endif %} {% if can_change_settings %}<a href="{% url 'community_settings' %}#rule-dues.auto_post">Community settings</a>{% else %}Community settings{% endif %}.</p>
       {% else %}
       <p class="muted small">No monthly {% term "term" %} amount is set. Set it in <a href="{% url 'community_settings' %}">Community settings</a> first.</p>
       {% endif %}

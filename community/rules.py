@@ -247,9 +247,10 @@ REGISTRY: dict[str, RuleSpec] = {
             "dues.auto_post",
             "Post the monthly {term} automatically on the 1st",
             BOOL,
-            "false",
+            "true",
             "Dues",
-            "Board decision. Otherwise the board posts each month with a button.",
+            "On from the start (D-SIMPLER), once the date of the portal's first charge is "
+            "recorded. Turned off, the board posts each month with a button.",
         ),
         RuleSpec(
             "dues.prorate_first_month",
@@ -3574,10 +3575,11 @@ REGISTRY["welcome.after_sale"] = RuleSpec(
     "welcome.after_sale",
     "Email the welcome letter to a new owner who already has a login",
     BOOL,
-    "false",
+    "true",
     "Notices",
-    "When an ownership is recorded after a sale, a new owner who already has a portal login "
-    "gets the welcome letter by email (PDF attached). New owners without a login get it inside "
+    "On from the start (D-SIMPLER). When an ownership is recorded after a sale, a new owner "
+    "who already has a portal login gets the welcome letter by email (PDF attached). New "
+    "owners without a login get it inside "
     "their invitation anyway.",
 )
 

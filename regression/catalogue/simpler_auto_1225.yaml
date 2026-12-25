@@ -1,0 +1,13 @@
+# Automations on from the start, and the rest set up together (D-SIMPLER-AUTO, owner 2026-12-25).
+- feature: "The automations that only save work turn themselves on once they can work, with one email to the board; one the board ever set, declined or turned off is left alone, and nothing of the ARC, no spending and no notice to owners is among them"
+  since: "0.200.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_standing_start\\.py::", "^manual:automations are on from the start"]
+- feature: "The automations that spend money or write to owners are proposed on one page with the limits filled in, approved by a second board member with one button and covered by one resolution"
+  since: "0.200.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_standing_together\\.py::", "^scenarios: .*automations_are_set_up_together", "^manual:the automations that spend are set up together"]
+- feature: "The monthly assessment posts by itself from the start, but never before the date of the portal's first charge is recorded"
+  since: "0.200.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_autopost\\.py::"]

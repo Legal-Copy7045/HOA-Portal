@@ -10,7 +10,7 @@
 - feature: "The welcome letter is the body of every printed invitation with the activation code box below it, and opens the first emailed invitation (not reminders)"
   since: "0.56"
   match: ["^unit:community/tests/test_welcome_letter.py::test_printed_invitations_carry_the_letter_and_the_code", "^unit:community/tests/test_welcome_letter.py::test_the_emailed_invitation_opens_with_the_letter", "^unit:community/tests/test_welcome_letter.py::test_the_invitation_preview_shows_the_opening"]
-- feature: "Optional welcome letter after a sale (off by default, in the setup wizard): emailed with a PDF to a new owner with a login on a home that had a different earlier owner, audited with ids only; never to first owners or people without a login"
+- feature: "Optional welcome letter after a sale (on by default, in the setup wizard): emailed with a PDF to a new owner with a login on a home that had a different earlier owner, audited with ids only; never to first owners or people without a login"
   since: "0.56"
   match: ["^unit:community/tests/test_welcome_letter.py::test_after_sale_"]
 - feature: "Who can do what lists each board office with the duties recorded from the Bylaws (rule group Board offices, no defaults, cited, in the setup wizard) and the portal jobs routed to it; owners read them; offices grant no extra permission"

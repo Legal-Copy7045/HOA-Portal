@@ -239,6 +239,7 @@ Status: **changed** = rewritten in 0.60.0 (this inventory's branch); **specific*
 |---|---|---|---|---|---|---|
 | Your request arrived (D-ROUTINE-ANSWERS) | an owner's request comes in while "Requests acknowledged" is on | the person who asked, at their sign-in address | `[OCF] Request #N received` | that a person answers it and by when; for a general question, up to five documents every owner may open; the request's link | `governance/routine_answers.py:received` | specific |
 | Paper statements the portal didn't send (D-STATEMENT-AUTO) | the automation did not mail a month's statements | the board | `The paper statements for <month> were not mailed` | why, what to do, link to Paper mail | `comms/statement_autosend.py:_tell_board` | specific |
+| An automation was turned on or off (D-SIMPLER-AUTO) | a board member turns one or several on or off, or the portal turns on those that are on from the start | the board | `An automation was turned on`, or `N automations were turned on` / `off` | who did it, what each one does, that any board member can turn it off, link to Automations | `operations/standing.py:tell_switch` | new |
 
 ## Added in 0.189.0 (collection notices, late fees and standard notices by themselves)
 

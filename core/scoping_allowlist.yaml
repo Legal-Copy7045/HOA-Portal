@@ -2375,6 +2375,10 @@
   "start_on_staff_reply": {uses: 1, reason: "reply moves to in progress"}
   "submit_request": {uses: 1, reason: "open request cap"}
   "submit_request_for_person": {uses: 1, reason: "request for person"}
+"operations/standing_start.py":
+  "run": {uses: 1, reason: "automations on from the start: which kinds had a row already, and turning on the rest; no owner data"}
+"operations/standing_together.py":
+  "_mailing_cents": {uses: 1, reason: "automations: how many homes there are, for the price of a letter to each"}
 "operations/vendor_chase.py":
   "run": {uses: 1, reason: "the daily job asks vendors for documents (no signed-in actor)"}
 "operations/vendor_checks.py":

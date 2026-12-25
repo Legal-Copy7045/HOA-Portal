@@ -247,7 +247,8 @@ def _sale(django_capture_on_commit_callbacks, *, with_login=True):
     return buyer, lot
 
 
-def test_after_sale_is_off_by_default(django_capture_on_commit_callbacks):
+def test_after_sale_sends_nothing_once_turned_off(django_capture_on_commit_callbacks):
+    _set_rule("welcome.after_sale", "false")
     _sale(django_capture_on_commit_callbacks)
     assert not [m for m in mail.outbox if m.attachments]
     assert not AuditEvent.objects.filter(action="welcome.letter_sent").exists()
@@ -277,7 +278,7 @@ def test_the_after_sale_setting_is_in_the_wizard():
     from community.rules import REGISTRY
 
     spec = REGISTRY["welcome.after_sale"]
-    assert spec.default == "false"
+    assert spec.default == "true"
     groups = {g for step in setup.STEPS for g in getattr(step, "groups", ())}
     assert spec.group in groups
 
