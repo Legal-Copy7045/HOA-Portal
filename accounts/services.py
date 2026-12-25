@@ -357,8 +357,9 @@ def close_letters_of_ended_owner(person_id: int, lot_id: int, *, actor, request=
         for invitation in open_:
             invitation.revoked_at = now
             invitation.revoked_by = _actor_user(actor)
-            invitation.set_token_hash("")
-            invitation.save(update_fields=["revoked_at", "revoked_by", "token_hash", "past_hashes"])
+            # The hash stays: it ties one mailed letter's owners together, and a
+            # closed invitation opens nothing (accounts.rollout._letter_under_way).
+            invitation.save(update_fields=["revoked_at", "revoked_by"])
             record_event(
                 "invite.revoked",
                 actor=_actor_user(actor),
@@ -706,7 +707,8 @@ FIRST_EMAIL_WINDOW = timedelta(days=30)
 def _first_email_set_by(person_id: int):
     """When a board member recorded an email in the last 30 days for someone who had
     none: the login of whoever recorded the one on record now, else None. An email that
-    replaced an owner's own isn't meant: the older address is told of the sign-up."""
+    replaced an owner's own isn't meant: the older address is told of the sign-up. Nor is
+    one from the register import or a merge of two records: by design (D-LETTER-TENANT)."""
     from audit.models import AuditEvent
 
     events = list(

@@ -101,7 +101,7 @@ def invite_who(request):
     ]
     if not owners:
         request.session.pop(SESSION_WHO, None)
-        return render(request, INVALID, status=404)
+        return render(request, INVALID, invite_reasons.why(state.get("hash", "")), status=404)
     error = ""
     if request.method == "POST":
         chosen = next((inv for inv in owners if str(inv.pk) == request.POST.get("owner", "")), None)

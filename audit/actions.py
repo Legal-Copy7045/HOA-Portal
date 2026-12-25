@@ -292,7 +292,7 @@ _SPECS = [
     ),
     _spec(
         "invite.letters_to_tenant_home",
-        "Invitation letters mailed to a home with a tenant, as the board member confirmed",
+        "Invitation letter for mailing to a home with a tenant, as the board member confirmed",
         "person_ids",
     ),
     _spec("invite.letters_mailed", "Printed invitation letters recorded as mailed", "count"),

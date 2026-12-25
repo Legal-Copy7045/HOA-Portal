@@ -10,15 +10,18 @@
   {# D-INVITE-WHY: only the full link or code gets one of these (accounts/invite_reasons.py). #}
   {% elif why == "used" %}
   <h1>You already activated this account</h1>
-  <p>You're done with this invitation. Just sign in.</p>
+  {% if setup %}<p>You haven't chosen how you sign in yet. Get a new link to finish.</p>
+  <div class="form-actions"><a class="btn block" href="{% url 'signin_help_setup' %}">Get a new setup link</a></div>
+  <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a></div>{% else %}<p>You're done with this invitation. Just sign in.</p>
   <div class="form-actions"><a class="btn block" href="{% url 'account_login' %}">Sign in</a></div>
-  <p class="small">Stopped before you chose how to sign in? <a href="{% url 'signin_help_setup' %}">Get a new setup link</a></p>
+  <p class="small">Stopped before you chose how to sign in? <a href="{% url 'signin_help_setup' %}">Get a new setup link</a></p>{% endif %}
   {% elif why == "home_used" %}
   <h1>This code was already used</h1>
-  <p>An owner of your home has activated an account with it. If that was you, just sign in.</p>
-  <div class="form-actions"><a class="btn block" href="{% url 'account_login' %}">Sign in</a></div>
+  {% if setup %}<p>An owner of your home activated an account with it but hasn't chosen how to sign in yet. If that was you, get a new link to finish.</p>
+  <div class="form-actions"><a class="btn block" href="{% url 'signin_help_setup' %}">Get a new setup link</a></div>{% else %}<p>An owner of your home has activated an account with it. If that was you, just sign in.</p>
+  <div class="form-actions"><a class="btn block" href="{% url 'account_login' %}">Sign in</a></div>{% endif %}
   <p>If it was another owner of your home, ask them to invite you, or ask the board{% if contact %}: {{ contact }}{% endif %}.</p>
-  <p class="small">Stopped before you chose how to sign in? <a href="{% url 'signin_help_setup' %}">Get a new setup link</a></p>
+  {% if setup %}<div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a></div>{% else %}<p class="small">Stopped before you chose how to sign in? <a href="{% url 'signin_help_setup' %}">Get a new setup link</a></p>{% endif %}
   {% elif why == "replaced" %}
   <h1>There's a newer invitation</h1>
   <p>{% if letter %}This code was replaced by a newer letter. Use the code in the newest one.{% else %}This link was replaced by a newer one. Open the most recent invitation email and use the link in it.{% endif %}</p>

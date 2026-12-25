@@ -301,6 +301,14 @@ def test_a_refund_seen_while_the_request_waits_is_left_to_the_board(r):
     assert alert.resolved_at is None and "waiting for approval" in alert.detail
 
 
+def test_one_already_refunded_at_stripe_is_not_approved(r):
+    req = _ask(r)
+    _refund_at_stripe(r, 5_000)
+    sync.poll_recorded()
+    with pytest.raises(RefundRequestError, match="already shows a refund"):
+        refund_requests.approve(req, actor=r["board2"])
+
+
 # --- Pages -------------------------------------------------------------------------------------
 
 

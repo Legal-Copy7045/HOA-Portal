@@ -282,7 +282,8 @@ fi
 # A release that changes the database (it brings or changes a migration) gets a backup of the
 # portal as it is first, before the code moves (review 2026-12-25): the way back from a
 # migration that fails or converts something wrongly is then minutes old, not last night's.
-# Nothing for a person to do; a backup that fails stops the update with nothing changed.
+# Nothing for a person to do; a backup that fails stops the update with nothing changed
+# (when only its off-site copy fails, the update warns and goes on).
 # (A preview is checked out further up and is only ever a test system's.)
 if [ -z "${PREVIEW:-}" ] && [ "$AHEAD" -eq 0 ] && [ "${HOA_UPDATE_BACKUP:-1}" != "0" ]; then
   MIGRATIONS="$(g diff --name-only HEAD "$TARGET" -- '*/migrations/*.py')"

@@ -391,13 +391,19 @@ def sent_today(now=None) -> int:
     """Invitation and reminder emails queued since midnight (community time),
     counted from the audit log: every new email invitation (batches, Invite
     everyone, a person's page, an approved account change) and every
-    re-send or reminder. Printed letters are not email."""
+    re-send or reminder. Printed letters are not email, and a setup link an owner
+    sent themselves is not the board's."""
+    from accounts.setup_requests import SELF_SENT
     from audit.models import AuditEvent
 
     events = AuditEvent.objects.filter(
         action__in=("invite.created", "invite.resent"), occurred_at__gte=_day_start(now)
     )
-    return events.count() - events.filter(metadata__channel=InvitationChannel.PAPER).count()
+    not_ours = events.filter(metadata__channel=InvitationChannel.PAPER).count()
+    not_ours += AuditEvent.objects.filter(
+        action=SELF_SENT, occurred_at__gte=_day_start(now)
+    ).count()
+    return events.count() - not_ours
 
 
 def signups_closed() -> bool:
@@ -785,14 +791,26 @@ def tenant_lot_ids() -> set[int]:
         )
 
 
-def _streets(address: str) -> set[str]:
-    """The lines of an address as keys that compare two spellings of one street ("12
-    Example Ln." and "12 Example Lane"), a whole address kept on one line included."""
-    from comms.postgrid import split_one_line
+def _names_street(address: str, home) -> bool:
+    """Whether a line of ``address`` names the home's street, however it is spelled
+    ("12 Example Ln." and "12 Example Lane"), with its town on the same line or not."""
     from community.transfer_flow import _street_key
 
-    lines = [x.strip() for x in (address or "").splitlines() if x.strip()]
-    return {_street_key((split_one_line(x) or [x])[0]) for x in lines} - {""}
+    first = (home.street_address or "").strip().split("\n")[0]
+    parts = [_street_key(part) for part in first.split(",")]
+    # "Unit 2, 7 Example Lane": the street is the part that starts with its number.
+    street = next((p for p in parts if p[:1].isdigit()), parts[0])
+    if not street:
+        return False
+    whole = f" {_street_key(first)} "
+    for line in address.splitlines():
+        if f" {street} " in f" {_street_key(line)} ":
+            return True
+        # The home typed with its town and no comma: "7 Example Lane Hillcrest PA".
+        for part in (_street_key(p) for p in line.split(",")):
+            if part[:1].isdigit() and " " in part and f" {part} " in whole:
+                return True
+    return False
 
 
 def reaches_tenant(person, lot, tenants=None) -> bool:
@@ -811,9 +829,7 @@ def reaches_tenant(person, lot, tenants=None) -> bool:
     address, _source = postal_address(person, lot)
     if not address.strip():
         return lot.pk in tenants
-    goes_to = _streets(address)
-    # The street alone: the lot's first line (its town may be on the same line).
-    return any(_streets((h.street_address or "").strip().split("\n")[0]) & goes_to for h in rented)
+    return any(_names_street(address, h) for h in rented)
 
 
 def _own_address_first(groups) -> tuple[list, list]:
@@ -1018,10 +1034,11 @@ def invitation_letter_pdf(inv: Invitation, *, final: bool = False) -> bytes:
     if letter_home is not None:
         # The home the letter was made for comes first (an owner of two homes).
         homes = [letter_home, *(h for h in homes if h.pk != letter_home.pk)]
-    siblings = letter_siblings(inv)
+    # Not an owner who left the deed since (a sale planned for a later day).
+    siblings = [inv, *(s for s in letter_siblings(inv)[1:] if services.matches_record(s))]
     code = "X" * CODE_LENGTH
     if final:
-        if inv.status in ("accepted", "revoked", "expired"):
+        if inv.status in ("accepted", "revoked", "expired") or not services.matches_record(inv):
             raise RolloutError("This invitation can no longer be used.")
         code = _letter_code()
         with transaction.atomic():
@@ -1087,13 +1104,19 @@ def _letter_under_way(entry) -> bool:
         # The mailing names one of the home's owners and its letter covers them
         # all, also once that one's own invitation is replaced.
         with system_access("printed invitation: one letter"):
-            keys |= set(
+            others = list(
                 Invitation.objects.filter(
                     channel=InvitationChannel.PAPER,
                     letter_lot_id=inv.letter_lot_id,
                     token_hash=inv.token_hash,
-                ).values_list("pk", flat=True)
+                ).select_related("person")
             )
+            # Not a letter still waiting for someone who left: it can't be printed.
+            keys |= {
+                o.pk
+                for o in others
+                if o.sent_at is not None or (o.revoked_at is None and services.matches_record(o))
+            }
     return any(document_send.mailed_since("invitation", str(k), since) for k in sorted(keys))
 
 
@@ -1115,13 +1138,6 @@ def _mail_letters(person_ids, *, mail_class: str, actor, request, to_home=(), se
             "it was mailed and got lost, use Print letters."
         )
     groups, sent_home = _confirmed_groups(fresh[:MAX_BATCH], to_home=to_home, seen=seen)
-    if sent_home:
-        record_event(
-            "invite.letters_to_tenant_home",
-            actor=actor,
-            request=request,
-            metadata={"person_ids": ",".join(str(x) for x in sent_home)},
-        )
     held_out = len(fresh[:MAX_BATCH]) - sum(len(g) for _l, g in groups)
     out["skipped"] += held_out
     for lot, group in groups:
@@ -1149,6 +1165,13 @@ def _mail_letters(person_ids, *, mail_class: str, actor, request, to_home=(), se
             out["skipped"] += len(invs)
             continue
         out["mailings"].append(result["mailing_id"])
+        if inv.person_id in sent_home:
+            record_event(
+                "invite.letters_to_tenant_home",
+                actor=actor,
+                request=request,
+                metadata={"person_ids": ",".join(str(i.person_id) for i in invs)},
+            )
         post = result["post"]
         if post in ("service", "service_queued"):
             out["sent"] += 1
@@ -1360,10 +1383,10 @@ def letter_went_out(inv: Invitation, when, by=None) -> int:
 
 def _mark_mailed(wanted: set[int], *, when, by, request) -> int:
     with transaction.atomic(), system_access("record letters mailed"):
-        # A home's letter covers its owners (D-OWNER-SETUP): mark them all.
+        # A home's letter covers its owners (D-OWNER-SETUP): mark them all, also when
+        # the one it was addressed to has left since and their own invitation is closed.
         hashes = set(
-            Invitation.objects.pending()
-            .filter(pk__in=wanted, channel=InvitationChannel.PAPER)
+            Invitation.objects.filter(pk__in=wanted, channel=InvitationChannel.PAPER)
             .exclude(token_hash="")  # nosec B106 - an empty hash, not a password
             .values_list("token_hash", flat=True)
         )

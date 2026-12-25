@@ -9,6 +9,7 @@ import re
 from unittest import mock
 
 import pytest
+from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages import get_messages
 from django.core import mail
 from django.urls import reverse
@@ -160,6 +161,14 @@ def test_the_co_owner_with_their_own_address_gets_the_homes_letter(board, rented
         ("7 Rented Lane", "7 Rented Ln, Hillcrest, PA 17000", True),
         ("7 Rented Lane", "Morgan Lee\n7 Rented Lane\nHillcrest, PA 17000", True),
         ("7 Rented Lane", "17 Rented Lane\nHillcrest, PA 17000", False),
+        ("7 Rented Lane", "7 Rented Ln, Hillcrest", True),
+        ("7 Rented Lane", "7 Rented Lane Hillcrest PA 17000", True),
+        ("7 Rented Lane", "7 Rented Lane, Unit 2\nHillcrest, PA 17000", True),
+        ("7 Rented Lane, Hillcrest", "7 Rented Ln\nHillcrest, PA 17000", True),
+        ("7 Rented Lane Hillcrest PA 17000", "7 Rented Ln\nHillcrest, PA 17000", True),
+        ("7 Rented Square", "7 Rented Sq\nHillcrest, PA 17000", True),
+        ("Unit 2, 7 Rented Lane", "7 Rented Lane\nHillcrest, PA 17000", True),
+        ("Unit 2, 7 Rented Lane", "90 Far Road, Unit 2\nHillcrest, PA 17000", False),
     ],
 )
 def test_a_rented_home_is_recognized_however_its_address_is_typed(paper_on, home, typed, held):
@@ -236,6 +245,92 @@ def test_the_owner_who_stays_can_still_use_the_homes_letter(client, board, paper
         found = services.find_open_invitation(rollout.normalize_code(code))
     assert found.person_id == stays.pk
     assert client.post(reverse("invite_code"), {"code": code}).status_code == 302
+
+
+@pytest.mark.parametrize("planned", [False, True], ids=["ended_today", "planned_day_passed"])
+def test_a_shared_letter_never_signs_up_a_board_member_after_the_other_owner_left(
+    client, board, paper_on, planned
+):
+    lot = LotFactory()
+    stays = _owner("Morgan Lee (demo)", "", lot)
+    leaves = _owner("Avery Lee (demo)", "", lot)
+    code = _pdf_code(rollout.print_letters([stays.pk, leaves.pk], actor=board)[0])
+    community.record_ownership(lot=LotFactory(), person=stays, start_date=days_ago(9), actor=SYSTEM)
+    with system_access("test"):
+        row = Ownership.objects.get(person=leaves)
+        if planned:
+            Ownership.objects.filter(pk=row.pk).update(end_date=days_ago(1))
+    if not planned:
+        community.end_ownership(ownership=row, end_date=days_ago(0), actor=SYSTEM)
+    # The one who left may hold the letter: it opens nothing of the owner with another home.
+    assert client.post(reverse("invite_code"), {"code": code}).status_code != 302
+    with system_access("test"), pytest.raises(services.InvitationError):
+        services.accept_invitation(_invs(stays)[0], email="avery@example.com")
+
+
+def test_a_mailed_letter_is_still_known_for_the_owner_who_stays(board, paper_on):
+    lot = LotFactory()
+    leaves = _owner("Avery Lee (demo)", "", lot)
+    stays = _owner("Morgan Lee (demo)", "", lot)
+    rollout.mail_letters([leaves.pk, stays.pk], actor=board)
+    letter = _invs(leaves)[0]
+    rollout.invitation_letter_pdf(letter, final=True)  # printed
+    with system_access("test"):
+        row = Ownership.objects.get(person=leaves)
+    community.end_ownership(ownership=row, end_date=days_ago(0), actor=SYSTEM)
+    with pytest.raises(rollout.RolloutError, match="already have an invitation letter"):
+        rollout.mail_letters([stays.pk], actor=board)
+    letter.refresh_from_db()
+    assert letter.revoked_at is not None
+    assert rollout.letter_went_out(letter, timezone.now(), by=board) == 1
+    assert _invs(stays)[0].mailed_at is not None
+
+
+def test_a_waiting_letter_of_an_owner_who_left_does_not_block_a_new_one(board, paper_on):
+    lot = LotFactory()
+    leaves = _owner("Avery Lee (demo)", "", lot)
+    stays = _owner("Morgan Lee (demo)", "", lot)
+    rollout.mail_letters([leaves.pk, stays.pk], actor=board)
+    with pytest.raises(rollout.RolloutError, match="already have an invitation letter"):
+        rollout.mail_letters([stays.pk], actor=board)
+    with system_access("test"):
+        row = Ownership.objects.get(person=leaves)
+    community.end_ownership(ownership=row, end_date=days_ago(0), actor=SYSTEM)
+    assert len(rollout.mail_letters([stays.pk], actor=board)["mailings"]) == 1
+
+
+def test_a_waiting_letter_is_not_printed_for_an_owner_who_left(board, paper_on):
+    lot = LotFactory()
+    first = _owner("Avery Lee (demo)", "", lot)
+    second = _owner("Morgan Lee (demo)", "", lot)
+    rollout.mail_letters([first.pk, second.pk], actor=board)
+    letter = _invs(first)[0]
+    with system_access("test"):
+        Ownership.objects.filter(person=second).update(end_date=days_ago(1))
+    with mock.patch("accounts.rollout.letters_pdf", return_value=b"%PDF") as made:
+        rollout.invitation_letter_pdf(letter, final=True)
+    assert "Morgan" not in str(made.call_args.args[0][0]["names"])
+    with system_access("test"):
+        Ownership.objects.filter(person=first).update(end_date=days_ago(1))
+    letter.refresh_from_db()
+    with pytest.raises(rollout.RolloutError, match="no longer be used"):
+        rollout.invitation_letter_pdf(letter, final=True)
+
+
+def test_a_letter_mailed_to_a_rented_home_is_recorded_once_it_is_made(board, rented):
+    from comms import document_send
+
+    owner, _lot = rented
+    said = {"to_home": [owner.pk], "seen": [owner.pk]}
+    made = AuditEvent.objects.filter(action="invite.letters_to_tenant_home")
+    with (
+        mock.patch("comms.document_send.send", side_effect=document_send.SendError("no")),
+        pytest.raises(rollout.RolloutError),
+    ):
+        rollout.mail_letters([owner.pk], actor=board, **said)
+    assert not made.exists()
+    rollout.mail_letters([owner.pk], actor=board, **said)
+    assert made.get().metadata["person_ids"] == str(owner.pk)
 
 
 # --- One board member records a first email (#676 point 2) ------------------------------
@@ -338,6 +433,87 @@ def test_an_old_link_of_an_account_with_no_way_to_sign_in_never_says_just_sign_i
     assert "Ask the board" not in page
     enroll_totp(person.user)  # once they can sign in, that is the answer
     assert invite_reasons.why_token(token)["why"] == invite_reasons.USED
+
+
+def test_a_used_link_of_an_unfinished_account_offers_a_new_setup_link(client):
+    person, token = _invited_owner()
+    _accept_passwordless(client, token)
+    page = client.__class__().get(reverse("invite_landing", args=[token])).content.decode()
+    assert "You already activated this account" in page and "ust sign in" not in page
+    assert 'class="btn block" href="' + reverse("signin_help_setup") in page
+    person.refresh_from_db()
+    enroll_totp(person.user)
+    page = client.__class__().get(reverse("invite_landing", args=[token])).content.decode()
+    assert "Just sign in" in page
+
+
+def test_a_letter_nobody_used_says_it_expired(board, paper_on):
+    lot = LotFactory()
+    one = _owner("Morgan Lee (demo)", "", lot)
+    two = _owner("Avery Lee (demo)", "", lot)
+    code = _pdf_code(rollout.print_letters([one.pk, two.pk], actor=board)[0])
+    login = make_member()  # with a way to sign in
+    with system_access("test"):
+        Person.objects.filter(user=login).update(user=None)
+        Person.objects.filter(pk=one.pk).update(user=login)
+        Invitation.objects.update(expires_at=timezone.now() - datetime.timedelta(hours=1))
+    reason = invite_reasons.why_token(rollout.normalize_code(code))
+    assert reason["why"] == invite_reasons.EXPIRED
+
+
+def test_a_shared_letter_that_expired_never_says_an_account_is_there(
+    client, board, paper_on, stopped
+):
+    lot = LotFactory()
+    other = _owner("Avery Lee (demo)", "", lot)
+    third = _owner("Casey Lee (demo)", "", lot)
+    code = _pdf_code(rollout.print_letters([other.pk, third.pk], actor=board)[0])
+    with system_access("test"):
+        user_id, stopped.user_id = stopped.user_id, None
+        stopped.save(update_fields=["user"])
+        Person.objects.filter(pk=third.pk).update(user_id=user_id)
+        Invitation.objects.update(expires_at=timezone.now() - datetime.timedelta(hours=1))
+    reason = invite_reasons.why_token(rollout.normalize_code(code))
+    assert reason["why"] == invite_reasons.EXPIRED and reason["setup"] is False
+
+
+def test_a_password_reset_offers_a_setup_link_only_to_who_can_get_one(rf, stopped):
+    from accounts.password_reset import ResetFromKeyView
+
+    def page():
+        with system_access("test"):
+            user = User.objects.get(pk=stopped.user_id)
+        view = ResetFromKeyView()
+        view.reset_user = user
+        request = rf.get("/")
+        request.user, request.session = AnonymousUser(), {}
+        return view._second_step(request).content.decode()
+
+    assert "Get a new setup link" in page()
+    with mock.patch("accounts.password_reset.setup_again_refusal", return_value="phone codes"):
+        asked = page()
+    assert "Get a new setup link" not in asked and "assisted reset" in asked
+
+
+def test_picking_an_owner_after_the_code_was_used_says_so(client, board, paper_on):
+    lot = LotFactory()
+    one = _owner("Morgan Lee (demo)", "", lot)
+    two = _owner("Avery Lee (demo)", "", lot)
+    code = _pdf_code(rollout.print_letters([one.pk, two.pk], actor=board)[0])
+    client.post(reverse("invite_code"), {"code": code})
+    services.accept_invitation(_invs(one)[0], email="morgan@example.com")
+    page = client.get(reverse("invite_who"))
+    assert page.status_code == 404 and "already used" in page.content.decode()
+
+
+def test_a_link_an_owner_sends_itself_leaves_the_boards_daily_limit(board):
+    from audit.services import record_event
+
+    before = rollout.sent_today()
+    person, _token = _invited_owner()
+    assert rollout.sent_today() == before + 1
+    record_event(setup_requests.SELF_SENT, target=person, metadata={"person_id": person.pk})
+    assert rollout.sent_today() == before
 
 
 def test_a_made_up_link_or_code_learns_nothing(client):

@@ -144,6 +144,25 @@ def test_the_daily_job_finds_one_on_an_old_payment_after_an_outage(client, w):
     assert _reversals(payment) == 1
 
 
+def test_the_daily_job_looks_again_when_stripe_did_not_answer_about_a_payment(client, w):
+    """Otherwise the next one would look back only a week, and never see it."""
+    payment, ch_id = _paid(client, w)
+    later = timezone.now() + datetime.timedelta(days=130)
+    w["fake"].take_back(ch_id)
+    w["fake"].disputes[ch_id][0]["created"] = int((later - datetime.timedelta(days=2)).timestamp())
+    with time_machine.travel(later, tick=False):
+        with (
+            mock.patch.object(
+                stripe_api, "retrieve_charge", side_effect=stripe_api.StripeError(500)
+            ),
+            pytest.raises(stripe_api.StripeError),
+        ):
+            sync.poll_missed_refunds()
+        assert _reversals(payment) == 0
+        sync.poll_missed_refunds()
+    assert _reversals(payment) == 1
+
+
 def test_refunds_are_still_seen_when_disputes_cannot_be_read(client, w):
     payment, ch_id = _paid(client, w)
     w["fake"].refunds[ch_id] = [{"id": "re_tb000001", "amount": 1_000, "status": "succeeded"}]
