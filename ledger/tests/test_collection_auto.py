@@ -786,7 +786,7 @@ def test_a_notice_that_cannot_go_takes_nobodys_place(due):
 def test_only_the_board_changes_a_hold_and_nobody_sees_their_own(c, client):
     lot = c["lot_a"]
     collection_holds.place(lot, reason="bankruptcy", note="Private words", actor=c["board2"])
-    with pytest.raises(ValueError, match="Only the board"):
+    with pytest.raises(ValueError, match="lifts that hold first"):
         collection_holds.place(lot, reason="payment", actor=c["manager"])
     assert collection_holds.in_force(lot.pk).reason == "bankruptcy"
     with mock.patch("ledger.views.conflicts.own_matter", return_value=True):
@@ -796,8 +796,6 @@ def test_only_the_board_changes_a_hold_and_nobody_sees_their_own(c, client):
     with mock.patch("ledger.views.conflicts.is_own", return_value=True):
         page = client.get(reverse("collections")).content.decode()
     assert "Bankruptcy" not in page and "Paused" in page
-    collection_holds.place(lot, reason="dispute", actor=c["board2"])
-    assert AuditEvent.objects.filter(action="collections.hold", metadata__step="changed").exists()
 
 
 def test_a_reminder_the_mail_service_refused_is_tried_again(c):
@@ -806,6 +804,10 @@ def test_a_reminder_the_mail_service_refused_is_tried_again(c):
         assert collection_auto.run() == "0 sent"
     assert held_reason(c) == collection_auto.MAIL_DOWN
     assert not [t for t in titles(c["board"]) if "eminder" in t]
+    t = cp.timelines()[c["lot_a"].pk]
+    assert collection_auto.notes([t])[t.lot.pk] == (True, collection_auto.MAIL_DOWN)
+    with mock.patch.object(collection_auto, "PATIENCE", 0):  # days later it is a person's
+        assert collection_auto.notes([t])[t.lot.pk][0] is False
     assert collection_auto.run() == "1 sent"
 
 
@@ -842,7 +844,7 @@ def test_no_new_paper_copy_while_on_hold(due):
         papermail.prepare_case_copy(letter, actor=due["board"])
 
 
-def test_after_a_sale_in_bankruptcy_a_person_decides_whether_to_write(sold):  # noqa: F811
+def test_after_a_sale_in_bankruptcy_a_person_decides_whether_to_write(sold, client):  # noqa: F811
     """0.189.0 review EXP-001: the hold ended with the sale, the bankruptcy didn't."""
     from ledger import former_owners
     from ledger.models_auto import CollectionHold
@@ -858,8 +860,16 @@ def test_after_a_sale_in_bankruptcy_a_person_decides_whether_to_write(sold):  # 
     assert former_owners.email_statements(**now) == 0
     _consent(sold["seller_person"], False)
     assert former_owners.mail_statements(**now) == 0
-    CollectionHold.objects.create(
-        lot=sold["lot"], account_id=sold["closed"].pk, recorded_by=sold["board"], lifted=True
+    assert not [t for t in titles(sold["board"]) if "former owner" in t]
+    with pytest.raises(former_owners.FormerOwnerError, match="bankruptcy"):
+        former_owners.take_step(sold["closed"], former_owners.STATEMENT, actor=sold["board"])
+    client.force_login(sold["board"])
+    page = client.get(reverse("collections")).content.decode()
+    assert "on hold since the sale" in page and 'data-testid="former-lift"' in page
+    client.post(
+        reverse("lot_ledger_action", args=[sold["lot"].pk, "lifthold"]),
+        {"former": sold["closed"].pk},
     )
+    assert not collection_holds.bankrupt(sold["closed"].pk)
     _consent(sold["seller_person"])
     assert former_owners.email_statements(**now) == 1

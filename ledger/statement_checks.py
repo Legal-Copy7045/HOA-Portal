@@ -61,12 +61,14 @@ def _deposits(today: datetime.date, since: datetime.date) -> set[int]:
     """Accounts an unmatched deposit of the last weeks, or since the last statement
     (quarterly ones look back further), may belong to."""
     from ledger.bankfeeds import matching, owner_hints
+    from ledger.books import coding
 
+    handled = coding.handled_line_ids()  # the books say already what these are
     since = min(since, today - datetime.timedelta(days=DEPOSIT_DAYS))
     lines = [
         x
         for x in matching.unmatched_lines(limit=1000)
-        if x.amount_cents > 0 and x.posted_on >= since
+        if x.amount_cents > 0 and x.posted_on >= since and x.pk not in handled
     ]
     return {
         s["hint"].account_id

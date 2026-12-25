@@ -158,6 +158,7 @@ class Standing:
     next_label: str = ""
     due_on: datetime.date | None = None
     status: str = ""
+    bankrupt: bool = False  # sold on hold for a bankruptcy: nobody writes until it is lifted
 
     @property
     def lot(self):
@@ -260,7 +261,7 @@ def _email_missed(account: Account, sent: dict, today: datetime.date) -> frozens
 
 def standing(account: Account, today: datetime.date | None = None) -> Standing:
     """The account's past-due amount, who is told how, and the next step."""
-    from ledger import allocation, collection_policy, go_live
+    from ledger import allocation, collection_holds, collection_policy, go_live
     from ledger.services import balance
 
     today = today or timezone.localdate()
@@ -296,6 +297,10 @@ def standing(account: Account, today: datetime.date | None = None) -> Standing:
     s.not_mailed = bool(
         bal > 0 and failed & {p.pk for p, _x in s.emailed} - {p.pk for p, _a in s.posted} - written
     )
+    if collection_holds.bankrupt(account.pk):
+        s.bankrupt, s.status = True, "Former owner: on hold since the sale (bankruptcy)"
+        s.statement_due = s.not_mailed = False
+        return s
     s.status = "Former owner: balance due"
     # Balances held at go-live get no notice here either (stand-in SIR-4505).
     asked = [(on, cents) for on, cents in late if not go_live.is_held(on, today)]
@@ -533,14 +538,12 @@ def email_statements(*, year: int, month: int) -> int:
     due, once a month, to its former owners who chose email notices.
     Returns the number of emails sent; one that failed goes on paper instead
     (:func:`statement_letters` lists those too)."""
-    from ledger import collection_holds
-
     period = f"{year:04d}-{month:02d}"
     today = timezone.localdate()
     sent_total = 0
     for account in due_accounts(today):
         s = standing(account, today)
-        if not s.emailed or collection_holds.bankrupt(account.pk):
+        if not s.emailed or s.bankrupt:
             continue
         sent, missed = _email_statement(account, s, period, today)
         # Once the emails are on record: a letter that can't be made never has
@@ -731,6 +734,8 @@ def take_step(
     s = standing(account, today)
     if s.balance_cents <= 0:
         raise FormerOwnerError("Nothing is due on this account any more.")
+    if s.bankrupt:
+        raise FormerOwnerError("This account is on hold for a bankruptcy. The board lifts it.")
     kept_as = step
     if step == STATEMENT:
         written = _posted_to(account, _period(today))
@@ -852,8 +857,6 @@ def mail_statements(*, year: int, month: int) -> int:
     account with a balance due whose former owners get it on paper is mailed
     its statement automatically, once a month (the same step as the
     Collections page, as the portal). Returns the number of letters made."""
-    from ledger import collection_holds
-
     today = timezone.localdate()
     made = 0
     for account in due_accounts(today):
@@ -861,8 +864,6 @@ def mail_statements(*, year: int, month: int) -> int:
         # A letter the board marked not sent is made again only by hand.
         if not s.statement_due or (STATEMENT, _period(today)) in _sent(account):
             continue
-        if collection_holds.bankrupt(account.pk):
-            continue  # a person decides whether to write (D-COLLECT-AUTO)
         try:
             result = take_step(account, STATEMENT, actor=SYSTEM, run=f"{year:04d}-{month:02d}")
         except FormerOwnerError:
@@ -1004,7 +1005,7 @@ def my_items(user, today: datetime.date | None = None) -> list:
     today = today or timezone.localdate()
     out = []
     for s in standings(today):
-        if own(user, s.account):
+        if own(user, s.account) or s.bankrupt:
             continue
         url = reverse("collections") + f"#account-{s.account.pk}"
         home = s.lot.street_address

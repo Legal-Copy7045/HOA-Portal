@@ -13,9 +13,10 @@ from __future__ import annotations
 from django.db import transaction
 
 from audit.services import record_event
+from community.models import Account
 from core import conflicts
 from core.locks import lock
-from core.policy import can, require
+from core.policy import require
 from core.scoping import system_access
 from ledger.accounts import current_account_id
 from ledger.models_auto import CollectionHold, HoldReason
@@ -52,7 +53,7 @@ def in_force(lot_id: int) -> CollectionHold | None:
 
 def bankrupt(account_id: int) -> bool:
     """A former owner's account sold while on hold for a bankruptcy: the case goes on
-    after the sale, so whether to write about the old balance stays a person's."""
+    after the sale, so nobody writes about the old balance until the board lifts it."""
     with system_access("collection hold: former owner"):
         row = CollectionHold.objects.filter(account_id=account_id).order_by("-id").first()
     return row is not None and not row.lifted and row.reason == HoldReason.BANKRUPTCY
@@ -86,26 +87,41 @@ def place(lot, *, reason: str, note: str = "", actor, request=None) -> Collectio
         now = in_force(lot.pk)
         if now is not None and (now.reason, now.note) == (reason, note):
             return now
-        if now is not None and not can(actor, LIFT):  # another reason can end part of it
-            raise HoldError("This home is on hold already. Only the board can change the hold.")
-        return _add(lot, "changed" if now else "placed", actor, request, reason=reason, note=note)
+        if now is not None:  # another reason could end part of it, which is the board's
+            raise HoldError("This home is on hold already. The board lifts that hold first.")
+        return _add(lot, "placed", actor, request, reason=reason, note=note)
 
 
-def lift(lot, *, note: str = "", actor, request=None) -> CollectionHold:
+def lift(lot, *, note: str = "", actor, request=None, former=None) -> CollectionHold:
+    """End the home's hold, or with ``former`` (the id of a former owner's account of
+    this home) the one a bankruptcy left on that account."""
     require(actor, LIFT)
     _own(actor, lot, "lift_hold", request)
     with transaction.atomic():
         lock(CollectionHold, lot.pk)
+        note = " ".join((note or "").split())[:500]
+        fields = {"lifted": True, "note": note}
+        if former is not None:
+            account = Account.objects.for_user(actor).filter(pk=former, lot=lot).first()
+            if account is None or not bankrupt(account.pk):
+                raise HoldError("This account is not on hold.")
+            conflicts.refuse(
+                actor,
+                account,
+                area="collection",
+                action="lift_hold",
+                request=request,
+                error=HoldError,
+            )
+            return _add(lot, "lifted", actor, request, account_id=account.pk, **fields)
         if in_force(lot.pk) is None:
             raise HoldError("This home is not on hold.")
-        note = " ".join((note or "").split())[:500]
-        return _add(lot, "lifted", actor, request, lifted=True, note=note)
+        return _add(lot, "lifted", actor, request, **fields)
 
 
 def _add(lot, step: str, actor, request, **fields) -> CollectionHold:
-    row = CollectionHold.objects.create(
-        lot=lot, account_id=current_account_id(lot.pk), recorded_by=actor, **fields
-    )
+    fields.setdefault("account_id", current_account_id(lot.pk))
+    row = CollectionHold.objects.create(lot=lot, recorded_by=actor, **fields)
     record_event(
         "collections.hold",
         actor=actor,

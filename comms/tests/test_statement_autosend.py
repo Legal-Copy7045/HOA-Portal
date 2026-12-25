@@ -624,7 +624,7 @@ def test_a_deposit_since_the_last_statement_counts_however_long_ago(monkeypatch,
 
     from ledger.bankfeeds import matching, owner_hints
 
-    line = SimpleNamespace(amount_cents=5000, posted_on=TODAY - datetime.timedelta(days=70))
+    line = SimpleNamespace(pk=1, amount_cents=5000, posted_on=TODAY - datetime.timedelta(days=70))
     monkeypatch.setattr(matching, "unmatched_lines", lambda limit: [line])
     hint = SimpleNamespace(account_id=7)
     monkeypatch.setattr(

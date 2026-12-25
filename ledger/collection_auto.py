@@ -606,7 +606,10 @@ def notes(lines) -> dict[int, tuple[bool, str]]:
         if day > today:
             out[t.lot.pk] = (True, "")
         elif row is not None and row.outcome == Auto.HELD and timezone.localdate(row.at) >= day:
-            out[t.lot.pk] = (row.reason in ONLY_WAITS, row.reason)
+            # An address that never takes the reminder is a person's after some days.
+            since_then = (today - timezone.localdate(row.at)).days
+            stuck = row.reason == MAIL_DOWN and since_then >= PATIENCE
+            out[t.lot.pk] = (row.reason in ONLY_WAITS and not stuck, row.reason)
         elif not halted and (today - max(day, since)).days < PATIENCE:
             out[t.lot.pk] = (True, "")
     return out
