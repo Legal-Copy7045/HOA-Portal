@@ -338,6 +338,7 @@ def test_a_refused_change_is_audited_and_the_import_goes_on(client, board):
         _import(client, record)
     record.refresh_from_db()
     assert record.imported_at and _phones(member.person) == []
+    assert record.counts["contacts"] == 0  # nobody got anything
     assert AuditEvent.objects.filter(action="contact.staff_change_refused").count() == 2
 
 
@@ -372,3 +373,38 @@ def test_an_owner_with_another_email_on_record_is_one_person_on_both_homes(clien
         assert Ownership.objects.active().get(lot__number=2).person_id == pat.pk
         email = Person.objects.get(pk=pat.pk).email
     assert email == ("pat.i@example.com" if choice == "file" else "old@example.com")
+
+
+@pytest.mark.parametrize("where", ["profile", "list"])
+def test_an_address_typed_before_the_one_for_post_is_kept_and_said(client, board, where):
+    """Letters still go to it (services.postal_address)."""
+    from community.services import postal_address
+
+    pat, old = _person(), "PO Box 77\nExampleton, PA 19000"
+    with system_access("t"):
+        if where == "profile":
+            ContactProfile.objects.create(person=pat, mailing_address=old)
+        else:
+            ContactMethod.objects.create(person=pat, kind="address", value=old)
+    record = _upload(client, _csv(PAT.format("", POST)))
+    _page, result = _plan(client, record)
+    assert result.contacts == [] and ri.OTHER_MAILING in [n.message for n in result.notes]
+    _import(client, record)
+    assert postal_address(pat) == (old, "old")
+
+
+def test_an_address_saved_while_the_import_runs_is_kept(client, board):
+    """Saved after the last check: the file's is left out and the page says so."""
+    pat, real = _person(), ri._add_mailing
+
+    def saved_first(person, m, **who):
+        ContactProfile.objects.create(person=person, mail_to_home=True)
+        real(person, m, **who)
+
+    record = _upload(client, _csv(PAT.format("", POST)))
+    with mock.patch.object(ri, "_add_mailing", saved_first):
+        _import(client, record)
+    record.refresh_from_db()
+    assert record.imported_at and record.counts["contacts"] == 0
+    assert [1, ri.FIELD_LABELS["mailing"], ri.NOT_ADDED, "kept"] in record.counts["conflict_list"]
+    assert not _profile(pat) or not _profile(pat).mail_street

@@ -137,11 +137,17 @@ def test_clearing_the_date_again_turns_posting_off_until_a_new_one(client, w):
     assert row.auto_post_note == community.AUTO_POST_ON and rule("dues.auto_post") is True
 
 
-@pytest.mark.parametrize("why", ["own choice", "already charging"])
+@pytest.mark.parametrize(
+    "why", ["own choice", "same resolution", "chosen since", "already charging"]
+)
 def test_clearing_the_date_leaves_the_boards_own_posting_on_and_says_so(w, why):
     if why == "own choice":
         _rule("dues.auto_post", "true", citation="Board resolution 2026-11 (test)")
+    if why == "same resolution":
+        _rule("dues.auto_post", "true")
     _rule("golive.first_charge_on", "2027-04-01")
+    if why == "chosen since":
+        _rule("dues.auto_post", "true")
     if why == "already charging":
         with _on(2027, 4, 1):
             services.post_monthly_assessments(year=2027, month=4, actor=w["board"])
@@ -158,6 +164,40 @@ def test_a_date_saved_after_the_1st_of_its_own_month_posts_on_its_day(w):
     with _on(2027, 4, 15):
         assert autopost.missed() is None
         assert autopost.catch_up() == 2
+
+
+def test_a_try_that_fails_on_a_late_first_day_is_told_the_same_day(
+    w, django_capture_on_commit_callbacks
+):
+    """The last day of a month: tomorrow is another month, so it is told today."""
+    _rule("dues.monthly_cents", "")
+    with _on(2027, 4, 5):
+        _rule("golive.first_charge_on", "2027-04-30")
+    with _on(2027, 4, 30, 6):
+        assert autopost.missed() is None  # not tried yet
+    with _on(2027, 4, 30, 8):
+        with django_capture_on_commit_callbacks(execute=True):
+            assert ledger_tasks.monthly_assessments_check(timestamp=0) is True
+        assert autopost.missed()["reason"] == "no_amount"
+    assert "April" in mail.outbox[-1].subject
+
+
+@pytest.mark.parametrize(
+    "day,hour,due", [(6, 9, 15), (15, 6, 15), (15, 9, 16), (16, 6, 16), (16, 9, 17)]
+)
+def test_the_next_posting_shown_counts_the_time_of_the_daily_check(w, day, hour, due):
+    with _on(2027, 4, 5):
+        _rule("golive.first_charge_on", "2027-04-15")
+    with _on(2027, 4, day, hour):
+        assert autopost.next_run(services.auto_post_status()) == datetime.date(2027, 4, due)
+
+
+def test_the_daily_checks_time_is_the_schedules():
+    from pathlib import Path
+
+    at = autopost.DAILY_CHECK
+    source = Path(ledger_tasks.__file__).read_text()
+    assert f'"{at.minute} {at.hour} * * *")' in source.split("def monthly_assessments_check")[0]
 
 
 def test_a_date_moved_into_this_month_never_posts_before_its_day(client, w):

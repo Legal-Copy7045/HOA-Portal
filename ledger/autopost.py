@@ -27,6 +27,8 @@ from community.terms import charge_term, term_text
 POST_ANCHOR = "#post-monthly"
 # A board that posts by hand gets the 1st to do it before it is reminded.
 MANUAL_FROM_DAY = 2
+# When ledger.tasks.monthly_assessments_check runs each day (community time).
+DAILY_CHECK = datetime.time(7, 15)
 
 
 def _now(now=None) -> datetime.datetime:
@@ -52,10 +54,14 @@ def missed(now=None) -> dict | None:
     status = services.auto_post_status(now)
     if go_live.period_before_first_charge(status["month"].year, status["month"].month):
         return None  # G3: nothing is posted before the portal's first charge
+    row = AssessmentPostingCheck.objects.filter(period=status["period"]).first()
     late = go_live.late_first_day(status["month"])
     if late and _now(now).date() <= late:
-        return None  # nobody is charged yet: a date saved after the 1st posts on its own day
-    row = AssessmentPostingCheck.objects.filter(period=status["period"]).first()
+        # Nobody is charged yet: a date saved after the 1st posts on its own day. A
+        # try on that day that failed is told at once.
+        tried = bool(row and row.failed_at and timezone.localdate(row.failed_at) >= late)
+        if _now(now).date() < late or not tried:
+            return None
     # A recorded failure counts at once; otherwise only after the 1st's run.
     failed = bool(row and row.failed_at and not status["complete"])
     if not (status["missed"] or failed):
@@ -110,9 +116,11 @@ def next_run(status: dict) -> datetime.date:
     late = None if status["homes"] else go_live.late_first_day(status["month"])
     if late is None:
         return status["next"]
-    today = _now().date()
-    # A day already past: the next daily check posts it.
-    return late if late >= today else today + datetime.timedelta(days=1)
+    now = _now()
+    today = now.date()
+    # The next daily check from the day on posts it.
+    check = today if now.time() < DAILY_CHECK else today + datetime.timedelta(days=1)
+    return max(late, check)
 
 
 def health():

@@ -1089,7 +1089,7 @@ def _plan_contacts(result: Check, *, actor, sole: bool) -> None:
     """The phone and mailing address of owners who are already in the portal when the
     file gives them a home. Only what they have none of is added; what differs, and a
     household of the importer's own, is noted on the check page and left as it is."""
-    from community.models import ContactProfile
+    from community.models import ContactMethod, ContactMethodKind, ContactProfile
     from core import phones as phone_rules
 
     rows = [
@@ -1105,8 +1105,14 @@ def _plan_contacts(result: Check, *, actor, sole: bool) -> None:
         chose_post = {
             p.person_id
             for p in ContactProfile.objects.filter(person_id__in=ids)
-            if p.mail_to_home is not None or p.mail_street
+            if p.mail_to_home is not None or p.mail_street or p.mailing_address.strip()
         }
+        # Typed before the one address for post (D44): letters still go there.
+        chose_post |= set(
+            ContactMethod.objects.filter(
+                person_id__in=ids, kind=ContactMethodKind.ADDRESS
+            ).values_list("person_id", flat=True)
+        )
 
     def note(message: str, number: int) -> None:
         result.notes.append(Problem(message, lot=number))
@@ -1221,8 +1227,16 @@ def _add_phone(person, number: str, **who) -> None:
 
 
 def _add_mailing(person, m: dict, **who) -> None:
+    """Only while they still have none: an address saved since the check stays."""
     from community import services
+    from community.models import ContactProfile
 
+    with system_access("register import: address on record"):
+        now = ContactProfile.objects.select_for_update().filter(person=person).first()
+        if (
+            now is not None and (now.mail_to_home is not None or now.mail_street)
+        ) or services.old_address(person.pk, now):
+            raise services.CommunityError("They have a mailing address by now.")
     services.record_mailing_address(
         person,
         street=m["street"],
@@ -1740,6 +1754,7 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
                 metadata={"emails": filled},
             )
         contacts = {(c["lot"], c["person_id"]): c for c in result.contacts}
+        given_contacts: set[int] = set()  # people on record who got a phone or address
         made: dict[int, str] = {}  # people this import records -> their name in the file
         for number, owners in result.fill.items():
             with system_access("register import: lot"):
@@ -1808,10 +1823,11 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
                         )
                 else:
                     matched_people += 1
+                    planned = contacts.get((number, person.pk))
                     refused = _add_contacts(
                         person,
                         name=owner["name"],
-                        planned=contacts.get((number, person.pk)),
+                        planned=planned,
                         given=owner,
                         made=made,
                         alone=number in result.alone_lots,
@@ -1819,6 +1835,10 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
                         request=request,
                     )
                     not_added += [[number, FIELD_LABELS[f], NOT_ADDED, "kept"] for f in refused]
+                    if planned and any(
+                        planned[f] and f not in refused for f in ("phone", "mailing")
+                    ):
+                        given_contacts.add(person.pk)
                 kind = owner["kind"] or (
                     OwnershipType.JOINT if len(owners) > 1 else OwnershipType.SOLE
                 )
@@ -1914,6 +1934,7 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
         people_created=created_people,
         people_matched=matched_people,
         emails=filled,
+        contacts=len(given_contacts),
         # Lot numbers, field names, fixed wording and the outcome only (no
         # values): shown again on the done page.
         conflict_list=[
