@@ -115,7 +115,10 @@ def test_a_monthly_automatic_payment_collects_it_so_nothing_is_said(w, monkeypat
     monkeypatch.setattr(
         autopay, "state", lambda pk: autopay.State(status=autopay.ON, schedule=autopay.MONTHLY)
     )
+    monkeypatch.setattr(autopay, "autopay_enabled", lambda: True)
     assert _gap(w) is None
+    monkeypatch.setattr(autopay, "autopay_enabled", lambda: False)
+    assert _gap(w) is not None  # automatic payments are switched off: nothing collects it
 
 
 @pytest.mark.parametrize("covered", [True, False])
@@ -127,6 +130,7 @@ def test_a_yearly_payer_reads_that_the_yearly_payment_leaves_it_out(w, monkeypat
     monkeypatch.setattr(
         autopay, "state", lambda pk: autopay.State(status=autopay.ON, schedule=autopay.ANNUAL)
     )
+    monkeypatch.setattr(autopay, "autopay_enabled", lambda: True)
     monkeypatch.setattr(autopay, "next_annual_date", lambda account, st: D(2028, 4, 1))
     monkeypatch.setattr(autopay, "covered_by_annual", lambda pk, period, st=None: covered)
     gap = _gap(w)
@@ -308,6 +312,15 @@ def test_a_payment_after_the_raise_took_effect_is_short_as_before(w):
     assert _late(w["lot"], 2028, 1) == [100]
 
 
+def test_two_payments_ahead_that_pay_a_month_together_count_as_one(w):
+    _late_rules()
+    _pay_ahead(w, 6000, reference="one")  # January and half of February at $40.00
+    _pay_ahead(w, 2000, reference="two")
+    _amount(4100, D(2028, 2, 1))
+    _post((2028, 1), (2028, 2))
+    assert _late(w["lot"], 2028, 2) == []  # $1.00 is open, the raise
+
+
 def test_a_payment_after_the_raise_that_clears_an_older_month_is_short_as_before(w):
     """The amount on the day it was paid counts, not the one of the oldest month it pays."""
     _late_rules()
@@ -374,19 +387,22 @@ def test_a_year_paid_ahead_of_a_raise_is_not_late_in_its_last_month(w):
 
 def test_months_before_the_payment_reaches_do_not_widen_the_allowance(w):
     """The raise counts from the first month the money paid, not from the payment's day."""
-    from ledger.prepaid_gap import _rise_since
+    from ledger.prepaid_gap import _amount_then, _rise_since
 
     _amount(5000, D(2028, 1, 1))
     paid = {"2028-04": 3000}
-    assert _rise_since("2028-04", paid, D(2027, 12, 31), dues) == 0  # less than one month
-    assert _rise_since("2028-04", {"2028-04": 4000}, D(2027, 12, 31), dues) == 1000
+    then = _amount_then(paid, D(2027, 12, 31), dues)
+    assert then == 4000
+    assert _rise_since("2028-04", paid, then, dues) == 0  # less than one month
+    assert _rise_since("2028-04", {"2028-04": 4000}, then, dues) == 1000
 
 
 def test_money_from_before_the_first_scheduled_amount_is_recognized(w):
-    from ledger.prepaid_gap import _rise_since
+    from ledger.prepaid_gap import _amount_then, _rise_since
 
     community.set_rule(key="dues.monthly_cents", value="", citation=CITE, actor=SYSTEM)
     _amount(4000, D(2028, 1, 1))
     _amount(4100, D(2028, 2, 1))
     paid = {"2028-01": 4000, "2028-02": 4000}
-    assert _rise_since("2028-02", paid, D(2026, 6, 1), dues) == 100
+    then = _amount_then(paid, D(2026, 6, 1), dues)
+    assert _rise_since("2028-02", paid, then, dues) == 100

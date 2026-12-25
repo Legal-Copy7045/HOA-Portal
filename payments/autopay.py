@@ -3643,11 +3643,22 @@ def retry_pays(lot_id: int, open_cents: dict[int, int]) -> int:
         views, _cents = annual_amount(
             lot_id, account.pk, attempt.covers_from, attempt.covers_through
         )
-    else:
+    else:  # as ``_still_to_pay``: a month posted late is charged without installments
+        alone = _late_notice(account, attempt.period) is not None
         views, _cents = month_amount(
-            lot_id, account.pk, attempt.period, installments=st.pays_installments
+            lot_id, account.pk, attempt.period, installments=st.pays_installments and not alone
         )
-    return min(total, sum(open_cents.get(v.entry.pk, 0) for v in views))
+    from ledger import allocation
+    from payments import bank_status
+
+    targets = [v.entry.pk for v in views if open_cents.get(v.entry.pk)]
+    left = sum(open_cents[pk] for pk in targets)
+    pending = bank_status.all_on_the_way(lot_id) if targets else []
+    if pending:  # what a payment on its way pays of them, the second try does not
+        credit = allocation.on_the_way_to(lot_id, pending, [], account=account.pk)
+        paid = allocation.on_the_way_to(lot_id, pending, targets, account=account.pk) - credit
+        left = max(left - max(paid, 0), 0)
+    return min(total, left)
 
 
 @internal("autopay: the months posted late that it is about to charge")
@@ -3899,6 +3910,7 @@ def shortfall(lot_id: int) -> dict | None:
         return max(total - max(paid, 0), 0)
 
     with_usual: list = []
+    others: list = []  # other months automatic payments pay about then
     if kind == ANNUAL:
         first, through = annual_window(account.pk, _period(due_on))
         views, _cost = annual_amount(lot_id, account.pk, first, through)
@@ -3911,12 +3923,14 @@ def shortfall(lot_id: int) -> dict | None:
         for late, _due in _posted_late(account, st, _today()):
             if late != period and (more := _assessment(lot_id, account.pk, late)) is not None:
                 owed -= still_open([more])
+                others.append(more)
         # The usual month comes after a late one, on its own due day, when it is posted already.
         usual = _next_usual(account, st)
         after = _period(usual[3]) if usual is not None else period
         if after != period:
             if (more := _assessment(lot_id, account.pk, after)) is not None:
                 owed -= still_open([more])
+                others.append(more)
             if st.pays_installments:
                 # A late month is charged alone: the usual one takes the installments too.
                 with_usual = [v for v in installments if v.entry.posted_on <= _month_end(after)]
@@ -3945,6 +3959,8 @@ def shortfall(lot_id: int) -> dict | None:
         ),
         "annual": kind == ANNUAL,
         "with_installments": pays_them,
+        # {charge id: cents} of what automatic payments pay.
+        "pays": {v.entry.pk: still_open([v]) for v in [*collected, *others, *with_usual]},
     }
 
 

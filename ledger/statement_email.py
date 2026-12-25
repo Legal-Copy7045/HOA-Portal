@@ -177,20 +177,26 @@ def month_line(account: Account, *, year: int, month: int, term: Term | None = N
     due = max(owed - later, 0)
     if due == 0:
         return MonthLine("Nothing is due now." + plan_text)
-    coming = bank_status.all_processing_cents(account.lot_id)
-    if coming >= due:
+    coming = max(bank_status.all_processing_cents(account.lot_id), 0)
+    # What pays the plan's later installments early leaves the rest as due as before.
+    to_plan = payment_plans.on_the_way(plan) if plan is not None and coming else 0
+    if to_plan:
+        later = payment_plans.not_due_yet(plan, coming=to_plan)[0]
+    rest = max(owed - coming - later, 0)
+    if coming and not rest:
         return MonthLine(
             f"Your payment of {format_cents(coming)} is on its way. Nothing to do." + plan_text,
             due,
             0,
             on_the_way=True,
         )
-    rest = due - max(coming, 0)
     line = _autopay_parts(account)
     if line is not None:
         text, left = line
         if left < 0:
             return MonthLine(text + plan_text, due, rest)
+        if left and later:
+            later = _later_after_autopay(account, plan, to_plan)
         left = min(max(left - later, 0), rest)
         if left:
             text += (
@@ -209,6 +215,18 @@ def month_line(account: Account, *, year: int, month: int, term: Term | None = N
     else:
         text = f"Please pay {format_cents(rest)} {by}."
     return MonthLine(text + plan_text, due, rest)
+
+
+def _later_after_autopay(account, plan, coming: int) -> int:
+    """What of the plan is still not due once the next automatic payment, which may pay one
+    of the plan's charges, and ``coming`` are in."""
+    from ledger import payment_plans
+    from payments.autopay import shortfall
+
+    pays = (shortfall(account.lot_id) or {}).get("pays", {})
+    ours = {int(pk) for pk in plan.charge_ids}
+    coming += sum(cents for pk, cents in pays.items() if pk in ours)
+    return payment_plans.not_due_yet(plan, coming=coming)[0]
 
 
 def _autopay_parts(account) -> tuple[str, int] | None:

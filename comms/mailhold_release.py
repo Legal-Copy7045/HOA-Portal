@@ -476,7 +476,14 @@ def _source_changed(source: str, held_at) -> str:
         row = manager.filter(pk=pk).first()
         if row is None:
             return "What it is about no longer exists."
-        for name in ("updated_at", "changed_at", "modified_at", "withdrawn_at", "canceled_at"):
+        for name in (
+            "updated_at",
+            "changed_at",
+            "state_changed_at",
+            "modified_at",
+            "withdrawn_at",
+            "canceled_at",
+        ):
             when = getattr(row, name, None)
             if isinstance(when, datetime.datetime) and when > held_at:
                 return "What it is about changed after it was held."

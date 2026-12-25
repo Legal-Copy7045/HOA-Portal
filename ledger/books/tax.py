@@ -85,7 +85,9 @@ def missing_months(start: datetime.date, end: datetime.date) -> dict | None:
     span = (
         f"{start:%B}"
         if (start.year, start.month) == (last.year, last.month)
-        else (f"{start:%B} to {last:%B}")
+        else f"{start:%B} to {last:%B}"
+        if start.year == last.year
+        else f"{start:%B %Y} to {last:%B}"
     )
     out = {
         "months": f"{span} {last.year}",

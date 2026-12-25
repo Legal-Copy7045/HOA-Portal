@@ -614,17 +614,35 @@ def kept_plan(lot_id: int, account_id, today: datetime.date | None = None) -> Pa
     return None
 
 
+@internal("payment plan: bank payments on their way to it")
+def on_the_way(plan: PaymentPlan) -> int:
+    """How much of the bank payments on their way will pay this plan's charges."""
+    from ledger import allocation
+    from payments import bank_status
+
+    pending = bank_status.all_on_the_way(plan.lot_id)
+    if not pending:
+        return 0
+    ids = [int(pk) for pk in plan.charge_ids]
+    credit = allocation.on_the_way_to(plan.lot_id, pending, [], account=plan.account_id)
+    paid = allocation.on_the_way_to(plan.lot_id, pending, ids, account=plan.account_id)
+    return max(paid - credit, 0)
+
+
 @internal("payment plan: not due yet")
-def not_due_yet(plan: PaymentPlan, today: datetime.date | None = None) -> tuple[int, dict | None]:
+def not_due_yet(
+    plan: PaymentPlan, today: datetime.date | None = None, *, coming: int = 0
+) -> tuple[int, dict | None]:
     """(what is left of the plan that no installment asks for yet, the next installment
-    still to come): a statement never asks for the whole debt while the plan is kept."""
+    still to come): a statement never asks for the whole debt while the plan is kept.
+    ``coming``: money about to pay the plan's charges, which leaves less of it."""
     today = today or timezone.localdate()
     rows, paid = schedule(plan, today), paid_cents(plan, today)
     asked = max(
         (r["cumulative_cents"] for r in rows if r["installment"].due_on <= today), default=0
     )
     later = [r for r in rows if r["installment"].due_on > today and r["status"] != "met"]
-    left = max(plan.total_cents - max(paid, asked), 0)
+    left = max(plan.total_cents - max(paid + coming, asked), 0)
     return left, later[0] if later else None
 
 
