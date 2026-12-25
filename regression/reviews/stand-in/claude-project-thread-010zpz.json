@@ -1,0 +1,169 @@
+{
+ "branch": "claude/project-thread-010zpz",
+ "reviewed_commit": "f841871a33dd2ed873296fea1d9c1836ab3f98b5",
+ "reviewed_at": "2026-12-25 13:20 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 4,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Credit stays held after an approved refund was recorded by hand, so later payments are not applied to dues",
+   "file": "payments/refund_requests.py",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "a refund the board recorded by hand keeps no credit; the note says to cancel"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "An unanswered charge for a month posted late can be sent again after the owner paid that month, when installments are open",
+   "file": "payments/autopay.py",
+   "line": 2998,
+   "outcome": "fixed",
+   "note": "installments left out for a month posted late"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "info",
+   "title": "A home still waiting for its opening balance is emailed a charge day on which nothing is charged",
+   "file": "payments/autopay.py",
+   "line": 2676,
+   "outcome": "fixed",
+   "note": "no email while the home's opening balance waits"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "info",
+   "title": "The check for a printed tax number misses numbers without a dash",
+   "file": "operations/certificate_reader.py",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "same fix as EXP-002"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "A home waiting for its opening balance can be emailed a charge date that is not kept",
+   "file": "payments/autopay.py",
+   "line": 2672,
+   "outcome": "fixed",
+   "note": "same fix as BUG-003"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A month posted late can be charged to a payer who was never told about it",
+   "file": "payments/autopay.py",
+   "line": 2658,
+   "outcome": "fixed",
+   "note": "a method set up after the email is told first"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "A tax number without the usual dashes does not stop a certificate file from being sent to Gemini",
+   "file": "operations/certificate_reader.py",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "numbers named SSN, EIN or TIN without dashes stop the file"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "One board member alone can lift the hold on every automatic payment",
+   "file": "payments/opening_hold.py",
+   "line": 50,
+   "outcome": "catch-up",
+   "note": "low; unlikely or no money goes wrong",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "My items still tells the board to refund a payment the bank already took back",
+   "file": "payments/refund_requests.py",
+   "line": 1039,
+   "outcome": "fixed",
+   "note": "My items says to cancel the refund"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A refund of another amount ends the credit hold before that refund is on the account",
+   "file": "payments/refund_requests.py",
+   "line": 185,
+   "outcome": "catch-up",
+   "note": "low; unlikely or no money goes wrong",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The hold stays after a matched refund had to be recorded by hand",
+   "file": "payments/refund_requests.py",
+   "line": 671,
+   "outcome": "fixed",
+   "note": "same fix as BUG-001"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Late-month email promises a charge the opening-balance hold refuses",
+   "file": "payments/autopay.py",
+   "line": 2672,
+   "outcome": "fixed",
+   "note": "same fix as BUG-003"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A late-month notice that can't be delivered is repeated every day without end and nobody is told",
+   "file": "payments/autopay.py",
+   "line": 2692,
+   "outcome": "catch-up",
+   "note": "low; unlikely or no money goes wrong",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "'Automatic payment won't clear the balance' counts the next month, which autopay will pay",
+   "file": "payments/autopay.py",
+   "line": 3775,
+   "outcome": "fixed",
+   "note": "the usual month is taken off too"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The board's Post button still charges interest on the posting day itself",
+   "file": "ledger/interest.py",
+   "line": 271,
+   "outcome": "catch-up",
+   "note": "low; unlikely or no money goes wrong",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "February's interest can be lost when the posting day is 28 and the close day is 1",
+   "file": "ledger/interest.py",
+   "line": 323,
+   "outcome": "catch-up",
+   "note": "low; unlikely or no money goes wrong",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "info",
+   "title": "The item 'the payer's bank is asking' stays open after the question is over",
+   "file": "payments/sync.py",
+   "line": 588,
+   "outcome": "catch-up",
+   "note": "low; unlikely or no money goes wrong",
+   "issue": "#744"
+  }
+ ]
+}

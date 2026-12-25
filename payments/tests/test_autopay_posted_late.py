@@ -11,9 +11,10 @@ from django.core.mail.backends.base import BaseEmailBackend
 from django.utils import timezone
 
 from comms.models import OutgoingEmail
+from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import services as ledger
-from payments import autopay, autopay_review
+from payments import autopay, autopay_review, opening_hold
 from payments.models import AutopayAttempt, AutopayEvent, AutopayEventKind, AutopayReview
 from payments.tests.test_autopay import _account, _enrol, _intent_posts, _post_dues
 from payments.tests.test_autopay_installments import _levy
@@ -245,3 +246,63 @@ def test_installments_wait_for_the_next_months_charge(client, aw, on):
         attempt = AutopayAttempt.objects.select_related("checkout").get()
         assert attempt.checkout.base_cents == 20_000
         assert "installments" not in aw["fake"].posts()[-1]["body"]["description"]
+
+
+def test_no_day_is_promised_while_the_homes_opening_balance_waits(client, aw, on, monkeypatch):
+    _enrol(client, aw)
+    on(LATE, lambda: _post_dues(aw))
+    waiting = {aw["lot"].pk}
+    monkeypatch.setattr(opening_hold, "waiting_lot_ids", lambda: waiting)
+    assert on(LATE) == 0 and not _told()
+    waiting.clear()
+    assert on(LATE + 1) == 0 and len(_told()) == 1
+
+
+def test_a_card_set_up_after_the_email_is_told_first(client, aw, on):
+    _enrol(client, aw)
+    on(LATE, lambda: _post_dues(aw))
+    on(LATE)
+    on(LATE + 1, lambda: _enrol(client, aw, "us_bank_account"))
+    assert on(LATE + 3) == 0 and not _intent_posts(aw["fake"])
+    assert len(_told()) == 2
+    last = max(e.charge_on for e in _notices())
+    assert on((last - aw["due"]).days) == 1
+
+
+def test_one_never_sent_is_not_sent_again_once_paid_by_hand(client, aw, on, monkeypatch):
+    """An open installment never makes the paid month look owed."""
+    _enrol(client, aw)
+    _levy(aw, aw["due"])
+    autopay.set_installments(aw["owner"], aw["lot"], include=True)
+    monkeypatch.setattr(autopay, "_submit", lambda *a, **kw: None)
+    dues = on(LATE, lambda: _post_dues(aw))
+    on(LATE)
+    on(LATE + 3)
+    with system_access("t"):
+        attempt = AutopayAttempt.objects.select_related("checkout", "account", "lot").get()
+    assert on(LATE + 3, lambda: autopay._still_due(attempt, timezone.now()))[0]
+    monkeypatch.setattr(autopay, "month_amount", _with_more_installments(autopay.month_amount))
+    on(LATE + 3, lambda: _pay_by_check(aw, 20_000, dues))
+    assert not on(LATE + 3, lambda: autopay._still_due(attempt, timezone.now()))[0]
+
+
+def _with_more_installments(real):
+    def amount(*args, installments=False):
+        views, cents = real(*args, installments=installments)
+        return views, cents + (20_000 if installments else 0)
+
+    return amount
+
+
+def test_the_next_month_posted_too_is_not_called_unpaid(client, aw, on):
+    _enrol(client, aw)
+    following = aw["due"] + datetime.timedelta(days=32)
+
+    def post():
+        _post_dues(aw)
+        before = autopay.shortfall(aw["lot"].pk)["left_cents"]
+        ledger.post_monthly_assessments(year=following.year, month=following.month, actor=SYSTEM)
+        return before, autopay.shortfall(aw["lot"].pk)["left_cents"]
+
+    before, after = on(LATE, post)
+    assert before == after == 15_000  # only the charges automatic payments never pay

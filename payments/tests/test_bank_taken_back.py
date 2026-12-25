@@ -186,6 +186,8 @@ def test_an_approved_refund_of_it_is_stopped(client, w):
     assert "Don't make its approved refund" in alert.detail
     (step,) = refund_requests.describe(req, w["board"])["stripe_steps"]
     assert "Don't make this refund" in step
+    [item] = refund_requests.board_items(w["board"])
+    assert item.title.startswith("Cancel the refund") and "Don't make" in item.detail
     assert refund_requests.remind(timezone.now() + datetime.timedelta(days=10)) == 0
 
 

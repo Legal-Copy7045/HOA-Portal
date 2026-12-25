@@ -2673,8 +2673,12 @@ def _charge_posted_late(account, st: State, today: datetime.date) -> bool:
     """Tell the payers about a month posted after its week, and charge it from the day
     they were told, for a week. Told again, with a new day, when that email did not go
     out, the week passed (automatic payments were paused, say) or the amount grew."""
+    from payments import opening_hold
+
     if not account.is_active or _no_real_money():
         return False
+    if account.lot_id in opening_hold.waiting_lot_ids():
+        return False  # nothing is charged yet, so no day is promised (#652)
     for period, _due_on in _posted_late(account, st, today):
         base, surcharge = _late_cost(account, st, period)
         if base < flow.MIN_CENTS:
@@ -2685,6 +2689,7 @@ def _charge_posted_late(account, st: State, today: datetime.date) -> bool:
         stands = (
             notice is not None
             and _was_told(notice)
+            and notice.created_at >= st.method.created_at  # a card set up since: told again
             and today <= notice.charge_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
             and base + surcharge <= notice.amount_cents
         )
@@ -3000,7 +3005,8 @@ def _still_due(attempt: AutopayAttempt, now) -> tuple[bool, int]:
             attempt.lot_id,
             attempt.account_id,
             attempt.period,
-            installments=st.pays_installments,
+            installments=st.pays_installments
+            and _late_notice(attempt.account_id, attempt.period) is None,
         )
     due = (
         _may_still_send(attempt, now)
@@ -3775,6 +3781,11 @@ def shortfall(lot_id: int) -> dict | None:
         for late, _due in _posted_late(account, st, _today()):
             if late != period and (more := _assessment(lot_id, account.pk, late)) is not None:
                 owed -= still_open([more])
+        # The usual month comes after a late one, on its own due day, when it is posted already.
+        usual = _next_usual(account, st)
+        after = _period(usual[3]) if usual is not None else period
+        if after != period and (more := _assessment(lot_id, account.pk, after)) is not None:
+            owed -= still_open([more])
         if st.pays_installments and _late_notice(account, period) is None:
             end = _month_end(period)
             collected += [v for v in installments if v.entry.posted_on <= end]

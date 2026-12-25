@@ -409,6 +409,9 @@ def test_a_vendor_of_whoever_turned_it_on_waits_for_the_board(w):
         "Request for Taxpayer Identification",
         "EIN 00-1234567",
         "SSN 000 00 0000",
+        "Employer identification number 000000000",
+        "TIN: 00 0000000",
+        "Form W\u20119",
     ],
 )
 def test_a_file_that_shows_a_w9_is_never_sent_to_be_read(w, words):

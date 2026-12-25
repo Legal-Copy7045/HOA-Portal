@@ -46,11 +46,17 @@ MAX_DOLLARS = 100_000_000
 
 UNREAD = "the portal couldn't read it"
 W9_WORDS = re.compile(
-    r"\bform\s+w-?9\b|taxpayer\s+identification|backup\s+withholding", re.IGNORECASE
+    r"\bform\s+w[-\u2010-\u2015]?9\b|taxpayer\s+identification|backup\s+withholding", re.IGNORECASE
 )
 _DASH = r"\s?[-\u2010-\u2015]\s?"  # as printed: a hyphen or a dash, perhaps with spaces
 TAX_NUMBER = re.compile(
     rf"(?<![\d-])(?:\d{{3}}(?:{_DASH}|\s)\d{{2}}(?:{_DASH}|\s)\d{{4}}|\d{{2}}{_DASH}\d{{7}})(?![\d-])"
+)
+# Printed without the usual dashes, after words that say what it is.
+NAMED_NUMBER = re.compile(
+    r"\b(?:SSN|EIN|FEIN|TIN|tax(?:payer)?\s+id\w*|social\s+security|employer\s+identification)\b"
+    r"\D{0,30}\d(?:[\s.\u2010-\u2015-]?\d){8}(?!\d)",
+    re.IGNORECASE,
 )
 PAGE_LETTERS = 200  # a page with fewer is a scan, perhaps with a line stamped on it
 
@@ -189,7 +195,7 @@ def _read(submission) -> tuple[list[str], str]:
     if not whole:  # what the rest holds isn't known: never sent to the reading service
         return [UNREAD], ""
     text = "\n".join(pages)
-    if W9_WORDS.search(text) or TAX_NUMBER.search(text):
+    if any(p.search(text) for p in (W9_WORDS, TAX_NUMBER, NAMED_NUMBER)):
         return ["the file may also hold a W-9 or a tax number"], ""
     # What a scanned page shows isn't known: it may be a W-9 (#735).
     if not pages or any(len("".join(p.split())) < PAGE_LETTERS for p in pages):
