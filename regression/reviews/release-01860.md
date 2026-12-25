@@ -29,6 +29,15 @@ A second round, by four fresh reviewers (bugs, claims, exposure and a line-level
   - SEC-012: a certificate file whose text shows a W-9 went to the reading service.
   - SIR-521: the start guard passed a function that takes its caller's environment.
 
+- **Third and fourth look, at the fixes of the second round (medium 2, the rest low or info):**
+  - SIR-531: after a live send finished, Paper mail asked people to print the batch again.
+  - SIR-532: on a two-person board, two members who both changed a vendor's details blocked each other.
+  - SIR-533: somebody who changed a vendor's details was told they had added it.
+  - SIR-534 and SIR-541: a certificate could be accepted by itself after somebody changed the vendor's name, address or email.
+  - SIR-535: a certificate file the portal couldn't read to its end was still sent to be read.
+  - SIR-536: a charge that was reversed again held a statement back.
+  - SIR-537: the start guard passed a lambda that takes its caller's environment.
+
 ## Left for the catch-up releases (#735)
 
 - **BUG-013 (low):** a deposit that fits more than three homes holds back only the first three statements.

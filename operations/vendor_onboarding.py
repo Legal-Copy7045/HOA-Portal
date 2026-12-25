@@ -2004,20 +2004,18 @@ def started_by(rnd: OnboardingRound, user) -> bool:
     own request went, and others can approve it."""
     if rnd.created_by_id == user.pk:
         return True
-    redirected = _redirected_by(rnd)
+    redirected = _redirected_by(rnd) if rnd.created_by_id is None else set()
     return (added_by(rnd, user) or user.pk in redirected) and _enough_others(
         rnd, user, less=redirected
     )
 
 
 def _redirected_by(rnd: OnboardingRound) -> set[int]:
-    """The portal opened this request (D-VENDOR-CHASE): who changed the vendor's name, address
-    or email since shortly before. The answer may be from an address of theirs."""
+    """Who changed the vendor's name, address or email since shortly before this request: the
+    answer may be from an address of theirs (D-VENDOR-CHASE)."""
     from audit.models import AuditEvent
     from community.rules import rule
 
-    if rnd.created_by_id is not None:
-        return set()
     since = rnd.created_at - datetime.timedelta(days=rule("anomaly.payee_change_days"))
     return set(
         AuditEvent.objects.filter(

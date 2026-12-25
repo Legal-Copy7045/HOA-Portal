@@ -412,13 +412,15 @@ def test_a_file_not_read_to_its_end_waits_unread(w, monkeypatch):
     assert w["read"] == []
 
 
-def test_an_answer_to_a_redirected_request_waits_for_the_board(w):
+@pytest.mark.parametrize("by_the_portal", [True, False])
+def test_an_answer_to_a_redirected_request_waits_for_the_board(w, by_the_portal):
     from operations import services
     from operations.onboarding_models import OnboardingRound
 
     on(w)
     rnd, sub = submitted(w)
-    OnboardingRound.objects.filter(pk=rnd.pk).update(created_by=None)  # the portal's own
+    if by_the_portal:
+        OnboardingRound.objects.filter(pk=rnd.pk).update(created_by=None)
     services.save_vendor(
         vendor=w["vendor"], name=w["vendor"].name, email="other@example.test", actor=w["b1"]
     )

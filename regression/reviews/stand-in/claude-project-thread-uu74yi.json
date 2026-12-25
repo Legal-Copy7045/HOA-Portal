@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-uu74yi",
  "reviewed_commit": "2e1cee8438ccc460553fa74238b4ab274cfbe0f8",
- "reviewed_at": "2026-12-25 07:44 UTC",
+ "reviewed_at": "2026-12-25 08:35 UTC",
  "reviewer": "release-security-review",
  "status": "done",
- "passes": 4,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-001",
@@ -295,6 +295,78 @@
    "line": 170,
    "outcome": "fixed",
    "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "medium",
+   "title": "After a live automatic send finishes, Paper mail again asks people to print and mail the batch",
+   "file": "comms/statement_autosend.py",
+   "line": 424,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "medium",
+   "title": "Two board members who both changed the vendor's details block each other on a two-person board, and nobody is reminded",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2000,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "low",
+   "title": "Whoever changed the vendor's email is told 'You added this vendor'",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2050,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-534",
+   "severity": "low",
+   "title": "The portal still accepts by itself a certificate from an address one board member just put in",
+   "file": "operations/certificate_reader.py",
+   "line": 196,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-535",
+   "severity": "low",
+   "title": "A PDF whose text could not be read to its end is still sent to the reading service",
+   "file": "operations/certificate_reader.py",
+   "line": 192,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-536",
+   "severity": "low",
+   "title": "A charge that was reversed holds a statement back while a special assessment is unpaid",
+   "file": "ledger/statement_checks.py",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-537",
+   "severity": "info",
+   "title": "The guard on started programs still does not see a lambda's own parameter",
+   "file": "core/tests/child_starts.py",
+   "line": 73,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "The portal still accepts by itself a certificate sent to a changed address when a person asked for it",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2019,
+   "outcome": "fixed",
+   "note": "Fixed before CI, with a test where behavior changed"
   }
  ]
 }
