@@ -1254,8 +1254,8 @@ def live_service_events() -> list:
 
 
 def my_items(user) -> list:
-    """Board letters waiting for this board member: wording to agree (one
-    they did not write), and signed letters to mail."""
+    """Board letters waiting for this board member: wording to agree (their
+    own too when the approval rule asks for nobody else), and signed letters to mail."""
     from core.my_items import Item
 
     if not may_view(user):
@@ -1266,7 +1266,10 @@ def my_items(user) -> list:
         if (
             st.status == DRAFT
             and st.sent is None
-            and st.version.created_by_id != user.pk
+            and (
+                st.version.created_by_id != user.pk
+                or approval_rules.starter_may_approve(AGREE_RULE)  # their own to finish (D-ASK)
+            )
             and policy.can(user, "letters.agree")
         ):
             out.append(

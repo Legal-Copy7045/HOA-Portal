@@ -106,7 +106,7 @@
     <p class="auth-foot">Private portal for owners and the board. Accounts are by invitation. <a href="{% url 'privacy_policy' %}" data-testid="privacy-link">Privacy policy</a></p>
   </main>
 {% endif %}
-  <script src="{% static 'js/app.js' %}"></script><script src="{% static 'js/currency.js' %}"></script>
+  <script src="{% static 'js/ask.js' %}"></script><script src="{% static 'js/app.js' %}"></script><script src="{% static 'js/currency.js' %}"></script>
   {% if user.is_authenticated %}<script src="{% static 'js/home-picker.js' %}"></script><script src="{% static 'js/vendor-suggest.js' %}"></script><script src="{% static 'js/item-find.js' %}"></script><script src="{% static 'js/upload-progress.js' %}"></script><script src="{% static 'js/multi-picker.js' %}"></script><script src="{% static 'js/assistant.js' %}"></script>{% endif %}
   {% if clarity_id %}<script src="{% static 'js/clarity.js' %}" data-clarity-id="{{ clarity_id }}"></script>{% endif %}
   {# allauth puts page scripts here (passkey sign-in form and script, recovery codes). #}

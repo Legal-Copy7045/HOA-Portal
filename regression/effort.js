@@ -18,7 +18,14 @@ const WIDTHS = {
 function tracker(page, phone) {
   const t = { clicks: 0, loads: 0, notes: [] };
   // The "Are you sure?" ask (data-confirm): the person presses OK, one more click.
-  page.on('dialog', async (d) => { t.clicks += 1; await d.accept(); });
+  t.answer = async () => {
+    const box = page.locator('dialog.ask[open]');
+    if (!(await box.count().catch(() => 0))) return;
+    const word = box.getByTestId('ask-word');
+    if (await word.count()) await word.fill('SEND');
+    t.clicks += 1;
+    await box.getByTestId('ask-yes').click();
+  };
   // A page load is a navigation that returned a document (redirects count once).
   page.on('response', (r) => {
     const q = r.request();
@@ -38,6 +45,7 @@ function tracker(page, phone) {
         }, { timeout: 10000 });
         answered.catch(() => {});
         await locator.click();
+        await t.answer(); // the question box, one more click
         await answered;
         await page.waitForLoadState('domcontentloaded');
         await page.waitForTimeout(60);

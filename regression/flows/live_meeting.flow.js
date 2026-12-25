@@ -200,7 +200,7 @@ module.exports = {
       for (const p of [chair, treasurer, secretary, director]) {
         await p.go(review);
         if (/Approved and published/.test(await p.text('[data-testid=minutes-approve]'))) break;
-        await p.submit({}, { button: 'Approve these minutes', expectPath: review });
+        await p.submit({}, { button: /Approve (these minutes|and publish)/, expectPath: review });
       }
       await chair.go(review);
       await chair.see('Approved and published');

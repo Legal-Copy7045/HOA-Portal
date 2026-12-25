@@ -18,7 +18,7 @@
     {% if send_run %}<div id="send-run">{% include "core/_background_panel.html" with bg=send_run %}</div>{% endif %}
     {% if counts.accounts and not send_busy %}
       <p><a href="{% url 'opening_statement_sample' %}?day={{ day|date:'Y-m-d' }}" data-testid="opening-sample">{% icon "file" %} See a sample statement (PDF)</a></p>
-      <form method="post" data-busy="Sending…" data-confirm="Send the opening statements to {{ counts.accounts }} account{{ counts.accounts|pluralize }}: {{ counts.emails }} email{{ counts.emails|pluralize }} and {{ counts.letters }} paper letter{{ counts.letters|pluralize }}? An account already sent is never sent again.">{% csrf_token %}
+      <form method="post" data-busy="Sending…">{% csrf_token %}{% confirm_send title="Send the opening statements?" homes=counts.accounts unit="account" email=counts.emails letters=counts.letters note="An account already sent is never sent again." %}
         <input type="hidden" name="day" value="{{ day|date:'Y-m-d' }}"><input type="hidden" name="expect" value="{{ fingerprint }}">
         <div class="form-actions"><button type="submit" data-testid="opening-send">{% icon "send" %} Send opening statements</button></div></form>
     {% else %}<p class="small">{% icon "check" %} Nothing to send: every account has its opening statement{% if counts.with_attorney %} (except the accounts with the attorney){% endif %}.</p>{% endif %}
@@ -26,6 +26,6 @@
   {% if sent %}<section class="card" data-testid="opening-sent"><h2>Sent</h2>
     <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Home</th><th>Sent</th><th>Email / paper</th><th></th></tr></thead><tbody>
     {% for row in sent %}<tr><td class="cell-title">{{ row.lot.label }}</td><td data-label="Sent">{% for s in row.sends %}{{ s.sent_at|date:"M j, Y" }}{% if s.resend %} (again){% endif %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td><td data-label="Email / paper">{% with s=row.sends|last %}{{ s.emailed }} / {{ s.paper_letters }}{% endwith %}{% if row.email_failed %}<br><span class="badge warning" data-testid="opening-email-failed">{% icon "alert" %} Email failed ({{ row.email_failed }}): send again</span>{% endif %}</td>
-      <td><form method="post" action="{% url 'opening_statement_resend' row.account.pk %}" class="inline-form" data-confirm="Send {{ row.lot.label }}'s opening statement again?">{% csrf_token %}<button type="submit" class="secondary small">Send again</button></form></td></tr>{% endfor %}
+      <td><form method="post" action="{% url 'opening_statement_resend' row.account.pk %}" class="inline-form">{% csrf_token %}{% confirm_send title="Send this opening statement again?" to=row.lot.label how="By email or mail, as before" yes="Send again" %}<button type="submit" class="secondary small">Send again</button></form></td></tr>{% endfor %}
     </tbody></table></div></section>{% endif %}
 {% endblock %}

@@ -594,8 +594,13 @@ FUNCTIONS: tuple[Function, ...] = (
     F(
         "comms.approval",
         "Notices",
-        "0.83.0: one record, one approval by a board member who did not write it (an announcement: also by its writer, D-SIMPLER); each person by email or paper from the same record; a bounce queues the letter",
-        ("owner_comms_083.yaml", "paper_mail.yaml", "simpler_1225.yaml"),
+        "0.83.0: one record, sent by a board member, its writer too after typing SEND (D-ASK); each person by email or paper from the same record; a bounce queues the letter",
+        (
+            "owner_comms_083.yaml",
+            "paper_mail.yaml",
+            "simpler_1225.yaml",
+            "ask_1225.yaml",
+        ),
         (
             *_BOARD,
             "manager",

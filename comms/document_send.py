@@ -337,6 +337,15 @@ def mail_groups(doc: Document) -> list[dict]:
     return list(groups.values())
 
 
+# Said in the question before a second copy goes (#490, D-ASK).
+MAILED_NOTES = {
+    "sent": "It was already sent by paper mail: this sends it again.",
+    "sending": "It is with the mail service, or may be: look at it in Paper mail first. "
+    "This sends another copy.",
+    "waiting": "It is already in Paper mail and not mailed yet: this makes another copy.",
+}
+
+
 def offer(user, doc: Document) -> dict | None:
     """What the page shows next to the download, or None when ``user`` may
     not send it."""
@@ -347,14 +356,17 @@ def offer(user, doc: Document) -> dict | None:
     groups = mail_groups(doc)
     can_mail = may_mail(user, doc) and bool(groups)
     before = _mailed_before(doc) if can_mail else ""
+    targets = email_targets(doc) if doc.email_ok else []
     again = before and not can(user, "mail.print")  # their second send is refused (_mail_direct)
     return {
         "doc": doc,
         "preference": preference_lines(doc),
-        "can_email": doc.email_ok and bool(email_targets(doc)),
+        "can_email": doc.email_ok and bool(targets),
+        "emails": len(targets),
         "can_mail": can_mail and not again,
         # Asked "send it again?" (#490); a second copy stays possible.
         "mailed_before": before,
+        "mail_note": MAILED_NOTES.get(before, MAILED_NOTES["waiting"]) if before else "",
         # Owner 2026-12-12: every letter can go by the mail service; someone
         # who may send it but not mail is told who does.
         "mail_by_others": (again or not may_mail(user, doc)) and bool(groups),

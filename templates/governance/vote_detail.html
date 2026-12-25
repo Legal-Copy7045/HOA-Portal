@@ -67,6 +67,6 @@
   {% if window_form %}<section class="card" id="open-voting"><h2>Open voting</h2>
     {% include "governance/_vote_rule_warning.html" with testid="open-rule-warning" %}
     <p class="small muted">Set when voting opens and closes. Voting closes by itself at the closing time; the deadline can be extended once, before it passes, but never shortened. Options and rules are frozen once open, and owners are emailed a personal link to their ballot.</p>
-    <form method="post" action="{% url 'vote_action' vote.pk 'open' %}" class="form-grid" data-confirm="Open voting? Options, rules and the opening time are frozen once open.">{% csrf_token %}{% include "partials/form_errors.html" with form=window_form %}{{ window_form }}<div class="form-actions"><button type="submit">Open voting</button></div></form>
+    <form method="post" action="{% url 'vote_action' vote.pk 'open' %}" class="form-grid">{% csrf_token %}{% confirm_send title="Open voting?" to="Every home that may vote" how="By email, or a letter where no email reaches them" note="Options, rules and the opening time are fixed once open." yes="Open voting" %}{% include "partials/form_errors.html" with form=window_form %}{{ window_form }}<div class="form-actions"><button type="submit">Open voting</button></div></form>
   </section>{% endif %}
 {% endblock %}

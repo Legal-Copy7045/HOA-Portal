@@ -38,6 +38,7 @@ from comms.models import (
 )
 from community import services as community
 from community.models import ContactProfile, Lot, Person
+from core import approval_rules as ar
 from core import fresh_mfa, security_level, setup_mode
 from core.append_only import AppendOnlyError
 from core.models import SoloApproval
@@ -235,7 +236,14 @@ def test_owners_reach_nothing(client, w):  # noqa: F811
             assert not CommunicationDelivery.objects.for_user(owner).exists()
 
 
-def test_the_writer_cannot_approve(client, w):  # noqa: F811
+def _ask_for(approvers):
+    """The board asks for another board member on notices (what High starts with)."""
+    ar._record(owner_comms.RULE, ar.APPROVERS, approvers, actor=None, how="t")
+    ar.forget()
+
+
+def test_the_writer_cannot_approve_where_the_board_asks_for_another(client, w):  # noqa: F811
+    _ask_for(ar.OTHER)
     _sa, comm = _drafted(w)
     refusal = owner_comms.approval_refusal(comm, w["board"])
     assert refusal and "drafted this notice" in refusal
@@ -263,9 +271,25 @@ def test_high_security_needs_two_board_members(w):  # noqa: F811
     assert [a.metadata["complete"] for a in _audits("owner_comm.approved")] == [False, True]
 
 
-def test_setup_mode_one_board_member_with_a_fresh_check_completes_alone(w):  # noqa: F811
+def test_one_who_approved_finishes_it_when_fewer_are_needed(w):  # noqa: F811
+    _ask_for(ar.TWO)
+    _sa, comm = _drafted(w)
+    owner_comms.approve(comm, actor=w["board2"], request=_fresh(w["board2"]))
+    assert owner_comms.approval_refusal(comm, w["board2"])
+    _ask_for(ar.ONE)
+    st = owner_comms.approve(comm, actor=w["board2"], request=_fresh(w["board2"]))
+    assert st.state == owner_comms.SENT
+
+
+@pytest.mark.parametrize("asked", [ar.OTHER, ar.TWO])
+def test_setup_mode_one_board_member_with_a_fresh_check_completes_alone(client, w, asked):  # noqa: F811
+    _ask_for(asked)
     setup_mode.start()
     _sa, comm = _drafted(w)
+    # It goes at once, so the page asks for SEND and never says it waits for another.
+    client.force_login(w["board"])
+    page = client.get(reverse("owner_communication", args=[comm.pk])).content.decode()
+    assert 'data-send-word="SEND"' in page and "when another board member" not in page
     with pytest.raises(owner_comms.CommunicationError, match="setup mode"):
         owner_comms.approve(comm, actor=w["board"])
     st = owner_comms.approve(comm, actor=w["board"], request=_fresh(w["board"]))

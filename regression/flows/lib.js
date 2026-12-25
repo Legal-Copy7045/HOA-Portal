@@ -255,18 +255,24 @@ class Person {
     return this.clickAndWait(loc, `pressing "${String(what)}"`);
   }
 
+  // Answers the question box if one opened: types the word when it asks for one.
+  async answerAsk() {
+    const box = this.page.locator('dialog.ask[open]');
+    if (!(await box.count().catch(() => 0))) return;
+    const word = box.getByTestId('ask-word');
+    if (await word.count()) await word.fill('send');
+    await box.getByTestId('ask-yes').click();
+  }
+
   async clickAndWait(loc, what) {
-    // A confirm() dialog (some destructive buttons ask) is accepted: the person meant it.
-    const onDialog = (d) => d.accept().catch(() => {});
-    this.page.once('dialog', onDialog);
+    // The portal's question box (static/js/ask.js) is answered yes: the person meant it.
     let resp;
     try {
       [resp] = await Promise.all([
         this.page.waitForNavigation({ waitUntil: 'load', timeout: 60000 }),
-        loc.click(),
+        loc.click().then(() => this.answerAsk()),
       ]);
     } catch (e) { fail(`${what}: ${errName(e)} (no new page)`); }
-    this.page.off('dialog', onDialog);
     return this.settle(resp, what);
   }
 
@@ -278,6 +284,7 @@ class Person {
     if (!(await loc.count())) fail(`no "${String(what)}" to press on ${pattern(new URL(this.page.url()).pathname)}`);
     const resp = this.page.waitForResponse((r) => r.request().method() === 'POST', { timeout: 30000 }).catch(() => null);
     await loc.click();
+    await this.answerAsk();
     const r = await resp;
     if (r && r.status() >= 400) fail(`pressing "${String(what)}": HTTP ${r.status()}`);
     await this.page.waitForLoadState('networkidle').catch(() => {});

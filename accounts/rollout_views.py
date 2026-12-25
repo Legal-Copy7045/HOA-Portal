@@ -77,6 +77,7 @@ def rollout_page(request):
         "sent_today": rollout.sent_today(),
         "remaining": rollout.remaining_today(),
         "remind_count": len(due),
+        **_today(sum(1 for e in ov.owners if e["can_email"]), len(due)),
         "sendable": sum(1 for e in ov.owners if e["can_email"]),
         "letter_count": sum(1 for e in ov.owners if e["can_letter"]),
         "letters_on": features.enabled("paper_invitations", request),
@@ -184,6 +185,7 @@ def _held_page(request, held, *, mail: bool):
             "person_ids": sorted(chosen),
             "others": held.others,
             "mail": mail,
+            "mail_service": _mail_service() if mail else None,
             "can_open_people": policy.can(request.user, "person.manage"),
         },
     )
@@ -214,10 +216,34 @@ def rollout_letters(request):
     return pdf_response(data, "invitation-letters.pdf")
 
 
+def _today(invite: int, remind: int) -> dict:
+    """What today's limit lets out, for the questions before Invite and Remind (D-ASK)."""
+    left = rollout.remaining_today()
+
+    def note(count: int, words: str) -> str:
+        if count <= left:
+            return words
+        return f"{words} The other {count - left} wait: today's limit is reached."
+
+    return {
+        "invite_now": min(invite, left),
+        "remind_now": min(remind, left),
+        "invite_note": note(
+            invite,
+            "They go to every owner with an email who hasn't been invited, or whose "
+            "invitation expired.",
+        ),
+        "remind_note": note(remind, "Their old links stop working."),
+    }
+
+
 def _mail_service() -> dict:
     from comms import services as comms
 
-    return comms.print_mail_outlook(1, 2)
+    out = comms.print_mail_outlook(1, 2)
+    if out["prices"]:
+        out["how"] = f"By First-Class mail through {out['name']}"
+    return out
 
 
 @never_cache

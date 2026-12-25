@@ -48,7 +48,10 @@ SECRET_NAME = re.compile(
 SAFE_NAMES = {"run_key"}
 NEVER_KEPT = {"csrfmiddlewaretoken"}
 # Form plumbing, kept and posted again but not listed on the page.
-UNLISTED = {"action", "check", "next", "confirm", "decision", "all", "step", "reviewed_list"}
+UNLISTED = {
+    *("action", "check", "next", "confirm", "decision", "all", "step", "reviewed_list"),
+    *("send_check", "send_asked", "send_word", "wf_step"),  # core.send_confirm
+}
 REENTER = (
     "Confirmed. Enter the key again and save: for your safety it isn't kept while you confirm."
 )

@@ -18,7 +18,7 @@
   </section>
   <section class="card"><div class="prose letter-preview"><h2>{{ letter.title }}</h2>{{ preview }}<p><em>{{ signature }}</em></p></div></section>
   {% if approval %}
-  <form method="post" data-confirm="Sign and publish this letter to every owner now? It cannot be changed afterwards.">{% csrf_token %}<input type="hidden" name="seen" value="{{ letter.updated_at.isoformat }}">
+  <form method="post">{% csrf_token %}{% confirm_send title="Sign and publish this letter?" to="Every owner" how="By email or printed mail, as each owner chose" note="It can't be changed afterwards." yes="Sign and publish" %}<input type="hidden" name="seen" value="{{ letter.updated_at.isoformat }}">
     <div class="form-actions"><button type="submit">Sign and publish</button> <a href="{% url 'presidents_letter' letter.pk %}">Not yet</a></div>
   </form>
   {% else %}<p>The board has not approved this text.</p>{% endif %}

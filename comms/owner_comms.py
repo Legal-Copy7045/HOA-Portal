@@ -405,9 +405,8 @@ RULE = "owner_comms.approve"  # a legal notice's approval rule (D181, core.appro
 # D-SIMPLER (owner 2026-12-25): an announcement has its own, where one board
 # member, its writer included, sends it by default.
 ANNOUNCEMENT_RULE = "owner_comms.announcement"
-# A pre-launch send (D-PRELAUNCH): its own row, fixed at two board members.
+# A pre-launch send (D-PRELAUNCH): its own row, always with a fresh check.
 PRELAUNCH_RULE = "owner_comms.prelaunch"
-PRELAUNCH_APPROVALS = 2
 
 
 # --- Pre-launch sends (D-PRELAUNCH) --------------------------------------------------------
@@ -416,9 +415,11 @@ PRELAUNCH_APPROVALS = 2
 # "it has to be a nuclear button though - 2 approvals before anything goes
 # out ... so no one sends something by mistake". While the pre-launch message
 # hold is on (D173), a board-approved announcement may be drafted as a
-# pre-launch send. It goes out only after two different board members, neither
-# of them its drafter, approve it, each with a fresh passkey or authenticator
-# check; no setup-mode, sole-board-member or approval-rule shortcut applies.
+# pre-launch send. Owner 2026-12-25 (D-ASK): "Anything that is a communication
+# doesn't need a second approval", so by default the board member who wrote it
+# sends it, with a fresh passkey or authenticator check and the typed SEND
+# (core.send_confirm) against a slip; the board can ask for one or two others on
+# Approval rules. No setup-mode or sole-board-member shortcut applies.
 # Released, only that communication passes the hold: its emails to the owners'
 # addresses on file (owner's card 2026-12-18: "Everyone with an email on
 # file"; paper only for owners with none) and its paper mailing through the
@@ -430,12 +431,14 @@ def is_prelaunch(comm: OwnerCommunication) -> bool:
 
 
 def rule_of(comm: OwnerCommunication) -> str:
-    """The approval rule of a usual send (a pre-launch send has its own)."""
+    """The approval rule this send follows."""
+    if is_prelaunch(comm):
+        return PRELAUNCH_RULE
     return ANNOUNCEMENT_RULE if comm.kind == CommunicationKind.ANNOUNCEMENT else RULE
 
 
-def announcement_cost(comm: OwnerCommunication) -> dict:
-    """What sending this announcement now would mail and cost, shown before it
+def sending_cost(comm: OwnerCommunication) -> dict:
+    """What sending this notice now would mail and cost, shown before it
     goes out: people by email, letters, pages in each and, when the chosen
     mail service has a price, the estimated total in cents (else None)."""
     from comms import papermail, print_mail
@@ -443,6 +446,7 @@ def announcement_cost(comm: OwnerCommunication) -> dict:
     plan, _one_owner, _citation = _release_plan(is_prelaunch(comm))
     groups = _paper_groups(plan, is_prelaunch(comm))
     out = {
+        "homes": len({lot for row in plan for lot in row["lot_ids"]}),
         "email": sum(1 for row in plan if row["channel"] == "email"),
         "letters": len(groups),
         "pages": 0,
@@ -558,11 +562,7 @@ def status(comm: OwnerCommunication) -> Status:
     from core import approval_rules
 
     prelaunch = is_prelaunch(comm)
-    need = (
-        max(PRELAUNCH_APPROVALS, approval_rules.approvals_needed(PRELAUNCH_RULE))
-        if prelaunch
-        else approval_rules.approvals_needed(rule_of(comm))
-    )
+    need = approval_rules.approvals_needed(rule_of(comm))
     with system_access("owner communication"):
         decisions = list(
             CommunicationDecision.objects.filter(communication=comm).order_by("decided_at", "id")
@@ -583,7 +583,7 @@ def status(comm: OwnerCommunication) -> Status:
             approvers, completed = set(), None
         else:
             approvers.add(d.decided_by_id)
-            # A pre-launch send never completes alone (D-PRELAUNCH).
+            # A pre-launch send has no setup-mode fallback (D-PRELAUNCH).
             if completed is None and ((d.alone and not prelaunch) or len(approvers) >= need):
                 completed = d
     if release is not None:
@@ -627,8 +627,20 @@ def _alone_needed(st: Status, actor) -> bool:
 
     return (
         (st.comm.drafted_by_id == actor.pk and approval_rules.needs_second(rule_of(st.comm)))
-        or actor.pk in st.approvers
+        or (actor.pk in st.approvers and len(st.approvers) < st.need)
         or len(st.approvers | {actor.pk}) < st.need
+    )
+
+
+def this_one_sends(st: Status, actor) -> bool:
+    """Whether ``actor``'s approval would send it at once, for the page's question: the last
+    one needed, or one person finishing alone (setup mode, a sole board member, the wait)."""
+    from core import approval_rules
+
+    if len(st.approvers | {actor.pk}) >= st.need:
+        return True
+    return not is_prelaunch(st.comm) and approval_rules.could_fall_back(
+        rule_of(st.comm), actor, started_at=st.comm.drafted_at
     )
 
 
@@ -640,7 +652,7 @@ def who_approves(rule: str = RULE) -> str:
 
     need = approval_rules.approvals_needed(rule)
     if not approval_rules.needs_second(rule):
-        return "a board member approves"
+        return "a board member (the one who wrote it too) sends"
     if need < 2:
         return "another board member approves"
     count = {2: "two", 3: "three", 4: "four"}.get(need, str(need))
@@ -668,7 +680,7 @@ def approval_refusal(
     if conflicts.own_matter(actor, comm):
         return conflicts.NOTE
     if is_prelaunch(comm):
-        # D-PRELAUNCH: two board members other than the drafter, always.
+        # D-PRELAUNCH: only while the hold is on, and no fallback.
         from comms import mailhold
 
         if not mailhold.active():
@@ -677,9 +689,9 @@ def approval_refusal(
                 "The pre-launch message hold is off, so this pre-launch send can't go out; "
                 "send it as a usual announcement."
             )
-        if comm.drafted_by_id == actor.pk:
-            return "You drafted this pre-launch send; two other board members approve it."
-        if actor.pk in st.approvers:
+        if comm.drafted_by_id == actor.pk and approval_rules.needs_second(PRELAUNCH_RULE):
+            return f"You drafted this pre-launch send; {who_approves(PRELAUNCH_RULE)} it."
+        if actor.pk in st.approvers and len(st.approvers) < st.need:
             return (
                 "You have approved this pre-launch send; a different board member approves it too."
             )
@@ -692,7 +704,8 @@ def approval_refusal(
     )
     if comm.drafted_by_id == actor.pk and approval_rules.needs_second(rule) and not alone:
         return approval_rules.refusal(rule, f"You drafted this notice; {who_approves(rule)} it.")
-    if actor.pk in st.approvers and not alone:
+    # Fewer approvals are needed than when they gave theirs: they may finish it.
+    if actor.pk in st.approvers and len(st.approvers) < st.need and not alone:
         return approval_rules.refusal(
             rule,
             "You have approved this notice; a different board member gives the second approval.",
@@ -735,23 +748,22 @@ def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) ->
         if problem:
             raise CommunicationError(problem)
         st = status(comm)
-        if prelaunch:
-            alone = by_rule = ""
-        else:
-            alone = _alone_needed(st, actor) and approval_rules.fallback(
-                rule, actor, request, started_at=comm.drafted_at
-            )
-            # The row set to one board member: its drafter approves alone, with
-            # a fresh check, recorded by name and emailed (B4).
-            by_rule = approval_rules.starter_alone(
-                rule,
-                actor,
-                request,
-                is_starter=comm.drafted_by_id == actor.pk and not alone,
-                started_at=comm.drafted_at,
-                error=CommunicationError,
-                words="You drafted this notice; another board member approves it.",
-            )
+        alone = (
+            not prelaunch  # no fallback (D-PRELAUNCH)
+            and _alone_needed(st, actor)
+            and approval_rules.fallback(rule, actor, request, started_at=comm.drafted_at)
+        )
+        # The row set to one board member: its drafter approves alone, with
+        # a fresh check, recorded by name and emailed (B4).
+        by_rule = approval_rules.starter_alone(
+            rule,
+            actor,
+            request,
+            is_starter=comm.drafted_by_id == actor.pk and not alone,
+            started_at=comm.drafted_at,
+            error=CommunicationError,
+            words="You drafted this notice; another board member approves it.",
+        )
         CommunicationDecision.objects.create(
             communication=comm,
             kind=CommunicationDecisionKind.APPROVE,
@@ -1627,7 +1639,6 @@ def my_items(user) -> list:
             send = (  # the writer may send it alone (D-SIMPLER)
                 comm.drafted_by_id == user.pk
                 and not st.approvers
-                and not is_prelaunch(comm)
                 and approval_rules.starter_may_approve(rule_of(comm))
             )
             if mine and not send and not setup_mode.on():

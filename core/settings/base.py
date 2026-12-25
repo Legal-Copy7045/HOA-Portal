@@ -206,6 +206,9 @@ MIDDLEWARE = [
     "core.features.FeatureGateMiddleware",
     "core.middleware.EmailUnavailableMiddleware",
     "core.preview.OwnerPreviewMiddleware",
+    # A formal communication sent without the question box's script is asked
+    # about on a page of its own (D-ASK).
+    "core.send_confirm.SendConfirmMiddleware",
     "core.sysadmin_audit.SysadminRequestAuditMiddleware",
     "simple_history.middleware.HistoryRequestMiddleware",
     # Site use counts and the Clarity page policy (owner 2026-12-05): after

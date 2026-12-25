@@ -62,6 +62,8 @@ class Transition:
     # question ("Send the notice? The owner gets a letter ..." -> "The owner
     # gets a letter ...").
     sends: str = ""
+    # The step itself sends a formal notice (D-ASK): its question asks for the typed word.
+    formal: bool = False
 
     @property
     def effect(self) -> str:

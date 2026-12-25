@@ -1,0 +1,181 @@
+{
+ "branch": "claude/project-thread-tz3h3q",
+ "reviewed_commit": "de0bff3c0e5f0158e0a4dbdd0852ff45d1330e52",
+ "reviewed_at": "2026-12-25 19:03 UTC",
+ "reviewer": "stand-in-review",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "With two approvals required, a one-person fallback sends the notice at once while the page says it waits for another board member",
+   "file": "comms/owner_comms_views.py",
+   "line": 96,
+   "outcome": "fixed",
+   "note": "The page asks this_one_sends, which counts the one-person fallbacks; test with two asked for in setup mode."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Asking Acorn with unsaved changes warns of a loss that does not happen, then turns off the real unsaved-changes warning",
+   "file": "static/js/app.js",
+   "line": 479,
+   "outcome": "fixed",
+   "note": "The helper's forms are left out; the warning is only off for one second. Browser test."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The postage and way shown in the send question are wrong for certified mail, test mode and mail that waits to be printed",
+   "file": "templates/comms/partials/send_document.html",
+   "line": 5,
+   "outcome": "fixed",
+   "note": "How it goes comes from the mail service's own state; each statement mail class has its own price, a document shows none."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The board approval that publishes the minutes to every owner asks nothing",
+   "file": "templates/governance/live/minutes.html",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "The approval that publishes asks for SEND and its button says Approve and publish."
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Formal steps that use data-confirm-word have no server question, so they go unasked without the script",
+   "file": "templates/partials/workflow.html",
+   "line": 12,
+   "outcome": "fixed",
+   "note": "These steps carry the signed question too, so the server asks without scripts; tested."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A notice goes out at once although the question says it waits for another board member",
+   "file": "templates/comms/owner_communication.html",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "The page asks this_one_sends, which counts the one-person fallbacks; test with two asked for in setup mode."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "After agreeing to a link that only downloads, or a form that stays on the page, unsaved changes are never warned about again",
+   "file": "static/js/app.js",
+   "line": 499,
+   "outcome": "fixed",
+   "note": "The warning comes back after a second, so a download no longer switches it off. Browser test."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Asking Acorn on a page with unsaved changes says going on loses them, though nothing is lost",
+   "file": "static/js/app.js",
+   "line": 479,
+   "outcome": "fixed",
+   "note": "The helper's own forms are never asked about."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Names with an initial or 'Jr.' split the question in the middle",
+   "file": "static/js/app.js",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "Initials and short forms don't end a sentence. Browser test."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The question shows First-Class postage for a certified letter, and a price in test mode",
+   "file": "templates/comms/partials/send_document.html",
+   "line": 5,
+   "outcome": "fixed",
+   "note": "How it goes comes from the mail service's own state; each statement mail class has its own price, a document shows none."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A pre-launch send already approved once can't be finished by that board member after the rule becomes one",
+   "file": "comms/owner_comms.py",
+   "line": 684,
+   "outcome": "fixed",
+   "note": "One who approved may finish it when fewer are needed now; tested."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The board's email about a pre-launch send says two board members approved it",
+   "file": "community/tasks.py",
+   "line": 57,
+   "outcome": "fixed",
+   "note": "Says the board sent it."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Permission map and Security level page still say the writer never approves a notice",
+   "file": "core/role_map.py",
+   "line": 643,
+   "outcome": "fixed",
+   "note": "Both texts updated."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Four formal acts are not asked about when the scripts did not load",
+   "file": "templates/partials/workflow.html",
+   "line": 12,
+   "outcome": "fixed",
+   "note": "These steps carry the signed question too, so the server asks without scripts; tested."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "'Send check' is listed as one of the changes being saved",
+   "file": "core/fresh_resume.py",
+   "line": 51,
+   "outcome": "fixed",
+   "note": "Unlisted."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The question says the invitations go to everyone although today's limit cuts them off",
+   "file": "templates/accounts/rollout/page.html",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "The question counts what goes today and says how many wait; tested."
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The tenant-home page always says 'By First-Class mail'",
+   "file": "templates/accounts/rollout/letters_held.html",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "The page gets the mail service's words."
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Back pressed while a question is open leaves the address and the list out of step",
+   "file": "static/js/ask.js",
+   "line": 42,
+   "outcome": "fixed",
+   "note": "A second question answers no at once."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "The manual check for an owner notice still requires a second board member",
+   "file": "regression/manual.yaml",
+   "line": 1597,
+   "outcome": "fixed",
+   "note": "Rewritten."
+  }
+ ]
+}

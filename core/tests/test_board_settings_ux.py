@@ -119,7 +119,7 @@ def test_remind_button_confirms_with_the_count(_defer, client, board):
         )
     client.force_login(board)
     page = client.get(reverse("rollout")).content.decode()
-    assert 'data-confirm="Email a gentle reminder with a new link to 1 owner who hasn' in page
+    assert 'data-send-title="Send the reminders?" data-send-to="1 owner"' in page
     assert "Remind those who haven't signed up (1)" in page
     assert len(accounts.reminder_due()) == 1
 

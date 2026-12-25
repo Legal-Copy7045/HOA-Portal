@@ -3840,3 +3840,30 @@ table.facts-table tr.section-row h3 { margin: 0; }
 /* Set up an authenticator app (#669): a phone has the app on it, so it gets the button; a computer gets the code to scan. */
 .on-touch { display: none; }
 @media (pointer: coarse) { .on-touch { display: block; } .on-pointer { display: none; } }
+
+/* ---------- Question boxes (D-ASK, static/js/ask.js) ---------- */
+/* The portal's own "Are you sure?" in place of the browser's. A phone gets it at the
+   bottom of the screen, where the thumb is, with full-width buttons. */
+dialog.ask { width: min(30rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); overflow-y: auto; margin: auto; padding: 1.4rem 1.5rem 1.25rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--green-700); border-radius: var(--radius); box-shadow: var(--shadow-lg); overflow-wrap: anywhere; }
+dialog.ask.ask-danger { border-top-color: var(--danger); }
+dialog.ask::backdrop { background: rgba(10, 20, 15, .55); }
+.ask-title { margin: 0 0 .6rem; font-size: 1.2rem; }
+.ask-title:focus { outline: none; }
+.ask-about p { margin: 0 0 .75rem; color: var(--ink-2); }
+.ask-facts { margin: 0 0 .85rem; padding: .3rem .9rem; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.ask-facts > div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: .75rem; padding: .4rem 0; }
+.ask-facts > div + div { border-top: 1px solid var(--line-2); }
+.ask-facts dt { color: var(--muted); font-size: .9rem; }
+.ask-facts dd { margin: 0; font-weight: 600; }
+.ask-word { margin: 0 0 .25rem; }
+.ask-word label { display: block; margin-bottom: .3rem; font-weight: 400; }
+.ask-word input { width: 100%; min-height: 48px; font-size: 1.1rem; letter-spacing: .12em; text-transform: uppercase; }
+.ask-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6rem; margin-top: 1.1rem; }
+.ask-actions button.ask-yes.danger { background: var(--danger-bg); border-color: var(--danger); }
+@media (max-width: 640px) {
+  dialog.ask { width: 100%; margin: auto 0 0; border-width: 4px 0 0; border-radius: 16px 16px 0 0; padding: 1.25rem 1.1rem calc(1.1rem + env(safe-area-inset-bottom)); }
+  .ask-actions { flex-direction: column-reverse; }
+  .ask-actions button { width: 100%; min-height: 48px; }
+}
+@media (prefers-reduced-motion: no-preference) { dialog.ask[open] { animation: ask-in .14s ease-out; } }
+@keyframes ask-in { from { opacity: 0; transform: translateY(8px); } }

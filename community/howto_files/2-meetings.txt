@@ -81,7 +81,7 @@ words: annual owners meeting organize arrange plan prepare run whole process ele
 covers: Schedule an owners' or committee meeting; Run a board election; Send the notice of a meeting; Build the meeting packet; Finish and approve the minutes
 1. Open [[Calendar]] (under Publish & decide), open [[New meeting]] and save it with its type, date and how people attend.
 2. If board seats are up, start the election under [[Votes and surveys]], if the portal runs your elections.
-3. On the meeting's page, choose [[Draft the notice]] at its Notice step. The notice's page says who approves it, with [[Approve]].
+3. On the meeting's page, choose [[Draft the notice]] at its Notice step. On the notice's page, press [[Send it]]: read who gets it and how, and type SEND.
 4. Add the items at its Agenda step, then choose [[Build board packet]] at its Packet step.
 5. After the meeting, choose [[Mark held]] at its Meeting step and upload the minutes at its Minutes step.
 6. Once the board has approved them, a board member chooses [[Mark minutes approved]].
@@ -109,7 +109,7 @@ page: calendar?manage=1
 words: meeting notice owners invite email letter paper approve notice days before
 1. Open [[Calendar]] (under Publish & decide) and open the meeting.
 2. At its Notice step, choose [[Draft the notice]] and check the wording.
-3. The notice's page says who approves it. They open it from My items and press [[Approve]].
+3. On the notice's page, press [[Send it]], read who gets it, how and the postage, and type SEND. A notice the manager wrote waits for a board member.
 Owners who chose email then get it by email. The rest get a letter through Paper mail, which you mail or send through the mail service.
 
 ### Build the meeting packet

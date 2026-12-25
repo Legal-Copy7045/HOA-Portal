@@ -324,8 +324,8 @@ def draft_mailed_announcement(
     PDF; the email has no attachment.
 
     ``prelaunch`` (D-PRELAUNCH, owner 2026-12-18): only while the pre-launch
-    message hold is on; two board members other than the writer approve it,
-    each with a fresh check, and it then goes past the hold by email to every
+    message hold is on; a board member, the writer too (D-ASK), sends it with
+    a fresh check, and it then goes past the hold by email to every
     owner with an address on file and on paper to the rest."""
     from comms import owner_comms
 
@@ -954,6 +954,9 @@ def print_mail_outlook(letters: int, pages: int) -> dict:
         "problem": why if chosen and not ready else "",
         "test_mode": False,
         "cost_cents": 0,
+        # How it goes, for the question before it does (D-ASK).
+        "how": "On paper, waiting in Paper mail to print",
+        "prices": {},  # cents by mail class; empty when nothing is charged
     }
     if ready:
         out["test_mode"] = bool(print_mail.test_mode())
@@ -964,6 +967,20 @@ def print_mail_outlook(letters: int, pages: int) -> dict:
             receipt=False,
             address_page=print_mail.adds_page(),
         )
+        if out["test_mode"]:
+            out["how"] = f"Through {out['name']} in test mode: nothing is mailed"
+            return out
+        out["how"] = f"By printed mail through {out['name']}"
+        for name in ("first_class", "certified", "certified_receipt"):
+            # A certified letter goes with a First-Class copy.
+            certified = name != "first_class" and print_mail.price_of(
+                letters,
+                max(pages, 1),
+                ProviderPiece.CERTIFIED,
+                receipt=name == "certified_receipt",
+                address_page=print_mail.adds_page(),
+            )
+            out["prices"][name] = out["cost_cents"] + (certified or 0)
     return out
 
 

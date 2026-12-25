@@ -174,6 +174,17 @@ def test_batch_send_respects_the_daily_cap(_defer, board):
     assert set(event.metadata) == {"count", "skipped", "capped", "reminder"}
 
 
+def test_the_question_before_inviting_everyone_counts_what_goes_today(client, board):
+    """D-ASK: never "Send to 5 owners" when today's limit lets three go."""
+    _set_rule("invitations.daily_cap", 3)
+    for i in range(5):
+        _owner(f"Owner {i} (demo)", f"owner{i}@example.com")
+    client.force_login(board)
+    page = client.get(reverse("rollout")).content.decode()
+    assert 'data-send-to="3 owners"' in page and "The other 2 wait" in page
+    assert "Invite everyone not yet invited (5)" in page
+
+
 @mock.patch("accounts.tasks.send_invitation.defer")
 def test_printed_letters_do_not_count_toward_the_cap(_defer, board, paper_on):
     _set_rule("invitations.daily_cap", 1)

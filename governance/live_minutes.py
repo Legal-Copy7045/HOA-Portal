@@ -1703,6 +1703,8 @@ def review_context(meeting, user) -> dict:
             and me.pk in {p.pk for p in agenda.serving_people()}
         ),
         "needed": needed(),
+        # One more approval publishes them.
+        "publishes": len(approvers) + 1 >= needed(),
         "serving": len(agenda.serving_people()),
         "plan": plan,
         "stale": stale,

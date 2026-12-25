@@ -9,7 +9,7 @@ words: announcement news email owners publish post tell everyone message
 1. Open [[Announcements]] (under Publish & decide), open [[Publish an announcement]] and write the title and the text.
 2. Choose who it is for. Check [[Also mail this to paper homes]] if owners who chose mail need a letter.
 3. With that checked, [[Preview the letter (PDF)]] shows it as it will be mailed.
-4. Choose [[Publish]]. If it is also mailed, the next page shows the letters and their cost: check them and press [[Send it]]. If your board asks for a second approval, it waits on Owner notices until then.
+4. Choose [[Publish]], read who gets it and how, type SEND and press the button. If it is also mailed, the next page shows the letters and their cost: check them and press [[Send it]] there. If your board asks for a second approval, it waits on Owner notices until then.
 
 ### Correct or take down an announcement
 for: announcement.publish
@@ -47,7 +47,7 @@ page: board_letters
 words: annual letter year-end president letter owners facts sheet
 1. Open [[Board letters]] (under Publish & decide), choose [[New letter]] and then [[Annual Board Letter]].
 2. Check the facts sheet, leave out what you don't want, and approve it.
-3. Draft the letter and edit it. The page says who approves it.
+3. Draft the letter, edit it and send it for approval. You can approve it yourself, unless [[Approval rules]] asks for another board member.
 4. The president signs it, then it can be published to every owner.
 Not sending one this year? Choose [[Not sending a letter this year?]] and say why.
 
