@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62051
+# highest issued: UNIT-62053
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -27972,7 +27972,7 @@ UNIT-62044: "compliance/tests/test_hearings_1225.py::test_the_sellers_hearing_le
 UNIT-62045: "compliance/tests/test_hearings_1225.py::test_a_notice_withdrawn_after_the_sale_has_no_decision_letter"
 UNIT-62046: "compliance/tests/test_hearings_1225.py::test_a_co_owner_added_later_keeps_the_decision_once_closed"
 UNIT-62047: "compliance/tests/test_hearings_1225.py::test_a_former_owner_has_no_to_do_for_the_home_they_sold"
-UNIT-62048: "governance/tests/test_adoption_dates_1225.py::test_a_budget_typed_in_too_late_for_the_portal_gets_its_notice_drafted"
+UNIT-62048: "governance/tests/test_adoption_dates_1225.py::test_a_budget_typed_in_too_late_for_the_portal_gets_its_notice_drafted[45-True]"
 UNIT-62049: "governance/tests/test_owner_votes_1225.py::test_exactly_two_thirds_also_approves_the_special_assessment"
 UNIT-62050: "governance/tests/test_second_notice_1225.py::test_a_notice_whose_letters_were_never_sent_is_given_again"
 UNIT-62051: "governance/tests/test_second_notice_1225.py::test_the_teller_never_votes_for_another_home_by_proxy"
@@ -27980,3 +27980,5 @@ UNIT-56194: "operations/tests/test_co_owner_claims.py::test_declining_an_item_is
 UNIT-56195: "ledger/tests/test_collection_auto.py::test_a_bankruptcy_hold_placed_while_the_statement_is_made_stops_its_email"
 UNIT-56196: "ledger/tests/test_late_fee_auto.py::test_a_hold_ends_the_day_before_the_sale[0-False]"
 UNIT-56197: "ledger/tests/test_late_fee_auto.py::test_a_hold_ends_the_day_before_the_sale[1-True]"
+UNIT-62052: "compliance/tests/test_hearings_1225.py::test_a_decision_the_morning_of_the_sale_is_still_the_sellers"
+UNIT-62053: "governance/tests/test_adoption_dates_1225.py::test_a_budget_typed_in_too_late_for_the_portal_gets_its_notice_drafted[7-False]"

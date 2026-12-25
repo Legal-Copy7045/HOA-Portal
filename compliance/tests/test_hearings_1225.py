@@ -413,6 +413,25 @@ def test_a_buyer_never_gets_what_was_upheld_for_the_seller(
     assert client.get(reverse("violation_detail", args=[v.pk])).status_code == 200
 
 
+def test_a_decision_the_morning_of_the_sale_is_still_the_sellers(w, client, time_machine):
+    """Decided in the morning, sold in the afternoon: the letter and the page stay."""
+    v = _hearing(w)
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=5))
+    added = make_member(lots=[w["lot"]], since=timezone.localdate())
+    time_machine.move_to(datetime.datetime(2027, 6, 1, 13, tzinfo=datetime.UTC))
+    v = W.apply(v, "uphold", actor=w["board"], note="Upheld")
+    decided = services.letter_moment(v, "decision")
+    time_machine.move_to(datetime.datetime(2027, 6, 1, 19, tzinfo=datetime.UTC))
+    buyer = make_member()
+    community.transfer_lot(lot=w["lot"], new_owners=[buyer.person], actor=SYSTEM)
+    v.refresh_from_db()
+    assert decided and services.letter_moment(v, "decision") == decided
+    url = reverse("violation_detail", args=[v.pk])
+    for reader, code in ((w["own"], 200), (added, 200), (buyer, 404)):
+        client.force_login(reader)
+        assert client.get(url).status_code == code
+
+
 def test_a_sale_recorded_late_keeps_the_decision_with_the_seller(w, client, time_machine):
     v = _hearing(w)
     time_machine.move_to(timezone.now() + datetime.timedelta(days=10))

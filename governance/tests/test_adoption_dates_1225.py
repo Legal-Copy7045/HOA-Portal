@@ -160,19 +160,23 @@ def test_the_budgets_deadlines_follow_the_day_it_was_adopted(dec28):
     assert send.due_on == datetime.date(2027, 12, 3)
 
 
+@pytest.mark.parametrize(("days_late", "drafted"), [(7, False), (45, True)])
 def test_a_budget_typed_in_too_late_for_the_portal_gets_its_notice_drafted(
-    board, dec28, monkeypatch
+    board, dec28, days_late, drafted
 ):
     """The portal sends a new budget's notice by itself only for some weeks."""
     from comms import notice_auto, owner_comms
+    from operations.standing_specs import NOTICES
+    from operations.tests.standing_helpers import turn_on
+
+    turn_on(NOTICES, by=board[0], second=board[1], limits={"batch_cents": 50_00, "days_ahead": 14})
 
     budget = _budget(board[0])
     assert _meet(board[0], MEET).pk
     item = _item_for("budget")
     agenda.send(item, path="meeting", actor=board[0])
-    monkeypatch.setattr(notice_auto, "on", lambda: True)
-    monkeypatch.setattr(notice_auto, "budget_words", lambda b: "")
-    dec28.move_to(LATER)
+    dec28.move_to(MEET + datetime.timedelta(days=days_late))
+    assert notice_auto.on()
     item.refresh_from_db()
     agenda.record_meeting_votes(item, votes=_votes(item), actor=board[0])
-    assert owner_comms.latest(notice_auto.BUDGET, budget.pk) is not None
+    assert (owner_comms.latest(notice_auto.BUDGET, budget.pk) is not None) == drafted

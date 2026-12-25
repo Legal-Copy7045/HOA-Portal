@@ -3,6 +3,8 @@
 No fines are assessed here (decision: tracking only until PA law is reviewed).
 """
 
+import datetime
+
 from django.conf import settings
 from django.db import models
 from django.db.models.functions import Cast
@@ -35,6 +37,20 @@ class ViolationState(models.TextChoices):
     UPHELD = "upheld", "Upheld"
     DISMISSED = "dismissed", "Dismissed"
     CLOSED = "closed", "Closed"
+
+
+def before_sale(lot_id: int, at: datetime.datetime, sold: datetime.date) -> bool:
+    """Whether ``at`` was still the seller's time: before the day the home was sold,
+    or that day until the sale was recorded."""
+    from core.policy import sale_day_split
+    from core.scoping import system_access
+
+    day = timezone.localdate(at)
+    if day != sold:
+        return day < sold
+    with system_access("when a home was sold that day"):
+        split = sale_day_split(lot_id, sold)
+    return split is not None and at < split
 
 
 class Violation(ScopedModel):
@@ -146,7 +162,7 @@ class Violation(ScopedModel):
         out = []
         for pk, lot_id, noticed_at, decided_at in rows:
             left = owners_all_left(lot_id, noticed_at)
-            if left is None or left > timezone.localdate(decided_at):
+            if left is None or before_sale(lot_id, decided_at, left):
                 out.append(pk)
         return out
 

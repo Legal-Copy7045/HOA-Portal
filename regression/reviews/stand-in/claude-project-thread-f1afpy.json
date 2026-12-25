@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-f1afpy",
  "reviewed_commit": "f3499b85500d792877fe2446ab941f3230f1e91c",
- "reviewed_at": "2026-12-25 21:47 UTC",
+ "reviewed_at": "2026-12-25 22:13 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -196,6 +196,69 @@
    "line": 189,
    "outcome": "fixed",
    "note": "35d0aa84"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "After a sale, the decision letter about the seller's violation is addressed to the buyer",
+   "file": "compliance/services.py",
+   "line": 592,
+   "outcome": "fixed",
+   "note": "fixed in the second round"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "medium",
+   "title": "A sale recorded late still shows the buyer a seller's decided notice when the notice went out after the deed date",
+   "file": "compliance/models.py",
+   "line": 96,
+   "outcome": "catch-up",
+   "issue": "#765"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "A co-owner added while the matter was open loses the decision they were told of once they sell",
+   "file": "compliance/models.py",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "fixed in the second round"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "The seller can no longer open the hearing letter that was sent to them",
+   "file": "compliance/services.py",
+   "line": 581,
+   "outcome": "catch-up",
+   "issue": "#765"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "The amendment ballot still offers the teller the proxy homes that casting now refuses",
+   "file": "governance/amendments.py",
+   "line": 805,
+   "outcome": "fixed",
+   "note": "fixed in the second round"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "low",
+   "title": "Letters closed as not sent: the page keeps asking for a second notice already drafted, and an empty amendment ballot asks to mail dead letters",
+   "file": "governance/meeting_workspace.py",
+   "line": 210,
+   "outcome": "fixed",
+   "note": "fixed in the second round"
+  },
+  {
+   "id": "SIR-607",
+   "severity": "info",
+   "title": "The late-budget test stubs the very check it is about",
+   "file": "governance/tests/test_adoption_dates_1225.py",
+   "line": 174,
+   "outcome": "not-real",
+   "note": "the date filter is tested on its own with the automation; this test is about the draft"
   }
  ]
 }

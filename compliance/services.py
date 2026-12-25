@@ -9,7 +9,13 @@ from django.utils import timezone
 from audit.services import record_event
 from community.models import CommunityProfile, Person
 from community.rules import rule, rule_with_citation
-from compliance.models import OwnerResponse, Violation, ViolationCategory, ViolationState
+from compliance.models import (
+    OwnerResponse,
+    Violation,
+    ViolationCategory,
+    ViolationState,
+    before_sale,
+)
 from core import conflicts, pdf, policy
 from core.models import WorkflowEvent
 from core.policy import SYSTEM, require, roles_for
@@ -589,13 +595,13 @@ def _letter_step(v: Violation, part: str):
     if step is None:
         return None
     left = _sold_on(v)
-    if left is None or timezone.localdate(step.created_at) < left:
+    if left is None or before_sale(v.lot_id, step.created_at, left):
         return step
     if part == "hearing" or step.action != "mark_cured":
         return None
     # Marked cured after the sale: the letter stays the one of what was upheld before it.
     upheld = _step(v, "uphold")
-    return upheld if upheld and timezone.localdate(upheld.created_at) < left else None
+    return upheld if upheld and before_sale(v.lot_id, upheld.created_at, left) else None
 
 
 def letter_moment(v: Violation, part: str = "notice") -> datetime.datetime | None:
