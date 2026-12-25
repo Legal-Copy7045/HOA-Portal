@@ -1,8 +1,8 @@
 # Review of 0.191.0 (2026-12-25)
 
-Diff-scoped security review (bugs, claims, exposure) and the line-level logic pass of meeting notices, owners' votes, elections and violation hearings, on 0.190.0. A second fresh read followed the fixes, and a last one the fixes from that.
+Diff-scoped security review (bugs, claims, exposure) and the line-level logic pass of meeting notices, owners' votes, elections and violation hearings, on 0.190.0. Three more fresh reads followed the fixes, one after the other, the last one on the points of CodeRabbit's review.
 
-**Counts, with the later reads:** critical 0, high 0, medium 13 (several found twice), low 16, info 1. bandit found nothing; pip-audit nothing but the one accepted advisory.
+**Counts, with the later reads:** critical 0, high 0, medium 13 (several found twice), low 17, info 1. bandit found nothing; pip-audit nothing but the one accepted advisory.
 
 ## Fixed in this release
 
@@ -16,9 +16,13 @@ Diff-scoped security review (bugs, claims, exposure) and the line-level logic pa
 - **After a restore**, a payment still being recorded is named beside the missing ones (BUG-005, SIR-508).
 - **The changelog's step for draft votes** can be done (SIR-506).
 
+## From CodeRabbit's review of PR 767
+
+Fixed: an election at a meeting still to come can't be decided by "those who attend are a quorum"; a decision at a meeting started live late carries the day it was held; a budget too old after the weekend gets its notice drafted; a notice drafted before this release is drafted again when the meeting has votes; a second notice's unmailed letters are asked for; the hearing letter prints the board's note. Six low points are in #765.
+
 ## Left for later (#765)
 
-EXP-004 (proxies revoked unseen), SIR-507 (a home first owned between two clicks), SIR-602 (a notice sent between the deed's date and a sale recorded late), SIR-604 (the seller can't download their own hearing letter again after the sale).
+EXP-004 (proxies revoked unseen), SIR-507 (a home first owned between two clicks), SIR-602 (a notice sent between the deed's date and a sale recorded late), SIR-604 (the seller can't download their own hearing letter again after the sale), SIR-801 (a late meeting's planned day in two records).
 
 ## Not tried
 
