@@ -37,6 +37,7 @@ import contextlib
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from django.db import transaction
@@ -509,7 +510,11 @@ def run_tasks(monkeypatch):
 
     def defer(self, **kwargs):
         ran.append(self.name)
-        self.func(**kwargs)
+        if self.pass_context:  # what the worker passes on a job's first try
+            job = SimpleNamespace(attempts=0)
+            self.func(SimpleNamespace(job=job), **kwargs)
+        else:
+            self.func(**kwargs)
         return 0
 
     monkeypatch.setattr(Task, "defer", defer)
