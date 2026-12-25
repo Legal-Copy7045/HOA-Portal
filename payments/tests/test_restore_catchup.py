@@ -173,26 +173,37 @@ def test_a_payment_recorded_on_another_home_is_still_missing(lost_charge):
 
 
 @pytest.mark.parametrize("status", ["succeeded", "processing"])
-def test_a_payment_the_portal_still_follows_is_never_listed(client, aw, status):
+def test_a_payment_the_portal_still_follows_is_never_listed(
+    client, aw, status, django_capture_on_commit_callbacks
+):
     """Started before the backup and paid after it: the portal records it by
     itself, so the board is not asked to (it would be credited twice)."""
+    from payments import stripe_api
+
     _enrol(client, aw, "card")
     _post_dues(aw)
-    autopay.run()
-    (intent,) = aw["fake"].payment_intents.values()
+    down = stripe_api.StripeError(503, "down")
+    with (
+        mock.patch.object(stripe_api, "retrieve_payment_intent", side_effect=down),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        autopay.run()  # taken, and not read back yet
+    (intent,) = aw["fake"].intents.values()
     intent["status"] = status
     since = timezone.now() - datetime.timedelta(days=2)
-    with system_access("t"):
-        checkouts = PendingCheckout.objects.all()
-        checkouts.update(state="open", payment_intent_id=None)
-    with mock.patch.object(
-        restore_catchup, "_recorded", return_value=set()
-    ):  # the restored records do not have it yet
-        if status == "succeeded":  # not until it is recorded: the hold stays
-            with pytest.raises(restore_catchup.NotAnswered):
-                restore_catchup.missing_since(since)
-        else:
-            assert restore_catchup.missing_since(since) == []
+    if status == "processing":
+        assert restore_catchup.missing_since(since) == []
+        return
+    with pytest.raises(restore_catchup.StillRecording):
+        restore_catchup.missing_since(since)  # the hold stays until it is recorded
+    restored.mark(_stamp())
+    with (
+        mock.patch.object(restore_catchup, "RECORDING_TOLD_AFTER", datetime.timedelta(0)),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        assert restore_catchup.run() == restore_catchup.run() == "waiting"
+    (told, *_more) = _told("Restored from a backup: automatic jobs are still waiting")
+    assert "don't record it by hand" in told.body
 
 
 def test_a_key_alone_is_enough_to_ask(aw):

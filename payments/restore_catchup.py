@@ -40,6 +40,7 @@ from core.scoping import internal
 
 # How long the check may go unanswered before the board hears about it.
 WAIT_TOLD_AFTER = datetime.timedelta(hours=3)
+RECORDING_TOLD_AFTER = datetime.timedelta(hours=13)
 
 logger = logging.getLogger("payments")
 
@@ -67,8 +68,12 @@ class Missing:
 
 
 class NotAnswered(Exception):
-    """The payment service could not be asked, or a payment it took is about to
-    be recorded by the portal itself; try again later."""
+    """The payment service could not be asked; try again later."""
+
+
+class StillRecording(NotAnswered):
+    """A payment started before the backup was taken: the portal records it by
+    itself (an automatic bank payment is looked at every 6 hours)."""
 
 
 def _online_payments_used() -> bool:
@@ -87,37 +92,37 @@ def _online_payments_used() -> bool:
 
 
 @internal("restore catch-up")
-def _recorded() -> set[str]:
-    from payments.models import StripePayment
-
-    return set(StripePayment.objects.values_list("payment_intent_id", flat=True))
-
-
-@internal("restore catch-up")
 def missing_since(since: datetime.datetime) -> list[Missing]:
     """Payments the payment service took (or is taking) since ``since`` that
     the portal has no record of."""
     from ledger.models import EntryKind, LedgerEntry
     from payments import stripe_api
-    from payments.models import CheckoutState, PendingCheckout
+    from payments.models import CheckoutState, PendingCheckout, StripePayment
     from payments.providers import config
     from payments.sync import ALL_PAGES, ImportIncomplete, _paged
 
     cfg = config()
     if not cfg.available:
         raise NotAnswered("not set up")
-    known = _recorded() | set(
-        PendingCheckout.objects.filter(
-            state=CheckoutState.MISMATCH, payment_intent_id__isnull=False
-        ).values_list("payment_intent_id", flat=True)  # the board has its own alert
-    )
+    # Asked first, so a payment recorded meanwhile is known below.
+    params = {"created": {"gte": int((since - MARGIN).timestamp())}}
+    try:
+        rows = list(_paged(stripe_api.list_payment_intents, params, ALL_PAGES, whole=True))
+    except (stripe_api.StripeError, ImportIncomplete) as exc:
+        raise NotAnswered(str(exc)) from exc
     # Started before the backup and still followed by the portal, which records
     # them itself: never listed, or the board would record them a second time.
     # Known by the nonce: a number can be given out again after a restore.
+    # (Read before what is recorded: one recorded in between is then in both.)
     followed = set(
         PendingCheckout.objects.filter(
             state__in=(CheckoutState.OPEN, CheckoutState.PROCESSING)
         ).values_list("nonce", flat=True)
+    )
+    known = set(StripePayment.objects.values_list("payment_intent_id", flat=True)) | set(
+        PendingCheckout.objects.filter(
+            state=CheckoutState.MISMATCH, payment_intent_id__isnull=False
+        ).values_list("payment_intent_id", flat=True)  # the board has its own alert
     )
     # Recorded by hand since the restore, with the reference the board was given.
     # Kept in 40 characters, so compared on those.
@@ -127,12 +132,8 @@ def missing_since(since: datetime.datetime) -> list[Missing]:
         kind=EntryKind.PAYMENT, reference__startswith="pi_", reversed_by__isnull=True
     ).values_list("reference", "lot_id"):
         by_hand.setdefault(reference, set()).add(lot_id)
-    params = {"created": {"gte": int((since - MARGIN).timestamp())}}
     found: list[Missing] = []
-    try:
-        rows = list(_paged(stripe_api.list_payment_intents, params, ALL_PAGES, whole=True))
-    except (stripe_api.StripeError, ImportIncomplete) as exc:
-        raise NotAnswered(str(exc)) from exc
+    recording = False
     for pi in rows:
         pi_id = str(pi.get("id") or "")
         if not pi_id or pi_id in known:
@@ -147,9 +148,10 @@ def missing_since(since: datetime.datetime) -> list[Missing]:
         if entered and (not lot.isdigit() or int(lot) in entered):
             continue
         if meta.get("nonce") in followed:
-            if pi.get("status") == "succeeded":
-                raise NotAnswered("a payment is still being recorded")
-            continue  # a bank payment on its way, followed as always
+            # A bank payment on its way is followed as always; one taken is recorded
+            # by the portal itself on its next look at it, and the hold waits for that.
+            recording = recording or pi.get("status") == "succeeded"
+            continue
         created = pi.get("created")
         made = (
             timezone.localdate(datetime.datetime.fromtimestamp(created, tz=datetime.UTC))
@@ -166,6 +168,8 @@ def missing_since(since: datetime.datetime) -> list[Missing]:
                 status=str(pi.get("status")),
             )
         )
+    if recording and not found:
+        raise StillRecording("a payment is still being recorded")
     return sorted(found, key=lambda m: (m.made_on, m.payment_id))
 
 
@@ -221,6 +225,22 @@ def run(now=None) -> str:
         return "resumed"
     try:
         missing = missing_since(since)
+    except StillRecording:
+        logger.info("payments.restore_catchup_recording")
+        if timezone.now() - mark.restored_at > RECORDING_TOLD_AFTER and not restored.waiting_told(
+            mark
+        ):
+            restored.note_waiting(mark)
+            _tell_board(
+                "Restored from a backup: automatic jobs are still waiting",
+                f"The portal was restored from the backup of {when}. An online payment started "
+                "before that backup was taken since, and the portal has not recorded it yet, so "
+                f"{restored.HELD_WORDS} are on hold. The portal records it by itself: don't "
+                "record it by hand, or the home is credited twice.\n\n"
+                "What to do: if this is still so tomorrow, a sysadmin looks at Online payments "
+                "for the payment, then presses Resume automatic jobs on Restore from a backup.",
+            )
+        return "waiting"
     except NotAnswered:
         logger.info("payments.restore_catchup_waiting")
         if timezone.now() - mark.restored_at > WAIT_TOLD_AFTER and not restored.waiting_told(mark):

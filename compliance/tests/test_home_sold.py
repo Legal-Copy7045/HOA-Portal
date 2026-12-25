@@ -304,6 +304,7 @@ def test_the_buyer_never_reads_the_sellers_steps_or_photos(client, w):
     client.force_login(w["buyer"])
     page = client.get(reverse("violation_detail", args=[v.pk])).content.decode()
     assert "sellers&#x27; hearing" not in page and "former owner" not in page
+    assert "Hearing" not in page  # nor on the stages strip
     whole = client.get(reverse("timeline_violation", args=[v.pk])).content.decode()
     assert "sellers&#x27; hearing" not in whole and "former owner" not in whole
     assert "sellers.png" not in whole and "boards.png" in whole

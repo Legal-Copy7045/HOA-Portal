@@ -409,6 +409,8 @@ def as_it_stood(user, v: Violation, history: list) -> Violation:
         v.read_steps = [e.to_state for e in history]  # the stages strip shows no later step
         v.cure_by = None  # the date on the record now is the new owner's, if any
         v.noticed_at = Violation.noticed_in_former_time(roles_for(user)).get(v.pk, v.noticed_at)
+    elif _restarted_at(user, v, list(VIOLATION.history(v))) is not None:
+        v.read_steps = [e.to_state for e in history]  # the new owner: from their own notice on
     return v
 
 
