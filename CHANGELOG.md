@@ -16,6 +16,7 @@ is described in `docs/claude/development.md` (Release notes).
 The portal can mail the monthly paper statements by itself, and ask vendors for a missing W-9 or a new insurance certificate. Each part is off until the board turns it on in Settings, Automations, and anything unusual still waits for a person.
 
 - Action needed: After installing, nothing changes until the board turns a part on. Before Mail the paper statements can be turned on, send one batch of statements through PostGrid by hand and look at what arrives.
+- Action needed: The emergency sheet will show as out of date, because one of its steps is now clearer. Print it again.
 
 ### Added
 
@@ -28,6 +29,10 @@ The portal can mail the monthly paper statements by itself, and ask vendors for 
 
 - While the portal asks a vendor for a certificate, the board isn't reminded about the same one.
 - A statement that was held back can be marked as not needed, though not by a board member for their own home.
+
+### Fixed
+
+- A restore goes on when its safety backup is complete on the server but can't be copied off-site, and says so. Until now, a new server set up from the recovery kit refused every restore.
 
 ### Security
 

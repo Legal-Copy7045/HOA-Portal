@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-51540
+# highest issued: UNIT-55068
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -26484,3 +26484,11 @@ UNIT-51537: "core/tests/test_child_env.py::test_each_reader_of_uploads_starts_on
 UNIT-51538: "core/tests/test_child_env.py::test_each_reader_of_uploads_starts_on_the_owners_test_computer[_first_page]"
 UNIT-51539: "core/tests/test_child_env.py::test_each_reader_of_uploads_starts_on_the_owners_test_computer[_paper_sheets]"
 UNIT-51540: "core/tests/test_child_env.py::test_each_reader_of_uploads_starts_on_the_owners_test_computer[_photo]"
+UNIT-55061: "core/tests/test_safety_backup_offsite.py::test_a_safety_backup_counts_when_the_bucket_fails[KEEP]"
+UNIT-55062: "core/tests/test_safety_backup_offsite.py::test_a_safety_backup_counts_when_the_bucket_fails[db.dump.enc]"
+UNIT-55063: "core/tests/test_safety_backup_offsite.py::test_a_safety_backup_counts_when_the_bucket_fails[HMAC-SHA256]"
+UNIT-55064: "core/tests/test_safety_backup_offsite.py::test_a_nightly_backup_still_fails_when_the_bucket_does"
+UNIT-55065: "core/tests/test_safety_backup_offsite.py::test_nothing_is_uploaded_with_only_the_kits_read_only_key[1]"
+UNIT-55066: "core/tests/test_safety_backup_offsite.py::test_nothing_is_uploaded_with_only_the_kits_read_only_key[0]"
+UNIT-55067: "core/tests/test_safety_backup_offsite.py::test_a_backup_that_goes_off_site_is_recorded_and_no_bucket_is_said"
+UNIT-55068: "core/tests/test_safety_backup_offsite.py::test_uploads_need_the_write_key"

@@ -125,6 +125,16 @@ def read_only_configured() -> bool:
     )
 
 
+def can_upload() -> bool:
+    """The bucket and its write key are here. A new server has only the recovery kit's
+    read-only key until its data is back."""
+    return bool(
+        configured()
+        and _setting("BACKUP_S3_ACCESS_KEY_ID")
+        and _is_set("BACKUP_S3_SECRET_ACCESS_KEY")
+    )
+
+
 def _is_set(name: str) -> bool:
     """Whether a secret is there, without opening it: web cannot open the
     bucket's keys (worker only, D-KEYS)."""
