@@ -2,6 +2,8 @@
 charge posted before it is made stays open, and the refund then takes the credit. A fake
 stands in for api.stripe.com."""
 
+from unittest import mock
+
 import pytest
 from django.utils import timezone
 
@@ -13,7 +15,8 @@ from ledger import allocation
 from ledger import services as ledger
 from ledger.models import EntryKind, LedgerEntry
 from payments import autopay, refund_requests, sync
-from payments.models import StripePayment
+from payments import services as payments
+from payments.models import AlertKind, PaymentAlert, StripePayment
 from payments.tests.test_stripe import _paid
 
 pytestmark = pytest.mark.django_db
@@ -153,3 +156,22 @@ def test_a_check_refund_never_leaves_the_kept_credit_short(approved):
         )
     assert _open(approved) == {dues.pk: 20_000}
     assert allocation.unapplied_credit(approved["lot"].pk) == 0
+
+
+def test_one_the_board_recorded_by_hand_keeps_nothing(approved):
+    """It could not be recorded by itself, so the request stays open until it is canceled."""
+    approved["fake"].refunds[approved["payment"].charge_id] = [
+        {"id": "re_test_hand1", "amount": 5_000, "status": "succeeded"}
+    ]
+    refused = refund_requests.RefundRequestError("the payment moved")
+    with mock.patch.object(refund_requests, "_record", side_effect=refused):
+        sync.poll_recorded()
+    lot = approved["lot"].pk
+    account = approved["payment"].entry.account_id
+    assert refund_requests.held_by_account(lot) == {account: 5_000}  # not on the account yet
+    with system_access("t"):
+        alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
+    assert "then cancel the request" in alert.detail
+    payments.record_refund(alert, actor=approved["board"])
+    assert refund_requests.status(approved["req"]) == refund_requests.APPROVED
+    assert refund_requests.held_by_account(lot) == {}

@@ -62,7 +62,9 @@ from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from payments.models import (
     REFUND_FINAL,
+    AlertKind,
     EventKind,
+    PaymentAlert,
     RefundRequest,
     RefundStep,
     RefundStepKind,
@@ -70,6 +72,7 @@ from payments.models import (
     StripePayment,
 )
 
+BY_HAND = "Record it by hand, then cancel the request."
 PROPOSE = "payments.manage"
 APPROVE = "payments.refund_approve"
 RULE = "payments.refund_request"  # its approval rule (D181, core.approval_rules)
@@ -182,10 +185,27 @@ def held_by_account(lot_id) -> dict[int, int]:
         account_id = _account_now(req.payment)
         if account_id is None or _taken_back(req.payment):
             continue
-        if any(s.kind == RefundStepKind.MISMATCH for s in steps(req)):
+        rows = steps(req)
+        if any(s.kind == RefundStepKind.MISMATCH for s in rows) or _made_by_hand(req, rows):
             continue
         held[account_id] = held.get(account_id, 0) + req.account_cents
     return held
+
+
+def _made_by_hand(req, rows) -> bool:
+    """The refund was made and the board dealt with it by hand, because it could not be
+    recorded by itself: no credit is kept for it any more, also before the request is
+    canceled."""
+    with system_access("refund request: recorded by hand"):
+        seen = StripeEvent.objects.filter(
+            payment=req.payment,
+            kind=EventKind.REFUND_SEEN,
+            amount_cents=req.stripe_cents,
+            seen_at__gte=approved_at(req, rows) or req.proposed_at,
+        ).values("stripe_id")
+        return PaymentAlert.objects.filter(
+            kind=AlertKind.REFUND, key__in=seen, resolved_at__isnull=False
+        ).exists()
 
 
 def _taken_back(payment) -> bool:
@@ -668,12 +688,17 @@ def on_refund_seen(payment, refund_id: str, amount: int) -> dict:
         from ledger.services import LedgerError
 
         if isinstance(exc, (LedgerError, RefundRequestError)):
-            return {"note": f" It matched an approved request but was not recorded: {exc}"}
+            return {
+                "note": f" It matched an approved request but was not recorded: {exc}. {BY_HAND}"
+            }
         logger.warning(
             "payments.refund_request_record_failed",
             extra={"refund_request": req.pk, "error": type(exc).__name__},
         )
-        return {"note": " It matched an approved request but could not be recorded by itself."}
+        return {
+            "note": " It matched an approved request but could not be recorded by itself. "
+            + BY_HAND
+        }
     words = (
         f"Recorded automatically: approved refund request #{req.pk}, "
         f"{format_cents(entry.amount_cents if entry else 0)} on the account."
@@ -1041,6 +1066,20 @@ def board_items(user) -> list:
             decided_by = next((s.by_id for s in rows_ if s.kind == RefundStepKind.APPROVED), None)
             late = at is not None and now - at >= datetime.timedelta(days=REMIND_DAYS)
             if not (decided_by == user.pk or late) or _own(user, req):
+                continue
+            if _taken_back(req.payment):
+                out.append(
+                    Item(
+                        "Finance overview",
+                        f"Cancel the refund for {req.lot.label}",
+                        "The payment was taken back since the refund was approved. Don't make "
+                        "the refund at Stripe: cancel the request.",
+                        link,
+                        "danger",
+                        action_label="Open the request",
+                        action_url=link,
+                    )
+                )
                 continue
             out.append(
                 Item(
