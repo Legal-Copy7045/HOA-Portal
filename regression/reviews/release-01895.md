@@ -1,0 +1,27 @@
+# Review of 0.189.5 (2026-12-25)
+
+Diff-scoped security review (bugs, claims, exposure) and the line-level logic pass of the go-live fixes (PR 726) and the easier owner pages (PR 732), on 0.189.4's branch. Two more rounds read the fixes.
+
+**Counts, all rounds:** critical 0, high 0, medium 7, low 20, info 1, one not real. All 24 claims held. bandit found nothing; pip-audit nothing but the one accepted advisory.
+
+## Fixed in this release
+
+- **BUG-001, BUG-002 (medium):** in the owner import, a co-owner or another home listed first with the same email was recorded as the only board member, or someone already in the portal was recorded a second time. The email now stays with the person who has it, and the check stops when it can't tell which row is the importer's.
+- **BUG-003 (medium):** the import could put a home on a record merged into another.
+- **SIR-501, BUG-004 (medium):** choosing the file's phone for one home failed the whole import when the same owner got another home.
+- **SIR-502 (medium):** clearing the first charge date left the automatic posting it had switched on.
+- **SIR-601, SIR-701 (medium, found in the fixes):** a first charge date saved after the 1st of its own month posted too early, or not at all.
+- **EXP-001, SEC-001 (low):** someone without a login wasn't told when the import added a phone or mailing address.
+- The other low points: BUG-005 to BUG-009, SIR-503 to SIR-505, SIR-507, SIR-509, SIR-602 to SIR-606, SIR-702, SIR-703.
+
+## Left for the catch-up releases (#755)
+
+SIR-506 (a turn swap's deadline) and SIR-508 (a configuration import doesn't say that automatic posting came on), both low.
+
+## Tried on made-up data
+
+An import of 44 homes and 46 owner rows: two homes with one email, a couple with the importer's email and the partner first, an owner of two homes already in the portal, two people with different middle initials and one email. Every ownership, phone and mailing address was on the right record.
+
+## Not tried
+
+The real owner list, and a real print-and-mail service.
