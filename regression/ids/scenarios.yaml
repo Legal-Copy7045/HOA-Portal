@@ -6925,3 +6925,5 @@ SCN-8333: "scenarios: area_people_setup::test_an_owner_is_never_shown_as_invited
 SCN-8334: "scenarios: area_people_setup::test_an_owner_is_never_shown_as_invited_while_sign_ups_are_closed[director]"
 SCN-8335: "scenarios: area_people_setup::test_the_board_hears_that_nobody_was_charged[president]"
 SCN-8336: "scenarios: area_people_setup::test_the_board_hears_that_nobody_was_charged[treasurer]"
+SCN-8321: "scenarios: flow_requests_088::test_flow_a_payoff_page_from_request_to_the_closing_check[manager]"
+SCN-8322: "scenarios: flow_requests_088::test_flow_a_payoff_page_from_request_to_the_closing_check[no_manager]"

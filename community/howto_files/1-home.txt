@@ -146,6 +146,16 @@ words: sell selling sale closing buyer transfer title company move moving resale
 3. Check [[Also ask for the resale certificate]] for the certificate your buyers must get.
 A board member records the sale with you. Until then you stay the owner.
 
+### Ask for a payoff page to refinance or close
+for: resale.request
+page: resales
+feature: resale
+words: payoff statement refinance lender title company closing amount owed good through balance letter
+1. Open [[Resale certificates]] and open [[Request a certificate or a payoff page]].
+2. Choose your home, choose Payoff page only, and press [[Request]].
+3. You are emailed when it is ready. It says what to pay, through which day and where to send it.
+Selling? Ask for the resale certificate instead. Its payoff page comes with it.
+
 ### Vote in an owners' vote or a board election
 for: vote.cast
 page: voting

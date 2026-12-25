@@ -1964,7 +1964,9 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
     return result
 
 
-RESALE_TITLE = re.compile(rb"Resale certificate (draft )?(\d{1,9})(?:(?:-|\\055)(\d{1,4}))?")
+RESALE_TITLE = re.compile(
+    rb"(?:Resale certificate|Payoff page) (draft )?(\d{1,9})(?:(?:-|\\055)(\d{1,4}))?"
+)
 
 
 def _resale_check(data: bytes, digest: str, *, by_title: bool = True) -> Verification | None:
@@ -2038,7 +2040,7 @@ def _resale_check(data: bytes, digest: str, *, by_title: bool = True) -> Verific
         )
     else:
         out.differences.append(
-            "The content differs from the issued certificate (text, pages or the file's "
+            "The content differs from the issued file (text, pages or the file's "
             "structure changed)."
         )
     return out

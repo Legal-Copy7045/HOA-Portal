@@ -113,21 +113,25 @@ def _typed(first: datetime.date) -> list[tuple[int, int | None, datetime.date]]:
         )
 
 
+def posted_late(entry) -> datetime.timedelta:
+    """How long after its due day this charge was posted: its grace days count from then."""
+    return max(timezone.localdate(entry.created_at) - entry.posted_on, datetime.timedelta())
+
+
 def _counted(late: list[dict], today: datetime.date) -> list[dict]:
     """The rows late by the days owners really had: a charge posted after its due day
     counts its grace days from the day it was posted. The portal posts nothing earlier;
     ``late_from`` moves with it, and a hold or the time without late fees counts on that
     day too. ``by_due_day`` stays the day the board's own list goes by."""
-    from payments.bank_status import paid_in_time
+    from payments.bank_status import paid_but_for_fees, paid_in_time
 
     out = []
     past_holds = None
     for r in late:
         entry = r["entry"] if "entry" in r else r["charge"].entry
-        posted = timezone.localdate(entry.created_at)
-        if entry.posted_on < posted:
+        if later := posted_late(entry):
             past_holds = past_holds or collection_holds.PastHolds()
-            moved = r["late_from"] + (posted - entry.posted_on)
+            moved = r["late_from"] + later
             r = {**r, "late_from": moved, "by_due_day": r["late_from"]}
             if today < moved or go_live.late_fee_waived(entry.posted_on, moved, today):
                 continue
@@ -135,6 +139,8 @@ def _counted(late: list[dict], today: datetime.date) -> list[dict]:
                 continue
             if paid_in_time(entry, _open(entry, today), r["late_from"], today):
                 continue
+            if paid_but_for_fees(entry, r["late_from"], today):
+                continue  # paid in full by then; the law put part of it on an older fee
         out.append(r)
     return out
 
@@ -150,6 +156,30 @@ def _open(entry, today: datetime.date) -> int:
     return allocation.state_as_of(entry.lot_id, today).open.get(entry.pk, 0)
 
 
+def first_months(this: datetime.date, *, automatic: bool = True) -> list[datetime.date]:
+    """The months (their first days) whose late fee may fall due in the month ``this``,
+    oldest first: last month's dues, or those of as many months back as the grace days
+    reach, and by itself one more: a month posted late falls late later."""
+    firsts = [this]
+    for _ in range(int(rule("late_fee.grace_days") or 0) // 28 + 1 + automatic):
+        firsts.insert(0, (firsts[0] - datetime.timedelta(days=1)).replace(day=1))
+    return firsts
+
+
+def typed_for(typed: list, home: tuple, start, late_from, first) -> bool:
+    """Whether a person typed the late fee of the month ``first`` for this ``home`` (lot id,
+    account id): once it was late by the board's list (``start``) and before the next one
+    was, as long after the portal's own day (``late_from``). One typed fee is one month's,
+    the oldest it can be for: it is taken off ``typed``."""
+    following = (first + datetime.timedelta(days=32)).replace(day=1)
+    until = late_from + (following - first)
+    for i, (lot, account, day) in enumerate(typed):
+        if (lot, account) == home and start <= day < until:
+            del typed[i]
+            return True
+    return False
+
+
 def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int, int], list[dict]]:
     """{(year, month): the homes late} of the fees nobody decided yet: this month's, and
     earlier months' that fell due this month (long grace days), since it was turned on (a
@@ -161,22 +191,12 @@ def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int
     this = today.replace(day=1)
     automatic = since is not None
     since = min(since or this, this)
-    # Last month's dues, or those of as many months back as the grace days reach, and by
-    # itself one more: a month posted late falls late later.
-    firsts = [this]
-    for _ in range(int(rule("late_fee.grace_days") or 0) // 28 + 1 + automatic):
-        firsts.insert(0, (firsts[0] - datetime.timedelta(days=1)).replace(day=1))
-    typed = list(_typed(firsts[0]))
+    firsts = first_months(this, automatic=automatic)
+    typed = _typed(firsts[0])
 
-    def by_hand(r, first) -> bool:  # typed once this month was late and before the next one was
-        following = (first + datetime.timedelta(days=32)).replace(day=1)
-        start = _late_by_due_day(r)
-        until = r["late_from"] + (following - first)  # as long after the portal's own day
-        for i, (lot, account, day) in enumerate(typed):
-            if (lot, account) == (r["lot"].pk, r["account_id"]) and start <= day < until:
-                del typed[i]  # one typed fee is one month's: the oldest it can be for
-                return True
-        return False
+    def by_hand(r, first) -> bool:
+        home = (r["lot"].pk, r["account_id"])
+        return typed_for(typed, home, _late_by_due_day(r), r["late_from"], first)
 
     out = {}
     for first in firsts:

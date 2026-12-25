@@ -554,9 +554,10 @@ def _resale_waiting():
 
     with system_access("board agenda: resale requests waiting"):
         rows = list(
-            ResaleRequest.objects.filter(state__in=("submitted", "in_progress")).order_by(
-                "due_on", "pk"
-            )[:30]
+            ResaleRequest.objects.filter(
+                state__in=("submitted", "in_progress"),
+                purpose=ResaleRequest.SALE,  # a payoff page asks nothing of the board
+            ).order_by("due_on", "pk")[:30]
         )
     return [r for r in rows if resale_missing(r)]
 

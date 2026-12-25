@@ -871,7 +871,7 @@ def late_fee_candidates(on: datetime.date | None = None) -> list[dict]:
     # suspends them, as for the monthly assessment (ledger.services).
     from ledger import collection_holds, go_live
     from ledger.payment_plans import late_fee_suspended
-    from payments.bank_status import paid_in_time
+    from payments.bank_status import paid_but_for_fees, paid_in_time
 
     on_hold = collection_holds.in_force_map()
     past_holds = collection_holds.PastHolds()
@@ -903,6 +903,8 @@ def late_fee_candidates(on: datetime.date | None = None) -> list[dict]:
         open_cents = allocation.load_book(c.lot_id).remaining(c.entry_id)
         if open_cents <= 0 or paid_in_time(c.entry, open_cents, due_late, on):
             continue
+        if paid_but_for_fees(c.entry, due_late, on):
+            continue  # paid in full; an older fee took part of it, as the law has it
         out.append(
             {"charge": c, "lot": c.lot, "account_id": c.entry.account_id, "late_from": due_late}
         )

@@ -469,7 +469,7 @@ def _open_matters():
         ("collection case", CollectionCase, {"state__in": ["open", "reminder_sent",
          "second_reminder", "final_notice", "payment_plan", "referred"]},
          "collections.manage", "collection_detail"),
-        ("resale certificate", ResaleRequest, {"state__in": ["submitted", "in_progress"]},
+        ("resale certificate or payoff", ResaleRequest, {"state__in": ["submitted", "in_progress"]},
          "resale.manage", "resale_detail"),
         ("booking", Reservation, {"state": "pending"}, "reservation.manage",
          "reservation_detail"),

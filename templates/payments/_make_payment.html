@@ -25,7 +25,7 @@
     <p data-testid="pay-limit">{% if mp.due_cents > 0 %}Balance due: <strong>{{ mp.due_cents|cents }}</strong>. You can pay any amount up to {{ mp.limit_cents|cents }}.{% else %}Nothing is due now{% if mp.credit_cents > 0 %}: you have a <strong>{{ mp.credit_cents|cents }} credit</strong>{% endif %}{% if mp.processing_cents > 0 %}{% if mp.credit_cents > 0 %}, and{% else %}:{% endif %} {{ mp.processing_cents|cents }} in bank payments is still on its way{% endif %}. You can pay ahead, up to <strong>{{ mp.limit_cents|cents }}</strong>.{% endif %}</p>
     <form method="post" action="{% url 'pay_online' mp.lot.pk %}#{{ mp.anchor }}-choose">{% csrf_token %}
       <div class="field"><label for="{{ mp.anchor }}-amount">Amount ($)</label><input id="{{ mp.anchor }}-amount" class="amount-input" name="amount" inputmode="decimal" value="{{ mp.amount }}" placeholder="0.00" aria-describedby="{{ mp.anchor }}-amount-help">
-        <p class="help" id="{{ mp.anchor }}-amount-help">Open charges are paid first, oldest first; the rest becomes credit for future {% term "terms" %}{% if mp.monthly_cents %} ({{ mp.monthly_cents|cents }} a month){% endif %}.</p></div>
+        <p class="help" id="{{ mp.anchor }}-amount-help">{% if mp.fees_first %}Interest, late fees and collection costs are paid first, then your oldest charges{% else %}Open charges are paid first, oldest first{% endif %}; the rest becomes credit for future {% term "terms" %}{% if mp.monthly_cents %} ({{ mp.monthly_cents|cents }} a month){% endif %}.</p></div>
       <p class="small">{% if mp.surcharge_bp %}Bank account and debit card: no fee. Credit card: surcharge {{ mp.surcharge_text }}, never more than our cost of accepting it. You see each total on the next step.{% else %}No fee by bank account or card. You see the total on the next step.{% endif %}</p>
       <div class="form-actions"><button type="submit">Next: choose how to pay</button></div>
     </form>
@@ -33,6 +33,7 @@
     <details{% if mp.choose %} open{% endif %}><summary>Pay only some charges</summary>
       <form method="post" action="{% url 'pay_online' mp.lot.pk %}#{{ mp.anchor }}-choose">{% csrf_token %}
         <fieldset class="pay-charges"><legend>Open charges</legend>
+          {% if mp.fees_first %}<p class="help">Interest, late fees, collection costs and past-due months are paid before the charges you choose, as Pennsylvania law has it. The next step shows what your payment pays.</p>{% endif %}
           {% for c in mp.open_charges %}<div class="pay-charge"><input type="checkbox" name="charge" value="{{ c.entry.pk }}" id="{{ mp.anchor }}-charge-{{ c.entry.pk }}"{% if c.entry.pk in mp.chosen %} checked{% endif %}> <label for="{{ mp.anchor }}-charge-{{ c.entry.pk }}">{{ c.title }} <span class="muted small">({{ c.label }}, due {{ c.due_on|short_date }})</span>: <strong>{{ c.open_cents|cents }}</strong></label></div>{% endfor %}
         </fieldset>
         <div class="form-actions"><button type="submit" class="secondary">Continue</button></div>
@@ -41,7 +42,8 @@
     {% else %}
     <h4 class="swap-anchor" id="{{ mp.anchor }}-choose">Choose how to pay {{ mp.base_text }}</h4>
     {% if mp.paying_all %}<p class="small" data-testid="paying-all">This pays everything open on your account{% if mp.open_charges|length > 1 %} ({{ mp.open_charges|length }} charges){% endif %}. <a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}&amp;choose=1#{{ mp.anchor }}" data-pay-swap>Pay only some charges</a></p>
-    {% elif not mp.quote.charge_ids %}<p class="small">Any open charges are paid first, oldest first; the rest is a credit on your account for future {% term "terms" %}.</p>{% endif %}
+    {% elif not mp.quote.charge_ids %}<p class="small">Any open charges are paid first; the rest is a credit on your account for future {% term "terms" %}.</p>{% endif %}
+    {% if mp.shares %}<div class="small" data-testid="pay-shares"><p>This payment pays:</p><ul class="list">{% for s in mp.shares %}<li>{{ s.title }}: <strong>{{ s.cents|cents }}</strong></li>{% endfor %}{% if mp.shares_credit_cents %}<li>Credit for later: <strong>{{ mp.shares_credit_cents|cents }}</strong></li>{% endif %}</ul></div>{% endif %}
     <p class="small" data-testid="surcharge-disclosure">{{ mp.disclosure }}</p>
     {# Side by side on a wide screen, one above another on a phone, the Cheapest first: the same as the auto-pay cards (owner 2026-12-15: "consistent across all 3 options"; was one above another, 2026-12-05). #}
     <div class="pay-methods{% if not mp.saved_card %} grid grid-3 pay-cards{% endif %}" data-testid="pay-methods">

@@ -316,7 +316,8 @@ GUIDES: dict[str, Guide] = {
     ),
     "accounting.1099_threshold_cents": Guide(
         BOARD,
-        "Federal, not Pennsylvania: the IRS sets when a 1099-NEC or 1099-MISC is required. "
+        "The IRS sets when a 1099-NEC or 1099-MISC is required, and Pennsylvania wants a copy "
+        "of each one that is required for income from Pennsylvania. "
         "For payments made in 2026 and later it is $2,000 (it was $600), adjusted for "
         "inflation from 2027. Check the IRS instructions each January.",
         "$2,000 for 2026 payments.",
@@ -553,10 +554,10 @@ GUIDES["ledger.assessments_before_fees"] = Guide(
     DECLARATION,
     "Unless the Declaration sets another order, the Act applies a payment on a past-due account "
     f"to interest first, then late fees, then collection costs, then the assessment ({ACT} "
-    "§ 5315(i)). The portal does not follow that order yet: it pays the oldest charge first, or "
-    "assessments before fees with this on. Both come to the same while a home owes no interest, "
-    "late fees or costs.",
-    "Off (oldest first). On only if the Declaration says payments apply to assessments first "
+    "§ 5315(i)), whatever the payer writes on it. The portal follows that order with this off. "
+    "It charges no new late fee when the month's assessment was paid in full and an older fee "
+    "took part of the money.",
+    "Off (the Act's order). On only if the Declaration says payments apply to assessments first "
     "(e.g. Declaration §7.6).",
 )
 GUIDES["payments.credit_card_surcharge_bp"] = Guide(
@@ -1507,7 +1508,16 @@ _GOVCAL_LAW = {
         "Form 1120-H is due the 15th day of the 4th month after the fiscal year "
         "(IRC § 6072(a)); confirm with your tax preparer.",
     ),
-    "tax_1099": (BOARD, "Forms 1099-NEC and 1099-MISC are due January 31 (IRC § 6071(c))."),
+    "iris_access": (
+        BOARD,
+        "Not a law: the IRS says an IRIS access code can take 45 days, so an application made by "
+        "December 1 is in time for the 1099s due January 31.",
+    ),
+    "tax_1099": (
+        BOARD,
+        "Forms 1099-NEC and 1099-MISC are due January 31 (IRC § 6071(c)). Pennsylvania's copy, "
+        "filed with the Department of Revenue, is due the same day.",
+    ),
     "pa_annual_report": (
         BOARD,
         f"Pennsylvania nonprofit corporations file an annual report with the "

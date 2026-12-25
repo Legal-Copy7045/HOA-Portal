@@ -20,8 +20,8 @@ from django.urls import reverse
 
 from core.money import format_cents, parse_cents
 from core.scoping import system_access
+from payments import bank_status, costs
 from payments import checkout as flow
-from payments import costs
 from payments import services as fees
 
 _PLAIN_AMOUNT = re.compile(r"\d{1,7}(\.\d{2})?")
@@ -210,8 +210,26 @@ def _one_time(
     picked = chosen if chosen is not None else []
     if quote is not None:
         picked = quote.charge_ids
+    from ledger import allocation
+    from ledger.accounts import CURRENT
+
+    shares, credit = [], 0
+    fees_first = allocation.law_puts_first(open_charges)
+    if quote is not None and not paying_all and open_charges:
+        shares, credit = allocation.preview(
+            lot.pk,
+            quote.base_cents,
+            quote.charge_ids,
+            account=CURRENT,
+            coming=bank_status.all_on_the_way(lot.pk),
+        )
     return {
         "open_charges": open_charges,
+        # What the payment pays, charge by charge: the law puts fees and what is past due
+        # before the charges chosen (D-LAW-ORDER).
+        "shares": shares,
+        "shares_credit_cents": credit,
+        "fees_first": fees_first,
         "chosen": set(picked),
         "amount": amount,
         "error": error,

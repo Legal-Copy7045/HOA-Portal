@@ -39,7 +39,7 @@
         <p class="small muted">Write your address on the check so the payment reaches the right account.</p>
       </div>{% elif not online %}<p class="small muted" data-testid="ask-how-to-pay"><a href="{% url 'ask_board' %}?about=billing">Ask the board how to pay</a>.</p>{% endif %}</section>
       {# WP-HOME-026 (0.68.0): selling is a visible card right under amount due and how to pay (once, on the first home). #}
-      {% if forloop.first and can_request_resale %}<div class="selling-card" data-testid="selling-card">{% icon "home" %}<div class="grow"><strong>Selling your home?</strong> <span class="small">The buyer must get a resale certificate from the association. We fill in your home and name for you.</span></div><a class="btn secondary small" href="{% url 'resales' %}">Request a resale certificate</a></div>{% endif %}
+      {% if forloop.first and can_request_resale %}<div class="selling-card" data-testid="selling-card">{% icon "home" %}<div class="grow"><strong>Selling your home?</strong> <span class="small">The buyer must get a resale certificate from the association. We fill in your home and name for you. Refinancing? Ask for the payoff page by itself on the same page.</span></div><a class="btn secondary small" href="{% url 'resales' %}">Request a certificate or payoff page</a></div>{% endif %}
       {% include "ledger/_open_charges.html" with open_charges=a.open_charges open_before=a.open_before unapplied=a.unapplied %}
       <section class="statement-section" data-testid="statement-section"><h3>Statement</h3>
       <div class="form-actions account-actions">

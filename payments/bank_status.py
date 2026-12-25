@@ -141,6 +141,39 @@ def _would_pay(entry, waiting) -> tuple[int, int]:
     return paid, left
 
 
+def paid_but_for_fees(entry, late_from, on, unposted=()) -> bool:
+    """Whether the owners paid this month's dues (or installment) in full before
+    ``late_from``, although the law put some of the money on interest, a late fee,
+    collection costs or an older month (68 Pa.C.S. § 5315(i)): that brings no new late fee
+    (owner 2026-12-25, ``allocation.month_paid``). A bank payment counts on the day it was
+    sent (``_sent_before``). ``unposted``: see ``allocation.month_paid``."""
+    from ledger import allocation
+    from payments.models import StripePayment
+
+    started = PendingCheckout.objects.unscoped("late charges: started in time").filter(
+        lot_id=entry.lot_id, account_id=entry.account_id
+    )
+    sent = started.filter(method=Method.BANK, created_at__date__lt=late_from)
+    in_time = [c for c in sent.order_by("created_at", "id") if _sent_before(c, late_from)]
+    cleared = StripePayment.objects.unscoped("late charges: cleared since")
+    return allocation.month_paid(
+        entry,
+        before=late_from,
+        on=on,
+        in_time=set(cleared.filter(checkout__in=in_time).values_list("entry_id", flat=True)),
+        coming=[
+            (c.base_cents, c.charge_ids) for c in in_time if c.state == CheckoutState.PROCESSING
+        ],
+        chosen={
+            pk: ids or []
+            for pk, ids in cleared.filter(checkout__in=started).values_list(
+                "entry_id", "checkout__charge_ids"
+            )
+        },
+        unposted=unposted,
+    )
+
+
 def paid_in_time(entry, open_cents: int, late_from, on) -> bool:
     """Whether bank payments the owners sent before ``late_from`` pay all of
     ``open_cents`` of this charge, although they had not cleared by ``on``: an owner

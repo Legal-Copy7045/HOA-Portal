@@ -253,6 +253,8 @@ covers: Add a board member, office or role; Record who can sign at the bank
 2. Open the new member and choose [[Record a board seat]]. If they have an office, choose [[Record an office]] too.
 3. The seat may wait for another board member's approval. The page says whose.
 4. If the bank's signers change, ask the bank first, then choose [[Record a change]] under [[Bank signers]] on the Finance overview.
+5. Work through the short list at the top of the new officer's page. It shows for 60 days after an office is recorded, with links: the IRS contact person (Form 8822-B, within 60 days), the card processor's contact person, the state's annual report, outside logins and a fresh emergency sheet.
+Nothing on that list needs an approval in the portal. Skip what did not change.
 
 ### Add a board member, office or role
 for: seat.manage

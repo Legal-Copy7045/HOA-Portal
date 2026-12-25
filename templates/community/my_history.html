@@ -37,6 +37,6 @@
     {% if requests %}<section class="card"><h3>Requests</h3>
       <ul class="list">{% for r in requests %}<li><a class="grow" href="{% url 'request_detail' r.pk %}">{{ r.subject }}</a><span class="small muted">{{ r.created_at|short_date }} · {{ r.get_state_display }}</span></li>{% endfor %}</ul></section>{% endif %}
     {% if resales %}<section class="card"><h3>Resale certificates</h3>
-      <ul class="list">{% for r in resales %}<li><span class="grow">{{ r }}</span><span class="small muted">{{ r.state|capfirst }}</span></li>{% endfor %}</ul></section>{% endif %}
+      <ul class="list">{% for r in resales %}<li><span class="grow">{{ r.doc_name }} {{ r.number_label }}</span><span class="small muted">{{ r.state|capfirst }}</span></li>{% endfor %}</ul></section>{% endif %}
   </div>{% else %}<p class="muted small" data-testid="no-other-records">No other records: no home improvement requests, violations, requests or resale certificates from your time as an owner.</p>{% endif %}
 {% endblock %}

@@ -145,7 +145,9 @@ def _prefill(obj) -> tuple[dict[str, str], str]:
 
     with system_access("resale: prefill from the last certificate"):
         last = (
-            ResaleRequest.objects.filter(state="issued", issued_at__isnull=False)
+            ResaleRequest.objects.filter(
+                state="issued", issued_at__isnull=False, purpose=ResaleRequest.SALE
+            )
             .exclude(pk=obj.pk)
             .order_by("-issued_at", "-pk")
             .first()
@@ -361,6 +363,7 @@ class Facts:
     special_assessments: list = field(default_factory=list)
     # (kind label, title, amended through, recording reference, cleared by the scan)
     documents: list = field(default_factory=list)
+    for_sale: bool = True  # False: a payoff page for a refinance (D-PAYOFF)
     requester: str = ""
     requested_on: datetime.date | None = None
     signed: dict | None = None  # the issuer's signature block, once issued
@@ -400,6 +403,16 @@ def pinned_account(obj) -> int | None:
     from ledger.accounts import current_account_id
 
     return obj.account_id or current_account_id(obj.lot_id)
+
+
+@internal("resale: the account's number")
+def _account_number(obj) -> str:
+    from community.models import Account
+
+    return (
+        Account.objects.filter(pk=pinned_account(obj)).values_list("number", flat=True).first()
+        or ""
+    )
 
 
 def _local_day(moment) -> str:
@@ -575,6 +588,7 @@ def facts(
             (label, doc.title, through, _text(doc.recording_reference), _cleared(doc))
             for label, doc, through in governing_documents()
         ],
+        for_sale=obj.for_sale,
         requester=_text(obj.requester_name),
         requested_on=timezone.localtime(obj.created_at).date(),
         signed=None if preview else _signed_block(obj),
@@ -896,6 +910,8 @@ def issue_problems(obj, actor=None) -> list[str | Need]:
     out = []
     if obj.account_id and obj.account_id != current_account_id(obj.lot_id):
         out.append(CHANGED_HANDS)  # C-1: the sellers' account is no longer the open one
+    if obj.payoff_only:
+        return out + _payoff_problems(actor)
     for key, needs_details, details in CHOICE_RULES:
         value = _answer(key)
         if value is None:
@@ -932,6 +948,27 @@ def issue_problems(obj, actor=None) -> list[str | Need]:
     if not _reserve_known():
         out.append(RESERVE_FIRST)
     out += _document_problems()
+    if actor is not None and actor is not SYSTEM:
+        who = signatory(actor)
+        if who.problem:
+            out.append(who.problem)
+    return out
+
+
+def _payoff_problems(actor) -> list[str | Need]:
+    """A payoff page by itself (D-PAYOFF) states no § 5407 item: it needs only
+    where to send the money, and who signs."""
+    out: list[str | Need] = []
+    if not CommunityProfile.get().remit_to.strip():
+        out.append(
+            Need(
+                "The payoff page says where to send the money: enter the mailing address for "
+                "payments.",
+                "letters",
+                anchor="field-remit_to",
+                action="Add it",
+            )
+        )
     if actor is not None and actor is not SYSTEM:
         who = signatory(actor)
         if who.problem:
@@ -995,21 +1032,41 @@ def build(
     seal_sha256: str = "",
     correction: dict | None = None,
     preview: bool = False,
+    payoff=None,
 ) -> bytes:
     """The certificate and its attachments, one PDF: the certificate (page 1,
     flowing onto page 2 when it must, the signature block kept whole), then
+    the payoff page (D-PAYOFF; by itself when that is all that was asked for),
     A the account statement, B the financial statements (or the cash
     position, so titled), C the current operating budget (when adopted), D
     the insurance summary, E the accompanying documents (a list page, then
     each document's own pages)."""
     from ledger import letters, money
+    from ledger import payoff as payoffs
 
     today = today or timezone.localdate()
     f = facts(obj, today, correction=correction, preview=preview)
     if seal_sha256 and f.signed is not None:
         f.signed["seal_sha256"] = seal_sha256
+    if payoff is None:
+        payoff = payoffs.figures(obj, today, correcting=correction is not None)
+    with pdf.house_name(f.association):
+        page = letters.payoff_paragraphs(
+            payoff,
+            f,
+            number=obj.number_label,
+            account=_account_number(obj),
+            alone=obj.payoff_only,
+        )
+    if obj.payoff_only:
+        with pdf.house_name(f.association):
+            return pdf.render_parts(
+                [("flow", page, pdf.HOUSE_MARGIN)],
+                title=f"Payoff page {'' if f.signed else 'draft '}{obj.number_label}",
+            )
     with pdf.house_name(f.association):
         parts = [("flow", flow(letters.resale_certificate_blocks(f)), pdf.HOUSE_MARGIN)]
+        parts.append(("flow", page, pdf.HOUSE_MARGIN))
         statement = letters.statement_document(
             obj.lot,
             as_of=today,

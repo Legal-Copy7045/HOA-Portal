@@ -1,0 +1,170 @@
+{
+ "branch": "claude/project-thread-uy5rhi",
+ "reviewed_commit": "f7f7f92ec8fce8a55100388446dd6a7588a73d79",
+ "reviewed_at": "2026-12-25 06:43 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A buyer's payment can stay on the seller's account when a sale is recorded late",
+   "file": "ledger/services.py",
+   "line": 1695,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "The payoff total can state the wrong capital contribution when the monthly amount changes before the good-through date",
+   "file": "ledger/payoff.py",
+   "line": 86,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "An updated payoff page for a sale leaves out the certificate fee when no certificate was issued",
+   "file": "ledger/services.py",
+   "line": 3204,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A credit is counted twice when working out coming late fees, so the binding total can miss one",
+   "file": "ledger/payoff.py",
+   "line": 195,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Projected interest leaves out earlier projected charges when interest is charged on fees",
+   "file": "ledger/payoff.py",
+   "line": 157,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "Any payoff page waives the check fee on every check for 60 to 90 days",
+   "file": "ledger/services.py",
+   "line": 973,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "The payoff page does not say that late fees on special assessments are left out",
+   "file": "ledger/payoff.py",
+   "line": 168,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The buyer's own payments stay on the seller's account when a sale is recorded late",
+   "file": "ledger/services.py",
+   "line": 1695,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Any payoff page switches off the check fee for the owner's everyday checks",
+   "file": "ledger/services.py",
+   "line": 972,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The duplicate check no longer refuses a second entry of the contribution's own check",
+   "file": "ledger/services.py",
+   "line": 836,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Projected interest leaves out fees and earlier interest the portal will charge interest on",
+   "file": "ledger/payoff.py",
+   "line": 163,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A partly used credit is not drawn down by a special assessment before the dues' late fee is projected",
+   "file": "ledger/payoff.py",
+   "line": 197,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "?payoff=\u00b2 on a home's ledger page is a 500",
+   "file": "ledger/views.py",
+   "line": 867,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "One-press issue still tells everyone else to issue the page",
+   "file": "ledger/views.py",
+   "line": 2062,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The howto says to send the page to the title company from the page, but Send reaches only the owners",
+   "file": "community/howto_files/4-money.txt",
+   "line": 316,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The 'is ready' email tells a lender or agent to download the page after signing in",
+   "file": "ledger/services.py",
+   "line": 3044,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A payoff request's blocked steps and history still say certificate",
+   "file": "ledger/services.py",
+   "line": 3083,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The handover list still shows on the day the office ends",
+   "file": "community/office_handover.py",
+   "line": 109,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The 1099 checklist tells the board to add totals to a list that takes none",
+   "file": "ledger/books/tax.py",
+   "line": 838,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "medium",
+   "title": "The new checks have no committed IDs, and the manual step names one that is not there",
+   "file": "regression/manual.yaml",
+   "line": 2688,
+   "outcome": "fixed"
+  }
+ ]
+}

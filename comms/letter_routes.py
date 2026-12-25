@@ -66,6 +66,8 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "ledger/letters.py:payment_plan_pdf": (DOCUMENT, "payment_plan"),
     "ledger/letters.py:resale_certificate_blocks": (DOCUMENT, "resale_certificate"),
     "ledger/resale.py:build": (DOCUMENT, "resale_certificate"),
+    # The page after the certificate, or by itself: sent as the request's own document.
+    "ledger/letters.py:payoff_paragraphs": (DOCUMENT, "resale_certificate"),
     "ledger/letters.py:_letterhead": (PART, "collection_notice"),
     "ledger/letters.py:_statement_letterhead": (PART, "statement"),
     "ledger/letters.py:_mailed_top": (PART, "statement"),

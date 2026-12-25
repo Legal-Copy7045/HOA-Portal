@@ -17,6 +17,7 @@ from core.policy import SYSTEM
 from core.scoping import system_access
 from core.tests.pdftext import pdf_text
 from ledger import dues, letters, prepaid_gap, services, statement_email
+from ledger.models import LedgerEntry
 from ledger.models_dues import RateSource
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
@@ -277,6 +278,25 @@ def test_no_late_fee_while_only_the_raise_is_open_on_a_month_paid_ahead(w):
     assert _late(w["lot"], 2028, 3) == []  # $2.00 of March is open
     assert _late(w["lot"], 2028, 4) == [4100]  # nothing was paid ahead for April
     assert services.balance(w["lot"].pk) == 4300  # the difference is still owed
+
+
+def test_an_old_fee_that_took_part_of_a_payment_ahead_brings_no_late_fee(w):
+    """BUG-006: the law paid the fee from money that would have covered March (D-LAW-ORDER)."""
+    _late_rules()
+    with system_access("t"):
+        LedgerEntry.objects.create(
+            lot=w["lot"],
+            account_id=w["account"].pk,
+            kind="late_fee",
+            amount_cents=2500,
+            posted_on=D(2027, 12, 5),
+            description="Late fee",
+        )
+    _pay_ahead(w, 12000)
+    _amount(4100, D(2028, 2, 1))
+    _post((2028, 1), (2028, 2), (2028, 3), (2028, 4))
+    assert _late(w["lot"], 2028, 3) == []  # $25.00 of the fee and $2.00 of the raise
+    assert _late(w["lot"], 2028, 4) == [4100]
 
 
 def test_paying_part_of_the_difference_brings_no_late_fee(w):

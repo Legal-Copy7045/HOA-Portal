@@ -25,7 +25,7 @@ The dashboard starts with what needs you, then what is waiting on someone else a
 ## Money in and out
 
 ### Record payments received
-Choose Record payments received on the dashboard. On [[Record payments]], enter each check or other payment that came in outside the portal: the home, the amount, the check number and the date received. [[Add another row]] for more, then [[Record these payments]]. Each payment goes to the home's account, oldest charges first.
+Choose Record payments received on the dashboard. On [[Record payments]], enter each check or other payment that came in outside the portal: the home, the amount, the check number and the date received. [[Add another row]] for more, then [[Record these payments]]. Each payment pays the home's interest, late fees and collection costs first, then its oldest charges.
 
 ![Recording payments received](manager-record-payments)
 

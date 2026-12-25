@@ -1105,6 +1105,8 @@ def items_for(user) -> list[Item]:
             if own(r):
                 continue
             step = "Start preparing it" if r.state == "submitted" else "Issue the certificate"
+            if r.payoff_only:
+                step = "Check it and issue it"
             when = (
                 f"{'Overdue since' if r.due_on < today else 'Due'} {short_date(r.due_on)}"
                 if r.due_on
@@ -1113,8 +1115,7 @@ def items_for(user) -> list[Item]:
             out.append(
                 Item(
                     "Resale certificates",
-                    f"Resale certificate {r.number_label} "
-                    f"({_asked(r.requester_name, r.lot.label)})",
+                    f"{r.doc_name} {r.number_label} ({_asked(r.requester_name, r.lot.label)})",
                     f"{step} · {when}",
                     reverse("resale_detail", args=[r.pk]),
                     _due_tone(r.due_on, today),

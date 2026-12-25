@@ -48,6 +48,7 @@ from core.scoping import internal, system_access
 from ledger.models import (
     PLAN_ENDINGS,
     CollectionCase,
+    EntryKind,
     PaymentPlan,
     PaymentPlanEvent,
     PaymentPlanInstallment,
@@ -138,13 +139,31 @@ def paid_cents(plan: PaymentPlan, on: datetime.date | None = None) -> int:
     return max(min(plan.total_cents - remaining, plan.total_cents), 0)
 
 
+@internal("payment plan progress")
+def _taken_by_law(plan: PaymentPlan, on: datetime.date) -> int:
+    """What payments since the plan began paid of interest, late fees and collection costs
+    outside it: the law puts them first (D-LAW-ORDER), and an owner who pays each
+    installment in full has not missed one. A payment sent for such a fee isn't counted."""
+    from ledger import allocation
+    from ledger.models import PaymentApplication
+
+    rows = PaymentApplication.objects.filter(
+        charge__account_id=plan.account_id,
+        charge__kind__in=allocation.LAW_ORDER,
+        source__kind=EntryKind.PAYMENT,
+        source__posted_on__gte=timezone.localdate(plan.created_at),
+        effective_on__lte=on,
+    ).exclude(charge_id__in=[int(pk) for pk in plan.charge_ids])
+    return sum(allocation.law_took(rows).values())
+
+
 @internal("payment plan schedule")
 def schedule(plan: PaymentPlan, today: datetime.date | None = None) -> list[dict]:
     """Each installment with what is due so far and its status: met, missed
     (unmet after the grace days), due (due, within the grace days) or
     upcoming."""
     today = today or timezone.localdate()
-    paid = paid_cents(plan, today)
+    paid = paid_cents(plan, today) + _taken_by_law(plan, today)
     rows, cumulative = [], 0
     for inst in PaymentPlanInstallment.objects.filter(plan=plan).order_by("number"):
         cumulative += inst.amount_cents
@@ -526,7 +545,10 @@ def check_plans(today: datetime.date | None = None) -> dict[str, int]:
         if status(plan) != "active":
             continue
         rows = schedule(plan, today)
-        if paid_cents(plan, today) >= plan.total_cents:
+        # Every installment paid in full although the law put part of the money on a newer fee:
+        # the plan is over, and what is left is owed like any other charge (D-LAW-ORDER).
+        kept = bool(rows) and all(r["status"] == "met" for r in rows)
+        if paid_cents(plan, today) >= plan.total_cents or (kept and today > rows[-1]["grace_end"]):
             with transaction.atomic():
                 _event(plan, PlanEventKind.COMPLETED, actor=SYSTEM, note="All installments paid")
                 clear = services.past_due(plan.lot_id, today, account=CURRENT) <= 0
