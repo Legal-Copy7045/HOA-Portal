@@ -2,7 +2,7 @@
 
 Diff-scoped security review (bugs, claims, exposure) and the line-level logic pass of the go-live fixes (PR 726) and the easier owner pages (PR 732), on 0.189.4's branch. Two more rounds read the fixes.
 
-**Counts, all rounds:** critical 0, high 0, medium 7, low 20, info 1, one not real. All 24 claims held. bandit found nothing; pip-audit nothing but the one accepted advisory.
+**Counts, all rounds:** critical 0, high 0, medium 7, low 21, info 1, one not real. All 24 claims held. bandit found nothing; pip-audit nothing but the one accepted advisory.
 
 ## Fixed in this release
 
