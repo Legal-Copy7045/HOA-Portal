@@ -1795,6 +1795,21 @@ _SPECS = [
         "invoice_id",
         "charged_cents",
     ),
+    _spec(
+        "mailing.price_learned",
+        "PostGrid price updated from a charge",
+        "key",
+        "tenths",
+        "charge_id",
+    ),
+    _spec(
+        "mailing.prices_set",
+        "PostGrid prices set",
+        "letter",
+        "extra_page",
+        "certified",
+        "certified_receipt",
+    ),
     _spec("mailing.service_chosen", "Print-and-mail service chosen", "provider"),
     # PostGrid's monthly bill against the estimates (owner 2026-11-30).
     _spec(

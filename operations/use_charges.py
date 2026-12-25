@@ -30,6 +30,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.module_loading import import_string
 
 from audit.services import record_event
 from core import conflicts, request_cache
@@ -43,6 +44,7 @@ from operations.models import Invoice, InvoicePayment, VendorCharge, VendorCharg
 
 KIND = "use_charges"
 RECENT = 5
+MORE_RECENT = ("comms.mail_prices.recent",)  # what somebody else learned from the charges
 EARLY_DAYS = 1  # a charge may post this long before its invoice's date (time zones)
 OLDEST_DAYS = 120
 UNPAID_DAYS = 30
@@ -668,4 +670,6 @@ def recent() -> list[tuple]:
                 reverse("invoice_detail", args=[bills[0].invoice_id]),
             )
         )
-    return out
+    for path in MORE_RECENT:
+        out += import_string(path)()
+    return sorted(out, key=lambda row: row[0], reverse=True)

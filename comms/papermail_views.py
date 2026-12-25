@@ -22,7 +22,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from audit.services import record_event
-from comms import paper_statements, papermail, statement_autosend
+from comms import mail_prices, paper_statements, papermail, statement_autosend
 from comms.models import Mailing, MailingAudience, MailingKind, WindowStyle
 from community.home_picker import HomeField
 from core import policy
@@ -969,8 +969,6 @@ def print_mail_choice(request):
             "service that sent them.",
         )
         return redirect("print_mail_choice")
-    from community.rules import rule
-
     current = print_mail.provider()
     can_keys = policy.can(user, "system.manage_keys")
     columns = []
@@ -997,10 +995,11 @@ def print_mail_choice(request):
                 else "",
             }
         )
+    now = mail_prices.current()
     prices = {
-        "letter": int(rule("print_mail.letter_cents") or 0),
-        "certified": int(rule("print_mail.certified_cents") or 0),
-        "receipt": int(rule("print_mail.certified_receipt_cents") or 0),
+        "letter": mail_prices.to_cents(now[mail_prices.LETTER]),
+        "certified": mail_prices.to_cents(now[mail_prices.CERTIFIED]),
+        "receipt": mail_prices.to_cents(now[mail_prices.RECEIPT]),
     }
     rows = choices.matrix(prices)
     # The same cells by column, for the phone layout (one card per option).
@@ -1018,8 +1017,24 @@ def print_mail_choice(request):
             "last_reviewed": choices.LAST_REVIEWED,
             "can_choose": can_choose,
             "feature_on": print_mail.feature_on(request),
+            "mail_prices": mail_prices.page(),
         },
     )
+
+
+@login_required
+@require_POST
+def mail_prices_set(request):
+    """The board says what PostGrid charges, from one of its invoices (D-MAIL-PRICES)."""
+    policy.require(request.user, "community.manage_rules")
+    try:
+        prices = {k: mail_prices.read(request.POST.get(k, "")) for k in mail_prices.KEYS}
+        mail_prices.approve(prices, actor=request.user, request=request)
+    except mail_prices.MailPriceError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "PostGrid's prices saved. Mailings from now on use them.")
+    return redirect(reverse("print_mail_choice") + "#prices")
 
 
 _STATE_CHIP = {"none": "Not set up", "test": "Test mode", "live": "Live", "set": "Set up"}

@@ -225,7 +225,7 @@ _RESET = {
         MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
         SentEmailDetail EmailDelivery EmailProviderState EmailUsageNotice ProviderMailing
-        ProviderPiece ProviderPieceEvent HeldStatement HeldStatementMark EmailSendFailure
+        ProviderPiece ProviderPieceEvent MailPrice HeldStatement HeldStatementMark EmailSendFailure
         AfterCommitSend AfterCommitSendAttempt BoardNotice ProviderSettlement CaseLetterCopy
         PrintMailState PostGridTrueUp PostGridBillPiece ServiceSend ServiceSendStep
         StatementRun NoticeAutoRun

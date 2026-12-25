@@ -1202,6 +1202,7 @@ PROTECTED = {
     "paper_mail_statements": ("POST", None),
     "paper_mail_settings": ("POST", None),
     "print_mail_choice": ("POST", None),
+    "mail_prices_set": ("POST", None),  # D-MAIL-PRICES: the board's
     "postgrid_bill": ("POST", None),
     "paper_mail_test": ("GET", None),
     # D-COMBINE: board and manager combine prepared mailings (preview and prepare).

@@ -11,3 +11,7 @@
   since: "0.190.0"
   docs: docs/manual/board.md
   match: ["^unit:comms/tests/test_send_authorizes\\.py::test_each_type"]
+- feature: "Mailing estimates follow what PostGrid charges, to a tenth of a cent: a price changes by itself only when a charge leaves one explanation and stays within the tolerance of the price a person last approved; otherwise the board enters the prices from an invoice"
+  since: "0.190.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:comms/tests/test_mail_prices\\.py::"]

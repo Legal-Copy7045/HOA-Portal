@@ -1199,6 +1199,25 @@ def _record_service_send(
         )
 
 
+def priced(event: BoardLetterEvent) -> dict[str, int]:
+    """How many of each price a mailed letter held (``comms.mail_prices``)."""
+    from comms import mail_prices
+    from documents import letter_sheet
+
+    st = state(event.letter)
+    if st.signed is None:
+        return {}
+    return mail_prices.add(
+        mail_prices.parts(
+            st.signed.pages,
+            copy,
+            receipt=event.mail_class == CERTIFIED_RECEIPT,
+            address_page=not letter_sheet.laid_out(st.envelope),
+        )
+        for copy, _class in _copies(event.mail_class)
+    )
+
+
 def _authorize(letter, sent: BoardLetterEvent, request) -> None:
     if sent.invoice_id is None:
         return

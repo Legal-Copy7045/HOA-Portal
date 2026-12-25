@@ -1788,6 +1788,7 @@ def items_for(user) -> list[Item]:
     # DocuPost's prepaid balance running low (owner 2026-11-30): the board.
     if policy.BOARD in policy.roles_for(user).groups:
         out.extend(_docupost_balance_items())
+        out.extend(_mail_price_items(user))
     if can(user, "ledger.view_own"):
         out.extend(_balance_items(user, roles))
     # D76, D77: the owner's payment plan; the claimant's own reimbursements.
@@ -2162,6 +2163,15 @@ def _print_mail_returned_items() -> list[Item]:
             )
         )
     return out
+
+
+def _mail_price_items(user) -> list[Item]:
+    """PostGrid's charges no longer fit the prices (D-MAIL-PRICES): the board's."""
+    from comms import mail_prices, print_mail
+
+    if not print_mail.feature_on() or not policy.can(user, "community.manage_rules"):
+        return []
+    return mail_prices.my_items()
 
 
 def _docupost_balance_items() -> list[Item]:

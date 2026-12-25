@@ -1899,7 +1899,8 @@ _LATER: dict[str, dict[str, str]] = {
     # Print and mail (D155), collection mailing costs, work order sends.
     "comms.PostGridTrueUp": {"journal_problem": K, "reason": TEXT, "bill_number": TEXT},
     "comms.PrintMailState": {"last_failure": TEXT},
-    "comms.ProviderMailing": {"provider": K},
+    "comms.ProviderMailing": {"provider": K, "priced": K},
+    "comms.MailPrice": {"key": K},
     # Send pressed on a mailing, followed by the worker (owner 2026-12-04).
     "comms.ServiceSend": {"provider": K, "token": REF},
     "comms.ServiceSendStep": {

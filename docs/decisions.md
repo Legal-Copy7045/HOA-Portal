@@ -5351,6 +5351,16 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Undo** takes back the payment and the difference together, and the portal then leaves that line to people.
 
+## D-MAIL-PRICES. Mailing prices follow what PostGrid charges (owner, 2026-12-24)
+
+**Asked**: "Can the estimates be automatically updated, or pricing refreshed to account for cost increases on things like mailing letters?"
+
+**Decision**: PostGrid reports no prices, so the portal works them out from its bank charges once those settle by themselves (D-USE-CHARGES). It changes a price only when the charge leaves one explanation: letters of one kind, or a mix whose other prices a charge confirmed in the last 14 days. Prices are kept to a tenth of a cent, since PostGrid's letter is $1.059.
+
+**A person is asked** when more than one price could have moved, or when a price moves further than the tolerance (never more than a tenth) from the one a person last approved, so small steps can't add up unseen. The board enters the four prices from one PostGrid invoice on Print and mail service. A price a person sets later always wins.
+
+**Owners**: later collection notices are charged at the new price where the board's rule allows. A notice already sent doesn't change.
+
 ## D-EXPENSE-LINE. The approver changes the expense line; nobody approves their own bill (owner, 2026-12-24)
 
 **Asked**: "The approver needs to be able to recategorise as needed." and "segregation of duties needs to play - a submitter can't approve their own".

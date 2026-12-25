@@ -411,7 +411,7 @@ class Progress:
         if row is not None:
             if row.pages:
                 piece.pages = row.pages
-            piece.cost_cents = row.cost_cents
+            piece.cost_cents, piece.tenths = row.cost_cents, 0
             return piece, row.idempotency_key, row.order_id
         caught = (piece.group, piece.copy) in self._started
         if caught and self.send.provider == print_mail.CLICK2MAIL:

@@ -45,7 +45,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from audit.services import record_event
-from comms import click2mail, docupost, papermail, postgrid
+from comms import click2mail, docupost, mail_prices, papermail, postgrid
 from comms.models import (
     CaseLetterCopy,
     HeldStatement,
@@ -254,16 +254,23 @@ def price(pages: int, copy: str, *, receipt: bool, address_page: bool = True) ->
     """Cents for one piece of ``pages`` pages (plus the service's address
     page, unless the addresses go on the letter itself), from the board's price
     rules."""
-    from community.rules import rule
+    return mail_prices.to_cents(_tenths(pages, copy, receipt, address_page))
 
-    letter = int(rule("print_mail.letter_cents") or 0)
-    extra = int(rule("print_mail.extra_page_cents") or 0)
-    # The first sheet is the service's address page, or the letter's own first page.
-    cents = letter + extra * (max(pages, 1) - (0 if address_page else 1))
-    if copy == ProviderPiece.CERTIFIED:
-        key = "print_mail.certified_receipt_cents" if receipt else "print_mail.certified_cents"
-        cents += int(rule(key) or 0)
-    return cents
+
+def _tenths(pages: int, copy: str, receipt: bool, address_page: bool, prices=None) -> int:
+    """The same in tenths of a cent, as the services price (``comms.mail_prices``)."""
+    counts = mail_prices.parts(pages, copy, receipt=receipt, address_page=address_page)
+    return mail_prices.cost(counts, prices or mail_prices.current())
+
+
+def price_of(letters: int, pages: int, copy: str, *, receipt: bool, address_page: bool = True):
+    """Cents for ``letters`` alike: tenths of a cent add up."""
+    return mail_prices.to_cents(letters * _tenths(pages, copy, receipt, address_page))
+
+
+def total_cents(pieces) -> int:
+    """What these planned pieces cost together."""
+    return mail_prices.to_cents(sum(p.tenths or p.cost_cents * 10 for p in pieces))
 
 
 # --- Plan ---------------------------------------------------------------------------------
@@ -278,6 +285,11 @@ class PlannedPiece:
     pages: int
     cost_cents: int
     address_page: bool = True  # the service adds a page for the addresses
+    tenths: int = 0  # the cost in tenths of a cent, where the prices are known so exactly
+
+    def set_price(self, receipt: bool, prices=None) -> None:
+        self.tenths = _tenths(self.pages, self.copy, receipt, self.address_page, prices)
+        self.cost_cents = mail_prices.to_cents(self.tenths)
 
 
 @dataclass
@@ -299,7 +311,7 @@ class Plan:
 
     @property
     def total_cents(self) -> int:
-        return sum(p.cost_cents for p in self.pieces)
+        return total_cents(self.pieces)
 
 
 def _copies(certified: bool, receipt: bool) -> list[tuple[str, str]]:
@@ -400,6 +412,7 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
     certified = papermail.certified(mailing)
     out = Plan(certified=certified, partial_ok=partial_ok(mailing))
     letters = papermail.letters(mailing)
+    prices = mail_prices.current()
     out.letters = len(letters)
     if problem := return_problem():
         out.problems.append(problem)
@@ -418,17 +431,17 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
             # prepared (D-COMBINE); anything else is estimated at one page.
             pages = int(((mailing.groups or [])[letter["index"]] or {}).get("pages") or 1)
         for copy, mailing_class in _copies(certified, receipt):
-            out.pieces.append(
-                PlannedPiece(
-                    group=letter["index"],
-                    lot=letter["lot"],
-                    copy=copy,
-                    mailing_class=mailing_class,
-                    pages=pages,
-                    cost_cents=price(pages, copy, receipt=receipt, address_page=address_page),
-                    address_page=address_page,
-                )
+            piece = PlannedPiece(
+                group=letter["index"],
+                lot=letter["lot"],
+                copy=copy,
+                mailing_class=mailing_class,
+                pages=pages,
+                cost_cents=0,
+                address_page=address_page,
             )
+            piece.set_price(receipt, prices)
+            out.pieces.append(piece)
     return out
 
 
@@ -1084,11 +1097,9 @@ def _send_postgrid(
                     the_plan.skipped.append(entry)
                     continue
             pdf_bytes, piece.pages, piece.address_page = made.pdf, made.pages, not made.own_page
-            piece.cost_cents = price(
-                made.pages, piece.copy, receipt=receipt, address_page=piece.address_page
-            )
+            piece.set_price(receipt)
             if job is not None and job.standing is not None:
-                spent = sum(p.cost_cents for p, _k, _o in sent) + piece.cost_cents
+                spent = total_cents([*(p for p, _k, _o in sent), piece])
                 if spent > job.standing.limits["batch_cents"]:
                     raise _StatementNotRight(OVER_LIMIT)
             if job is not None:
@@ -1213,7 +1224,7 @@ def _record_estimated(
     ``shown_cents``: the estimate the page showed, which the send authorizes
     (D-SEND-AUTHORIZES)."""
     name = PROVIDER_NAMES[which]
-    estimated = sum(p.cost_cents for p, _k, _o in sent)
+    estimated = total_cents(p for p, _k, _o in sent)
     first_status = "ready" if which == POSTGRID else click2mail.SUBMITTED
     # 2. Record it all at once.
     with transaction.atomic():
@@ -1253,6 +1264,10 @@ def _record_estimated(
             estimated_cents=estimated,
             category=category,
             invoice=invoice,
+            priced=mail_prices.add(
+                mail_prices.parts(p.pages, p.copy, receipt=receipt, address_page=p.address_page)
+                for p, _k, _o in sent
+            ),
             sent_by=None if actor is SYSTEM else actor,
         )
         for x in held or []:
@@ -1432,7 +1447,7 @@ def _send_click2mail(
                     continue
             made = service_letter(mailing, letter, final=True)
             pdf_bytes, piece.pages = made.pdf, made.pages
-            piece.cost_cents = price(made.pages, piece.copy, receipt=receipt)
+            piece.set_price(receipt)
             key = job.key(piece) if job is not None else uuid.uuid4().hex
             if job is not None:
                 job.starting(piece, live=live)
@@ -1655,6 +1670,7 @@ def quote(mailing: Mailing, *, receipt: bool = True, double_sided: bool | None =
     except docupost.DocuPostError as exc:
         raise PrintMailError(f"DocuPost could not price this mailing: {exc.words}.") from exc
     for piece in the_plan.pieces:
+        piece.tenths = 0  # DocuPost quotes in cents
         piece.cost_cents = units[(piece.pages, _extra_service(piece.copy, piece.mailing_class))]
     return Quote(the_plan.pieces, units, total, delivery, balance, the_plan.skipped)
 
