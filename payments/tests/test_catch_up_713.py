@@ -76,7 +76,7 @@ def test_the_next_yearly_payment_shown_is_the_one_taken(yearly):
     assert _taken(yearly) == [48_000, 48_000]
 
 
-def test_credit_the_months_before_do_not_use_still_comes_off(yearly):
+def test_credit_the_dues_before_do_not_use_still_comes_off(yearly):
     """$100 more than the year needs: next April takes $380."""
     _month(2027, 4)
     with time_machine.travel(datetime.datetime(2027, 9, 15, 16, tzinfo=datetime.UTC)):
@@ -92,11 +92,11 @@ def test_credit_the_months_before_do_not_use_still_comes_off(yearly):
         assert autopay.next_charge(_account(yearly))[1] == 38_000
 
 
-def test_months_before_the_portals_first_charge_use_no_credit(yearly):
+def test_dues_before_the_portals_first_charge_use_no_credit(yearly):
     """First charge in June, yearly payment in April: June to March use this home's credit."""
     community.set_rule(
         key="golive.first_charge_on", value="2027-06-01", citation="Resolution 1", actor=SYSTEM
     )
     april = "2028-04"
     with system_access("test"):
-        assert autopay._months_before(_account(yearly), april) == 10 * 4_000
+        assert autopay._dues_before(_account(yearly), april) == 10 * 4_000

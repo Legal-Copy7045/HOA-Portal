@@ -1708,14 +1708,14 @@ def _monthly_held(account_id) -> set[str]:
 
 
 def annual_amount(
-    lot_id: int, account_id: int, first: str, through: str = "", *, used_before: int = 0
+    lot_id: int, account_id: int, first: str, through: str = "", *, spent: int = 0
 ) -> tuple[list, int]:
     """(open assessment charges among the months, what an annual charge for
     ``first``..``through`` costs; twelve months by default): each month's
     assessment at its open amount when posted (0 once paid, or while a
     monthly automatic charge pays it) or the monthly amount when not posted
-    yet, less any credit not yet applied (D47). ``used_before``: credit the
-    months before ``first`` will have used up by then."""
+    yet, less any credit not yet applied (D47). ``spent``: how much of that
+    credit the months before ``first`` use up first."""
     from ledger import allocation
 
     periods = periods_between(first, through or _add(first, ANNUAL_MONTHS - 1))
@@ -1733,9 +1733,19 @@ def annual_amount(
         if open_ > 0:
             views.append(view)
     need = sum(0 if p in held else posted.get(p, _monthly_cents(p)) for p in periods)
-    credit = max(_credit_and_on_the_way(lot_id, account_id, views) - used_before, 0)
+    credit = _credit_and_on_the_way(lot_id, account_id, views)
     views.sort(key=lambda v: (v.entry.period, v.entry.pk))
-    return views, max(need - credit, 0)
+    return views, max(need - max(credit - spent, 0), 0)
+
+
+def _dues_before(account, first: str) -> int:
+    """The monthly charges still to come before the month ``first``: they use up
+    today's credit before a yearly payment does (#674)."""
+    this = _period(_from_day())
+    if first <= this:
+        return 0
+    before = [p for p in periods_between(this, first) if p < first]
+    return sum(_monthly_cents(p) for p in before if not _posted(account, p))
 
 
 def _is_current(lot_id: int, account_id: int) -> bool:
@@ -3198,24 +3208,14 @@ def _next_annual_due(account, st: State) -> datetime.date | None:
     return datetime.date(today.year + 1, st.annual_month, due_day)
 
 
-def _months_before(account, period: str) -> int:
-    """The assessments not posted yet for this month (or the portal's first
-    charge month) and those after it, up to ``period``: what will use up
-    credit before a yearly payment made then."""
-    months = periods_between(_period(_from_day()), _add(period, -1))
-    return sum(_monthly_cents(p) for p in months if not _posted(account, p))
-
-
 def _next_annual(account, st: State) -> tuple[datetime.date, int, int, datetime.date] | None:
     due_on = _next_annual_due(account, st)
     if due_on is None:
         return None
     when = max(due_on, _from_day())
     first, through = annual_window(account.pk, _period(due_on))
-    # Today's credit pays the months until then first (#713).
-    _views, base = annual_amount(
-        account.lot_id, account.pk, first, through, used_before=_months_before(account, first)
-    )
+    spent = _dues_before(account, _period(due_on))
+    _views, base = annual_amount(account.lot_id, account.pk, first, through, spent=spent)
     return when, base, fees.surcharge(base, _surcharge_method(st.method)), due_on
 
 
