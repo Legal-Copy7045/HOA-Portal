@@ -292,6 +292,40 @@ def test_the_lines_survive_a_change_of_the_servers_keys(admin, settings):
     assert [r.revision for r in emergency_answers.rows()] == revisions  # the paper stays right
 
 
+def test_a_line_saved_before_the_restart_puts_the_old_keys_back(admin, settings):
+    """#725: replacing the keys took longer than saving waits."""
+    _type(admin, server=SAFE)
+    kek_rotation.reseal(NEW_KEK, new_web_kek=NEW_WEB_KEK)
+    credentials.mark_rotating(False)  # 15 minutes later
+    _type(admin, vault="Shelf in the hall")
+    old = settings.CREDENTIALS_KEK, settings.CREDENTIALS_WEB_KEK, settings.CREDENTIALS_PUBLIC_KEY
+
+    def use_new():
+        settings.CREDENTIALS_KEK, settings.CREDENTIALS_WEB_KEK = NEW_KEK, NEW_WEB_KEK
+        settings.CREDENTIALS_PUBLIC_KEY = credentials.derived_public_key(NEW_KEK)
+
+    use_new()
+    with pytest.raises(kek_rotation.RotationError, match="emergency sheet"):
+        kek_rotation.verify()
+    # The server agent puts the old keys back, and the next replacement takes the line along.
+    settings.CREDENTIALS_KEK, settings.CREDENTIALS_WEB_KEK, settings.CREDENTIALS_PUBLIC_KEY = old
+    assert emergency_answers.read()["vault"].text == "Shelf in the hall"
+    kek_rotation.reseal(NEW_KEK, new_web_kek=NEW_WEB_KEK)
+    use_new()
+    kek_rotation.verify()
+    assert emergency_answers.read()["vault"].text == "Shelf in the hall"
+
+
+def test_a_line_lost_before_never_stops_a_change_of_the_keys(admin, settings):
+    _type(admin, server=SAFE)
+    settings.CREDENTIALS_KEK, settings.CREDENTIALS_WEB_KEK = "k" * 50, "w" * 50
+    settings.CREDENTIALS_PUBLIC_KEY = credentials.derived_public_key("k" * 50)
+    kek_rotation.reseal(NEW_KEK, new_web_kek=NEW_WEB_KEK)
+    settings.CREDENTIALS_KEK, settings.CREDENTIALS_WEB_KEK = NEW_KEK, NEW_WEB_KEK
+    settings.CREDENTIALS_PUBLIC_KEY = credentials.derived_public_key(NEW_KEK)
+    kek_rotation.verify()
+
+
 def test_web_reads_them_again_after_a_restore_on_a_new_server(admin, settings):
     _type(admin, server=SAFE)
     settings.CREDENTIALS_WEB_KEK = NEW_WEB_KEK

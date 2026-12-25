@@ -296,6 +296,12 @@ def status_words(event) -> tuple[str, str]:
     )
 
 
+def status_failed(event) -> bool:
+    """The money did not go back (the refund failed or was canceled)."""
+    row = latest(event)
+    return row is not None and row.status not in ("", RefundState.SUCCEEDED, RefundState.PENDING)
+
+
 def where_words(event, entry=None) -> str:
     """Where the money went: the kind of card or bank account the payment
     was made with, and its last four digits when Stripe gave them. Neither
@@ -358,14 +364,23 @@ def receipt_pdf(event, entry) -> bytes:
     if surcharge:
         paras.append(("mono", pdf.label_values("Credit card surcharge", format_cents(surcharge))))
     paras += [
-        ("mono", pdf.label_values("TOTAL REFUNDED", format_cents(refunded))),
+        (
+            "mono",
+            pdf.label_values(
+                "NOT REFUNDED" if status_failed(event) else "TOTAL REFUNDED",
+                format_cents(refunded),
+            ),
+        ),
         ("gap", ""),
         ("small", meaning),
-        (
-            "small",
-            "The refunded part of the payment is added back to your account balance, so your "
-            "statement shows it as a charge."
-            + ("" if moved else " A surcharge refunded was never part of the balance."),
-        ),
     ]
+    if not status_failed(event):  # the money is still with the association (#690)
+        paras.append(
+            (
+                "small",
+                "The refunded part of the payment is added back to your account balance, so your "
+                "statement shows it as a charge."
+                + ("" if moved else " A surcharge refunded was never part of the balance."),
+            )
+        )
     return pdf.render(paras, title=f"Refund receipt {event.receipt_number}")

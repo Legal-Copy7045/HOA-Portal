@@ -29,6 +29,7 @@ def document_send(request, kind, key):
             actor=request.user,
             request=request,
             background=True,  # owner 2026-12-04: the mailing's page follows the send
+            again="again" in request.POST,  # the page asked "Send it again?" (#689)
         )
     except sending.SendError as exc:
         messages.error(request, str(exc))

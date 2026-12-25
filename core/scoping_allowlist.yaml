@@ -382,6 +382,7 @@
   "chosen_way": {uses: 1, reason: "document send: notice choice"}
   "mail_groups": {uses: 1, reason: "document send: postal address"}
   "mailed_since": {uses: 1, reason: "whether this document was already mailed (within a window), checked before a send so a reviewer or a repeat press cannot mail it twice; ids only"}
+  "mailings_state": {uses: 1, reason: "whether this document already went to a home by paper mail, for the sender's repeat warning"}
   "record_of": {uses: 1, reason: "Whose matter a document already sent is about, read only to check the viewer's recusal; the row loses its details when it is theirs"}
   "render_letter": {uses: 1, reason: "paper mail: a sent document"}
 "comms/email_backup.py":
@@ -595,6 +596,7 @@
   "_pieces": {uses: 2, reason: "mail pieces"}
   "audit_printed": {uses: 1, reason: "mail pieces"}
   "case_account_closed": {uses: 1, reason: "whether the home was sold since the case was opened; a yes or no for whoever may already write to that home"}
+  "case_copy_state": {uses: 1, reason: "state of one collection letter's own paper copies, for the case page the viewer already opened"}
   "case_costs_misplaced": {uses: 1, reason: "whether a sale recorded after the case was opened predates it, before a cost is charged (caller checked collections.manage or legal.post_costs); a yes or no only"}
   "closing_event": {uses: 1, reason: "mailing status"}
   "goes_alone": {uses: 1, reason: "whether the mailing being shown or printed used the tracking barcode, after the page's own permission check; yes or no"}
@@ -613,6 +615,7 @@
   "reverse": {uses: 1, reason: "After mail.print and invoice.enter: whether the entry being corrected is still in force"}
 "comms/print_mail.py":
   "_refuse_own_one": {uses: 1, reason: "own matter: the collection case of the letter, so nobody sends paper mail about their own case"}
+  "all_canceled": {uses: 1, reason: "whether the mail service canceled every letter of one mailing, so it counts as not sent"}
   "case_letter": {uses: 1, reason: "case letter copy"}
   "completes_notice": {uses: 1, reason: "Whether a letter the service did not send holds back its mailing, after the page's or service's own permission check; yes or no"}
   "failed_pieces": {uses: 2, reason: "service pieces; homes of letters not sent"}
@@ -641,6 +644,7 @@
   "subscribe": {uses: 1, reason: "push: one row per endpoint"}
   "unsubscribe": {uses: 1, reason: "push: own rows"}
 "comms/rsvp.py":
+  "_going": {uses: 1, reason: "email on record of people marked Going who have no login, only to email them"}
   "_going_emails": {uses: 1, reason: "event reminder recipients"}
   "_household_person_ids": {uses: 1, reason: "rsvp household members"}
   "_household_since": {uses: 1, reason: "rsvp household start"}
@@ -657,6 +661,7 @@
   "tally": {uses: 1, reason: "rsvp tally"}
 "comms/sendable.py":
   "_current_account": {uses: 1, reason: "document send: current account"}
+  "_has_address": {uses: 1, reason: "yes or no: a home's owners have a mailing address, for the send form's choices"}
   "_lot": {uses: 1, reason: "document send: home"}
   "_scoped": {uses: 1, reason: "document send: printing a prepared mailing"}
   "_sold_since": {uses: 1, reason: "document send: case account"}
@@ -730,6 +735,7 @@
   "homes_to_ask": {uses: 1, reason: "bring list: homes to ask"}
   "line_for_user": {uses: 1, reason: "bring list: line"}
   "owners_to_name": {uses: 1, reason: "bring list: current owners"}
+  "owners_without_sign_in": {uses: 1, reason: "who a committee's announcement goes to by email; only the worker's own email job calls it, and no page shows it"}
   "remove_bring_item": {uses: 1, reason: "bring list: remove line"}
   "remove_want": {uses: 1, reason: "bring list: detach lines"}
   "wants_for": {uses: 1, reason: "bring list: wants"}
@@ -751,6 +757,7 @@
   "_page": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
 "comms/texts.py":
   "_finish": {uses: 1, reason: "the worker marks one queued text sent, failed or skipped by its own id"}
+  "_number_had_it": {uses: 1, reason: "whether another person's text already went to the same number, so a shared phone gets one"}
   "_on_account": {uses: 1, reason: "the worker rechecks that a queued payment text's login is still on that account; yes or no only"}
   "_queue": {uses: 1, reason: "creates the waiting text of a login already chosen by its own switch; no text is read back to anyone"}
   "_still_wanted": {uses: 1, reason: "the worker rechecks, for the text's own login, whether a home they own still owes"}
@@ -998,6 +1005,7 @@
   "_welcome_after_sale.send": {uses: 1, reason: "system, after the transfer commits: the new owners of the home for the welcome letter; an owner who was already on the deed is left out"}
   "add_account_contact": {uses: 2, reason: "add account contact: lot; add account contact"}
   "add_contact_method": {uses: 1, reason: "add contact method"}
+  "address_has_login": {uses: 1, reason: "yes or no: the address an email goes to has a login, for its footer"}
   "approve_sysadmin": {uses: 1, reason: "approve_sysadmin"}
   "board_emails": {uses: 1, reason: "board notification recipients"}
   "board_members_public": {uses: 1, reason: "board and committees page"}
@@ -1890,6 +1898,7 @@
   "stopped": {uses: 1, reason: "automatic collection: whether the newest record is a stopped day; its reason names no home"}
 "ledger/collection_costs.py":
   "charge": {uses: 1, reason: "collection mailing cost"}
+  "charged_for": {uses: 1, reason: "mailing costs charged for one case's letters, to point out those of canceled ones"}
   "existing": {uses: 1, reason: "collection mailing cost"}
 "ledger/collection_holds.py":
   "PastHolds.__init__": {uses: 1, reason: "the days each home was on hold, only to leave out late fees that fell due then; nothing is shown"}

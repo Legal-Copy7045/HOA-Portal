@@ -434,7 +434,11 @@ def without_contacts(text: str) -> str:
     """Emails, phone numbers and grouped account or card numbers out, before anything else
     reads the digits (also in the drafts of motions)."""
     text = contact_numbers.without(EMAIL.sub(REMOVED, text), REMOVED)
-    return _phones_out(text)
+    return _phones_out(TAX_NUMBER.sub(REMOVED, text))
+
+
+# A Social Security number or an employer's tax number, as people write them (#711).
+TAX_NUMBER = re.compile(r"(?<![\d-])(?:\d{3}[- ]\d{2}[- ]\d{4}|\d{2}-\d{7})(?![\d-])")
 
 
 def _phones_out(text: str) -> str:
@@ -1243,6 +1247,8 @@ LEAVE_LINE = "This is where to start."
 APPROVAL_LINE = "I can't tell you yes or no, but this is how to ask."
 ASKS_APPROVAL = "start-a-home-change-request-arc"  # the how-to whose steps ask for approval
 MANUAL_SAYS = "Here's what the manual says."
+# In place of a sentence that allowed what the quoted rule forbids (#711).
+DOCUMENT_SAYS = "Here's what the document says."
 MANUAL_LINE = (
     "This is how the portal works. The governing documents come first, and the board can change "
     "who approves a step."
@@ -1328,6 +1334,8 @@ def _library_words_cached() -> set[str]:
 
 
 _TOKEN = re.compile(r"^([^A-Za-z]*)([A-Za-z][A-Za-z'\u2019-]*)(.*)$", re.S)
+# The full stop after these ends no sentence: the next word is a name (#711).
+_TITLE = re.compile(r"^\W*(?:dr|mr|mrs|ms|prof|rev)\.$", re.I)
 
 
 def scrub_unknown_names(text: str) -> str:
@@ -1347,6 +1355,7 @@ def scrub_unknown_names(text: str) -> str:
         if not tok or tok.isspace():
             out.append(tok)
             continue
+        title = _TITLE.match(tok)
         m = _TOKEN.match(tok)
         if m and not start:
             word = re.sub(r"['\u2019]s$", "", m.group(2))
@@ -1364,7 +1373,7 @@ def scrub_unknown_names(text: str) -> str:
                 and low not in SYNONYMS
             ):
                 tok = m.group(1) + REMOVED + m.group(3)
-        start = bool(re.search(r"[.!?:;]['\")\u201d]*$", tok))
+        start = bool(re.search(r"[.!?:;]['\")\u201d]*$", tok)) and not title
         out.append(tok)
     return "".join(out)
 
@@ -1610,6 +1619,7 @@ class Quote:
     url: str
     cut: bool = False
     source: str = "document"  # document, guide, help, community, setting or manual
+    read_once: bool = False  # from a scan nobody compared (#711)
 
 
 @dataclass
@@ -1939,14 +1949,52 @@ def without_yes_or_no(summary: str) -> str:
     return rest[:1].upper() + rest[1:]
 
 
+_THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
+_ALLOWS = re.compile(r"\b(may|can|could|allowed|permitted|okay|ok)\b", re.I)
+# A summary that keeps the rule's limit or condition says no more than the rule does.
+_LIMITED = re.compile(
+    r"\b(only|unless|until|except|need|needs|must|required?|requires|without|approv\w*|"
+    r"up to|at most|maximum|no more|less than|under \d|if|within \d)\b",
+    re.I,
+)
+
+
+def _clauses(text: str) -> list[str]:
+    parts = re.split(r"(?<=[.!?;])\s+|,\s+(?=(?:but|and no|however)\b)", text or "")
+    return [s for s in parts if s.strip()]
+
+
+def _allows_what_is_forbidden(summary: str, passages: list) -> bool:
+    """Whether a sentence of the summary says something is allowed, without a limit or a
+    condition, while the sentence of the passages closest to it has a "not" (#711)."""
+    lines = [
+        ({_stem(w) for w in WORD.findall(s.lower()) if w not in STOP}, s)
+        for p in passages
+        for s in _clauses(p.text)
+    ]
+    for said in _clauses(summary):
+        if not _ALLOWS.search(said) or NEGATION.search(said) or _LIMITED.search(said):
+            continue
+        words = {_stem(w) for w in WORD.findall(said.lower()) if w not in STOP}
+        nearest = max(lines, key=lambda line: len(words & line[0]), default=None)
+        if nearest and words & nearest[0] and NEGATION.search(nearest[1]):
+            return True
+    return False
+
+
 def supported(summary: str, passages: list, question: str = "") -> bool:
     """The support check, from the cited passages alone (never the question):
-    every number in the summary is in them, most of its words are, and a
-    summary that says "not" rests on a passage that does."""
+    every number in the summary is in them, most of its words are, a
+    summary that says "not" rests on a passage that does, and one that says
+    something is allowed never rests on a sentence that forbids it."""
     source = " ".join(p.text for p in passages).lower()
-    for number in re.findall(r"\d+(?:[.,]\d+)?", summary):
-        if number not in source:
+    # Whole numbers only: "$20" isn't in "$200", nor "5 days" in "15 days" (#711).
+    figures = _THOUSANDS.sub("", source)
+    for number in re.findall(r"\d+(?:\.\d+)?", _THOUSANDS.sub("", summary)):
+        if not re.search(rf"(?<![\d.]){re.escape(number)}(?:\.0+)?(?!\d|\.\d)", figures):
             return False
+    if _allows_what_is_forbidden(summary, passages):
+        return False
     if NEGATION.search(summary) and not NEGATION.search(source):
         return False
     words = [w for w in WORD.findall(summary.lower()) if w not in STOP and len(w) > 2]
@@ -1962,7 +2010,18 @@ def _quote(p) -> Quote:
     cut = len(text) > QUOTE_CHARS
     if cut:
         text = text[:QUOTE_CHARS].rsplit(" ", 1)[0]
-    return Quote(p.label, text, p.url, cut, p.source)
+    return Quote(p.label, text, p.url, cut, p.source, _read_once(p))
+
+
+def _read_once(p) -> bool:
+    """Whether a quote comes from a scan that one reader read and nothing compared: a digit
+    may be wrong, so the quote says so (#711)."""
+    from community import scantext
+
+    if p.source != "document" or p.document is None:
+        return False
+    reading = scantext.reading_for(p.document.current_version)
+    return reading is not None and scantext.read_once(reading, p.text)
 
 
 def _steps(h: howtos.HowTo, user) -> Steps:
@@ -2302,7 +2361,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             answer = _near(clean, actor, request) or Answer("failed")
             answer.outcome = "failed"
             # No answer: the question doesn't count against the person.
-            _give_back(use)
+            _give_back(use, actor)
         else:
             by_id = {s["id"]: p for s, p in zip(sent, passages, strict=True)}
             ids = [i for i in result.get("passages") or [] if isinstance(i, str)]
@@ -2323,16 +2382,17 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             # Checked against the passages as written, shown in American spelling (Aikido PR 240);
             # a repeat of a note is looked for in both spellings (catch-up #551).
             summary = _sentences(str(result.get("summary") or ""))
+            quote_alone = bool(cited) and _allows_what_is_forbidden(summary, cited)
             if (
                 result.get("found") is True
                 and (cited or used)
                 and summary
-                and supported(summary, [*cited, *used], clean)
+                and (quote_alone or supported(summary, [*cited, *used], clean))
                 # Every note sent, also one the AI didn't list (0.172.0 review BUG-002).
                 and not _repeats_a_note(summary, list(by_note.values()), cited)
                 and not (notes and _loosens(summary, cited, clean))
             ):
-                summary = without_yes_or_no(summary)
+                summary = DOCUMENT_SAYS if quote_alone else without_yes_or_no(summary)
                 answer = Answer(
                     "answered",
                     summary=american(summary),
@@ -2408,7 +2468,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 except ai.AIError:
                     answer = _near(clean, actor, request) or Answer("failed")
                     answer.outcome = "failed"
-                    _give_back(use)
+                    _give_back(use, actor)
                 else:
                     if found is not None:
                         found[0].follow, found[0].follow_label = answer.follow, answer.follow_label
@@ -2691,8 +2751,11 @@ def _take_one(actor):
         return row
 
 
-def _give_back(use) -> None:
-    """A failed AI call doesn't use up a question (review BUG-006)."""
+def _give_back(use, actor) -> None:
+    """A failed AI call doesn't use up a question (review BUG-006): a person's first
+    ``FAILED_KEPT`` each day. Every try is paid for, so more than that count (#711)."""
+    if rate_limit.over(f"assistant-gave-back:{actor.pk}", FAILED_KEPT, window=86400):
+        return
     from django.db import connection
 
     from community.models import AssistantUse

@@ -1149,6 +1149,8 @@ def deliver_emails(
     rows = {row["person_id"]: row for row in plan}
     total = len(people)
     reached = min(skip, total)
+    # One email per address, also for co-owners who share it (#689).
+    had = {a.lower() for pid in people[:skip] for a in (rows.get(pid) or {"emails": ()})["emails"]}
     if progress:
         progress(skip, total, f"Emailing {total} owner(s)…")
     for index, person_id in enumerate(people):
@@ -1167,10 +1169,15 @@ def deliver_emails(
             continue
         # A home of theirs sold since: its other owners were counting on this email.
         paper_instead(comm, [person_id], reason=DeliveryReason.NO_EMAIL, still=row["lot_ids"])
+        to = [a for a in to if a.lower() not in had]
+        if not to:  # someone they share every address with was just emailed
+            reached += 1
+            continue
         with mail_kind(NOTICE), mail_about(ABOUT, comm.pk):
             taken = send_mail(subject, body, None, to, fail_silently=True)
         if taken or all(mailhold.held_on_purpose(a) for a in to):
             reached += 1
+            had |= {a.lower() for a in to}
         elif failed is not None:
             failed(person_id)
     if progress:

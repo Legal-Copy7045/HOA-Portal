@@ -299,6 +299,9 @@ def update_event(event: Event, *, actor, request=None, **fields) -> Event:
                     "committee_id": event.hosted_by_id,
                 },
             )
+            from comms.rsvp import tell_going_changed
+
+            tell_going_changed(event, changed)
     return event
 
 
@@ -333,10 +336,12 @@ def cancel_event(event: Event, *, actor, request=None) -> Event:
 
 
 def _tell_going_cancelled(event: Event) -> None:
-    from comms.rsvp import _going_emails
+    from comms.rsvp import _going, is_over, when_words
 
-    emails = _going_emails(event)
-    if not emails:
+    if is_over(event):
+        return
+    emails, no_login = _going(event)
+    if not emails and not no_login:
         return
     from core.site_name import short_name
 
@@ -350,6 +355,14 @@ def _tell_going_cancelled(event: Event) -> None:
         f"{settings.SITE_NAME}"
     )
     _send_from_committee(committee, [(e, None) for e in emails], subject, body)
+    _send_from_committee(
+        committee,
+        [(e, None) for e in no_login],
+        subject,
+        f"The {committee.name} committee has canceled {single_line(event.title)} on "
+        f"{when_words(event)}. Someone in your home said you were going. We're sorry for the "
+        f"change.\n\n-- \n{settings.SITE_NAME}",
+    )
 
 
 def hosted_events(committee, *, upcoming_only: bool = True):
@@ -1419,7 +1432,37 @@ def committee_recipients() -> list[tuple[str, object]]:
     return out
 
 
+def owners_without_sign_in() -> list[tuple[str, object]]:
+    """(address, person) for current owners who chose email and have no working sign-in (a
+    login is optional, D-NOLOGIN), with the notice addresses they gave: a link would show
+    them nothing."""
+    from community.models import ContactProfile, Ownership, Person
+    from community.services import email_on_file, notice_emails
+    from payments.pay_codes import signed_up
+
+    out: dict[str, tuple[str, object]] = {}
+    with system_access("committee email: owners without a sign-in"):
+        chose = ContactProfile.objects.filter(electronic_notice_consent=True).values("person_id")
+        people = list(
+            Person.objects.filter(
+                pk__in=Ownership.objects.active().values("person_id"),
+            )
+            .filter(pk__in=chose)
+            .select_related("user")
+            .order_by("pk")
+        )
+        signs_in = signed_up([p.user_id for p in people if p.user_id and p.user.is_active])
+        for person in people:
+            address = email_on_file(person)  # none while their login is switched off
+            if not address or person.user_id in signs_in:
+                continue
+            for each in (address, *notice_emails(person)):
+                out.setdefault(each.strip().lower(), (each, person))
+    return list(out.values())
+
+
 def email_announcement(announcement: Announcement) -> int:
+    """Its title and a link, or the whole text to owners who have no sign-in."""
     from core.site_name import short_name
 
     link = settings.PORTAL_BASE_URL + reverse("announcement_detail", args=[announcement.pk])
@@ -1430,15 +1473,20 @@ def email_announcement(announcement: Announcement) -> int:
     replies = (
         f"Replies to this email go to the {committee.name} committee.\n\n" if _inbox_ready() else ""
     )
-    body = (
+    start, end = (
         f"The {committee.name} committee posted an announcement on the "
-        f"{settings.SITE_NAME} website:\n\n  {single_line(announcement.title)}\n\n"
-        f"Read it here (sign in first):\n{link}\n\n"
-        f"{replies}-- \n"
-        f"{settings.SITE_NAME}"
+        f"{settings.SITE_NAME} website:\n\n  {single_line(announcement.title)}\n\n",
+        f"{replies}-- \n{settings.SITE_NAME}",
     )
+    body = f"{start}Read it here (sign in first):\n{link}\n\n{end}"
+    whole = f"{start}{announcement.body}\n\n{end}"
     subject = f"[{short_name()}] {single_line(announcement.title)}"[:200]
-    return _send_from_committee(committee, committee_recipients(), subject, body)
+    no_sign_in = owners_without_sign_in()
+    has_whole = {address.strip().lower() for address, _ in no_sign_in}
+    linked = [r for r in committee_recipients() if r[0].strip().lower() not in has_whole]
+    return _send_from_committee(committee, linked, subject, body) + _send_from_committee(
+        committee, no_sign_in, subject, whole
+    )
 
 
 def _inbox_ready() -> bool:

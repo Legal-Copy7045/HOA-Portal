@@ -50,6 +50,7 @@ from django.utils import timezone
 from audit.services import record_event
 from community.models import Account, ContactProfile, Ownership, Person
 from community.rules import rule
+from core import pdf
 from core.locks import lock
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
@@ -385,9 +386,7 @@ def pay_lines() -> tuple:
 
 
 def _contact() -> str:
-    from ledger.letters import balance_questions
-
-    return balance_questions()["contact"] or "the association's management office"
+    return pdf.letter_contact()
 
 
 def statement_words(s: Standing, today: datetime.date) -> tuple[str, str]:
@@ -424,7 +423,7 @@ def notice_words(s: Standing, kind: str) -> tuple[str, str, bool]:
         "date": timezone.localdate().strftime("%B %-d, %Y"),
         "account_number": s.account.number,
         "address": s.account.lot.legal_label,
-        "contact": profile.letter_contact or "the association's management office",
+        "contact": pdf.letter_contact(profile),
         "association": profile.legal_name,
     }
     body = letters.fill(tpl.body, values)

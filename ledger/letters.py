@@ -956,7 +956,7 @@ def _values(lot: Lot, past_due_cents: int) -> dict[str, str]:
         "date": timezone.localdate().strftime("%B %-d, %Y"),
         "account_number": account_number,
         "address": lot.legal_label,
-        "contact": profile.letter_contact or "the association's management office",
+        "contact": pdf.letter_contact(profile),
         "association": profile.legal_name,
     }
 

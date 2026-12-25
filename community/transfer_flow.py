@@ -43,6 +43,7 @@ from django.utils import timezone
 from audit.services import record_event
 from community import services
 from community.models import Account, Lot, Ownership, Person, today
+from core import pdf
 from core.policy import can, require
 from core.scoping import system_access
 
@@ -1029,9 +1030,7 @@ def notice_paragraphs(
     account continues with the remaining owners, and nothing is said about a
     balance, a refund, autopay or a settlement statement. ``as_of``: the day
     the balance is stated for (today for a future transfer, BUG-004)."""
-    from ledger.letters import balance_questions
-
-    contact = balance_questions()["contact"] or "the association's management office"
+    contact = pdf.letter_contact()
     if continuing:
         return _removed_paragraphs(lot, on, has_login=has_login, contact=contact)
     as_of = as_of or on

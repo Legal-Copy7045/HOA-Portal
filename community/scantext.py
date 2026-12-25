@@ -31,6 +31,7 @@ from __future__ import annotations
 import datetime
 import io
 import logging
+import re
 import time
 
 from django.conf import settings
@@ -810,6 +811,20 @@ def once_only_pages(reading) -> int:
     # A page Gemini answered as blank while Tesseract found words is compared (its lines are
     # listed), not "read once".
     return reading.page_rows.filter(gemini="", lines__isnull=True).exclude(tesseract="").count()
+
+
+def read_once(reading, text: str) -> bool:
+    """Whether ``text`` is on a page that one reader read and nothing compared."""
+    m = _models()
+    if reading.readers == m.ScanReading.Readers.TESSERACT:
+        return True
+
+    def plain(words: str) -> str:
+        return re.sub(r"[^a-z0-9]+", "", words.lower())
+
+    start = plain(text)[:60]
+    alone = reading.page_rows.filter(gemini="", lines__isnull=True).exclude(tesseract="")
+    return bool(start) and any(start in plain(page.tesseract) for page in alone)
 
 
 def status(document) -> dict | None:

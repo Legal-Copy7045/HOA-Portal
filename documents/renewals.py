@@ -586,7 +586,13 @@ def send_reminders(today: datetime.date | None = None) -> int:
         return 0
     lines = "\n".join(
         f"- {r.title}: {r.what.lower()} {short_date(r.deadline)}"
-        + (" (passed)" if r.expired else f" (in {r.days_left} days)" if r.days_left else " (today)")
+        + (
+            " (passed)"
+            if r.expired
+            else f" (in {r.days_left} day{'s' if r.days_left != 1 else ''})"
+            if r.days_left
+            else " (today)"
+        )
         for r, _t in fresh
     )
     body = (

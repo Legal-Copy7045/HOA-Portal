@@ -29,7 +29,9 @@ from django.urls import reverse
 
 from audit.services import record_event
 from community.models import Ownership
+from core import pdf
 from core.scoping import system_access
+from core.text import ended
 from governance.models import Election, Vote
 from governance.models_amendments import AmendmentBallot
 
@@ -150,7 +152,7 @@ def letter_text(target, *, by_email: bool = False, has_login: bool = False) -> t
     opens_at, closes_at = window.window(target)
     what = "board election" if is_election else "vote of the owners"
     lines = [
-        f"Voting is open in a {what} of the {{association}}: {target.title}.",
+        f"Voting is open in a {what} of the {{association}}: {ended(target.title)}",
         f"Voting opens {window.when(opens_at)} and closes {window.when(closes_at)}."
         if opens_at and closes_at
         else "",
@@ -502,7 +504,7 @@ def _email_text(target) -> tuple[str, str]:
     profile = CommunityProfile.get()
     values = {
         "association": profile.legal_name,
-        "contact": profile.letter_contact or "the association's management office",
+        "contact": pdf.letter_contact(profile),
     }
     subject, body = letter_text(target, by_email=True)
     subject = f"[{short_name()}] {fill(subject, values)}"
@@ -611,8 +613,8 @@ def amendment_letter_text(
         for a in rows
     )
     lines = [
-        f"The board of the {{association}} proposes amendments to our governing documents: "
-        f"{ballot.title}.",
+        "The board of the {association} proposes amendments to our governing documents: "
+        + ended(ballot.title),
         "What the amendments are for:\n" + ballot.purpose,
         f"There {'are' if len(rows) != 1 else 'is'} {len(rows)} proposed "
         f"amendment{'s' if len(rows) != 1 else ''}. Each is its own question, and each home "

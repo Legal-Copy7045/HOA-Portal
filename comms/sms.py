@@ -600,8 +600,42 @@ def check_message(message: str) -> str:
     return message
 
 
-def send_urgent_notice(*, actor, message: str, link: str, request=None) -> UrgentNotice:
-    """Queue an urgent text to everyone who opted in (board only)."""
+class SmsAlreadySent(SmsError):
+    """The same urgent text went out a short while ago: ask before repeating it."""
+
+
+SAME_TEXT_WITHIN = timedelta(hours=24)
+
+
+def _refuse_repeat(message: str, path: str) -> None:
+    """The same words and link again within a day: a resend, a second tab, or
+    two board members at once (#687). In turn, so of two at once the second
+    is asked."""
+    lock("comms_sms_urgent", "send")
+    last = (
+        UrgentNotice.objects.filter(
+            message__iexact=message,
+            link_path=path,
+            created_at__gte=timezone.now() - SAME_TEXT_WITHIN,
+        )
+        .exclude(finished_at__isnull=False, sent_count=0)  # it reached nobody: try again
+        .order_by("-created_at")
+        .first()
+    )
+    if last is not None:
+        when = timezone.localtime(last.created_at)
+        raise SmsAlreadySent(
+            f"This same text was already sent on {when:%B} {when.day} at "
+            f"{when.strftime('%I:%M %p').lstrip('0')}. To text everyone again, check "
+            '"Send it again" and send.'
+        )
+
+
+def send_urgent_notice(
+    *, actor, message: str, link: str, again: bool = False, request=None
+) -> UrgentNotice:
+    """Queue an urgent text to everyone who opted in (board only). ``again``:
+    the person was told the same text went out already and wants it repeated."""
     from community.services import sms_recipients
     from core import policy
 
@@ -616,6 +650,8 @@ def send_urgent_notice(*, actor, message: str, link: str, request=None) -> Urgen
     if not recipients:
         raise SmsError("Nobody has opted in to text messages yet.")
     with transaction.atomic():
+        if not again:
+            _refuse_repeat(message, path)
         notice = UrgentNotice.objects.create(
             message=message, link_path=path, sent_by=actor, recipients=recipients
         )

@@ -197,7 +197,14 @@ def rescan(kind: str, pk: int) -> str | None:
         obj = queryset.filter(pk=pk).first()
         if obj is None:
             return None
-        with obj.file.open("rb") as fh:
+        try:
+            fh = obj.file.open("rb")
+        except (OSError, ValueError):
+            # Lost from the store, or disposed of: it stays blocked, and the
+            # files behind it still get their scan (#688).
+            log.warning("documents.waiting_file_missing", extra={"kind": kind, "file_id": pk})
+            return None
+        with fh:
             outcome = scan(fh)
         result, scanner = outcome
         row = {"result": result, "scanner": scanner, "detail": detail_of(outcome)}
@@ -261,7 +268,9 @@ def sweep(limit: int = SWEEP_LIMIT) -> int:
     if settings.DOCUMENT_SCANNER != "clamd" or not scanner_version()["answering"]:
         return 0
     done = 0
-    for item in waiting_files()[:limit]:
+    for item in waiting_files():
+        if done >= limit:
+            break
         if rescan(item.kind, item.pk) is not None:
             done += 1
     return done

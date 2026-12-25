@@ -216,6 +216,14 @@ def verify() -> Report:
             f"{lost} message(s) held while the key was being replaced do not open with this key. "
             "Decide what waits on the message hold, then replace the key again."
         )
+    from core import emergency_answers
+
+    left = emergency_answers.left_behind()
+    if left:
+        raise RotationError(
+            f"{left} line(s) typed into the emergency sheet while the key was being replaced do "
+            "not open with this key. Replace the key again."
+        )
     wrapped = rewrap()
     if wrapped.unreadable_needed:
         raise RotationError(

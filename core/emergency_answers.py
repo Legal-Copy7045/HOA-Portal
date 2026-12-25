@@ -39,6 +39,7 @@ PRINT_WIDTH, PRINT_SIZE, PRINT_LINES = (
     2,
 )  # the space for a line on the paper
 
+LOST = "lost"  # among a line's copies: no key opened it when the keys were last replaced
 TOO_LONG = "Too long for its place on the sheet. Shorten it."
 LOCKED = "The server's keys are being replaced. Try again in a few minutes."
 
@@ -291,8 +292,10 @@ def reseal(new_kek: str, new_web_kek: str = "") -> None:
     lock_lines()
     for row in EmergencySheetAnswer.objects.select_for_update().filter(unused=False):
         text = _open(row)
-        if text is None:
-            continue  # already lost: the page asks for it again
+        if text is None:  # already lost: the page asks for it again
+            row.copies[LOST] = ""
+            row.save(update_fields=["copies"])
+            continue
         name = _name(row.slot)
         in_use = credentials._held_ids(None)
         copies = {k: v for k, v in row.copies.items() if k in in_use}
@@ -303,6 +306,15 @@ def reseal(new_kek: str, new_web_kek: str = "") -> None:
             )
         row.copies = copies
         row.save(update_fields=["copies"])
+
+
+def left_behind() -> int:
+    """Lines no key opens now that were not lost before the keys were replaced: saved
+    between ``reseal`` and the restart, when that took longer than saving waits (#725)."""
+    return sum(
+        LOST not in row.copies and _open(row) is None
+        for row in EmergencySheetAnswer.objects.filter(unused=False)
+    )
 
 
 @sensitive_variables("text")

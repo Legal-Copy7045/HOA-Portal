@@ -246,7 +246,7 @@ def values(person=None, lot=None) -> dict[str, str]:
         "salutation": salutation,
         "home": home,
         "portal_address": pdf_portal_address(),
-        "dues": format_cents(amount) if amount is not None else "set by the board",
+        "dues": format_cents(amount) if amount is not None else "an amount the board sets",
         "due_day": str(due_day or 1),
         "due_on": _ordinal(int(due_day or 1)),
         "community": short_name(),
@@ -256,6 +256,11 @@ def values(person=None, lot=None) -> dict[str, str]:
         "email_topics": email_topics_line(),
         "how_to_pay": how_to_pay(),
     }
+
+
+def _ordinal(day: int) -> str:
+    end = "th" if 11 <= day % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(day % 10, "th")
+    return f"{day}{end}"
 
 
 def email_topics_line() -> str:

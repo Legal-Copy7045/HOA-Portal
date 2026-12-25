@@ -12,12 +12,13 @@ from audit.services import record_event
 from community import services as community_services
 from community.models import Lot, Ownership, Person
 from community.rules import rule, rule_with_citation
+from core import pdf
 from core.locks import lock
 from core.policy import SYSTEM, can, require
 from core.policy import invalidate_roles as _invalidate_roles
 from core.scoping import system_access
 from core.site_name import short_name
-from core.text import single_line
+from core.text import ended, single_line
 from core.workflow import Stages, Transition, Workflow, outcome, stage
 from governance.models import (
     OWNER_MEETING_KINDS,
@@ -472,7 +473,7 @@ def meeting_notice_wording(meeting: Meeting) -> tuple[str, str, dict]:
     profile = CommunityProfile.get()
     values = {
         "association": profile.legal_name or settings.SITE_NAME,
-        "contact": profile.letter_contact or "the association's management office",
+        "contact": pdf.letter_contact(profile),
         # The agenda last: its own words are never read as placeholders.
         **found["values"],
     }
@@ -1906,7 +1907,7 @@ def tell_co_owners(
         emails,
         subject=f"[{short_name()}] Your home has voted in {target.title}"[:200],
         body=(
-            f"Your home ({lot.label}) has voted in {target.title}.\n\n"
+            f"Your home ({lot.label}) has voted in {ended(target.title)}\n\n"
             f"- Cast by: {who}\n- When: {when(cast_at or timezone.now())}\n\n"
             "Each home has one ballot, so no other ballot can be cast for it. How the "
             "home voted is not shown here.\n\n"

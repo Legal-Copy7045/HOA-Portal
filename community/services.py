@@ -5441,16 +5441,37 @@ def lot_letter_recipient(
     owners have since left the deed, the home's address is printed rather
     than anyone's current mailing address (data from after their ownership)."""
     from community.models import today as _today
+    from core import pdf
 
     day = on or (timezone.localdate(at) if at is not None else _today())
     with system_access("letter recipient"):
         owners = _owners_on(lot, day, at)
     people = [o.person for o in owners]
-    names = " & ".join(p.display_name for p in people) or "The Owner"
-    salutation = people[0].display_name if people else "Owner"
+    names = " & ".join(pdf.readable_name(p.display_name) for p in people) or "The Owner"
+    salutation = pdf.readable_name(people[0].display_name, "Owner") if people else "Owner"
     ended = any(o.end_date is not None and o.end_date <= _today() for o in owners)
     if people and not ended:
         address = postal_address(people[0], lot)[0]
     else:
         address = home_mailing_address(lot)
     return names, salutation, [x.strip() for x in address.splitlines() if x.strip()]
+
+
+def address_has_login(address: str) -> bool:
+    """Whether mail to this address reaches someone with an active login: their
+    sign-in email, or another address they asked to get notices at."""
+    from accounts.models import User
+
+    address = (address or "").strip()
+    if not address:
+        return False
+    with system_access("email footer: the reader's account"):
+        return (
+            User.objects.filter(email__iexact=address, is_active=True).exists()
+            or ContactMethod.objects.filter(
+                value__iexact=address,
+                kind=ContactMethodKind.EMAIL,
+                notices=True,
+                person__user__is_active=True,
+            ).exists()
+        )

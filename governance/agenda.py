@@ -2840,6 +2840,12 @@ def awaiting_signature(user) -> list:
 # --- A meeting's agenda ------------------------------------------------------------------------
 
 
+def set_description(item, text: str) -> None:
+    """A record's own words on its open item, brought up to date by the portal."""
+    _items().filter(pk=item.pk).update(description=text)
+    item.description = text
+
+
 def close_source_items(key: str, object_id: int, note: str) -> None:
     """The record's own step was finished outside the agenda: its open items are noted, so
     nothing asks the board for it again, also one the board voted on that was never applied.

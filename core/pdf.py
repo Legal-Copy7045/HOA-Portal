@@ -253,6 +253,13 @@ def _printable(c: str) -> str:
     return "?"
 
 
+def readable_name(name: str, instead: str = "The Owner") -> str:
+    """A person's name as a letter prints it: ``instead`` for one in an
+    alphabet the PDF fonts don't have, which would print as "???" (#690)."""
+    lost = any(_printable(c) == "?" for c in _composed(name or "") if c != "?")
+    return instead if lost else name
+
+
 def _fold_text(text: str) -> str:
     return "".join(_printable(c) for c in _composed(text))
 
@@ -1813,20 +1820,30 @@ def board_contact() -> str:
     return (profile.signin_help_contact or profile.letter_contact or "").strip()
 
 
+def letter_contact(profile=None) -> str:
+    """Whom a letter says to ask: the contact on Letters and certificates, else
+    the sign-in help contact, else the board (a self-managed community has no
+    management office, #690)."""
+    from community.models import CommunityProfile
+
+    profile = profile or CommunityProfile.get()
+    return (profile.letter_contact or profile.signin_help_contact or "the board").strip()
+
+
 def prefer_email_block(
-    kind: str, fee: tuple = (), *, lot=None, qr: bool = True
+    kind: str, fee: tuple = (), *, lot=None, qr: bool = True, audience: str | None = None
 ) -> PreferEmailBox | None:
     """``fee``: the paper fee lines of a letter that carries the board's fee
     (D-PAPERFEE, ``comms.paper_fee``); such a letter always gets the box.
     ``lot``: the home the letter goes to, which fits the wording to it
     (``home_audience``). ``qr``: False on a letter that already carries a QR
     code (a statement's Pay online code: one code per letter, owner
-    2026-12-20)."""
+    2026-12-20). ``audience``: who it speaks to, when the letter knows."""
     if not prefers_email(kind):
         return None
     from core.qr import matrix
 
-    audience = home_audience(lot)
+    audience = home_audience(lot) if audience is None else audience
     return PreferEmailBox(
         address=prefer_email_address(),
         modules=matrix(prefer_email_url()) if qr and audience != PE_NO_ACCOUNT else (),
@@ -1884,7 +1901,13 @@ def paperless_box(
 
 
 def prefer_email_box(
-    kind: str, fee: tuple = (), *, lot=None, qr: bool = True, compact: bool = False
+    kind: str,
+    fee: tuple = (),
+    *,
+    lot=None,
+    qr: bool = True,
+    compact: bool = False,
+    audience: str | None = None,
 ) -> list:
     """The box as a paragraph for ``render``, or [] for a letter that goes by
     post whatever the owner chose. The generator puts it after the letter's
@@ -1892,7 +1915,7 @@ def prefer_email_box(
     statement, which is not signed, after its summary); ``render`` draws it
     where it is put, whole on one page. ``compact``: in fewer lines, as every
     letter that starts on its own first page (STAMPED) has it."""
-    box = prefer_email_block(kind, fee, lot=lot, qr=qr)
+    box = prefer_email_block(kind, fee, lot=lot, qr=qr, audience=audience)
     if box is not None and (compact or current_layout() == STAMPED):
         box = dataclasses.replace(box, compact=True)
     return [] if box is None else [("prefer_email", box)]

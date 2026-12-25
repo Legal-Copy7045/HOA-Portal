@@ -187,16 +187,28 @@ def _already_mailed(doc: Document) -> bool:
 def _mailed_before(doc: Document) -> str:
     """ "sent" once a mailing of this document went out, "sending" while the mail service
     has it or may have it, "waiting" while one waits in Paper mail, else ""."""
+    from comms.models import Mailing
+
+    with system_access("document send: mailed before"):
+        return mailings_state(
+            Mailing.objects.filter(
+                shared_values__document__kind=doc.kind, shared_values__document__key=str(doc.key)
+            )
+        )
+
+
+def mailings_state(mailings) -> str:
+    """``_mailed_before`` for these mailings of one letter."""
     from comms import combine, papermail, print_mail, service_send
-    from comms.models import Mailing, ProviderMailing
+    from comms.models import ProviderMailing
 
     found = ""
     with system_access("document send: mailed before"):
-        for mailing in Mailing.objects.filter(
-            shared_values__document__kind=doc.kind, shared_values__document__key=str(doc.key)
-        ):
+        for mailing in mailings:
             event = papermail.closing_event(mailing)
             if event is not None and event.kind == "discarded":
+                continue
+            if print_mail.all_canceled(mailing):  # nobody got it: to be sent again (#689)
                 continue
             if event is not None:
                 return "sent"
@@ -223,7 +235,7 @@ def _mailed_before(doc: Document) -> str:
 def mailed_since(kind: str, key: str, since=None) -> bool:
     """A mailing of document ``kind``/``key`` (made at or after ``since``, when
     given) that was not closed as not sent."""
-    from comms import papermail
+    from comms import papermail, print_mail
     from comms.models import Mailing
 
     with system_access("document send: mailed before"):
@@ -234,7 +246,9 @@ def mailed_since(kind: str, key: str, since=None) -> bool:
             rows = rows.filter(created_at__gte=since)
         for mailing in rows:
             event = papermail.closing_event(mailing)
-            if event is None or event.kind != "discarded":
+            if (event is None or event.kind != "discarded") and not print_mail.all_canceled(
+                mailing
+            ):
                 return True
     return False
 
@@ -507,6 +521,7 @@ def send(
     request=None,
     prepared: bool = False,
     background: bool = False,
+    again: bool = True,
 ) -> dict:
     """Send the document now by ``channel``. The document is fetched through
     ``actor``'s scoped queryset (404 when out of scope); ``prepared``: the
@@ -514,7 +529,8 @@ def send(
     own checks), so it is fetched by id. The page's permission, recusal and
     own-matter rules apply either way. ``background``: a letter goes through
     the print-and-mail service from the background worker (the Send by paper mail
-    button, owner 2026-12-04); otherwise in this request."""
+    button, owner 2026-12-04); otherwise in this request. ``again``: a second
+    copy is meant (the page asked); False refuses one already mailed."""
     from core import conflicts
 
     doc = load(kind, key, None if prepared else actor)
@@ -548,9 +564,18 @@ def send(
             raise SendError("Choose how to mail it.")
         if doc.mail_permission == "mail.print" or can(actor, "mail.print"):
             require(actor, "mail.print")
-            mailing, outcome, service = _mail(
-                doc, mail_class, actor=actor, request=request, background=background
-            )
+            # In turn per document (#689): the page asked "send it again?" only
+            # when it was already mailed, so a second press, an old tab or a
+            # second board member is asked first.
+            with _document_lock(doc):
+                if not again and _mailed_before(doc):
+                    raise SendError(
+                        f"The {doc.title.lower()} was already sent or prepared for paper mail. "
+                        "This page now shows that: send it again only if a second copy is meant."
+                    )
+                mailing, outcome, service = _mail(
+                    doc, mail_class, actor=actor, request=request, background=background
+                )
         else:
             require(actor, doc.mail_permission)
             mailing, outcome, service = _mail_direct(doc, mail_class, actor=actor, request=request)

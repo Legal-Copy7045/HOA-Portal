@@ -471,7 +471,7 @@ def lost_photo(email: InboundEmail) -> bool:
     with system_access("inbox photo not kept"):
         files = list(email.attachments.all())
         return any(
-            a.quarantine_reason in heic.NOT_KEPT
+            a.quarantine_reason in (*heic.NOT_KEPT, inbox_receive.OVER_LIMIT)
             if a.quarantined
             else not inbox_receive.downloadable(a)
             for a in files

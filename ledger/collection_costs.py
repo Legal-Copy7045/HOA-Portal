@@ -73,6 +73,18 @@ def existing(letter) -> CollectionMailingCost | None:
         return CollectionMailingCost.objects.filter(letter=letter).first()
 
 
+def charged_for(mailing_ids) -> dict[int, int]:
+    """{mailing id: cents} of the mailing costs still on owners' accounts (not
+    reversed) for these mailings."""
+    if not mailing_ids:
+        return {}
+    with system_access("collection mailing costs of letters not sent"):
+        rows = CollectionMailingCost.objects.filter(
+            mailing_id__in=list(mailing_ids), entry__reversed_by__isnull=True
+        )
+        return dict(rows.values_list("mailing_id", "amount_cents"))
+
+
 def charge(
     letter, amount_cents: int, *, how: str, mailing_id=None, actor, request=None, sender=None
 ):

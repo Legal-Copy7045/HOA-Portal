@@ -1,0 +1,66 @@
+"""Catch-up part 44 (#712): files on an ARC request, and the clock while the board waits."""
+
+import pytest
+from django.contrib.messages import get_messages
+from django.urls import reverse
+
+from arc import services, signoffs
+from arc.models import ArcState
+from arc.tests import test_arc
+from arc.tests import test_two_votes_send_back as base
+from arc.tests.test_catch_up_part43 import _drop_role
+from documents.attachments import attachments_for
+from documents.tests.helpers import pdf
+from governance.models import AgendaItem
+
+pytestmark = pytest.mark.django_db
+w = test_arc.w
+rw = base.w
+
+
+@pytest.mark.parametrize("decided", [False, True])
+def test_a_signed_form_is_added_only_while_the_request_is_open(client, w, decided):
+    req = test_arc.submitted(w)
+    if decided:
+        services.decide(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
+    before = attachments_for(req).count()
+    client.force_login(w["owner"])
+    client.post(
+        reverse("arc_signoff_action", args=[req.pk, "upload_form"]), {"file": pdf("signed.pdf")}
+    )
+    assert attachments_for(req).count() == before + (not decided)
+
+
+@pytest.mark.parametrize(
+    "label", ["Signed acknowledgment form", "signed  acknowledgement FORM", "Signed sign-off form"]
+)
+def test_a_plan_cannot_carry_a_signed_forms_name(client, w, label):
+    req = services.create_request(
+        lot=w["lot"], title="Rear fence", description="4 ft black", actor=w["owner"]
+    )
+    client.force_login(w["owner"])
+    page = client.post(
+        reverse("arc_attach", args=[req.pk]), {"file": pdf("plans.pdf"), "label": label}
+    )
+    assert not attachments_for(req).exists()
+    assert "Choose another description" in " ".join(str(m) for m in get_messages(page.wsgi_request))
+    client.post(reverse("arc_attach", args=[req.pk]), {"file": pdf("plans.pdf"), "label": "Plans"})
+    assert signoffs.neighbor_files(req).count() == 1
+
+
+@pytest.mark.parametrize("clock", [True, False])
+def test_the_agenda_item_says_when_the_clock_would_approve(rw, monkeypatch, clock):
+    real = services.rule
+    monkeypatch.setattr(
+        services, "rule", lambda key, *a: clock if key == "arc.deemed_approval" else real(key, *a)
+    )
+    req = base.in_review(rw)
+    for who in ("r2", "r3", "neighbor_reviewer"):
+        _drop_role(rw[who])
+    base.near_deadline(req)
+    services.refer_short_requests()
+    req.refresh_from_db()
+    item = AgendaItem.objects.unscoped("t").get(source_key="arc_referral", source_id=req.pk)
+    due = req.review_due_on
+    said = f"Decide it by {due:%B} {due.day}, {due.year}"
+    assert (said in item.description) is clock
