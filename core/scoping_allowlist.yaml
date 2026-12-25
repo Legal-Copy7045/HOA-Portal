@@ -2389,6 +2389,7 @@
   "installment_amount": {uses: 1, reason: "the closing day of the account being charged, so a seller pays no installment due after the sale; callers check who may see the amount"}
   "next_charge": {uses: 1, reason: "autopay next date"}
   "next_charge_kind": {uses: 1, reason: "autopay next date"}
+  "on_hold": {uses: 1, reason: "whether the board, a restore or the opening balances hold the home's automatic payments; a yes or no, no owner data"}
   "ownership_changed": {uses: 1, reason: "autopay ownership ended"}
   "payer_emails": {uses: 1, reason: "autopay emails"}
   "payer_items": {uses: 1, reason: "autopay to-dos"}
@@ -2396,6 +2397,8 @@
   "pays_installments": {uses: 1, reason: "the home's own autopay state; callers already scoped the home"}
   "poll_attempts": {uses: 1, reason: "autopay poll"}
   "poll_setups": {uses: 1, reason: "autopay setups poll"}
+  "posted_late_cents": {uses: 1, reason: "daily job, no actor: the home's own months posted late, amounts only, for reminders and collection steps"}
+  "posted_late_pays": {uses: 1, reason: "daily job, no actor: only among the home's own charges the reminder already read, an amount only"}
   "prepaid_through": {uses: 1, reason: "autopay prepaid"}
   "retry_cents": {uses: 1, reason: "daily job, no actor: the home's own failed automatic payment, an amount only"}
   "retry_due": {uses: 1, reason: "autopay retries"}
