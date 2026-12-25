@@ -437,6 +437,8 @@ MEMBER_READS = {
                 # D-SIGNIN-EASY: failed sign-in counts, and removing passwords.
                 "system.signin_insights",
                 "system.password_purge",
+                # Claude connections (D-CONNECTOR): who is connected, ending one.
+                "system.connector_review",
                 # Bank connections and their keys (D148), on Keys and connections.
                 "bank_feed.manage_connections",
                 "invite.resend",

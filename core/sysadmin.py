@@ -160,6 +160,13 @@ AREAS: tuple[Area, ...] = (
         url_name="signin_insights",
     ),
     Area(
+        "connector",
+        "Claude connections",
+        "system.connector_review",
+        "Who has Claude connected, how much it is used, and ending a connection.",
+        url_name="connector_admin",
+    ),
+    Area(
         "history",
         "Task history",
         "system.view_tasks",
@@ -249,7 +256,14 @@ def home_url(user) -> str:
 
 def visible(user) -> list[Area]:
     """The areas this login may open, in order."""
-    return [a for a in AREAS if policy.can(user, a.permission)]
+    from core import features
+
+    return [
+        a
+        for a in AREAS
+        if policy.can(user, a.permission)
+        and (not a.url_name or features.url_name_enabled(a.url_name))
+    ]
 
 
 def tasks_for(area: Area, tasks) -> list:

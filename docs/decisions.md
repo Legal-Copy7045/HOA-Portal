@@ -5077,3 +5077,13 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 - *Each file printed is recorded* as a download of it.
 
 **Trade-offs**: a page is shrunk a little to make room for its label, so nobody should measure from it; the form says so. A comment that another program left without a picture of itself is not printed.
+## D-CONNECTOR. The Claude connector: board members use Claude with the portal, read only first (owner, 2026-12-21)
+
+**Owner's request** (Steve, 2026-12-21): "is there a benefit to building a MCP capability so that you can help me manage the HOA?", then "yes please, and make sure it's secure", and after the plan: "Build them both, full set of capabilities as you outlined." (the board connector in four stages and a sysadmin-only diagnostics scope).
+
+**What** (release A): the portal is its own OAuth 2.1 authorization server and MCP resource server (MCP specification 2026-07-28). Feature `claude_connector` (off by default; a second board member turns it on, approval rule `connector.turn_on`; one board member switches it off, which ends every connection). Board seat holders only (`connector.use`). A pre-registered public client per member, made on their own page with a fresh check; PKCE S256; redirect only to Claude's own callbacks; consent with a fresh passkey or authenticator check; 15-minute audience-bound access tokens; rotating refresh tokens (reuse ends the connection); 7-day connections, 24 hours idle. Tools: `board_needs`, `my_items`, `calendar`, each the same as a page and its permission. Every call audited by tool name and count only; the board is emailed on each new connection. Later releases add the remaining reads and the System administration area (B), drafts that open pre-filled portal forms under the unchanged Approval rules (C, D) and the sysadmin diagnostics scope (E).
+
+**Choices taken with the plan's recommendations** (Steve's standing rule 2026-12-19): board members only (no manager, owners or tenants); 7 days and 24 hours idle; a second board member to turn on; owner names where the page shows them, never emails or phones; Anthropic-IP-only WAF rule; no Claude Code (localhost) redirect; build now, switch on in production after go-live. While it is on, the public privacy policy lists Claude under the services in use (0.182 rebuild).
+
+**Trade-offs**: owners' details a member asks about pass through Anthropic (board only, minimized fields, the member's own Claude privacy setting); the portal becomes an OAuth server (small surface: no dynamic registration, no secret, one redirect host, PKCE, tests for each refusal).
+

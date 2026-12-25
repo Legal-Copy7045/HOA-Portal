@@ -571,6 +571,20 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="D-ASSISTANT",
         note="Switching it off is one board member's, at once.",
     ),
+    # D-CONNECTOR (owner 2026-12-21): board members connecting Claude to the portal sends
+    # what their pages show to an AI service; switching it on is a board-level choice.
+    _entry(
+        "connector.turn_on",
+        A_KEYS,
+        "Turn on the Claude connector",
+        "One board member letting board accounts send owners' records to an AI service "
+        "without the board agreeing.",
+        approvers=OTHER,
+        fresh=False,
+        escalate=False,
+        decision="D-CONNECTOR",
+        note="Switching it off is one board member's, at once, and ends every connection.",
+    ),
     _entry(
         "server.backups_fewer",
         A_KEYS,

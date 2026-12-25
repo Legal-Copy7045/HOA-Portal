@@ -115,6 +115,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "guide.owners": "Read the illustrated guide for owners and residents",
             "assistant.ask": "Ask the help assistant a question",
             "assistant.review": "See the questions asked of the help assistant (no names)",
+            "connector.use": "Connect Claude to read the portal as yourself (board members)",
             "community_guide.view": "Read the Community guide (trash day, utilities, who to call)",
             "community_guide.edit": "Fill in the Community guide and its questions and answers",
             "guide.board": "Read the illustrated guide for board members",
@@ -532,6 +533,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "system.signin_insights": "See failed sign-in counts (Sign-in insights)",
             "system.service_costs": "See what the outside services cost and type in fixed prices",
             "system.password_purge": "See who has a password and remove passwords",
+            "system.connector_review": "See who has Claude connected and end a connection",
             "system.run_task": "Run server tasks (backup, restore, update)",
             "system.manage_keys": "Enter, test and remove third-party service keys",
             "system.approve_keys": "Approve a Stripe or Teller key change",
@@ -724,6 +726,8 @@ FRESH_MFA_ACTIONS = {
     "of the next release on a test system (routine tasks never ask)",
     # D178: opening mail may send what waited to the whole community.
     "mail_hold.open": "opening mail to the community and choosing which held messages are sent",
+    "connector.use": "making a Claude connector client ID and allowing Claude to read the "
+    "portal as oneself (D-CONNECTOR)",
     "records_retention.manage": "proposing or confirming a disposal of records",
     "vendor.w9_dispose": "proposing or confirming the disposal of a W-9",
     "security.change_level": "proposing or agreeing to lower the security level",

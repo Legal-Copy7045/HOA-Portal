@@ -95,6 +95,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "vendor_reviews",
             "volunteering",
             "help_assistant",
+            "claude_connector",
             "community_guide",
             "records",
         ),
@@ -685,6 +686,18 @@ STEPS: list[Step] = [
         requires=("help_assistant",),
     ),
     Step(
+        "claude_connector",
+        "Claude connector",
+        "Whether board members may connect Claude (Anthropic's AI assistant) to the portal and "
+        "ask it what needs the board, their own items and the calendar (off until you switch "
+        "it on, and a second board member agrees). Claude reads only what that member's pages "
+        "show and can't change anything; owners' details it reads go to Anthropic. Each "
+        "member connects from their own Claude connector page.",
+        features=("claude_connector",),
+        links=(("Your Claude connector", "connector_page", "connector.use"),),
+        requires=("claude_connector",),
+    ),
+    Step(
         "community_guide",
         "Community guide",
         "Everyday answers owners look for and Acorn reads: trash and recycling, utilities, the "
@@ -873,6 +886,7 @@ SKIP_NOTES: dict[str, str] = {
     "vendor_reviews": "Residents cannot review vendors; it stays off.",
     "volunteering": "Neighbors cannot sign up to volunteer; it stays off.",
     "help_assistant": "Nobody can ask the help assistant; it stays off.",
+    "claude_connector": "Board members can't connect Claude; it stays off.",
     "community_guide": "The guide shows Pennsylvania's extra topics; fill it in any time.",
     "records": "Renewal reminders and document retention use the defaults.",
     "privacy": "Former residents' contact details are kept for the default time.",

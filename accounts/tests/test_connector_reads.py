@@ -1,0 +1,373 @@
+"""The Claude connector's release B reads (D-CONNECTOR): each tool shows what
+its page shows this board member and nothing more, never contact details, and
+the sysadmin's Claude connections page. All data is fictional."""
+
+from __future__ import annotations
+
+import datetime
+
+import pytest
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts import connector, connector_reads, connector_tools
+from accounts.models import ConnectorGrant
+from accounts.tests.test_connector import _fresh, _mcp, _tokens
+from audit.models import AuditEvent
+from community.tests.factories import LotFactory, make_member
+from core import features
+from core.policy import SYSTEM
+
+pytestmark = pytest.mark.django_db
+
+BASE = "https://portal.example.test"
+
+
+@pytest.fixture(autouse=True)
+def site(settings):
+    settings.PORTAL_BASE_URL = BASE
+
+
+@pytest.fixture
+def board():
+    return make_member(board=True)
+
+
+@pytest.fixture
+def on():
+    features.set_feature(connector.FEATURE, True, actor=SYSTEM)
+
+
+def _violation(lot, text="Trash cans left at the curb", state="open"):
+    from compliance.models import Violation
+
+    reporter = make_member(board=True)
+    return Violation.objects.create(
+        lot=lot, category="other", description=text, state=state, reported_by=reporter
+    )
+
+
+def _owner_request(lot, owner, subject="Streetlight out by the entrance"):
+    from operations.models import OwnerRequest
+
+    return OwnerRequest.objects.create(
+        lot=lot,
+        requested_by=owner,
+        request_type="maintenance",
+        subject=subject,
+        description="It has been dark for a week.",
+    )
+
+
+def _meeting(board, title="Board meeting", days=7, kind="board"):
+    from governance.models import Meeting
+
+    return Meeting.objects.create(
+        title=title,
+        kind=kind,
+        starts_at=timezone.now() + datetime.timedelta(days=days),
+        created_by=board,
+    )
+
+
+def test_every_release_b_tool_names_a_real_page_and_a_board_permission():
+    from core.policy import PERMISSIONS
+
+    names = {t.name for t in connector_tools.TOOLS}
+    for wanted in (
+        "search",
+        "arc_queue",
+        "arc_request",
+        "violations",
+        "owner_requests",
+        "inspections",
+        "meetings",
+        "elections",
+        "delinquency",
+        "payables",
+    ):
+        assert wanted in names, wanted
+    for tool in connector_tools.TOOLS:
+        reverse(tool.page)
+        assert tool.permission in PERMISSIONS
+        assert tool.read_only
+
+
+def test_violations_show_open_ones_with_a_link_and_no_contact_details(board):
+    lot = LotFactory()
+    _violation(lot, "Call me at 555-867-5309 or mail fence.owner@example.test")
+    _violation(lot, "Old one", state="closed")
+    out = connector_reads.violations(board, {})
+    assert out["total"] == 1
+    row = out["items"][0]
+    assert row["home"] == lot.label
+    assert row["link"].startswith(BASE + "/")
+    assert "555-867-5309" not in row["description"]
+    assert "fence.owner@example.test" not in row["description"]
+    assert connector_reads.violations(board, {"open_only": False})["total"] == 2
+    with pytest.raises(connector_tools.ToolError):
+        connector_reads.violations(board, {"open_only": "yes"})
+
+
+def test_owner_requests_list_open_ones_soonest_first(board):
+    lot = LotFactory()
+    owner = make_member(lots=[lot])
+    _owner_request(lot, owner)
+    out = connector_reads.owner_requests(board, {})
+    assert out["total"] == 1
+    assert out["items"][0]["subject"] == "Streetlight out by the entrance"
+    assert "assigned" in out["items"][0] and "assignee" not in out["items"][0]
+
+
+def test_meetings_list_coming_ones_and_owners_never_see_executive_sessions(board):
+    _meeting(board, "Budget meeting")
+    _meeting(board, "Executive session: counsel", kind="executive")
+    titles = {m["title"] for m in connector_reads.meetings(board, {})["items"]}
+    assert "Budget meeting" in titles
+    owner = make_member(lots=[LotFactory()])
+    titles = {m["title"] for m in connector_reads.meetings(owner, {})["items"]}
+    assert "Executive session: counsel" not in titles
+    with pytest.raises(connector_tools.ToolError):
+        connector_reads.meetings(board, {"days": 0})
+
+
+def test_search_leaves_out_people_and_needs_words(board):
+    lot = LotFactory()
+    _violation(lot, "Purple shed without approval")
+    out = connector_reads.search(board, {"query": "purple shed"})
+    assert all(r["area"] not in ("People", "Neighbor directory") for r in out["items"])
+    with pytest.raises(connector_tools.ToolError):
+        connector_reads.search(board, {"query": ""})
+
+
+def test_arc_request_refuses_what_the_member_may_not_open(board):
+    with pytest.raises(connector_tools.ToolError):
+        connector_reads.arc_request(board, {"number": "ARC-999999"})
+    with pytest.raises(connector_tools.ToolError):
+        connector_reads.arc_request(board, {"number": True})
+
+
+def test_money_tools_answer_in_dollars(board):
+    out = connector_reads.delinquency(board, {})
+    assert "open_by_age" in out and out["homes"] == len(out["items"])
+    pay = connector_reads.payables(board, {})
+    assert {g["group"] for g in pay["groups"]}
+
+
+def test_through_mcp_a_tool_needs_its_page_permission(client, board, on, monkeypatch):
+    tokens = _tokens(client, board)[1]
+    listed = _mcp(client, tokens["access_token"], "tools/list").json()["result"]["tools"]
+    assert {"search", "violations", "delinquency"} <= {t["name"] for t in listed}
+    call = _mcp(
+        client, tokens["access_token"], "tools/call", {"name": "violations", "arguments": {}}
+    )
+    assert call.json()["result"]["isError"] is False
+    # A board member whose role loses the page's permission is refused, like the page.
+    from core import policy
+
+    monkeypatch.setitem(policy.PERMISSIONS, "violation.view_all", frozenset())
+    call = _mcp(
+        client, tokens["access_token"], "tools/call", {"name": "violations", "arguments": {}}
+    )
+    assert call.json()["result"]["isError"] is True
+    missing = _mcp(
+        client, tokens["access_token"], "tools/call", {"name": "search", "arguments": {}}
+    )
+    assert missing.json()["result"]["isError"] is True
+
+
+# --- System administration, Claude connections ---------------------------------------------
+
+
+def test_the_sysadmin_sees_connections_and_ends_one(client, board, on, mailoutbox):
+    from community.models import Role
+
+    _tokens(client, board)
+    sysadmin = make_member(roles=[Role.SYSADMIN])
+    client.force_login(sysadmin)
+    page = client.get(reverse("connector_admin"))
+    assert page.status_code == 200
+    assert b"connector-connections" in page.content
+    grant = ConnectorGrant.objects.unscoped("t").get(user=board)
+    response = client.post(reverse("connector_admin"), {"grant": grant.pk})
+    assert response.status_code == 302
+    grant.refresh_from_db()
+    assert grant.ended_reason == ConnectorGrant.Ended.REVOKED_BY_OTHER
+    assert AuditEvent.objects.filter(action="connector.disconnected", actor=sysadmin).exists()
+
+
+def test_only_sysadmins_open_the_claude_connections_page(client, board, on):
+    client.force_login(board)
+    assert client.get(reverse("connector_admin")).status_code == 403
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    assert client.get(reverse("connector_admin")).status_code == 403
+    assert client.post(reverse("connector_admin"), {"grant": 1}).status_code == 403
+
+
+def test_the_claude_connections_page_is_404_while_the_connector_is_off(client):
+    from community.models import Role
+
+    client.force_login(make_member(roles=[Role.SYSADMIN]))
+    assert client.get(reverse("connector_admin")).status_code == 404
+
+
+def test_the_sysadmin_dashboard_has_a_claude_connections_card(client, on):
+    from community.models import Role
+
+    client.force_login(make_member(roles=[Role.SYSADMIN]))
+    page = client.get(reverse("sysadmin_home"))
+    assert reverse("connector_admin").encode() in page.content
+
+
+def test_fresh_check_is_not_needed_to_end_a_connection(client, board, on):
+    # Ending is protective: never blocked behind a passkey prompt.
+    from community.models import Role
+
+    _tokens(client, board)
+    sysadmin = make_member(roles=[Role.SYSADMIN])
+    _fresh(client, sysadmin)
+    grant = ConnectorGrant.objects.unscoped("t").get(user=board)
+    client.post(reverse("connector_admin"), {"grant": grant.pk})
+    grant.refresh_from_db()
+    assert grant.ended_at is not None
+
+
+def test_the_dashboard_card_is_gone_while_the_connector_is_off(client):
+    # Review SIR-951: a switched-off feature leaves the menu.
+    from community.models import Role
+
+    client.force_login(make_member(roles=[Role.SYSADMIN]))
+    page = client.get(reverse("sysadmin_home"))
+    assert reverse("connector_admin").encode() not in page.content
+
+
+def test_search_leaves_out_homes_which_match_owner_names():
+    # Review SIR-901.
+    assert {"people", "directory", "lots"} <= connector_reads.SEARCH_LEFT_OUT
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "call 555-0142",
+        "+44 20 7946 0958",
+        "(717) 555-0100",
+        "1-717-555-0100",
+        "717-555-0100 ext 12",
+    ],
+)
+def test_phone_numbers_are_masked_in_any_common_form(text):
+    # Review SIR-902.
+    assert "[phone]" in connector_reads._clean(text)
+
+
+def test_dates_and_amounts_are_not_mistaken_for_phone_numbers():
+    text = "Due 2026-12-21, $1,234.56, lot 12, invoice #20261187, ZIP 17055-1234, PO 1234 5678"
+    assert connector_reads._clean(text) == text
+
+
+@pytest.mark.parametrize("number", [" ARC-999998", "ARC 999998", "arc#999998", "999998"])
+def test_an_arc_number_is_read_in_any_common_form(board, number):
+    # Review SIR-955: each reaches the lookup (and is refused as not found).
+    with pytest.raises(connector_tools.ToolError, match="no such request"):
+        connector_reads.arc_request(board, {"number": number})
+
+
+def test_a_connection_that_already_stopped_is_not_ended_by_the_sysadmin(
+    client, board, on, mailoutbox, django_capture_on_commit_callbacks
+):
+    # Review SIR-913 / SIR-952: its real reason stays and nobody is emailed.
+    from community.models import Role
+
+    _tokens(client, board)
+    grant = ConnectorGrant.objects.unscoped("t").get(user=board)
+    ConnectorGrant.objects.unscoped("t").update(
+        last_used_at=timezone.now() - datetime.timedelta(hours=connector.IDLE_HOURS + 1)
+    )
+    sysadmin = make_member(roles=[Role.SYSADMIN])
+    mailoutbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        assert connector.end_by_sysadmin(grant.pk, actor=sysadmin) is False
+    grant.refresh_from_db()
+    assert grant.ended_reason == ConnectorGrant.Ended.EXPIRED
+    assert not mailoutbox
+
+
+@pytest.mark.parametrize(
+    "cut",
+    [
+        "…call Morgan at morgan.reyes@lakevie…",
+        "…call Morgan at 717-555-014…",
+        "…call Morgan at 717 555 01…",
+        "…555 0142 call Morgan…",
+    ],
+)
+def test_a_cut_address_or_number_never_shows_in_a_snippet(cut):
+    # Review SIR-502 on 0.182.0: the search cuts its snippets before they are masked.
+    out = connector_reads._clean_snippet(cut)
+    assert "Morgan" in out or "call" in out
+    assert "lakevie" not in out and "555" not in out
+
+
+def test_a_common_word_shows_every_area(board, monkeypatch):
+    from types import SimpleNamespace
+
+    from core import search as portal_search
+
+    def group(label, n):
+        return SimpleNamespace(
+            area=SimpleNamespace(key=label.lower(), label=label),
+            more=False,
+            results=[
+                SimpleNamespace(title=f"{label} {i}", detail="", snippet="", url="/")
+                for i in range(n)
+            ],
+        )
+
+    monkeypatch.setattr(
+        portal_search, "search", lambda user, q: [group("Documents", 60), group("Violations", 2)]
+    )
+    out = connector_reads.search(board, {"query": "fence"})
+    assert [r["area"] for r in out["items"]].count("Violations") == 2
+    assert out["total"] == 62 and out["shown"] == 50 and out["more_in"] == ["Documents"]
+
+
+def test_past_due_names_the_former_owners_still_owing(board, monkeypatch):
+    from types import SimpleNamespace
+
+    from ledger import former_owners
+
+    row = SimpleNamespace(
+        lot=SimpleNamespace(label="12 Lakeview Drive"),
+        account=SimpleNamespace(number="012-01"),
+        balance_cents=12345,
+        past_due_cents=12000,
+        days_past_due=45,
+        status="Statement sent",
+    )
+    monkeypatch.setattr(former_owners, "standings", lambda: [row])
+    out = connector_reads.delinquency(board, {})
+    assert out["former_owners_count"] == 1
+    assert out["former_owners_still_owing"][0]["balance"] == "$123.45"
+    assert "30 days" in out["lists"] or "every home" in out["lists"]
+
+
+def test_an_answered_request_comes_after_the_waiting_ones(board):
+    lot = LotFactory()
+    owner = make_member(lots=[lot])
+    answered = _owner_request(lot, owner, "Answered")
+    answered.first_response_at = timezone.now()
+    answered.respond_by = timezone.localdate() - datetime.timedelta(days=9)
+    answered.save()
+    _owner_request(lot, owner, "Waiting")
+    rows = connector_reads.owner_requests(board, {})["items"]
+    assert [r["subject"] for r in rows] == ["Waiting", "Answered"]
+    assert rows[1]["respond_by"] is None
+
+
+def test_the_board_is_told_everything_claude_can_read():
+    """The text the second board member approves names each kind of read (SIR-508)."""
+    said = next(f for f in features.FEATURES if f.key == connector.FEATURE).description
+    for word in ("architectural", "violations", "owner requests", "past due", "vendor bills"):
+        assert word in said, word

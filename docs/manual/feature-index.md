@@ -57,6 +57,7 @@ Every feature, where it is, its optional-feature switch (Settings → Features, 
 | Community guide | on | the board fills in the topics |
 | Volunteering | off | |
 | Help assistant (AI) | off | Gemini key (Keys and connections); a second board member to switch on |
+| Claude connector (AI, board only) | off | A second board member to switch on; each board member connects from their own Claude connector page |
 
 A switched-off feature leaves the menu and its pages answer "not found"; its records are kept.
 

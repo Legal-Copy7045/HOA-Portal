@@ -545,3 +545,15 @@ words: email address invoices topic read documents ai gemini switch automatic
 2. Open [[Community settings]].
 3. In [[Association inbox]], under [[Topic addresses]], add invoices tagged [[Vendor bills]], if it isn't there.
 4. Choose [[Read documents]] beside the address. New mail to it is sent to Google Gemini and suggested as a form.
+
+### Connect Claude to the portal
+for: connector.use
+page: connector_page
+feature: claude_connector
+words: claude anthropic ai assistant connector mcp connect chat phone client id disconnect
+1. Open your profile and choose [[Claude connector]].
+2. Choose [[Get my client ID]] and confirm it's you with your passkey or authenticator app.
+3. In Claude, open Settings, then Connectors, and add a custom connector with the address and the client ID on the page.
+4. Claude opens the portal. Confirm it's you again and choose [[Allow]].
+5. To end it, open the same page and choose [[Disconnect]].
+Every board member is emailed when someone connects. Before you connect, switch off "Help improve Claude" in Claude's privacy settings.

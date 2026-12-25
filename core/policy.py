@@ -81,6 +81,8 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # D-SIGNIN-EASY (owner 2026-12-21): failed sign-ins (counts) and passwords.
     "system.signin_insights": frozenset({SYSADMIN}),
     "system.password_purge": frozenset({SYSADMIN}),
+    # Claude connections (D-CONNECTOR): who has Claude connected, and ending one.
+    "system.connector_review": frozenset({SYSADMIN}),
     # The email usage counter's daily and monthly limits (0.87.0): a board
     # member or a sysadmin, audited; not an elevated action.
     "email.usage_limits": frozenset({BOARD, SYSADMIN}),
@@ -534,6 +536,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "assistant.ask": RESIDENTS | {BOARD, MANAGER},
     # Release B: the questions people asked (no names), for the board.
     "assistant.review": frozenset({BOARD}),
+    # D-CONNECTOR (owner 2026-12-21, feature "claude_connector"): connect Claude to the
+    # portal and read, as oneself, what one's own pages show. Board seat holders only:
+    # never owners, tenants, contacts, the manager or a sysadmin without a seat.
+    "connector.use": frozenset({BOARD}),
     # The Community guide (D-COMMUNITY-GUIDE, feature "community_guide"): everyday facts
     # (trash, utilities, the township) the board fills in; everyone who reads Help reads it,
     # any one board member edits it (information, not a decision; owner 2026-12-18).

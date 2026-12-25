@@ -294,6 +294,12 @@ def _is_owner(person) -> bool:
         return Ownership.objects.active().filter(person=person).exists()
 
 
+def _connector_shown(request, user) -> bool:
+    from core import features
+
+    return features.enabled("claude_connector", request) and policy.can(user, "connector.use")
+
+
 @login_required
 @never_cache
 @require_http_methods(["GET", "POST"])
@@ -534,6 +540,8 @@ def _context(request, person, profile, forms) -> dict:
         "show_notices": owner or not _tenant_only(user),
         "show_finance_words": policy.can(user, "budget.view_owner")
         or policy.can(user, "finance.view"),
+        # D-CONNECTOR: a board member's own Claude connector page, while the board has it on.
+        "show_claude_connector": _connector_shown(request, user),
         # Arrived by the short link on a mailed letter (owner 2026-12-02).
         "from_letter": request.GET.get("from") == FROM_LETTER,
         # Appearance (D182): this login's own choice, drawn by the server.

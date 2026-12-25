@@ -705,3 +705,6 @@ class LoginStatusEvent(ScopedAppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Login event #{self.pk}"
+
+
+from accounts.models_connector import *  # noqa: E402, F403  (D-CONNECTOR)

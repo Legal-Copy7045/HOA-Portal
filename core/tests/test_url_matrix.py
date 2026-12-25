@@ -119,6 +119,16 @@ PUBLIC = {
     "amendment_photo_start",
     "amendment_photo",
     "amendment_photo_done",
+    # The Claude connector (D-CONNECTOR, owner 2026-12-21): called by Claude's servers with no
+    # session; the bearer token (or the code with its PKCE verifier) is the credential, the
+    # metadata documents are public by the OAuth standards, and every one answers 404 while
+    # the board has the connector off (accounts/tests/test_connector.py checks each).
+    "oauth_token",
+    "oauth_revoke",
+    "mcp_endpoint",
+    "oauth_server_metadata",
+    "oauth_resource_metadata",
+    "oauth_resource_metadata_mcp",
 }
 # Links emailed before sign-in became mandatory (D24): sign-in first, then
 # only the neighboring lot's owner is sent on to their review page.
@@ -203,6 +213,10 @@ OWN_ACCOUNT = {
     # D-HELPERS: this login's own helper, POST only, no id in the URL
     # (community/tests/test_helpers.py).
     "helper_save",
+    # D-CONNECTOR: the signed-in board member's own Claude connector page and the consent page
+    # (no id; a client ID works only for the login that made it).
+    "connector_page",
+    "oauth_authorize",
 }
 # Text from board-only or other-lot fixtures that must never reach owner A.
 BOARD_ONLY_MARKERS = (
@@ -626,6 +640,8 @@ PROTECTED = {
     "password_purge": ("POST", None),
     # D-SERVICE-COSTS (owner 2026-12-22): Outside service costs, board and sysadmin.
     "service_costs": ("GET", None),
+    # D-CONNECTOR: Claude connections, sysadmins only.
+    "connector_admin": ("GET", None),
     "system_status": ("GET", None),
     # D141: the release notes review before an install (sysadmins; 403 for
     # everyone else, as System status).
@@ -1544,6 +1560,10 @@ PK_ONE = {
     "refund_request_new",
     "refund_request",
     "refund_request_decide",
+    # D-CONNECTOR: the signed-in board member's own Claude connector page and the consent page
+    # (no id; a client ID works only for the login that made it).
+    "connector_page",
+    "oauth_authorize",
 }
 
 
@@ -1609,6 +1629,7 @@ def build_world():
             "vendor_reviews",  # D140
             "volunteering",  # D-VOLUNTEER
             "help_assistant",  # D-ASSISTANT
+            "claude_connector",  # D-CONNECTOR
             "paper_invitations",  # 0.55
             "inbox",  # association inbox, 0.70.0
         ):
@@ -2923,6 +2944,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "helper_insights",
                 "signin_insights",
                 "service_costs",
+                "connector_admin",
                 "system_update_review",
                 "invitations",
                 "keys_connections",

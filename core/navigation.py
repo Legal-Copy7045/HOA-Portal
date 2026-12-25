@@ -425,6 +425,7 @@ SUBPAGES = {
         "signin_insights",
         "service_costs",
         "password_purge",
+        "connector_admin",
         "system_status",
         "server_tasks",
         "ops_timeline",

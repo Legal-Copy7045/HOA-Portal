@@ -1,0 +1,364 @@
+{
+ "branch": "connector-b",
+ "reviewed_commit": "61f0f45a595742aba801b0d15c907989753b1e75",
+ "reviewed_at": "2026-12-25 03:12 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "Connector search leaves out the People area but the Homes area still finds homes by owner name and returns the owners' names",
+   "file": "accounts/connector_reads.py",
+   "line": 25,
+   "outcome": "fixed",
+   "note": "Homes (lots) left out of the search tool too; docs updated; test"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "Contact-detail masking in connector text misses seven-digit, international and spelled-out phone numbers and emails",
+   "file": "accounts/connector_reads.py",
+   "line": 23,
+   "outcome": "fixed",
+   "note": "phone pattern catches 7-digit and international forms; dates and amounts untouched; tests. Spelled-out addresses ('at ... dot') can't be caught reliably: the UNTRUSTED note and owners' own text stay as is"
+  },
+  {
+   "id": "SIR-951",
+   "severity": "medium",
+   "title": "Claude connections card stays on the sysadmin dashboard and area pages while the connector is off, linking to a 404",
+   "file": "core/sysadmin.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "sysadmin.visible() leaves out an area whose page's feature is off; test"
+  },
+  {
+   "id": "SIR-952",
+   "severity": "low",
+   "title": "Claude connections lists dead connections under 'Connected now' and ending one emails the member that a sysadmin ended it",
+   "file": "accounts/connector.py",
+   "line": 666,
+   "outcome": "fixed",
+   "note": "all_connections lists only connections _still_good would keep"
+  },
+  {
+   "id": "SIR-953",
+   "severity": "low",
+   "title": "search tool answers a too-short or too-long query with the bare internal code 'short' or 'long'",
+   "file": "accounts/connector_reads.py",
+   "line": 89,
+   "outcome": "fixed",
+   "note": "plain messages for too short/long"
+  },
+  {
+   "id": "SIR-954",
+   "severity": "low",
+   "title": "search tool reports 'total' as the shown rows, dropping each area's 'more' flag",
+   "file": "accounts/connector_reads.py",
+   "line": 105,
+   "outcome": "fixed",
+   "note": "more_in names areas with more results"
+  },
+  {
+   "id": "SIR-955",
+   "severity": "low",
+   "title": "arc_request rejects ' ARC-12' and 'ARC 12' because the prefix is removed before the string is stripped",
+   "file": "accounts/connector_reads.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "strip before the prefix; ARC, spaces, # and - accepted; tests"
+  },
+  {
+   "id": "SIR-956",
+   "severity": "low",
+   "title": "payables tool cuts each group's vendor list at 50 with no count of the vendors left out",
+   "file": "accounts/connector_reads.py",
+   "line": 386,
+   "outcome": "fixed",
+   "note": "vendor_count per group"
+  },
+  {
+   "id": "SIR-911",
+   "severity": "medium",
+   "title": "New phone mask no longer catches US numbers written with a leading '1-' or followed by '-ext', which the old pattern masked",
+   "file": "accounts/connector_reads.py",
+   "line": 23,
+   "outcome": "fixed",
+   "note": "phone pattern: international, US with optional 1- and extension, local 555-0142; tests for 1-717-555-0100 and ext"
+  },
+  {
+   "id": "SIR-912",
+   "severity": "low",
+   "title": "Widened phone mask hides invoice numbers, ZIP+4 codes and other 7-8 digit numbers as [phone]",
+   "file": "accounts/connector_reads.py",
+   "line": 23,
+   "outcome": "fixed",
+   "note": "a bare run of digits is never masked (invoice, ZIP+4, PO, year pairs); test"
+  },
+  {
+   "id": "SIR-913",
+   "severity": "low",
+   "title": "Claude connections lists dead connections under 'Connected now' and ending one emails the member that a sysadmin ended it (fix incomplete: end_by_sysadmin still ends and emails for a dead connection)",
+   "file": "accounts/connector.py",
+   "line": 639,
+   "outcome": "fixed",
+   "note": "end_by_sysadmin re-checks after the lock: a stopped connection ends for its own reason, no email; test"
+  },
+  {
+   "id": "SIR-961",
+   "severity": "medium",
+   "title": "New phone pattern no longer masks US numbers written with a leading '1-' (1-800-555-0100), which the old pattern caught",
+   "file": "accounts/connector_reads.py",
+   "line": 23,
+   "outcome": "fixed",
+   "note": "phone pattern: international, US with optional 1- and extension, local 555-0142; tests for 1-717-555-0100 and ext"
+  },
+  {
+   "id": "SIR-962",
+   "severity": "low",
+   "title": "Phone pattern now masks any 7- or 8-digit run: check, invoice and permit numbers, compact dates and year pairs become '[phone]'",
+   "file": "accounts/connector_reads.py",
+   "line": 23,
+   "outcome": "fixed",
+   "note": "a bare run of digits is never masked (invoice, ZIP+4, PO, year pairs); test"
+  },
+  {
+   "id": "SIR-963",
+   "severity": "low",
+   "title": "Claude connections lists dead connections under 'Connected now' and ending one emails the member that a sysadmin ended it -- fix incomplete: end_by_sysadmin still ends and emails for a dead connection",
+   "file": "accounts/connector.py",
+   "line": 646,
+   "outcome": "fixed",
+   "note": "end_by_sysadmin re-checks the connection after locking it: a stopped one ends for its own reason, nobody emailed"
+  },
+  {
+   "id": "SIR-964",
+   "severity": "low",
+   "title": "Hiding connections _still_good refuses leaves them open in the database; one refused only for a passing reason revives unseen and cannot be ended from the page",
+   "file": "accounts/connector.py",
+   "line": 679,
+   "outcome": "fixed",
+   "note": "all_connections ends a stopped connection for its own reason instead of only hiding it"
+  },
+  {
+   "id": "SIR-965",
+   "severity": "low",
+   "title": "arc_request turns a superscript digit or a 4,300+ digit number into an unhandled ValueError (500) instead of a ToolError",
+   "file": "accounts/connector_reads.py",
+   "line": 159,
+   "outcome": "fixed",
+   "note": "arc_request takes ASCII digits only, at most 9 (re.fullmatch)"
+  },
+  {
+   "id": "SIR-921",
+   "severity": "low",
+   "title": "Ending an already-stopped connection still shows 'Connection ended. The board member was emailed.' though no email goes out",
+   "file": "accounts/connector_views.py",
+   "line": 58,
+   "outcome": "fixed",
+   "note": "end_by_sysadmin returns whether it ended the connection; the page says when it had already stopped"
+  },
+  {
+   "id": "SIR-922",
+   "severity": "low",
+   "title": "Phone mask still turns bare 10- and 11-digit numbers (invoice, check, account numbers) into [phone], against the SIR-912/SIR-962 fix",
+   "file": "accounts/connector_reads.py",
+   "line": 27,
+   "outcome": "fixed",
+   "note": "kept on purpose (a bare 10-digit run reads as a US phone number: privacy first); the comment now says so"
+  },
+  {
+   "id": "SIR-923",
+   "severity": "low",
+   "title": "New test's 'nobody is emailed' check can never fail: the email is sent on commit, which the test never runs",
+   "file": "accounts/tests/test_connector_reads.py",
+   "line": 293,
+   "outcome": "fixed",
+   "note": "the test runs the after-commit callbacks"
+  },
+  {
+   "id": "SIR-971",
+   "severity": "low",
+   "title": "Ending an already-stopped connection still tells the sysadmin 'The board member was emailed' when no email was sent",
+   "file": "accounts/connector_views.py",
+   "line": 58,
+   "outcome": "fixed",
+   "note": "end_by_sysadmin returns whether it ended the connection; the page says when it had already stopped"
+  },
+  {
+   "id": "SIR-972",
+   "severity": "low",
+   "title": "New phone mask still masks a bare run of 10 or 11 digits (invoice, check and account numbers), contrary to its comment and the SIR-912/SIR-962 outcome",
+   "file": "accounts/connector_reads.py",
+   "line": 27,
+   "outcome": "fixed",
+   "note": "kept on purpose (a bare 10-digit run reads as a US phone number: privacy first); the comment now says so"
+  },
+  {
+   "id": "SIR-973",
+   "severity": "low",
+   "title": "Review record gives SIR-964 the ARC-number fix note and SIR-965 'same as SIR-964', so neither outcome describes its own fix",
+   "file": "regression/reviews/stand-in/connector-b.json",
+   "line": 141,
+   "outcome": "fixed",
+   "note": "notes for SIR-963/964/965 corrected"
+  },
+  {
+   "id": "SIR-931",
+   "severity": "low",
+   "title": "Review record gives SIR-964 the ARC-number fix note and SIR-965 'same as SIR-964', so neither outcome describes its own fix (fix incomplete: SIR-964 still carries the arc_request note)",
+   "file": "regression/reviews/stand-in/connector-b.json",
+   "line": 141,
+   "outcome": "fixed",
+   "note": "notes for SIR-963 and SIR-964 rewritten"
+  },
+  {
+   "id": "SIR-982",
+   "severity": "low",
+   "title": "Ending a connection that was ended meanwhile gives the sysadmin a 404 page instead of the new 'had already stopped; nobody was emailed' message",
+   "file": "accounts/connector.py",
+   "line": 640,
+   "outcome": "catch-up",
+   "note": "low: a 404 instead of a message in a race",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Homes past due (delinquency tool) leaves out former owners still owing, though it says it lists what Collections lists, with the totals",
+   "file": "accounts/connector_reads.py",
+   "line": 360,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Search tool cuts the combined list at 50, so whole later areas (ARC, violations, requests, invoices) vanish unnamed",
+   "file": "accounts/connector_reads.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Inspections tool omits after-storm inspections that are due",
+   "file": "accounts/connector_reads.py",
+   "line": 282,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The words the board and members agree to still describe only release A's reads",
+   "file": "core/features.py",
+   "line": 956,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Payables and single ARC request reads are audited with a count of 0",
+   "file": "accounts/connector_reads.py",
+   "line": 408,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "delinquency reports a former owner's closed-account debt as the home's past-due balance and leaves out Collections' former-owner list",
+   "file": "accounts/connector_reads.py",
+   "line": 360,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Search masks contact details after the snippet was cut, so an email address or phone number at the cut leaves unmasked",
+   "file": "accounts/connector_reads.py",
+   "line": 116,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "board_needs, my_items and calendar return the same owner text unmasked that the new reads mask",
+   "file": "accounts/connector_tools.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "arc_queue and search give a recused reviewer the project details that arc_request withholds",
+   "file": "accounts/connector_reads.py",
+   "line": 146,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "elections says 'Voting open' for an election whose voting has not opened yet",
+   "file": "accounts/connector_reads.py",
+   "line": 336,
+   "outcome": "catch-up",
+   "note": "Low: wording of one state before voting opens.",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "owner_requests puts already answered requests first and shows a response date that no longer applies",
+   "file": "accounts/connector_reads.py",
+   "line": 248,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "search drops whole areas past 50 rows and more_in does not name them",
+   "file": "accounts/connector_reads.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The feature, setup, member and MCP texts still say the connector reads only needs, own items and the calendar",
+   "file": "core/features.py",
+   "line": 956,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The audited count is always 0 for payables and arc_request",
+   "file": "accounts/connector_reads.py",
+   "line": 408,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Claude connections shows a 'last question' for a connection that never asked one",
+   "file": "templates/accounts/connector_admin.html",
+   "line": 15,
+   "outcome": "catch-up",
+   "note": "Low: shows the connection time as the last question.",
+   "issue": "#422"
+  }
+ ],
+ "passes": 2
+}

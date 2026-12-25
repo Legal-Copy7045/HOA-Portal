@@ -77,3 +77,4 @@ features:
   arc_paper_files_1224.yaml@0.182.0: ["Get the neighbors' answers on an ARC request"]
   email_documents_1224.yaml@0.181.0: ["Turn an emailed bill or ARC request into a filled-in form", "Have emailed documents read when they arrive"]
   heic_photos_1224.yaml@0.182.0: nothing_to_do
+  claude_connector.yaml@0.190: ["Connect Claude to the portal"]

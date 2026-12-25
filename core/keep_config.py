@@ -199,7 +199,7 @@ _RESET = {
     "accounts": """
         Invitation MfaReset AccessReview AccountRecovery RecoveryShortening
         RecoveryShorteningDecision RecoveryLink PhoneSignIn PhoneCodeEvent AuthenticatorHold
-        ReminderDismissal LoginStatusEvent
+        ReminderDismissal LoginStatusEvent ConnectorClient ConnectorCode ConnectorGrant
     """,
     "audit": "AuditEvent AuditEventNetwork WorkerJob WorkerDay",
     "community": """
@@ -362,6 +362,7 @@ CONFIG_DELAYED_KINDS = frozenset(
         "approval_rules.loosen",
         "setup_mode.reopen",  # kept with the setup mode history it explains
         "feature_turn_on",  # D-ASSISTANT: a feature switched on by two board members
+        "connector_turn_on",  # D-CONNECTOR: the Claude connector, the same way
     }
 )
 DATA_DELAYED_KINDS = frozenset(
