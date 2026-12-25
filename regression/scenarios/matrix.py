@@ -3203,6 +3203,9 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
         "not a branch of recording or approving (unit-tested in test_vendor_onboarding)",
         "rule:vendor.w9_retention_years": "when held W-9 files are disposed of: the W-9 "
         "retention page, not recording one",
+        "rule:anomaly.payee_change_days": "how far back a changed vendor address counts when "
+        "deciding who approves the vendor's own answer, not recording a W-9 (unit-tested in "
+        "test_vendor_chase and test_certificate_reader)",
     },
     "vendors.1099_list": {
         "rule:tax.hoa_rate_bp": "the Form 1120-H tax rate on the tax worksheet, not the 1099 list",
