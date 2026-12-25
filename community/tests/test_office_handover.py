@@ -57,7 +57,7 @@ def test_it_goes_away_after_sixty_days_or_when_the_office_ends():
     tomorrow = today + datetime.timedelta(days=2)
     assert office_handover.lists_for(holdings, board, tomorrow) == []
     holding = holdings.get()
-    holding.start_date, holding.end_date = days_ago(5), days_ago(1)
+    holding.start_date, holding.end_date = days_ago(5), today  # the last day is the day before
     assert office_handover.lists_for([holding], board) == []
 
 

@@ -72,32 +72,48 @@ def figures(obj, today: datetime.date | None = None, *, correcting: bool = False
     """The payoff for ``obj`` (a resale request) as of ``today``.
     ``correcting``: its certificate was issued before, so its fee is on the
     account already."""
-    from ledger import capital_contribution, resale, services
+    from ledger import resale, services
     from payments import bank_status
 
     today = today or timezone.localdate()
     account = resale.pinned_account(obj)
     through = good_through(obj.expected_settlement, today)
-    coming = _coming(obj.lot_id, today, through)
-    balance = services.balance(obj.lot_id, account=account)
     contribution = 0
     if obj.for_sale:
-        terms = capital_contribution.terms(
-            capital_contribution.resale_date(obj.expected_settlement)
-        )
-        contribution = terms.amount_cents if terms is not None else 0
+        contribution, through = _contribution(obj.expected_settlement, today, through)
+    coming = _coming(obj.lot_id, today, through)
+    balance = services.balance(obj.lot_id, account=account)
+    late_fees = _late_fees(obj.lot_id, account, today, through, coming, balance)
     return Payoff(
         as_of=today,
         good_through=through,
         balance_cents=balance,
         coming=[(c.description, c.due_on, c.amount_cents) for c in coming],
-        added=_interest(obj.lot_id, account, today, through, coming, balance)
-        + _late_fees(obj.lot_id, account, today, through, coming, balance),
+        added=_interest(obj.lot_id, account, today, through, coming, balance, late_fees)
+        + late_fees,
         fee_cents=0 if correcting else (obj.fee_cents or 0),
         contribution_cents=contribution,
         surplus_cents=resale.surplus_credit_cents(obj.lot, account),
         processing_cents=bank_status.all_processing_cents(obj.lot_id),
     )
+
+
+def _contribution(closing, today, through) -> tuple[int, datetime.date]:
+    """The buyer's capital contribution and the last day it stays that amount:
+    set in months of the monthly charge, it changes when the charge does."""
+    from ledger import capital_contribution
+
+    def cents(on) -> int:
+        terms = capital_contribution.terms(on)
+        return terms.amount_cents if terms is not None else 0
+
+    first = closing if closing is not None and today <= closing <= through else today
+    amount = cents(first)
+    for year, month in _months(first, through):
+        starts = datetime.date(year, month, 1)
+        if starts > first and cents(starts) != amount:
+            return amount, starts - datetime.timedelta(days=1)
+    return amount, through
 
 
 def _coming(lot_id: int, today, through) -> list:
@@ -123,7 +139,7 @@ def _months(first: datetime.date, last: datetime.date):
         year, month = (year + 1, 1) if month == 12 else (year, month + 1)
 
 
-def _interest(lot_id, account, today, through, coming, balance) -> list:
+def _interest(lot_id, account, today, through, coming, balance, late_fees) -> list:
     """Each month's interest the portal will post by ``through`` while nothing is paid."""
     from core import features
     from ledger import go_live, interest
@@ -138,7 +154,7 @@ def _interest(lot_id, account, today, through, coming, balance) -> list:
         )
     )
     credit = max(-balance, 0)
-    out, earlier = [], 0
+    out = []
     for year, month in _months(today, through):
         on = interest.posting_date(year, month, policy)
         if on > through or f"{year:04d}-{month:02d}" in posted:
@@ -154,14 +170,12 @@ def _interest(lot_id, account, today, through, coming, balance) -> list:
         )
         principal = interest.principal_for(lot_id, account, on, policy) + max(new - credit, 0)
         if policy.include_fees:
-            principal += earlier
+            principal += sum(c for _t, day, c in [*late_fees, *out] if day < cutoff)
         if principal < max(policy.min_cents, 1):
             continue
         cents = interest.interest_cents(principal, policy.rate_bp)
         if cents:
             out.append(("Interest on overdue amounts", on, cents))
-            if policy.grace_days == 0:
-                earlier += cents
     return out
 
 
@@ -194,8 +208,9 @@ def _late_fees(lot_id, account, today, through, coming, balance) -> list:
     for c in coming:
         if credit >= c.amount_cents:
             credit -= c.amount_cents
-        elif c.kind == "dues":
-            credit = 0
+            continue
+        credit = 0
+        if c.kind == "dues":
             months.append((c.due_on, f"{c.due_on:%Y-%m}"))
     out = []
     for posted_on, period in months:
@@ -214,26 +229,28 @@ def _late_fees(lot_id, account, today, through, coming, balance) -> list:
     return out
 
 
-def closing_windows(lot_id: int) -> dict[int, list[tuple[datetime.date, datetime.date]]]:
-    """By account: from the day each payoff page was issued to 30 days after its
-    good-through date, when the closing's check may arrive."""
+def closing_payment_ids(lot_id: int) -> set[int]:
+    """The payments recorded from this home's payoff pages (Record the closing
+    check). Each stays on the seller's account when the sale is recorded for
+    the same day or an earlier one."""
+    from ledger.models import ResaleRequest
+
+    return set(
+        ResaleRequest.objects.unscoped("payoff: the closings' checks")
+        .filter(lot_id=lot_id, closing_payment__isnull=False)
+        .values_list("closing_payment_id", flat=True)
+    )
+
+
+def pays(obj, lot_id: int, account_id) -> bool:
+    """Is a payment to this account the one ``obj``'s issued payoff page asks for?"""
     from ledger.models import ResaleCertificateRevision
 
-    out: dict[int, list] = {}
-    for account, issued_at, through in (
-        ResaleCertificateRevision.objects.unscoped("payoff: a closing's check")
-        .filter(resale__lot_id=lot_id, good_through__isnull=False)
-        .values_list("resale__account_id", "issued_at", "good_through")
-    ):
-        first = timezone.localtime(issued_at).date()
-        last = through + datetime.timedelta(days=GOOD_FOR_DAYS)
-        out.setdefault(account, []).append((first, last))
-    return out
-
-
-def is_closing_payment(windows: dict, account_id, on: datetime.date) -> bool:
-    """A payment dated ``on`` to an account whose payoff page is out: it pays that
-    page. It carries no check fee (the page's total could not include one), and it
-    stays on the seller's account when the sale is recorded for the same day or an
-    earlier one."""
-    return any(first <= on <= last for first, last in windows.get(account_id, ()))
+    return (
+        obj is not None
+        and obj.lot_id == lot_id
+        and obj.account_id == account_id
+        and ResaleCertificateRevision.objects.unscoped("payoff: was a page issued")
+        .filter(resale_id=obj.pk, payoff_cents__isnull=False)
+        .exists()
+    )

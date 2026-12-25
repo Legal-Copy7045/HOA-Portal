@@ -60,6 +60,16 @@ def mid_month(monkeypatch):
 
 
 def _ask(home, purpose="payoff", who="owner", **kw):
+    if purpose == "payoff_sale":  # only for a sale whose certificate was issued
+        from ledger.accounts import current_account_id
+
+        ResaleRequest.objects.create(
+            lot=home["lot"],
+            account_id=current_account_id(home["lot"].pk),
+            requested_by=home["owner"],
+            requester_name="Pat (test)",
+            state="issued",
+        )
     return services.request_resale(
         lot=home["lot"], requester_name="Pat (test)", purpose=purpose, actor=home[who], **kw
     )
@@ -228,7 +238,59 @@ def test_a_payoff_page_is_never_the_next_certificates_starting_point(ready):  # 
 # --- Asking and issuing --------------------------------------------------------------------
 
 
-def test_the_board_gets_the_page_in_one_step(client, home):
+def test_an_updated_page_needs_an_issued_certificate(home):
+    with pytest.raises(services.LedgerError, match="its payoff page comes with it"):
+        services.request_resale(
+            lot=home["lot"], requester_name="Pat", purpose="payoff_sale", actor=home["owner"]
+        )
+
+
+def test_the_contribution_never_changes_before_the_good_through_date(home, mid_month, monkeypatch):
+    from types import SimpleNamespace
+
+    from ledger import capital_contribution
+
+    # Two months of the monthly charge, which goes up on June 1.
+    monkeypatch.setattr(
+        capital_contribution,
+        "terms",
+        lambda on=None: SimpleNamespace(amount_cents=9000 if on.month == 5 else 10000),
+    )
+    p = payoff.figures(_ask(home, "payoff_sale"), mid_month)
+    assert (p.contribution_cents, p.good_through) == (9000, datetime.date(2027, 5, 31))
+    later = _ask(home, "payoff_sale", expected_settlement=datetime.date(2027, 6, 4))
+    p = payoff.figures(later, mid_month)
+    assert (p.contribution_cents, p.good_through) == (10000, datetime.date(2027, 6, 9))
+
+
+def test_a_credit_an_installment_uses_up_is_not_counted_again(
+    home, mid_month, settings, monkeypatch
+):
+    from types import SimpleNamespace as Row
+
+    settings.LEDGER_LATE_FEES_ENABLED = True
+    _rule(late_fee__cents="2500", late_fee__grace_days="1", late_fee__auto_apply="true")
+    due = datetime.date(2027, 6, 1)
+    coming = [
+        Row(kind="special", amount_cents=50000, due_on=due, description="Roof"),
+        Row(kind="dues", amount_cents=4500, due_on=due, description="June"),
+    ]
+    from core.scoping import system_access
+    from ledger.accounts import current_account_id
+
+    with system_access("t"):
+        fees = payoff._late_fees(
+            home["lot"].pk,
+            current_account_id(home["lot"].pk),
+            mid_month,
+            datetime.date(2027, 6, 9),
+            coming,
+            -10000,
+        )
+    assert [c for _t, _d, c in fees] == [2500]
+
+
+def test_the_board_gets_the_page_in_one_step(client, home, mailoutbox):
     client.force_login(home["treasurer"])
     client.post(
         reverse("resales"),
@@ -236,6 +298,7 @@ def test_the_board_gets_the_page_in_one_step(client, home):
     )
     obj = ResaleRequest.objects.unscoped("t").get()
     assert obj.state == "issued" and obj.issued_by == home["treasurer"]
+    assert not [m for m in mailoutbox if "requested" in m.subject]  # nobody is asked to issue it
     page = client.get(reverse("resale_detail", args=[obj.pk])).content.decode()
     assert 'data-testid="payoff"' in page
     assert "certificate's answers" not in page and "Correct this certificate" not in page
@@ -310,7 +373,7 @@ def test_an_updated_page_is_asked_for_instead_of_a_correction(home):
 # --- The closing's check -------------------------------------------------------------------
 
 
-def _pay(home, cents, reference, account=None):
+def _pay(home, cents, reference, account=None, closing=None):
     return services.record_payment(
         lot=home["lot"],
         amount_cents=cents,
@@ -318,6 +381,7 @@ def _pay(home, cents, reference, account=None):
         method="check",
         reference=reference,
         account_id=account,
+        closing=closing,
         actor=home["treasurer"],
     )
 
@@ -335,6 +399,21 @@ def test_the_payment_form_is_filled_in_from_the_page(client, home):
     response = client.get(url)
     sellers = revision.payoff_cents - 20000
     assert f'value="{sellers / 100:,.2f}"' in response.content.decode()
+    # Recording it ties the payment to the page.
+    client.post(
+        reverse("lot_ledger_action", args=[home["lot"].pk, "payment"]),
+        {
+            "payoff": obj.pk,
+            "amount_cents": "12.00",
+            "received_on": timezone.localdate().isoformat(),
+            "method": "check",
+            "reference": "3001",
+            "account_id": obj.account_id,
+        },
+    )
+    obj.refresh_from_db()
+    assert obj.closing_payment.reference == "3001"
+    assert client.get(url.replace(f"payoff={obj.pk}", "payoff=\u00b2")).status_code == 200
     # Another home's page fills in nothing.
     other = client.get(f"{reverse('lot_ledger', args=[LotFactory().pk])}?payoff={obj.pk}")
     assert 'data-testid="closing-payment"' not in other.content.decode()
@@ -345,9 +424,14 @@ def test_a_closing_check_carries_no_check_fee_once_a_page_is_out(home):
     _pay(home, 1000, "2001")
     fees = LedgerEntry.objects.unscoped("t").filter(kind=EntryKind.OTHER_CHARGE)
     assert fees.count() == 1  # an everyday check
-    _issue(_ask(home), home["treasurer"])
-    _pay(home, 1000, "2002")
-    assert fees.count() == 1
+    obj = _ask(home)
+    _pay(home, 1000, "2002", closing=obj)
+    assert fees.count() == 2  # no page is out yet
+    _issue(obj, home["treasurer"])
+    _pay(home, 1000, "2003", closing=obj)
+    assert fees.count() == 2
+    _pay(home, 1000, "2004")
+    assert fees.count() == 3  # an everyday check while the page is out
 
 
 @pytest.mark.parametrize("account_first", [True, False])
@@ -361,10 +445,13 @@ def test_one_closing_check_pays_the_seller_and_the_contribution(home, account_fi
     buyer = make_member()
     with system_access("t"):
         person = Person.objects.get(user=buyer)
-    _issue(_ask(home, "payoff_sale"), home["treasurer"])
+    page = _ask(home, "payoff_sale")
+    _issue(page, home["treasurer"])
     if account_first:
         # Dated the day of the sale, which is recorded after it: it stays the seller's.
-        _pay(home, 4500, "7001", seller)
+        _pay(home, 4500, "7001", seller, page)
+        # Any other payment dated that day is the buyer's, as before.
+        _pay(home, 1500, "8001")
     community.transfer_lot(
         lot=home["lot"],
         new_owners=[person],
@@ -373,12 +460,18 @@ def test_one_closing_check_pays_the_seller_and_the_contribution(home, account_fi
         actor=SYSTEM,
     )
     if not account_first:
-        _pay(home, 4500, "7001", seller)
+        _pay(home, 4500, "7001", seller, page)
         with pytest.raises(services.LedgerError, match="already recorded"):
             _pay(home, 4500, "7001", seller)
     paid = LedgerEntry.objects.unscoped("t").filter(kind=EntryKind.PAYMENT, reference="7001")
     assert sorted(paid.values_list("amount_cents", flat=True)) == [-20000, -4500]
     assert paid.get(amount_cents=-4500).account_id == seller
+    buyers = current_account_id(home["lot"].pk)
+    with pytest.raises(services.LedgerError, match="already recorded"):
+        _pay(home, 20000, "7001", buyers)  # the contribution's own check again
+    if account_first:
+        moved = LedgerEntry.objects.unscoped("t").filter(kind=EntryKind.PAYMENT, reference="8001")
+        assert moved.filter(account_id=buyers, amount_cents=-1500).exists()
 
 
 def test_verify_names_the_page(client, home):

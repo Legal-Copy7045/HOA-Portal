@@ -2239,7 +2239,8 @@ def payoff_paragraphs(p, f, *, number: str, account: str, alone: bool = False) -
             "form_note",
             "This statement is binding on the Association, its Executive Board and every unit "
             "owner (68 Pa.C.S. § 5315(h)). A charge made after the date above for something not "
-            "known then, such as a returned payment, is not in it.",
+            "known then, such as a returned payment or a late fee on a special assessment "
+            "installment, is not in it.",
         )
     )
     return out + _signature_block(f) if alone else out

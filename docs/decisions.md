@@ -5113,7 +5113,7 @@ Owner: "Make the resale cert remain as is, and make a sub page which is the payo
 - *Good for 30 days*, or through a known closing date up to 60 days ahead. The total includes the assessments, interest and automatic late fees due by then, because the amount is binding.
 - *No fee and no extra approval* for the page by itself. Asking for it as the board or manager issues it in the same press. Nobody issues one for their own home (D65).
 - *Never corrected, only replaced*: the old page already binds the association, so an updated one is issued.
-- *A closing may always pay by check*, whatever owners are told, with no check fee. Its payment stays on the seller's account; before this, a check dated on the day of the sale moved to the buyer's.
+- *A closing may always pay by check*, whatever owners are told, with no check fee. The payment recorded from the page stays on the seller's account; before this, a check dated on the day of the sale moved to the buyer's.
 
 **Not chosen**: a separate payoff letter, a pay code for title companies and a rule for closing checks. The page covers all three.
 

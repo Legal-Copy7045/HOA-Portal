@@ -64,7 +64,9 @@ def history(obj, user) -> list[Entry]:
         out.append(
             Entry(
                 e.created_at,
-                step_label(e),
+                services.PAYOFF_ISSUE["label"]
+                if obj.payoff_only and e.action == "issue"
+                else step_label(e),
                 f"Now {state_label(e.to_state).lower()}",
                 who=e.actor,
                 note=e.note,

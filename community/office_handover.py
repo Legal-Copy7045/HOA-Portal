@@ -106,6 +106,6 @@ def lists_for(holdings, viewer, today: datetime.date | None = None) -> list[dict
     return [
         {"office": h.get_office_display(), "steps": steps(h.office, viewer)}
         for h in holdings
-        if (h.end_date is None or h.end_date >= today)
+        if (h.end_date is None or h.end_date > today)
         and h.start_date >= today - datetime.timedelta(days=SHOWN_DAYS)
     ]

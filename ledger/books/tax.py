@@ -835,8 +835,8 @@ def _before_the_portal(year: int) -> list[dict]:
             "label": f"Vendor payments made outside the portal in {year} added",
             "done": None,
             "detail": "Ask the previous manager for each vendor's total, how it was paid, the W-9, "
-            "and whether they file any 1099 themselves. Add the totals to this list before "
-            "deciding who needs a form",
+            "and whether they file any 1099 themselves. Count both parts "
+            "together before deciding who needs a form",
         }
     ]
 

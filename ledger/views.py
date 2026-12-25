@@ -863,8 +863,8 @@ def _closing_payment(request, lot) -> dict:
     buyer's capital contribution is recorded with the transfer."""
     from core.money import format_cents
 
-    wanted = request.GET.get("payoff", "")
-    if not wanted.isdigit():
+    wanted = request.POST.get("payoff", "") or request.GET.get("payoff", "")
+    if not (wanted.isascii() and wanted.isdigit()) or len(wanted) > 9:
         return {}
     req = ResaleRequest.objects.for_user(request.user).filter(pk=wanted, lot=lot).first()
     revisions = services.certificate_revisions(req) if req is not None else []
@@ -873,7 +873,11 @@ def _closing_payment(request, lot) -> dict:
     cents = revisions[-1].payoff_cents - (revisions[-1].payoff_contribution_cents or 0)
     if not cents:
         return {}
-    return {"amount_cents": format_cents(cents).lstrip("$"), "account_id": req.account_id}
+    return {
+        "amount_cents": format_cents(cents).lstrip("$"),
+        "account_id": req.account_id,
+        "request": req,
+    }
 
 
 def _writeoff_candidates(lot_id, open_charges) -> bool:
@@ -899,7 +903,11 @@ def lot_ledger_action(request, pk, action):
             _flash(
                 request,
                 lambda: services.record_payment(
-                    lot=lot, actor=actor, request=request, **form.cleaned_data
+                    lot=lot,
+                    closing=_closing_payment(request, lot).get("request"),
+                    actor=actor,
+                    request=request,
+                    **form.cleaned_data,
                 ),
                 "Payment recorded.",
             )
@@ -2053,13 +2061,20 @@ def resales(request):
             obj = _flash(
                 request,
                 lambda: services.request_resale(
-                    actor=request.user, request=request, **form.cleaned_data
+                    # A payoff page issued in the same step asks nobody to issue it.
+                    tell=form.cleaned_data["purpose"] == ResaleRequest.SALE,
+                    actor=request.user,
+                    request=request,
+                    **form.cleaned_data,
                 ),
                 "Request received.",
             )
             if obj:
                 if obj.payoff_only:
                     _issue_at_once(request, obj)
+                    obj.refresh_from_db()
+                    if obj.state != "issued":
+                        services.tell_resale_requested(obj, actor=request.user)
                 return redirect("resale_detail", pk=obj.pk)
         return redirect("resales")
     return render(
@@ -2079,6 +2094,8 @@ def resale_detail(request, pk):
     # Own matters (D65): the certificate for one's own home is another board
     # member's (or the manager's) to prepare and issue.
     own = conflicts.page_context(request.user, obj, services.RESALE)
+    if obj.payoff_only and "blocked_steps" in own:
+        own["blocked_steps"] = services.payoff_steps(own["blocked_steps"])
     can_manage = policy.can(request.user, "resale.manage") and not own["own_matter"]
     from ledger import payoff as payoffs
     from ledger import resale, resale_history

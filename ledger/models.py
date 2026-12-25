@@ -462,6 +462,11 @@ class ResaleRequest(ScopedModel):
         return "Payoff page" if self.payoff_only else "Resale certificate"
 
     purpose = models.CharField(max_length=12, choices=PURPOSES, default=SALE)
+    # The payment recorded from this request's payoff page (D-PAYOFF); the
+    # latest one, when a returned check was replaced.
+    closing_payment = models.ForeignKey(
+        "ledger.LedgerEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
     # The selling owners' ownership account when the request was made (0.89.0
     # review C-1): every figure and Attachment A come from it, never from a

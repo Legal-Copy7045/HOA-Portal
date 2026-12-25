@@ -313,7 +313,7 @@ words: payoff statement refinance lender title company closing good through amou
 1. For a sale, issue the resale certificate. The payoff page is the page right after it.
 2. For a refinance, or when the good-through date has passed, open [[Resale certificates]] from the Finance overview, then [[Request a certificate or a payoff page]], and choose Payoff page only (or Updated payoff page only for a sale).
 3. Press [[Request]]. The page is issued as you, unless something is missing or it is your own home.
-4. Send it by email or mail from the same page.
+4. Download the PDF and send it to the title company or lender. Send by email and Send by mail on the page reach the owners.
 The law gives the association ten business days, and the amount is binding.
 
 ### Record the check from a closing

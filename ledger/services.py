@@ -806,36 +806,36 @@ def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> i
 _ACCOUNT_NUMBER = re.compile(r"\d{9,}")
 
 
-def _contribution_payments(lot):
+def _contribution_payments(lot, account_id):
+    """The buyers' capital contributions on accounts other than this one."""
     from ledger.models import CapitalContributionEntry
 
     return (
         CapitalContributionEntry.objects.unscoped("duplicate check: the closing's own")
         .filter(contribution__lot=lot, role="payment")
+        .exclude(entry__account_id=account_id)
         .values("entry_id")
     )
 
 
-def _duplicate_reference(lot, reference: str) -> bool:
+def _duplicate_reference(lot, reference: str, account_id: int | None = None) -> bool:
     """A payment with this check number or reference is already on this home's
     ledger and still stands. A reversed payment (a bounced check) does not
     count, so the same check can be deposited again (review BUG-006). Both
     payment entry paths use this, so they agree."""
     if not reference:
         return False
-    return (
-        LedgerEntry.objects.unscoped("duplicate check")
-        .filter(
-            lot=lot,
-            kind=EntryKind.PAYMENT,
-            reference=reference[:40],
-            reversed_by__isnull=True,
-        )
+    same = LedgerEntry.objects.unscoped("duplicate check").filter(
+        lot=lot,
+        kind=EntryKind.PAYMENT,
+        reference=reference[:40],
+        reversed_by__isnull=True,
+    )
+    if account_id is not None:
         # One closing check pays the seller's account and the buyer's capital
         # contribution, which the transfer records (D-PAYOFF).
-        .exclude(pk__in=_contribution_payments(lot))
-        .exists()
-    )
+        same = same.exclude(pk__in=_contribution_payments(lot, account_id))
+    return same.exists()
 
 
 ONLINE_METHODS = frozenset({"online", "stripe"})
@@ -892,6 +892,7 @@ def record_payment(
     reference: str = "",
     apply_to: list[int] | None = None,
     account_id: int | None = None,
+    closing: ResaleRequest | None = None,
     actor,
     request=None,
 ) -> LedgerEntry:
@@ -899,6 +900,9 @@ def record_payment(
     payer chose, in order; the rest follows the application rule.
     ``account_id``: the ownership account it pays (by default the one its
     date falls in), e.g. a former owner's arrears paid at settlement.
+    ``closing``: the request whose payoff page this pays (D-PAYOFF): no check
+    fee, since the page's total could not include one, and it stays on the
+    seller's account when the sale is recorded.
 
     Online (Stripe) payments are never entered here: only the Stripe sync
     records them, from what Stripe itself reports (D32-payments)."""
@@ -920,7 +924,7 @@ def record_payment(
     # the same check sent twice at once is recorded once.
     with transaction.atomic():
         _allocation().lock_lot(lot.pk)
-        if _duplicate_reference(lot, reference):
+        if _duplicate_reference(lot, reference, account_id):
             raise LedgerError(f"Payment {reference[:40]} for this home is already recorded.")
         entry = _post_payment(
             lot,
@@ -939,8 +943,15 @@ def record_payment(
             target=entry,
             metadata={"lot_id": lot.pk, "amount_cents": amount_cents},
         )
+        from ledger import payoff as payoffs
+
+        pays_page = payoffs.pays(closing, lot.pk, account_id)
+        if pays_page:
+            ResaleRequest.objects.unscoped("payoff: the closing's payment").filter(
+                pk=closing.pk
+            ).update(closing_payment=entry)
         if (method or "").strip().lower() == "check" and actor is not SYSTEM:
-            _charge_check_fee(entry, actor=actor, request=request)
+            _charge_check_fee(entry, closing=pays_page, actor=actor, request=request)
     return entry
 
 
@@ -955,7 +966,7 @@ def _closed_account(lot_id: int, account_id: int | None) -> bool:
     )
 
 
-def _charge_check_fee(payment: LedgerEntry, *, actor, request=None) -> None:
+def _charge_check_fee(payment: LedgerEntry, *, closing: bool = False, actor, request=None) -> None:
     """The board's convenience fee for a check (D-FEES, owner 2026-12-17):
     only with the rule set and cited, while checks are accepted; never for
     payments the system records (imports). One fee per check, tied to it
@@ -967,15 +978,11 @@ def _charge_check_fee(payment: LedgerEntry, *, actor, request=None) -> None:
     cents, citation = check_fee()
     if not cents:
         return
-    from ledger import payoff as payoffs
-
-    if _closed_account(payment.lot_id, payment.account_id) or payoffs.is_closing_payment(
-        payoffs.closing_windows(payment.lot_id), payment.account_id, payment.posted_on
-    ):
+    if closing or _closed_account(payment.lot_id, payment.account_id):
         # A closing check (a sale's settlement, paying a former owner's
-        # account, or a payoff page's, D-PAYOFF) carries no convenience fee
-        # (owner 2026-12-18). Recorded,
-        # so a check put on a closed account to skip the fee shows on the
+        # account, or one recorded from a payoff page, D-PAYOFF) carries no
+        # convenience fee (owner 2026-12-18). Recorded, so a check put on a
+        # closed account to skip the fee shows on the
         # Activity log (release review EXP-004).
         record_event(
             "ledger.check_fee_not_charged",
@@ -1066,7 +1073,7 @@ def check_payment(p: BatchPayment, *, today: datetime.date | None = None) -> lis
         errors.append(f"{p.received_on:%B %Y} is closed: enter it with today's date.")
     if _ACCOUNT_NUMBER.search(p.reference.replace(" ", "").replace("-", "")):
         errors.append("Enter a check number, never an account number.")
-    elif _duplicate_reference(p.lot, p.reference):
+    elif _duplicate_reference(p.lot, p.reference, accounts.account_on(p.lot.pk, p.received_on)):
         errors.append(f"Check {p.reference} for this home is already recorded.")
     return errors
 
@@ -1693,21 +1700,15 @@ def account_periods_change(lot_id: int, *, actor, request=None):
 
 
 def _without_closing_payments(lot_id: int, plan: list) -> list:
-    """A payment made on a seller's payoff page stays on the seller's account
-    when the sale is recorded for the same day or an earlier one (D-PAYOFF)."""
+    """The payment recorded from a seller's payoff page stays on the seller's
+    account when the sale is recorded for the same day or an earlier one
+    (D-PAYOFF). Every other payment moves as before."""
     from ledger import payoff as payoffs
 
     if not any(e.kind == EntryKind.PAYMENT for e, _t in plan):
         return plan
-    windows = payoffs.closing_windows(lot_id)
-    return [
-        (e, target)
-        for e, target in plan
-        if not (
-            e.kind == EntryKind.PAYMENT
-            and payoffs.is_closing_payment(windows, e.account_id, e.posted_on)
-        )
-    ]
+    closing = payoffs.closing_payment_ids(lot_id)
+    return [(e, target) for e, target in plan if e.pk not in closing]
 
 
 @internal("ledger service")
@@ -3040,8 +3041,8 @@ def _tell_resale_requester(obj: ResaleRequest, what: str, *, revision=None) -> N
         done = "is ready" if what == "issued" else "canceled"
         subject = f"Payoff page {obj.number_label} {done}"
         body = (
-            f"The payoff page for {home} (68 Pa.C.S. § 5315(h)) is ready. Download it after "
-            f"signing in to the portal:\n{link}"
+            f"The payoff page for {home} (68 Pa.C.S. § 5315(h)) is ready.\n\n"
+            f"The owner downloads it after signing in to the portal:\n{link}"
             if what == "issued"
             else f"The request for a payoff page for {home} was canceled. The reason is on the "
             f"request in the portal:\n{link}"
@@ -3080,23 +3081,29 @@ def _resale_correct_guard(obj, actor):
     return _resale_issue_guard(obj, actor)
 
 
-def resale_steps(obj, actor) -> list:
-    """The request's next steps, in the words for what was asked for."""
+PAYOFF_ISSUE = {
+    "label": "Issue payoff page",
+    "confirm": "Issue and sign the payoff page? You sign it as yourself, in your office "
+    "or role; it is stored, and the owner is told.",
+}
+
+
+def payoff_steps(steps: list) -> list:
+    """Steps, or (step, why not) pairs, in a payoff page's words. There is
+    nothing to prepare: the figures are the portal's."""
     import dataclasses
 
+    def words(t):
+        return dataclasses.replace(t, **PAYOFF_ISSUE) if t.action == "issue" else t
+
+    out = [(words(s[0]), *s[1:]) if isinstance(s, tuple) else words(s) for s in steps]
+    return [s for s in out if (s[0] if isinstance(s, tuple) else s).action != "start"]
+
+
+def resale_steps(obj, actor) -> list:
+    """The request's next steps, in the words for what was asked for."""
     steps = RESALE.available(obj, actor)
-    if not obj.payoff_only:
-        return steps
-    words = {
-        "issue": {
-            "label": "Issue payoff page",
-            "confirm": "Issue and sign the payoff page? You sign it as yourself, in your office "
-            "or role; it is stored, and the owner is told.",
-        }
-    }
-    return [
-        dataclasses.replace(t, **words.get(t.action, {})) for t in steps if t.action != "start"
-    ]  # nothing to prepare: the figures are the portal's
+    return payoff_steps(steps) if obj.payoff_only else steps
 
 
 def _resale_issue_guard(obj, actor):
@@ -3168,12 +3175,14 @@ def request_resale(
     requester_email: str = "",
     expected_settlement=None,
     purpose: str = ResaleRequest.SALE,
+    tell: bool = True,
     actor,
     request=None,
 ) -> ResaleRequest:
     """Ask for a resale certificate, or for the payoff page by itself
     (``purpose``, D-PAYOFF): the law gives ten business days from the request
-    for the page (68 Pa.C.S. § 5315(h)), with no fee."""
+    for the page (68 Pa.C.S. § 5315(h)), with no fee. ``tell``: False when the
+    caller issues it at once and calls ``tell_resale_requested`` if it can't."""
     require(actor, "resale.request")
     if purpose not in dict(ResaleRequest.PURPOSES):
         raise LedgerError("Choose what you need.")
@@ -3187,6 +3196,17 @@ def request_resale(
     from ledger.accounts import current_account_id
 
     payoff_only = purpose != ResaleRequest.SALE
+    account_id = current_account_id(lot.pk)
+    if (
+        purpose == ResaleRequest.PAYOFF_SALE
+        and not ResaleRequest.objects.unscoped("payoff: the sale's certificate")
+        .filter(lot=lot, account_id=account_id, purpose=ResaleRequest.SALE, state="issued")
+        .exists()
+    ):
+        raise LedgerError(
+            "No resale certificate has been issued for this sale yet. Ask for the resale "
+            "certificate: its payoff page comes with it."
+        )
     today = timezone.localdate()
     if payoff_only:
         due_on = add_business_days(today, payoffs.STATUTORY_BUSINESS_DAYS)
@@ -3196,7 +3216,7 @@ def request_resale(
         purpose=purpose,
         lot=lot,
         # C-1: the selling owners' account, pinned for the life of the request.
-        account_id=current_account_id(lot.pk),
+        account_id=account_id,
         requested_by=actor,
         requester_name=requester_name.strip()[:120],
         requester_email=requester_email,
@@ -3207,9 +3227,17 @@ def request_resale(
     record_event(
         "resale.requested", actor=actor, request=request, target=obj, metadata={"lot_id": lot.pk}
     )
-    # 0.88.0 (owner 2026-12-08): whoever prepares it is told, with the
-    # statutory deadline (the board when no manager serves); never the
-    # person who asked, nor anyone whose own home it is (D65).
+    if tell:
+        tell_resale_requested(obj, actor=actor)
+    return obj
+
+
+@internal("ledger service")
+def tell_resale_requested(obj: ResaleRequest, *, actor) -> None:
+    """0.88.0 (owner 2026-12-08): whoever prepares it is told, with the
+    statutory deadline (the board when no manager serves); never the
+    person who asked, nor anyone whose own home it is (D65)."""
+    payoff_only = obj.payoff_only
     from core.dates import short_date
     from core.manager_routing import tell_who_must_act
 
@@ -3231,7 +3259,6 @@ def request_resale(
         due=obj.due_on,
         exclude=actor,
     )
-    return obj
 
 
 @internal("ledger service")
