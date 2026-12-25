@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.html import escape
 from django.views.decorators.http import require_POST
 
-from arc import appeals, choices, form_files, permits, services, signoffs
+from arc import appeals, choices, form_files, permits, services, shown, signoffs
 from arc import notify as arc_notify
 from arc.models import OPEN_STATES, ArcRequest, ArcState, Decision, Position
 from arc.signoff_views import asked_of_me_waiting, panel_context
@@ -482,7 +482,7 @@ def arc_list(request):
                     if r.permit_summary.check
                     else "",
                     r.locations_display,
-                    r.get_state_display(),
+                    shown.label(r),
                     r.review_due_on or "",
                     timezone.localdate(r.created_at),
                 ]

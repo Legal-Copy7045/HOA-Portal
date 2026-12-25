@@ -43,7 +43,10 @@ def test_a_decided_appeal_says_the_answer(client, w, outcome, extra, label):
     req = _decided_appeal(w, outcome, **extra)
     client.force_login(w["owner"])
     for url in (reverse("arc_detail", args=[req.pk]), reverse("arc_list") + "?mine=1"):
-        assert label in client.get(url).content.decode(), url
+        text = client.get(url).content.decode()
+        assert f"{label}</span>" in text, url
+        tone = "danger" if outcome == ArcState.DENIED else "success"  # never a green refusal
+        assert f'tone-{tone}">{label}</span>' in text, url
 
 
 def test_a_due_date_shows_only_until_the_decision(client, w):

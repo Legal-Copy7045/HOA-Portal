@@ -278,8 +278,10 @@ def _day(d: datetime.date | datetime.datetime) -> str:
 
 
 def _arc_line(r, request) -> Line:
+    from arc import shown
+
     return Line(
-        f"{r.title}: {r.state_label} (sent {_day(r.created_at)})",
+        f"{r.title}: {shown.label(r)} (sent {_day(r.created_at)})",
         _url("arc_detail", r.pk, request=request),
     )
 

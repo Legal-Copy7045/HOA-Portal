@@ -1512,7 +1512,7 @@ tr.below-zero th, tr.below-zero td { background: var(--danger-bg); }
    instead of hanging from the button and running off the screen (#720). */
 @media (max-width: 640px) {
   details.menu-details.cal-menu { position: static; }
-  details.menu-details.cal-menu > .panel-body { left: 1rem; right: 1rem; top: auto; min-width: 0; margin-top: .3rem; }
+  details.menu-details.cal-menu > .panel-body { left: 1rem; right: 1rem; top: auto; min-width: 0; }
 }
 .join-note a { overflow-wrap: anywhere; }
 
@@ -3139,10 +3139,8 @@ label.tap-choice input { flex: none; }
    one line, at most the width of its row, and the row puts it on a line of
    its own when it does not fit beside the text. */
 .status, .badge { max-width: 100%; white-space: nowrap; flex-shrink: 0; }
-/* #720: only a chip wider than its whole row (very large text on a phone) takes a second line,
-   instead of being cut off or widening the page. "max-content" keeps every other chip on one. */
+/* #720: very large text on a phone stays inside the page. */
 @media (max-width: 640px) {
-  .status, .badge { width: max-content; min-width: 0; }
   .page-head > *, .card-head > *, .meta > *, table.stack-sm td { min-width: 0; max-width: 100%; }
   .card-head .nowrap { white-space: normal; }
   .inline-form input { max-width: 100%; }
@@ -3319,7 +3317,7 @@ table.bring .want-change > summary { font-size: .85rem; min-height: 32px; }
 .seg { display: inline-flex; flex-wrap: nowrap; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; background: var(--surface); }
 .seg-opt { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; padding: 0 1rem; cursor: pointer; border-left: 1px solid var(--line); white-space: nowrap; margin: 0; font-weight: 500; }
 .seg-opt:first-child { border-left: 0; }
-@media (max-width: 640px) { .seg { flex-wrap: wrap; max-width: 100%; border-radius: 22px; } .seg-opt { flex: 1 1 auto; justify-content: center; padding: 0 .6rem; } }
+@media (max-width: 640px) { .seg { flex-wrap: wrap; max-width: 100%; border-radius: 22px; } .seg-opt { flex: 1 1 auto; justify-content: center; } }
 .seg-opt:has(input:checked) { background: var(--green-100); color: var(--green-900); font-weight: 700; }
 .seg-opt:has(input:focus-visible) { outline: 3px solid var(--green-700); outline-offset: -3px; }
 .rsvp-counts { border: 0; border-top: 1px solid var(--line-2); margin: .5rem 0 0; padding: .6rem 0 0; min-width: 0; }
@@ -3444,7 +3442,6 @@ input[type=date], input[type=datetime-local], input[type=month], input[type=time
 .rr-step-form { margin-top: .6rem; padding: .75rem; border: 1px solid var(--line, #d6d9d3); border-radius: 8px; }
 /* 0.88.0 (owner 2026-12-08): chips never wrap, a radio or round marker is a true circle, and a calendar event's title in a Coming up card reads as a title (underline on hover and keyboard focus only). */
 .status, .badge, .badge-count, .chip, .date-chip { white-space: nowrap; }
-@media (max-width: 640px) { .status, .badge { white-space: normal; border-radius: 1rem; overflow-wrap: anywhere; } }
 /* 0.89.0 (walkthrough P2): a chip never stretches to its row's height (a 44 px link or
    button beside it in .meta made it two lines tall). A chip that is a link stays one line: the
    link around it is the tap target. */

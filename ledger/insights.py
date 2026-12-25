@@ -932,8 +932,8 @@ def owner_view(
 
 def _plain_name(label: str) -> str:
     """A category without its account number, for a plain sentence:
-    "5300 Insurance" -> "Insurance" (#722)."""
-    return re.sub(r"^\d{3,}\s+(?=\S)", "", label)
+    "5300 Insurance, 5310 Bonds" -> "Insurance, Bonds" (#722)."""
+    return re.sub(r"(^|, )\d{3,}\s+(?=\S)", r"\1", label)
 
 
 def owner_notes(ctx: dict) -> list[str]:

@@ -5121,7 +5121,7 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Decided** (from the owner's standing wish for ease of use):
 - *A form with something to fix opens at the message naming it* (`toErrors` in `static/js/app.js`), for every form with the shared summary. A refused booking comes back filled in.
-- *Status labels*: a label still never wraps while it fits its row (0.88.0). One wider than its whole row on a phone, as with very large text, takes a second line instead of being cut off.
+- *Status labels*: a label never wraps (0.88.0), also with very large text on a phone; the parts around it give way instead.
 - *Autopay's words say what it pays*: the regular charge, special assessment installments only when the owner includes them, never late fees or fines.
 - *An appeal shows its answer* ("Appeal denied"), worked out from the board's decision; the stored state is unchanged. A due date shows only while a decision is still to come.
 - *A midnight deadline is written as the end of the day before.* The time itself is unchanged.

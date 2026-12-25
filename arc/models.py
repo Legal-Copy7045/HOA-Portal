@@ -3,7 +3,6 @@
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
-from django.utils.functional import cached_property
 
 from arc import choices, permits
 from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel, ScopedAppendOnlyQuerySet
@@ -45,14 +44,6 @@ OPEN_STATES = (
     ArcState.PERMIT_REVIEW,
     ArcState.APPEAL,
 )
-
-# The committee's decision is still to come, so its due date is shown (#722).
-AWAITING_DECISION = {
-    ArcState.NEIGHBORS,
-    ArcState.SUBMITTED,
-    ArcState.IN_REVIEW,
-    ArcState.CHANGES_REQUESTED,
-}
 
 
 DECIDED = {ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcState.DENIED}
@@ -199,24 +190,6 @@ class ArcRequest(ScopedModel):
             cached = self._permit_summary = services.permit_summary(self)
         return cached
 
-    @cached_property
-    def _appeal_label(self) -> str:
-        """The board's answer, not only that there is one (#722). At most one
-        appeal is decided for a request, so few rows ever ask."""
-        last = self.decisions.filter(is_appeal=True).order_by("-decided_at", "-id").first()
-        if last is None:
-            return self.get_state_display()
-        if last.outcome == ArcState.DENIED:
-            return "Appeal denied"
-        if last.outcome == ArcState.APPROVED_WITH_CONDITIONS:
-            return "Appeal approved with conditions"
-        return "Appeal approved"
-
-    @property
-    def decision_due(self):
-        """The day a decision is due, only while one is still to come (#722)."""
-        return self.review_due_on if self.state in AWAITING_DECISION else None
-
     @property
     def state_label(self) -> str:
         """The state as the pages show it. Owner 2026-12-14: pending a permit is
@@ -224,8 +197,6 @@ class ArcRequest(ScopedModel):
         stays for decisions recorded before 0.108."""
         if self.state == ArcState.APPROVED_PENDING_PERMIT:
             return "Pending Homeowner Update: township permit"
-        if self.state == ArcState.APPEAL_DECIDED:
-            return self._appeal_label
         return self.get_state_display()
 
     def conflict_of_interest(self, user) -> bool:

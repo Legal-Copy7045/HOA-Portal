@@ -13,8 +13,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from community import reservations
-from community.models import CommonArea, FeatureSetting, Reservation
+from community.models import CommonArea, Reservation
 from community.tests.factories import LotFactory, make_member
+from core.models import FeatureSetting
 from core.policy import SYSTEM
 from core.scoping import system_access
 
@@ -162,6 +163,7 @@ def test_a_plain_sentence_leaves_out_the_account_number():
     from ledger.insights import _plain_name
 
     assert _plain_name("5300 Insurance") == "Insurance"
+    assert _plain_name("5300 Insurance, 5310 Bonds") == "Insurance, Bonds"
     assert _plain_name("Insurance") == "Insurance"
 
 

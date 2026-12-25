@@ -758,7 +758,7 @@ portalButtonConfirm();
   }
   // A form that came back with something to fix opens at the message naming it
   // (#719): it can sit below a phone's first screen, and then the page looks
-  // as if nothing happened. An address with a #part already opens there.
+  // as if nothing happened. An address with a #part on the page opens there.
   function toErrors() {
     var box = document.querySelector("main .form-errors, main .errorlist.nonfield");
     if (!box) return;
@@ -770,7 +770,7 @@ portalButtonConfirm();
       box.scrollIntoView({ block: "start" });
     }
   }
-  if (window.location.hash) openTo(window.location.hash);
+  if (window.location.hash && document.getElementById(window.location.hash.slice(1))) openTo(window.location.hash);
   else toErrors();
   window.addEventListener("hashchange", function () { openTo(window.location.hash); });
 })();

@@ -58,6 +58,7 @@ class Fee:
     authority: str
     who_pays: str = "The owners of the home"
     why_not: str = ""
+    upcoming: bool = False  # adopted, charged from a later day
     # Board only.
     account: str = ""
     fund: str = "operating"
@@ -380,6 +381,7 @@ def _paper_fee(gl) -> Fee:
         applies=applies,
         status=CHARGED if on else NOT_CHARGED,
         why_not=why,
+        upcoming=fee is not None and not every_home and not on,
         authority=_authority(fee.citation if fee is not None else citation),
         account=gl.get("paper_fee", ""),
         budget=_budget_words("paper_fee"),

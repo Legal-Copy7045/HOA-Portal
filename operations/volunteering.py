@@ -690,11 +690,15 @@ def swaps_waiting_for(user) -> list[VolunteerSwap]:
     pid = person_id(user)
     if pid is None:
         return []
-    return list(
+    swaps = list(
         VolunteerSwap.objects.for_user(user)
         .filter(target_person_id=pid, state=SwapState.WAITING, ends_at__gt=timezone.now())
         .select_related("turn", "target_turn", "asker", "turn__activity")
     )
+    for s in swaps:
+        # Accepting also closes when this person's own turn is near.
+        s.answer_by = min(s.ends_at, swap_until(s.target_turn, s.turn.activity))
+    return swaps
 
 
 def changes(activity, limit=12) -> list[VolunteerTurnChange]:
