@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-1r6fd6",
- "reviewed_commit": "20306c6574d79d81dbe6f4098937585051108927",
- "reviewed_at": "2026-12-25 17:22 UTC",
+ "reviewed_commit": "42fea2ebab5c7910efdbd222e7101bbeb1690740",
+ "reviewed_at": "2026-12-25 20:56 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -158,6 +158,15 @@
    "line": 18,
    "outcome": "catch-up",
    "issue": "#756"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "info",
+   "title": "The refusal for a code typed beside another number leaves the old number in the box, and does not say to type the other one again",
+   "file": "community/owner_setup_views.py",
+   "line": 474,
+   "outcome": "fixed",
+   "note": "community/owner_setup_views.py: the message says to type the number again"
   }
  ]
 }
