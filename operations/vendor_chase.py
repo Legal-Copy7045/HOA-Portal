@@ -121,12 +121,14 @@ def _askable(wanted: dict[int, list[str]]) -> dict[int, list[str]]:
     skip: set[int] = set()
     off: set[tuple[int, str]] = set()
     for rnd in OnboardingRound.objects.filter(vendor_id__in=wanted):
-        if rnd.status in OPEN_ROUND_STATES or rnd.status_changed_at > now - days(QUIET_DAYS):
+        # From the day it ended; from the day it was made when the portal closed its own.
+        since = rnd.created_at if rnd.closed_by_portal else rnd.status_changed_at
+        if rnd.status in OPEN_ROUND_STATES or since > now - days(QUIET_DAYS):
             skip.add(rnd.vendor_id)
         elif (
             rnd.status in (RoundStatus.CANCELLED, RoundStatus.DECLINED)
             and not rnd.closed_by_portal
-            and rnd.status_changed_at > now - days(CALLED_OFF_DAYS)
+            and since > now - days(CALLED_OFF_DAYS)
         ):
             items = rnd.items if rnd.mode == RoundMode.UPDATE else NAMES
             off |= {(rnd.vendor_id, i) for i in items}

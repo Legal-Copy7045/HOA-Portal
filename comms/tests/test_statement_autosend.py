@@ -501,9 +501,9 @@ def test_a_payment_already_on_the_account_holds_nothing(s, monkeypatch):
     hint = SimpleNamespace(account_id=entry.account_id)
     monkeypatch.setattr(matching, "unmatched_lines", lambda limit: [line])
     monkeypatch.setattr(owner_hints, "suggestions", lambda lines: [{"line": line, "hint": hint}])
-    assert statement_checks._deposits(TODAY) == set()
+    assert statement_checks._deposits(TODAY, TODAY) == set()
     line.amount_cents = 26_00  # another amount: not recorded yet
-    assert statement_checks._deposits(TODAY) == {entry.account_id}
+    assert statement_checks._deposits(TODAY, TODAY) == {entry.account_id}
 
 
 def test_a_board_member_never_closes_their_own_homes_statement(s, settings):
@@ -601,7 +601,8 @@ def test_a_stop_says_when_postgrid_may_still_mail_some(s, monkeypatch):
     assert "dashboard" not in statement_autosend._send_stopped(row)
     monkeypatch.setattr(service_send, "to_check", lambda mailing: {"lost": [3], "left": []})
     mail.outbox.clear()
-    statement_autosend.failed(row.send)
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        statement_autosend.failed(row.send)
     body = " ".join(mail.outbox[-1].body.split())
     assert "PostGrid may still mail some of the letters" in body and "dashboard" in body
 
@@ -633,10 +634,11 @@ def test_an_account_brought_over_with_the_attorney_is_held_back(s, monkeypatch):
     held(s, s["lot_a"], "attorney")
 
 
-def test_the_invoice_names_who_set_it_up_not_who_lowered_a_limit(s, settings):
+def test_the_invoice_names_who_set_it_up_not_who_lowered_a_limit(s, settings, monkeypatch):
     """Else the member who set it up could approve the invoice."""
     live(s, settings)
     on(s)
+    monkeypatch.setattr(statement_autosend, "not_ready", lambda: "")
     lower = LIMITS | {"batch_cents": 400_00}
     standing.propose(STATEMENTS, limits=lower, category_id=s["postage"].pk, actor=s["board2"])
     assert go() == StatementRun.QUEUED
