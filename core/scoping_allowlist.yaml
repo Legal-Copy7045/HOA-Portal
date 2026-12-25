@@ -911,11 +911,16 @@
   "_is_owner": {uses: 1, reason: "my profile: owner on the deed"}
   "_is_resident": {uses: 1, reason: "my profile: whether the signed-in person is a household member or tenant (their own contact rows only), to offer the directory choice"}
 "community/register_import.py":
+  "_add_phone": {uses: 1, reason: "register import: whether a person on record already lists the phone in the file"}
   "_apply": {uses: 1, reason: "register import: apply a choice"}
   "_deliveries": {uses: 1, reason: "register: delivery choices on record"}
   "_email_holders": {uses: 1, reason: "register import: emails in the portal"}
+  "_fill_mailing": {uses: 1, reason: "register import: an address saved since the check is kept"}
+  "_holders_of": {uses: 1, reason: "register import: who has the file's emails on record, to match owners by email and name"}
   "_importer_email": {uses: 1, reason: "register import: importer email"}
+  "_note_same_names": {uses: 1, reason: "register import: names on record, to say when an owner without an email may be recorded twice"}
   "_person_of": {uses: 1, reason: "register import: importer"}
+  "_plan_contacts": {uses: 1, reason: "register import: the people the file names and whether they chose post, to plan what to add"}
   "_profiles": {uses: 1, reason: "register import: contact details on record"}
   "check": {uses: 1, reason: "register import: check"}
   "export_rows": {uses: 1, reason: "register export"}

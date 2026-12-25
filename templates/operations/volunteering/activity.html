@@ -18,10 +18,10 @@
         <li class="{% if r.mine %}is-mine{% endif %}"><div class="grow"><div class="title"><a href="{% url 'volunteer_turn' r.turn.pk %}">{{ r.turn.starts_on|date:"M j" }}{% if r.turn.ends_on != r.turn.starts_on %} to {{ r.turn.ends_on|date:"M j" }}{% endif %}</a></div>
           <div class="small {% if r.state == 'open' %}text-danger{% else %}muted{% endif %}">{% if r.who %}{{ r.who }}{% elif r.state == "open" %}Nobody yet{% endif %}</div></div>
           <span class="status tone-{{ r.tone }}">{{ r.label }}</span>
-          {% if r.state == "open" and is_open and can_take_part %}<form method="post" action="{% url 'volunteer_take' r.turn.pk %}" class="inline">{% csrf_token %}<button type="submit" class="small">Take this turn</button></form>
-          {% elif r.mine and not r.done %}<a class="btn secondary small" href="{% url 'volunteer_turn' r.turn.pk %}">Swap or back out</a>
+          {% if r.state == "open" and is_open and can_take_part %}<form method="post" action="{% url 'volunteer_take' r.turn.pk %}" class="inline">{% csrf_token %}<button type="submit" class="small">Take this turn<span class="sr-only">: {{ r.turn.starts_on|date:"M j" }}</span></button></form>
+          {% elif r.mine and not r.done %}<a class="btn secondary small" href="{% url 'volunteer_turn' r.turn.pk %}">Swap or back out<span class="sr-only">: {{ r.turn.starts_on|date:"M j" }}</span></a>
           {% elif r.offer and not r.offer.target_turn_id and not r.mine and can_take_part and is_open %}<a class="btn secondary small" href="{% url 'volunteer_swap' r.offer.pk %}">Take the offer</a>
-          {% elif season.mine and r.state == "taken" and is_open %}<a class="small" href="{% url 'volunteer_turn' r.turn.pk %}#swap">Ask to swap</a>{% endif %}</li>{% endfor %}</ul>
+          {% elif season.mine and r.state == "taken" and is_open %}<a class="small" href="{% url 'volunteer_turn' r.turn.pk %}#swap">Ask to swap<span class="sr-only"> for {{ r.turn.starts_on|date:"M j" }}</span></a>{% endif %}</li>{% endfor %}</ul>
       {% else %}{% include "partials/empty.html" with icon="rota" title="No turns yet" %}{% endif %}
     </section>
     <aside>

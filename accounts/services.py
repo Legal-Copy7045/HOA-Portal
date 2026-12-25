@@ -143,6 +143,24 @@ def _enqueue_send(invitation: Invitation, *, reminder: bool = False) -> None:
         transaction.on_commit(lambda: send_invitation.defer(invitation_id=invitation_id))
 
 
+SIGNUPS_CLOSED_WHY = (
+    "Owner sign-ups are still closed, so invitations to owners can't go out. Open sign-ups "
+    "first (Settings, Pre-launch message hold), then send them."
+)
+SIGNUPS_CLOSED = f"Nothing was sent. {SIGNUPS_CLOSED_WHY}"
+
+
+class SignupsClosed(InvitationError):
+    """The pre-launch message hold would stop this invitation's email."""
+
+
+def _refuse_while_closed(email: str) -> None:
+    from comms import mailhold
+
+    if mailhold.invitation_held(email):
+        raise SignupsClosed(SIGNUPS_CLOSED)
+
+
 PENDING_KEPT = "An invitation is already waiting for you. Use it, or ask the board for a new one."
 
 
@@ -193,6 +211,8 @@ def create_invitation(
             raise InvitationError(refusal)
     elif User.objects.filter(email=email).exists():
         raise InvitationError("That email address already belongs to a login.")
+    if send_email and not paper:
+        _refuse_while_closed(email)
     now = timezone.now()
     with transaction.atomic(), system_access("create_invitation"):
         from core.locks import lock
@@ -249,6 +269,7 @@ def resend_invitation(
                 "This invitation is not for the address on the person's record. "
                 "Revoke it and invite again."
             )
+        _refuse_while_closed(invitation.email)
         invitation.expires_at = timezone.now() + timedelta(hours=settings.INVITE_TTL_HOURS)
         # The old link stops working now, not when the worker sends the new one.
         invitation.set_token_hash("")
@@ -375,6 +396,21 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
         if invitation is None or invitation.status not in ("queued", "pending"):
             return False
         if invitation.channel not in (InvitationChannel.EMAIL, InvitationChannel.COOWNER):
+            return False
+        from comms import mailhold
+
+        if mailhold.invitation_held(invitation.email):
+            # Sign-ups closed since it was queued: canceled, so the person shows as not
+            # invited and is invited again later, instead of a lost email shown as sent.
+            invitation.revoked_at = timezone.now()
+            invitation.set_token_hash("")
+            invitation.save(update_fields=["revoked_at", "token_hash", "past_hashes"])
+            record_event(
+                "invite.revoked",
+                target=invitation,
+                channel=Channel.WORKER,
+                metadata={"person_id": invitation.person_id, "reason": "signups_closed"},
+            )
             return False
         invitation.set_token_hash(_hash(token))
         invitation.sent_at = timezone.now()
@@ -835,11 +871,12 @@ ONBOARDING_LABELS = {
 
 def invite_everyone(*, actor, request=None) -> int:
     """Invite every owner with an email who has no login and no live invitation
-    (expired ones get a fresh invitation)."""
+    (expired ones get a fresh one, and so does an owner whose printed letter was never
+    mailed): those the page counts."""
     require(actor, "invite.send")
     from accounts import rollout
 
-    people = [r["person"] for r in onboarding_rows() if r["status"] in ("not_invited", "expired")]
+    people = [e["person"] for e in rollout.overview().owners if e["can_email"]]
     return rollout.send_capped(people, actor=actor, request=request, reminder=False).sent
 
 

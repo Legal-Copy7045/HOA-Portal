@@ -756,7 +756,24 @@ portalButtonConfirm();
     if (edit) { target.hidden = false; edit.open = true; }
     if (target) target.scrollIntoView({ block: "start" });
   }
-  if (window.location.hash) openTo(window.location.hash);
+  // A form that came back with something to fix opens at the message naming it
+  // (#719): it can sit below a phone's first screen, and then the page looks
+  // as if nothing happened. An address with a #part on the page opens there.
+  function toErrors() {
+    var box = document.querySelector("main .form-errors, main .errorlist.nonfield");
+    if (!box) return;
+    for (var d = box.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
+    if (!box.hasAttribute("tabindex")) box.setAttribute("tabindex", "-1");
+    box.focus({ preventScroll: true });
+    var r = box.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight) {
+      box.scrollIntoView({ block: "start" });
+    }
+  }
+  var part = "";
+  try { part = decodeURIComponent(window.location.hash.slice(1)); } catch (err) { part = ""; }
+  if (part && document.getElementById(part)) openTo(window.location.hash);
+  else toErrors();
   window.addEventListener("hashchange", function () { openTo(window.location.hash); });
 })();
 

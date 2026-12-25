@@ -366,12 +366,13 @@ def _paying(request=None) -> list[Section]:
     if autopay_enabled(request):
         ways.paras.append(
             term_text(
-                "Automatic payments: on My account, choose Pay {terms} automatically to have "
-                "each month's {term} paid on its due day, or the next twelve months once a "
-                "year. Late fees, special assessment installments and other charges are never paid "
-                "automatically: Upcoming charges on My account marks which charges autopay pays "
-                "and which you pay yourself. You can turn it off at any time, and it ends when "
-                "the home is sold."
+                "Automatic payments: on My account, choose Set up monthly auto-pay to have each "
+                "month's {term} paid on its due day, or Set up annual auto-pay to pay the next "
+                "twelve months once a year. Late fees and fines are never paid automatically. "
+                "Special assessment installments are paid only if you include them in monthly "
+                "auto-pay. Upcoming charges on My account marks which charges autopay pays and "
+                "which you pay yourself. You can turn it off at any time, and it ends when the "
+                "home is sold."
             )
         )
         ways.items.append(

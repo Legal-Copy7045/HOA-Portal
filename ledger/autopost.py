@@ -6,6 +6,11 @@ never in the weekly digest, with a link to the signed-in page only), as a
 My items entry until the month is posted, and as a health check so the
 sysadmins get the usual health email and System status shows it. Everything
 clears itself once the month is posted. Nothing here holds personal data.
+
+With automatic posting off, a community that recorded its first charge date
+(``golive.first_charge_on``) is told the same way when a month is on no home from
+the ``MANUAL_FROM_DAY`` on: nothing else would say that nobody was charged
+(D-GOLIVE-FIXES).
 """
 
 from __future__ import annotations
@@ -20,6 +25,10 @@ from community.rules import rule
 from community.terms import charge_term, term_text
 
 POST_ANCHOR = "#post-monthly"
+# A board that posts by hand gets the 1st to do it before it is reminded.
+MANUAL_FROM_DAY = 2
+# When ledger.tasks.monthly_assessments_check runs each day (community time).
+DAILY_CHECK = datetime.time(7, 15)
 
 
 def _now(now=None) -> datetime.datetime:
@@ -36,18 +45,23 @@ def record_failure(period: str, reason: str, now=None) -> None:
 
 
 def missed(now=None) -> dict | None:
-    """This month's automatic posting, if it looks missed; else None."""
-    if not rule("dues.auto_post"):
-        return None
-    from ledger import services
+    """This month's posting, if it looks missed; else None."""
+    from ledger import go_live, services
     from ledger.models import AssessmentPostingCheck, PostingFailure
 
+    if not rule("dues.auto_post"):
+        return _missed_by_hand(now)
     status = services.auto_post_status(now)
-    from ledger import go_live
-
     if go_live.period_before_first_charge(status["month"].year, status["month"].month):
         return None  # G3: nothing is posted before the portal's first charge
     row = AssessmentPostingCheck.objects.filter(period=status["period"]).first()
+    late = go_live.late_first_day(status["month"])
+    if late and _now(now).date() <= late:
+        # Nobody is charged yet: a date saved after the 1st posts on its own day. A
+        # try on that day that failed is told at once.
+        tried = bool(row and row.failed_at and timezone.localdate(row.failed_at) >= late)
+        if _now(now).date() < late or not tried:
+            return None
     # A recorded failure counts at once; otherwise only after the 1st's run.
     failed = bool(row and row.failed_at and not status["complete"])
     if not (status["missed"] or failed):
@@ -67,6 +81,48 @@ def missed(now=None) -> dict | None:
     }
 
 
+def _missed_by_hand(now=None) -> dict | None:
+    """Automatic posting is off and this month is on no home, once the first charge
+    date the board recorded has come."""
+    from ledger import go_live, services
+
+    first = go_live.first_charge_on()
+    today = _now(now).date()
+    if first is None or today <= first or today.day < MANUAL_FROM_DAY:
+        return None
+    if go_live.period_before_first_charge(today.year, today.month):
+        return None
+    status = services.auto_post_status(now)
+    if status["homes"] or not status["missed"]:
+        return None
+    from ledger.dues import amount_for
+
+    if not amount_for(today.year, today.month):
+        return None  # no monthly charge to post: the Setup guide asks for the amount
+    return {
+        **status,
+        "reason": "",
+        "reason_text": "Automatic posting is off",
+        "by_hand": True,
+        "title": term_text(f"{status['month']:%B} {{term}} isn't posted yet", charge_term()),
+    }
+
+
+def next_run(status: dict) -> datetime.date:
+    """The day the next automatic posting is due: the next 1st, or this month still when
+    the first charge date was saved after the 1st and nobody is charged yet."""
+    from ledger import go_live
+
+    late = None if status["homes"] else go_live.late_first_day(status["month"])
+    if late is None:
+        return status["next"]
+    now = _now()
+    today = now.date()
+    # The next daily check from the day on posts it.
+    check = today if now.time() < DAILY_CHECK else today + datetime.timedelta(days=1)
+    return max(late, check)
+
+
 def health():
     """core.health check "Monthly assessment posting": only when it is on."""
     if not rule("dues.auto_post"):
@@ -79,7 +135,7 @@ def health():
     status = services.auto_post_status()
     if status["homes"]:
         return True, f"{status['month']:%B} posted to {status['homes']} homes"
-    return True, f"Next run {status['next']:%b %-d}"
+    return True, f"Next run {next_run(status):%b %-d}"
 
 
 def board_emails() -> list[str]:
@@ -115,9 +171,12 @@ def catch_up(now=None) -> int:
         return 0
     # Switched on after the 1st's run (05:23, ledger.tasks.monthly_assessments):
     # nothing was lost, and this month is the board's to post. It starts by
-    # itself with the next 1st.
-    run_at = timezone.make_aware(datetime.datetime.combine(month, datetime.time(5, 23)))
-    if not rule_at("dues.auto_post", run_at):
+    # itself with the next 1st. Not so for the very first charge, when its date
+    # was saved after that run: it posts on its day.
+    late = go_live.late_first_day(month)
+    if late and _now(now).date() < late:
+        return 0
+    if not late and not rule_at("dues.auto_post", go_live.monthly_run(month)):
         return 0
     if go_live.period_before_first_charge(month.year, month.month):
         return 0
@@ -150,9 +209,25 @@ def check_and_alert(now=None) -> bool:
         return False
     link = settings.PORTAL_BASE_URL + reverse("ledger_home") + POST_ANCHOR
     term = charge_term()
+    if m.get("by_hand"):
+        settings_link = settings.PORTAL_BASE_URL + reverse("community_settings")
+        why = (
+            f"The monthly {{term}} for {m['month']:%B %Y} isn't on any home yet, so nobody has "
+            "been charged. Automatic posting is off. To have it post itself on the 1st, "
+            f"change that here:\n{settings_link}#rule-dues.auto_post\n\n"
+        )
+    else:
+        from ledger import go_live
+
+        late = go_live.late_first_day(m["month"])
+        day = f"on {late:%B} {late.day}" if late else "on the 1st"
+        why = (
+            f"The monthly {{term}} for {m['month']:%B %Y} should have been posted automatically "
+            f"{day}, but it isn't on every home yet. Reason: "
+            f"{m['reason_text'].lower()}.\n\n"
+        )
     body = term_text(
-        f"The monthly {{term}} for {m['month']:%B %Y} should have been posted automatically "
-        f"on the 1st, but it isn't on every home yet. Reason: {m['reason_text'].lower()}.\n\n"
+        f"{why}"
         f"Please post it now on Finance, Owner accounts:\n{link}\n\n"
         "Homes already charged for the month are skipped, so posting is safe to repeat. "
         "This email is sent once a month; the item stays in My items until the month is posted.",

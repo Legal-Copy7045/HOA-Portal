@@ -218,7 +218,12 @@ def fees_short() -> str:
 # callers add their own (PDF bold, HTML).
 
 ONLINE_METHODS = "from your bank account or with a debit or credit card"
-AUTOPAY_LINE = "Set up autopay on My account and your charges are paid automatically when due."
+# Only what autopay really pays (#722): the regular charge, and special assessment
+# installments an owner includes; never late fees or fines.
+AUTOPAY_LINE = (
+    "Set up autopay on My account to pay your regular charge automatically when due "
+    "(not late fees or fines)."
+)
 
 
 def pay_online_line(portal: str) -> str:

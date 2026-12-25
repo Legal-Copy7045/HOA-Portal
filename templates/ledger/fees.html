@@ -4,7 +4,7 @@
 {% block content %}
   {% if board %}{% include "ledger/finance_nav.html" %}{% endif %}
   <div class="page-head"><div><h1>Fees and fines</h1><p class="subtitle">Every charge an owner can be asked to pay besides the {% term "term" %}: {{ charged }} charged today. Each one is set by the board, with the rule or resolution behind it.{% if board %} Change a fee where it is set (the link on each card); this page always shows today's values.{% endif %}</p></div></div>
-  <div class="grid" data-testid="fee-list">{% for f in rows %}
+  <div class="grid" data-testid="fee-list">{% for f in rows %}{% if board or f.charged or f.upcoming %}
     <section class="card" id="fee-{{ f.key }}" data-testid="fee-row" data-fee="{{ f.key }}">
       <div class="card-head"><h2>{{ f.name }}</h2><span class="status {% if f.charged %}tone-info{% else %}tone-neutral{% endif %}" data-testid="fee-status">{{ f.status_words }}</span></div>
       <p><strong data-testid="fee-amount">{{ f.amount }}</strong></p>
@@ -21,7 +21,11 @@
         {% endif %}
       </dl>
       {% if board and can_change and f.settings %}<p class="small">Set in Community settings: {% for label, url in f.settings %}<a href="{{ url }}">{{ label }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-    </section>{% endfor %}
+    </section>{% endif %}{% endfor %}
+    {# Owners (#722): what isn't charged takes one short list; the board keeps a card for each, with its setting. #}
+    {% if not board and not_charged %}<section class="card" data-testid="fees-not-charged"><h2>Not charged today</h2>
+      <ul class="list">{% for f in not_charged %}<li id="fee-{{ f.key }}" data-testid="fee-row" data-fee="{{ f.key }}"><div class="grow"><div class="title">{{ f.name }}</div>{% if f.why_not %}<div class="small muted" data-testid="fee-why-not">{{ f.why_not }}</div>{% endif %}</div></li>{% endfor %}</ul>
+    </section>{% endif %}
   </div>
   <p class="small muted">How the association's lien on a home ranks against a mortgage depends on the Declaration and the Act (68 Pa.C.S. § 5315(b)).</p>
 {% endblock %}

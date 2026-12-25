@@ -1511,6 +1511,8 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
                     # month while none is in effect).
                     effective_month=_dues_default() if key == "dues.monthly_cents" else None,
                 )
+                if note := getattr(result, "auto_post_note", ""):
+                    notes.append((messages.INFO, note))
                 if result is not None and not hasattr(result, "citation"):
                     # A loosened control or a longer confirm window waits.
                     from core import rule_guard

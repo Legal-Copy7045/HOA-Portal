@@ -1,0 +1,194 @@
+{
+ "branch": "claude/project-thread-xclm4t",
+ "reviewed_commit": "d546626b18598940cb5bbd485386cacd61beafc8",
+ "reviewed_at": "2026-12-25 06:55 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The import adds a second phone to someone who already has a different one, while saying they have none on record",
+   "file": "community/register_import.py",
+   "line": 866,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The first import changes a signed-up person's phone or mailing address without telling them",
+   "file": "community/register_import.py",
+   "line": 1433,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Someone else's phone and mailing address go to a person the same file just recorded, with no name check",
+   "file": "community/register_import.py",
+   "line": 1431,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A co-owner invitation still says 'sent' and is lost while sign-ups are closed",
+   "file": "accounts/services.py",
+   "line": 214,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The sole board member's change to a household member's contact details is not recorded as approved alone",
+   "file": "community/register_import.py",
+   "line": 1433,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Phone and mailing address are dropped without a word for an owner whose missing email the same file fills in",
+   "file": "community/register_import.py",
+   "line": 850,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A buyer's queued invitation is dropped when sign-ups are closed by the time it is sent",
+   "file": "community/transfer_flow.py",
+   "line": 1465,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-551",
+   "severity": "medium",
+   "title": "A co-owner invitation still goes out as \"sent\" while owner sign-ups are closed, and is lost",
+   "file": "accounts/home_signup.py",
+   "line": 388,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-552",
+   "severity": "medium",
+   "title": "A home letter queued at DocuPost is recorded as mailed at once, so a refused or sandbox letter still counts as Invited",
+   "file": "accounts/rollout.py",
+   "line": 986,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-553",
+   "severity": "medium",
+   "title": "The import adds a second phone to someone who already has a different phone on record, unsaid and without telling them",
+   "file": "community/register_import.py",
+   "line": 866,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-554",
+   "severity": "low",
+   "title": "A second row with the same email but another name gives its phone and mailing address to the first person",
+   "file": "community/register_import.py",
+   "line": 1431,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-555",
+   "severity": "low",
+   "title": "Details are still silently lost when the person's email is filled in by the same import",
+   "file": "community/register_import.py",
+   "line": 833,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-556",
+   "severity": "low",
+   "title": "The note says the first mailing address is used when it is not",
+   "file": "community/register_import.py",
+   "line": 844,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-557",
+   "severity": "low",
+   "title": "Contact details left for another board member (own household) are not audited",
+   "file": "community/register_import.py",
+   "line": 876,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-558",
+   "severity": "low",
+   "title": "With automatic posting off, the board is told every month to post a charge that has no amount",
+   "file": "ledger/autopost.py",
+   "line": 75,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-559",
+   "severity": "low",
+   "title": "A first charge day later in the month: \"nobody was charged\" is sent before the day, and a date recorded after the 1st misses its own month",
+   "file": "ledger/autopost.py",
+   "line": 84,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-560",
+   "severity": "low",
+   "title": "Turning on automatic posting can overwrite a \"No\" saved at the same moment",
+   "file": "community/services.py",
+   "line": 3075,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-561",
+   "severity": "low",
+   "title": "The settings workbook turns automatic posting on without saying so",
+   "file": "community/rules_workbook.py",
+   "line": 648,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-562",
+   "severity": "low",
+   "title": "\"Automatic payments are still taken\" is shown when they are paused or switched off",
+   "file": "ledger/go_live.py",
+   "line": 420,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-563",
+   "severity": "low",
+   "title": "Sign-ups closed after an invitation was queued: it is still recorded as sent and lost",
+   "file": "accounts/services.py",
+   "line": 358,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-564",
+   "severity": "low",
+   "title": "Transfer invitations stopped by closed sign-ups are dropped with nobody told, and the review promises them",
+   "file": "community/transfer_flow.py",
+   "line": 1465,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-565",
+   "severity": "low",
+   "title": "A letter nobody mailed still counts as \"hasn't signed up after 14 days\"",
+   "file": "accounts/rollout.py",
+   "line": 565,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-566",
+   "severity": "low",
+   "title": "\"Mail it from Paper mail, or record ... above\" names steps that are not there in some cases",
+   "file": "templates/accounts/rollout/page.html",
+   "line": 64,
+   "outcome": "fixed"
+  }
+ ]
+}

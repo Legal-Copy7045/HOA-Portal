@@ -22,6 +22,7 @@ flag (``set_one_off``).
 from __future__ import annotations
 
 import datetime
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -929,6 +930,12 @@ def owner_view(
     return ctx
 
 
+def _plain_name(label: str) -> str:
+    """A category without its account number, for a plain sentence:
+    "5300 Insurance, 5310 Bonds" -> "Insurance, Bonds" (#722)."""
+    return re.sub(r"(^|, )\d{3,}\s+(?=\S)", r"\1", label)
+
+
 def owner_notes(ctx: dict) -> list[str]:
     """Plain-English notes made from the figures (no AI): each sentence names
     a total the page shows. A past year is described as a whole year."""
@@ -951,7 +958,7 @@ def owner_notes(ctx: dict) -> list[str]:
         if over:
             biggest = max(over, key=lambda r: r["actual"] - r["budget_ytd"])
             notes.append(
-                f"{biggest['label']} "
+                f"{_plain_name(biggest['label'])} "
                 + (
                     "was the category furthest above its budget"
                     if past
@@ -965,11 +972,12 @@ def owner_notes(ctx: dict) -> list[str]:
             share = top["actual"] * 100 // total_actual
             if past:
                 notes.append(
-                    f"The largest spending in {fy} was {top['label']} ({share}% of spending)."
+                    f"The largest spending in {fy} was {_plain_name(top['label'])} "
+                    f"({share}% of spending)."
                 )
             else:
                 notes.append(
-                    f"The largest spending so far this year is {top['label']} "
+                    f"The largest spending so far this year is {_plain_name(top['label'])} "
                     f"({share}% of spending)."
                 )
     series = ctx["reserve_months"]

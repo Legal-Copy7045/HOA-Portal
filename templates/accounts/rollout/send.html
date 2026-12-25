@@ -4,6 +4,7 @@
 {% block content %}
   <div class="page-head"><div><h1>Send invitations</h1>
     <p class="subtitle">Check the email and who gets it, then send.</p></div></div>
+  {% if signups_closed %}{% include "accounts/rollout/_signups_closed.html" %}{% endif %}
   {% if chosen %}
   <section class="card" data-testid="rollout-preview">
     <h2>The email</h2>

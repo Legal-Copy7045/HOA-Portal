@@ -1709,6 +1709,55 @@ def test_a_batch_never_invites_someone_already_signed_up(world, as_, effects):
     assert _count(Invitation, person=world["sole_owner"].person) == 0
 
 
+@pytest.mark.scenario("rollout.invite")
+@pytest.mark.parametrize("who", BOARD)
+def test_an_owner_is_never_shown_as_invited_while_sign_ups_are_closed(
+    world, as_, effects, settings, who
+):
+    """D-GOLIVE-FIXES: on the live portal, before the board opens sign-ups, the
+    message hold would stop an owner's invitation, so none is made or called sent."""
+    from accounts.models import Invitation
+
+    settings.DEPLOYMENT_STAGE = "production"
+    settings.ENVIRONMENT = "production"
+    settings.SEED_DEMO_ALLOWED = False
+    owner = world["sole_no_login"].person
+    client = as_(who)
+    effects.mark()
+    page = client.get(reverse("rollout")).content.decode()
+    assert 'data-testid="signups-closed"' in page
+    said = client.post(
+        reverse("rollout_send"), {"person": [owner.pk], "confirm": "yes"}, follow=True
+    ).content.decode()
+    effects.flush()
+    assert "1 not sent." in said and "Open sign-ups first" in said and "on the way" not in said
+    assert _count(Invitation, person=owner) == 0 and _status(owner.pk) == "not_invited"
+    assert not effects.emailed("sole_no_login")
+
+
+@pytest.mark.scenario("rollout.invite")
+@pytest.mark.parametrize("who", ["president", "treasurer"])
+def test_the_board_hears_that_nobody_was_charged(world, as_, who):
+    """D-GOLIVE-FIXES: automatic posting off and the first charge month on no home
+    is in My items, and the button there offers that month."""
+    import time_machine
+
+    from community import services as community
+    from core import my_items
+    from core.policy import SYSTEM
+
+    for key, value in (("dues.auto_post", "false"), ("golive.first_charge_on", "2028-04-01")):
+        community.set_rule(key=key, value=value, citation="Board resolution (demo)", actor=SYSTEM)
+    noon = timezone.make_aware(datetime.datetime(2028, 4, 3, 12))
+    with time_machine.travel(noon, tick=True):
+        titles = [i.title for i in my_items.items_for(world.user(who))]
+        assert any("isn't posted yet" in t for t in titles), titles
+        for lot_owner in ("sole_owner", "tenant"):
+            assert not any(
+                "isn't posted yet" in i.title for i in my_items.items_for(world.user(lot_owner))
+            )
+
+
 @pytest.mark.scenario("rollout.invite", persona="president")
 def test_a_printed_letter_carries_the_welcome_letter_and_a_single_use_code(world, as_, effects):
     """Feature paper_invitations (on in the persona community): an owner with

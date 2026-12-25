@@ -770,6 +770,7 @@ def test_audit_metadata_is_counts_only(client, board):
         "rows",
         "stages",  # D169: collection stages carried over (a count)
         "emails",  # D54 addendum: missing emails filled in (a count)
+        "contacts",  # phones and mailing addresses added for people on record (a count)
         "conflicts",  # D54 addendum: conflicts to look at (a count)
         "changed",  # D54 addendum: conflicts changed to the file's value (a count)
     }

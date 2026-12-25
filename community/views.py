@@ -1342,6 +1342,8 @@ def community_rule_save(request):
         saved = f"Saved: {spec.shown_label} = {_money(form.cleaned_data['value'])}{unit}."
         if starts is not None:
             saved = saved[:-1] + f", from {starts:%B %Y}."
+    if note := getattr(result, "auto_post_note", ""):
+        saved += " " + note
     return _done(request, saved, back + f"#rule-{spec.key}" if spec else back)
 
 

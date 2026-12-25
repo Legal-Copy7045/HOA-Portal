@@ -11,6 +11,40 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.189.5 — 2026-12-25
+
+Go-live steps that could fail without a word now say so, the first portal charge posts by itself, the owner import keeps every phone number and mailing address, and the owners' pages are easier to use on a phone, with large text, by keyboard and with a screen reader.
+
+- Action needed: After installing, if a first portal charge date is already recorded, open Settings, Community settings and check that "Post the monthly charge automatically" says Yes.
+
+### Added
+
+- From two weeks before the first portal charge, My items tells the board when the message hold would keep statements back, or when nobody has chosen whether the charge posts by itself.
+- With automatic posting off, the board is told in My items and by one email when a month is on no home from the 2nd on.
+- The owner import adds the phone number and mailing address in the file to people already in the portal who have none on record. A different one is listed on the check, and the one on record is kept. They are told by email, as when the board changes their details by hand.
+- The check of an owner import names each owner who may be recorded twice because the file has no email for them, and each phone number or mailing address it would not use.
+
+### Changed
+
+- Recording the first portal charge date also turns on automatic monthly posting, unless the board already chose yes or no. Clearing the date before anybody was charged turns it off again.
+- In the owner import, an email that two owners share stays with the one who already has it in the portal, and owners whose middle names differ are two people.
+- Owners can't be invited while sign-ups are closed. The page says so and how to open them. Board members and system administrators can still be invited.
+- A printed invitation letter shows "Letter not mailed yet" until it is mailed.
+- An appeal shows its answer, such as "Appeal denied", and an architectural request shows "Decision due" only while a decision is still to come.
+- Volunteering deadlines at midnight read as the end of the day before.
+- The pages about automatic payments say what they pay: the regular charge, never late fees or fines, and special assessment installments only when the owner includes them.
+- Fees and fines lists the fees that are not charged in one place.
+
+### Fixed
+
+- "Post to every home" offers the current month while it is on no home, instead of the next one.
+- An invitation that the message hold would have stopped is no longer shown as sent.
+- An owner import no longer takes someone else for the only board member because their row has the same email, no longer adds a home to a record that was merged into another, and is no longer stopped by one phone number that can't be added.
+- An owner whose printed letter was never mailed can be invited by email once an address is on record.
+- A form sent with a mistake opens at the message that names it, and a refused common area booking keeps everything that was typed.
+- On a phone the calendar menu stays on the screen, and more pages fit when the text is very large.
+- Moving by keyboard, the item in use no longer hides behind the bottom bar, and a screen reader reads a choice's error with its question.
+
 ## 0.189.4 — 2026-12-25
 
 An owner's first day, part one: activating an account and signing in. Invitations say what happened and what to do next, an owner who stopped halfway can go on without waiting for the board, and a printed invitation no longer reaches a tenant unasked.

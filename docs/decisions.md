@@ -5487,3 +5487,32 @@ A printed letter carries a code that activates the owner's account, and whoever 
 - **A first email recorded by one board member**: when a login is made at it within 30 days, the whole board is told, with the name of the member who recorded it. The owner has no extra step. Only an email set on the person's page: a register import would tell the board once per home at go-live, and a merge of two records already tells it.
 
 **Not covered**: the portal knows a home is rented only from a tenant on its record. A letter already waiting in Paper mail when a tenant is added is not held.
+
+## D-GOLIVE-FIXES. What the go-live rehearsal found (2026-12-25)
+
+A rehearsal of the whole go-live on made-up data found six places where the portal let a step fail without saying so. The owner wants automation over extra steps, and any failed process reported to the board with a clean way to recover.
+
+- **The first charge posts itself**: recording `golive.first_charge_on` also records `dues.auto_post` = yes, with the same citation. A yes or no already recorded stays. If the date was recorded before this change, My items asks from two weeks before the day.
+- **A month nobody posted is told even with automatic posting off**, once a first charge date is on record: My items and one email a month from the 2nd. The 1st is left for posting by hand. It is no health fault: posting by hand is the board's choice.
+- **Post to every home offers this month when it is on no home**, never next month in its place, once the portal has begun the monthly charge. A portal that never posted, and a month on some homes only, are offered as before.
+- **An owner's invitation is refused while sign-ups are closed.** The message hold never keeps sign-in mail, so an invitation "sent" then was lost while the page said Invited. Board members and sysadmins, whose mail passes the hold, are still invited. Printing letters is not refused: paper on a desk is no message.
+- **A printed invitation is "Letter not mailed yet" until it is mailed**, whether it waits, was only printed, was a test, or the service refused it.
+- **Automatic payments are not stopped while mail is held.** Owners agreed to them; the board is told in My items that no statement goes out.
+- **The first import keeps the phone and mailing address of people already in the portal** when they have none on record, after a fresh passkey or app check and only when the name matches too. It never replaces a choice, an address typed before the one address for post, or one saved while the import runs; what differs is listed on the check.
+- **An import never guesses who somebody is.** An email two owners share stays with the one who already has it. The importer is matched on the email alone only when a single name in the file has it; with several names and none of them the importer's, the check stops and asks. Two different middle names are two people. An owner with no email is recorded as listed, and the check names each one who may be a second record. A contact detail the portal refuses is listed on the result and never stops the other homes.
+- **Clearing the first charge date takes back the posting it switched on**, before anybody was charged and only while nobody has recorded a yes themselves (the change history says which yes came with the date). Otherwise it stays on and the page says so. A date saved after the 1st of its own month posts on that day, and a try that fails that day is told the same day.
+- **Where it is**: `community.services._auto_post_with_first_charge` and `_auto_post_without_first_charge`; `ledger.autopost.missed` (also a month on no home with automatic posting off); `ledger.services.this_month_missed` chooses the month offered; `ledger.go_live.board_items` warns of held mail and undecided posting.
+
+## D-OWNER-EASE. Owner pages made easier to use (2026-12-25)
+
+**Why**: every owner page was tried as an older owner on a phone, at 200% text, by keyboard and as a screen reader is given it (#719 to #722, 0.183.0).
+
+**Decided** (from the owner's standing wish for ease of use):
+- *A form with something to fix opens at the message naming it* (`toErrors` in `static/js/app.js`), for every form with the shared summary. A refused booking comes back filled in.
+- *Status labels*: a label never wraps (0.88.0), also with very large text on a phone; the parts around it give way instead.
+- *Autopay's words say what it pays*: the regular charge, special assessment installments only when the owner includes them, never late fees or fines.
+- *An appeal shows its answer* ("Appeal denied"), worked out from the board's decision; the stored state is unchanged. A due date shows only while a decision is still to come.
+- *A midnight deadline is written as the end of the day before.* The time itself is unchanged.
+- *Fees and fines*: owners see what isn't charged as one list. The board keeps a card for each, with its setting.
+
+**Left as is**: the statement's print size, which D43 and D-ONE-SHEET set together with its table widths; the volunteering notice on every page (D-VOLUNTEER); the reporting basis on Budget and money (D139).

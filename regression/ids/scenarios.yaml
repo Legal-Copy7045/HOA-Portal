@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-8241
+# highest issued: SCN-8336
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6919,3 +6919,9 @@ SCN-7965: "scenarios: collections_auto::test_the_pages_say_what_the_portal_does[
 SCN-7966: "scenarios: collections_auto::test_the_pages_say_what_the_portal_does[manager]"
 SCN-8061: "scenarios: area_people_setup::test_a_letter_for_a_rented_home_waits_until_a_person_confirms_it"
 SCN-8241: "scenarios: people_governance_more::test_a_sale_closes_the_sellers_open_request_and_restarts_the_notice"
+SCN-8331: "scenarios: area_people_setup::test_an_owner_is_never_shown_as_invited_while_sign_ups_are_closed[president]"
+SCN-8332: "scenarios: area_people_setup::test_an_owner_is_never_shown_as_invited_while_sign_ups_are_closed[treasurer]"
+SCN-8333: "scenarios: area_people_setup::test_an_owner_is_never_shown_as_invited_while_sign_ups_are_closed[secretary]"
+SCN-8334: "scenarios: area_people_setup::test_an_owner_is_never_shown_as_invited_while_sign_ups_are_closed[director]"
+SCN-8335: "scenarios: area_people_setup::test_the_board_hears_that_nobody_was_charged[president]"
+SCN-8336: "scenarios: area_people_setup::test_the_board_hears_that_nobody_was_charged[treasurer]"

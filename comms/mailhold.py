@@ -264,6 +264,17 @@ def address_allowed(address: str) -> bool:
     return (address or "").strip().lower() in allowed()["addresses"]
 
 
+def invitation_held(address: str) -> bool:
+    """Would an invitation emailed to ``address`` be stopped here: the hold is on, sign-ups
+    are closed, and it is no board member's or sysadmin's (D-GOLIVE-FIXES)? A held
+    invitation is never kept, so it must not be recorded as sent."""
+    if not active() or signups_open():
+        return False
+    return not address_allowed(address) and (address or "").strip().lower() not in (
+        waiting_addresses()
+    )
+
+
 def _number(raw: str) -> str:
     from comms.sms import normalize_number
 

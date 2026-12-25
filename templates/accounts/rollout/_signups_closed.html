@@ -1,0 +1,2 @@
+{% load portal %}{# D-GOLIVE-FIXES: while the pre-launch message hold is on and sign-ups are closed, an owner's invitation is refused, never "sent". #}
+<div class="alert warning" role="status" data-testid="signups-closed">{% icon "lock" %}<span><strong>Owner sign-ups are closed.</strong> Invitations to owners can't go out yet; board members and sysadmins can still be invited. <a href="{% url 'mail_hold' %}#signups">Open sign-ups</a> first.</span></div>

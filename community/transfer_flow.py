@@ -69,6 +69,8 @@ HOW_BUYER = {
     "not_invited": "Not invited now (you can invite them later from Invitations)",
     "skipped": "Not invited: their email already belongs to another login, or they were "
     "invited already",
+    "closed": "Not invited: owner sign-ups are still closed. Open sign-ups on Pre-launch "
+    "message hold, then invite them from Invitations",
     "welcome_failed": "The welcome letter email could not be sent; it is on their Welcome page",
 }
 # How a previous owner was told (the finish page; ``{service}`` is the
@@ -299,7 +301,9 @@ def buyer_how(person: Person | None, email: str = "") -> str:
     email = person.email if person is not None else email
     usable = bool(email) and not (person is not None and _bouncing(person))
     if usable:
-        return "email"
+        from comms import mailhold
+
+        return "closed" if mailhold.invitation_held(email) else "email"
     return "letter" if _paper_on() else "none"
 
 
@@ -807,6 +811,8 @@ def _invite(lot, buyers, *, invite: bool, actor, request) -> list[dict]:
                 rows[pid]["how"] = "queued"
             for pid in result.skipped_ids:
                 rows[pid]["how"] = "skipped"
+            for pid in result.closed_ids:
+                rows[pid]["how"] = "closed"
             if result.capped_ids:
                 _queue(lot.pk, result.capped_ids, actor.pk, attempt=1)
     out = list(rows.values())
@@ -1457,8 +1463,15 @@ def send_queued(lot_id: int, person_ids, actor_id: int, attempt: int = 1) -> int
             if p.pk in owners and p.pk not in waiting
         ]
     result = rollout.send_capped(people, actor=actor)
-    if result.capped_ids and attempt < QUEUE_DAYS:
-        _queue(lot_id, result.capped_ids, actor_id, attempt=attempt + 1)
+    later = result.capped_ids + result.closed_ids  # sign-ups may open again
+    if later and attempt < QUEUE_DAYS:
+        _queue(lot_id, later, actor_id, attempt=attempt + 1)
+    elif later:  # not tried again: My items asks for it (_invitation_items)
+        record_event(
+            "transfer_flow.invitations",
+            actor=actor,
+            metadata={"lot_id": lot_id, "closed": ",".join(str(pid) for pid in later)},
+        )
     record_event(
         "transfer_flow.queued_sent",
         actor=actor,
@@ -1466,7 +1479,7 @@ def send_queued(lot_id: int, person_ids, actor_id: int, attempt: int = 1) -> int
             "lot_id": lot_id,
             "sent": result.sent,
             "capped": result.capped,
-            "skipped": result.skipped,
+            "skipped": result.skipped + result.closed,
             "attempt": attempt,
         },
     )
@@ -1741,8 +1754,10 @@ def dismiss_forwarding(lot, person, *, actor, request=None) -> None:
 def _invitation_items(user) -> list:
     """My items: a new owner recorded by Transfer to new owner who could not
     be invited (no email, printed invitations off) or whose printed letter
-    still waits, while they have no login and no open invitation. Never on
+    still waits, or who was not invited because sign-ups were closed (once
+    they are open), while they have no login and no open invitation. Never on
     one's own home (D65)."""
+    from accounts import rollout
     from accounts.models import Invitation
     from audit.models import AuditEvent
     from core import conflicts
@@ -1752,13 +1767,16 @@ def _invitation_items(user) -> list:
         return []
     since = timezone.now() - datetime.timedelta(days=ITEMS_DAYS)
     wanted: dict[int, tuple[int, str]] = {}
-    for meta in AuditEvent.objects.filter(
+    closed_at: dict[int, datetime.datetime] = {}
+    for meta, when in AuditEvent.objects.filter(
         action="transfer_flow.invitations", occurred_at__gte=since
-    ).values_list("metadata", flat=True):
-        for how in ("none", "letter"):
+    ).values_list("metadata", "occurred_at"):
+        for how in ("none", "letter", "closed"):
             for pid in (meta.get(how) or "").split(","):
                 if pid.isdigit():
                     wanted[int(pid)] = (int(meta.get("lot_id") or 0), how)
+                    if how == "closed":
+                        closed_at[int(pid)] = max(when, closed_at.get(int(pid), when))
     if not wanted:
         return []
     with system_access("transfer: owners not invited"):
@@ -1767,6 +1785,12 @@ def _invitation_items(user) -> list:
             .filter(person_id__in=list(wanted))
             .values_list("person_id", flat=True)
         )
+        # Invited since: a slow sign-up now, which Invitations follows.
+        for pid, made in Invitation.objects.filter(person_id__in=list(closed_at)).values_list(
+            "person_id", "created_at"
+        ):
+            if made >= closed_at[pid]:
+                open_.add(pid)
         owned = {
             (o.person_id, o.lot_id): o
             for o in Ownership.objects.filter(
@@ -1780,7 +1804,12 @@ def _invitation_items(user) -> list:
             continue
         if conflicts.own_matter(user, own.lot):
             continue
-        if how == "letter" and _paper_on():
+        if how == "closed" and own.person.email:
+            if rollout.signups_closed():
+                continue  # nothing to do yet: Invitations says why
+            detail = "Their invitation could not go out earlier: invite them from Invitations"
+            url = reverse("rollout") + "?status=needs"
+        elif how == "letter" and _paper_on():
             detail = "No email on record: print their invitation letter from Invitations"
             url = reverse("rollout") + "?status=paper"
         else:
