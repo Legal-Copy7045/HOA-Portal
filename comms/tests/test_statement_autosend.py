@@ -644,3 +644,61 @@ def test_the_invoice_names_who_set_it_up_not_who_lowered_a_limit(s, settings, mo
     assert go() == StatementRun.QUEUED
     run_sends(batch())
     assert Invoice.objects.get().entered_by == s["board"]
+
+
+def test_a_settled_special_assessment_does_not_hide_another_charge(s):
+    with system_access("test"):
+        entry = LedgerEntry.objects.filter(lot=s["lot_a"]).first()
+        for kind, cents in (
+            (EntryKind.SPECIAL_ASSESSMENT, 1000_00),
+            (EntryKind.PAYMENT, -1000_00),
+        ):
+            LedgerEntry.objects.create(
+                lot=s["lot_a"],
+                account_id=entry.account_id,
+                posted_on=TODAY,
+                kind=kind,
+                amount_cents=cents,
+                description="Basin repair",
+            )
+    assert not rose(s["lot_a"], None)
+    charge(s["lot_a"], 900_00, on=TODAY)
+    assert rose(s["lot_a"], None)
+
+
+def _name_in_the_disclosure(monkeypatch, user):
+    from operations import service_topups, vendor_onboarding
+    from operations.models import Vendor
+
+    vendor = Vendor.objects.create(name="PostGrid interest (demo)")
+    monkeypatch.setattr(service_topups, "vendors", lambda service: [vendor])
+    monkeypatch.setattr(
+        vendor_onboarding, "person_conflicted", lambda u, pk: u == user and pk == vendor.pk
+    )
+
+
+def test_an_interest_in_postgrid_recorded_later_stops_it(s, monkeypatch):
+    on(s)
+    monthly_run()
+    _name_in_the_disclosure(monkeypatch, s["board2"])
+    assert statement_autosend.run() == StatementRun.STOPPED
+    assert "conflict of interest" in the_run().reason and letters(s) == 0
+
+
+def test_an_interest_recorded_before_the_letters_go_stops_them(s, monkeypatch):
+    on(s)
+    assert go() == StatementRun.QUEUED
+    _name_in_the_disclosure(monkeypatch, s["board"])
+    run_sends(batch())
+    assert letters(s) == 0
+    assert "stopped" in statement_autosend.recent()[0][1]
+
+
+def test_paper_mail_does_not_ask_to_print_what_is_on_its_way(s, client):
+    on(s)
+    assert go() == StatementRun.QUEUED
+    client.force_login(s["board"])
+    for _ in range(2):  # being sent, then sent
+        page = client.get(reverse("paper_mail")).content.decode()
+        assert "print them and mark them mailed" not in page
+        run_sends(batch())

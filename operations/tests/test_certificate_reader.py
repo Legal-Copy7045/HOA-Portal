@@ -374,3 +374,17 @@ def test_a_vendor_of_whoever_turned_it_on_waits_for_the_board(w):
     )
     assert process(sub) == "unclear"
     assert "conflict of interest" in reader.unclear(sub)[0] and expires(w) == OLD
+
+
+@pytest.mark.parametrize(
+    "words", ["Form W-9 (Rev. March 2024)", "Request for Taxpayer Identification"]
+)
+def test_a_file_that_shows_a_w9_is_never_sent_to_be_read(w, monkeypatch, words):
+    from operations import pdf_text
+
+    on(w)
+    _rnd, sub = submitted(w)
+    monkeypatch.setattr(pdf_text, "pdf_text", lambda data: (f"Certificate\n{words}", True))
+    process(sub)
+    assert w["read"] == []
+    assert "also holds a W-9" in str(CertificateCheck.objects.get(submission=sub).points)

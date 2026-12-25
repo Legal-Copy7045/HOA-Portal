@@ -476,3 +476,17 @@ def test_a_form_the_board_sent_back_is_no_reminder(w):
     OnboardingRound.objects.filter(pk=rnd.pk).update(status=RoundStatus.RETURNED)
     rnd.refresh_from_db()
     assert vo._what_it_asks(rnd.links.get()) == ("", "")
+
+
+def test_who_changed_the_vendors_email_does_not_approve_the_answer_alone(w, settings):
+    """Nobody asked for it by name, so the one who redirected it counts as having asked."""
+    from operations import services
+
+    on(w)
+    services.save_vendor(
+        vendor=w["vendor"], name=w["vendor"].name, email="other@example.test", actor=w["b1"]
+    )
+    vendor_chase.run()
+    rnd = rounds(w["vendor"]).get()
+    assert rnd.created_by_id is None
+    assert vo.started_by(rnd, w["b1"]) and not vo.started_by(rnd, w["b2"])

@@ -45,6 +45,7 @@ LONGEST_DAYS = 400  # a policy runs for a year, from the end of the one before
 MAX_DOLLARS = 100_000_000
 
 UNREAD = "the portal couldn't read it"
+W9_WORDS = re.compile(r"\bform\s+w-?9\b|request\s+for\s+taxpayer\s+identification", re.IGNORECASE)
 
 
 def not_ready() -> str:
@@ -174,12 +175,22 @@ def _read(submission) -> tuple[list[str], str]:
     except Exception as exc:  # the store or the key: the board looks, whatever it was
         logger.warning("operations.certificate_unopened", extra={"exc_type": type(exc).__name__})
         return [UNREAD], ""
+    if _shows_w9(data):  # with its tax number: never sent to the reading service
+        return ["the file also holds a W-9"], ""
     try:
         raw = ai.read_certificate(data)
     except ai.AIError:
         return [UNREAD], ""
     found = points(raw, vendor=vendor, answers=answers, today=timezone.localdate())
     return found, ai.current_model()
+
+
+def _shows_w9(data: bytes) -> bool:
+    """The file's own text names the IRS form. A scan has no text to look at."""
+    from operations.pdf_text import pdf_text
+
+    text, _whole = pdf_text(data)
+    return bool(W9_WORDS.search(text))
 
 
 def _conflicted(rnd, approval) -> bool:

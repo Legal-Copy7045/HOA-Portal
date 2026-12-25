@@ -18,7 +18,7 @@ FILES = ("db.dump.enc", "files.tar.enc", "SHA256SUMS", "HMAC-SHA256")
 SAFETY, NIGHTLY = 1, 0
 
 
-def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails=""):
+def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails="", no_write_key="1"):
     """Run the off-site part; (exit code, what it printed, the docker calls)."""
     bash = shutil.which("bash")
     if bash is None:
@@ -34,6 +34,7 @@ def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails=""):
         '#!/usr/bin/env bash\necho "$*" >>"$CALLS"\ncase "$*" in\n'
         '  *"offsite_configured --for-upload"*) exit "$NO_WRITE_KEY" ;;\n'
         '  *offsite_configured*) exit "$NO_BUCKET" ;;\n'
+        '  *"--kind offsite"*) [ "$FAILS" != heartbeat ] || exit 1 ;;\n'
         "  *push_backup*) cat >/dev/null\n"
         '    [ -z "$FAILS" ] || [[ "$*" != *"$FAILS"* ]] || exit 1 ;;\n'
         "esac\n"
@@ -56,7 +57,7 @@ def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails=""):
             "CALLS": str(calls),
             "FAILS": fails,
             "NO_BUCKET": "0" if bucket else "1",
-            "NO_WRITE_KEY": "0" if bucket and write_key else "1",
+            "NO_WRITE_KEY": "0" if bucket and write_key else no_write_key,
         },
         timeout=3 * 3600,
     )
@@ -83,6 +84,20 @@ def test_nothing_is_uploaded_with_only_the_kits_read_only_key(tmp_path, keep):
     code, out, calls = _copy(tmp_path, keep=keep, write_key=False)
     assert code == 0 and "write key is not on this server; local copy only" in out
     assert "push_backup" not in calls and "--kind offsite" not in calls
+
+
+def test_the_release_before_still_running_goes_off_site_as_before(tmp_path):
+    # After an update that failed: it doesn't know --for-upload and exits 2.
+    code, _out, calls = _copy(tmp_path, keep=NIGHTLY, write_key=False, no_write_key="2")
+    assert code == 0 and "push_backup" in calls and "--kind offsite" in calls
+
+
+@pytest.mark.parametrize(("keep", "ends"), [(SAFETY, 0), (NIGHTLY, 1)])
+def test_a_copy_the_portal_could_not_record_is_not_called_failed(tmp_path, keep, ends):
+    code, out, calls = _copy(tmp_path, keep=keep, fails="heartbeat")
+    assert code == ends and "HMAC-SHA256" in calls
+    assert "the backup is off-site, but the portal could not record it" in out
+    assert "copy failed" not in out
 
 
 def test_a_backup_that_goes_off_site_is_recorded_and_no_bucket_is_said(tmp_path):

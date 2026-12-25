@@ -70,6 +70,11 @@ class _File:
     def _values(self, name: str, scopes: list[Scope]) -> tuple[list[ast.expr], list[Scope]]:
         """What ``name`` is set to where it is known, nearest function first."""
         for i, scope in enumerate(scopes):
+            if not isinstance(scope, ast.Module):
+                args = scope.args
+                taken = (*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg)
+                if name in {a.arg for a in taken if a}:  # the caller's, also when set again
+                    return [], scopes
             found, named = [], 0
             for node in self._own(scope):
                 if isinstance(node, ast.Name) and node.id == name:
@@ -81,10 +86,6 @@ class _File:
                     found.append(node.value)
             if named:  # set somewhere else too (a loop, a pair, ``with``): not followed
                 return found if len(found) == named else [], scopes[i:]
-            if not isinstance(scope, ast.Module):
-                args = scope.args
-                if name in {a.arg for a in (*args.posonlyargs, *args.args, *args.kwonlyargs)}:
-                    return [], scopes
         return [], scopes
 
     def starts_python(

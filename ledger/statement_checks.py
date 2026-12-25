@@ -31,7 +31,8 @@ ATTORNEY = "its account is with the association's attorney, who writes to the ow
 def _rose(lot_id: int, account_id, since: datetime.date, seen_at, allowed: int) -> bool:
     """More was added since the last statement than is usual. What it showed: entries
     dated by ``since`` and recorded by ``seen_at``, so a charge dated back counts as new.
-    A special assessment installment goes to every home and is no surprise."""
+    A special assessment installment goes to every home and is no surprise, and neither it
+    nor the payment that settled it hides another charge."""
     shown = Q(posted_on__lte=since)
     if seen_at is not None:
         shown &= Q(created_at__lte=seen_at)
@@ -41,9 +42,14 @@ def _rose(lot_id: int, account_id, since: datetime.date, seen_at, allowed: int) 
         if account_id:
             entries = entries.filter(account_id=account_id)
         sums = entries.aggregate(
-            now=Sum("amount_cents"), added=Sum("amount_cents", filter=~shown & ~special)
+            now=Sum("amount_cents"),
+            charged=Sum("amount_cents", filter=~shown & ~special & Q(amount_cents__gt=0)),
+            taken_off=Sum("amount_cents", filter=~shown & ~special & Q(amount_cents__lt=0)),
+            special=Sum("amount_cents", filter=~shown & special),
         )
-    return (sums["now"] or 0) > 0 and (sums["added"] or 0) > allowed
+    settled = (sums["taken_off"] or 0) + max(sums["special"] or 0, 0)
+    added = (sums["charged"] or 0) + min(settled, 0)
+    return (sums["now"] or 0) > 0 and added > allowed
 
 
 def _deposits(today: datetime.date, since: datetime.date) -> set[int]:

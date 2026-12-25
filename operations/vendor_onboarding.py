@@ -1994,8 +1994,30 @@ def _enough_others(rnd: OnboardingRound, user, *, own_links: bool = False) -> bo
 
 
 def started_by(rnd: OnboardingRound, user) -> bool:
-    """``user`` sent this round, or added the vendor it is for and others can approve it."""
-    return rnd.created_by_id == user.pk or (added_by(rnd, user) and _enough_others(rnd, user))
+    """``user`` sent this round, or added the vendor it is for, or changed where the portal's
+    own request went, and others can approve it."""
+    return rnd.created_by_id == user.pk or (
+        (added_by(rnd, user) or _redirected(rnd, user)) and _enough_others(rnd, user)
+    )
+
+
+def _redirected(rnd: OnboardingRound, user) -> bool:
+    """The portal opened this request (D-VENDOR-CHASE) and ``user`` changed the vendor's name,
+    address or email since shortly before: the answer may be from an address of theirs."""
+    from audit.models import AuditEvent
+    from community.rules import rule
+
+    if rnd.created_by_id is not None:
+        return False
+    since = rnd.created_at - datetime.timedelta(days=rule("anomaly.payee_change_days"))
+    return AuditEvent.objects.filter(
+        action="vendor.saved",
+        target_type="operations.vendor",
+        target_id=str(rnd.vendor_id),
+        actor_id=user.pk,
+        metadata__payee_changed=True,
+        occurred_at__gte=since,
+    ).exists()
 
 
 def approval_refusal(

@@ -36,7 +36,7 @@ The portal can mail the monthly paper statements by itself, and ask vendors for 
 
 ### Security
 
-- A W-9 is never read by the portal, because it holds a tax ID.
+- A vendor's W-9 isn't sent to be read, because it holds a tax ID: a form that asked for one, or a certificate file whose text shows one, goes to the board.
 - A board member with a declared interest in PostGrid can't turn on or change the mailing of statements.
 
 ### Maintenance

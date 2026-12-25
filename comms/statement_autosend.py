@@ -117,6 +117,18 @@ def refuse_own(actor, action: str, request) -> None:
         raise standing.StandingError(str(exc)) from exc
 
 
+def interested(state) -> bool:
+    """D65: somebody whose approval it is was named in PostGrid's disclosure since."""
+    from operations import service_topups
+    from operations.vendor_onboarding import person_conflicted
+
+    return any(
+        person_conflicted(user, vendor.pk)
+        for vendor in service_topups.vendors("postgrid")
+        for user in state.people
+    )
+
+
 def failed(send) -> None:
     """The worker could not send the batch: the board hears it once."""
     with system_access("automatic statements"):
@@ -280,6 +292,11 @@ def run(today: datetime.date | None = None) -> str:
             raise Stopped(problem)
         if not row.category.active:
             raise Stopped("its expense line is no longer used")
+        if interested(approval):
+            raise Stopped(
+                "a board member who approved the automatic mailing has a conflict of interest "
+                "with PostGrid now, so others need to approve it"
+            )
         with transaction.atomic():
             facts = _checked(batch, approval.limits)
             send, new = service_send.queue(batch, actor=SYSTEM, category=row.category, standing=row)
@@ -387,6 +404,15 @@ def _went(row: StatementRun) -> str:
     return f"{words}; {held} held back" if held else words
 
 
+def _sending() -> bool:
+    """The portal handed this period's batch to PostGrid, and the send hasn't failed."""
+    row = _run_of(paper_statements.current()["key"])
+    if row is None or row.outcome != StatementRun.QUEUED:
+        return False
+    end = service_send.end_step(row.send)
+    return end is None or end.kind != ServiceSendStep.FAILED
+
+
 def panel(waiting: bool) -> dict:
     """For Paper mail (``waiting``: a statement batch isn't mailed yet): whether it is
     on, what stopped, and whether the portal is about to mail the batch."""
@@ -395,4 +421,5 @@ def panel(waiting: bool) -> dict:
         "on": on,
         "trouble": trouble() if waiting else None,
         "taking": bool(waiting and on and _takes(paper_statements.current())),
+        "sending": bool(waiting and _sending()),
     }

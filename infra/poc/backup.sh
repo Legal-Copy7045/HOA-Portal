@@ -167,20 +167,29 @@ copy_offsite() {
     [ -f "$DEST/$f" ] || continue
     "${COMPOSE[@]}" exec -T worker python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f" || return 1
   done
-  "${COMPOSE[@]}" exec -T web python manage.py backup_heartbeat --kind offsite
 }
+offsite_is() { "${COMPOSE[@]}" exec -T worker python manage.py offsite_configured "$@" >/dev/null 2>&1; }
 
 # Off-site backups are set up on Keys and connections (D136; the keys are
 # read inside the worker, D-KEYS) or, as before, with BACKUP_S3_ in .env.
-if "${COMPOSE[@]}" exec -T worker python manage.py offsite_configured --for-upload >/dev/null 2>&1; then
+WRITE_KEY=0
+offsite_is --for-upload || WRITE_KEY=$?
+# 1 is "no write key here". Anything else is no answer (the release before this one still runs
+# after a failed update and doesn't know the question): try the copy, as before.
+if [ "$WRITE_KEY" -eq 0 ] || { [ "$WRITE_KEY" -ne 1 ] && offsite_is; }; then
   echo "==> Copying off-site"
-  if ! copy_offsite; then
+  if copy_offsite; then
+    if ! "${COMPOSE[@]}" exec -T web python manage.py backup_heartbeat --kind offsite; then
+      echo "WARNING: the backup is off-site, but the portal could not record it." >&2
+      [ "$KEEP_MARK" -eq 1 ] || exit 1
+    fi
+  else
     # A safety backup is for going back on this server: whole here is enough, or
     # nothing could be restored while the bucket does not answer.
     [ "$KEEP_MARK" -eq 1 ] || { echo "ERROR: the off-site copy failed; the copy on this server is complete." >&2; exit 1; }
     echo "WARNING: the off-site copy failed; this safety backup is on this server only."
   fi
-elif "${COMPOSE[@]}" exec -T worker python manage.py offsite_configured >/dev/null 2>&1; then
+elif offsite_is; then
   # A new server with the recovery kit's read-only key.
   echo "    (the off-site bucket's write key is not on this server; local copy only)"
 else
