@@ -20,7 +20,7 @@
   match: ["^unit:governance/tests/test_board_agenda.py::test_(governance_calendar|every_governance_topic)", "^manual:board agenda written consent with a passkey on a phone", "^manual:published minutes reveal nothing private"]
 - feature: "Asynchronous first: written consent is the default for every kind outside board.open_meeting_items; a failed or lapsed consent moves to the next meeting with the reason; minutes list actions taken without a meeting (private ones only in the generic line); reminder two days before the deadline; propose() hook for other areas (year-end items)"
   since: "0.48"
-  match: ["^unit:governance/tests/test_board_agenda.py::test_(written_consent_is|majority_that|majority_short|minutes_list|a_postponed_meetings|reminder_two|the_propose_hook)"]
+  match: ["^unit:governance/tests/test_board_agenda.py::test_(written_consent_is|majority_that|majority_short|minutes_list|a_postponed_meetings|the_meeting_before|reminder_two|the_propose_hook)"]
 - feature: "One confirmation for several decisions (core/batch_decisions.py): explicit approve/object/skip per item, summary first, one confirmation, one record and audit event per item; since D168 no fresh check is asked: each vote records whether the session had a recent one"
   since: "0.48"
   match: ["^unit:governance/tests/test_board_agenda_batch.py"]

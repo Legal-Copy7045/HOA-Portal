@@ -100,8 +100,10 @@ def test_record_own_step_records_once_per_matter_and_never_for_others(sole_home)
 
 
 def test_record_own_step_needs_the_fresh_check(sole_home):
+    """Without it the step is refused, never taken with no record (#574)."""
     board, lot = sole_home
-    conflicts.record_own_step(board, lot, area="interest", action="post", request=stale(board))
+    with pytest.raises(conflicts.OwnMatterError):
+        conflicts.record_own_step(board, lot, area="interest", action="post", request=stale(board))
     assert _nothing_recorded()
 
 

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-74xnra",
- "reviewed_commit": "8ae24b45f5a78fbcbbbd6949db112c87cc91f9bb",
- "reviewed_at": "2026-12-24 02:55 UTC",
+ "reviewed_commit": "3a29925adf7629ca94b1006764cc236fab0b0c00",
+ "reviewed_at": "2026-12-24 04:39 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -215,6 +215,16 @@
    "file": "core/policy.py",
    "line": 1270,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "When the AI call fails, a guess that the task is done in Board Mode is recorded as an answered question",
+   "file": "community/assistant.py",
+   "line": 2349,
+   "outcome": "catch-up",
+   "note": "a count in Helper insights only",
+   "issue": "#576"
   }
  ]
 }

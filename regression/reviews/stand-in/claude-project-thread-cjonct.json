@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-cjonct",
- "reviewed_commit": "6815d428827b2e998320ccdde4db2bc68b7111d7",
- "reviewed_at": "2026-12-24 05:44 UTC",
+ "reviewed_commit": "ea83d1be6eed713e0161fa633e3e2ad5d569cf10",
+ "reviewed_at": "2026-12-24 17:08 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -271,6 +271,53 @@
    "line": 165,
    "outcome": "fixed",
    "note": "8b857dca"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "info",
+   "title": "An SES key tested while importing settings no longer clears the 'tracking permission missing' note",
+   "file": "community/config_transfer.py",
+   "line": 1076,
+   "outcome": "catch-up",
+   "note": "The note ends within a day or when someone presses Test; one call to change",
+   "issue": "#606"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "The rebuild put the decision D-ASSISTANT-PICK in docs/decisions.md a second time",
+   "file": "docs/decisions.md",
+   "line": 4968,
+   "outcome": "fixed",
+   "note": "Second copy removed"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "info",
+   "title": "A restore stopped in the instant between writing the marker and stopping the portal leaves a whole database marked half restored",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 273,
+   "outcome": "catch-up",
+   "note": "A window of milliseconds; the marker should go when nothing was stopped",
+   "issue": "#606"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "info",
+   "title": "The release notes say the Amazon note stays until someone tests the keys; it still ends by itself after 24 hours",
+   "file": "CHANGELOG.md",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "The release notes say a day"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "info",
+   "title": "The recused director's steps don't look for the vote's count, record number or the item's description",
+   "file": "regression/flows/board_vote.flow.js",
+   "line": 104,
+   "outcome": "not-real",
+   "note": "The withheld page has no count, tally or description, and test_catch_up_part37.py checks that"
   }
  ]
 }

@@ -6,6 +6,7 @@ and every matching proposal accepted at once. Fictional data only."""
 from __future__ import annotations
 
 import html
+from unittest import mock
 
 import pytest
 from django.urls import reverse
@@ -18,6 +19,12 @@ from community.tests.factories import LotFactory, make_member
 from community.tests.test_setup_documents import _item, _read
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def paid_plan():
+    with mock.patch("core.ai.paid_key", return_value=True):
+        yield
 
 
 @pytest.fixture

@@ -564,7 +564,6 @@ def _repeats(conn, lines) -> list[tuple[int | None, str]]:
 
     out: list[tuple[int | None, str]] = []
     for x in lines:
-        kind = ""
         dup = by_id.get(x.bank_id)
         if dup is not None and dup in taken:
             dup = None
@@ -573,12 +572,13 @@ def _repeats(conn, lines) -> list[tuple[int | None, str]]:
         else:
             key = (x.posted_on, x.amount_cents, x.description.casefold(), x.check_number)
             dup = take(by_text[key])
-        if dup is not None:
-            kind = "same"
-        else:
+        out.append((dup, "same" if dup is not None else ""))
+    # Only then the possible ones: a feed line that another line repeats exactly is
+    # never taken by one that only has its date and amount.
+    for i, x in enumerate(lines):
+        if out[i][0] is None:
             dup = take(by_feed[(x.posted_on, x.amount_cents)])
-            kind = "possible" if dup is not None else ""
-        out.append((dup, kind))
+            out[i] = (dup, "possible" if dup is not None else "")
     return out
 
 
@@ -985,7 +985,11 @@ def set_included(imp: StatementImport, line_ids, *, actor) -> None:
             include = line.pk in wanted
             if include != line.include:
                 line.include = include
-                line.save(update_fields=["include"])
+                # Left out by a person, not by the closed month: it stays out when
+                # the month reopens (recheck_closed_months).
+                if not include and line.problem == CLOSED_MONTH:
+                    line.problem = ""
+                line.save(update_fields=["include", "problem"])
 
 
 def set_figures(

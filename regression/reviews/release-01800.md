@@ -19,6 +19,10 @@ The review ran on 2026-12-24. Three independent read-only reviewers (bugs, claim
 
 A second look at those fixes found three lows in the marks for features that are off (SIR-601 to SIR-603), all fixed, and one info point left as it is (SIR-604): a few quoted passages still follow one that was left out.
 
+## After the rebuild on 0.179.7
+
+Two more rounds, two reviewers each, found one medium and a few lows. SIR-501 (medium): the scoring command could not start in the image, which has no YAML reader; its questions are JSON now, and it was run inside the image. The lows were wording in the quoted manuals: sections that did not name their feature, a number beside a setting the board can change, quotes cut inside brackets, and a restart page that has no "tonight". Four small points went to the catch-up list (#640).
+
 ## Not this release's
 
 - **SEC-002 (low):** bandit reported two lines of a test that came with 0.179.6; fixed there.

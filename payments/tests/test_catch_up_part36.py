@@ -78,6 +78,15 @@ def test_an_older_answer_never_undoes_a_recorded_payment(client, w, stale):
     assert _refresh(checkout).state == CheckoutState.PAID
 
 
+def test_an_older_answer_never_ends_a_bank_payment_under_way(client, w):
+    checkout = _start(client, w)
+    behind = _refresh(checkout)  # read while the payer was still paying
+    flow._set_state(_refresh(checkout), CheckoutState.PROCESSING)
+    flow._set_state(behind, CheckoutState.EXPIRED)
+    assert behind.state == CheckoutState.PROCESSING
+    assert _refresh(checkout).state == CheckoutState.PROCESSING
+
+
 def test_a_failed_answer_read_before_the_payment_changes_nothing(client, w):
     checkout = _paid(client, w)
     behind = _refresh(checkout)

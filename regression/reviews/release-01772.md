@@ -1,4 +1,4 @@
-# Security review: release 0.177.2 (`e64797dc..claude/project-thread-l2s07e`)
+# Security review: release 0.177.2 (`b49c9657..claude/project-thread-l2s07e`)
 
 Release 0.177.2 holds catch-up part 31: vendor approvals say what changed, the runners of a volunteer list can take someone off it, a document sent for signature can always be completed, and corrections to opening balances, voting letters, scanned documents, server set-up scripts, restores and installs.
 
@@ -23,3 +23,4 @@ The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and 
 - **EXP-002 (low, older), SIR-510 (low):** after a restore and its way back both fail, the site opens on the half-restored database, and a restart starts the worker.
 - **SIR-505, SIR-553 (low):** who is taken off a volunteer list and joins again the same day is not asked again; a request for today without a time still loses the yes.
 - **SIR-551 (low):** the line on Decisions does not mention an expired insurance certificate.
+- **SIR-9002 (info):** two check descriptions still say codes by phone come "after go-live".

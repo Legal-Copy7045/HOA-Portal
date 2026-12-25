@@ -311,7 +311,9 @@ def _ask(address: str, what: dict, data: bytes, *, most, timeout, grace=ANSWER_G
                 raise ReaderAway(BUSY)
             sizes = head.get("sizes")
             if not isinstance(sizes, list) or len(sizes) != len(most):
-                raise ReaderError(f"refused: {str(head.get('error', ''))[:60]!r}")
+                raise ReaderError(
+                    "refused"
+                )  # its words are never logged: a file may have written them
             return [
                 answer.exactly(_number(size, 0, top)) for size, top in zip(sizes, most, strict=True)
             ]

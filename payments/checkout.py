@@ -489,10 +489,12 @@ def _set_state(checkout: PendingCheckout, state: str, **extra) -> None:
     """Never over a final state: another check may have recorded the payment
     since this one read it from Stripe (catch-up #399)."""
     rows = PendingCheckout.objects.unscoped("checkout state").filter(pk=checkout.pk)
-    if state in (CheckoutState.PROCESSING, CheckoutState.EXPIRED):
-        rows = rows.exclude(
-            state__in=[CheckoutState.PAID, CheckoutState.MISMATCH, CheckoutState.FAILED]
-        )
+    final = [CheckoutState.PAID, CheckoutState.MISMATCH, CheckoutState.FAILED]
+    if state == CheckoutState.PROCESSING:
+        rows = rows.exclude(state__in=final)
+    elif state == CheckoutState.EXPIRED:
+        # A bank payment under way was completed: nobody would ask about it again.
+        rows = rows.exclude(state__in=[*final, CheckoutState.PROCESSING])
     if rows.update(state=state, state_changed_at=timezone.now(), **extra):
         checkout.state = state
     else:
