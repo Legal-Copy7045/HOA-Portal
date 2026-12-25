@@ -5134,7 +5134,7 @@ Owner: "Make the resale cert remain as is, and make a sub page which is the payo
 **Decision**: the certificate does not change. One page follows it with the total to pay at closing, a good-through date and where to send the money. The same page can be issued by itself for a refinance or when the date has passed.
 
 **Choices**:
-- *Good for 30 days*, or through a known closing date up to 60 days ahead. The total includes the assessments, interest and automatic late fees due by then, because the amount is binding.
+- *Good for 30 days*, or through a known closing date up to 60 days ahead. The total includes the assessments, interest and automatic late fees on monthly dues due by then, because the amount is binding. The page says a late fee on a special assessment installment is not in it.
 - *No fee and no extra approval* for the page by itself. Asking for it as the board or manager issues it in the same press. Nobody issues one for their own home (D65).
 - *Never corrected, only replaced*: the old page already binds the association, so an updated one is issued.
 - *A closing may always pay by check*, whatever owners are told, with no check fee. The payment recorded from the page stays on the seller's account; before this, a check dated on the day of the sale moved to the buyer's. One check pays a page: a later one is an everyday payment unless the first was reversed.
@@ -5145,7 +5145,7 @@ Owner: "Make the resale cert remain as is, and make a sub page which is the payo
 
 ## D-1099-PA. Pennsylvania's 1099 copy and the IRS access code (owner, 2026-12-25)
 
-The portal said 1099s are federal only. Payors who must file a federal 1099-NEC or 1099-MISC for Pennsylvania income also file a copy with the PA Department of Revenue by January 31 (Personal Income Tax Bulletin 2023-01). The checklist, the deadlines and the settings' help say so. An IRIS access code can take 45 days (IRS Publication 5718), so it is on the agenda in November. In the books' first calendar year the checklist asks for what the previous manager paid, because those payments count toward the same forms and are not in the portal.
+The portal said 1099s are federal only. Payors who must file a federal 1099-NEC or 1099-MISC for Pennsylvania income of an individual, a partnership or a single-member LLC also file a copy with the PA Department of Revenue by January 31 (Personal Income Tax Bulletin 2023-01). The checklist, the deadlines and the settings' help say so. An IRIS access code can take 45 days (IRS Publication 5718), so it is on the agenda in November. In the books' first calendar year the checklist asks for what the previous manager paid, because those payments count toward the same forms and are not in the portal.
 
 ## D-HANDOVER. A short list when an office changes hands (owner, 2026-12-25)
 

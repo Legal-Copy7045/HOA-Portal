@@ -352,7 +352,7 @@ words: tax 1120-h irs return 1099 accountant worksheet pennsylvania copy iris ac
 1. Open [[Tax worksheet]] from the Finance overview and pick the year.
 2. Check the tests at the top. Each figure is labeled with its line on Form 1120-H.
 3. Copy the figures to the form or send the PDF to your accountant. The portal files nothing.
-4. For the vendors' 1099s, work through the checklist on the same page in January. Each form goes to the vendor, to the IRS and to the PA Department of Revenue by January 31. In November, check that the association's IRS online filing (IRIS) access code works, because a new one can take 45 days.
+4. For the vendors' 1099s, work through the checklist on the same page in January. Each form goes to the vendor and to the IRS by January 31, and for Pennsylvania income of an individual, a partnership or a single-member LLC also to the PA Department of Revenue. In November, check that the association's IRS online filing (IRIS) access code works, because a new one can take weeks.
 
 ### Handle the sale of a home from start to finish
 for: ownership.manage
@@ -360,7 +360,7 @@ page: lot_list
 words: home sold sale closing seller buyer new owner whole process steps resale certificate transfer invite credit
 covers: Prepare a resale certificate; Record the check from a closing; Record a sale to a new owner; Invite owners to the portal; Pay an owner's credit back
 1. If the seller or the title company needs a resale certificate and the portal is set to make them, prepare and issue it under [[Resale certificates]] on the Finance overview.
-2. When the title company's check arrives, open the certificate and choose [[Record the closing check]].
+2. When the title company's check arrives, open the certificate and choose [[Record the closing check]]. If the portal made no certificate, record it on the seller's account like any other payment. If the seller owed nothing, skip this step.
 3. After the closing, open [[Homes and owners]] (under Association), open the home and choose [[Transfer to new owner]], or [[Start the transfer]] on the owners' sale request.
 4. Enter the closing date and the new owners, check it and record it.
 5. Invite the new owners under [[Invitations]] (under Association) if they have no login yet.
@@ -384,7 +384,7 @@ page: resales
 feature: resale
 words: closing check title company payoff wire payment sale arrived deposit
 1. Open [[Resale certificates]] from the Finance overview and open the sale's certificate or payoff page.
-2. Choose [[Record the closing check]]. The home, the account and the amount are filled in.
+2. Choose [[Record the closing check]]. If the seller owed nothing, there is no such button: go to step 4. The home, the account and the amount are filled in.
 3. Type the check number, correct the amount if the check says something else, and record it.
 4. Record the sale. The buyer's capital contribution is recorded there with the same check number.
 A title company may always pay by check, also when owners can't.

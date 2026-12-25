@@ -156,13 +156,21 @@ def paid_but_for_fees(entry, late_from, on, unposted=()) -> bool:
     sent = started.filter(method=Method.BANK, created_at__date__lt=late_from)
     in_time = [c for c in sent.order_by("created_at", "id") if _sent_before(c, late_from)]
     cleared = StripePayment.objects.unscoped("late charges: cleared since")
+    # Still on their way on that day: also those posted since and not sent back.
+    later = set(
+        cleared.filter(
+            checkout__in=in_time, entry__posted_on__gt=on, entry__reversed_by__isnull=True
+        ).values_list("checkout_id", flat=True)
+    )
     return allocation.month_paid(
         entry,
         before=late_from,
         on=on,
         in_time=set(cleared.filter(checkout__in=in_time).values_list("entry_id", flat=True)),
         coming=[
-            (c.base_cents, c.charge_ids) for c in in_time if c.state == CheckoutState.PROCESSING
+            (c.base_cents, c.charge_ids)
+            for c in in_time
+            if c.state == CheckoutState.PROCESSING or c.pk in later
         ],
         chosen={
             pk: ids or []
