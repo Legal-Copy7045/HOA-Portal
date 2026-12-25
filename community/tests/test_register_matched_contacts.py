@@ -395,14 +395,14 @@ def test_an_address_typed_before_the_one_for_post_is_kept_and_said(client, board
 
 def test_an_address_saved_while_the_import_runs_is_kept(client, board):
     """Saved after the last check: the file's is left out and the page says so."""
-    pat, real = _person(), ri._add_mailing
+    pat, real = _person(), ri._fill_mailing
 
     def saved_first(person, m, **who):
         ContactProfile.objects.create(person=person, mail_to_home=True)
         real(person, m, **who)
 
     record = _upload(client, _csv(PAT.format("", POST)))
-    with mock.patch.object(ri, "_add_mailing", saved_first):
+    with mock.patch.object(ri, "_fill_mailing", saved_first):
         _import(client, record)
     record.refresh_from_db()
     assert record.imported_at and record.counts["contacts"] == 0

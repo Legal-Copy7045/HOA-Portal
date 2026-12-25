@@ -1203,7 +1203,7 @@ def _add_contacts(
         return []
     # Anyone else on record is told, as of any contact detail the board changes.
     failed = []
-    for name_, add in (("phone", _add_phone), ("mailing", _add_mailing)):
+    for name_, add in (("phone", _add_phone), ("mailing", _fill_mailing)):
         if not planned[name_]:
             continue
         try:
@@ -1226,7 +1226,7 @@ def _add_phone(person, number: str, **who) -> None:
         services.add_contact_method(person, kind="phone", value=number, untyped=True, **who)
 
 
-def _add_mailing(person, m: dict, **who) -> None:
+def _fill_mailing(person, m: dict, **who) -> None:
     """Only while they still have none: an address saved since the check stays."""
     from community import services
     from community.models import ContactProfile
@@ -1237,6 +1237,12 @@ def _add_mailing(person, m: dict, **who) -> None:
             now is not None and (now.mail_to_home is not None or now.mail_street)
         ) or services.old_address(person.pk, now):
             raise services.CommunityError("They have a mailing address by now.")
+    _add_mailing(person, m, **who)
+
+
+def _add_mailing(person, m: dict, **who) -> None:
+    from community import services
+
     services.record_mailing_address(
         person,
         street=m["street"],
