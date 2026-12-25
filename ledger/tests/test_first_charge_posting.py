@@ -198,7 +198,9 @@ def test_the_next_posting_shown_counts_the_time_of_the_daily_check(w, day, hour,
     with _on(2027, 4, 5):
         _rule("golive.first_charge_on", "2027-04-15")
     with _on(2027, 4, day, hour):
-        assert autopost.next_run(services.auto_post_status()) == datetime.date(2027, 4, due)
+        assert autopost.next_run(services.auto_post_status(timezone.now())) == datetime.date(
+            2027, 4, due
+        )
 
 
 def test_the_daily_checks_time_is_the_schedules():

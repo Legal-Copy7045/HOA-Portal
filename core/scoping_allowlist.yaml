@@ -915,6 +915,7 @@
   "_apply": {uses: 1, reason: "register import: apply a choice"}
   "_deliveries": {uses: 1, reason: "register: delivery choices on record"}
   "_email_holders": {uses: 1, reason: "register import: emails in the portal"}
+  "_fill_mailing": {uses: 1, reason: "register import: an address saved since the check is kept"}
   "_holders_of": {uses: 1, reason: "register import: who has the file's emails on record, to match owners by email and name"}
   "_importer_email": {uses: 1, reason: "register import: importer email"}
   "_note_same_names": {uses: 1, reason: "register import: names on record, to say when an owner without an email may be recorded twice"}
