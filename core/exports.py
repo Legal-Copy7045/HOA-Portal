@@ -81,7 +81,10 @@ def _community(user):
                 "start": o.start_date.isoformat(),
                 "end": o.end_date.isoformat() if o.end_date else None,
             }
-            for o in Ownership.objects.for_user(user).filter(**own).select_related("lot")
+            # Their own record of it, homes they sold included.
+            for o in Ownership.objects.unscoped("export: the person's own homes")
+            .filter(**own)
+            .select_related("lot")
         ],
         "board_seats": [
             {"start": s.term_start.isoformat()}

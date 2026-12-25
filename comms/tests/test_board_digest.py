@@ -220,3 +220,14 @@ def test_my_profile_choice_is_for_board_members_only_and_saved(client, board):
     with system_access("test"):
         profile = ContactProfile.objects.filter(person=owner.person).first()
     assert profile is None or profile.board_email_mode == "now"
+
+
+def test_what_waits_still_goes_after_going_back_to_immediately(board):
+    """#395: the updates held for the digest were never sent."""
+    _mode(board, "weekly")
+    mail_board([board.email], subject="Renewals coming up", body="See " + _link("a"))
+    assert board_digest.send_digests("daily") == 0  # still theirs, on their own day
+    _mode(board, "now")
+    assert board_digest.send_digests("daily") == 1
+    assert "Renewals coming up" in mail.outbox[-1].body
+    assert not BoardDigestItem.objects.exists()

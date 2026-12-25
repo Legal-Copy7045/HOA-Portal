@@ -36,7 +36,7 @@ from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from core import fresh_mfa, phones, policy
-from core.money import parse_cents
+from core.money import format_cents, parse_cents
 from core.net import client_ip, network_of
 from operations import certificate_reader, vendor_crypto
 from operations import vendor_onboarding as vo
@@ -370,7 +370,7 @@ def _initial(rnd: OnboardingRound) -> dict:
     out = dict(rnd.answers or {})
     for key in ("coi_gl_amount_cents", "coi_auto_amount_cents"):
         if out.get(key):
-            out[key] = f"{int(out[key]) // 100:,}"
+            out[key] = format_cents(int(out[key])).lstrip("$").removesuffix(".00")
     if out.get("terms_accepted") and out.get("terms_version") != vo.current_terms()[0]:
         out["terms_accepted"] = False  # an earlier version's: they read the new one first
     return out

@@ -511,6 +511,7 @@ def _event_date(on, check: VendorCheck, what: str) -> datetime.date:
 
 def mark_cleared(check: VendorCheck, *, on=None, bank_transaction=None, actor, request=None):
     require(actor, "vendor_check.issue")
+    day = on
     on = _event_date(on, check, "cleared")
     if bank_transaction is not None and bank_transaction.amount_cents != -check.amount_cents:
         raise VendorCheckError("That bank line is not this check's amount.")
@@ -528,6 +529,8 @@ def mark_cleared(check: VendorCheck, *, on=None, bank_transaction=None, actor, r
             raise VendorCheckError(LINE_USED)
         if settle.pays_bills(bank_transaction):
             raise VendorCheckError(settle.PAYS_BILL)
+        if day is None:
+            on = _event_date(bank_transaction.posted_on, check, "cleared")
     if status(check) != "issued":
         _refused_own(actor, check, "clear", request)
         raise VendorCheckError(NOT_CLEARABLE)

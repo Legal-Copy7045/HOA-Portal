@@ -355,8 +355,13 @@ def _account(pk: int, user) -> Timeline:
         own_now = account.lot_id in roles.account_lot_ids and account.is_active
         if not (own_now or account.pk in roles.former_account_ids):
             raise Http404  # another owner's period of a home (a buyer, a seller)
-    entries = LedgerEntry.objects.for_user(user).filter(account=account).select_related("posted_by")
-    out = _ledger(entries)
+    # The page of an account was checked above; a former owner's own account is not in the
+    # list of entries a present owner reads.
+    out = _ledger(
+        LedgerEntry.objects.unscoped("timeline of an account the person may open")
+        .filter(account=account)
+        .select_related("posted_by")
+    )
     if staff:
         out += _audit([("community.account", account.pk)])
     back = reverse("lot_detail", args=[account.lot_id]) if staff else reverse("my_account")

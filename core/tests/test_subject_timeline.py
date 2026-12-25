@@ -225,3 +225,27 @@ def test_pages_render_with_filters(w, client):
     assert client.get(reverse("timeline_lot", args=[w["lot_b"].pk])).status_code == 404
     detail = client.get(reverse("arc_detail", args=[w["arc_a"].pk])).content.decode()
     assert reverse("timeline_arc", args=[w["arc_a"].pk]) in detail
+
+
+def test_a_former_owner_still_reads_their_own_account(w):
+    """#400: it opened empty after the sale; the buyers' account stays closed to them."""
+    from community import services as community
+
+    account = Account.objects.unscoped("t").get(lot=w["lot_a"], closed_on__isnull=True)
+    buyer = make_member()
+    community.transfer_lot(w["lot_a"], new_owners=[buyer.person], actor=SYSTEM)
+    t = subject_timeline.for_subject("account", account.pk, w["owner_a"])
+    assert any(e.source == "money" and e.amount_cents == 2500 for e in t.entries)
+    now = Account.objects.unscoped("t").get(lot=w["lot_a"], closed_on__isnull=True)
+    for pk, who in ((now.pk, w["owner_a"]), (account.pk, buyer)):
+        with pytest.raises(subject_timeline.Http404):
+            subject_timeline.for_subject("account", pk, who)
+
+
+def test_the_download_of_my_data_names_the_homes_i_sold(w):
+    from community import services as community
+    from core.exports import export_for
+
+    community.transfer_lot(w["lot_a"], new_owners=[make_member().person], actor=SYSTEM)
+    homes = export_for(w["owner_a"])["community"]["ownerships"]
+    assert [h["address"] for h in homes] == [w["lot_a"].label] and homes[0]["end"]

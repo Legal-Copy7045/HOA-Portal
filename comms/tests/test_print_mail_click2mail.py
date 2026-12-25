@@ -571,7 +571,7 @@ def test_a_delivered_certified_letter_shows_its_tracking_number_and_is_no_longer
     job["tracking"] = [("9407111899223197428490", "Delivered")]
     print_mail.poll()
     tracking_calls = [x for x in c["c2m"].calls if x["path"].endswith("/tracking")]
-    assert {"trackingType": "Certified"} in [x["query"] for x in tracking_calls]
+    assert {"trackingType": "IMPB"} in [x["query"] for x in tracking_calls]
     rows = {r["piece"].pk: r for r in print_mail.piece_rows(result.provider_mailing)}
     assert rows[certified.pk]["tracking"] == "9407111899223197428490"
     assert rows[certified.pk]["words"] == "Delivered"

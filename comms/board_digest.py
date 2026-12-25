@@ -65,13 +65,14 @@ def send_digests(mode: str) -> int:
     with system_access("board digest"):
         from community.models import ContactProfile
 
-        people = ContactProfile.objects.filter(board_email_mode=mode).values_list(
-            "person__user_id", flat=True
-        )
+        people = ContactProfile.objects.filter(board_email_mode=mode)
+        if mode == "daily":
+            # And what still waits for someone who went back to each email as it happens.
+            people = people | ContactProfile.objects.exclude(board_email_mode__in=MODES)
         user_ids = set(
-            BoardDigestItem.objects.filter(user_id__in=list(people)).values_list(
-                "user_id", flat=True
-            )
+            BoardDigestItem.objects.filter(
+                user_id__in=list(people.values_list("person__user_id", flat=True))
+            ).values_list("user_id", flat=True)
         )
         for user_id in sorted(user_ids):
             items = list(BoardDigestItem.objects.filter(user_id=user_id).select_related("user"))

@@ -248,7 +248,8 @@ def _coverage_initial(policy=None, *, kind=None, reading_rows=None):
         parts, lines = insurance.coverage_rows(policy)
     else:
         parts, lines = [], []
-    parts = [dict(p) for p in parts] + [{} for _ in range(EXTRA_PARTS)]
+    room = max(insurance.MAX_PARTS - len(parts), 0)
+    parts = [dict(p) for p in parts] + [{} for _ in range(min(EXTRA_PARTS, room))]
     have = {x["kind"] for x in lines}
     lines = [dict(x) for x in lines]
     for slot in insurance.slots_for(kind or (policy.kind if policy else None)):

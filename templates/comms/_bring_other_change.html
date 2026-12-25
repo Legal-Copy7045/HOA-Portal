@@ -1,4 +1,4 @@
-{% load portal %}{% if r.can_change %}<details class="bring-change"><summary{% clarity_unmask %}>Change{% if not social.sees_homes and g.rows|length > 1 %} {{ r.who }}'s{% endif %}</summary><div class="change-body">
+{% load portal %}{% if r.can_change %}<details class="bring-change"><summary><span{% clarity_unmask %}>Change</span>{% if not social.sees_homes and g.rows|length > 1 %} {{ r.who }}'s{% endif %}</summary><div class="change-body">
   <form method="post" action="{% url 'event_bring_action' r.line.pk 'change' %}" class="inline-fields">{% csrf_token %}
     <label for="bi-{{ r.line.pk }}">What</label><input id="bi-{{ r.line.pk }}" type="text" name="item" value="{{ r.line.item }}" maxlength="80" required>
     <label for="bq-{{ r.line.pk }}">How many</label><input id="bq-{{ r.line.pk }}" type="number" name="quantity" value="{{ r.line.quantity }}" min="1" max="999" class="qty" inputmode="numeric">

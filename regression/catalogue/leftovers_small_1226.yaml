@@ -1,0 +1,16 @@
+# Small points that reviews of earlier releases left (catch-up builder, 2026-12-25).
+- feature: "The helper names the address letters go to and the next meeting of the kind asked for"
+  since: "0.205.0"
+  match: ["^unit:community/tests/test_assistant_mine.py::"]
+- feature: "Board updates still held for a digest go out when the member goes back to each email as it happens; an email about a closed work order counts as closed"
+  since: "0.205.0"
+  match: ["^unit:comms/tests/test_board_digest.py::", "^unit:comms/tests/test_inbox_filing_073.py::"]
+- feature: "A check cleared by a bank line has the bank's date; the vendor form keeps the cents of an insurance amount; a policy with 12 parts can be saved"
+  since: "0.205.0"
+  match: ["^unit:operations/tests/test_payouts.py::", "^unit:operations/tests/test_vendor_onboarding.py::", "^unit:documents/tests/test_insurance_fields.py::"]
+- feature: "Download my data names the homes a person sold, and a former owner's account history is not empty"
+  since: "0.205.0"
+  match: ["^unit:core/tests/test_subject_timeline.py::"]
+- feature: "A file over the size limit gets the page that says so, and Remove photo removes also with a new photo chosen"
+  since: "0.205.0"
+  match: ["^unit:core/tests/test_upload_progress.py::"]

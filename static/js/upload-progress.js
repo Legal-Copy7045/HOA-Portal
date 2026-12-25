@@ -96,6 +96,8 @@
       ui.status.classList.remove("upload-error");
       var data = new FormData(form);
       var submitter = event.submitter;
+      // A button with an address of its own ("Remove photo") goes there.
+      var own = submitter && submitter.hasAttribute("formaction") ? submitter.formAction : "";
       if (submitter && submitter.name) data.append(submitter.name, submitter.value);
       Array.prototype.forEach.call(form.querySelectorAll("button, input[type=submit]"), function (b) {
         if (!b.disabled) { b.disabled = true; b.setAttribute("data-upload-disabled", "1"); }
@@ -105,7 +107,7 @@
       ui.status.textContent = "Uploading… 0%";
 
       var xhr = new XMLHttpRequest();
-      xhr.open((form.method || "post").toUpperCase(), form.action || window.location.href);
+      xhr.open((form.method || "post").toUpperCase(), own || form.action || window.location.href);
       xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
       xhr.upload.addEventListener("progress", function (e) {
         if (!e.lengthComputable) return;
@@ -132,7 +134,7 @@
           done("The file could not be added (error " + xhr.status + "). Try again, or choose another file.");
         } else if (type.indexOf("text/html") !== -1) {
           xhr.response.text().then(function (html) {
-            if (redirected(form, xhr)) {
+            if (redirected(form, xhr, own)) {
               // A saved upload (the server answered with a redirect, which the
               // browser followed): open that page for real. Its messages were
               // already read by that request, so they travel along.
@@ -174,9 +176,9 @@
 
   // The browser followed a redirect when the answer came from another
   // address than the one the form was sent to.
-  function redirected(form, xhr) {
+  function redirected(form, xhr, own) {
     if (!xhr.responseURL) return false;
-    var sent = form.getAttribute("action") || window.location.href;
+    var sent = own || form.getAttribute("action") || window.location.href;
     return withoutHash(xhr.responseURL) !== withoutHash(sent);
   }
 

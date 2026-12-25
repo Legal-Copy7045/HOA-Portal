@@ -1211,6 +1211,8 @@
   "uses_phone_codes": {uses: 1, reason: "elevation guard"}
 "core/emergency_sheet.py":
   "sysadmins": {uses: 1, reason: "printed emergency sheet: the sysadmins' names and sign-in emails, printed by a sysadmin and compared by the daily reminder (no actor)"}
+"core/exports.py":
+  "_community": {uses: 1, reason: "The person's own record of every home they owned, sold ones included; filtered to the signed-in person, whose list of present homes would leave those out"}
 "core/growth.py":
   "files_total": {uses: 1, reason: "uploaded file sizes"}
 "core/keep_config.py":
@@ -1259,6 +1261,7 @@
   "_lot_number": {uses: 1, reason: "sole board: lot number"}
   "board_people_now": {uses: 1, reason: "sole board: members"}
 "core/subject_timeline.py":
+  "_account": {uses: 1, reason: "The account was opened above only for staff, its present owner or its own former owner; the entries of that one account follow"}
   "_election": {uses: 2, reason: "SEC-002: an election's candidates on the board's subject timeline; timeline: ballots cast per day, counts only"}
   "_files": {uses: 1, reason: "timeline: files of a subject already in scope"}
   "_own_accounts": {uses: 1, reason: "timeline: the viewer's own former accounts, to keep their history"}
