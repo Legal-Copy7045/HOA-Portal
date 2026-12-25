@@ -3,6 +3,7 @@
 import pytest
 from django.core import mail
 from django.urls import reverse
+from django.utils import timezone
 
 from comms import threads
 from comms.models import DigestItem
@@ -207,4 +208,8 @@ def test_one_refused_address_never_stops_the_other_summaries(monkeypatch):
     assert len(mail.outbox) == 2
     assert [i.user for i in DigestItem.objects.all()] == [people[1]]
     refused.clear()
-    assert send_digests() == 1 and len(mail.outbox) == 3
+    # What came up since the run's own time waits for the next one: nobody gets two.
+    then = timezone.now()
+    DigestItem.objects.create(user=people[0], subject="Newer", link=reverse("home"))
+    assert send_digests(until=then) == 1 and len(mail.outbox) == 3
+    assert [i.subject for i in DigestItem.objects.all()] == ["Newer"]

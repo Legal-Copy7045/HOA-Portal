@@ -376,7 +376,9 @@ JOBS: dict[str, Work] = {
     "file_month_statements": _again(
         "A closed month's financial statements are not in Documents yet.", "documents"
     ),
-    "build_audit_export": _again("An audit export was not built.", "audit_exports"),
+    "build_audit_export": _page(
+        "An audit export was not built.", "Ask for the export again.", "audit_exports"
+    ),
     "anomaly_checks": _again("The daily check for unusual entries did not run.", "anomalies"),
     "learned_rules": _again("The monthly list of new bank line rules was not sent.", "bank_feed"),
     "draft_next_budget": _again("Next year's budget was not drafted.", "budgets"),
@@ -410,6 +412,7 @@ RUNS: dict[str, Work] = {
     "comms.owner_communication": _again(
         "An owner notice the board approved has not reached everyone by email.",
         "owner_communications",
+        people=True,
         urgent=True,
     ),
     "comms.inbox_documents": _again("The email's documents were not read.", "inbox"),
@@ -419,12 +422,22 @@ RUNS: dict[str, Work] = {
         "my_items",
     ),
     "documents.added_read": _again("The document was not sorted.", "documents"),
-    "governance.letter_draft": _again("The letter was not drafted.", "board_letters"),
+    # A second try by itself could write over what was typed since.
+    "governance.letter_draft": _page(
+        "The letter was not drafted.",
+        "Open the letter and ask for the draft again.",
+        "board_letters",
+    ),
     "ledger.opening_statements": _again(
-        "Some owners have not received their opening statement.", "ledger_home", urgent=True
+        "Some owners have not received their opening statement.",
+        "ledger_home",
+        people=True,
+        urgent=True,
     ),
     "ledger.bank_statement_read": _again("The bank statement was not read.", "bank_feed"),
-    "ledger.year_end_package": _again("The year-end package was not built.", "ledger_home"),
+    "ledger.year_end_package": _page(
+        "The year-end package was not built.", "Ask for the package again.", "ledger_home"
+    ),
 }
 
 # Health checks (core.health.CHECKS) that watch something the board relies on: failing this
@@ -515,6 +528,21 @@ CHECKS: dict[str, tuple[str, int, Work]] = {
             "The portal can't tell where a letter is. The letters themselves still go.",
             "Ask a sysadmin to check USPS on Keys and connections.",
             "keys_connections",
+        ),
+    ),
+}
+
+# What a job notices and a person settles (``failed_work.report``): title, work.
+REPORTS: dict[str, tuple[str, Work]] = {
+    "statements_refused": (
+        "Some homes' statement emails were refused",
+        _page(
+            "Nobody in these homes got this month's statement by email. They can read it in My "
+            "account.",
+            "Open Sends to see whose email was refused. If the email service was down, send the "
+            "statement again from each home's account.",
+            "sends",
+            urgent=True,
         ),
     ),
 }

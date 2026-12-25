@@ -898,7 +898,7 @@ def run_reminders(today: datetime.date | None = None) -> dict:
     """Daily: email the reminders that are due. One request's failure never
     stops the rest."""
     today = today or timezone.localdate()
-    reminded = emailed = 0
+    reminded = emailed = failed = 0
     for w in collect(today=today):
         try:
             if not w.reminder_due(today):
@@ -907,10 +907,13 @@ def run_reminders(today: datetime.date | None = None) -> dict:
                 n = send_reminder(w)
         except Exception:
             logger.exception("arc.approval_reminder_failed", extra={"request_id": w.req.pk})
+            failed += 1
             continue
         if n:
             reminded += 1
             emailed += n
+    if failed:  # run again for these only (D-FAILED-WORK)
+        raise RuntimeError(f"{failed} approval reminder(s) failed")
     return {"reminded": reminded, "emailed": emailed}
 
 

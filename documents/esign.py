@@ -1608,7 +1608,7 @@ def record_pdf(signed: SignedDocument) -> bytes:
 def complete_due() -> int:
     """Sweep: complete any fully signed envelope whose completion did not run
     (an error after the last signature)."""
-    done = 0
+    done = failed = 0
     ended = SignatureEvent.objects.filter(kind__in=[EventKind.COMPLETED, EventKind.CANCELLED])
     for envelope in SignatureEnvelope.objects.exclude(pk__in=ended.values("envelope_id")):
         if all_signed(state(envelope)):
@@ -1617,6 +1617,9 @@ def complete_due() -> int:
                     done += 1
             except Exception:
                 logger.exception("esign.complete_failed", extra={"envelope_id": envelope.pk})
+                failed += 1
+    if failed:  # run again for these only (D-FAILED-WORK)
+        raise RuntimeError(f"{failed} signed document(s) could not be completed")
     return done
 
 

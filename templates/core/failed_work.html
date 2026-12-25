@@ -9,7 +9,7 @@
   <section class="card" id="needs-someone"><h2>Needs someone</h2>
     {% if open %}<ul class="list">{% for item in open %}<li data-testid="failed-open"><div class="grow"><div class="title">{{ item.title }}</div>
       <div class="small">{{ item.effect }}</div>
-      <div class="small"><strong>What to do:</strong> {{ item.step }}</div>
+      <div class="small"><strong>What to do:</strong> {{ item.step|place_links:request.user }}</div>
       <div class="small muted">Since {{ item.row.first_at|date:"M j, g:i A" }}{% if technical %}. Technical: {{ item.row.source }} {{ item.row.key }}, failed {{ item.row.count }} time{{ item.row.count|pluralize }}, last {{ item.row.last_at|date:"M j, g:i A" }}{% endif %}</div></div>
       <div class="decide-row">{% if item.can_run %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="row" value="{{ item.row.pk }}"><input type="hidden" name="do" value="again"><button type="submit" class="small">Run it again<span class="sr-only">: {{ item.title }}</span></button></form>{% endif %}
         {% if item.url %}<a class="btn small secondary" href="{{ item.url }}">Open the page<span class="sr-only"> for {{ item.title }}</span></a>{% endif %}

@@ -4,6 +4,7 @@ month, what it says, the attached PDF, the autopay hook and the audit."""
 import datetime
 import sys
 import types
+from unittest import mock
 
 import pytest
 from django.urls import reverse
@@ -343,6 +344,25 @@ def test_a_statement_that_failed_ends_the_run_as_failed_and_only_it_is_sent_agai
     new = mailoutbox[before:]
     assert w["owner"].email in [a for m in new for a in m.to]
     assert not {a for m in new for a in m.to} & {a for m in mailoutbox[:before] for a in m.to}
+
+
+def test_a_home_whose_every_statement_email_was_refused_is_told_to_the_board(w, monkeypatch):
+    """D-FAILED-WORK: it counts as sent for the month, so no run repeats it: a person looks."""
+    from core import failed_work
+    from core.models import FailedWork
+    from ledger.tasks import send_statement_emails
+
+    monkeypatch.setattr(
+        "django.core.mail.message.EmailMessage.send", mock.Mock(side_effect=OSError("refused"))
+    )
+    send_statement_emails(YEAR, MONTH)
+    send_statement_emails(YEAR, MONTH)  # nothing new
+    row = FailedWork.objects.get()
+    assert (row.state, row.count) == (FailedWork.State.OPEN, 2)  # homes
+    work = failed_work.work_of(row)
+    assert work.urgent and "Sends" in work.do and not failed_work.can_run(row)
+    failed_work.collect_checks(timezone.now())  # no health check ends it: a person does
+    assert FailedWork.objects.get().state == FailedWork.State.OPEN
 
 
 # --- 0.86.0 release review B1: the footer follows the one delivery choice ---------------

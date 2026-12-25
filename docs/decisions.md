@@ -5401,6 +5401,10 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **One person presses.** Running again repeats what was already allowed, with the same amounts and people, so there is no second approval and no passkey check. This includes a backup, which a board member can otherwise not start.
 
+**A new run, not the old one.** Running a job again starts a new job with the same arguments, copied unread: a few jobs read their own count of tries as "sent before". What waits for its turn for more than three hours is told as well.
+
+**A statement email refused for everyone in a home** counts as sent for the month (the mark is append-only), so it is not run again. The board gets one item with the number of homes and sends those statements from each home's account.
+
 **After a restore** nothing runs again by itself for a day: the portal's marks of what it sent and charged are then those of the backup. The board presses, after a look.
 
 **Trade-off**: a failure is told up to two and a half hours after it happened, or later when it waits for the morning, in exchange for silence when it repairs itself. The words are for the job, not the cause; the cause stays in Error reports, for the sysadmin.

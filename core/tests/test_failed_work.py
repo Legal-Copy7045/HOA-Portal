@@ -4,6 +4,7 @@ tried again where that is safe, and otherwise told to the board once, with what 
 from __future__ import annotations
 
 import datetime
+from unittest import mock
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -93,6 +94,18 @@ def _status(job_id):
     return failed_work._job_status(job_id)
 
 
+def _again(job_id):
+    """The run started in place of a failed one: a new job with the same arguments."""
+    found = _sql(
+        "SELECT n.id FROM procrastinate_jobs n JOIN procrastinate_jobs o ON o.id = %s "
+        "AND n.task_name = o.task_name AND n.args = o.args AND n.id > o.id "
+        "WHERE n.status = 'todo'",
+        [job_id],
+    )
+    assert _status(job_id) == "failed" and len(found) < 2
+    return found[0][0] if found else None
+
+
 def _ends(job_id, status, at):
     """The worker ran the job again and it ended so."""
     _sql("UPDATE procrastinate_jobs SET status = %s WHERE id = %s", [status, job_id])
@@ -109,11 +122,10 @@ def test_a_failed_job_is_run_again_by_itself_and_nobody_is_bothered(president):
     row = FailedWork.objects.get()
     assert (row.key, row.state, row.count) == ("late_fees", State.TRYING, 1)
     assert row.next_try_at == _ago(minutes=2) + failed_work.WAITS[0]
-    assert _status(job) == "failed"
+    assert not _again(job)
     later = NOON + datetime.timedelta(minutes=10)
     failed_work.sweep(later)
-    assert _status(job) == "todo"
-    _ends(job, "succeeded", later + datetime.timedelta(minutes=1))
+    _ends(_again(job), "succeeded", later + datetime.timedelta(minutes=1))
     failed_work.sweep(later + datetime.timedelta(minutes=5))
     row.refresh_from_db()
     assert (row.state, row.how, row.told_at) == (State.DONE, "again", None)
@@ -131,7 +143,7 @@ def test_after_three_more_tries_the_board_is_told_once(
             assert not BoardNotice.objects.exists()
             now += wait
             failed_work.sweep(now)
-            assert _status(job) == "todo"
+            job = _again(job)
             _ends(job, "failed", now + datetime.timedelta(seconds=1))
             now += datetime.timedelta(minutes=1)
         failed_work.sweep(now)
@@ -149,9 +161,9 @@ def test_after_three_more_tries_the_board_is_told_once(
 def test_what_writes_to_people_waits_for_the_day():
     job = _job("comms.tasks.weekly_digest", "failed", ("failed", _ago(NIGHT, minutes=30)))
     failed_work.sweep(NIGHT)
-    assert _status(job) == "failed"
+    assert not _again(job)
     failed_work.sweep(NIGHT.replace(hour=9))
-    assert _status(job) == "todo"
+    assert _again(job)
 
 
 def test_a_later_scheduled_run_that_works_ends_the_trouble(president):
@@ -203,7 +215,7 @@ def test_an_announcement_is_never_emailed_again_by_itself(president):
     job = _job("comms.tasks.email_announcement", "failed", ("failed", _ago(minutes=5)))
     failed_work.sweep(NOON)
     failed_work.sweep(NOON + datetime.timedelta(days=1))
-    assert _status(job) == "failed"
+    assert not _again(job)
     row = FailedWork.objects.get()
     assert row.state == State.OPEN and not failed_work.can_run(row)
     with pytest.raises(failed_work.CannotRun):
@@ -217,6 +229,32 @@ def test_the_same_run_waiting_already_is_not_started_twice():
     assert (_status(job), _status(waiting)) == ("failed", "todo")
     row = FailedWork.objects.get()
     assert row.tries == 0 and row.next_try_at == NOON + failed_work.BLOCKED_WAIT
+    failed_work.sweep(NOON + datetime.timedelta(hours=3))  # it still waits: a person looks
+    row.refresh_from_db()
+    assert row.state == State.OPEN
+
+
+def test_a_single_job_run_again_stays_one_trouble():
+    first = _job("arc.tasks.send_arc_decision_email", "failed", ("failed", _ago(minutes=20)))
+    failed_work.sweep(NOON)
+    second = _again(first)
+    _ends(second, "failed", NOON + datetime.timedelta(minutes=1))
+    failed_work.sweep(NOON + datetime.timedelta(minutes=5))
+    row = FailedWork.objects.get()
+    assert (row.count, row.ref, row.tries) == (2, second, 1)
+    failed_work.sweep(NOON + datetime.timedelta(hours=1))
+    _ends(_again(second), "succeeded", NOON + datetime.timedelta(minutes=61))
+    failed_work.sweep(NOON + datetime.timedelta(minutes=65))
+    failed_work.sweep(NOON + datetime.timedelta(minutes=70))
+    row = FailedWork.objects.get()  # the two that failed are no troubles of their own
+    assert (row.state, row.how) == (State.DONE, "again")
+
+
+def test_a_job_long_gone_says_to_do_it_from_its_page(president):
+    row = _open("send_arc_decision_email", key="send_arc_decision_email:999999", ref=999999)
+    [item] = failed_work.shown(president, NOON)["open"]
+    assert item.row == row and not item.can_run
+    assert "too long ago" in item.step and "Dealt with" in item.step
 
 
 def test_failures_from_before_the_watch_began_stay_quiet():
@@ -236,13 +274,13 @@ def test_a_job_whose_worker_died_is_freed_and_run_again():
         "INSERT INTO procrastinate_workers (last_heartbeat) VALUES (%s) RETURNING id", [now]
     )
     old = ("started", _ago(now, minutes=30))
-    dead = _job("ledger.tasks.build_audit_export", "doing", old)
+    dead = _job("ledger.tasks.file_month_statements", "doing", old)
     running = _job("ledger.tasks.anomaly_checks", "doing", old, worker=alive)
     young = _job("ledger.tasks.late_fees", "doing", ("started", _ago(now, minutes=2)))
     failed_work.sweep(now)
     assert (_status(running), _status(young)) == ("doing", "doing")
     row = FailedWork.objects.get()
-    assert row.key == f"build_audit_export:{dead}" and _status(dead) == "todo"
+    assert row.key == f"file_month_statements:{dead}" and _again(dead)
 
 
 def _ran(task, at, periodic_id=""):
@@ -289,6 +327,14 @@ def test_a_daily_run_starts_late_only_when_it_was_missed(last, now, starts):
     assert bool(_waiting("core.tasks.emergency_sheet_reminder")) is starts
 
 
+@pytest.mark.parametrize("day", [14, 15, 18])  # Thursday, Friday, the Monday after
+def test_a_weekday_run_starts_late_on_any_weekday(day):
+    due = NOON.replace(day=day, hour=9)
+    _ran("comms.tasks.owner_notices", due - datetime.timedelta(days=3 if day == 18 else 1))
+    failed_work.sweep(due.replace(hour=11))
+    assert _waiting("comms.tasks.owner_notices")
+
+
 def test_a_job_that_never_ran_here_is_not_late():
     failed_work.sweep(NOON)
     assert _sql("SELECT count(*) FROM procrastinate_jobs") == [(0,)]
@@ -303,11 +349,21 @@ def test_after_a_restore_nothing_runs_again_without_a_person(president):
     _ran("ledger.tasks.late_fees", _ago(days=2))
     failed_work.sweep(NOON)
     failed_work.sweep(NOON + datetime.timedelta(hours=2))
-    assert _status(job) == "failed" and not _waiting("ledger.tasks.late_fees")
+    assert not _again(job) and not _waiting("ledger.tasks.late_fees")
     row = FailedWork.objects.get()
     assert row.state == State.OPEN and BoardNotice.objects.count() == 1
     failed_work.press(president, row.pk)
-    assert _status(job) == "todo"
+    assert _again(job)
+
+
+def test_what_waited_for_its_next_try_waits_for_a_person_after_a_restore(president):
+    old = _job("ledger.tasks.late_fees", "failed", ("failed", _ago(minutes=2)))
+    failed_work.sweep(NOON)
+    ChainEpoch.objects.create(epoch="e" * 32, reason="restore", started_at=NOON)
+    new = _job("ledger.tasks.anomaly_checks", "failed", ("failed", NOON))  # after it
+    failed_work.sweep(NOON + datetime.timedelta(minutes=30))
+    assert not _again(old) and not _again(new)
+    assert set(FailedWork.objects.values_list("state", flat=True)) == {State.OPEN}
 
 
 # --- Page work, server tasks, checks --------------------------------------------------------
@@ -366,6 +422,18 @@ def test_a_reason_in_words_stays_on_the_page_it_belongs_to(president):
     assert not FailedWork.objects.exists()
 
 
+def test_a_second_try_that_ends_with_a_reason_is_told(president):
+    run = _page_run("documents.added_read", president)
+    failed_work.sweep(NOON)
+    failed_work.sweep(NOON + datetime.timedelta(minutes=10))
+    later = NOON + datetime.timedelta(minutes=12)
+    BackgroundRun.objects.filter(pk=run.pk).update(
+        state="failed", error="Choose the year first.", finished_at=later
+    )
+    failed_work.sweep(later + datetime.timedelta(minutes=1))
+    assert FailedWork.objects.get().state == State.OPEN
+
+
 def _server(kind, state, at, by=None):
     return HostTask.objects.create(
         kind=kind,
@@ -388,6 +456,26 @@ def test_a_failed_scheduled_backup_is_asked_for_again(president, monkeypatch):
     failed_work.sweep(NOON + datetime.timedelta(minutes=5))
     assert FailedWork.objects.get().how == "again"
     assert not BoardNotice.objects.exists()
+
+
+def test_a_backup_that_keeps_failing_is_told_after_three_more_tries(president, monkeypatch):
+    monkeypatch.setattr("core.host_tasks.agent_ok", lambda now: True)
+    now = NOON
+    _server("backup", "failed", now)
+    for wait in failed_work.WAITS:
+        failed_work.sweep(now)
+        now += wait
+        failed_work.sweep(now)
+        again = HostTask.objects.filter(state="requested")
+        assert again.count() == 1 and not BoardNotice.objects.exists()
+        again.update(state="failed", finished_at=now + datetime.timedelta(seconds=1))
+        now += datetime.timedelta(minutes=1)
+    failed_work.sweep(now)
+    failed_work.sweep(now + datetime.timedelta(days=1))
+    row = FailedWork.objects.get()
+    assert (row.state, row.tries) == (State.OPEN, 3)
+    assert not HostTask.objects.filter(state="requested").exists()
+    assert row.told_at or row.own
 
 
 def test_a_failed_update_is_told_and_a_restore_is_not_told_twice(president):
@@ -476,7 +564,7 @@ def test_the_page_runs_it_again_and_says_so_in_the_log(who, request):
 
 def test_a_press_that_fails_again_comes_straight_back_without_another_email(president):
     row = _open(told_at=_ago(hours=5))
-    failed_work.press(president, row.pk)
+    row = failed_work.press(president, row.pk)
     _ends(row.ref, "failed", NOON + datetime.timedelta(minutes=1))
     failed_work.sweep(NOON + datetime.timedelta(minutes=5))
     row.refresh_from_db()
@@ -541,3 +629,62 @@ def test_one_broken_step_does_not_stop_the_rest(monkeypatch, president):
     with pytest.raises(RuntimeError):
         failed_work.sweep(NOON)
     assert BoardNotice.objects.count() == 1
+
+
+def test_the_parts_of_a_job_all_run_and_it_still_ends_as_failed():
+    done = []
+
+    def broken():
+        raise OSError("first")
+
+    with pytest.raises(OSError, match="first"):
+        failed_work.run_all((broken, lambda: done.append(1), lambda: done.append(2)))
+    assert done == [1, 2] and failed_work.run_all((lambda: 3, lambda: 4)) == [3, 4]
+
+
+@pytest.mark.parametrize(
+    ("task", "first", "later"),
+    [
+        (
+            "arc.tasks.arc_approval_reminders",
+            "arc.approval_notice.run_reminders",
+            ("arc.appeals.run_reminders", "arc.completion.run_reminders"),
+        ),
+        (
+            "documents.tasks.esign_daily",
+            "documents.esign.complete_due",
+            ("documents.esign.standing_sweep", "documents.esign.send_reminders"),
+        ),
+        (
+            "payments.tasks.daily_sync",
+            "payments.sync.poll_recorded",
+            ("payments.sync.sync_balance", "payments.sync.reconcile"),
+        ),
+    ],
+)
+def test_a_job_made_of_parts_does_the_others_when_one_breaks(monkeypatch, task, first, later):
+    from django.utils.module_loading import import_string
+
+    ran = []
+    monkeypatch.setattr(first, _raise)
+    for name in later:
+        monkeypatch.setattr(name, lambda name=name: ran.append(name) or 0)
+    monkeypatch.setattr("core.environment.paused", lambda name: False)
+    with pytest.raises(OSError):
+        import_string(task)(timestamp=0)
+    assert ran == list(later)
+
+
+def _raise(*args, **kw):
+    raise OSError("broken")
+
+
+def test_an_audit_export_that_was_not_built_ends_as_failed(monkeypatch):
+    from types import SimpleNamespace
+
+    from ledger import tasks
+
+    monkeypatch.setattr("ledger.models.AuditExport.objects", mock.MagicMock(), raising=False)
+    monkeypatch.setattr("ledger.books.audit_export.build", lambda e: SimpleNamespace(ok=False))
+    with pytest.raises(RuntimeError, match="not built"):
+        tasks.build_audit_export(1)

@@ -260,9 +260,17 @@ _WHY_LINES = [
 ]
 
 
-def send_for_account(account: Account, *, year: int, month: int, term: Term | None = None) -> int:
+def send_for_account(
+    account: Account,
+    *,
+    year: int,
+    month: int,
+    term: Term | None = None,
+    refused: list[int] | None = None,
+) -> int:
     """Email this month's statement to the account's people, once. Returns
-    how many emails were sent (0 when it was sent before or nobody wants it)."""
+    how many emails were sent (0 when it was sent before or nobody wants it).
+    ``refused`` gets the account when no email went and no letter goes instead."""
     from ledger import services
     from ledger.accounts import current_account_id, no_sale_meanwhile
     from payments import pay_codes
@@ -340,6 +348,8 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
         logger.warning("ledger.statement_email_failed", extra={"failed": failed})
     if no_login_failed:
         _mail_after_failed_email(account, year=year, month=month)
+    elif failed and not sent and refused is not None:
+        refused.append(account.pk)
     return sent
 
 
@@ -423,6 +433,7 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
 
     term = charge_term()
     accounts = emails = failed = 0
+    refused: list[int] = []
     with system_access("statement emails"):
         rows = list(Account.objects.active().select_related("lot").order_by("lot__number"))
     # A bill is never emailed by itself to an owner in bankruptcy; My account still has
@@ -433,7 +444,7 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
         if hold is not None and hold.reason == HoldReason.BANKRUPTCY:
             continue
         try:
-            n = send_for_account(account, year=year, month=month, term=term)
+            n = send_for_account(account, year=year, month=month, term=term, refused=refused)
         except Exception:
             logger.warning("ledger.statement_email_account_failed", extra={"count": 1})
             failed += 1
@@ -461,5 +472,11 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
     except Exception:
         logger.warning("ledger.paper_statements_failed", extra={"count": 1})
         failed += 1
+    if refused:
+        # Marked as sent (once a month), so no second run repeats it: a person looks
+        # (D-FAILED-WORK).
+        from core import failed_work
+
+        failed_work.report("statements_refused", f"{year:04d}-{month:02d}", len(refused))
     logger.info("ledger.statement_emails", extra={"accounts": accounts, "emails": emails})
     return {"accounts": accounts, "emails": emails, "failed": failed}

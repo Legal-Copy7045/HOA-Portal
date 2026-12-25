@@ -64,9 +64,16 @@ def arc_approval_reminders(timestamp: int) -> int:
         return 0
     from arc import appeals, completion
     from arc.approval_notice import run_reminders
+    from core.failed_work import run_all
 
-    emailed = run_reminders()["emailed"]
-    # D-APPEAL-CLEAR (owner 2026-12-24): a week before a denial's appeal deadline.
-    emailed += appeals.run_reminders()
-    # Owner 2026-12-14: remind owners to mark an approved project complete.
-    return emailed + completion.run_reminders()
+    return sum(
+        run_all(
+            (
+                lambda: run_reminders()["emailed"],
+                # D-APPEAL-CLEAR (owner 2026-12-24): a week before a denial's appeal deadline.
+                appeals.run_reminders,
+                # Owner 2026-12-14: remind owners to mark an approved project complete.
+                completion.run_reminders,
+            )
+        )
+    )

@@ -284,7 +284,7 @@ def remind_stalled(now=None) -> int:
                 finished_at__isnull=True, reminded_at__isnull=True, last_step_at__lte=cutoff
             ).select_related("person", "person__user")
         )
-    n = 0
+    n = failed = 0
     for row in rows:
         user = row.person.user
         # Only someone who may still use the wizard (still an owner on a deed).
@@ -305,6 +305,7 @@ def remind_stalled(now=None) -> int:
             )
         except Exception as exc:
             logger.warning("owner_setup.remind_failed", extra={"exc_type": type(exc).__name__})
+            failed += 1
             continue
         with system_access("owner setup: reminded"):
             OwnerSetupProgress.objects.filter(pk=row.pk).update(reminded_at=now)
@@ -313,4 +314,6 @@ def remind_stalled(now=None) -> int:
         from audit.services import record_event
 
         record_event("owner_setup.reminded", metadata={"count": n})
+    if failed:  # run again for these only (D-FAILED-WORK)
+        raise RuntimeError(f"{failed} setup reminder(s) failed")
     return n

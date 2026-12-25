@@ -215,7 +215,9 @@ def build_audit_export(export_id: int) -> int:
     export = AuditExport.objects.filter(pk=export_id).first()
     if export is None:
         return 0
-    return int(audit_export.build(export).ok)
+    if not audit_export.build(export).ok:
+        raise RuntimeError("The audit export was not built")  # told by D-FAILED-WORK
+    return 1
 
 
 @schedule.local("13 4 * * *")  # daily, 04:13 community time

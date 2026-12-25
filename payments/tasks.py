@@ -38,13 +38,19 @@ def daily_sync(timestamp: int) -> int:
     disputes and returns on recorded payments; Stripe balance and
     payouts; then the reconciliation. (Bank payments still processing are
     asked about every 15 minutes, ``poll_open_checkouts``.)"""
+    from core.failed_work import run_all
     from payments import refund_requests, services, sync
 
-    count = services.end_sold_accounts() + sync.poll_recorded()
-    refund_requests.remind()  # approved refunds not made (D-REFUND-REQUEST)
-    sync.sync_balance()
-    sync.reconcile()
-    return count
+    ended, polled, *_rest = run_all(
+        (
+            services.end_sold_accounts,
+            sync.poll_recorded,
+            refund_requests.remind,  # approved refunds not made (D-REFUND-REQUEST)
+            sync.sync_balance,
+            sync.reconcile,
+        )
+    )
+    return ended + polled
 
 
 @app.periodic(cron="13 * * * *")  # hourly; charges only on the dues due day

@@ -37,6 +37,7 @@ from core.failed_work_kinds import (
     JOBS,
     NEXT,
     PAGE,
+    REPORTS,
     RUNS,
     SERVER_EFFECTS,
     Work,
@@ -48,6 +49,7 @@ logger = logging.getLogger(__name__)
 Source, State = FailedWork.Source, FailedWork.State
 WAITS = tuple(datetime.timedelta(minutes=m) for m in (10, 30, 90))
 BLOCKED_WAIT = datetime.timedelta(minutes=10)  # another run of it waits already
+BLOCKED_FOR = datetime.timedelta(hours=3)  # then a person looks, whatever is in the way
 WORKER_GONE = datetime.timedelta(minutes=5)  # no heartbeat
 CUT_OFF_AFTER = datetime.timedelta(minutes=10)  # and started at least this long ago
 LATE_AFTER = datetime.timedelta(minutes=15)  # the scheduler itself catches up 10 minutes
@@ -125,13 +127,16 @@ def work_of(row: FailedWork) -> Work:
     if row.source == Source.RUN:
         return RUNS.get(row.name, UNKNOWN)
     if row.source == Source.CHECK:
+        if row.name in REPORTS:
+            return REPORTS[row.name][1]
         return CHECKS[row.name][2] if row.name in CHECKS else UNKNOWN
     return server_work(row.name)
 
 
 def title(row: FailedWork) -> str:
     if row.source == Source.CHECK:
-        return CHECKS[row.name][0] if row.name in CHECKS else "A check fails"
+        found = REPORTS.get(row.name) or CHECKS.get(row.name)
+        return found[0] if found else "A check fails"
     if row.source == Source.JOB:
         from core import job_health
 
@@ -252,7 +257,8 @@ def _note(
     only_for=None,
 ) -> FailedWork | None:
     """Count the failures at ``times`` that are not counted yet and decide what happens
-    next. ``at_once``: it was cut off rather than refused, so there is nothing to wait for."""
+    next. ``at_once``: it was cut off rather than refused, so there is nothing to wait for.
+    After a restore a person decides: the portal can't tell what was done before it."""
     row = _latest(source, key)
     if row is not None:
         times = [t for t in times if t > row.last_at]
@@ -263,16 +269,15 @@ def _note(
             source=source, key=key[:160], name=name[:128], first_at=min(times), count=0
         )
         row.only_for = only_for
-    elif row.ref != ref:
-        row.tries, row.pressed_at = 0, None  # a new scheduled run gets its own tries
+    elif source == Source.JOB and row.ref != ref:
+        # A new scheduled run gets its own tries (a try of the portal's or a person's has
+        # the row's own ``ref``). The newest server task may be such a try, so not there.
+        row.tries, row.pressed_at = 0, None
     row.ref, row.last_at, row.count = ref, max(times), row.count + len(times)
     row.next_try_at = None
-    restored = restored_at(now)
-    if work.mode == AGAIN and not row.pressed_at and row.tries < len(WAITS):
-        if restored and row.first_at <= restored:
-            row.state = State.OPEN  # the portal can't tell what it did before the restore
-        else:
-            row.next_try_at = now if at_once else row.last_at + WAITS[row.tries]
+    tries_left = not row.pressed_at and row.tries < len(WAITS)
+    if work.mode == AGAIN and tries_left and not held(now):
+        row.next_try_at = now if at_once else row.last_at + WAITS[row.tries]
     elif work.mode == NEXT:
         lasting = (
             row.count >= 2
@@ -340,10 +345,15 @@ def collect_jobs(now, since, cut_off=frozenset()) -> None:
     failed = _rows(
         "SELECT j.id, j.task_name, array_agg(e.at) FROM procrastinate_jobs j "
         "JOIN procrastinate_events e ON e.job_id = j.id AND e.type = 'failed' "
-        "WHERE j.status = 'failed' AND e.at >= %s GROUP BY j.id ORDER BY max(e.at)",
+        "WHERE j.status = 'failed' AND e.at >= %s AND NOT EXISTS (SELECT 1 FROM "
+        "procrastinate_events n WHERE n.job_id = j.id AND n.type = 'deferred_for_retry' "
+        "AND n.id > e.id) GROUP BY j.id ORDER BY max(e.at)",
         [since],
     )
     good = _successes(sorted({task for _id, task, _at in failed if _short(task) in crons}))
+    # A single job run again is a job of its own; its row goes by the first one's id.
+    singles = FailedWork.objects.filter(source=Source.JOB, state__in=FailedWork.LIVE)
+    keys = dict(singles.values_list("ref", "key"))
     for job_id, task, times in failed:
         name = _short(task)
         work = JOBS.get(name, UNKNOWN)
@@ -354,7 +364,7 @@ def collect_jobs(now, since, cut_off=frozenset()) -> None:
             times = [t for t in times if t > good[name][1]]
         _note(
             Source.JOB,
-            name if scheduled else f"{name}:{job_id}",
+            name if scheduled else keys.get(job_id, f"{name}:{job_id}"),
             name,
             job_id,
             sorted(times),
@@ -363,6 +373,25 @@ def collect_jobs(now, since, cut_off=frozenset()) -> None:
             at_once=job_id in cut_off,
             slow=_slow(name, now, crons),
         )
+
+
+def report(name: str, key: str, count: int, now=None) -> FailedWork:
+    """A job finished, but ``count`` of its parts need a person (``REPORTS``)."""
+    now = now or timezone.now()
+    row = _note(Source.CHECK, f"{name}:{key}", name, None, [now], REPORTS[name][1], now)
+    row.count = count
+    row.save(update_fields=["count"])
+    return row
+
+
+def open_after_restore(now) -> None:
+    """What was being tried again when the portal was restored waits for a person."""
+    if held(now):
+        rows = FailedWork.objects.filter(state=State.TRYING)
+        for row in rows:
+            if work_of(row).mode == AGAIN and row.ref and can_run(row):
+                row.state, row.next_try_at = State.OPEN, None
+                row.save(update_fields=["state", "next_try_at"])
 
 
 def recover_jobs(now) -> None:
@@ -409,13 +438,13 @@ def start_late(now) -> int:
         if stamp is None:  # it never ran here: a new job, or a new server
             continue
         due, after = _times(pt, now)
-        period = after - due
         ran = datetime.datetime.fromtimestamp(stamp, datetime.UTC)
-        if period < SLOW or ran >= due or now - due < LATE_AFTER:
+        if after - due < SLOW or ran >= due or now - due < LATE_AFTER:
             continue
         # The job's time of day may just have been changed: then it ran shortly before.
         # Close to its next time, that one does it.
-        if due - ran < period * 0.75 or after - now < period / 4:
+        before, _due = _times(pt, due - datetime.timedelta(seconds=1))
+        if due - ran < (due - before) * 0.75 or after - now < (after - due) / 4:
             continue
         name = _short(key[0])
         if JOBS.get(name, UNKNOWN).people and not daytime(now):
@@ -481,9 +510,11 @@ def collect_runs(now, since) -> None:
         if run.error not in unexpected:
             # It ended with a reason in words, on the page of the person who pressed. The
             # board needs to know only where owners wait for it, and that person is given time.
-            if not work.urgent or now - run.finished_at < WAITS[1]:
+            # A second try of the portal's own that ends so has nobody looking at it.
+            tried = _live(Source.RUN, str(run.pk))
+            if not tried and (not work.urgent or now - run.finished_at < WAITS[1]):
                 continue
-            work = Work(PAGE, work.effect, page=work.page, urgent=True)
+            work = Work(PAGE, work.effect, page=work.page, urgent=work.urgent)
         _note(
             Source.RUN,
             str(run.pk),
@@ -492,7 +523,6 @@ def collect_runs(now, since) -> None:
             [run.finished_at],
             work,
             now,
-            at_once=run.error == background.RESTART_FAILURE,
             only_for=None if work.urgent else run.requested_by,
         )
 
@@ -569,17 +599,29 @@ def collect_checks(now) -> None:
 def _run_again(row: FailedWork, actor=None) -> bool:
     """Start it once more. False: another run of it waits already."""
     if row.source == Source.JOB:
-        from procrastinate.contrib.django import app
-        from procrastinate.exceptions import ConnectorException
-
-        if _job_status(row.ref) != "failed":
-            return False
+        # A new job with the old one's arguments, which are copied unread. Not the same job
+        # again: its count of tries tells some jobs what they did already, and the activity
+        # log keeps one result for each job.
         try:
             with transaction.atomic():
-                app.job_manager.retry_job_by_id(row.ref, retry_at=timezone.now())
-        except (ConnectorException, DatabaseError):
+                made = _rows(
+                    "INSERT INTO procrastinate_jobs (queue_name, task_name, priority, lock, "
+                    "lock_mode, queueing_lock, args) SELECT queue_name, task_name, priority, "
+                    "lock, lock_mode, queueing_lock, args FROM procrastinate_jobs "
+                    "WHERE id = %s AND status = 'failed' RETURNING id",
+                    [row.ref],
+                )
+                if made:  # so its own failure isn't counted as another trouble
+                    _rows(
+                        "INSERT INTO procrastinate_events (job_id, type) "
+                        "VALUES (%s, 'deferred_for_retry') RETURNING id",
+                        [row.ref],
+                    )
+        except DatabaseError:  # another run with its queueing lock waits
             return False
-        return True
+        if made:
+            row.ref = made[0][0]
+        return bool(made)
     if row.source == Source.RUN:
         from core import background
 
@@ -606,9 +648,11 @@ def try_due(now) -> int:
             if _run_again(row):
                 row.tries, row.next_try_at = row.tries + 1, None
                 done += 1
+            elif now - row.last_at > BLOCKED_FOR:
+                row.state, row.next_try_at = State.OPEN, None
             else:
                 row.next_try_at = now + BLOCKED_WAIT
-            row.save(update_fields=["tries", "next_try_at"])
+            row.save(update_fields=["state", "ref", "tries", "next_try_at"])
     return done
 
 
@@ -638,7 +682,7 @@ def press(actor, pk: int, *, request=None) -> FailedWork:
             raise CannotRun("Another run of it is waiting already. Look again in a few minutes.")
         row.state, row.pressed_at, row.next_try_at = State.TRYING, timezone.now(), None
         row.tries += 1
-        row.save(update_fields=["state", "pressed_at", "next_try_at", "tries"])
+        row.save(update_fields=["state", "ref", "pressed_at", "next_try_at", "tries"])
         record_event(
             "system.failed_work_again",
             request=request,
@@ -671,9 +715,16 @@ def close(actor, pk: int, *, request=None) -> FailedWork:
 # --- 5: telling the board -------------------------------------------------------------------
 
 
-def _step(row: FailedWork, work: Work) -> str:
+def _step(row: FailedWork, work: Work, runs: bool = True) -> str:
     if work.do:
         return work.do
+    if work.mode == AGAIN and not runs:
+        if row.source == Source.JOB and _job_status(row.ref) is None:
+            return (
+                "It is too long ago to run it again from here. Do it from the page it belongs "
+                "to, then choose Dealt with."
+            )
+        return "Nothing now: it is running again. Look here in a few minutes."
     if work.mode == AGAIN:
         return "Press Run it again on the Failed work page. Nothing is sent or charged twice."
     return "Nothing is lost: it goes on with what is left as soon as a run works."
@@ -695,7 +746,7 @@ def tell(now) -> int:
     new.sort(key=lambda pair: not pair[1].urgent)
     lines = []
     for row, work in new[:MAX_LINES]:
-        lines.append(f"{title(row)}\n{work.effect}\nWhat to do: {_step(row, work)}")
+        lines.append(f"{title(row)}\n{work.effect}\nWhat to do: {_step(row, work, can_run(row))}")
     if len(new) > MAX_LINES:
         lines.append(f"And {len(new) - MAX_LINES} more on the page.")
     link = reverse("failed_work")
@@ -728,17 +779,19 @@ def _since(now) -> datetime.datetime:
     return max(beat.at, now - LOOK_BACK)
 
 
-def _all(steps) -> None:
-    """One broken step never stops the others; the job still ends as failed."""
-    problem = None
+def run_all(steps) -> list:
+    """The results of every step. One that breaks never stops the others; the job still ends
+    as failed. Also for any other job made of parts."""
+    problem, out = None, []
     for step in steps:
         try:
-            step()
+            out.append(step())
         except Exception as exc:
             logger.error("failed_work.step", extra={"error": type(exc).__name__})
             problem = problem or exc
     if problem is not None:
         raise problem
+    return out
 
 
 def sweep(now=None) -> bool:
@@ -750,10 +803,11 @@ def sweep(now=None) -> bool:
             return False
         since = _since(now)
         cut_off: set[int] = set()
-        _all(
+        run_all(
             (
                 lambda: cut_off.update(release_cut_off(now)),
                 lambda: recover_jobs(now),
+                lambda: open_after_restore(now),
                 lambda: collect_jobs(now, since, cut_off),
                 lambda: recover_runs(now),
                 lambda: collect_runs(now, since),
@@ -775,7 +829,7 @@ def checks_only(now=None) -> bool:
     now = now or timezone.now()
     with held_alone(FailedWork, LOCK) as mine:
         if mine:
-            _all((lambda: collect_checks(now), lambda: tell(now)))
+            run_all((lambda: collect_checks(now), lambda: tell(now)))
         return bool(mine)
 
 
@@ -811,14 +865,14 @@ def shown(user, now=None) -> dict[str, list[Shown]]:
     def show(rows) -> list[Shown]:
         out = []
         for row in rows:
-            work = work_of(row)
+            work, runs = work_of(row), can_run(row)
             out.append(
                 Shown(
                     row,
                     title(row),
                     work.effect,
-                    _step(row, work),
-                    can_run(row),
+                    _step(row, work, runs),
+                    runs,
                     _page_url(work, names),
                     HOW.get(row.how, ""),
                 )

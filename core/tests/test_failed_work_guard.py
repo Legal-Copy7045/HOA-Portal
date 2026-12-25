@@ -44,7 +44,18 @@ def test_every_background_job_has_a_name_people_know():
 
 def test_every_kind_of_page_work_is_listed():
     background._load()
-    assert set(background.KINDS) == set(RUNS)
+    ours = {kind for kind in background.KINDS if not kind.startswith("test.")}  # other tests'
+    assert ours == set(RUNS)
+
+
+def test_page_work_that_can_not_go_on_is_not_run_again():
+    background._load()
+    for name, work in RUNS.items():
+        assert work.mode != AGAIN or background.KINDS[name].resumable, name
+
+
+def test_page_work_that_writes_to_owners_waits_for_the_day():
+    assert RUNS["comms.owner_communication"].people and RUNS["ledger.opening_statements"].people
 
 
 def test_every_health_check_is_the_boards_or_has_a_reason():

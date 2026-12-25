@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-51403
+# highest issued: UNIT-54779
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -26795,3 +26795,20 @@ UNIT-54759: "core/tests/test_failed_work_guard.py::test_what_people_could_get_tw
 UNIT-54760: "core/tests/test_failed_work_guard.py::test_what_people_could_get_twice_is_never_run_again[send_urgent_sms]"
 UNIT-54761: "core/tests/test_failed_work_guard.py::test_what_people_could_get_twice_is_never_run_again[email_presidents_letter]"
 UNIT-54762: "core/tests/test_failed_work_guard.py::test_what_people_could_get_twice_is_never_run_again[notify_board]"
+UNIT-54763: "core/tests/test_failed_work.py::test_a_single_job_run_again_stays_one_trouble"
+UNIT-54764: "core/tests/test_failed_work.py::test_a_job_long_gone_says_to_do_it_from_its_page"
+UNIT-54765: "core/tests/test_failed_work.py::test_a_weekday_run_starts_late_on_any_weekday[14]"
+UNIT-54766: "core/tests/test_failed_work.py::test_a_weekday_run_starts_late_on_any_weekday[15]"
+UNIT-54767: "core/tests/test_failed_work.py::test_a_weekday_run_starts_late_on_any_weekday[18]"
+UNIT-54768: "core/tests/test_failed_work.py::test_what_waited_for_its_next_try_waits_for_a_person_after_a_restore"
+UNIT-54769: "core/tests/test_failed_work.py::test_a_second_try_that_ends_with_a_reason_is_told"
+UNIT-54770: "core/tests/test_failed_work.py::test_a_backup_that_keeps_failing_is_told_after_three_more_tries"
+UNIT-54771: "core/tests/test_failed_work.py::test_the_parts_of_a_job_all_run_and_it_still_ends_as_failed"
+UNIT-54772: "core/tests/test_failed_work.py::test_a_job_made_of_parts_does_the_others_when_one_breaks[arc.tasks.arc_approval_reminders-arc.approval_notice.run_reminders-later0]"
+UNIT-54773: "core/tests/test_failed_work.py::test_a_job_made_of_parts_does_the_others_when_one_breaks[documents.tasks.esign_daily-documents.esign.complete_due-later1]"
+UNIT-54774: "core/tests/test_failed_work.py::test_a_job_made_of_parts_does_the_others_when_one_breaks[payments.tasks.daily_sync-payments.sync.poll_recorded-later2]"
+UNIT-54775: "core/tests/test_failed_work.py::test_an_audit_export_that_was_not_built_ends_as_failed"
+UNIT-54776: "community/tests/test_owner_setup.py::test_a_reminder_that_fails_ends_the_run_as_failed_and_goes_out_next_time"
+UNIT-54777: "ledger/tests/test_statement_email.py::test_a_home_whose_every_statement_email_was_refused_is_told_to_the_board"
+UNIT-54778: "core/tests/test_failed_work_guard.py::test_page_work_that_can_not_go_on_is_not_run_again"
+UNIT-54779: "core/tests/test_failed_work_guard.py::test_page_work_that_writes_to_owners_waits_for_the_day"
