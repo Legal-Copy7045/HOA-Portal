@@ -285,7 +285,7 @@ def _payee_rules(since, names, changes) -> list[Found]:
 
     days = rule("anomaly.payee_change_days")
     out = []
-    for p in InvoicePayment.objects.filter(created_at__date__gte=since, amount_cents__gt=0):
+    for p in InvoicePayment.cash.filter(created_at__date__gte=since, amount_cents__gt=0):
         inv = p.invoice
         for when, by in changes.get(inv.vendor_id, []):
             gap = (p.created_at - when).days
@@ -388,11 +388,11 @@ def _large_payments(since, names) -> list[Found]:
 
     times = rule("anomaly.history_multiple")
     out = []
-    for p in InvoicePayment.objects.filter(
+    for p in InvoicePayment.cash.filter(
         created_at__date__gte=since, amount_cents__gt=0
     ).select_related("invoice__vendor"):
         history = list(
-            InvoicePayment.objects.filter(
+            InvoicePayment.cash.filter(
                 invoice__vendor_id=p.invoice.vendor_id,
                 created_at__lt=p.created_at,
                 amount_cents__gt=0,

@@ -102,7 +102,7 @@ def _found(limits: dict) -> list[dict]:
     words = [(coding._text(e.transaction.description), e) for g in groups.values() for e in g]
     paid = _other_uses()
     top_ups = _top_ups()
-    known = [(coding._text(r.contains), r) for r in CodingRule.objects.select_related("category")]
+    known = [coding._text(c) for c in CodingRule.objects.values_list("contains", flat=True)]
     out = []
     for (text, sign), entries in groups.items():
         by_hand = [e for e in entries if e.rule_id is None and e.coded_by_id is not None]
@@ -116,14 +116,16 @@ def _found(limits: dict) -> list[dict]:
             continue  # used for more than one thing
         if not _same_fund(by_hand, category):
             continue
-        if any(t in text or text in t for t in top_ups):
+        # The whole description too: ``text`` is only its first words.
+        full = [coding._text(e.transaction.description) for e in by_hand]
+        if any(t in text or text in t or any(t in said for said in full) for t in top_ups):
             continue
-        if any(text not in coding._text(e.transaction.description) for e in by_hand):
+        if any(text not in said for said in full):
             continue  # numbers between the words: a rule would not find the line
         if any(text in said for said in paid):
             continue
         # A rule for these words, also one a person ended or narrowed, stays the last word.
-        if any(said in text or text in said for said, _r in known):
+        if any(r in text or text in r or any(r in said for said in full) for r in known):
             continue
         sizes = [abs(e.amount_cents) for e in by_hand]
         if max(sizes) > limits["most_cents"]:

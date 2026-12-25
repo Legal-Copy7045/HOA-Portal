@@ -1475,6 +1475,7 @@
   "_budget": {uses: 1, reason: "packet: number of homes, a count for the budget section"}
   "_collection": {uses: 1, reason: "packet: collection case totals (no names), in the board packet"}
   "_topic": {uses: 1, reason: "packet: the owner's topic of an agenda item, in the packet build (owner packet: public items only)"}
+  "library": {uses: 1, reason: "packet: the papers of a board packet the portal builds itself, without the copies made for one reader; who may read the packet is judged when it is opened"}
 "governance/packets.py":
   "agenda_document_ids": {uses: 1, reason: "packet: the agenda's documents"}
   "approved_minutes": {uses: 1, reason: "packet: approved minutes"}

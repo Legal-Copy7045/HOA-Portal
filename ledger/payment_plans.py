@@ -325,7 +325,7 @@ def _approve_standard(plan: PaymentPlan, items: list[tuple[datetime.date, int]])
     from operations import one_approver, standing, standing_acts
 
     st = standing.in_force(one_approver.PLANS)
-    if st is not None and one_approver.standard_plan(plan, items):
+    if one_approver.standard_plan(plan, items, st):
         standing_acts.record(st, f"plan:{plan.pk}", cents=plan.total_cents)
         approve(plan, note="Within the standard terms the board approved", actor=SYSTEM)
         delayed.tell_board(

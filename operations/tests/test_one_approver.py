@@ -146,6 +146,27 @@ def test_a_small_operating_entry_needs_one_board_member(books_day, books):
     assert adjustments.status(undone) == "waiting"  # its reversal counts too
 
 
+def test_a_form_sent_twice_makes_one_entry(books_day, books):
+    from ledger.books import adjustments
+
+    allow(ONE_JOURNAL, books)
+
+    def enter(reason):
+        return adjustments.enter(
+            entry_on=NOV10,
+            reason=reason,
+            lines=_lines(10_00),
+            typed=True,
+            actor=books.board,
+            request=fresh(books.board),
+        )
+
+    first = enter("Bank fee")
+    with pytest.raises(adjustments.JournalError, match=f"just saved this entry as {first.number}"):
+        enter("Bank fee")
+    assert adjustments.status(enter("Bank fee, second account")) == "approved"
+
+
 @pytest.mark.parametrize("funds", [(Fund.RESERVE, Fund.RESERVE), (Fund.OPERATING, Fund.RESERVE)])
 def test_an_entry_that_touches_the_reserve_needs_two(books_day, books, funds):
     from ledger.books import adjustments
@@ -221,13 +242,14 @@ def test_a_standard_plan_takes_effect_when_it_is_prepared(
     assert "payment plan of $300.00" in one_approver.recent_plans()[0][1]
 
 
-@pytest.mark.parametrize("what", ["too_many", "starts_late", "gap", "balloon", "note"])
+@pytest.mark.parametrize("what", ["too_many", "starts_late", "gap", "weekly", "balloon", "note"])
 def test_a_plan_outside_the_terms_waits_for_the_board(plans, case, what):
     first = timezone.localdate() + datetime.timedelta(days=20)
     items = {
         "too_many": monthly(300_00, 7),
         "starts_late": monthly(300_00, 3, first=40),
         "gap": [(first, 100_00), (first + datetime.timedelta(days=60), 200_00)],
+        "weekly": [(first + datetime.timedelta(days=7 * n), 100_00) for n in range(3)],
         "balloon": [(first, 10_00), (first + datetime.timedelta(days=30), 290_00)],
         "note": monthly(300_00, 3),
     }[what]
@@ -297,6 +319,7 @@ def test_an_entry_another_page_prepared_waits_for_a_second_member(books):
         "request": fresh(books.board),
     }
     assert adjustments.status(adjustments.enter(**fields)) == "waiting"
+    fields["reason"] = "Typed on its own page"
     assert adjustments.status(adjustments.enter(**fields, typed=True)) == "approved"
 
 
