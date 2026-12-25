@@ -61,8 +61,9 @@ The portal can take over the routine steps of paying and matching bills: enterin
 
 - Nobody approves a bill of a vendor they are, are paid by or have a declared interest in, at any amount, also as the only board member.
 - A bill that prints bank or payment app details, or comes from a vendor whose details changed lately, always waits for a person.
+- A bill of an amount the bank already paid to its vendor, booked as an expense without a bill, is pointed out when it is entered and always waits for a person.
 
-## 0.184.0 — 2026-12-24
+## 0.184.0 — 2026-12-25
 
 Outside services that are topped up in advance, such as Twilio, can be matched from the bank statement: the top-up is the expense. The board first says how each service is paid, and nothing is entered for one that somebody still pays personally. The emergency sheet can be printed with the places where each login is kept, typed in instead of handwritten.
 
@@ -90,7 +91,7 @@ Outside services that are topped up in advance, such as Twilio, can be matched f
 
 - The emergency sheet's typed lines are saved encrypted, are shown and printed only for a system administrator after a passkey or app check, and what looks like a password, code or key is refused.
 
-## 0.183.1 — 2026-12-24
+## 0.183.1 — 2026-12-25
 
 Approvals of a vendor count only for the record they were given for. Papers about a board member's own matter are withheld in more places, and a server update that was put off is checked again by itself.
 
@@ -203,7 +204,7 @@ A vendor's bill or a home change (ARC) request that arrives by email can open as
 
 - A bill from a sender who is not known for that vendor, or from an email with signs of phishing, must be confirmed on its form, and the approver sees the same warning.
 - Files are read only after a clean malware scan and only on a Gemini key confirmed as paid, except that an insurance page or a bank statement a person opens may be read during the 14 days the portal gives the board to confirm the key. Reading by itself is limited for each sender, each day and each month.
-- When a file filed from an email is a paper of a private agenda item about a board member's own matter, the email, and any other email with the same file, is closed to that member as the paper is in the library.
+- When a file filed from an email is a paper of a private agenda item about a board member's own matter, the email, and any other email with the same file, is closed to that member as the paper is in the library. The auditor sees no email that holds a paper of an executive session.
 - An email that carries an amendment ballot's reference or code is never read by itself, also when its safety scan was late.
 - The privacy policy names the email that is read by Google Gemini.
 

@@ -358,7 +358,8 @@ def propose(
             raise StandingError("Choose the expense line.")
     limits = _checked(spec, limits or {})
     refusal = import_string(spec.not_ready)() if spec.not_ready else ""
-    if refusal:
+    # One that is on but can't work now can still have its limits lowered.
+    if refusal and in_force(kind, vendor.pk if vendor is not None else None) is None:
         raise StandingError(refusal)
     _refuse_own(actor, spec, "standing_propose", request, vendor)
     alone = approval_rules.alone(spec.rule, actor, request)

@@ -1,4 +1,5 @@
-"""0.183.1: who is recused from a request is worked out once while a page is read.
+"""0.183.1: who is recused from a request is worked out once while a page is read, and
+afresh for a form that is sent.
 Fictional data only."""
 
 from __future__ import annotations

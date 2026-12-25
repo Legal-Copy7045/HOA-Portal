@@ -826,15 +826,19 @@ def respond(
     return response
 
 
-def pass_on(signoff: SignoffRequest, response: SignoffResponse, *, objects: bool) -> None:
+def pass_on(
+    signoff: SignoffRequest, response: SignoffResponse, *, objects: bool, more: bool = False
+) -> None:
     """After an answer is recorded: the committee is told of a late one, and
     of any objection that comes once the request is with it (a home that signed
     on paper can still object online); the request goes on once nobody is
     waiting. ``objects``: the answer objects, or the paper form had an
-    objection on it."""
+    objection on it. ``more``: other answers of the same form follow, so the
+    request waits for the last of them."""
     if response.was_late or objects:
         _tell_committee(signoff, objects=objects, late=response.was_late)
-    submit_if_acknowledged(signoff.arc_request)
+    if not more:
+        submit_if_acknowledged(signoff.arc_request)
 
 
 def neighbor_address(signoff: SignoffRequest) -> str:
@@ -1504,12 +1508,10 @@ def confirm_proposal(
             raise PermissionDenied("recused")
     if proposal.state != "pending":
         raise SignoffError("This has already been dealt with.")
-    if retarget is not None:
-        if retarget.arc_request_id != proposal.reading.arc_request_id:
-            raise SignoffError("That neighbor is not on this request.")
-        SignoffProposal.objects.filter(pk=proposal.pk).update(signoff=retarget)
-        proposal.refresh_from_db()
-    if proposal.signoff is None:
+    if retarget is not None and retarget.arc_request_id != proposal.reading.arc_request_id:
+        raise SignoffError("That neighbor is not on this request.")
+    signoff = retarget or proposal.signoff
+    if signoff is None:
         raise SignoffError("Choose which neighbor this signature belongs to.")
     reading = proposal.reading
     if _is_removed(reading.arc_request, reading.attachment_id):
@@ -1521,7 +1523,7 @@ def confirm_proposal(
         if locked.state != "pending":
             raise SignoffError("This has already been dealt with.")
         response = respond(
-            proposal.signoff,
+            signoff,
             position=SignoffState.ACKNOWLEDGED,
             signer_name=signer_name or proposal.signer_name,
             channel=SignoffChannel.AI if actor is SYSTEM else SignoffChannel.PAPER,
@@ -1532,17 +1534,18 @@ def confirm_proposal(
             hold=True,
         )
         SignoffProposal.objects.filter(pk=proposal.pk).update(
-            state="confirmed", decided_by=None if actor is SYSTEM else actor
+            signoff=signoff, state="confirmed", decided_by=None if actor is SYSTEM else actor
         )
+    proposal.signoff = signoff
     # Only now, so the emails know of an objection on the form.
-    pass_on(proposal.signoff, response, objects=objects)
+    pass_on(signoff, response, objects=objects)
     if objects:
         record_event(
             "arc.signoff_objection_marked",
             actor=_user(actor),
             request=request,
             target=reading.arc_request,
-            metadata={"signoff_id": proposal.signoff_id},
+            metadata={"signoff_id": signoff.pk},
         )
     return response
 

@@ -38,6 +38,7 @@ from django.db.models import Exists, F, OuterRef
 from django.utils import timezone
 
 from audit.services import record_event
+from comms import inbox_audit  # noqa: F401 (registers the audit actions, in the worker too)
 from comms.models import (
     InboundAttachment,
     InboundEmail,
@@ -197,13 +198,16 @@ def read_new(now=None, reader=None) -> dict:
     done, found = 0, []
     with system_access("inbox documents read by themselves"):
         today = _Today(now)
-        for email in waiting(now)[:500]:  # one sender's flood never hides the rest
+        # One sender's flood never hides the rest: mail there is no room for is passed over.
+        for email in waiting(now).iterator(chunk_size=200):
             if done >= MAX_EMAILS or today.all >= DAY_LIMIT or not _share_left():
                 break
+            if not today.room_for(email):
+                continue
             files = _files(email)
             if _scan_waiting(files) and now - email.imported_at < SCAN_WAIT:
                 continue
-            if not today.room_for(email) or _tried(email, now):
+            if _tried(email, now):
                 continue
             if _signed_ballot(email, [a for a in files if _ext(a) in READABLE][:MAX_FILES]):
                 done += 1
@@ -217,6 +221,9 @@ def read_new(now=None, reader=None) -> dict:
             found += [r for r in rows if r.kind == "bill" and not r.note and r.attachment_id]
     _take_bills(found)
     return {"state": "ok", "emails": done}
+
+
+BALLOT_NOTE = "This looks like a signed ballot, so it was not sent to be read."
 
 
 def _take_bills(readings) -> None:
@@ -249,10 +256,7 @@ def _signed_ballot(email, files) -> bool:
             log.warning("inbox ballot not matched", extra={"exc_type": type(exc).__name__})
     if not amendment_paper.mentions_ballot(email, files):
         return False
-    InboundReading.objects.create(
-        email=email,
-        note="This looks like a signed ballot, so it was not sent to be read.",
-    )
+    InboundReading.objects.create(email=email, note=BALLOT_NOTE)
     return True
 
 
@@ -286,14 +290,24 @@ def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundRe
     fails at the first part, record nothing, and a later run tries again; once
     a part was read, nothing is read twice. ``reader``: tests
     pass a fake in place of ``core.ai.sort_document``."""
-    from core import ai
+    from core import ai, policy
 
+    if actor is not None:  # they may have lost it since they asked
+        policy.require(actor, "inbox.act")
     read = []
+    from comms import inbox_receive
     from core.text import single_line
     from documents.add_document import NOT_READ
+    from documents.models import ScanResult
+    from governance import amendment_paper
 
     with system_access("inbox documents read"):
         files = [a for a in _files(email) if _ext(a) in READABLE][:MAX_FILES]
+        if actor is not None:  # read_new has looked already for the mail it reads
+            clean = [a for a in files if inbox_receive.current_scan(a) == ScanResult.CLEAN]
+            if amendment_paper.mentions_ballot(email, clean):
+                row = {"email": email, "note": BALLOT_NOTE, "requested_by": actor}
+                return [InboundReading.objects.create(**row)]
         parts: list = list(files)
         if not files or email.topic_kind == InboxTopicKind.ARC:
             parts.append(None)
@@ -322,17 +336,17 @@ def read_email(email, *, actor=None, reader=None, retry=False) -> list[InboundRe
             )
         with transaction.atomic():
             out = [InboundReading.objects.create(**row) for row in read]
-    record_event(
-        "inbox.document_read",
-        actor=actor,
-        metadata={
-            "email_id": email.pk,
-            "count": len(out),
-            "kinds": ",".join(sorted({r.kind or "unsure" for r in out}))[:200],
-            "fields": ",".join(sorted({k for r in out for k in r.details}))[:200],
-            "automatic": actor is None,
-        },
-    )
+            record_event(
+                "inbox.document_read",
+                actor=actor,
+                metadata={
+                    "email_id": email.pk,
+                    "count": len(out),
+                    "kinds": ",".join(sorted({r.kind or "unsure" for r in out}))[:200],
+                    "fields": ",".join(sorted({k for r in out for k in r.details}))[:200],
+                    "automatic": actor is None,
+                },
+            )
     return out
 
 
@@ -548,6 +562,7 @@ def use(email, key: str, *, actor, place: str | None = None, request=None) -> st
     from comms import inbox_receive
     from core.locks import lock
     from documents import add_document, add_places
+    from documents.services import DocumentError
 
     policy.require(actor, "inbox.act")
     policy.require(actor, add_document.PERMISSION)
@@ -587,7 +602,7 @@ def use(email, key: str, *, actor, place: str | None = None, request=None) -> st
     if going is not None and not going.asks and not added.by_hand:
         try:
             return add_places.open_place(added, actor=actor, request=request)
-        except add_document.AddError as exc:
+        except DocumentError as exc:  # also a file the scanner blocks now
             if add_document.for_user(added.pk, actor) is None:  # filed meanwhile
                 raise DocumentsError(str(exc)) from exc
             if request is not None:
@@ -849,7 +864,7 @@ def senders(email_ids) -> set[str]:
 def sent_on(email) -> bool:
     """The board or the manager sent it, for somebody else: their own name
     and home are never taken for the owner's."""
-    with system_access("who sent an ARC request on"):
+    with system_access("who sent an owner's request on"):
         return _staff_sender(email) is not None
 
 
