@@ -72,7 +72,7 @@ The portal can prepare board meetings and take routine board steps by itself: bo
 ### Added
 
 - Prepare board meetings: a set number of days ahead, the portal puts what waits for the board on the next meeting's agenda, drafts the notice to owners, builds the packet and lists what is missing. A person sends the notice, and motions, votes and minutes stay with the board.
-- Learn how to book bank lines: a line that people booked the same way several times becomes a rule for that bank account and amounts near those seen. The board gets a list of new rules each month.
+- Learn how to book bank lines: a line that people booked the same way several times becomes a rule for that bank account and amounts near those seen. Only money out. The board gets a list of new rules each month.
 - Check home change requests in: a request with every required item goes straight to the committee's review. A request with something missing, or made from paper or an email, still waits for a person.
 - Answer routine owner requests at once: the owner is told that the request arrived and is offered documents about it that every owner may open. The request stays open until a person answers it.
 - Draft next year's budget: each line is the higher of this year's budget and spending, and at least what the contracts in force cost. The board changes and adopts it.

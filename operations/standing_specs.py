@@ -203,7 +203,8 @@ register(
         "the rule for it, for that bank account and amounts near those seen. The board gets a "
         "list of new rules each month.",
         exceptions="A larger or unusual amount, a line that was booked in more than one way or "
-        "that also paid a bill, transfers and refunds.",
+        "that also paid a bill, money in, transfers and refunds. A line naming a vendor with an "
+        "open bill waits too.",
         asks="starting rules for bank lines by itself",
         anchor_page="books_coding",
         anchor="rules",
