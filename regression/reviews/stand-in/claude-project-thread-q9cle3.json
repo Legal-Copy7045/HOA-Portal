@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-q9cle3",
  "reviewed_commit": "78740277438d00c4c29eb81a7ecd5df0cc3be9a1",
- "reviewed_at": "2026-12-25 20:34 UTC",
+ "reviewed_at": "2026-12-25 20:51 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 7,
+ "passes": 10,
  "findings": [
   {
    "id": "BUG-001",
@@ -14,6 +14,7 @@
    "line": 450,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -25,6 +26,7 @@
    "line": 455,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -36,6 +38,7 @@
    "line": 454,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -47,6 +50,7 @@
    "line": 386,
    "outcome": "catch-up",
    "history": [
+    "catch-up:",
     "catch-up:"
    ],
    "issue": "#763"
@@ -59,6 +63,7 @@
    "line": 420,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -70,6 +75,7 @@
    "line": 114,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -81,6 +87,7 @@
    "line": 228,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -92,6 +99,7 @@
    "line": 297,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -103,6 +111,7 @@
    "line": 144,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -114,6 +123,7 @@
    "line": 1052,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -125,6 +135,7 @@
    "line": 318,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -136,6 +147,7 @@
    "line": 297,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -147,6 +159,7 @@
    "line": 192,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -158,6 +171,7 @@
    "line": 124,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -169,6 +183,7 @@
    "line": 460,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -180,6 +195,7 @@
    "line": 437,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -191,6 +207,7 @@
    "line": 420,
    "outcome": "catch-up",
    "history": [
+    "catch-up:",
     "catch-up:"
    ],
    "issue": "#763"
@@ -203,6 +220,7 @@
    "line": 167,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -214,6 +232,7 @@
    "line": 297,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -225,6 +244,7 @@
    "line": 82,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -236,6 +256,7 @@
    "line": 71,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -247,6 +268,7 @@
    "line": 110,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -258,6 +280,7 @@
    "line": 123,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -269,6 +292,7 @@
    "line": 4,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -280,6 +304,7 @@
    "line": 484,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -291,6 +316,7 @@
    "line": 455,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -302,6 +328,7 @@
    "line": 158,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -313,6 +340,7 @@
    "line": 241,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -324,6 +352,7 @@
    "line": 137,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -335,6 +364,7 @@
    "line": 116,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -346,6 +376,7 @@
    "line": 484,
    "outcome": "fixed",
    "history": [
+    "fixed:",
     "fixed:"
    ]
   },
@@ -357,6 +388,7 @@
    "line": 279,
    "outcome": "catch-up",
    "history": [
+    "catch-up:",
     "catch-up:"
    ],
    "issue": "#763"
@@ -367,7 +399,10 @@
    "title": "An installment's exact amount, paid a few days early, still counts as months of dues paid ahead",
    "file": "ledger/allocation.py",
    "line": 499,
-   "outcome": "fixed"
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
   },
   {
    "id": "SIR-802",
@@ -375,7 +410,10 @@
    "title": "Regression: a year paid ahead in two payments, one of which paid an open fee, brings a new late fee after a rise",
    "file": "ledger/prepaid_gap.py",
    "line": 116,
-   "outcome": "fixed"
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
   },
   {
    "id": "SIR-803",
@@ -383,7 +421,95 @@
    "title": "Dues and fee paid in one check with only the dues ticked: the fee part still builds up as dues paid ahead",
    "file": "ledger/allocation.py",
    "line": 479,
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-901",
+   "severity": "medium",
+   "title": "Next month's dues and an installment paid together just before the 1st: the installment money excuses later unpaid months",
+   "file": "ledger/allocation.py",
+   "line": 505,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "medium",
+   "title": "New in this commit: fees and dues paid exactly no longer match when an installment falls due within 10 days",
+   "file": "ledger/allocation.py",
+   "line": 517,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "medium",
+   "title": "New in this commit: two old late fees, each paid with the next month's dues, excuse a month nobody paid, with no rise at all",
+   "file": "ledger/prepaid_gap.py",
+   "line": 113,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-904",
+   "severity": "low",
+   "title": "An installment paid in the 10 days before the 1st excuses that month's dues",
+   "file": "ledger/allocation.py",
+   "line": 474,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-905",
+   "severity": "low",
+   "title": "An installment paid in full while credit had already covered part of it counts as dues",
+   "file": "ledger/allocation.py",
+   "line": 519,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "medium",
+   "title": "Dues ahead and an installment paid the same day while a cost is open: every month paid ahead gets a late fee",
+   "file": "ledger/allocation.py",
+   "line": 504,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1002",
+   "severity": "low",
+   "title": "A year paid ahead of a raise gets a late fee when the old fees it paid equal whole months of dues",
+   "file": "ledger/prepaid_gap.py",
+   "line": 110,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "low",
+   "title": "Installment, then next month's dues, paid the same day before a raise with a cost open: a late fee for the raise alone",
+   "file": "ledger/allocation.py",
+   "line": 504,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "low",
+   "title": "Not new: an installment paid before it posts makes months paid ahead of a raise draw a late fee",
+   "file": "ledger/prepaid_gap.py",
+   "line": 95,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-1103",
+   "severity": "info",
+   "title": "Fees paid on top of whole months excuse an unpaid month again when dues rose",
+   "file": "ledger/prepaid_gap.py",
+   "line": 110,
+   "outcome": "catch-up",
+   "issue": "#763"
   }
  ]
 }
