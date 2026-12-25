@@ -995,6 +995,19 @@ def ready(copy) -> bool:
     return documents.downloadable(copy.version)
 
 
+def standing_file(approval) -> CertifiedMinutes | None:
+    """The copy to hand out now: the newest, or while its file still waits for the malware
+    scan the one before it, which stays valid until then (#606)."""
+    from documents import services as documents
+
+    for copy in CertifiedMinutes.objects.filter(approval=approval).order_by("-pk")[:20]:
+        if ready(copy):
+            return copy
+        if documents.disposed(copy.version):
+            return None  # never an older one in its place
+    return None
+
+
 # --- Verify --------------------------------------------------------------------------------------
 
 

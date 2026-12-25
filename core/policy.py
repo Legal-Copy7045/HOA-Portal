@@ -1317,7 +1317,8 @@ def _buyer_recorded_moments(days, *, last: bool = False) -> dict:
     """(lot, day) -> when the first ownership starting that day was recorded
     (``last``: the first of those that outlast the day, for a home sold twice
     on it), for days some other ownership of the lot ended on (a sale) and the buyer
-    was recorded on the day itself. One query."""
+    was recorded on the day itself. A later change of the deed that day that keeps the
+    buyer's account moves nothing: the first moment on that account counts (#597). One query."""
     from django.db.models import Q
 
     from community.models import Ownership
@@ -1330,10 +1331,15 @@ def _buyer_recorded_moments(days, *, last: bool = False) -> dict:
     )
     starts: dict[tuple, datetime.datetime] = {}
     ended: set[tuple] = set()
-    for lot_id, start, end, created in rows.values_list(
-        "lot_id", "start_date", "end_date", "created_at"
-    ):
-        sold_at_once = last and end == start  # not the owner this contact came with
+    found = list(rows.values_list("lot_id", "start_date", "end_date", "created_at", "account_id"))
+    stayed = {
+        (lot, start, account)
+        for lot, start, end, _created, account in found
+        if account is not None and end != start
+    }
+    for lot_id, start, end, created, account_id in found:
+        # Not the owner this contact came with, unless their account went on.
+        sold_at_once = last and end == start and (lot_id, start, account_id) not in stayed
         if (
             (lot_id, start) in days
             and timezone.localtime(created).date() == start

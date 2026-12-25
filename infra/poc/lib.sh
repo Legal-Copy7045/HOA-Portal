@@ -288,6 +288,7 @@ env_restore_keys_now() {
 # env_discard_backup <backup>: remove the copy (it holds the superseded secrets).
 env_discard_backup() {
   [ -n "$1" ] || return 0
+  [ "$1" != "${ENV_KEPT:-}" ] || return 0  # the only copy of values that could not be put back
   shred -u "$1" 2>/dev/null || rm -f "$1"
 }
 
@@ -316,6 +317,7 @@ env_undo() {
     return 0
   fi
   kept="$(env_keep_backup "$backup")"
+  ENV_KEPT="$kept"  # also when it could not be renamed: the script's clean-up leaves it (#609)
   echo "ERROR: the previous $what could NOT be put back in .env. They are kept on this server, readable by root only, in $kept. Put them back by hand, then delete that file." >&2
   return 1
 }

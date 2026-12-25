@@ -1138,7 +1138,7 @@ def _record_service_send(
 
     with transaction.atomic():  # a savepoint: a failure here leaves nothing behind
         invoice = None
-        if live and estimated > 0:
+        if live and estimated > 0 and print_mail.enters_invoice("postgrid"):
             from operations import services as ops
 
             invoice = ops.create_invoice(
@@ -1170,42 +1170,18 @@ def _record_service_send(
         )
 
 
-def live_service_estimates_cents(start, end) -> int:
-    """The estimates of board letters mailed live through PostGrid between
-    ``start`` and ``end`` (aware datetimes), for the monthly PostGrid true-up
-    (``comms.postgrid_trueup``): each was entered as PostGrid's invoice at its
-    estimate, so the month's bill is checked against these too. Test-mode
-    sends mail nothing and are never counted."""
-    from django.db.models import Sum
-
+def live_service_events() -> list:
+    """Board letters mailed live through PostGrid and entered as its invoice at
+    their estimate, for PostGrid's bills (``comms.postgrid_trueup``). Test-mode
+    sends mail nothing and are never here."""
     from core.scoping import system_access
 
     with system_access("postgrid true-up"):
-        total = BoardLetterEvent.objects.filter(
-            kind=BoardLetterEventKind.MAILED_SERVICE, live=True, at__gte=start, at__lt=end
-        ).aggregate(s=Sum("estimated_cents"))["s"]
-    return int(total or 0)
-
-
-def live_service_category(start, end):
-    """The expense line of the latest board letter mailed live through
-    PostGrid between ``start`` and ``end`` (its invoice's), or None."""
-    from core.scoping import system_access
-
-    with system_access("postgrid true-up"):
-        event = (
+        return list(
             BoardLetterEvent.objects.filter(
-                kind=BoardLetterEventKind.MAILED_SERVICE,
-                live=True,
-                at__gte=start,
-                at__lt=end,
-                invoice__isnull=False,
-            )
-            .select_related("invoice__category")
-            .order_by("-at", "-pk")
-            .first()
+                kind=BoardLetterEventKind.MAILED_SERVICE, live=True, invoice__isnull=False
+            ).select_related("invoice__category")
         )
-        return event.invoice.category if event else None
 
 
 # --- My items -----------------------------------------------------------------------------

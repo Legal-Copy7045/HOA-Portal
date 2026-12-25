@@ -25,6 +25,7 @@ import shutil
 import signal
 import socket
 import socketserver
+import struct
 import subprocess  # nosec B404: fixed argument lists, no shell (see run)
 import sys
 import tempfile
@@ -380,6 +381,8 @@ class _Request(socketserver.StreamRequestHandler):
             if what.get("do") == "ping":
                 self._answer({"sizes": []})
                 return
+            if self.server.alone and self._from_inside():
+                raise ReaderError("a request from inside the container")
             if not self.server.places.acquire(blocking=False):
                 self._answer({"error": BUSY})
                 return
@@ -396,6 +399,14 @@ class _Request(socketserver.StreamRequestHandler):
         except Exception as exc:  # the type only, never content
             log.warning("request failed: %s", type(exc).__name__)
             self._answer({"error": type(exc).__name__})
+
+    def _from_inside(self) -> bool:
+        """The other end runs in this container: a program a crafted PDF took over, which could
+        put the clean-up off by keeping a request open (#615). Linux gives the number of a
+        process outside the container as 0. The health check only asks ``ping``."""
+        size = struct.calcsize("3i")
+        found = self.connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, size)
+        return struct.unpack("3i", found)[0] != 0
 
     def _work(self, what: dict, size: int) -> None:
         with tempfile.TemporaryDirectory(prefix="pdf-reader-") as folder:

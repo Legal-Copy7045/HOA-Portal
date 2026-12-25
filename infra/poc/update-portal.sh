@@ -260,6 +260,9 @@ if [ -z "${PREVIEW:-}" ] && [ -z "$REF" ] && [ "$(g rev-parse HEAD)" != "$(g rev
   # deploy that stopped before its rebuild left web on an older version, and
   # this used to exit 0 without rebuilding (0.80.0); that deploy is finished now.
   if [ "$FORCE" -eq 0 ] && running_is_current HEAD && DOWN="$(portal_services_down)" && [ -z "$DOWN" ]; then
+    if BACK="$(release_taken_back "$(g rev-parse HEAD)" "${TAG_SEEN_FILE:-/var/lib/hoa-portal/release-tags}")"; then
+      stop 15 release-gone "The portal runs $BACK, a release that was taken back on GitHub. Nothing was installed: going back to $LABEL could leave a database it can't read. The next release goes on over it."
+    fi
     echo "The checkout ($HERE) is newer than $LABEL (deployed on purpose with --ref); leaving it." >&2
     stop 4 newer-than-release "It moves on with the next release, or run again with --ref main."
   fi

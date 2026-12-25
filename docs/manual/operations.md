@@ -22,7 +22,7 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 ## Outside service costs
 
-**Where:** System administration → **Outside service costs** (sysadmins), or Finance overview → **Outside service costs** (board). What Twilio, Amazon, Cloudflare, Stripe, the mailing services, Gemini and any price you type in cost this month and in the five months before. Each figure is marked Billed, Estimated or Typed in, with the time it was last read. A service the books already hold says so, so nobody enters it twice. The board can have Twilio's, Amazon's and Cloudflare's real monthly bills entered as invoices there ([finance.md](finance.md)). If a bill can't be read, the top of the page says why and the one step that fixes it. Setting up Amazon and Cloudflare: [sysadmin-setup.md](sysadmin-setup.md) section 5.16.
+**Where:** System administration → **Outside service costs** (sysadmins), or Finance overview → **Outside service costs** (board). What Twilio, Amazon, Cloudflare, Stripe, the mailing services, Gemini and any price you type in cost this month and in the five months before. Each figure is marked Billed, Estimated or Typed in, with the time it was last read. A service the books already hold says so, so nobody enters it twice. The board can have Twilio's, Amazon's and Cloudflare's real monthly bills entered as invoices there, or a prepaid service's top-ups matched from the bank statement ([finance.md](finance.md)). If a bill can't be read, the top of the page says why and the one step that fixes it. Setting up Amazon and Cloudflare: [sysadmin-setup.md](sysadmin-setup.md) section 5.16.
 
 ## Error reports (0.82.0)
 
@@ -60,7 +60,7 @@ The full procedure, roles, severities and the Pennsylvania breach notification d
 | Off-site lock check | System administration → Check the off-site lock | After setting up the bucket, then yearly |
 | Disaster recovery test | System administration → Backups → Disaster recovery test… | Automatic, quarterly |
 | Recovery kit | System administration → Make a recovery kit | After set-up and every rotation |
-| Emergency sheet | System administration → Backups and recovery → Emergency sheet | After each new recovery kit, whenever the portal says it is out of date, and a look at the handwritten part every 6 months |
+| Emergency sheet | System administration → Backups and recovery → Emergency sheet | After each new recovery kit, whenever the portal says it is out of date, and a check every 6 months that things are still kept where it says |
 | Full move to a new server | [docs/disaster-recovery.md](../disaster-recovery.md) | Yearly rehearsal on a test box |
 
 **Restoring the live portal** (System administration → Backups → Restore from a backup…, D98): choose a backup point, type RESTORE, confirm with your passkey or app. A safety backup is taken first; everything entered after the chosen backup is no longer in the portal; logins and keys are the ones in the backup; the board is told before and after. Right after a restore, automatic payments, payment reminders, late fees and the scheduled emails to owners wait until the portal has checked which online payments were made since the backup: with none missing they resume by themselves within about 15 minutes and the board is emailed; otherwise the board is emailed the payments to record again, and a sysadmin then presses **Resume automatic jobs** on the same page.

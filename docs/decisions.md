@@ -4313,9 +4313,19 @@ CodeRabbit's whole-repository review found places where an email or letter could
 
 **Kept right, three ways**: (1) the tests read the commands out of the printed PDF and carry them out against the release being tested, and check that every page and button a step names is on its page, so a change that breaks the sheet can't ship; (2) each print keeps a fingerprint of its parts, and when the portal would now print something else, System administration, My items and an email say so until a new sheet is confirmed in the envelope (printing alone never clears it); (3) every 180 days someone is asked to check the handwritten part, which the portal can't see.
 
+**The lines are typed in** (owner, 2026-12-24: "can the emergency sheet hold the values that are being handwritten in? my handwriting is terrible"). A sysadmin types where each login, the recovery kit and its passphrase are kept, and who can open the envelope, and the back is printed filled in; an empty line is still printed blank. This replaces the first design's "filled in with a pen", with these choices:
+- *Never a password.* The page says so and refuses what looks like a password, code or key. That covers a web address with a sign-in or token in it. It also covers a code named in a sentence ("the code for the safe is 4471") and recovery codes in groups of four. It can't recognize a passphrase of ordinary words, or a short word with a few digits after it (hunter22 reads like suite200); the wording is what guards those.
+- *Together the lines say where the keys to everything are*, so they are stored encrypted (a copy for web, one for the worker), and are never in the audit log, emails, the masked copy or the help assistant. Residual: whoever takes over the web server with its key can read them, as with the service keys web uses.
+- *A fresh passkey or app check* before the page shows them, and before printing once any is typed. Saving doesn't ask again, so a long form isn't lost.
+- *A changed line makes the paper out of date*, like any other part, by a random revision for each line, so the daily reminder never opens the words. A sheet printed before this stays right until a line is typed.
+- *A line nobody can open any more* (its keys were lost) stops the printing until it is typed again, rather than printing a blank.
+- *Not used*: a service that isn't connected was never listed; a shared password manager and GitHub can be left off. The others (server, Cloudflare, domain, mailbox) every portal has.
+- *Not append-only*: an old hiding place is worth forgetting, so an edit replaces it. The audit log says who changed how many lines, and when.
+- The six-month check stays: typing doesn't tell the portal that a key was moved.
+
 **The exception to D117**: this paper names commands, because it is needed when no page can be opened. The page and the emails about it still name none.
 
-**Choices made**: a board member, not only a sysadmin, may confirm the envelope, since the envelope matters most when the sysadmin is away. A new release alone does not make a sheet out of date: the installer of any release fetches the newest one. No fresh passkey check to print, since nothing on it is a secret; it does name the sysadmins and their sign-in emails, so it says to keep it sealed. The 180 days are fixed, not a setting. The number on the paper is the record's id and a random part, because a restored backup gives the same ids out again. The test box never gets production's sheets. A key only the worker holds in `.env` is named to web by its service (`WORKER_KEY_SERVICES`), so the page and the daily reminder list the same logins.
+**Choices made**: a board member, not only a sysadmin, may confirm the envelope, since the envelope matters most when the sysadmin is away. A new release alone does not make a sheet out of date: the installer of any release fetches the newest one. No fresh passkey check to print while no line is typed, since nothing on it is a secret (once one is, see above); it does name the sysadmins and their sign-in emails, so it says to keep it sealed. The 180 days are fixed, not a setting. The number on the paper is the record's id and a random part, because a restored backup gives the same ids out again. The test box never gets production's sheets. A key only the worker holds in `.env` is named to web by its service (`WORKER_KEY_SERVICES`), so the page and the daily reminder list the same logins.
 
 **A board that is locked out entirely** (the independent review found it; owner chose "Yes, add an audited override", 2026-12-22): `breakglass_signin_link` counts passkeys on file, which may be lost, so it refused exactly when the whole board was locked out. `--board-locked-out` goes ahead; the audit record (`board_skipped`) and the email to the whole board say so. Trade-off, explained to him first: one person with the server's login can skip the board's approval (D5); that login already controls everything the portal holds.
 
@@ -4812,9 +4822,9 @@ Left as it is, on purpose:
 
 **Owner's request** (2026-12-22): asked whether these charges need to be coded in the accounting, then "Yes" to having the portal draft a coded invoice for the board to approve when a service's real monthly bill comes in; and "Can we pull in postgrid real bill?".
 
-**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From last month on, when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
+**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From the first month the association pays (D-SERVICE-TOPUPS; before 0.184.0, last month), when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
 
-**Never entered**: an estimate, a typed price, an open month, a month before the choice, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
+**Never entered**: an estimate, a typed price, an open month, a month before the first one the association pays, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
 
 **Who entered it**: the board member who chose the expense line, so another one approves it. If the vendor's conflict disclosure later names that member, or they leave the board, the portal stops until another one saves the choice (D65). A vendor added here waits for the board's approval like any other when Vendor onboarding is on (D-VENDOR-APPROVAL); its bills are entered after that. The invoice names no contract, so a contract never pre-approves it.
 
@@ -4927,6 +4937,20 @@ The points of the CodeRabbit sweep (#391, #392, #398, #399) that were still open
 16. **Compare portals**: the ARC approval wording never edited is compared as the standard wording; two project types that differ only in capitals are both kept; an account number may have a dot; reading the books adds no account to the chart; a test portal that can charge real money is listed also when the other file leaves that section out; a file too large to be read back isn't saved.
 17. **Minutes are of the day the meeting was held.** A live meeting started on another day than planned takes attendance, offices and quorum from that day's board, in the minutes and in the certified copy. The date printed as the meeting's own stays the planned one, as on the meeting's page.
 18. **Resolutions are found by the citation as shown**, and only the old reminder itself is taken off a citation: words the board wrote there stay.
+
+## D-SWEEP-0183-1. What the reviews of 0.177.1, 0.177.2 and 0.179.5 left (catch-up builder, 2026-12-24; #597 to #606, #609, #615)
+
+1. **An approval of a vendor counts for the version it was given for** (#606). When the vendor's record changes, earlier approvals stop counting and those members may approve again. Approvals given before this release count as before. A page opened before the update is refused once and read again.
+2. **The PDF record of a private decision** closes at once to a board member or manager whose own matter it is, and what was withheld, whole board packets too, opens for a sole board member (#606; D177).
+3. **The packet of a meeting still to come** is made again overnight when a paper it holds became withheld from one of its readers (#615). Past meetings keep theirs, as that member has had it. **The scan reader** serves only the worker, never a program inside its own container.
+4. **Certified minutes**: while the corrected copy waits for its malware scan, the copy before it, still valid, can be downloaded. Never an older one in place of a copy that was disposed of.
+5. **On a half-restored database** the server agent starts no server task, and backup keys typed then are kept, unchecked, as the way back may need them. The earlier keys stay beside them in a root-only copy.
+6. **An update by hand on a server that runs a release taken back** says so and installs nothing: going back could leave a database the older release can't read. *Trade-off*: the server stays on it until the next release or `--ref main`. With `--force`, or when a service is down, the release it already runs is built again, as a repair.
+7. **The weekly server updates** check a kept update again after a restart and with each weekly run; a second try that couldn't start isn't used up (#597).
+8. **A deed change that keeps the owner's account** keeps the hours it was first recorded; a ballot link names the send that made it; "Check and send the minutes" shows in My items to everyone who may do it (#597).
+9. **The clean-up script** refuses an address that isn't written plainly, as Python and the database program can read one differently.
+10. **Tests near midnight** (#598 to #605): the mail hold begins a day before the run, and each day has its own demo seed, so a run over midnight no longer mixes two days.
+11. **A helper the runners take off a list** counts as one who dropped out, so the runners hear again once the place is filled, and a request opened at that moment keeps no yes of theirs (#609). **An opening balance moved to another owner's account** by a backdated sale still counts as loaded. *Left as it is*: a server put back to a version before 0.177.2 shows a vendor's present type of work on requests opened since; the next update corrects it.
 
 ## D-SWEEP-0179-6. Pay codes that ended, and what the reviews of 0.177 to 0.179 left (catch-up builder, 2026-12-24; #309, #333, #381, #574, #589, #590, #597, #606)
 
@@ -5100,3 +5124,31 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Choices**: any owner of the requesting home is the requester. Someone on the association's records who owns no home (a tenant, a household member, the manager, a board member) is called what they are, not unknown. A From address the mail server did not confirm is matched to nobody, since anyone can write one. The note is worked out from today's records while the form waits and is not kept; the email itself keeps the address. A vendor's address reads as unknown: vendor records are not opened to ARC reviewers for this. An ARC reviewer checking the form does see the sender's name, home and tie to the community, even when the home has nothing to do with the request: they need it to judge the form, and the Inbox already shows them the sender's name.
 
 **Not chosen**: refusing or accepting a form by its sender. A person checks every form.
+
+## D-SERVICE-TOPUPS. Prepaid services: the bank's top-up is the expense (owner, 2026-12-24)
+
+**Asked**: once the association's bank account is open the services move onto it, and "most of these work on a top-up credits basis rather than consumption. Would you be able to see it on the bank statement and start auto matching the expenses?" Then: "Build that."
+
+**Decision**: the board says once how each service is paid. **Topped up in advance**: the money leaving the bank is the expense; usage and estimates are information. **Billed afterward**: the month's bill is entered as an invoice, as D-SERVICE-INVOICES does. **Not on the association's account yet**: nothing is entered, because the association doesn't owe a bill somebody pays personally. This also covers PostGrid's invoice for each mailing. A service whose bills were already being entered pauses until the board answers, and the invoices entered before are listed for a person to reject or void: the portal never does that itself.
+
+**The rule**: words of the bank's description, an expense line, and a limit for one top-up and for a month. Another board member approves it (Approval rules, `service.topup`), because from then on those payments need no approval one by one. A change is a new rule, approved like the first; the old one stays in force until then.
+
+**Who books**: the portal, with nobody asked, once the rule is approved. The owner's rule for all of these services (2026-12-24): "Auto-match the invoices and only show exceptions". The approval of the rule and its limits is the authorization. Exceptions wait for a board member: over a limit, looks like an invoice or a claim, booked before and undone, or money coming back. Booking one that raised a question needs a note. Asking about the first three of each service was built first and dropped for this.
+
+**Trade-off of that**: a wrong charge under the limits, from a bank line with the service's words, is booked without a look. The limits bound it, each is audited and shown under the service, and any can be undone.
+
+**Never twice**: a bill, an uploaded bill or a claim for the same money as a booked top-up is pointed out. General bank rules now leave alone a prepaid service's lines, and a line that pays an approved invoice of the vendor it names: before, such a rule could book the cost a second time.
+
+**Kept safe** (release review, 2026-12-24): a service that stops being paid in advance ends its rule, so going back needs a second person's approval again. A top-up of the same amount as a payment already recorded for one of the service's invoices waits for a person. When the rule's expense line is retired, its lines wait and say so. A person the vendor's conflict disclosure names is offered none of these steps. The first month counts for PostGrid's mailings and bills too, and correcting it to an earlier month enters that month's bill.
+
+**Not chosen**: spreading a top-up over the months it is used. The amounts are small, and the unused balance is not an asset worth tracking.
+
+**Trade-offs**: a top-up is an expense in the month it is paid, even when used later. Each bank words its lines in its own way, so the first rule needs a real bank line. Only the primary operating account is looked at.
+
+## D-POSTGRID-BILLS. PostGrid may bill more than once a month (owner's first real bill, 2026-12-24)
+
+**Seen**: PostGrid's first real bill covered one day of "wallet spend", at exactly the portal's estimate, for a letter the portal sent the evening before. The bill step took one bill a month and counted by calendar month.
+
+**Decision**: a bill is entered with its own number, dates and total, any number a month. It covers named mailings. The page checks those sent in the bill's dates or up to 3 days before, because PostGrid's day is not the community's, and the person confirms the list. A mailing is on one bill in force at most, which the portal checks when the bill is entered. The same number is refused, and so are meeting dates when either bill has no number. Whole months entered before this keep covering what was mailed until they were entered; a numbered bill of later days is another bill.
+
+**Not chosen**: matching by dates alone. The first real bill would have missed its own mailing and entered the cost a second time.

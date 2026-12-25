@@ -2806,6 +2806,11 @@ _SPECS = [
     _spec("contract.approval_given", "Contract approval given", "have", "need"),
     # --- Meeting packets (M5) ---
     _spec(
+        "meeting.packet_rebuilt",
+        "Meeting packet made again by the portal: a paper or item is withheld from a reader",
+        "in_the_name_of",
+    ),
+    _spec(
         "meeting.packet_built",
         "Meeting packet built",
         "variant",
@@ -3528,6 +3533,15 @@ _SPECS = [
     _spec("system.recovery_kit_downloaded", "Recovery kit downloaded (encrypted)"),
     # D-EMERGENCY-SHEET: the printed sheet's number only, never what it says.
     _spec("system.emergency_sheet_printed", "Emergency access sheet printed", "sheet"),
+    _spec(
+        "system.emergency_sheet_lines_changed",
+        "Emergency access sheet: where things are kept changed",
+        "lines",
+    ),
+    _spec(
+        "system.emergency_sheet_lines_viewed",
+        "Emergency access sheet: where things are kept opened",
+    ),
     _spec("system.emergency_sheet_stored", "Emergency access sheet put in its envelope", "sheet"),
     _spec("system.emergency_sheet_checked", "Emergency access sheet checked, still right", "sheet"),
     # D137: the disaster recovery test's result (outcome, step, times; never a value).
@@ -3775,6 +3789,35 @@ _SPECS = [
         "until",
     ),
     _spec("document.dated", "Document date set", "dated_on"),
+    # D-SERVICE-TOPUPS: ids and amounts only, never the bank's description.
+    _spec("service.paid_how_set", "How an outside service is paid was set", "service", "how"),
+    _spec(
+        "service.topup_rule_proposed",
+        "Top-up rule for an outside service proposed",
+        "rule_id",
+        "service",
+        "category_id",
+        "limit_cents",
+        "month_limit_cents",
+    ),
+    _spec(
+        "service.topup_rule_step",
+        "Top-up rule approved, declined or ended",
+        "rule_id",
+        "service",
+        "step",
+        "how",
+    ),
+    _spec(
+        "service.topup_booked",
+        "An outside service's top-up or refund booked from the bank statement",
+        "rule_id",
+        "service",
+        "line_id",
+        "amount_cents",
+        "refund",
+        "automatic",
+    ),
     # Add a document (D-ADD-DOC): never the file's name or what it says.
     _spec("document.added", "Document added to be sorted", "type", "scan", "by_hand", "email_id"),
     _spec("document.added_read", "Added document read by AI", "kind", "fields", "model"),

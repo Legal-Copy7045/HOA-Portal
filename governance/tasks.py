@@ -40,10 +40,12 @@ def resolution_summary(timestamp: int) -> dict | int:
 @app.task(queue="maintenance", queueing_lock="withhold_vote_records")
 def withhold_vote_records(timestamp: int) -> int:
     """A private decision's PDF record leaves the library of a member whose own matter it
-    became since it was made (#576)."""
-    from governance import vote_record
+    became since it was made (#576), and a coming meeting's packet no longer names a paper
+    withheld from one of its readers since it was built (#615)."""
+    from governance import packets, vote_record
 
     vote_record.withhold_private()
+    packets.rebuild_coming()
     return 0
 
 
