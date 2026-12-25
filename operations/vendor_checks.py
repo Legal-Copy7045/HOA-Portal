@@ -105,7 +105,15 @@ def _refusal(actor, invoice, claim) -> str:
         return OWN_VENDOR if conflicts.own_matter(actor, invoice) else ""
     from operations.reimbursements import payment_refusal
 
-    return payment_refusal(actor, claim)
+    return payment_refusal(actor, claim, may_take("check"))
+
+
+def may_take(action: str):
+    """Whether a login could print and record, clear or void a check."""
+    from core.policy import can
+
+    permission = "vendor_check.void" if action == "void" else "vendor_check.issue"
+    return lambda user: can(user, permission)
 
 
 def payables(actor=None) -> list[Payable]:
@@ -170,10 +178,10 @@ def _selected(invoice_ids, actor) -> list[Payable]:
     for p in rows:
         if p.refusal:
             from core import conflicts
-            from operations.reimbursements import own_claim
+            from operations.reimbursements import CO_OWNER_WORDS, own_claim
 
             if p.claim is not None:
-                if own_claim(actor, p.claim):
+                if own_claim(actor, p.claim) or p.refusal == CO_OWNER_WORDS:
                     conflicts.audit_refusal(actor, p.claim, area="vendor_check", action="check")
             elif p.refusal == OWN_VENDOR:
                 conflicts.audit_refusal(actor, p.invoice, area="invoice", action="check")
@@ -469,7 +477,7 @@ def _claim_refusal(actor, check: VendorCheck, action: str, request=None) -> None
         )
     else:
         try:
-            refuse_payment(actor, claim, action, request)
+            refuse_payment(actor, claim, action, request, may_take(action))
         except ValueError as exc:
             raise VendorCheckError(str(exc)) from exc
 
@@ -620,7 +628,33 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
             "reversal_id": reversals[0].pk,
         },
     )
+    _tell_voided(check, reason)
     return event
+
+
+def _tell_voided(check: VendorCheck, reason: str) -> None:
+    """The claimant may hold the check: they hear it is void and still owed."""
+    from operations import claim_requests
+    from operations.reimbursements import claim_for_invoice, tell_claimant
+
+    claim = claim_for_invoice(check.invoice)
+    if claim is None:
+        return
+    if claim.request_id:
+        claim_requests.tell(
+            claim.request,
+            "check_voided",
+            f"check #{check.number} of {format_cents(check.amount_cents)} was voided, so please "
+            f"don't cash it. That amount is owed to you again. The reason: {reason}",
+        )
+    else:
+        tell_claimant(
+            claim,
+            "check_voided",
+            reason,
+            check_number=check.number,
+            paid_cents=check.amount_cents,
+        )
 
 
 # --- Register, reconciliation, bank feed ----------------------------------------------------

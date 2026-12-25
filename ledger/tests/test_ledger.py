@@ -80,8 +80,11 @@ def test_aging_applies_credits_to_the_oldest_charges_first(w):
 
 def test_late_fees_stop_when_the_emergency_switch_is_off(w, settings):
     """Decision D21: late fees are allowed; LEDGER_LATE_FEES_ENABLED=false stops them."""
+    community.set_rule(
+        key="late_fee.cents", value="600", citation="Board resolution (test)", actor=SYSTEM
+    )
     settings.LEDGER_LATE_FEES_ENABLED = False
-    with pytest.raises(services.LedgerError):
+    with pytest.raises(services.LedgerError, match="switched off"):
         services.post_charge(
             lot=w["lot"],
             kind="late_fee",
@@ -90,9 +93,6 @@ def test_late_fees_stop_when_the_emergency_switch_is_off(w, settings):
             actor=w["board"],
         )
     settings.LEDGER_LATE_FEES_ENABLED = True
-    community.set_rule(
-        key="late_fee.cents", value="600", citation="Board resolution (test)", actor=SYSTEM
-    )
     services.post_charge(
         lot=w["lot"], kind="late_fee", amount_cents=600, description="Late fee", actor=w["board"]
     )

@@ -23,7 +23,7 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
-from community.rules import rule_with_citation
+from community.rules import rule, rule_with_citation
 from core.money import format_cents
 from core.policy import SYSTEM, can
 from core.scoping import system_access
@@ -42,7 +42,6 @@ def on() -> bool:
 
 def not_ready() -> str:
     """Why the board can't approve it yet, or ""."""
-    from community.rules import rule
     from core import needs
     from ledger import services
 
@@ -95,48 +94,82 @@ def _problem(limits: dict, homes: int) -> str:
     return ""
 
 
-def _typed(first: datetime.date) -> set[tuple[int, datetime.date]]:
-    """(lot id, day) of the late fees a person typed on a home's account since ``first``:
-    they name no month. Those the board posted on a special assessment are not typed."""
+def _typed(first: datetime.date) -> set[tuple[int, int | None, datetime.date]]:
+    """(lot id, account id, day) of the late fees a person typed on a home's account since
+    ``first``: they name no month. Those the board posted on a special assessment are not typed."""
     from ledger.models import EntryKind, LedgerEntry, SpecialAssessmentLateFee
 
     with system_access("automatic late fees: typed by a person"):
         typed = LedgerEntry.objects.filter(
             kind=EntryKind.LATE_FEE, period="", posted_by__isnull=False, posted_on__gte=first
         ).exclude(pk__in=SpecialAssessmentLateFee.objects.values("entry_id"))
-        return set(typed.values_list("lot_id", "posted_on"))
+        return set(typed.values_list("lot_id", "account_id", "posted_on"))
+
+
+def _counted(late: list[dict], today: datetime.date) -> list[dict]:
+    """The rows late by the days owners really had: a charge posted after its due day
+    counts its grace days from the day it was posted. The portal posts nothing earlier;
+    ``late_from`` moves with it."""
+    from payments.bank_status import paid_in_time
+
+    out = []
+    for r in late:
+        entry = r["entry"] if "entry" in r else r["charge"].entry
+        posted = timezone.localdate(entry.created_at)
+        if entry.posted_on < posted:
+            r = {**r, "late_from": r["late_from"] + (posted - entry.posted_on)}
+            if today < r["late_from"]:
+                continue
+            if paid_in_time(entry, _open(entry, today), r["late_from"], today):
+                continue
+        out.append(r)
+    return out
+
+
+def _open(entry, today: datetime.date) -> int:
+    from ledger import allocation
+
+    return allocation.state_as_of(entry.lot_id, today).open.get(entry.pk, 0)
 
 
 def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int, int], list[dict]]:
     """{(year, month): the homes late} of the fees nobody decided yet: this month's, and
-    last month's that fell due this month (long grace days), since it was turned on (a
+    earlier months' that fell due this month (long grace days), since it was turned on (a
     stop), or because a bank payment sent in time failed or came back."""
     from ledger import services
     from ledger.books.close import waived_late_fee_lots
     from payments.bank_status import fell_through
 
     this = today.replace(day=1)
+    automatic = since is not None
     since = min(since or this, this)
-    before = (this - datetime.timedelta(days=1)).replace(day=1)
-    typed = _typed(before)
-    month = datetime.timedelta(days=31)
+    # Last month's dues, or those of as many months back as the grace days reach, and by
+    # itself one more: a month posted late falls late later.
+    firsts = [this]
+    for _ in range(int(rule("late_fee.grace_days") or 0) // 28 + 1 + automatic):
+        firsts.insert(0, (firsts[0] - datetime.timedelta(days=1)).replace(day=1))
+    typed = _typed(firsts[0])
 
-    def by_hand(r) -> bool:  # typed once this month was late and before the next one was
+    def by_hand(r, first) -> bool:  # typed once this month was late and before the next one was
+        following = (first + datetime.timedelta(days=32)).replace(day=1)
+        until = r["late_from"] + (following - first)
         return any(
-            lot == r["lot"].pk and r["late_from"] <= day < r["late_from"] + month
-            for lot, day in typed
+            (lot, account) == (r["lot"].pk, r["account_id"]) and r["late_from"] <= day < until
+            for lot, account, day in typed
         )
 
     out = {}
-    for first in (before, this):
+    for first in firsts:
         waived = waived_late_fee_lots(f"{first:%Y-%m}")
+        late = services.late_fee_candidates(year=first.year, month=first.month, on=today)
+        start = this if automatic and first == firsts[0] else since  # the month added above
         out[(first.year, first.month)] = [
             r
-            for r in services.late_fee_candidates(year=first.year, month=first.month, on=today)
+            for r in (_counted(late, today) if automatic else late)
             if r["lot"].pk not in waived
-            and not by_hand(r)
+            and not by_hand(r, first)
             and (
-                first == this or r["late_from"] >= since or fell_through(r["entry"], r["late_from"])
+                first == this or r["late_from"] >= start or fell_through(r["entry"], r["late_from"])
             )
         ]
     return out
@@ -147,12 +180,16 @@ def _special(today: datetime.date, since: datetime.date) -> list[dict]:
     fee nobody charged yet; older ones stay on the assessment's own button."""
     from ledger import special_assessments as sa
 
-    late = [r for r in sa.late_fee_candidates(today) if r["late_from"] >= since]
+    late = _counted(sa.late_fee_candidates(today), today)
+    late = [r for r in late if r["late_from"] >= since]
     typed = _typed(since) if late else set()
     return [
         r
         for r in late
-        if not any(lot == r["lot"].pk and day >= r["late_from"] for lot, day in typed)
+        if not any(
+            (lot, account) == (r["lot"].pk, r["account_id"]) and day >= r["late_from"]
+            for lot, account, day in typed
+        )
     ]
 
 
@@ -163,15 +200,14 @@ def rows(today: datetime.date) -> list[dict]:
 
     if standing.shown(LATE_FEES) is None:
         late = services.late_fee_candidates(year=today.year, month=today.month)
-        return _last_months(today) + late
+        return [r for rows in _earlier(today).values() for r in rows] + late
     return [r for late in _months(today, _since()).values() for r in late]
 
 
-def _last_months(today: datetime.date) -> list[dict]:
-    """Last month's fees that fell due this month, as with a due day on the 1st and 30
+def _earlier(today: datetime.date) -> dict[tuple[int, int], list[dict]]:
+    """Earlier months' fees that fell due this month, as with a due day on the 1st and 30
     days of grace: Late this month lists them although nothing posts by itself."""
-    before = today.replace(day=1) - datetime.timedelta(days=1)
-    return _months(today, None)[(before.year, before.month)]
+    return {k: v for k, v in _months(today, None).items() if k != (today.year, today.month)}
 
 
 def post_by_hand(today: datetime.date, *, actor, request=None) -> int:
@@ -182,16 +218,14 @@ def post_by_hand(today: datetime.date, *, actor, request=None) -> int:
         n = services.post_late_fees(
             year=today.year, month=today.month, actor=actor, request=request
         )
-        before = today.replace(day=1) - datetime.timedelta(days=1)
-        months = {(before.year, before.month): _last_months(today)}
+        months = _earlier(today)
     else:
         n, months = 0, _months(today, _since())
     for (year, month), late in months.items():
         if late:
-            every = services.late_fee_candidates(year=year, month=month, on=today)
-            skip = {r["lot"].pk for r in every} - {r["lot"].pk for r in late}
+            only = frozenset(r["lot"].pk for r in late)
             n += services.post_late_fees(
-                year=year, month=month, actor=actor, request=request, skip_lots=frozenset(skip)
+                year=year, month=month, actor=actor, request=request, only_lots=only
             )
     return n
 
@@ -237,18 +271,19 @@ def run(today: datetime.date | None = None) -> int:
     try:
         for (year, month), rows in months.items():
             take = {r["lot"].pk for r in rows} - set(waits)
-            every = services.late_fee_candidates(year=year, month=month, on=today)
             posted += services.post_late_fees(
                 year=year,
                 month=month,
                 actor=SYSTEM,
                 on=today,
-                skip_lots=frozenset({r["lot"].pk for r in every} - take),
+                only_lots=frozenset(take),
+                most_cents=state.limits["fee_cents"],
             )
         posted += sa.post_late_fees(
             actor=SYSTEM,
             on=today,
             only=frozenset(r["charge"].pk for r in special if r["lot"].pk not in waits),
+            most_cents=state.limits["fee_cents"],
         )
     except ValueError:  # the month's books are closed
         reason = "the books of this month are closed"

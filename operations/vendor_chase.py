@@ -175,6 +175,8 @@ def run(today: datetime.date | None = None) -> dict:
     with system_access("vendor reminders"):
         wanted = _wanted(today)
         for rnd in _open_rounds():
+            if not standing.still(st.approval.pk):  # turned off meanwhile
+                return done
             missing = [i for i in rnd.items if i in wanted.get(rnd.vendor_id, ())]
             try:
                 if not missing:
@@ -189,6 +191,8 @@ def run(today: datetime.date | None = None) -> dict:
             except vo.OnboardingError:
                 continue  # the vendor just answered
         for pk, items in _askable(wanted).items():
+            if not standing.still(st.approval.pk):
+                return done
             try:
                 vo.request_update(pk, items=items, actor=SYSTEM)
                 done["asked"] += 1

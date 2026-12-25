@@ -605,6 +605,22 @@ def test_a_line_naming_a_vendor_with_an_open_bill_is_never_anothers_payment(w):
     assert coding.auto_match() == 0
 
 
+def test_a_bill_nobody_approved_yet_keeps_the_line_from_anothers_payment(w):
+    """#741: with the automation off too; a payment to the vendor the line names is taken."""
+    paid_by_hand(w, vendor="ponds", day=DAY.replace(day=9))
+    waiting, _ = bill(w), line(w)
+    waiting.__class__.objects.filter(pk=waiting.pk).update(state="pending_approval")
+    assert coding.auto_match() == 0
+
+
+def test_a_payment_to_the_named_vendor_is_matched_with_another_bill_open(w):
+    paid = paid_by_hand(w, day=DAY.replace(day=9))
+    waiting, _ = bill(w, cents=70_000), line(w)
+    waiting.__class__.objects.filter(pk=waiting.pk).update(state="pending_approval")
+    assert coding.auto_match() == 1
+    assert matching.active_matches().get().object_id == paid.payments.get().pk
+
+
 def test_other_words_beside_the_vendors_name_wait_once(w):
     text = "ZELLE PAYMENT TO REED CONSULTING MEMO BRAMBLEWICK LAWNS"
     invoice, first = bill(w), line(w, text=text)

@@ -345,8 +345,10 @@ ABOUT = "monthly_statement"  # core.email.mail_about, with the StatementEmail's 
 def send_for_account(account: Account, *, year: int, month: int, term: Term | None = None) -> int:
     """Email this month's statement to the account's people, once. Returns
     how many emails were sent (0 when it was sent before or nobody wants it)."""
-    from ledger import services
+    from core.locks import lock
+    from ledger import collection_holds, services
     from ledger.accounts import current_account_id, no_sale_meanwhile
+    from ledger.models_auto import CollectionHold, HoldReason
     from payments import pay_codes
 
     term = term or charge_term()
@@ -358,6 +360,10 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
             account = Account.objects.select_related("lot").get(pk=account.pk)
         if account.pk != current_account_id(account.lot_id):
             return 0  # sold since the run began: former owners get their own statement
+        lock(CollectionHold, account.lot_id)  # a hold placed since the run began counts
+        hold = collection_holds.in_force(account.lot_id)
+        if hold is not None and hold.reason == HoldReason.BANKRUPTCY:
+            return 0
         people = recipients(account)
         if not people:
             return 0

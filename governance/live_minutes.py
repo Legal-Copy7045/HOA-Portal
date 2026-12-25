@@ -697,6 +697,9 @@ def send_for_approval(meeting, *, mode, seen=None, actor, request=None) -> LiveM
                 document=document, private_document=private_document
             )
             withhold_from_recused(meeting, document, private_document)
+        elif mode == MinutesMode.NEXT:
+            # Edits made while they were out for "approve now" never reached the filed draft.
+            _refile_draft(meeting, minutes, actor, request)
         record_event(
             "meeting.minutes_sent_for_approval",
             actor=actor,

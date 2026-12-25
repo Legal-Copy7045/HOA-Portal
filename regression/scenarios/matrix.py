@@ -2121,7 +2121,13 @@ FUNCTIONS += (
         "Expense claims: board and committee members only, never approve or pay their own "
         "(D66), approvals by the security level or the board's rule, scoped to the claimant; "
         "startup costs owed to the member until repaid (D-ADVANCES)",
-        ("claims_044.yaml", "startup_costs.yaml", "claim_credit.yaml", "claim_requests.yaml"),
+        (
+            "claims_044.yaml",
+            "startup_costs.yaml",
+            "claim_credit.yaml",
+            "claim_requests.yaml",
+            "leftovers_0188.yaml",
+        ),
         tuple(
             k
             for k in ALL
@@ -2547,7 +2553,7 @@ FUNCTIONS += (
         "Automations: the board turns on what the portal does by itself with bills, a second "
         "member approving; a routine bill is then approved and its bank line pays it; everyone "
         "else is refused",
-        ("automations_1224.yaml",),
+        ("automations_1224.yaml", "leftovers_0188.yaml"),
         ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )
@@ -6319,7 +6325,7 @@ DECISIONS["sysadmin.signin_insights"] = D(
 DECISIONS["board.automations"] = D(
     ("sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
-    ("community.manage_rules",),
+    ("community.manage_rules", "automation.stop"),
 )
 # D-COLLECT-AUTO (owner 2026-12-24): holding a home, on its account's page.
 DECISIONS["board.collections_auto"] = D(

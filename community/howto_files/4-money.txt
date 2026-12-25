@@ -121,7 +121,7 @@ page: automations
 words: automatic automatically collection reminder first second notice letter overdue policy portal sends turn on off
 1. Send one collection notice through PostGrid yourself first, and look at what arrives.
 2. Open [[Automations]] and find Send the first two collection notices.
-3. Fill in the limits, choose the expense line and propose it. Another board member approves it.
+3. Fill in the limits, choose the expense line and propose it. The page says who approves it.
 4. My items then shows only the homes the portal left to you, and why. The final notice and what follows are always yours.
 Any board member can turn it off at once.
 
@@ -132,7 +132,7 @@ words: hold pause stop hardship dispute bankruptcy bankrupt payment on its way l
 1. Open [[Collections]] (under Finance) and choose the home.
 2. Open Hold collection for this home, choose the reason and add a note if it helps.
 3. Choose Hold collection. No reminder, notice or late fee goes out.
-The board lifts the hold on the same page. You can't hold or lift your own home.
+The board lifts the hold on the same page. A late fee is not charged afterward if the hold was on when it fell due or later that month. You can't hold or lift your own home.
 
 ### Have late fees posted by themselves
 for: community.manage_rules
@@ -140,7 +140,7 @@ page: automations
 words: automatic automatically penalty grace period resolution portal posts turn on off
 1. Have the board set the late fee by resolution. The Declaration provides for interest, not for a late fee.
 2. Record the fee, with that resolution, and the grace days in the Setup guide, under Late fees.
-3. Open [[Automations]] and find Post the late fees. Fill in the limits and propose it. Another board member approves it.
+3. Open [[Automations]] and find Post the late fees. Fill in the limits and propose it. The page says who approves it.
 While a payment is on its way the fee waits, and only the board waives a fee.
 
 ### Follow up on overdue balances
@@ -292,7 +292,7 @@ for: reimbursement.pay
 page: reimbursements
 feature: reimbursements
 words: pay claim reimbursement credit homeowner account undo credit member owed startup costs several items one check
-1. Open [[Reimbursements]] from the Finance overview and choose the approved claim. It can't be your own.
+1. Open [[Reimbursements]] from the Finance overview and choose the approved claim. It can't be your own. If you own a home together with the claimant, another board member takes it when one can.
 2. If the claimant asked for a credit, choose [[Credit the account]]. No cash is paid, and the claim is settled on both sides. Only a board member can do this.
 3. Otherwise print a check from [[Checks]], or give the reference of the bank transfer and choose [[Record bank transfer]].
 4. To take a credit back, give the reason and choose [[Undo the credit]]. The claim is then owed to the member again.
@@ -303,7 +303,7 @@ for: reimbursement.approve
 page: reimbursements
 feature: reimbursements
 words: approve decline expense claim reimbursement items change expense line category recategorize budget
-1. Open [[Reimbursements]] from the Finance overview and choose the claim that waits. It can't be your own.
+1. Open [[Reimbursements]] from the Finance overview and choose the claim that waits. It can't be your own. If you own a home together with the claimant, another board member takes it when one can.
 2. Read the receipt. If it is on the wrong expense line, open [[Change the expense line]] first. The budget is then checked on the new line.
 3. Choose [[Approve]], or give a reason and choose [[Decline]]. Over budget, add a note.
 4. On a request with several items, clear the check mark of an item you decline and say why, then choose [[Record the decision]].

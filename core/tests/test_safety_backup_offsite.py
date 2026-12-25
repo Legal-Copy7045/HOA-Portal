@@ -83,7 +83,8 @@ def test_a_nightly_backup_still_fails_when_the_bucket_does(tmp_path):
 @pytest.mark.parametrize("keep", [SAFETY, NIGHTLY])
 def test_nothing_is_uploaded_with_only_the_kits_read_only_key(tmp_path, keep):
     code, out, calls = _copy(tmp_path, keep=keep, write_key=False)
-    assert code == 0 and "write key is not on this server; local copy only" in out
+    assert code == 0 and "write key is not on this server" in out
+    assert ("WARNING: this backup has no off-site copy" in out) == (keep == NIGHTLY)
     assert "push_backup" not in calls and "--kind offsite" not in calls
 
 

@@ -277,6 +277,12 @@ def prepare(
     grace, cite2 = rule_with_citation(GRACE_RULE)
     default, cite3 = rule_with_citation(DEFAULT_RULE)
     with transaction.atomic():
+        # One plan of a case at a time: one approved or canceled meanwhile counts below.
+        now = CollectionCase.objects.unscoped("plan case").select_for_update().get(pk=case.pk)
+        if plan_for_case(now) is not None:
+            raise PaymentPlanError("This case already has a payment plan.")
+        if now.state != case.state or covered_charges(now)[1:] != (total, account_id):
+            raise PaymentPlanError("This case changed meanwhile. Look at it again first.")
         plan = PaymentPlan.objects.create(
             case=case,
             lot_id=case.lot_id,
@@ -325,8 +331,9 @@ def _approve_standard(plan: PaymentPlan, items: list[tuple[datetime.date, int]])
     from operations import one_approver, standing, standing_acts
 
     st = standing.in_force(one_approver.PLANS)
-    if one_approver.standard_plan(plan, items, st):
-        standing_acts.record(st, f"plan:{plan.pk}", cents=plan.total_cents)
+    if one_approver.standard_plan(plan, items, st) and standing_acts.record(
+        st, f"plan:{plan.pk}", cents=plan.total_cents
+    ):
         approve(plan, note="Within the standard terms the board approved", actor=SYSTEM)
         delayed.tell_board(
             "A standard payment plan started",

@@ -10,7 +10,10 @@ board or the manager places one; only the board lifts it. Never on one's own hom
 
 from __future__ import annotations
 
+import datetime
+
 from django.db import transaction
+from django.utils import timezone
 
 from audit.services import record_event
 from community.models import Account
@@ -29,10 +32,20 @@ class HoldError(LedgerError):
     """A refusal the page shows."""
 
 
+def _ended_by(row, account) -> bool:
+    """Whether buying the home, as ``account``, ended a hold placed while nobody owned
+    it: also when the sale was recorded after the hold with an earlier date."""
+    return (
+        row.recorded_at < account.created_at
+        or timezone.localdate(row.recorded_at) < account.opened_on
+    )
+
+
 def _standing(rows) -> dict[int, CollectionHold]:
     """The hold in force for each home, of ``rows`` newest first. Only a row of the
     account open today, or of none, counts: a hold ends with the ownership it was placed
-    for, and lifting a former owner's (``bankrupt``) says nothing about today's owners."""
+    for, and lifting a former owner's (``bankrupt``) says nothing about today's owners. One
+    placed while nobody owned the home ends when somebody buys it."""
     by_lot: dict[int, list[CollectionHold]] = {}
     for row in rows:
         by_lot.setdefault(row.lot_id, []).append(row)
@@ -41,7 +54,20 @@ def _standing(rows) -> dict[int, CollectionHold]:
         if all(r.lifted for r in mine):
             continue
         current = current_account_id(lot_id)
-        newest = next((r for r in mine if r.account_id in (None, current)), None)
+        bought = None
+        if current is not None and any(r.account_id is None for r in mine):
+            bought = (
+                Account.objects.unscoped("collection hold: bought on").filter(pk=current).first()
+            )
+        newest = next(
+            (
+                r
+                for r in mine
+                if r.account_id == current
+                or (r.account_id is None and not (bought and _ended_by(r, bought)))
+            ),
+            None,
+        )
         if newest is not None and not newest.lifted:
             out[lot_id] = newest
     return out
@@ -71,6 +97,45 @@ def bankrupt(account_id: int) -> bool:
     with system_access("collection hold: former owner"):
         row = CollectionHold.objects.filter(account_id=account_id).order_by("-id").first()
     return row is not None and not row.lifted and row.reason == HoldReason.BANKRUPTCY
+
+
+class PastHolds:
+    """The days each home was on hold. A late fee that fell due while its home was on
+    hold is not charged after the hold is lifted (D-LATE-FEE-AUTO)."""
+
+    def __init__(self):
+        self._spans: dict[int, list] = {}
+        with system_access("collection holds: the days on hold"):
+            rows = list(CollectionHold.objects.select_related("account").order_by("lot_id", "id"))
+        open_: dict[tuple, CollectionHold] = {}
+        for row in rows:
+            key = (row.lot_id, row.account_id)
+            day = timezone.localdate(row.recorded_at)
+            if not row.lifted:
+                open_[key] = row
+            elif (began := open_.pop(key, None)) is not None:
+                self._add(began, day)
+        for row in open_.values():  # in force, or ended by the sale
+            self._add(row, row.account.closed_on if row.account_id else self._bought(row))
+
+    @staticmethod
+    def _bought(row) -> datetime.date | None:
+        """When somebody bought a home put on hold while nobody owned it."""
+        accounts = Account.objects.unscoped("collection holds: bought on")
+        later = accounts.filter(lot_id=row.lot_id).order_by("opened_on", "id")
+        return next((a.opened_on for a in later if _ended_by(row, a)), None)
+
+    def _add(self, row, until) -> None:
+        span = (row.account_id, timezone.localdate(row.recorded_at), until or datetime.date.max)
+        self._spans.setdefault(row.lot_id, []).append(span)
+
+    def cover(self, lot_id: int, account_id: int | None, late_from: datetime.date) -> bool:
+        """On hold on a day from when the fee fell due to the end of that month."""
+        following = (late_from.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
+        return any(
+            account in (None, account_id) and began < following and until >= late_from
+            for account, began, until in self._spans.get(lot_id, ())
+        )
 
 
 def words(row: CollectionHold) -> str:
@@ -106,9 +171,10 @@ def place(lot, *, reason: str, note: str = "", actor, request=None) -> Collectio
         return _add(lot, "placed", actor, request, reason=reason, note=note)
 
 
-def lift(lot, *, note: str = "", actor, request=None, former=None) -> CollectionHold:
+def lift(lot, *, note: str = "", actor, request=None, former=None, seen=None) -> CollectionHold:
     """End the home's hold, or with ``former`` (the id of a former owner's account of
-    this home) the one a bankruptcy left on that account."""
+    this home) the one a bankruptcy left on that account.
+    ``seen``: the id of the hold the page showed, never another placed since."""
     require(actor, LIFT)
     _own(actor, lot, "lift_hold", request)
     with transaction.atomic():
@@ -131,6 +197,8 @@ def lift(lot, *, note: str = "", actor, request=None, former=None) -> Collection
         now = in_force(lot.pk)
         if now is None:
             raise HoldError("This home is not on hold.")
+        if seen is not None and seen != now.pk:
+            raise HoldError("The hold changed since you opened the page. Look at it again.")
         # On the account of the hold it ends, so it stays lifted after the next sale.
         return _add(lot, "lifted", actor, request, account_id=now.account_id, **fields)
 

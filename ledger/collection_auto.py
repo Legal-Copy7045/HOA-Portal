@@ -431,6 +431,10 @@ def _take(t: cp.Timeline, row, limits: dict) -> bool:
     """One home's step: all of it or none of it."""
     from comms import auto_mail, papermail, print_mail
 
+    # Again just before it goes: the homes before it took a while.
+    if why := concerns([t], limits["owed_cents"]).get(t.lot.pk):
+        record(row, Auto.HELD, lot=t.lot, step=t.next_key, reason=why)
+        return False
     if t.next_key == cp.REMINDER:
         return _remind(t, row)
     try:

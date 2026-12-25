@@ -256,7 +256,7 @@ def process(submission_id: int) -> str:
         except IntegrityError:
             return "done"  # another worker read it
         except vo.OnboardingError:
-            found = ["the vendor's form changed while the portal read it"]
+            found = ["the vendor's form or details changed while the portal read it"]
         if found:
             return _tell(submission)
         return "accepted"

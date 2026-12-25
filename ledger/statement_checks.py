@@ -42,7 +42,8 @@ def _rose(lot_id: int, account_id, since: datetime.date, seen_at, allowed: int) 
     special = Q(kind=kind.SPECIAL_ASSESSMENT) | Q(**{reverses: kind.SPECIAL_ASSESSMENT})
     paid = Q(kind=kind.PAYMENT) | Q(**{reverses: kind.PAYMENT})
     with system_access("paper statements: how much a balance rose"):
-        entries = LedgerEntry.objects.filter(lot_id=lot_id)
+        # As the statement: what is dated later isn't on it yet.
+        entries = LedgerEntry.objects.filter(lot_id=lot_id, posted_on__lte=timezone.localdate())
         if account_id:
             entries = entries.filter(account_id=account_id)
         sums = entries.aggregate(
@@ -72,7 +73,7 @@ def _deposits(today: datetime.date, since: datetime.date) -> set[int]:
     ]
     return {
         s["hint"].account_id
-        for s in owner_hints.suggestions(lines)
+        for s in owner_hints.suggestions(lines, most=None)
         if not _on_the_account(s["line"], s["hint"].account_id)
     }
 

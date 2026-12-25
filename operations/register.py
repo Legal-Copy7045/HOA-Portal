@@ -128,11 +128,13 @@ def capacity_of(user, *, treasurer_paid: bool = False, waited: bool = False) -> 
 def _pays_signer(rows, user) -> bool:
     """Whether a payment in the register goes to the signer: their own
     reimbursement (D65), or a claim credited to, or taken back from, a home's
-    account they are an owner on (D-CLAIM-CREDIT)."""
+    account they are an owner on, also one it was moved to (D-CLAIM-CREDIT)."""
     from django.db.models import Q
 
     from core import conflicts
     from core.scoping import system_access
+    from ledger.models import LedgerEntry
+    from operations.claim_credit import _with_copies
     from operations.models_payouts import ClaimCredit, ReimbursementInvoice
 
     person = _person(user)
@@ -148,7 +150,11 @@ def _pays_signer(rows, user) -> bool:
         credits = ClaimCredit.objects.filter(
             Q(payment__in=paid) | Q(undone__payment__in=paid)
         ).select_related("choice__account__lot")
-        accounts = [row.choice.account for row in credits]
+        accounts = {row.choice.account for row in credits}
+        # And the accounts the credit was moved to since.
+        moved = _with_copies({row.entry_id: row for row in credits})
+        for entry in LedgerEntry.objects.filter(pk__in=moved).select_related("account__lot"):
+            accounts.add(entry.account)
     return any(conflicts.is_own(user, a) or conflicts.is_own(user, a.lot) for a in accounts)
 
 

@@ -1864,9 +1864,16 @@ def submit(rnd: OnboardingRound, *, request=None) -> OnboardingSubmission:
             # The portal reads it first; the board hears only of an unclear one.
             from operations.tasks import read_vendor_certificate
 
-            transaction.on_commit(
-                lambda: read_vendor_certificate.defer(submission_id=submission.pk)
-            )
+            def read_it():
+                try:
+                    read_vendor_certificate.defer(submission_id=submission.pk)
+                except Exception as exc:  # nobody will read it: the board decides, as always
+                    logger.warning(
+                        "operations.certificate_not_queued", extra={"exc_type": type(exc).__name__}
+                    )
+                    _tell_board_submitted(rnd, submission)
+
+            transaction.on_commit(read_it)
         else:
             _tell_board_submitted(rnd, submission)
     return submission
@@ -2211,12 +2218,14 @@ def accept_certificate(submission: OnboardingSubmission, approval) -> None:
 
     with transaction.atomic():
         rnd = OnboardingRound.objects.select_for_update().get(pk=submission.round_id)
+        Vendor.objects.select_for_update().get(pk=rnd.vendor_id)  # its address stays as it is
         if (
             rnd.status != RoundStatus.SUBMITTED
             or latest_submission(rnd) != submission
             or submission.decisions.exists()
+            or _redirected_by(rnd)
             or certificate_reader.reads(rnd) is None
-            or not standing.still(approval.pk)
+            or not standing.hold(standing.state(approval))
             or not is_active(rnd.vendor_id)
         ):
             raise OnboardingError("This form is no longer waiting for the portal.")

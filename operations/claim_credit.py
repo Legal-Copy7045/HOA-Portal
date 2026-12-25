@@ -236,6 +236,8 @@ def ask(
         if agreed != words:
             raise ReimbursementError(TERMS_CHANGED)
         refuse_printed(st["invoice"])
+        if state(claim)["status"] != "approved":  # a check recorded while that waited its turn
+            raise ReimbursementError("Only an approved claim that is not paid yet can be credited.")
         row = ClaimCreditChoice.objects.create(
             claim=claim,
             wish=CreditWish.CREDIT,
@@ -286,12 +288,32 @@ def _matter(actor, claim, account, since=None):
     return claim
 
 
-def refusal(actor, claim, account, since=None) -> str:
-    """Why ``actor`` may not credit this claim, or undo it ("" when they may).
-    ``since``: when the claimant asked for the credit."""
+def _may_credit(claim, account, since=None, row=None):
+    """Whether a login could credit the claim or, with ``row``, undo that credit:
+    judged as the step itself is."""
     from core import conflicts
 
-    own = payment_refusal(actor, claim)
+    def may(user) -> bool:
+        start = undo_since(row, user) if row is not None else since
+        matter = _matter(user, claim, account, start)
+        return (
+            can(user, "reimbursement.pay")
+            and can(user, PERMISSION, matter=matter, since=start)
+            and not (
+                account is not None
+                and (conflicts.is_own(user, account.lot) or conflicts.is_own(user, account))
+            )
+        )
+
+    return may
+
+
+def refusal(actor, claim, account, since=None, row=None) -> str:
+    """Why ``actor`` may not credit this claim, or undo it ("" when they may).
+    ``since``: when the claimant asked for the credit; ``row``: the credit to undo."""
+    from core import conflicts
+
+    own = payment_refusal(actor, claim, _may_credit(claim, account, since, row))
     if own:
         return own
     matter = _matter(actor, claim, account, since)
@@ -302,12 +324,12 @@ def refusal(actor, claim, account, since=None) -> str:
     return ""
 
 
-def _refuse(actor, claim, account, action: str, request, since=None) -> None:
+def _refuse(actor, claim, account, action: str, request, since=None, row=None) -> None:
     """Before the step's transaction, so the refusal stays on record."""
     from core import conflicts
 
-    refuse_payment(actor, claim, action, request)
-    why = refusal(actor, claim, account, since) if account is not None else ""
+    refuse_payment(actor, claim, action, request, _may_credit(claim, account, since, row))
+    why = refusal(actor, claim, account, since, row) if account is not None else ""
     if why:
         if conflicts.is_own(actor, account.lot) or conflicts.is_own(actor, account):
             conflicts.audit_refusal(
@@ -316,13 +338,13 @@ def _refuse(actor, claim, account, action: str, request, since=None) -> None:
         raise ReimbursementError(why)
 
 
-def require_may(actor, claim, account, action: str, request, since=None) -> None:
+def require_may(actor, claim, account, action: str, request, since=None, row=None) -> None:
     """Every check of who may credit ``claim``, or undo it. Called before any
     transaction starts, a whole request's too, so a refusal stays on record."""
     require(actor, "reimbursement.pay")
     matter = _matter(actor, claim, account, since)
     require(actor, PERMISSION, matter=matter, since=since, request=request)
-    _refuse(actor, claim, account, action, request, since)
+    _refuse(actor, claim, account, action, request, since, row)
 
 
 def credit(claim, *, choice_id, cents, actor, request=None, whole: bool = False) -> ClaimCredit:
@@ -415,7 +437,7 @@ def undo_page(user, claim, row: ClaimCredit) -> dict:
     """What the page says about undoing the credit that stands."""
     if not can(user, "reimbursement.pay"):
         return {"may_undo": False}
-    why = refusal(user, claim, row.choice.account, undo_since(row, user))
+    why = refusal(user, claim, row.choice.account, undo_since(row, user), row)
     if why == NOT_CREDITING:
         why = "A board member who may credit homeowner accounts undoes this credit."
     # The page already says that their own claim is not theirs to handle.
@@ -433,7 +455,7 @@ def undo(
     now = standing(claim)
     account = now.choice.account if now else None
     since = undo_since(now, actor) if now else None
-    require_may(actor, claim, account, "undo_credit", request, since)
+    require_may(actor, claim, account, "undo_credit", request, since, now)
     reason = _clean(reason, 150)
     if not reason:
         raise ReimbursementError("Give the reason for undoing the credit.")

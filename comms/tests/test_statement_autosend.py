@@ -294,6 +294,20 @@ def test_turned_off_before_the_letters_go_nothing_is_mailed(s):
     assert [i for i in items_for(s["board"]) if "did not mail the statements" in i.title]
 
 
+def test_turned_off_while_the_letters_are_checked_nothing_is_mailed(s, monkeypatch):
+    approval, real = on(s), statement_autosend.unusual
+
+    def stopped_meanwhile(mailing, rise):
+        standing.stop(approval.pk, actor=s["board2"])
+        return real(mailing, rise)
+
+    go()
+    monkeypatch.setattr(statement_autosend, "unusual", stopped_meanwhile)
+    run_sends(batch())
+    assert not letters(s) and not Invoice.objects.exists()
+    assert statement_autosend.trouble() is not None
+
+
 def test_the_cost_is_checked_again_as_the_letters_go(s, monkeypatch):
     on(s)
     go()
@@ -322,6 +336,38 @@ def test_a_balance_that_jumped_is_held_back(s):
     charge(s["lot_a"], 100_00, on=TODAY)  # as much as allowed
     charge(s["lot_b"], 100_01, on=TODAY)
     held(s, s["lot_b"], "went up much more than usual")
+
+
+def test_a_charge_dated_later_is_no_surprise_yet(s):
+    """The statement doesn't show it either."""
+    on(s)
+    charge(s["lot_b"], 500_00, on=TODAY + datetime.timedelta(days=5))
+    assert go() == StatementRun.QUEUED
+    run_sends(batch())
+    assert the_run().held == 0
+
+
+def test_a_deposit_that_names_many_homes_holds_them_all(monkeypatch):
+    from types import SimpleNamespace
+
+    from ledger.bankfeeds import matching, owner_hints
+
+    line = SimpleNamespace(pk=1, amount_cents=5000, posted_on=TODAY, description="ZELLE EXAMPLE")
+    homes = [
+        {
+            "account": SimpleNamespace(
+                pk=n, lot_id=n, number=str(n), lot=SimpleNamespace(label=f"Lot {n}")
+            ),
+            "names": {"EXAMPLE"},
+            "street": ["1", "MADEUP"],
+        }
+        for n in range(1, 6)
+    ]
+    monkeypatch.setattr(matching, "unmatched_lines", lambda limit: [line])
+    monkeypatch.setattr(owner_hints, "_accounts_on", lambda day: homes)
+    monkeypatch.setattr(statement_checks, "_on_the_account", lambda line, account: False)
+    assert statement_checks._deposits(TODAY, TODAY) == {1, 2, 3, 4, 5}
+    assert len(owner_hints.hints_for(line)) == 3  # a page still shows a few
 
 
 def test_an_account_with_the_attorney_is_held_back(s, monkeypatch):
@@ -510,7 +556,9 @@ def test_a_payment_already_on_the_account_holds_nothing(s, monkeypatch):
     line = SimpleNamespace(pk=1, amount_cents=25_00, posted_on=TODAY)
     hint = SimpleNamespace(account_id=entry.account_id)
     monkeypatch.setattr(matching, "unmatched_lines", lambda limit: [line])
-    monkeypatch.setattr(owner_hints, "suggestions", lambda lines: [{"line": line, "hint": hint}])
+    monkeypatch.setattr(
+        owner_hints, "suggestions", lambda lines, most: [{"line": line, "hint": hint}]
+    )
     assert statement_checks._deposits(TODAY, TODAY) == set()
     line.amount_cents = 26_00  # another amount: not recorded yet
     assert statement_checks._deposits(TODAY, TODAY) == {entry.account_id}
@@ -628,7 +676,7 @@ def test_a_deposit_since_the_last_statement_counts_however_long_ago(monkeypatch,
     monkeypatch.setattr(matching, "unmatched_lines", lambda limit: [line])
     hint = SimpleNamespace(account_id=7)
     monkeypatch.setattr(
-        owner_hints, "suggestions", lambda lines: [{"line": x, "hint": hint} for x in lines]
+        owner_hints, "suggestions", lambda lines, most: [{"line": x, "hint": hint} for x in lines]
     )
     monkeypatch.setattr(statement_checks, "_on_the_account", lambda line, account: False)
     accounts = statement_checks._deposits(TODAY, TODAY - datetime.timedelta(days=since))

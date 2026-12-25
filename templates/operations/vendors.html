@@ -6,7 +6,7 @@
   <div class="page-head"><div><h1>Vendors</h1><p class="subtitle">Contractors and service providers. Insurance expiring within 30 days is highlighted.</p></div></div>
   {% include "operations/onboarding/_vendors_link.html" %}
   {% if chase.on %}<section class="card" id="vendor-chase" data-testid="vendor-chase"><h2>Certificates and W-9s</h2>
-    <p class="small">{% icon "check" %} The portal asks vendors for these by itself.{% if user|can:"community.manage_rules" %} <a href="{% url 'automations' %}#vendor_reminders">Change or turn off</a>.{% endif %}</p>
+    <p class="small">{% icon "check" %} The portal asks vendors for these by itself.{% if user|can:"automation.stop" %} <a href="{% url 'automations' %}#vendor_reminders">Change or turn off</a>.{% endif %}</p>
     {% if chase.open %}<ul class="list">{% for r in chase.open %}<li><div class="grow"><a class="title" href="{% url 'vendor_onboarding_review' r.pk %}">{{ r.vendor.name }}</a><div class="small muted">Asked for its {{ r.asks }}: {% if r.emails %}{{ r.emails }} email{{ r.emails|pluralize }}, last {{ r.last|short_date }}{% else %}the email hasn't gone out yet{% endif %}</div></div></li>{% endfor %}</ul>{% else %}<p class="small muted">No vendor owes an answer.</p>{% endif %}</section>{% endif %}
   <div class="table-card"><div class="table-wrap"><table class="stack-sm">
     <thead><tr><th>Vendor</th><th>Services</th><th>Insurance</th><th>W-9</th></tr></thead>

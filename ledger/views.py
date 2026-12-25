@@ -830,8 +830,10 @@ def lot_ledger(request, pk):
             "refund_check_ids": disbursements.check_entry_ids(e.pk for e in page),
             "own_matter": own,
             "own_note": conflicts.note_for(lot, request.user),
-            # On one's own home it stays unseen, as for every owner.
+            # On one's own home it stays unseen, as for every owner; the only board
+            # member (D177) sees that there is one, to lift it, but not why.
             "hold": None if own else collection_holds.in_force(lot.pk),
+            "hold_is_own": conflicts.is_own(request.user, lot),
             "hold_reasons": HoldReason.choices,
             "can_hold": policy.can(request.user, collection_holds.PLACE) and not own,
             "can_lift": policy.can(request.user, collection_holds.LIFT) and not own,
@@ -966,6 +968,7 @@ def lot_ledger_action(request, pk, action):
         )
     elif action == "lifthold":
         former = request.POST.get("former", "")  # a former owner's account, from Collections
+        seen = request.POST.get("hold", "")
         _flash(
             request,
             lambda: collection_holds.lift(
@@ -974,6 +977,7 @@ def lot_ledger_action(request, pk, action):
                 actor=actor,
                 request=request,
                 former=int(former) if former.isdecimal() else None,
+                seen=int(seen) if seen.isdecimal() else None,
             ),
             "The hold is lifted.",
         )
@@ -1408,7 +1412,7 @@ def _former_rows(user) -> list:
     rows = former_owners.standings()
     for row in rows:
         row.may_act = former_owners.may_act(user, row.account)
-        if row.bankrupt and former_owners.own(user, row.account):
+        if row.bankrupt and former_owners.is_own(user, row.account):
             row.status = "Former owner: paused"  # the reason isn't shown to its own person
     return rows
 
@@ -1483,7 +1487,7 @@ def collection_detail(request, pk):
             "action_url_name": "collection_action",
             # 0.55.0: the packet for counsel and the policy's next step.
             "can_packet": policy.can(request.user, "collections.refer") and not own["own_matter"],
-            "policy_step": _policy_step(case, own["own_matter"]),
+            "policy_step": _policy_step(case, conflicts.is_own(request.user, case)),
             **_case_plan(request, case, own["own_matter"]),
         },
     )

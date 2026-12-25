@@ -5249,7 +5249,11 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Decision**: no late fee is charged by anyone, by hand or by the portal, without a citation on its amount, never above that amount, and never for a charge in the go-live period without late fees. The setting "Post late fees automatically" becomes an automation with limits (highest fee, most homes in a month, age of the bank information) and a second board member's approval. **A portal that had the setting on stops posting by itself** until the board approves the automation; the board's button works as before.
 
-**Paid on the day it was sent** (2026-12-25): a bank payment sent inside the grace days that pays the charge in full means no late fee while it is on its way, by hand, by the portal or at month close. If it fails, the fee follows. Fees that fall late in the next month (long grace days) are on Late this month too.
+**Paid on the day it was sent** (2026-12-25): a bank payment sent inside the grace days that pays the charge in full means no late fee while it is on its way, by hand, by the portal or at month close. If it fails, the fee follows. Fees that fall late in the next month (long grace days) are on Late this month too. The payment page stays open for a day, so a payment counts from when it was sent there, not from when the page was opened. A failed payment brings back only the fee of a charge it would have paid in full.
+
+**After a hold** (2026-12-25, chosen while building; the owner may change it): a late fee not posted yet is not charged after the board lifts the hold if the hold was on when the fee fell due or later in that month. A hold that ended before that day changes nothing. The hold was the association's own decision not to press that home. Interest was never stopped. A board member can still type a fee by hand.
+
+**A month posted late** (2026-12-25): a charge posted after its due day counts its grace days from the day it was posted, so owners get the days they were promised. This is for what the portal posts by itself; month close and the board's own button before the automation is on still go by the due day, and a person decides.
 
 **Must be on record first**: the fee with its resolution, the grace days, the first charge date, and the period without late fees for every charge.
 
@@ -5290,6 +5294,10 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **The board matrix**: this is its first action that doesn't start ticked for everyone. An office is narrowed from the start, never given anything the board doesn't have.
 
 **Records**: approvals, steps and tolerances are append-only; a change is a new approval.
+
+**Turning one off is a power of its own** (2026-12-25, #645, #741): `automation.stop`, every board member's and never narrowed on Board permissions, opens the page and turns one off or declines it. Before, narrowing "Change governing rules" would also have kept the other board members from stopping an automation. Turning one on, or changing a limit, stays with whoever may change the rules.
+
+**Off means off**: an action asks again, in the transaction that saves it, whether the approval and its limits are still the ones it started under (`standing.hold`). Otherwise nothing is saved, and the item waits for the next run or a person. A letter or email already handed to its service can't be called back.
 
 ## D-ROUTINE-BILLS. The board approves routine bills once (owner, 2026-12-24)
 
@@ -5362,6 +5370,8 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Decision**: the claimant, and anyone who entered the claim for them, never approves, declines, credits or pays it. No setting changes that: not setup mode, the only board member's fallback, or an approval that has waited too long. Their claim waits for another board member, and the page says so. This narrows D177 for claims only.
 
 **Trade-off**: a board of one can't settle its own startup costs in the portal until a second member has a login. Nothing is lost: the claim stays on the books as owed once approved, and waits before that.
+
+**A co-owner's claim** (2026-12-25, chosen while building; the owner may change it): a board member who is on a deed together with the claimant today benefits from the claim too. So they leave approving, declining, changing its line, paying, crediting and voiding its check to another board member who can do it: one with an active login and a second factor, who holds the permission, isn't a co-owner as well and hasn't decided the claim yet. When nobody else can, they take the step as before, so no claim gets stuck on a small board. A refused try is on record. The page and My items say who it waits for.
 
 ## D-CLAIM-ITEMS. Several items on one reimbursement request (owner, 2026-12-24)
 

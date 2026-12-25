@@ -178,8 +178,7 @@ def _send(kind: str, source, state) -> bool:
     if not why:
         try:
             with transaction.atomic():
-                _go(kind, source, row, state.limits["batch_cents"])
-            return True
+                return _go(kind, source, row, state.limits["batch_cents"])
         except auto_mail.Refused as exc:
             why = str(exc)
         except (ValueError, print_mail.PrintMailError):
@@ -189,14 +188,22 @@ def _send(kind: str, source, state) -> bool:
     return False
 
 
-def _go(kind: str, source, row, most: int) -> None:
-    """Draft it, release it and hand its letters to PostGrid: all of it or none."""
+def _go(kind: str, source, row, most: int) -> bool:
+    """Draft it, release it and hand its letters to PostGrid: all of it or none. False
+    when its meeting was canceled meanwhile, which leaves nothing for anybody to do."""
     lock(NoticeAutoRun, f"{kind}:{source.pk}")
     if owner_comms.latest(kind, source.pk) is not None:
         raise auto_mail.Refused("somebody drafted it already")
     if kind == MEETING:
+        from governance.models import Meeting, MeetingStatus
         from governance.services import draft_notice
 
+        # As it stands now: somebody may have canceled or moved it since the list was made.
+        source = Meeting.objects.select_for_update(of=("self",)).get(pk=source.pk)
+        if source.status != MeetingStatus.SCHEDULED:
+            return False
+        if problem := _problem(kind, source):
+            raise auto_mail.Refused(problem)
         comm = draft_notice(source, actor=SYSTEM)
     else:
         from ledger.services import draft_budget_notice
@@ -210,6 +217,7 @@ def _go(kind: str, source, row, most: int) -> None:
         cents = auto_mail.cost(release.mailing, most)
         service_send.queue(release.mailing, actor=SYSTEM, category=row.category, standing=row)
     _record(kind, source, row, NoticeAutoRun.SENT, communication=comm, estimated_cents=cents)
+    return True
 
 
 def _record(kind: str, source, row, outcome: str, **fields) -> None:
@@ -268,10 +276,13 @@ def _tell_board(subject: str, body: str) -> None:
 def failed(send) -> None:
     """The emails went, PostGrid didn't take the letters: people mail them."""
     url = reverse("paper_mail_detail", args=[send.mailing_id])
+    unsure = service_send.to_check_words(send.mailing)
+    first = f"First: {unsure}\n\n" if unsure else ""  # some may be on their way
     _tell_board(
         "The paper letters of a notice were not mailed",
-        "The portal emailed a notice to owners, but PostGrid did not take its paper letters."
-        "\n\nWhat to do: open the mailing, then send it again or print and mail the letters. "
+        "The portal emailed a notice to owners, but its paper letters did not all go through "
+        f"PostGrid.\n\n{first}What to do: open the mailing, then send it again or print and mail "
+        "the letters. "
         "Owners must get the same notice on paper as by email, on time:\n"
         f"{settings.PORTAL_BASE_URL}{url}\n",
     )

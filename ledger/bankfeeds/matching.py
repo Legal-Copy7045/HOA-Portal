@@ -342,7 +342,7 @@ def unrecorded(lines) -> list[BankTransaction]:
     """The money-in lines that nothing in the books explains yet, not even a deposit of
     the same amount around the same days. Each item explains one line only: homes pay the
     same amounts."""
-    items = _open_items(timezone.localdate())
+    items = sorted(_open_items(timezone.localdate()), key=lambda i: i.on)
     out = sorted((x for x in lines if x.amount_cents > 0), key=lambda x: (x.posted_on, x.pk))
     # A line that carries an item's own reference has it before one of the same amount.
     for explains in (lambda line, item: _fits(line, item) is not None, _same_deposit):

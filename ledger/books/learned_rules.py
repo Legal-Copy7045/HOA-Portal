@@ -158,6 +158,8 @@ def learn() -> int:
         try:
             with transaction.atomic():
                 lock(CodingRule, "learn")
+                if not standing.hold(st):
+                    break  # turned off or changed meanwhile
                 if CodingRule.objects.filter(contains=new["contains"], sign=new["sign"]).exists():
                     continue
                 r = coding.save_rule(**new, apply_now=False, actor=SYSTEM)

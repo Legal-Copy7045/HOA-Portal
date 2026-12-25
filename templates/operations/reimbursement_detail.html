@@ -23,7 +23,7 @@
     <h3>Receipts</h3>
     <ul class="list small">{% for f in files %}<li><a class="grow" href="{% url 'reimbursement_file' claim.pk f.file.pk %}">{{ f.file.original_filename }}</a><span class="muted">{{ f.scan }}</span></li>{% empty %}<li>No receipt.</li>{% endfor %}</ul>
   </section>
-  {% if own_matter %}<p class="board-note" data-testid="own-home-note">{{ own_claim_words }}</p>{% endif %}
+  {% if own_claim_words %}<p class="board-note" data-testid="own-home-note">{{ own_claim_words }}</p>{% endif %}
   {% if can_decide %}<section class="card"><h2>Decision</h2>
     {% if not clean_receipt %}<p class="alert warning">{% icon "alert" %}<span>No receipt has passed the malware scan yet; the claim can be approved once one has.</span></p>{% endif %}
     {% for d in topups_alike %}<p class="alert warning" data-testid="claim-topup">{% icon "alert" %}<span>{{ d.text }} Check that the claimant paid this one themselves.</span></p>{% endfor %}
@@ -37,8 +37,8 @@
   {% if pay_refusal and not credit.homes and not credit.asked %}<p class="board-note">{{ pay_refusal }}</p>{% endif %}
   {% if can_pay %}<section class="card"><h2>Pay</h2>
     <p class="small">Print a check on the association's check stock from <a href="{% url 'vendor_checks' %}">Checks</a>, or record a bank transfer (its reference only, never account numbers).</p>
-    <form method="post" action="{% url 'reimbursement_action' claim.pk 'transfer' %}" class="inline-form" data-confirm="Record this claim as paid by bank transfer?">{% csrf_token %}
+    {% if transfer_waits %}<p class="board-note" data-testid="transfer-waits">{{ transfer_waits }}</p>{% else %}<form method="post" action="{% url 'reimbursement_action' claim.pk 'transfer' %}" class="inline-form" data-confirm="Record this claim as paid by bank transfer?">{% csrf_token %}
       <div><label for="paid-on">Paid on</label><input id="paid-on" type="date" name="paid_on" value="{{ today|date:'Y-m-d' }}"></div>
       <div><label for="reference">Transfer reference</label><input id="reference" name="reference" maxlength="40" required></div>
-      <button type="submit">Record bank transfer</button></form></section>{% endif %}
+      <button type="submit">Record bank transfer</button></form>{% endif %}</section>{% endif %}
 {% endblock %}

@@ -383,7 +383,9 @@ def undo_credit(req, *, credit_id, reason: str, actor, request=None) -> None:
     now = standing_credits(req)
     account = now[0].choice.account if now else None
     since = claim_credit.undo_since(now[0], actor) if now else None
-    claim_credit.require_may(actor, claims[0], account, "undo_credit", request, since)
+    claim_credit.require_may(
+        actor, claims[0], account, "undo_credit", request, since, now[0] if now else None
+    )
     with transaction.atomic():
         lock(ReimbursementClaim, *[c.pk for c in claims])
         rows = standing_credits(req)

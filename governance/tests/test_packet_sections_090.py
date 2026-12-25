@@ -451,6 +451,20 @@ def test_arc_plans_are_bundled_in_the_zip_under_the_item(world, client):
     )
     packet = packets.build_packet(world["meeting"], variant="board", actor=world["board"])
     assert len(packet.item_files) == 1
+    # The one left out joins once it is clean: the portal's own packet is built again (#741).
+    assert packets.item_file_ids(world["meeting"]) == [packet.item_files[0]["attachment"]]
+    late = Attachment.objects.create(
+        owner_type=owner_type,
+        owner_id=owner_id,
+        original_filename="later.pdf",
+        file=SimpleUploadedFile("later.pdf", b"%PDF-1.4 fictional"),
+        content_type="application/pdf",
+        size=18,
+        sha256="0" * 64,
+        scan_result="clean",
+        uploaded_by=world["owner"],
+    )
+    assert late.pk in packets.item_file_ids(world["meeting"])
     from governance.tests.test_packets import _zip
 
     with mock_clean_scan(packet):

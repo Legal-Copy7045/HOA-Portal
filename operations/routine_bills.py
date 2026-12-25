@@ -236,7 +236,7 @@ def approve_if_routine(invoice) -> bool:
         # without the other.
         lock(Vendor, invoice.vendor_id)
         st = standing.in_force(KIND, invoice.vendor_id)
-        if st is None or problem(invoice, st):
+        if st is None or not standing.hold(st) or problem(invoice, st):
             return False
         Invoice.objects.filter(pk=invoice.pk).update(required_approvals=0)
         invoice.required_approvals = 0

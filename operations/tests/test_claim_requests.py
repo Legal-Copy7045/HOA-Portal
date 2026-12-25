@@ -514,12 +514,12 @@ def test_a_co_owners_refused_step_on_a_request_is_on_record(client, w, tools):  
     _decide(w, req)
     choice = _ask(w, req, who="member", lot=w.joint)
     refused = AuditEvent.objects.filter(action="policy.own_matter_refused", actor=w.spouse)
-    with pytest.raises(rb.ReimbursementError, match="your own home"):
+    with pytest.raises(rb.ReimbursementError, match="own a home together"):
         cr.credit(req, choice_id=choice.pk, cents=TOTAL, actor=w.spouse)
     assert refused.count() == 1
     cr.credit(req, choice_id=choice.pk, cents=TOTAL, actor=w.board2)
     row = cr.standing_credits(req)[0]
-    with pytest.raises(rb.ReimbursementError, match="your own home"):
+    with pytest.raises(rb.ReimbursementError, match="own a home together"):
         cr.undo_credit(req, credit_id=row.pk, reason="No", actor=w.spouse)
     assert refused.count() == 2
     cr.undo_credit(req, credit_id=row.pk, reason="Pay it instead", actor=w.board2)

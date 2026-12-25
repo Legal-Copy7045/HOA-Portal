@@ -7,7 +7,7 @@
     <p class="subtitle">{{ rows|length }} items, {{ req.total_cents|cents }} in all, claimed by {{ req.claimant.display_name }} on {{ req.created_at|date:"F j, Y" }} · <span class="status {% if st.status == 'paid' %}tone-success{% elif st.status == 'awaiting' or st.status == 'approved' %}tone-warning{% else %}tone-info{% endif %}">{{ label }}</span></p></div></div>
   {% workflow_stages req %}
   {% include "operations/_claim_credit.html" %}
-  {% if own_matter %}<p class="board-note" data-testid="own-home-note">{{ own_claim_words }}</p>{% endif %}
+  {% if own_claim_words %}<p class="board-note" data-testid="own-home-note">{{ own_claim_words }}</p>{% endif %}
   {% if can_decide %}<section class="card" data-testid="request-decision"><h2>Decision</h2>
     {% if not receipts_ready %}<p class="alert warning">{% icon "alert" %}<span>An item has no receipt that passed the malware scan yet; it can be approved once one has.</span></p>{% endif %}
     <p class="small">One decision for the whole request. Clear the check mark of an item you decline and say why.</p>
@@ -21,10 +21,10 @@
   {% if pay_refusal and not credit.homes and not credit.asked %}<p class="board-note">{{ pay_refusal }}</p>{% endif %}
   {% if can_pay %}<section class="card"><h2>Pay {{ owed_cents|cents }}</h2>
     <p class="small">One payment for everything approved. Print a check on the association's check stock from <a href="{% url 'vendor_checks' %}">Checks</a>, or record a bank transfer (its reference only, never account numbers).</p>
-    <form method="post" action="{{ to.transfer }}" class="inline-form" data-confirm="Record this request as paid by bank transfer?">{% csrf_token %}<input type="hidden" name="cents" value="{{ owed_cents }}">
+    {% if transfer_waits %}<p class="board-note" data-testid="transfer-waits">{{ transfer_waits }}</p>{% else %}<form method="post" action="{{ to.transfer }}" class="inline-form" data-confirm="Record this request as paid by bank transfer?">{% csrf_token %}<input type="hidden" name="cents" value="{{ owed_cents }}">
       <div><label for="paid-on">Paid on</label><input id="paid-on" type="date" name="paid_on" value="{{ today|date:'Y-m-d' }}"></div>
       <div><label for="reference">Transfer reference</label><input id="reference" name="reference" maxlength="40" required></div>
-      <button type="submit">Record bank transfer</button></form></section>{% endif %}
+      <button type="submit">Record bank transfer</button></form>{% endif %}</section>{% endif %}
   {% for r in rows %}<section class="card" data-testid="request-item"><h2>Item {{ forloop.counter }}: {{ r.claim.payee }}</h2>
     <p>{{ r.claim.amount_cents|cents }} on {{ r.claim.spent_on|date:"F j, Y" }} · {{ r.line }} · <span class="status {% if r.st.status == 'paid' %}tone-success{% elif r.st.status == 'awaiting' or r.st.status == 'approved' %}tone-warning{% else %}tone-info{% endif %}">{{ r.label }}</span></p>
     <p>{{ r.claim.description|linebreaksbr }}</p>

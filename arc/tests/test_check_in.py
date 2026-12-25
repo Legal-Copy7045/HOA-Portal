@@ -26,6 +26,7 @@ from core.my_items import items_for
 from core.scoping import system_access
 from documents.attachments import attach
 from documents.tests.helpers import pdf
+from operations import standing
 from operations.standing_specs import ARC_CHECK_IN
 from operations.tests.standing_helpers import turn_on
 
@@ -100,6 +101,21 @@ def test_a_request_with_something_missing_waits_and_says_what(w, change, words):
     assert any(words in m for m in check_in.missing(req))
     items = [i for i in items_for(w["reviewer"]) if f"#{req.pk}" in i.title]
     assert not items or words in items[0].detail
+
+
+def test_turned_off_part_way_the_rest_wait_for_a_person(w, monkeypatch):
+    first, second = submitted(w), submitted(w)
+    row = allow(w)
+    accept = services.ARC.apply
+
+    def then_off(*args, **kwargs):
+        accept(*args, **kwargs)
+        standing.stop(row.pk, actor=w["board"])
+
+    monkeypatch.setattr(services.ARC, "apply", then_off)
+    assert check_in.run() == 1
+    assert again(first).state == ArcState.IN_REVIEW
+    assert again(second).state == ArcState.SUBMITTED
 
 
 def test_one_a_person_returned_waits_for_a_person(w):

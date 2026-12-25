@@ -674,13 +674,13 @@ def test_a_hold_after_postgrid_took_the_letter_says_to_cancel_it(due):
 # --- Money that may be theirs, found by the check of all automations together --------------------
 
 
-def deposit(cents, words, bank_id="t1"):
+def deposit(cents, words, bank_id="t1", on=None):
     from ledger.models import BankTransaction
 
     return BankTransaction.objects.create(
         connection=BankConnection.objects.first(),
         bank_id=bank_id,
-        posted_on=ago(2),
+        posted_on=on or ago(2),
         amount_cents=cents,
         description=words,
         source="csv",
@@ -801,7 +801,7 @@ def test_only_the_board_changes_a_hold_and_nobody_sees_their_own(c, client):
     with pytest.raises(ValueError, match="lifts that hold first"):
         collection_holds.place(lot, reason="payment", actor=c["manager"])
     assert collection_holds.in_force(lot.pk).reason == "bankruptcy"
-    with mock.patch("ledger.views.conflicts.own_matter", return_value=True):
+    with mock.patch("ledger.views.conflicts.is_own", return_value=True):
         client.force_login(c["board2"])
         page = client.get(reverse("lot_ledger", args=[lot.pk])).content.decode()
     assert "Private words" not in page and "collection-hold" not in page
@@ -946,3 +946,158 @@ def test_a_lifted_hold_stays_lifted_after_the_next_sale(c):
     collection_holds.lift(lot, actor=c["board"])
     with mock.patch.object(collection_holds, "current_account_id", return_value=999_999):
         assert collection_holds.in_force(lot.pk) is None and not collection_holds.in_force_map()
+
+
+# --- After the outside review of 0.189.0 (#749) ------------------------------------------------
+
+
+def test_a_period_still_running_and_a_reversed_import_are_no_news(c):
+    from ledger.bankfeeds.models import ImportBatch, ImportReversal, StatementImport
+
+    conn = BankConnection.objects.get()
+    conn.last_synced_at = None
+    conn.save(update_fields=["last_synced_at"])
+
+    def imported(end, on=0):
+        row = StatementImport.objects.create(
+            connection=conn,
+            status="committed",
+            chosen_end=end,
+            uploaded_by=c["board"],
+            uploaded_at=timezone.now() - datetime.timedelta(days=on),
+        )
+        return ImportBatch.objects.create(
+            statement=row,
+            connection=conn,
+            sha256=f"{row.pk:064d}",
+            line_count=0,
+            money_in_cents=0,
+            money_out_cents=0,
+        )
+
+    imported(ago(9))
+    imported(ago(2), on=20)  # its period is over, but the import came long before its end
+    assert bank_news.seen_until() == ago(9)
+    newest = imported(ago(1))
+    assert bank_news.seen_until() == ago(1)
+    today = imported(TODAY() + datetime.timedelta(days=20))  # still running: up to today
+    assert bank_news.seen_until() == TODAY()
+    ImportReversal.objects.create(batch=today, reversed_by=c["board"], reason="Wrong file")
+    ImportReversal.objects.create(batch=newest, reversed_by=c["board"], reason="Wrong file")
+    assert bank_news.seen_until() == ago(9)
+
+
+def test_a_hold_placed_during_the_run_stops_the_later_emails(c):
+    from community.models import Account
+    from ledger import statement_email
+    from ledger.accounts import current_account_id
+    from ledger.models import CourtesyReminder
+
+    lot = c["lot_a"]
+    collection_holds.place(lot, reason="bankruptcy", actor=c["board"])
+    mail.outbox.clear()
+    with pytest.raises(cp.CollectionPolicyError, match="on hold"):
+        cp.send_courtesy_email(lot, ["owner@example.com"], 45_00, TODAY())
+    account = Account.objects.unscoped("t").get(pk=current_account_id(lot.pk))
+    assert statement_email.send_for_account(account, year=TODAY().year, month=1) == 0
+    assert not mail.outbox and not CourtesyReminder.objects.unscoped("t").exists()
+
+
+def test_a_question_asked_during_the_run_leaves_the_home_to_a_person(due):
+    seen = []
+
+    def asked(ids):
+        seen.append(ids)
+        return ids if len(seen) > 1 else []
+
+    on(due)
+    with mock.patch.object(collection_auto, "_asked", side_effect=asked):
+        assert collection_auto.run() == "0 sent"
+    assert held_reason(due) == collection_auto.QUESTION
+
+
+def test_lifting_ends_only_the_hold_the_page_showed(c):
+    lot = c["lot_a"]
+    first = collection_holds.place(lot, reason="dispute", actor=c["board"])
+    collection_holds.lift(lot, actor=c["board"], seen=first.pk)
+    second = collection_holds.place(lot, reason="bankruptcy", actor=c["board"])
+    with pytest.raises(ValueError, match="changed since"):
+        collection_holds.lift(lot, actor=c["board"], seen=first.pk)
+    assert collection_holds.in_force(lot.pk) == second
+
+
+def test_a_sole_board_member_does_not_read_the_hold_on_their_own_home(c, client):
+    community.record_ownership(
+        person=c["board"].person, lot=c["lot_a"], start_date=ago(300), actor=SYSTEM
+    )
+    collection_holds.place(c["lot_a"], reason="dispute", note="Private", actor=c["board2"])
+    client.force_login(c["board"])
+    with mock.patch("core.sole_board.own_matter_override", return_value=True):
+        page = client.get(reverse("lot_ledger", args=[c["lot_a"].pk])).content.decode()
+        assert "Private" not in page and "on hold:" not in page
+        # The only one who can lift it (D177), so the page still offers that.
+        assert "/lifthold" in page
+        collection_holds.lift(c["lot_a"], actor=c["board"])
+    with mock.patch("core.sole_board.own_matter_override", return_value=False):
+        collection_holds.place(c["lot_a"], reason="dispute", note="Private", actor=c["board2"])
+        page = client.get(reverse("lot_ledger", args=[c["lot_a"].pk])).content.decode()
+        assert "Private" not in page and 'data-testid="collection-hold"' not in page
+
+
+def test_equal_deposits_are_paired_in_the_order_they_came(due, monkeypatch):
+    from ledger.bankfeeds import matching
+
+    lines = [deposit(150_00, "A", bank_id="a", on=ago(6)), deposit(150_00, "B", bank_id="b")]
+    days = [ago(5), ago(6)]  # newest first, as the books list them
+    items = [matching.Candidate("deposit", i, d, 150_00, "", 0) for i, d in enumerate(days)]
+    monkeypatch.setattr(matching, "_open_items", lambda today: items)
+    assert matching.unrecorded(lines) == []
+
+
+def test_a_hold_placed_while_the_letter_is_made_still_stops_it(due):
+    """#749 point 14: after the worker's checks, before PostGrid gets the letter."""
+    from comms import print_mail
+
+    result = cp.take_step(due["lot_a"], cp.FIRST, actor=due["board"])
+    real = print_mail.service_letter
+
+    def held_meanwhile(*args, **kwargs):
+        made = real(*args, **kwargs)
+        if collection_holds.in_force(due["lot_a"].pk) is None:
+            collection_holds.place(due["lot_a"], reason="dispute", actor=due["board"])
+        return made
+
+    with (
+        mock.patch.object(print_mail, "service_letter", held_meanwhile),
+        pytest.raises(print_mail.PrintMailError, match="on hold"),
+    ):
+        print_mail.send(result.mailing, actor=due["board"], category=due["postage"])
+    assert not due["fake"].letters()
+
+
+def test_nobody_is_asked_to_mail_a_notice_its_hold_stopped(due):
+    """#743 point 6."""
+    cp.take_step(due["lot_a"], cp.FIRST, actor=due["board"])
+
+    def asked():
+        return [i for i in items_for(due["board"]) if "not marked as mailed" in i.title]
+
+    assert asked()
+    collection_holds.place(due["lot_a"], reason="dispute", actor=due["board"])
+    assert not asked()
+    collection_holds.lift(due["lot_a"], actor=due["board"])
+    assert asked()
+
+
+def test_a_hold_without_owners_ends_also_when_the_sale_is_recorded_late(c):
+    """#749 point 22: the deed's date is before the hold, the recording after it."""
+    from community.models import Account
+    from ledger.accounts import current_account_id
+
+    lot = c["lot_a"]
+    CollectionHold.objects.create(lot=lot, recorded_by=c["board"], reason="dispute")  # no account
+    account = Account.objects.unscoped("t").filter(pk=current_account_id(lot.pk))
+    assert collection_holds.in_force(lot.pk) is not None
+    account.update(created_at=timezone.now() + datetime.timedelta(minutes=1))
+    assert collection_holds.in_force(lot.pk) is None and not collection_holds.in_force_map()
+    assert not collection_holds.PastHolds().cover(lot.pk, account.get().pk, TODAY())

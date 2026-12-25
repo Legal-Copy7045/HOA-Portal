@@ -350,6 +350,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "invoice.enter": "Enter a vendor invoice",
             "invoice.from_service": "Say how the outside services are paid, and enter their "
             "bills or match their top-ups",
+            "automation.stop": "See the automations, and turn one off or decline it",
             "automation.set_tolerances": "Set an automation's tolerance, up to the most the board "
             "approved",
             "invoice.approve": "Approve a vendor invoice",

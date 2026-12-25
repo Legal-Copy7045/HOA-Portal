@@ -2067,9 +2067,25 @@ def _finance_option_items(user) -> list[Item]:
 
 
 def _paper_mail_items() -> list[Item]:
-    from comms import owner_comms, papermail
+    from comms import owner_comms, papermail, print_mail
+    from ledger.models_auto import CollectionHold
 
     mailings = list(papermail.open_mailings())
+    # A collection notice its home's hold stopped is nobody's to mail. Only the letters that
+    # can be one are asked about.
+    notices = {
+        m.pk
+        for m in mailings
+        if m.homes_count == 1
+        and (
+            m.template_kind
+            or ((m.shared_values or {}).get("document") or {}).get("kind") == "collection_notice"
+        )
+    }
+    with system_access("paper mail items: any hold"):
+        any_hold = bool(notices) and CollectionHold.objects.exists()
+    if any_hold:
+        mailings = [m for m in mailings if m.pk not in notices or not print_mail.on_hold(m)]
     statements_wait = any(m.kind == "statement" for m in mailings)
     if mailings:
         held = owner_comms.held_mailing_ids()

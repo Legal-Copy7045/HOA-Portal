@@ -63,6 +63,8 @@ def enter_if_clear(reading: BillReading) -> BillReading:
     if not why:
         try:
             with transaction.atomic():
+                if not standing.hold(st):
+                    raise bills.BillError("The board turned this off or changed it meanwhile.")
                 invoice = bills.confirm(
                     reading, confirmed={}, actor=SYSTEM, sender=sender, **fields
                 )

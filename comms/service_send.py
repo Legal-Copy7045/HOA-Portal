@@ -752,11 +752,13 @@ def _finish(send: ServiceSend, result: dict) -> dict:
 def _result_from(row, send: ServiceSend) -> dict:
     """The result of a send that stopped after it was recorded; the cost of a
     collection notice is charged now if it was not yet."""
+    from operations import standing
+
     try:
         charged, problem = print_mail.charge_notice(
             row,
             actor=row.sent_by or SYSTEM,
-            sender=send.standing.proposed_by if send.standing else None,
+            sender=standing.state(send.standing).proposed_by if send.standing else None,
         )
     except Exception as exc:  # the letters went: the send is finished either way
         logger.warning("comms.service_send_charge", extra={"exc_type": type(exc).__name__})

@@ -941,7 +941,8 @@ def _claim_may_be_paid(invoice: Invoice, actor, request=None, *, from_claim: boo
     if claim is None:
         return
     try:
-        refuse_payment(actor, claim, "pay", request)
+        # Who else could pay it was judged by the claim's own step (a check, a credit).
+        refuse_payment(actor, claim, "pay", request, may=None)
     except ReimbursementError as exc:
         raise OperationsError(str(exc)) from exc
     if not from_claim:

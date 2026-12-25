@@ -106,6 +106,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "role.auditor.manage": frozenset({BOARD}),
     "role.manager.manage": frozenset({BOARD}),
     "community.manage_rules": frozenset({BOARD}),
+    "automation.stop": frozenset({BOARD}),  # never narrowed (core.board_matrix.LOCKED)
     # Within the board's maximum; starts with the President and the Treasurer
     # (core.board_matrix.DEFAULTS, D-AUTOMATIONS).
     "automation.set_tolerances": frozenset({BOARD}),
