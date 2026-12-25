@@ -28,6 +28,8 @@ Two fresh reviewers read the release on 0.182.0's final version: 0 critical, hig
 - **SIR-602 (info):** a paper form with several neighbors passes the request on after its last row, so the rows' order changes nothing.
 - **SIR-603 (info), 0.183.1:** the reminder rule's label and the setup manual still say texts are for owners only.
 
+After the first CI run a third, short round read the fix for the photo converter on one test computer: nothing but SIR-751 (low, words, 0.183.1): the board manual's line on who can get texts.
+
 ## Left for later
 
 - **EXP-001 (low), #637:** the buyer of a home is emailed the denial of the seller's request, without its reasons.
