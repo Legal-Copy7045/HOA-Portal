@@ -3,3 +3,7 @@
   since: "0.184.0"
   docs: docs/claude/finance.md
   match: ["^unit:payments/tests/test_bank_taken_back\\.py::", "^manual:a bank payment taken back on the test site"]
+- feature: "A refund or dispute made at the payment service while the portal was down is found by the next nightly check, however old the payment and however long the portal was down"
+  since: "0.184.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:payments/tests/test_refunds_after_outage\\.py::"]

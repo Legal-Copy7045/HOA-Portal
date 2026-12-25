@@ -41,7 +41,7 @@ def daily_sync(timestamp: int) -> int:
     from payments import refund_requests, services, sync
 
     count = services.end_sold_accounts() + sync.poll_recorded()
-    count += sync.poll_recent_refunds(hours=sync.DAILY_LOOK_BACK_HOURS)
+    count += sync.poll_missed_refunds()
     refund_requests.remind()  # approved refunds not made (D-REFUND-REQUEST)
     sync.sync_balance()
     sync.reconcile()

@@ -48,7 +48,7 @@ OPEN_HOURS = 24
 UNANSWERED_DAYS = 3  # an open checkout Stripe has not answered about for this long
 PROCESSING_DAYS = 14
 WATCH_DAYS = 120  # refunds, disputes and bank returns after a payment
-DAILY_LOOK_BACK_HOURS = 7 * 24  # refunds and disputes made while the 15-minute check was down
+DAILY_LOOK_BACK_DAYS = 7  # refunds and disputes made while the 15-minute check was down
 UNMATCHED_HOURS = 24
 # A dispute in one of these has taken the money. Not in it: an inquiry (warning_*),
 # "won" and "prevented" (docs.stripe.com/api/disputes/object, December 2026).
@@ -360,27 +360,27 @@ RECENT_HOURS = 2  # the 15-minute check looks back this far (missed runs, clock 
 
 
 @internal("payments poll")
-def poll_recent_refunds(now=None, hours: int = RECENT_HOURS) -> int:
+def poll_recent_refunds(now=None, since=None, limit_pages: int = 5) -> int:
     """Every 15 minutes (owner 2026-12-17: "I'd like it to show quicker than
     overnight"): refunds and disputes made on the Stripe account in the last
-    ``hours``, one list call each, whoever made them (in the
+    ``RECENT_HOURS`` (or after ``since``), one list call each, whoever made them (in the
     Dashboard, with or without a refund request). Each new one on a recorded
     payment runs that payment's usual check (``_watch``), so it becomes a
     "Refund to record" item, or is recorded by itself when it matches an
     approved refund request, within about 15 minutes. Ones already seen are
-    skipped without another call. The daily check stays the safety net: it
-    runs this over a week too, for payments older than its own 120 days."""
+    skipped without another call. The daily check stays the safety net
+    (``poll_missed_refunds``)."""
     if not config().available:
         return 0
     now = now or timezone.now()
-    since = int((now - datetime.timedelta(hours=hours)).timestamp())
+    since = int((since or now - datetime.timedelta(hours=RECENT_HOURS)).timestamp())
     charges: set[str] = set()
     for fetch, kind in (
         (stripe_api.list_recent_refunds, EventKind.REFUND_SEEN),
         (stripe_api.list_recent_disputes, EventKind.DISPUTE_SEEN),
     ):
         try:
-            items = list(_paged(fetch, {"created": {"gte": since}}, limit_pages=5))
+            items = list(_paged(fetch, {"created": {"gte": since}}, limit_pages))
         except stripe_api.StripeError:
             continue
         seen = set(
@@ -412,6 +412,20 @@ def poll_recent_refunds(now=None, hours: int = RECENT_HOURS) -> int:
             continue
         count += 1
     return count
+
+
+@internal("payments daily")
+def poll_missed_refunds(now=None) -> int:
+    """The daily look for refunds and disputes the 15-minute check missed, on payments of
+    any age (``poll_recorded`` reads each payment only for ``WATCH_DAYS``): back a week, or
+    to a day before the last daily check that finished when the portal was down for longer,
+    however long that was."""
+    now = now or timezone.now()
+    since = now - datetime.timedelta(days=DAILY_LOOK_BACK_DAYS)
+    last = StripeReconciliation.objects.order_by("-ran_at").values_list("ran_at", flat=True).first()
+    if last is not None:
+        since = min(since, last - datetime.timedelta(days=1))
+    return poll_recent_refunds(now, since, ALL_PAGES)
 
 
 def watch_one(payment: StripePayment) -> None:
