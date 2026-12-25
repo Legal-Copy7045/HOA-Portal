@@ -2432,6 +2432,7 @@
   "_account_credit": {uses: 1, reason: "board refund page only after payments.manage on the payment: reads the paying account's balance to cap the refund; no owner sees it"}
   "_approved_open": {uses: 1, reason: "system poll and daily sweep, no actor: reads approved open refund requests to watch their payments at Stripe"}
   "_check_refunds_reserved": {uses: 1, reason: "after payments.manage on the payment: sums check refunds waiting on that account so a refund request and a check refund never share the credit"}
+  "_made": {uses: 1, reason: "system: Stripe's ids of the refunds already made for one approved request, so nobody is asked to make it again; no amounts or people are shown"}
   "_made_by_hand": {uses: 1, reason: "system: whether a refund of an approved request was already dealt with by hand, so no credit is kept for it; answers yes or no"}
   "_matters": {uses: 1, reason: "The accounts a payment was and is on, only to say whether its refund is the asker's own matter; nothing of them is shown"}
   "_open_on_account": {uses: 1, reason: "after payments.manage on the payment: sums open requests on that account so two requests cannot exceed the credit"}

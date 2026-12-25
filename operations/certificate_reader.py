@@ -54,7 +54,8 @@ TAX_NUMBER = re.compile(
 )
 # Printed without the usual dashes, after words that say what it is.
 NAMED_NUMBER = re.compile(
-    r"\b(?:SSN|EIN|FEIN|TIN|tax(?:payer)?\s+id\w*|social\s+security|employer\s+identification)\b"
+    r"\b(?:S\.?S\.?N|(?:F\.?)?E\.?I\.?N|T\.?I\.?N|(?:fed(?:eral)?|tax(?:payer)?|employer)[\s-]*I\.?D\w*"
+    r"|tax\s+n(?:o|umber)|SS(?=\s*#)|social\s+security|employer\s+identification)\b"
     r"\D{0,30}\d(?:[\s.\u2010-\u2015-]?\d){8}(?!\d)",
     re.IGNORECASE,
 )

@@ -14,9 +14,18 @@ Diff-scoped security review (bugs, claims, exposure) and the line-level logic pa
 - **SIR-506 (low):** My account called next month's charge unpaid while automatic payments were about to pay it.
 - **EXP-002, SEC-001 (low):** a tax number printed without its usual dashes didn't stop a certificate from being read.
 
+Second round, on the fixes above and on 0.188.0 and 0.189.0's latest commits (257acb59): 1 medium, 6 low, 2 info, all fixed.
+
+- **SIR-511, SIR-521 (medium):** an approved refund already made at Stripe, but not recorded by itself, was still asked for on My items, the request's page and by email. They now say not to make it again.
+- **SIR-512, SIR-522, SIR-513 (low):** a refund that failed at Stripe let go of the kept credit, and the board was told to record it by hand.
+- **SIR-514, SIR-523 (low):** My account called an installment unpaid that the usual month's automatic payment was about to take.
+- **SIR-515, SIR-524 (info):** more ways of writing "tax ID" stop a certificate from being read.
+
+Third round, on those fixes with 0.189.0 joined: 4 low, 5 info. Fixed: SIR-531 and SIR-541 (a refund made before the approval was still asked for), SIR-543 (the page's heading and status still said to make it), SIR-532 and SIR-545, SIR-533 and SIR-546. Left: SIR-542, SIR-544.
+
 ## Left for the catch-up releases (#744)
 
-SIR-502, SIR-505, SIR-507, SIR-508, SIR-509, EXP-003.
+SIR-542 (a refund Stripe still calls pending is asked for again after 3 days), SIR-544, SIR-502, SIR-505, SIR-507, SIR-508, SIR-509, EXP-003.
 
 ## Not tried
 

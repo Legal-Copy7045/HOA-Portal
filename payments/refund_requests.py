@@ -186,26 +186,37 @@ def held_by_account(lot_id) -> dict[int, int]:
         if account_id is None or _taken_back(req.payment):
             continue
         rows = steps(req)
-        if any(s.kind == RefundStepKind.MISMATCH for s in rows) or _made_by_hand(req, rows):
+        if any(s.kind == RefundStepKind.MISMATCH for s in rows) or _made_by_hand(req):
             continue
         held[account_id] = held.get(account_id, 0) + req.account_cents
     return held
 
 
-def _made_by_hand(req, rows) -> bool:
+def _made_by_hand(req) -> bool:
     """The refund was made and the board dealt with it by hand, because it could not be
     recorded by itself: no credit is kept for it any more, also before the request is
     canceled."""
+    made = _made(req)
+    if not made:
+        return False
     with system_access("refund request: recorded by hand"):
-        seen = StripeEvent.objects.filter(
-            payment=req.payment,
-            kind=EventKind.REFUND_SEEN,
-            amount_cents=req.stripe_cents,
-            seen_at__gte=approved_at(req, rows) or req.proposed_at,
-        ).values("stripe_id")
         return PaymentAlert.objects.filter(
-            kind=AlertKind.REFUND, key__in=seen, resolved_at__isnull=False
+            kind=AlertKind.REFUND, key__in=made, resolved_at__isnull=False
         ).exists()
+
+
+def _made(req) -> list[str]:
+    """Stripe's refunds of this payment since the request was made: one that failed gave
+    nothing back, and one of the card surcharge alone is not this refund. While the request
+    is still open, none of them could be recorded by itself."""
+    from payments.services import refund_portions
+
+    with system_access("refund request: made at Stripe"):
+        return [
+            event.stripe_id
+            for event, _surcharge, base in refund_portions(req.payment)
+            if base and event.seen_at >= req.proposed_at
+        ]
 
 
 def _taken_back(payment) -> bool:
@@ -688,9 +699,13 @@ def on_refund_seen(payment, refund_id: str, amount: int) -> dict:
         from ledger.services import LedgerError
 
         if isinstance(exc, (LedgerError, RefundRequestError)):
-            return {
-                "note": f" It matched an approved request but was not recorded: {exc}. {BY_HAND}"
-            }
+            # A payment that no longer stands, or a refund that failed, has nothing to record.
+            if _taken_back(payment):
+                return {"note": " Cancel its approved refund request too."}
+            made = _made(req)
+            then = BY_HAND if made else "Make it again, or cancel the request."
+            why = str(exc).rstrip(".")
+            return {"note": f" It matched an approved request but was not recorded: {why}. {then}"}
         logger.warning(
             "payments.refund_request_record_failed",
             extra={"refund_request": req.pk, "error": type(exc).__name__},
@@ -868,6 +883,8 @@ def remind(now=None) -> int:
             continue
         if _taken_back(req.payment):
             continue  # never ask for a refund of a payment that no longer stands
+        if _made(req):
+            continue  # nor for one already made: My items says to cancel the request
         with transaction.atomic():
             lock(RefundRequest, req.pk)
             # Made, canceled or reminded about while this waited.
@@ -907,6 +924,12 @@ def stripe_steps(req) -> list[str]:
             "Don't make this refund: the payment was taken back or reversed, so there "
             "is nothing left to give back. Cancel the refund below."
         ]
+    if _made(req):
+        return [
+            "Don't make this refund again: Stripe already shows a refund of this payment since "
+            "it was asked for. Record that one on Online payments if it isn't on the home's "
+            "account yet, then cancel the refund below."
+        ]
     full = req.stripe_cents >= p.total_cents
     amount = format_cents(req.stripe_cents)
     surcharge = ""
@@ -939,13 +962,15 @@ def describe(req, user=None) -> dict:
     rows = steps(req)
     state = status(req, rows)
     approved = approved_at(req, rows)
+    stop = state == APPROVED and (_taken_back(req.payment) or bool(_made(req)))
     own = user is not None and _own_or_passed(user, req)
     mine = user is not None and req.proposed_by_id == user.pk
     return {
         "req": req,
         "steps": rows,
         "status": state,
-        "status_words": STATUS_WORDS[state],
+        "status_words": "Approved: don't make it, cancel it" if stop else STATUS_WORDS[state],
+        "stop": stop,
         "tone": STATUS_TONES[state],
         "approved_at": approved,
         "mismatch": [s for s in rows if s.kind == RefundStepKind.MISMATCH],
@@ -1067,13 +1092,23 @@ def board_items(user) -> list:
             late = at is not None and now - at >= datetime.timedelta(days=REMIND_DAYS)
             if not (decided_by == user.pk or late) or _own(user, req):
                 continue
+            stop = ""
             if _taken_back(req.payment):
+                stop = (
+                    "The payment was taken back since the refund was approved. Don't make "
+                    "the refund at Stripe: cancel the request."
+                )
+            elif _made(req):
+                stop = (
+                    "Stripe already shows a refund of this payment. Don't make it again: record "
+                    "that one if it isn't on the account yet, then cancel the request."
+                )
+            if stop:
                 out.append(
                     Item(
                         "Finance overview",
                         f"Cancel the refund for {req.lot.label}",
-                        "The payment was taken back since the refund was approved. Don't make "
-                        "the refund at Stripe: cancel the request.",
+                        stop,
                         link,
                         "danger",
                         action_label="Open the request",
