@@ -34,6 +34,10 @@ The portal can mail the monthly paper statements by itself, and ask vendors for 
 - A W-9 is never read by the portal, because it holds a tax ID.
 - A board member with a declared interest in PostGrid can't turn on or change the mailing of statements.
 
+### Maintenance
+
+- The programs that read uploaded files start the same way on every test computer, and a check finds one that wouldn't.
+
 ## 0.185.0 — 2026-12-25
 
 The portal can take over the routine steps of paying and matching bills: entering a clear bill, approving one the board already agreed to, and recording its payment from the bank statement. Every part is off until the board turns it on, and anything unusual still waits for a person. An invoice can be moved to another expense line when it is approved, and there are clearer rules for a bill approved by whoever entered it.

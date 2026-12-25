@@ -447,13 +447,20 @@ def test_a_masked_copy_keeps_no_name_from_a_bill():
 
 
 def test_the_pdf_reader_gets_no_setting_of_the_portals(monkeypatch):
+    from core.child_env import loader_env
     from operations import pdf_text
 
     monkeypatch.setenv("DJANGO_SECRET_KEY", "test-value-not-real")
-    monkeypatch.delenv("LD_LIBRARY_PATH", raising=False)
-    assert pdf_text._env() == {}
     monkeypatch.setenv("LD_LIBRARY_PATH", "/pretend/lib")
-    assert pdf_text._env() == {"LD_LIBRARY_PATH": "/pretend/lib"}
+    handed = []
+
+    def run(args, **kwargs):
+        handed.append(kwargs["env"])
+        return pdf_text.subprocess.CompletedProcess(args, 0, stdout=b"")
+
+    monkeypatch.setattr(pdf_text.subprocess, "run", run)
+    pdf_text.pdf_text(b"x")
+    assert handed == [loader_env()] and set(handed[0]) == {"LD_LIBRARY_PATH"}
 
 
 def test_an_endless_number_is_no_amount():

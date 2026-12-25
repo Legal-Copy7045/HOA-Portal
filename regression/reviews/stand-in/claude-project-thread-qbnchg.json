@@ -1,0 +1,73 @@
+{
+ "branch": "claude/project-thread-qbnchg",
+ "reviewed_commit": "96d440352aec45bafe9a0d3c7fae9582710613a3",
+ "reviewed_at": "2026-12-25 05:11 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The new repository-wide guard is not in the release rerun's guard list, so a fix push can skip it",
+   "file": "regression/tools/release_rerun.py",
+   "line": 115,
+   "outcome": "catch-up",
+   "note": "the one-line change to the fix-push rerun waits for the owner's OK (a CI process change); every full run has the guard"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The guard silently passes environments handed over by **kwargs, by position or through a directly imported function",
+   "file": "core/tests/child_starts.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "options, by-place and from-imports are named; the two known wrappers are listed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "The start guard silently passes environments it cannot see or that are changed afterwards",
+   "file": "core/tests/child_starts.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "as SIR-002; loops and pairs are not followed; a variable removed later is stated as not seen"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "child_env(a copy of os.environ) loses the interpreter's library folder that loader_env adds",
+   "file": "core/child_env.py",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "a given search path is completed with the interpreter's folder"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "With HOA_RUNNER_PYTHON=1 the stand-in's own tests fail on a Python that has no libpython folder",
+   "file": "core/tests/test_child_env.py",
+   "line": 135,
+   "outcome": "fixed",
+   "note": "the fixture adds to the variable"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The scan reader still says it uses nothing of the portal",
+   "file": "core/pdf_reader.py",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "docstring names the one module"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The new catalogue entry names a version that is already on main without it",
+   "file": "regression/catalogue/platform.yaml",
+   "line": 169,
+   "outcome": "fixed",
+   "note": "since 0.184.0; the release that folds this sets it with VERSION and CHANGELOG"
+  }
+ ]
+}

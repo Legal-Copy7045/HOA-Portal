@@ -7,7 +7,8 @@ people made. In production they run in a small container of their own
 settings. The worker, which holds the portal's keys, hands a file over a Unix
 socket and gets back only text, a PDF or a picture, each with a size limit.
 
-The standard library only, and nothing of the portal: the container starts
+The standard library only, with ``core.child_env`` the one module of ours (it
+needs nothing else either): the container starts
 this file with ``python -m core.pdf_reader serve alone`` and never loads Django.
 
 One request per connection. Both ways: one line of JSON, then the bytes whose
@@ -31,6 +32,8 @@ import sys
 import tempfile
 import threading
 import time
+
+from core.child_env import child_env
 
 log = logging.getLogger(__name__)
 
@@ -109,7 +112,7 @@ def run(args: list[str], *, cwd: str, timeout: float, gone=lambda: False) -> int
     proc = subprocess.Popen(  # noqa: S603  # nosec B603
         args,
         cwd=cwd,
-        env=env,
+        env=child_env(env),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

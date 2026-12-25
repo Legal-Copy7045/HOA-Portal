@@ -5256,3 +5256,14 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Never**, at any amount and also as the only board member: a bill whose vendor's disclosure names them, that pays their own expense claim, or whose vendor has their own name (its legal and trade names too) or email address. Such a bill waits for somebody else. A contract approved by somebody with an interest in its vendor doesn't pre-approve its bills with that approval.
 
 **Trade-off**: below the amount one person can enter and approve a bill. The mark, the email to the board and the Treasurer's monthly register show it. A bill split in two isn't caught by the amount.
+
+## D-CHILD-ENV. One way to start another program with its own environment (2026-12-25)
+
+0.178.0, 0.179.2 and 0.183.0 each lost a CI run of about 50 minutes to one cause: code or a test started a second Python with a small environment, and the Python on one of the owner's test computers cannot start without `LD_LIBRARY_PATH` (D160). It worked everywhere else, so nobody saw it before CI, and each place was mended alone.
+
+**Choices**:
+- *One helper* (`core/child_env.py`) gives a child what it is handed plus that one variable, and nothing else of this process. The readers of uploaded files still get none of the portal's settings or keys. New for them: the folder of the running Python's own library is added when the variable is not set, a fixed path and no secret.
+- *The guard reads the source* and asks it of every start with an environment of its own, also a shell script's, since a script may start Python further on. What it can't follow, it names. Test files from before the helper are listed there with their number of starts, which may only go down: they pass on the stand-in, and move to the helper in a later release.
+- *A stand-in for that Python*, asked for with `HOA_RUNNER_PYTHON=1`, not always on: it is for a person or a release looking for this fault, and the usual runs stay as they were.
+
+**Not chosen**: changing the owner's test computer, which stays his to decide.
