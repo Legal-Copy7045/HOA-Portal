@@ -73,10 +73,18 @@ class Violation(ScopedModel):
         # The era is the notice's, not the report's (CodeRabbit sweep): a
         # violation reported before a sale but noticed after it is the
         # buyer's notice, never the seller's.
-        return queryset.filter(noticed_at__isnull=False).filter(
-            owner_era_q(roles, created_field="noticed_at")
-            | unresolved
-            | models.Q(pk__in=cls.noticed_in_former_time(roles))
+        # Back at "Reported" after a sale (#706): the notice was the seller's,
+        # also when the sale was recorded with an earlier date, so the home's
+        # present owners see it once they are sent one of their own.
+        set_aside = models.Q(lot_id__in=roles.account_lot_ids, state=ViolationState.OPEN)
+        return (
+            queryset.filter(noticed_at__isnull=False)
+            .exclude(set_aside)
+            .filter(
+                owner_era_q(roles, created_field="noticed_at")
+                | unresolved
+                | models.Q(pk__in=cls.noticed_in_former_time(roles))
+            )
         )
 
     @classmethod

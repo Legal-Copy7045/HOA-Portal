@@ -133,13 +133,15 @@ def _staff(user, permission: str, obj) -> bool:
 # --- Sources ------------------------------------------------------------------------------
 
 
-def _steps(workflow: str, obj) -> list[Entry]:
+def _steps(workflow: str, obj, rows=None) -> list[Entry]:
+    """``rows``: only these events, when the reader may not see them all."""
     from core.models import WorkflowEvent
     from core.templatetags.portal import state_label, step_label
 
-    rows = WorkflowEvent.objects.filter(workflow=workflow, object_id=str(obj.pk)).select_related(
-        "actor"
-    )
+    if rows is None:
+        rows = WorkflowEvent.objects.filter(
+            workflow=workflow, object_id=str(obj.pk)
+        ).select_related("actor")
     return [
         Entry(
             e.created_at,
@@ -153,12 +155,14 @@ def _steps(workflow: str, obj) -> list[Entry]:
     ]
 
 
-def _files(obj, url_name: str = "") -> list[Entry]:
+def _files(obj, url_name: str = "", readable=None) -> list[Entry]:
+    """``readable``: picks the files this reader may see, when not all."""
     from documents.attachments import attachments_for
 
     out = []
     with system_access("timeline: files of a subject already in scope"):
-        for f in attachments_for(obj):
+        files = attachments_for(obj)
+        for f in files if readable is None else readable(files):
             out.append(
                 Entry(
                     f.uploaded_at,
@@ -289,7 +293,9 @@ def _lot(pk: int, user) -> Timeline:
     violations = list(Violation.objects.for_user(user).filter(lot=lot))
     requests = list(OwnerRequest.objects.for_user(user).filter(lot=lot))
     if not staff:
-        violations = [v for v in violations if v.noticed_at is not None]
+        from compliance.services import rows_as_read
+
+        violations = rows_as_read(user, [v for v in violations if v.noticed_at is not None])
     out: list[Entry] = []
     for a in arcs:
         out.append(_summary(a.created_at, "Architectural request", a, "arc_detail", user))
@@ -368,8 +374,18 @@ def _matter(kind: str, pk: int, user) -> Timeline:
         raise Http404  # not yet sent to the owner
     file_url = {"arc": "arc_file", "violation": "violation_file", "request": "request_file"}[kind]
     detail_url = threads.DETAIL_URLS[kind]
-    out = _steps({"arc": "arc", "violation": "violation", "request": "request"}[kind], obj)
-    out += _files(obj, file_url)
+    rows = readable = None
+    if kind == "violation":
+        # Each owner reads the steps and files of their own time (#706).
+        from compliance import services as compliance
+
+        rows = compliance.history_for(user, obj)
+
+        def readable(files):
+            return compliance.readable_files(user, obj, files)
+
+    out = _steps({"arc": "arc", "violation": "violation", "request": "request"}[kind], obj, rows)
+    out += _files(obj, file_url, readable)
     out += _messages(kind, obj, user)
     if staff:
         out += _audit([(obj._meta.label_lower, obj.pk)])

@@ -1437,6 +1437,11 @@ _SPECS = [
         "missing",
     ),
     _spec(
+        "system.restore_check_waiting",
+        "The payment service has not answered since a restore; the board was told",
+        "backup",
+    ),
+    _spec(
         "system.restore_jobs_resumed",
         "Automatic jobs resumed after a restore",
         "backup",

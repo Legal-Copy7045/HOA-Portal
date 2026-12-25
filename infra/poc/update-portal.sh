@@ -290,7 +290,7 @@ if [ -z "${PREVIEW:-}" ] && [ "$AHEAD" -eq 0 ] && [ "${HOA_UPDATE_BACKUP:-1}" !=
     echo "This release changes the database, but the portal is not all running, so no backup can be taken first; going on (the nightly backup is the way back)."
   elif [ -n "$MIGRATIONS" ]; then
     echo "==> This release changes the database: taking a backup of the portal as it is first"
-    PRE_OUT="$(bash "$APP_DIR/infra/poc/backup.sh" 2>&1)" || {
+    PRE_OUT="$(bash "$APP_DIR/infra/poc/backup.sh" --before-update 2>&1)" || {
       printf '%s\n' "$PRE_OUT" | tail -5 >&2
       stop 18 backup-failed "The backup before the update failed, so nothing was installed."
     }

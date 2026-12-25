@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from compliance import services as compliance
+from core.workflow import WorkflowError
 from documents.renewal_models import InsurancePolicy, PolicyKind
 from ledger import resale, services
 from ledger.tests import test_resale_issue as base
@@ -157,3 +158,17 @@ def test_an_upheld_record_put_right_before_it_is_closed_is_not_stated(ready):
     assert UNAPPROVED not in _item10(ready["obj"])
     compliance.VIOLATION.apply(v, "close", actor=ready["board"])
     assert UNAPPROVED not in _item10(ready["obj"])
+
+
+def test_a_record_closed_as_upheld_can_still_be_recorded_as_put_right(ready):
+    """Closed out of habit: the board notes that it was put right, once, and the
+    certificate stops stating it. The record stays closed."""
+    v = compliance.VIOLATION.apply(_upheld(ready), "close", actor=ready["board"])
+    assert UNAPPROVED in _item10(ready["obj"])
+    with pytest.raises(WorkflowError):
+        compliance.VIOLATION.apply(v, "put_right", actor=ready["board"])  # the note says how
+    v = compliance.VIOLATION.apply(
+        v, "put_right", actor=ready["board"], note="The shed is gone (test)."
+    )
+    assert v.state == "closed" and UNAPPROVED not in _item10(ready["obj"])
+    assert "put_right" not in [t.action for t in compliance.VIOLATION.available(v, ready["board"])]

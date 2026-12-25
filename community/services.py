@@ -4162,11 +4162,14 @@ def _person_for_change(change, *, actor, request) -> Person:
 
 
 def _signs_in_already(person: Person) -> bool:
-    """A person already on record who has a working login needs no invitation
-    (one would be refused, and the board told to send it)."""
+    """A person already on record who finished setting up their login needs no
+    invitation (one would be refused, and the board told to send it)."""
+    from accounts.services import setup_again_refusal
+
     with system_access("account change: does the person sign in"):
-        user = Person.objects.select_related("user").get(pk=person.pk).user
-    return user is not None and user.is_active and user.last_login is not None
+        person = Person.objects.select_related("user").get(pk=person.pk)
+    user = person.user
+    return user is not None and user.is_active and setup_again_refusal(person) is not None
 
 
 def _approve_owner_change(change, account: Account, *, actor, request):
@@ -5170,21 +5173,27 @@ def owners_all_left(lot_id: int, at: datetime.datetime) -> datetime.date | None:
     with system_access("home sold since"):
         rows = list(
             Ownership.objects.filter(lot_id=lot_id).values_list(
-                "person_id", "person__merged_into_id", "start_date", "end_date", "created_at"
+                "person_id", "person__merged_into_id", "start_date", "end_date", "created_at", "pk"
             )
         )
+        # Each row's last day as it stood then: an end recorded since, also one
+        # dated earlier, was not known yet.
+        ends = dict(
+            Ownership.history.filter(lot_id=lot_id, history_date__lte=at)
+            .order_by("history_date", "history_id")
+            .values_list("id", "end_date")
+        )
     known = [r for r in rows if r[4] <= at]
-    later_sales = {r[2] for r in rows if r[4] > at} if known else set()
     # A record entered after the moment (a first import): the dates alone tell.
     people = {
         merged or person
-        for person, merged, start, end, _made in (known or rows)
-        if start <= day and (end is None or end >= day or end in later_sales)
+        for person, merged, start, end, _made, pk in (known or rows)
+        if start <= day and ((then := ends.get(pk, end)) is None or then >= day)
     }
     theirs = [r for r in rows if (r[1] or r[0]) in people]
-    if not theirs or any(end is None or end > now for _p, _m, _s, end, _c in theirs):
+    if not theirs or any(r[3] is None or r[3] > now for r in theirs):
         return None
-    return max(end for _p, _m, _s, end, _c in theirs)
+    return max(r[3] for r in theirs)
 
 
 def lot_letter_recipient(

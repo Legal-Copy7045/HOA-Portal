@@ -1008,7 +1008,15 @@ def release_departed(today=None, *, daily: bool = False) -> int:
                 turn.save(update_fields=["holder"])
             _end_swaps_for(turn, SwapState.WITHDRAWN, SYSTEM)
             soon = 0 <= (turn.starts_on - today).days <= turn.activity.open_alert_days
-            if not (daily and soon and turn.activity.state == ActivityState.OPEN):
+            asked_next = (  # the daily run goes on to tell about it, unless it once did
+                daily
+                and soon
+                and turn.activity.state == ActivityState.OPEN
+                and not VolunteerNotice.objects.filter(
+                    activity=turn.activity, turn=turn, kind="open_soon"
+                ).exists()
+            )
+            if not asked_next:
                 transaction.on_commit(lambda turn=turn: _tell_holder_left(turn))
         _audit_turn("volunteer.turn_opened_holder_left", turn, None, None)
         opened += 1

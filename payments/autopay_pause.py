@@ -56,6 +56,13 @@ RESTORE_LINE = (
 )
 
 
+RESTORE_BOARD_LINE = (
+    "Automatic payments wait after the restore from a backup, until the portal knows which online "
+    "payments were made since. System administration → Backups → Restore from a backup shows "
+    "what is missing, and a sysadmin can resume them there."
+)
+
+
 def owner_line() -> str:
     """What owners read while nothing is charged automatically."""
     return OWNER_LINE if state().paused or not _restored() else RESTORE_LINE
@@ -254,7 +261,7 @@ def board_context(request) -> dict | None:
     from payments import opening_hold
 
     return {
-        "opening_wait": opening_hold.board_words(),
+        "opening_wait": RESTORE_BOARD_LINE if _restored() else opening_hold.board_words(),
         "row": state(),
         "waiting": delayed.state(waiting) if waiting is not None else None,
         "can_act": board,

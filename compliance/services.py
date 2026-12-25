@@ -11,6 +11,7 @@ from community.models import CommunityProfile, Person
 from community.rules import rule, rule_with_citation
 from compliance.models import OwnerResponse, Violation, ViolationCategory, ViolationState
 from core import conflicts, pdf
+from core.models import WorkflowEvent
 from core.policy import SYSTEM, require, roles_for
 from core.scoping import system_access
 from core.workflow import (
@@ -48,6 +49,22 @@ def _set_cure_by(obj, actor):
 def _automatic(obj, actor):
     # Never a person's step, so never shown to anyone, not even disabled.
     return None if actor is SYSTEM else NotForYou("The portal does this when the home is sold.")
+
+
+def _upheld_and_closed(obj, actor):
+    """Only a record closed as upheld has something left to put right."""
+    last = (
+        WorkflowEvent.objects.filter(
+            workflow="violation",
+            object_id=str(obj.pk),
+            action__in=("uphold", "mark_cured", "put_right"),
+        )
+        .order_by("created_at", "pk")
+        .last()
+    )
+    if last is not None and last.action == "uphold":
+        return None
+    return NotForYou("Only a record closed as upheld can be recorded as put right.")
 
 
 def _clear_fix_by(obj, actor):
@@ -146,6 +163,21 @@ VIOLATION = Workflow(
                 "on the home's resale certificate."
             ),
         ),
+        # Closed as upheld and put right afterwards: the record stays closed,
+        # and the resale certificate stops stating it (0.189.2 review).
+        Transition(
+            "put_right",
+            {S.CLOSED},
+            S.CLOSED,
+            "violation.decide",
+            "Record as put right (board)",
+            guard=_upheld_and_closed,
+            note_required=True,
+            confirm=(
+                "Record that this has been put right? The record stays closed, and the "
+                "home's resale certificate no longer states it."
+            ),
+        ),
     ],
     # The stage tracker (D99). "Reported" is the board's alone: owners see a
     # violation only once its notice is sent (review A7).
@@ -209,6 +241,9 @@ def respond(violation: Violation, *, text: str, actor, request=None) -> OwnerRes
             violation=violation, person=person, text=text.strip()
         )
 
+
+# On a photo an owner added themselves (compliance.views.violation_photo).
+OWNER_FIX_LABEL = "Owner photo of the fix"
 
 OWNER_OPEN_STATES = (S.NOTICED, S.RESPONDED, S.HEARING)
 
@@ -329,19 +364,14 @@ def history_for(user, v: Violation) -> list:
 
 def readable_files(user, v: Violation, files) -> list:
     """The files ``user`` may open: a former owner those of their own time;
-    the new owner not the seller's (what the board added stays, as evidence)."""
-    from core.policy import can
-
+    the new owner not the seller's (what the board added stays, as evidence).
+    Whose a file is was written down when it was added, so it does not change
+    when somebody joins or leaves the board."""
     files = [f for f in files if in_readers_time(user, v, f.uploaded_at)]
     restarted = _restarted_at(user, v, list(VIOLATION.history(v)))
     if restarted is None:
         return files
-    return [
-        f
-        for f in files
-        if f.uploaded_at > restarted
-        or (f.uploaded_by is not None and can(f.uploaded_by, "violation.manage"))
-    ]
+    return [f for f in files if f.uploaded_at > restarted or f.label != OWNER_FIX_LABEL]
 
 
 def as_it_stood(user, v: Violation, history: list) -> Violation:
@@ -350,6 +380,7 @@ def as_it_stood(user, v: Violation, history: list) -> Violation:
     if former_owner_reader(user, v):
         v.state = history[-1].to_state if history else S.NOTICED
         v.cure_by = None  # the date on the record now is the new owner's, if any
+        v.noticed_at = Violation.noticed_in_former_time(roles_for(user)).get(v.pk, v.noticed_at)
     return v
 
 

@@ -195,8 +195,11 @@ def special_assessments(timestamp: int) -> int:
 @app.task(queue="maintenance", queueing_lock="payment_plans")
 def payment_plans(timestamp: int) -> dict:
     """Complete paid payment plans; default plans past their default date (D76)."""
+    from core import restored
     from ledger.payment_plans import check_plans
 
+    if restored.holding():  # after a restore: until the payments since the backup are known
+        return {}
     return check_plans()
 
 

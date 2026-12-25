@@ -31,7 +31,7 @@ Corrections for the first import of owners, for homes that are sold, and for the
 - Import homes and owners matches an email to a person only when the name agrees too. Two owners who share an email are both added, the second without the email, and the check page lists them.
 - Item 10 of the resale certificate states every violation record of the home that was not withdrawn or marked cured, including one still under review and one upheld and later closed. The request page shows these lines before the certificate is issued.
 - Item 9 of the resale certificate lists every insurance policy in force.
-- The board can mark a notice cured after upholding it, so the resale certificate stops stating it.
+- The board can mark a notice cured after upholding it, and record a notice closed as upheld as put right, so the resale certificate stops stating it.
 - The restore list marks backups made before the last change of the key-encryption key.
 
 ### Fixed

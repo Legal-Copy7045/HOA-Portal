@@ -114,5 +114,6 @@ def test_the_proposer_of_a_retired_kind_still_has_a_decisions_page(client):
     action = _waiting("test.retired", user, hours_ago=1, approvals_needed=1)
     assert not delayed.may_agree(action, user) and not delayed.could_agree(action, user)
     client.force_login(user)
-    page = client.get(reverse("decisions"))
-    assert page.status_code == 200 and action.summary in page.content.decode()
+    assert client.get(reverse("decisions")).status_code == 200
+    with pytest.raises(delayed.DelayedError, match="no longer part of the portal"):
+        delayed.agree(action, actor=user)

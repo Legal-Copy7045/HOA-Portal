@@ -1443,8 +1443,8 @@ REGISTRY: dict[str, RuleSpec] = {
             "6400 6900",
             "Books and close",
             "Account numbers (or their first digits), separated by spaces: e.g. income taxes "
-            "and penalties. Everything else spent counts towards the 90% test; money moved to "
-            "the reserve counts when it is spent.",
+            "and penalties. Everything else spent, and money set aside in reserves, counts "
+            "towards the 90% test.",
         ),
         RuleSpec(
             "tax.1099_misc_categories",

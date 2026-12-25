@@ -693,10 +693,17 @@ _NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
 # A trust, an estate, a company or two people written as one owner: "The Hillcrest
 # Family Trust" and "The Lakeview Family Trust" share their first and last word.
 _WHOLE_NAME_WORDS = re.compile(
-    r"\b(trust|trustees?|estate|llc|llp|lp|inc|incorporated|corp|corporation|co|company"
-    r"|partnership|partners|association|bank|homes|properties|holdings|foundation|church"
-    r"|and|of)\b"
+    r"\b(trust|tr|trustees?|living|revocable|fund|estate|llc|llp|lp|inc|incorporated|corp"
+    r"|corporation|co|company|partnership|partners|association|bank|homes|properties|holdings"
+    r"|investments|foundation|church|and|of)\b"
 )
+_TOGETHER = re.compile(r"[&+/]")  # "Morgan & Casey": two people
+_INITIALS = re.compile(r"\b(?:[a-z]\.\s?){2,}", re.IGNORECASE)  # "L.L.C." is LLC
+
+
+def _plain_name(name: str) -> str:
+    name = _INITIALS.sub(lambda m: re.sub(r"[.\s]", "", m[0]) + " ", name)
+    return _TOGETHER.sub(" and ", name)
 
 
 def same_person_name(a: str, b: str) -> bool:
@@ -708,7 +715,7 @@ def same_person_name(a: str, b: str) -> bool:
     never makes two owners one person (review 2026-12-25)."""
     from community.services import name_key
 
-    whole_a, whole_b = name_key(a), name_key(b)
+    whole_a, whole_b = name_key(_plain_name(a)), name_key(_plain_name(b))
     if _WHOLE_NAME_WORDS.search(f"{whole_a} {whole_b}"):
         return bool(whole_a) and whole_a == whole_b
 

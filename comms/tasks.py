@@ -136,8 +136,12 @@ def send_texts() -> dict:
 def texts_sweep(timestamp: int) -> dict:
     from comms import sms
     from comms.texts import send_queued
+    from core import restored
 
-    return {**send_queued(), "codes_removed": sms.forget_old_codes()}
+    removed = sms.forget_old_codes()
+    if restored.holding():  # after a restore: until the payments since the backup are known
+        return {"held": True, "codes_removed": removed}
+    return {**send_queued(), "codes_removed": removed}
 
 
 @schedule.local("20 10 * * *")  # each morning (community time)

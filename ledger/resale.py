@@ -449,11 +449,13 @@ def violations_on_file(lot) -> list[dict]:
         closed = [str(v.pk) for v in rows if v.state == "closed"]
         upheld = {}
         for e in WorkflowEvent.objects.filter(
-            workflow="violation", action__in=("uphold", "mark_cured"), object_id__in=closed
+            workflow="violation",
+            action__in=("uphold", "mark_cured", "put_right"),
+            object_id__in=closed,
         ).order_by("created_at", "pk"):
             if e.action == "uphold":
                 upheld[e.object_id] = e.created_at
-            else:  # upheld, then put right before the record was closed
+            else:  # upheld, then put right (before or after the record was closed)
                 upheld.pop(e.object_id, None)
     out = []
     for v in rows:

@@ -934,6 +934,7 @@
   "_refuse_self_grant": {uses: 1, reason: "self-grant check"}
   "_reopen_account": {uses: 1, reason: "community accounts"}
   "_reset_email_choice_on_new_address": {uses: 1, reason: "D-NOLOGIN: reset an email choice when the email on record changes (internal, after the caller checked person.manage or system import)"}
+  "_signs_in_already": {uses: 1, reason: "whether the person being added to the deed already has a working login, so no invitation is sent; a yes or no only"}
   "_sole_self_grant_refusal": {uses: 1, reason: "sole board: self-grant lot"}
   "_staff_change_notice": {uses: 1, reason: "staff contact change notice"}
   "_sync_account_closing": {uses: 1, reason: "sets one account's closing date from its own ownerships, inside a change the board was authorized to make"}
@@ -978,6 +979,7 @@
   "own_profile.read": {uses: 1, reason: "One person's contact profile, by the id the caller already may see: for their checklist, and yes or no whether to check the address"}
   "owner_notice_plan": {uses: 1, reason: "notice recipients"}
   "owner_notice_recipients": {uses: 1, reason: "notice recipients"}
+  "owners_all_left": {uses: 1, reason: "the day the owners on record at a moment had all left the deed (a request or notice of a sold home); a date only"}
   "paper_mail_groups": {uses: 1, reason: "paper mail recipients"}
   "paper_mail_letters": {uses: 1, reason: "paper mail letters"}
   "paper_statement_groups": {uses: 1, reason: "paper statement recipients"}
@@ -1082,7 +1084,6 @@
   "save": {uses: 1, reason: "welcome letter save"}
   "values": {uses: 1, reason: "welcome letter owners"}
 "compliance/services.py":
-  "_sold_on": {uses: 1, reason: "the day the owners a notice was addressed to left the deed, to show a former owner the notice as it stood; a date only"}
   "home_sold": {uses: 1, reason: "system, called by the transfer and the daily job: the sold home's open notices, to put them back to Reported for a fresh notice to the new owner"}
   "notice_letter": {uses: 1, reason: "violation notice letter"}
   "respond": {uses: 2, reason: "SEC-002: one violation's owner responses, written by the owner of that home through the service; owner response"}

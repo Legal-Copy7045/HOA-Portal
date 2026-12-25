@@ -710,10 +710,14 @@ def backup_restore(request):
 
 @fresh_mfa.required
 def _backup_restore(request):
+    from core import restored
     from payments import restore_catchup
 
     if request.method == "POST" and request.POST.get("action") == "resume_jobs":
         # After a restore (core/restored.py): the jobs that charge or chase people.
+        if restored.pending_now() is None:
+            messages.info(request, "The automatic jobs were already running again.")
+            return redirect("backup_restore")
         left = restore_catchup.resume_by_person(request.user, request)
         messages.success(
             request,

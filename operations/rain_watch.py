@@ -180,6 +180,18 @@ def _two_days(plan, day: _dt.date, totals: dict, code: str) -> bool:
     return _open_storm(plan, day, both, code)
 
 
+def _day_after(plan, day: _dt.date, totals: dict, code: str) -> int:
+    """A day read late can be the first half of a storm whose second day was
+    read on an earlier run."""
+    from operations.inspection_models import RainReading
+
+    after = day + _dt.timedelta(days=1)
+    if after in totals:
+        return 0  # comes next in this run
+    kept = RainReading.objects.filter(station=code, day=after).values_list("hundredths", flat=True)
+    return int(any(_two_days(plan, after, {**totals, after: rain}, code) for rain in kept))
+
+
 def check(today: _dt.date | None = None) -> int:
     """Read yesterday and today (and the days missed since the last run), keep
     the totals, open after-storm inspections where a plan's amount was passed.
@@ -211,6 +223,8 @@ def check(today: _dt.date | None = None) -> int:
             elif _two_days(plan, day, totals, code):
                 storm = True
                 opened += 1
+            else:
+                opened += _day_after(plan, day, totals, code)
         if storm:
             _ask_helpers(day)
     return opened

@@ -261,3 +261,17 @@ def test_a_second_day_whose_rain_fell_in_the_evening_counts_with_the_first(plan,
     _stub(monkeypatch, {yesterday: 60, today: 0})
     assert rain_watch.check(today) == 1
     assert _storms(plan) == [(yesterday, 120)]
+
+
+def test_a_first_day_read_late_counts_with_the_second_day_already_kept(plan, monkeypatch):
+    today = FIXED_DAY
+    first, second = (today - datetime.timedelta(days=n) for n in (3, 2))
+    _kept(first - datetime.timedelta(days=1), 0, read_on=first)
+    _kept(second, 60, read_on=today)
+    _stub(
+        monkeypatch,
+        {today - datetime.timedelta(days=1): 0, today: 0},
+        past={first: _whole_day_of_rain(first, 0.6)},
+    )
+    assert rain_watch.check(today) == 1
+    assert _storms(plan) == [(second, 120)]

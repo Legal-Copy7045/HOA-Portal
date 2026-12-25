@@ -182,7 +182,7 @@ def violation_respond(request, pk):
     return redirect("violation_detail", pk=v.pk)
 
 
-OWNER_FIX_LABEL = "Owner photo of the fix"
+OWNER_FIX_LABEL = services.OWNER_FIX_LABEL
 OWNER_FIX_PHOTOS_MAX = 10
 
 

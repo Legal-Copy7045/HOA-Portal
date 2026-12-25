@@ -208,7 +208,11 @@ def _violations(v: View) -> list[HomeDocument]:
                     reverse("violation_detail", args=[x.pk]),
                 )
             )
+    from compliance.services import readable_files
+
     for x, a in _files(items):
+        if not v.staff and not readable_files(v.user, x, [a]):
+            continue  # the former owner's own photo (#706)
         out.append(
             HomeDocument(
                 "violation",

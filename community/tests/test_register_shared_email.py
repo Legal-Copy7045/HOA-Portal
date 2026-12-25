@@ -41,6 +41,10 @@ def _owners(number):
         ("The Hillcrest Family Trust", "The Lakeview Family Trust", False),
         ("Morgan Homes LLC", "Morgan Rentals LLC", False),
         ("Mary and John Imaginary", "Mary Imaginary", False),
+        ("Mary & John Imaginary", "Mary Imaginary", False),
+        ("Morgan Homes, L.L.C.", "Morgan Rentals, L.L.C.", False),
+        ("Morgan Rentals, L.L.C.", "Morgan Rentals LLC", True),
+        ("Mary J. Imaginary", "Mary K. J. Imaginary", True),
         ("", "", False),
     ],
 )

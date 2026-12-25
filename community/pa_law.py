@@ -864,8 +864,7 @@ GUIDES["tax.nonqualifying_accounts"] = Guide(
     BOARD,
     "Federal, not the Act: IRC § 528(c)(1)(C) and Treas. Reg. § 1.528-6 require at least 90% "
     "of expenditures to be for acquiring, constructing, managing, maintaining and caring for "
-    "association property; money moved to the reserve counts when it is spent, not when it is "
-    "set aside (§ 1.528-6(a)). The preparer "
+    "association property; amounts put in reserves for that purpose count. The preparer "
     "decides which accounts do not qualify.",
     "6400 6900: tax preparer's advice, 2027 (income taxes and penalties).",
 )

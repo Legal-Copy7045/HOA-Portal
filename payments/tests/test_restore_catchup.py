@@ -173,18 +173,30 @@ def test_resuming_without_an_answer_says_that_nothing_could_be_checked(
 def test_owners_are_not_told_the_board_paused_what_the_restore_holds(aw):
     restored.mark(_stamp())
     assert "by the board" not in autopay_pause.owner_line()
+    request = mock.Mock(user=aw["board"])
+    assert "after the restore" in autopay_pause.board_context(request)["opening_wait"]
     restored.resume()
     assert autopay_pause.owner_line() == autopay_pause.OWNER_LINE
 
 
-def test_the_hold_stays_while_the_payment_service_cannot_be_asked(lost_charge):
+def test_the_hold_stays_while_the_payment_service_cannot_be_asked(
+    lost_charge, django_capture_on_commit_callbacks
+):
     from payments import stripe_api
 
     with mock.patch.object(
         stripe_api, "list_payment_intents", side_effect=stripe_api.StripeError(503, "down")
     ):
         assert restore_catchup.run() == "waiting"
-    assert restored.holding_now() and _notices() == []
+        assert restored.holding_now() and _notices() == []
+        # Still no answer hours later: the board hears about it, once.
+        with (
+            mock.patch.object(restore_catchup, "WAIT_TOLD_AFTER", datetime.timedelta(0)),
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            assert restore_catchup.run() == restore_catchup.run() == "waiting"
+    assert restored.holding_now()
+    assert len(_told("Restored from a backup: automatic jobs are still waiting")) == 1
 
 
 def test_a_community_without_online_payments_resumes_at_once(db):
@@ -204,9 +216,18 @@ def test_late_fees_and_unfinished_sends_wait_too(aw, monkeypatch):
     monkeypatch.setattr(ledger_tasks, "rule", lambda key: True)
     monkeypatch.setattr("ledger.late_fee_auto.run", lambda: posted.append(1) or 1)
     monkeypatch.setattr("comms.service_send.resume_stalled", lambda: resumed.append(1) or 1)
+    texts, plans = [], []
+    monkeypatch.setattr("comms.texts.send_queued", lambda: texts.append(1) or {})
+    monkeypatch.setattr("ledger.payment_plans.check_plans", lambda: plans.append(1) or {})
+    comms_tasks.texts_sweep(0)
+    ledger_tasks.payment_plans(0)
+    assert texts == plans == []
     assert ledger_tasks.late_fees(0) == 0 and posted == []
     assert comms_tasks.resume_print_mail_sends(0) == 0 and resumed == []
     restored.resume()
+    comms_tasks.texts_sweep(0)
+    ledger_tasks.payment_plans(0)
+    assert texts == plans == [1]
     assert ledger_tasks.late_fees(0) == 1
     assert comms_tasks.resume_print_mail_sends(0) == 1
 
@@ -240,7 +261,9 @@ def test_only_a_sysadmin_resumes_and_the_board_is_told_what_is_still_missing(
     assert event.actor == admin
     assert event.metadata["missing"] == 1 and event.metadata["by_person"] is True
     assert "After the restore" not in client.get(URL).content.decode()
-    assert _told("Restored from a backup: automatic jobs were resumed")
+    assert len(_told("Restored from a backup: automatic jobs were resumed")) == 1
+    again = client.post(URL, {"action": "resume_jobs"}, follow=True).content.decode()
+    assert "already running again" in again and "The board was emailed" not in again
 
 
 def test_the_mark_command_takes_only_a_backup_stamp():

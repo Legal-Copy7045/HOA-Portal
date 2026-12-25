@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 MARKED = "system.restore_marked"
 RESUMED = "system.restore_jobs_resumed"
 MISSING_TOLD = "system.restore_payments_missing"
+WAITING_TOLD = "system.restore_check_waiting"
 
 # The jobs held, as the banner and the board's email name them.
 HELD_WORDS = (
@@ -109,6 +110,19 @@ def missing_told(mark_: Mark) -> bool:
     from audit.models import AuditEvent
 
     return AuditEvent.objects.filter(action=MISSING_TOLD, id__gt=mark_.event_id).exists()
+
+
+def waiting_told(mark_: Mark) -> bool:
+    """Whether the board was already told that the check gets no answer."""
+    from audit.models import AuditEvent
+
+    return AuditEvent.objects.filter(action=WAITING_TOLD, id__gt=mark_.event_id).exists()
+
+
+def note_waiting(mark_: Mark) -> None:
+    from audit.services import record_event
+
+    record_event(WAITING_TOLD, actor=None, metadata={"backup": mark_.backup})
 
 
 def note_missing(mark_: Mark, count: int) -> None:

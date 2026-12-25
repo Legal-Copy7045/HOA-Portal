@@ -37,6 +37,9 @@ from core import restored
 from core.money import format_cents
 from core.scoping import internal
 
+# How long the check may go unanswered before the board hears about it.
+WAIT_TOLD_AFTER = datetime.timedelta(hours=3)
+
 logger = logging.getLogger("payments")
 
 # A payment started just before the backup was taken may have been written a
@@ -182,6 +185,17 @@ def run(now=None) -> str:
         missing = missing_since(since)
     except NotAnswered:
         logger.info("payments.restore_catchup_waiting")
+        if timezone.now() - mark.restored_at > WAIT_TOLD_AFTER and not restored.waiting_told(mark):
+            restored.note_waiting(mark)
+            _tell_board(
+                "Restored from a backup: automatic jobs are still waiting",
+                f"The portal was restored from the backup of {when}. The payment service has not "
+                "answered yet, so the portal can't tell which online payments were made since "
+                f"then, and {restored.HELD_WORDS} are on hold. The portal keeps asking.\n\n"
+                "What to do: check the payment service's keys on Keys and connections. If it "
+                "stays out of reach, compare its own list of payments with the homes' accounts; "
+                "then a sysadmin presses Resume automatic jobs on Restore from a backup.",
+            )
         return "waiting"
     if not missing:
         restored.resume(missing=0)
