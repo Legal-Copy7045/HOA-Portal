@@ -241,6 +241,7 @@ def confirm(line, *, lot_id: int, account_id: int, actor, request=None):
             raise BankFeedError(bank_services.VOIDED_LINE)
         if line.pk in matching._taken()[0]:
             raise BankFeedError("This bank line is already matched.")
+        matching.refuse_coded(line)
         refuse_match_into_closed(line, line.posted_on, error=BankFeedError)
 
     # Before the own-matter step, which records a sole board member's (#456).

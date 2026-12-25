@@ -1,0 +1,10 @@
+# Checks the bank has paid and the budget figures (D-MONEY-FIGURES): #713, #714, #715.
+- feature: "A check matched to its bank line has cleared, one cashed months later is found by its number, and a bank line is booked once"
+  since: "paid-checks"
+  match: ["^unit:ledger/tests/test_catch_up_714\\.py::"]
+- feature: "My account names the next yearly payment that will really be taken"
+  since: "paid-checks"
+  match: ["^unit:payments/tests/test_catch_up_713\\.py::"]
+- feature: "Budget lines read the operating fund's money, next year's draft says which months it covers, an adopted amount holds, and the November sweep leaves borrowed money out"
+  since: "paid-checks"
+  match: ["^unit:ledger/tests/test_catch_up_715\\.py::"]

@@ -391,22 +391,24 @@ def issue(
 
 def status(check: VendorCheck) -> str:
     """issued | cleared | voided. A check whose payment is on a reconciled bank
-    statement is cleared even without its own cleared record."""
+    statement, or matched to its bank line, is cleared even without its own
+    cleared record; undoing the match makes it issued again."""
     event = VendorCheckEvent.objects.filter(check_record=check).first()
     if event is not None:
         return event.kind
-    return VendorCheckEventKind.CLEARED if _reconciled([check]) else "issued"
+    return VendorCheckEventKind.CLEARED if _paid_by_bank([check]) else "issued"
 
 
-def _reconciled(checks) -> set[int]:
-    """The payments of ``checks`` that are on a reconciled bank statement."""
+def _paid_by_bank(checks) -> set[int]:
+    """The payments of ``checks`` on a reconciled statement or matched to a bank line."""
+    from ledger.bankfeeds.matching import matched_ids
     from ledger.models import ReconciledItem
 
-    return set(
-        ReconciledItem.objects.filter(
-            kind="payment", object_id__in=[c.payment_id for c in checks]
-        ).values_list("object_id", flat=True)
-    )
+    ids = [c.payment_id for c in checks]
+    if not ids:
+        return set()
+    reconciled = ReconciledItem.objects.filter(kind="payment", object_id__in=ids)
+    return set(reconciled.values_list("object_id", flat=True)) | matched_ids("payment", ids)
 
 
 NOT_CLEARABLE = "Only an issued check can be marked cleared."
@@ -528,7 +530,11 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
         raise VendorCheckError(NOT_VOIDABLE)
     _claim_refusal(actor, check, "void", request)  # last, as above
     today = timezone.localdate()
+    from ledger.models import AccountingSetup
+
     with transaction.atomic():
+        # The matching lock first: a bank line can't be matched to the check meanwhile.
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         check_numbers.lock()
         if status(check) != "issued":
             raise VendorCheckError(NOT_VOIDABLE)
@@ -581,10 +587,10 @@ def register(limit: int = 300) -> list[dict]:
     checks = list(
         VendorCheck.objects.select_related("invoice__vendor", "invoice__category")[:limit]
     )
-    reconciled = _reconciled(checks)
+    paid = _paid_by_bank(checks)
     for check in checks:
         event = events.get(check.pk)
-        settled = VendorCheckEventKind.CLEARED if check.payment_id in reconciled else "issued"
+        settled = VendorCheckEventKind.CLEARED if check.payment_id in paid else "issued"
         out.append(
             {
                 "check": check,

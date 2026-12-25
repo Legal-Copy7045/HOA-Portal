@@ -1070,10 +1070,18 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
     historic budget; the actuals are the series of ``months``: the portal's
     books from go-live, the imported history before it (unaudited). Totals
     by category only: never a home."""
-    from ledger.books import periods
+    from ledger import chart, reserve_due
+    from ledger.books import periods, statements
     from ledger.books.statements import _budget_account
     from ledger.historic import budgets as historic_budgets
-    from ledger.models import AccountingSetup, Budget, BudgetStatus, LineRole
+    from ledger.models import (
+        AccountingSetup,
+        Budget,
+        BudgetStatus,
+        IncomeSource,
+        LineKind,
+        LineRole,
+    )
 
     today = today or timezone.localdate()
     keys = periods.year_months(fiscal_year)
@@ -1093,16 +1101,29 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
     source = None
     live = Budget.objects.filter(fiscal_year=fiscal_year, status=BudgetStatus.ADOPTED).first()
     gl = None
+    other_income = ("income", "Other income")
+    # An income line may read several accounts (Other income: late fees, bank
+    # interest...): account -> its line, as ``statements.budget_vs_actual``
+    # (a fee's own line before Other income, #713).
+    read_by: dict[str, tuple[str, str]] = {}
 
     def line_key(line):
         if line.role == LineRole.RESERVE_CONTRIBUTION:
             return ("reserve", "reserve")
+        if line.kind == LineKind.INCOME and line.income_source == IncomeSource.OTHER:
+            return other_income
         return (line.kind, _budget_account(line, gl) or line.name)
 
     if live is not None:
         source = LIVE
         gl = AccountingSetup.get().accounts()
-        for line in live.lines.select_related("category").order_by("kind", "name"):
+        lines = list(live.lines.select_related("category").order_by("kind", "name"))
+        accounts = statements.income_accounts()
+        for line in sorted(lines, key=lambda x: x.income_source == IncomeSource.OTHER):
+            if line.kind == LineKind.INCOME:
+                for account in accounts.get(line.income_source, []):
+                    read_by.setdefault(account, line_key(line))
+        for line in lines:
             key = line_key(line)
             names, values = plan.setdefault(key, ([], [0] * 12))
             names.append(line.name)
@@ -1121,6 +1142,7 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
                 key = ("reserve", "reserve") if kind == "reserve" else (kind, account)
                 plan[key] = ([account], list(values))
     actual: dict[tuple[str, str], int] = defaultdict(int)
+    other_transfers = 0
     for m in [by_day[d] for d in done if d in by_day] + (
         [books_month] if books_month is not None else []
     ):
@@ -1128,10 +1150,18 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
         # the operating budget; the reserve fund's own are on Where our money
         # stands, grouped by fund.
         for account, v in m.income_op.items():
-            actual[("income", account)] += v
+            actual[read_by.get(chart.canonical(account), ("income", account))] += v
         for account, v in m.expense_op.items():
             actual[("expense", account)] += v
         actual[("reserve", "reserve")] += m.to_reserve
+    # The contribution line's actual is the contribution set aside, not the
+    # November sweep or another transfer (F4): those are a row of their own.
+    if books_month is not None and live is not None:
+        contribution = reserve_due.contribution_by_month(live_days)
+        if contribution is not None:
+            others = books_month.to_reserve - sum(contribution)
+            actual[("reserve", "reserve")] -= others
+            other_transfers = others
     # A month with neither imported history nor the started books (owner,
     # 2026-12-02: never $0 where the ledger has figures): the portal
     # ledger's actuals for the adopted budget's lines (ledger.services.
@@ -1179,6 +1209,20 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
         }
         for kind, rows in groups.items()
     }
+    reserve_rows = list(groups["reserve"])
+    if other_transfers:
+        reserve_rows.append(
+            {
+                "label": statements.RESERVE_OTHER,
+                "kind": "reserve",
+                "annual": 0,
+                "budget_ytd": 0,
+                "actual": other_transfers,
+                "status": status_for("income", other_transfers, 0, 0),
+                "over": False,
+                "in_budget": False,
+            }
+        )
     shown = [by_day[d] for d in done if d in by_day] + (
         [books_month] if books_month is not None else []
     )
@@ -1196,13 +1240,13 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
         # For the template: each group with its title and total (the reserve
         # contribution apart, with no total row of its own).
         "groups": [
-            {"key": key, "title": title, "rows": groups[key], "total": totals[key]}
-            for key, title in (
-                ("income", "Money in"),
-                ("expense", "Money out"),
-                ("reserve", "Set aside for reserves"),
+            {"key": key, "title": title, "rows": rows, "total": totals[key]}
+            for key, title, rows in (
+                ("income", "Money in", groups["income"]),
+                ("expense", "Money out", groups["expense"]),
+                ("reserve", "Set aside for reserves", reserve_rows),
             )
-            if groups[key]
+            if rows
         ],
         "sources": note,
         "basis_line": basis_line(note),

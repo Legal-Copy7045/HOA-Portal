@@ -198,9 +198,10 @@ def amount_for_period(period: str) -> int:
 
 def next_change(on: datetime.date | None = None) -> dict | None:
     """The first scheduled change after this month (an amount different from
-    the month before), for "from January 2027" lines; None without one."""
-    rows = scheduled(on)
-    return next((r for r in rows if r["applies"]), None)
+    the month before), for "from January 2027" lines; None without one. An
+    adopted budget that keeps the amount is on the schedule but no change."""
+    now = current_amount(on) or 0
+    return next((r for r in scheduled(on) if r["applies"] and r["amount_cents"] != now), None)
 
 
 def scheduled(on: datetime.date | None = None) -> list[dict]:
@@ -386,7 +387,7 @@ def _changes_amount(amount_cents: int, month: datetime.date) -> bool:
         return AssessmentRate.objects.filter(cancellation__isnull=True).exists()
     if in_setup():
         return False
-    later = any(r.effective_month > month for r in rows)
+    later = any(r.effective_month > month and r.amount_cents != amount_cents for r in rows)
     return later or amount_for(month.year, month.month) != amount_cents
 
 
@@ -442,12 +443,15 @@ def budget_citation(budget, resolution=None, ref: str = "") -> str:
     return f"Budget FY{budget.fiscal_year}"
 
 
-def budget_start(budget, on: datetime.date | None = None) -> datetime.date:
-    """The budget's first month, or next month when that has begun already."""
+def _first_month(budget) -> datetime.date:
     from ledger.services import fiscal_months
 
-    year, month = fiscal_months(budget.fiscal_year)[0]
-    first = datetime.date(year, month, 1)
+    return datetime.date(*fiscal_months(budget.fiscal_year)[0], 1)
+
+
+def budget_start(budget, on: datetime.date | None = None) -> datetime.date:
+    """The budget's first month, or next month when that has begun already."""
+    first = _first_month(budget)
     start = this_month(on)
     return first if first > start else max(add_months(start, 1), first)
 
@@ -474,15 +478,19 @@ def preview_for_budget(budget) -> dict | None:
 
 def schedule_from_budget(budget, *, resolution=None, actor, request=None) -> AssessmentRate | None:
     """At adoption (inside ``adopt_budget``): the budget's per-home amount
-    from its first month. Nothing when the budget gives no amount or the
-    amount in effect then is the same already."""
+    from its first month, also when it keeps the amount in effect: a change to
+    this year's amount afterwards never carries into the adopted year (#715).
+    Nothing when the budget gives no amount, or keeps it for a year that has
+    begun."""
     require(actor, "budget.adopt")
-    preview = preview_for_budget(budget)
-    if preview is None:
+    amount, start = budget_amount(budget), budget_start(budget)
+    if amount <= 0:
+        return None
+    if preview_for_budget(budget) is None and start != _first_month(budget):
         return None
     return _record(
-        amount_cents=preview["amount_cents"],
-        effective_month=preview["month"],
+        amount_cents=amount,
+        effective_month=start,
         source=RateSource.BUDGET,
         citation=budget_citation(budget, resolution),
         budget=budget,

@@ -188,6 +188,7 @@ not_persona:
   catch_up_part38.yaml: server_or_deployment  # Catch-up part 38: ended pay codes, own-matter disposals and one-person steps; narrower than before, no new permission (documents/tests/test_catch_up_part38.py)
   catch_up_part39.yaml: server_or_deployment  # Catch-up part 39: vendor approvals, withheld records and server scripts; narrower than before, no new permission (operations/tests/test_catch_up_part39.py)
   catch_up_money.yaml: server_or_deployment  # Money points before launch: whose card, waits for opening balances, refund checks and late fees; narrower than before, no new permission (payments/tests/test_catch_up_650.py)
+  paid_checks_figures.yaml: server_or_deployment  # Checks the bank has paid and budget figures: corrections of what pages say, no new permission (ledger/tests/test_catch_up_714.py)
   check_asked.yaml: tooling  # D-CHECK-ASKED: the button that asks for the check, tested on each page in core/tests/test_check_asked.py
   sysadmin_dashboard.yaml: layout_or_wording  # D-SYSADMIN: presentation only; who opens each area is unchanged, tested in core/tests/test_sysadmin_dashboard.py and the URL matrix
   update_notes_141.yaml: layout_or_wording

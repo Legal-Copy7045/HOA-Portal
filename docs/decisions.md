@@ -5400,3 +5400,23 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **The Act's text** (68 Pa.C.S. § 5315, read on the legislature's site on 2026-12-25): the lien ends after four years (§ 5315(e)), where the portal's notes said three. A payment on a past-due account goes to interest, late fees, collection costs and then the assessment unless the Declaration sets another order (§ 5315(i)); the note at the rule `ledger.assessments_before_fees` now says so, and that the portal pays the oldest charge first. The order itself is not changed here: that is the owner's choice, before the first charge.
 
 **A transfer to the reserve that covers two months** (#656): what is left of it pays the months recorded after it, a row for each part, never more than it moved. Only a transfer the board made itself: what the November sweep moves beyond what is owed is surplus the board gave the reserve, and pays nothing later. **Books that already left a part out** are put right by the next daily run, in new rows dated the month each part pays for (the first open day when that month is closed). Nothing recorded before is changed, and no closed month's figures move.
+
+## D-MONEY-FIGURES. Checks the bank has paid, and budget figures that agree (money check, 2026-12-25; #713, #714, #715)
+
+**A check matched to its bank line has cleared**, as one on a reconciled statement: refund checks and vendor checks. No press is needed. Undoing the match makes it an issued check again.
+
+**A check cashed late** is matched at any time after it was written when the bank line carries its number. Without the number the 45 days stay.
+
+**One bank line, one place in the books**: a line that has a category isn't offered for matching and can't be matched or recorded as an owner's payment until the category is undone.
+
+**The next yearly payment** My account names leaves today's credit for the months before it, which use it up. The amount taken never was wrong, only the sentence.
+
+**Budget lines are the operating fund's.** What the reserve pays uses nothing of the operating budget, on the invoice, the budget page and the statements; the statements list it apart, "(reserve fund)". Owners' Budget and money reads Other income from all its accounts, and shows the reserve contribution apart from other transfers such as the November sweep.
+
+**Next year's draft from actual spending** says which days the figures cover when that is not a whole year. It doesn't project them to twelve months: some bills come once a year, and a made-up figure is harder to check than a plain note.
+
+**An adopted budget always puts its monthly amount on the schedule** for its first month, also when it keeps today's amount, so raising this year's amount later never carries into the adopted year. An unchanged amount is not announced as a change. A budget adopted in its own year at the same amount schedules nothing, as before.
+
+**The November sweep** takes off what operating still owes the reserve on a loan, on a row of its own, before it works out what goes to the reserve and to owners.
+
+**Left as they are**: the points money.md lists as accepted, such as a yearly payer with one month of credit, whose page names the yearly payment while one month's payment comes first.

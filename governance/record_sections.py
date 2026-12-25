@@ -177,6 +177,8 @@ def _invoice(item, ctx):
         out.append(_row(f"FY{budget['fiscal_year']} budget", format_cents(budget["budget_cents"])))
         out.append(_row("Spent so far", format_cents(budget["spent_cents"])))
         out.append(_row("Left after this invoice", format_cents(budget["left_cents"])))
+    elif budget.get("reserve"):
+        out.append(("normal", "Paid by the reserve fund, not the operating budget."))
     else:
         out.append(("normal", "No budget line for this category and year."))
     if inv.description:

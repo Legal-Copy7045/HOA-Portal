@@ -2631,6 +2631,7 @@ def _actual_for(line: BudgetLine, months) -> list[int]:
             total = (
                 Invoice.objects.filter(
                     category=line.category,
+                    fund="operating",
                     state__in=["approved", "paid"],
                     invoice_date__year=year,
                     invoice_date__month=month,
@@ -2713,7 +2714,8 @@ def budget_position(
     as Budget vs actual (approved and paid invoices dated in the year, so
     approved-but-unpaid count), leaving out ``exclude_invoice_id`` (the
     invoice being looked at). None when the category has no line in an
-    adopted budget for that year.
+    adopted budget for that year. The operating fund's spending only: what the
+    reserve pays never uses up an operating line (#715).
 
     ``exclude_invoice`` (the invoice itself, freshly read) leaves it out
     without asking the database again. ``memo`` (a dict the caller keeps for
@@ -2758,6 +2760,7 @@ def budget_position(
     def spent_query():
         return Invoice.objects.filter(
             category_id=category_id,
+            fund="operating",
             state__in=["approved", "paid"],
             invoice_date__gte=start,
             invoice_date__lte=end,
@@ -2771,6 +2774,7 @@ def budget_position(
             inv = exclude_invoice
             counts = (
                 inv.category_id == category_id
+                and inv.fund == "operating"
                 and inv.state in ("approved", "paid")
                 and start <= inv.invoice_date <= end
             )
@@ -2796,7 +2800,7 @@ def budget_position(
         account = kept(("account", category_id), account_for)
         stmt = kept(
             ("income_statement", start, end),
-            lambda: statements.income_statement(start, end, basis="accrual"),
+            lambda: statements.income_statement(start, end, "operating", basis="accrual"),
         )
         books = sum(r["total"] for r in stmt["expense_rows"] if r["account"] == account)
         spent_cents = books - excluded_cents()
