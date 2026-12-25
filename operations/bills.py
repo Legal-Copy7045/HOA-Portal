@@ -229,7 +229,8 @@ def known_addresses(vendor) -> list[str]:
 class Duplicate:
     """Something already in the portal that looks like the same bill."""
 
-    kind: str  # "invoice", "claim", "topup" or "bill" (uploaded, not entered yet)
+    # "invoice", "claim", "topup", "booked" (a bank line) or "bill" (uploaded, not entered yet)
+    kind: str
     pk: int
     text: str  # one plain sentence
     url: str
@@ -306,7 +307,29 @@ def possible_duplicates(
         from operations import service_topups
 
         out += service_topups.like_topups(names, amount_cents, invoice_date)
+        out += _booked(names, amount_cents, invoice_date)
     return out
+
+
+def _booked(names, cents: int, day) -> list[Duplicate]:
+    """Payments the books have as an expense already, without a bill: a vendor that
+    takes its money from the bank is paid before its bill arrives."""
+    from ledger.bankfeeds import settle
+
+    if day is None:
+        return []
+    return [
+        Duplicate(
+            "booked",
+            line.pk,
+            f"The bank paid {format_cents(cents)} on {line.posted_on:%b} {line.posted_on.day}, "
+            f"{line.posted_on.year}, on a line with this vendor's name, and it is already an "
+            "expense in the books: this bill may be paid.",
+            reverse("books_coding"),
+            False,
+        )
+        for line in settle.booked_lines(names, cents, day, days=CLAIM_DAYS)
+    ]
 
 
 def _same_file(sha256: str, invoices, add, out: list, exclude_reading_id) -> None:

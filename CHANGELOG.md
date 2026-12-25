@@ -38,6 +38,7 @@ The portal can take over the routine steps of paying and matching bills: enterin
 
 - Nobody approves a bill of a vendor they are, are paid by or have a declared interest in, at any amount, also as the only board member.
 - A bill that prints bank or payment app details, or comes from a vendor whose details changed lately, always waits for a person.
+- A bill of an amount the bank already paid to its vendor, booked as an expense without a bill, is pointed out when it is entered and always waits for a person.
 
 ## 0.184.0 — 2026-12-25
 

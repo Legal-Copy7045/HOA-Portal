@@ -5201,6 +5201,8 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **A payment recorded already**: a line also waits when a payment of that amount to the vendor is recorded and not seen at the bank, whatever its date, or when its check number is already used. Another vendor's recorded payment of the same amount doesn't hide a line that names this vendor, and the bank feed's own match leaves such a line.
 
+**Paid before the bill arrived** (a vendor that takes its money from the bank): a line already booked as an expense, naming the vendor, for the bill's amount within 45 days of its date counts as a possible duplicate wherever a bill is entered, so nothing enters or approves that bill by itself.
+
 **Another amount is never settled by itself here**: an ordinary bill is exact, so a difference is more likely a mistake. A vendor that charges for use has its own automation with a tolerance, and its exceptions are in the same list (`settle.OWN_MATCHERS`, `settle.MORE_ROWS`).
 
 **Undo** takes back the match and the payment together, as reversing records; the portal then leaves that line to people. Not in a closed month or on a reconciled statement. Reversing a wrong statement import takes its payments back too.

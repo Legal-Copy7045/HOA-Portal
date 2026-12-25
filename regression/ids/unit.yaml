@@ -26326,3 +26326,5 @@ UNIT-50185: "operations/tests/test_routine_bills.py::test_a_vendor_of_ones_own_i
 UNIT-50186: "operations/tests/test_routine_bills.py::test_the_same_limits_with_another_person_behind_them_wait_for_approval"
 UNIT-50187: "operations/tests/test_routine_bills.py::test_a_lowered_limit_keeps_the_names_of_who_approved_it"
 UNIT-50188: "operations/tests/test_standing.py::test_one_that_can_no_longer_work_says_so"
+UNIT-50189: "ledger/tests/test_settle.py::test_a_bill_the_bank_paid_before_it_arrived_is_pointed_out"
+UNIT-50190: "operations/tests/test_routine_bills.py::test_one_the_bank_paid_already_needs_a_person"

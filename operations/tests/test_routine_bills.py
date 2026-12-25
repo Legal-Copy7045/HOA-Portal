@@ -284,6 +284,18 @@ def test_a_bill_that_says_something_else_needs_a_person(w, bill, words):
     held(w, words, bill=bill)
 
 
+def test_one_the_bank_paid_already_needs_a_person(w, monkeypatch):
+    from types import SimpleNamespace
+
+    line = SimpleNamespace(pk=1, posted_on=DAY)
+    monkeypatch.setattr(
+        "ledger.bankfeeds.settle.booked_lines",
+        lambda names, cents, day, *, days: [line] if cents == 52_000 else [],
+    )
+    held(w, "the bank may have paid it already")
+    assert submit(w, number="PL-2", cents=51_000).state == "approved"
+
+
 def test_one_typed_in_needs_a_person(w):
     """Whoever types an invoice in and pays it would otherwise be the only one to see it."""
     held(w, "didn't read its bill", typed=True)

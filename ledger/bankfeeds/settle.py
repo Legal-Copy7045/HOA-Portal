@@ -348,6 +348,29 @@ class _Names:
         return (self.vendors[learned], "learned") if learned is not None else (None, "")
 
 
+def booked_lines(names, cents: int, day, *, days: int) -> list[BankTransaction]:
+    """Payments of ``cents`` near ``day`` that name one of ``names`` and were booked as an
+    expense, not as a bill's payment. A service's top-ups have their own check."""
+    from datetime import timedelta
+
+    from ledger.books import coding
+
+    try:
+        near = (day - timedelta(days=days), day + timedelta(days=days))
+        ids = coding.coded_entries().filter(
+            transaction__amount_cents=-cents,
+            transaction__posted_on__range=near,
+            service_topup__isnull=True,
+        )
+        lines = BankTransaction.objects.filter(
+            pk__in=ids.values("transaction_id"), void__isnull=True
+        )
+        found = list(lines.order_by("posted_on", "pk"))
+    except OverflowError:
+        return []
+    return [x for x in found if any(n and _score(_words(x.description), n) for n in names)]
+
+
 # --- The lines and the bills ----------------------------------------------------------
 
 
