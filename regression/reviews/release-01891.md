@@ -1,6 +1,6 @@
 # Review of 0.189.1 (2026-12-25)
 
-Diff-scoped security review (bugs, claims, exposure) and the line-level logic pass, on f841871a: the money part, the online payment bookkeeping (PR 724), the last note of the restore fix (PR 727) and the scanned W-9 patch, together on 0.189.0's branch. Each part had its own review before (`stand-in/part-money.json`, `stand-in/claude-project-thread-016ze6.json`, `stand-in/w9-scan.json`).
+Diff-scoped security review (bugs, claims, exposure) and the line-level logic pass, on c9b31263: the money part, the online payment bookkeeping (PR 724), the last note of the restore fix (PR 727) and the scanned W-9 patch, together on 0.189.0's branch. Each part had its own review before (`stand-in/part-money.json`, `stand-in/claude-project-thread-016ze6.json`, `stand-in/w9-scan.json`).
 
 **Counts:** critical 0, high 0, medium 0, low 11, info 6 (several found by more than one reviewer). All 15 claims checked held. bandit and pip-audit found nothing.
 
