@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-b92lt0",
- "reviewed_commit": "3b9894b0374d484e62b60e73a3cb33bb0805ca58",
- "reviewed_at": "2026-12-24 07:58 UTC",
+ "reviewed_commit": "2496363ecd5f34fc25ce4e13edab814b2283dc98",
+ "reviewed_at": "2026-12-24 22:23 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -338,6 +338,108 @@
    "file": "comms/inbox_documents.py",
    "line": 228,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "An emailed policy page chosen as the next term of a policy is recorded as a new policy after 'Go on with it'",
+   "file": "documents/add_document.py",
+   "line": 655,
+   "outcome": "catch-up",
+   "note": "Low: needs an unusual step, and nothing is lost or paid by it.",
+   "issue": "#616"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "An emailed file opened as an insurance policy by mistake can never be opened as anything else by that person",
+   "file": "documents/add_document.py",
+   "line": 636,
+   "outcome": "catch-up",
+   "note": "Low: needs an unusual step, and nothing is lost or paid by it.",
+   "issue": "#616"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "A refused key, a retired model or a used-up allowance is taken as a refusal of the file, so new mail is marked failed for good (SIR-517's fix leaves out HTTP 400)",
+   "file": "comms/inbox_documents.py",
+   "line": 260,
+   "outcome": "catch-up",
+   "note": "Low: needs an unusual step, and nothing is lost or paid by it.",
+   "issue": "#616"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "An ARC reviewer who is not on the board can still read an email whose file is a paper of their own private matter",
+   "file": "comms/models.py",
+   "line": 2188,
+   "outcome": "catch-up",
+   "note": "Low: needs an unusual step, and nothing is lost or paid by it.",
+   "issue": "#616"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "The auditor can still open an email whose file is a paper of a private agenda item, which the library closes to them",
+   "file": "comms/models.py",
+   "line": 2188,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A PostGrid bill that came by email loses its phishing and sender warnings when it is entered on PostGrid's own page",
+   "file": "comms/papermail_views.py",
+   "line": 1144,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "An emailed PostGrid bill entered with its month is never shown as filed, and its email offers the same file as a new invoice again",
+   "file": "documents/add_document.py",
+   "line": 631,
+   "outcome": "catch-up",
+   "note": "Low: needs an unusual step, and nothing is lost or paid by it.",
+   "issue": "#616"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "A file refused while its bill form is being opened from an email gives a server error instead of a message",
+   "file": "comms/inbox_views.py",
+   "line": 673,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "A letter the board or manager forwarded is filled in as the forwarder's own request, about their own home",
+   "file": "comms/inbox_ui.py",
+   "line": 847,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-705",
+   "severity": "low",
+   "title": "'Go on with it' forgets that a policy was the next term of an earlier one",
+   "file": "documents/add_document.py",
+   "line": 655,
+   "outcome": "catch-up",
+   "note": "Low: needs an unusual step, and nothing is lost or paid by it.",
+   "issue": "#616"
+  },
+  {
+   "id": "SIR-706",
+   "severity": "low",
+   "title": "A Word or text file read as a bill, quote, policy or statement gets a button whose form can't take it",
+   "file": "comms/inbox_documents.py",
+   "line": 481,
+   "outcome": "catch-up",
+   "note": "Low: needs an unusual step, and nothing is lost or paid by it.",
+   "issue": "#616"
   }
  ]
 }

@@ -4822,9 +4822,9 @@ Left as it is, on purpose:
 
 **Owner's request** (2026-12-22): asked whether these charges need to be coded in the accounting, then "Yes" to having the portal draft a coded invoice for the board to approve when a service's real monthly bill comes in; and "Can we pull in postgrid real bill?".
 
-**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From last month on, when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
+**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From the first month the association pays (D-SERVICE-TOPUPS; before 0.184.0, last month), when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
 
-**Never entered**: an estimate, a typed price, an open month, a month before the choice, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
+**Never entered**: an estimate, a typed price, an open month, a month before the first one the association pays, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
 
 **Who entered it**: the board member who chose the expense line, so another one approves it. If the vendor's conflict disclosure later names that member, or they leave the board, the portal stops until another one saves the choice (D65). A vendor added here waits for the board's approval like any other when Vendor onboarding is on (D-VENDOR-APPROVAL); its bills are entered after that. The invoice names no contract, so a contract never pre-approves it.
 
@@ -5070,7 +5070,7 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Only on a paid Gemini key**: an emailed file is read only once a board member has confirmed the key's plan (D-AI-PAID-KEY). Until then the switch can't be turned on and each form is filled in by hand. One exception, the same as for an upload: an insurance page or a PDF bank statement that a person opens themselves goes to the older readers, which may still read during the 14 days of D-AI-PAID-KEY-OLDER. Taking names out first was not chosen: a scan or a photo can't be cleaned before it is read, and the form needs the name and the home.
 
-**A paper of a member's own private matter**: once a file filed from an email is attached to a private agenda item about a board member, the library closes it to them, and so the whole email is closed to them too: its words often say what the file does. Any other email with the same file is closed too, and a copy they had opened.
+**A paper of a member's own private matter**: once a file filed from an email is attached to a private agenda item about a board member, the library closes it to them, and so the whole email is closed to them too: its words often say what the file does. Any other email with the same file is closed too, and a copy they had opened. The auditor, who reads no paper of an executive session, sees no email with one either.
 
 **A signed amendment ballot is not read by itself**: one the portal matched is its teller's alone; one it could not file but whose reference or QR code it can read stays in the Inbox with a note. Where Read documents is on, a late safety scan is followed by a second look for the reference before anything is read. Residual: a photo whose code can't be read, with no reference in the words, looks like any other file.
 

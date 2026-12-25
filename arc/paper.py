@@ -542,8 +542,8 @@ def confirm(scan: ArcPaperScan, actor, rows: list[Row], *, request=None) -> ArcP
                 evidence_attachment_id=evidence,
             )
         # Only now, so the emails know of an objection on the form.
-        for signoff, response, objects in recorded:
-            signoffs.pass_on(signoff, response, objects=objects)
+        for n, (signoff, response, objects) in enumerate(recorded, start=1):
+            signoffs.pass_on(signoff, response, objects=objects, more=n < len(recorded))
     for signoff_id in flagged:
         record_event(
             "arc.signoff_objection_marked",

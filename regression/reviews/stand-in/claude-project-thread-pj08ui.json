@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-pj08ui",
- "reviewed_commit": "59e948513231f99f769a2cdf028f06b608ce7bd1",
- "reviewed_at": "2026-12-24 20:59 UTC",
+ "reviewed_commit": "ffc1843e024c828170c471b08b1d3c0a2e71e245",
+ "reviewed_at": "2026-12-25 03:09 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 1,
+ "passes": 4,
  "findings": [
   {
    "id": "BUG-001",
@@ -87,6 +87,70 @@
    "line": 445,
    "outcome": "fixed",
    "note": "The activity's row is locked first, so removals and new requests wait for each other"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A board member's emailed reply to the board-only appeal notice is posted publicly to the applicant, and the notice doesn't say so",
+   "file": "comms/inbox.py",
+   "line": 287,
+   "outcome": "fixed",
+   "note": "Taken back out: replies to this notice wait in the Inbox as before (#637)"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "In a masked copy, the first approval of a vendor that waits for a second one no longer counts",
+   "file": "core/maskcopy_fields.py",
+   "line": 813,
+   "outcome": "fixed",
+   "note": "The copy empties the version; an empty one counts; test added"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "info",
+   "title": "The page calls the earlier certified copy valid while Verify tells its reader to ask the board",
+   "file": "templates/governance/certified_minutes.html",
+   "line": 13,
+   "outcome": "fixed",
+   "note": "The page says what Verify says"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "info",
+   "title": "The weekly run can report a Falco-only update as unchecked because of the check made just before it",
+   "file": "infra/poc/host-updates.sh",
+   "line": 221,
+   "outcome": "fixed",
+   "note": "The update starts afresh; test added"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "info",
+   "title": "The page calls the earlier certified copy valid while Verify tells its reader to ask the board",
+   "file": "governance/certified_minutes.py",
+   "line": 1052,
+   "outcome": "fixed",
+   "note": "Same point as SIR-505"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A nightly packet rebuild can be recorded as built by a board member who never built it",
+   "file": "governance/packets.py",
+   "line": 988,
+   "outcome": "catch-up",
+   "note": "The packet_rebuilt line says whose name the portal used; the packet's own line should say it too",
+   "issue": "#615"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "medium",
+   "title": "A board member's emailed reply to the appeal notice is now posted to the owner, and the notice does not say so",
+   "file": "comms/inbox.py",
+   "line": 287,
+   "outcome": "fixed",
+   "note": "Same point as SIR-503"
   }
  ]
 }

@@ -8,10 +8,14 @@ from __future__ import annotations
 import datetime
 import io
 import re
+import subprocess  # nosec B404 - one fixed command, no shell
+import sys
 import tracemalloc
 import zipfile
 
 import pytest
+from django.core.exceptions import PermissionDenied
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
@@ -55,12 +59,14 @@ from core.scoping import system_access
 from documents import add_document as adding
 from documents import add_places
 from documents.models import AddedDocument, ScanResult
+from documents.services import DocumentError
 from documents.tests.helpers import real_pdf
 from governance.tests.test_amendment_paper import amendment_world, pw  # noqa: F401
 from governance.tests.test_catch_up_part37 import seats  # noqa: F401
 from governance.tests.test_catch_up_part38 import _attached
 from governance.tests.test_vote_record import board  # noqa: F401
-from operations import bills
+from operations import bills, services
+from operations.demo_files import text_pdf
 from operations.models import BillReading, DeclarationsReading, Invoice
 from operations.tests.test_bills import answer, bill_pdf
 
@@ -648,3 +654,115 @@ def test_an_emailed_policy_is_saved_once_and_with_any_file(
     assert inbox.current_state(email) == InboxState.FILED
     [row] = inbox_documents.rows_for(email, world["board"])
     assert row.done and not row.started
+
+
+# --- The review of the version rebuilt on main ---------------------------------------------------
+
+
+def test_a_file_the_scanner_blocks_at_its_form_is_a_message(
+    client, world, bills_topic, monkeypatch
+):
+    def blocked(*args, **kw):
+        raise DocumentError("Fictional: flagged by the malware scanner.")
+
+    email, att = bill_mail(bills_topic)
+    inbox_documents.read_email(email, reader=Reader(BILL))
+    monkeypatch.setattr(add_places, "open_place", blocked)
+    client.force_login(world["board"])
+    page = client.post(reverse("inbox_use", args=[email.pk]), {"document": att.pk}, follow=True)
+    assert page.status_code == 200 and "flagged by the malware scanner" in page.content.decode()
+
+
+def test_a_letter_the_board_sent_on_is_never_their_own(world):
+    from community.models import Ownership
+
+    board = world["board"]
+    sender = _person(board)
+    with system_access("test"):
+        Ownership.objects.create(
+            lot=world["lot_a"],
+            person=sender,
+            ownership_type="sole",
+            start_date=datetime.date(2020, 1, 1),
+        )
+    email = mail(sender=board.email, people=[sender], text="A letter from a neighbor.")
+    values = inbox_ui.new_item_prefill(email, "request", board)
+    assert values["person"] is None and values["lot"] is None
+
+
+def test_the_auditor_reads_no_email_with_a_private_items_paper(seats, world):
+    _item, paper = _attached(seats)
+    email = mail(subject="Fictional case letter")
+    with system_access("t"):
+        same = InboundAttachment(
+            email=email, original_filename="letter.pdf", content_type="application/pdf"
+        )
+        same.size, same.sha256 = 10, paper.current_version.sha256
+        same.scan_result = ScanResult.CLEAN
+        same.save()
+    other = mail(subject="Fictional question")
+    seen = set(inbox_ui.visible_emails(world["auditor"]).values_list("pk", flat=True))
+    assert email.pk not in seen and other.pk in seen
+
+
+def test_a_postgrid_bill_by_email_keeps_its_warnings(world, bills_topic, monkeypatch):
+    from comms import papermail_views
+
+    email, _ = bill_mail(bills_topic, sender="stranger@else.example")
+    reading = opened_bill(email, world["board"], monkeypatch)
+    services.save_vendor(actor=world["board"], name="PostGrid")
+    assert "email_sender" in papermail_views._postgrid_warnings(reading)
+    shown = papermail_views._postgrid_context(reading, bills.bill_of(reading))["bill_cautions"]
+    assert any("stranger@else.example" in words for words in shown)
+
+
+# --- The outside review --------------------------------------------------------------------------
+
+
+def test_the_worker_knows_the_name_of_the_reading_in_the_audit_log():
+    """A process that loads only the worker's modules can record a reading."""
+    code = (
+        "import django; django.setup(); import comms.tasks, comms.inbox_documents; "
+        "from audit import actions; assert 'inbox.document_read' in actions.ACTIONS"
+    )
+    done = subprocess.run(  # noqa: S603  # nosec B603
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stderr[-500:]
+
+
+def test_a_bill_whose_file_is_ones_own_private_paper_is_closed(seats):
+    _item, paper = _attached(seats)
+    data = paper.current_version.file.read()
+    with system_access("t"):
+        reading = bills.upload(SimpleUploadedFile("bill.pdf", data), actor=seats[0])
+    assert bills.attachment(reading).sha256 == paper.current_version.sha256
+    assert bills.for_user(reading.pk, seats[0]) == reading
+    assert bills.for_user(reading.pk, seats[2]) is None
+
+
+@pytest.mark.parametrize("name", ["ballot.pdf", "ballot.txt"])
+def test_a_ballot_known_only_by_its_printed_words_is_never_read(pw, inbox_on, monkeypatch, name):
+    topic = InboxTopicAddress.objects.create(
+        local_part="late", kind="bills", read_since=timezone.now() - datetime.timedelta(days=1)
+    )
+    monkeypatch.setattr(inbox_documents, "_share_left", lambda: True)
+    monkeypatch.setattr(inbox_documents, "SETTLE", datetime.timedelta(0))
+    words = f"My vote is yes. {pw['ref'].text}"
+    pdf = name.endswith("pdf")
+    file = text_pdf(name, [words]) if pdf else SimpleUploadedFile(name, words.encode())
+    email = mail(topic=topic, hold=InboxHold.TOPIC, subject="My vote")
+    attach(email, file, content_type="application/pdf" if pdf else "text/plain")
+    read = Reader(BILL)
+    inbox_documents.read_new(reader=read)
+    # Nor when a person presses Read it again.
+    inbox_documents.read_email(email, actor=pw["board"], reader=read)
+    assert not read.sent and ["signed ballot" in r.note for r in rows(email)] == [True] * 2
+
+
+def test_a_reading_asked_for_stops_when_the_person_lost_the_right(world, bills_topic):
+    email, _att = bill_mail(bills_topic)
+    read = Reader(BILL)
+    with pytest.raises(PermissionDenied):
+        inbox_documents.read_email(email, actor=world["auditor"], reader=read)
+    assert not read.sent

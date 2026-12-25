@@ -92,7 +92,7 @@ class Reader:
 @pytest.fixture(autouse=True)
 def ai_on(monkeypatch):
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
-    monkeypatch.setattr(ai, "paid_key", lambda key="": True)
+    monkeypatch.setattr(ai, "paid_key", lambda *_: True)
     monkeypatch.setattr(inbox_documents, "SETTLE", datetime.timedelta(0))
     for name in ("documents.scanning.scan", "documents.attachments.scan"):
         monkeypatch.setattr(name, lambda f: (ScanResult.CLEAN, "test"))
