@@ -5235,7 +5235,7 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Holding updates**: any board member or system administrator holds them at once, with no second person, and lets them go on the same way. A person can still install a version while they are held.
 
-**The test site's report** now also says since when its own checks have passed (database, worker, file storage, errors, jobs), signed like the rest. A failing check starts the days again. A test site on an older version doesn't say it, so nothing installs.
+**The test site's report** now also says since when its own checks have passed (database, worker, file storage, errors, jobs), signed like the rest. A failing check, or more than an hour without a report, starts the days again. A test site on an older version doesn't say it, so nothing installs.
 
 **After it**: the result is emailed to the board too, and Automations lists the last ones. After a failure that version is left to a person.
 
@@ -5249,8 +5249,8 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Decision**: an automation on Settings, Automations, off until the board approves it (`access_review`). While on, Access review lists only the logins that look wrong, and My items says so as soon as they do, not each quarter: board or staff access that isn't used, an office without a board seat, board or staff access without a second sign-in step, any board or staff access given since the last full review, a former owner or contact, and a login with no access left. For each, a board member ends the access or keeps it with a reason.
 
-**Kept** is a record of its own (append-only): the login, what looked wrong, the access it held, the reason and who decided. It counts for exactly that access and until the time between full reviews has passed. Anything given since brings the login back. Nobody keeps their own login; another board member does.
+**Kept** is a record of its own (append-only): the login, what looked wrong, the access it held, the reason and who decided. It counts for exactly that access and until the time between full reviews has passed. Anything given since brings the login back. Nobody keeps their own login, and a full review one recorded oneself doesn't clear one's own new access; another board member does.
 
-**The full review** stays: every login, once a year (the board may choose from 90 to 366 days). It can only be recorded from the full list. A full review recorded in the last 90 days is needed before the board can turn this on. Turned off, the 90 days count again at once.
+**The full review** stays: every login, once a year (the board may choose from 90 to 366 days). It can only be recorded from the full list, and not when a login got new access after the list was opened. A full review recorded in the last 90 days is needed before the board can turn this on. Turned off, the 90 days count again at once.
 
 **Trade-off**: access that is wrong in a way the portal doesn't notice, such as a manager's login kept in use after the contract ended without anyone ending the role, can stay for up to a year instead of a quarter.

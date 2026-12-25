@@ -23,6 +23,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -63,8 +64,9 @@ class Row:
     contacts: list[str] = field(default_factory=list)
     mfa: bool = False
     flags: list[str] = field(default_factory=list)
-    # When the newest of its seats, offices and roles was entered, and all of them in codes.
+    # Since when it holds the newest of its seats, offices and roles, and all in codes.
     given_at: datetime.datetime | None = None
+    strong: bool = False  # a passkey or an authenticator app, not phone codes alone
     access: str = ""
     wrong: list[dict] = field(default_factory=list)  # the lighter review: still to look at
 
@@ -122,6 +124,13 @@ class Row:
         return words
 
 
+def _counts_from(row, first_day: datetime.date) -> datetime.datetime:
+    """When a seat, office or role began to give access: when it was entered, or its first
+    day when it was entered ahead."""
+    midnight = datetime.datetime.combine(first_day, datetime.time())
+    return max(row.created_at, timezone.make_aware(midnight))
+
+
 def rows(on: datetime.date | None = None) -> list[Row]:
     """Every login with its access, in a handful of queries."""
     from allauth.mfa.models import Authenticator
@@ -141,6 +150,7 @@ def rows(on: datetime.date | None = None) -> list[Row]:
             type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
         ).values_list("user_id", flat=True)
     )
+    strong_users = set(mfa_users)
     # D164: a second factor by phone counts as one here, and which method a
     # person uses is not shown (the board sees only how many use phone codes).
     from accounts.models import PhoneSignIn
@@ -158,21 +168,21 @@ def rows(on: datetime.date | None = None) -> list[Row]:
                 "person_id", flat=True
             )
         )
-        given: dict[int, list] = {}  # (when entered, code)
+        given: dict[int, list] = {}  # (since when, code)
         seats = set()
         for s in BoardSeat.objects.active(on):
             seats.add(s.person_id)
-            given.setdefault(s.person_id, []).append((s.created_at, "board"))
+            given.setdefault(s.person_id, []).append((_counts_from(s, s.term_start), "board"))
         offices: dict[int, list[str]] = {}
         for o in OfficeHolding.objects.active(on):
             offices.setdefault(o.person_id, []).append(o.get_office_display())
-            given.setdefault(o.person_id, []).append((o.created_at, o.office))
+            given.setdefault(o.person_id, []).append((_counts_from(o, o.start_date), o.office))
         roles: dict[int, list[str]] = {}
         role_codes: dict[int, set[str]] = {}
         for r in RoleAssignment.objects.active(on):
             roles.setdefault(r.person_id, []).append(r.get_role_display())
             role_codes.setdefault(r.person_id, set()).add(r.role)
-            given.setdefault(r.person_id, []).append((r.created_at, r.role))
+            given.setdefault(r.person_id, []).append((_counts_from(r, r.start_date), r.role))
         contacts: dict[int, list[str]] = {}
         dormant: set[int] = set()
         for c in AccountContact.objects.active(on).select_related("account__lot"):
@@ -187,6 +197,9 @@ def rows(on: datetime.date | None = None) -> list[Row]:
     for user in users:
         person = getattr(user, "person", None)
         pid = person.pk if person is not None else None
+        # It counts from when the login exists: a seat can be older than the login it is
+        # used with.
+        held = [(max(at, user.date_joined), code) for at, code in given.get(pid, [])]
         row = Row(
             user=user,
             person=person,
@@ -196,8 +209,9 @@ def rows(on: datetime.date | None = None) -> list[Row]:
             roles=roles.get(pid, []),
             contacts=contacts.get(pid, []),
             mfa=user.pk in mfa_users,
-            given_at=max((at for at, _code in given.get(pid, [])), default=None),
-            access=_access_of(given.get(pid, [])),
+            strong=user.pk in strong_users,
+            given_at=max((at for at, _code in held), default=None),
+            access=_access_of(held),
         )
         codes = role_codes.get(pid, set())
         if not user.is_active:
@@ -263,23 +277,29 @@ def latest() -> AccessReview | None:
     return AccessReview.objects.select_related("reviewed_by__person").first()
 
 
-def is_due(on: datetime.datetime | None = None, *, days: int = REVIEW_EVERY_DAYS) -> bool:
-    last = AccessReview.objects.order_by("-reviewed_at").values_list("reviewed_at", flat=True)
-    last = last.first()
+_READ = object()
+
+
+def is_due(
+    on: datetime.datetime | None = None, *, days: int = REVIEW_EVERY_DAYS, last=_READ
+) -> bool:
+    """``last``: ``latest()`` where the caller has read it."""
+    if last is _READ:
+        last = AccessReview.objects.order_by("-reviewed_at").first()
     on = on or timezone.now()
-    return last is None or on - last > datetime.timedelta(days=days)
+    return last is None or on - last.reviewed_at > datetime.timedelta(days=days)
 
 
 # --- The lighter review (D-ACCESS-LIGHT) ------------------------------------------------------
 
 
 def _access_of(given: list) -> str:
-    """What a login holds, in codes, led by when the newest was entered: anything new makes
+    """What a login holds, in codes, led by since when it holds the newest: anything new makes
     what a board member kept before count no longer."""
     if not given:
         return ""
     newest = max(at for at, _code in given)
-    return f"{newest:%Y%m%d%H%M%S} {' '.join(sorted({code for _at, code in given}))}"[:300]
+    return f"{newest:%Y%m%d%H%M%S%f} {' '.join(sorted({code for _at, code in given}))}"[:300]
 
 
 def light(states=None) -> int | None:
@@ -310,6 +330,18 @@ def check_limits(limits: dict) -> None:
         raise StandingError("Days between full reviews: enter 366 or fewer, once a year.")
 
 
+def given_since(all_rows: list[Row], opened: str) -> bool:
+    """Whether a login got new access after the full list was opened (the page's own time),
+    so that nobody records having read what the page didn't show."""
+    try:
+        at = datetime.datetime.fromisoformat(opened)
+    except ValueError:
+        return True
+    if timezone.is_naive(at):
+        return True
+    return any(r.given_at is not None and r.given_at > at for r in all_rows)
+
+
 def _problems_now(row: Row, last_full: datetime.datetime | None) -> list[dict]:
     """What looks wrong about one login: the list's own problems, and what the full
     reading every quarter would have caught."""
@@ -325,7 +357,7 @@ def _problems_now(row: Row, last_full: datetime.datetime | None) -> list[dict]:
                 "anchor": "person-homes",
             }
         )
-    if row.privileged and not row.mfa and "never" not in row.flags:
+    if row.privileged and not row.strong and "never" not in row.flags:
         out.append(
             {
                 "flag": "no_second_step",
@@ -351,16 +383,16 @@ def looks_wrong(all_rows: list[Row], full_days: int) -> list[Row]:
     """The logins a board member still has to look at, each with ``wrong``."""
     from accounts.models import AccessFlagKept
 
-    last = latest()
+    # Reading one's own login doesn't count: another board member's full review does.
+    reviews = list(AccessReview.objects.values_list("reviewed_at", "reviewed_by_id")[:50])
     since = timezone.now() - datetime.timedelta(days=full_days)
     kept = set(
         AccessFlagKept.objects.filter(kept_at__gt=since).values_list("user_id", "flag", "access")
     )
     for r in all_rows:
+        last = next((at for at, by in reviews if by != r.user.pk), None)
         r.wrong = [
-            p
-            for p in _problems_now(r, last.reviewed_at if last else None)
-            if (r.user.pk, p["flag"], r.access) not in kept
+            p for p in _problems_now(r, last) if (r.user.pk, p["flag"], r.access) not in kept
         ]
     return [r for r in all_rows if r.wrong]
 
@@ -415,8 +447,6 @@ def _open_for(user, full_days: int) -> int:
 def my_items(user, states) -> list:
     """The board's reminders: the full review when due, and under the lighter one each
     login that looks wrong."""
-    from django.urls import reverse
-
     from core.my_items import Item
 
     if not policy.can(user, "access_review.record"):
@@ -474,6 +504,7 @@ def access_review(request):
 
     policy.require(request.user, "access_review.record")
     days = light()
+    opened = timezone.now()
     all_rows = rows()
     counts = summary(all_rows)
     wrong = looks_wrong(all_rows, days) if days else []
@@ -501,6 +532,7 @@ def access_review(request):
         {
             "rows": wrong if only_wrong else all_rows,
             "light": days,
+            "opened": opened.isoformat(),
             "only_wrong": only_wrong,
             "kept": AccessFlagKept.objects.select_related("user__person", "kept_by__person")[:10]
             if days
@@ -524,6 +556,12 @@ def access_review_record(request):
     if light() is not None and request.POST.get("all") != "1":
         messages.error(request, "Open the full list first: a full review reads every login.")
         return redirect("access_review")
+    if light() is not None and given_since(rows(), request.POST.get("opened", "")):
+        messages.error(
+            request,
+            "A login got new access since you opened the list. Read it again, then record it.",
+        )
+        return redirect(reverse("access_review") + "?all=1")
     record_review(actor=request.user, request=request)
     messages.success(request, "Access review recorded. Thank you.")
     return redirect("access_review")

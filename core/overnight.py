@@ -39,6 +39,9 @@ AGAIN = datetime.timedelta(minutes=10)
 BACKUP_AGE = datetime.timedelta(hours=6)
 CHECK_AGE = datetime.timedelta(hours=2)
 WAITING = ("scheduled", "requested")  # not started yet
+# What passes by itself: the server busy with a long task (a backup, say), one update check
+# or one report from the test site that failed. What is planned stays, and waits at night.
+PASSING = ("agent", "check", "report")
 
 
 def approval():
@@ -84,14 +87,16 @@ def _same(a: str, b: str) -> bool:
     return bool(a and b) and (a.startswith(b) or b.startswith(a))
 
 
-def why_not(status, days: int, now) -> tuple[str, str]:
-    """(code, words) of what stands against the release on offer, or ("", "")."""
+def why_not(status, days: int, now, *, asking: bool = False) -> tuple[str, str]:
+    """(code, words) of what stands against the release on offer, or ("", "").
+    ``asking``: the server's agent itself wants to know, so it is there."""
     from core import testcopy, update_notes
     from core.server_task_views import release_is_older
 
     if status.hold_at:
         return "held", "updates are on hold"
-    if not status.agent_seen_at or now - status.agent_seen_at > datetime.timedelta(minutes=5):
+    seen = status.agent_seen_at
+    if not asking and (not seen or now - seen > datetime.timedelta(minutes=5)):
         return "agent", "the server's update agent is not answering"
     if status.check_error or not status.checked_at or now - status.checked_at > CHECK_AGE:
         return "check", "the last check for updates did not work"
@@ -108,18 +113,20 @@ def why_not(status, days: int, now) -> tuple[str, str]:
         return "notes", "its release notes are not all here yet"
     if review.actions:
         return "steps", "it needs a step from a person (see its release notes)"
-    words = testcopy.clean_refusal(review.latest, days, now=now)
-    return ("test", words) if words else ("", "")
+    return testcopy.clean_refusal(review.latest, days, now=now)
 
 
 def _take_back(status, code: str, words: str) -> None:
     """A release put down for tonight, not started: nothing is installed."""
-    version = status.latest_version
+    # The newest may be another than the one that was planned.
+    version = status.latest_version if _same(status.overnight_commit, status.latest_commit) else ""
     status.state = "idle"
     status.scheduled_for = None
     status.state_changed_at = timezone.now()
     status.overnight_commit = ""
-    status.overnight_note = f"Version {version} was not installed: {words}."[:300]
+    status.overnight_note = (
+        f"{f'Version {version}' if version else 'The version planned'} was not installed: {words}."
+    )[:300]
     status.save(
         update_fields=[
             "state",
@@ -141,8 +148,20 @@ def _locked():
     return UpdateStatus.objects.select_for_update(of=("self",)).get(pk=1)
 
 
+def _may_plan(status, on, now) -> bool:
+    from core.views import next_update_window
+
+    return (
+        bool(status.behind)
+        and status.state not in (*WAITING, "running")
+        and next_update_window(now) - now >= NOTICE
+        and not why_not(status, on.limits["test_days"], now)[0]
+    )
+
+
 def plan(now=None) -> str:
     """What it did: "planned", "stopped" or ""."""
+    from core.models import UpdateStatus
     from core.views import next_update_window
 
     now = now or timezone.now()
@@ -150,29 +169,41 @@ def plan(now=None) -> str:
     with transaction.atomic():
         status = _locked()
         if status.overnight_commit and status.state in WAITING:
+            if status.state == "requested":
+                return ""  # the server has taken it up: decide() answers it
             if on is None:
                 code, words = "off", "the board turned overnight installs off"
             elif not _same(status.overnight_commit, status.latest_commit):
                 code, words = "newer", "a newer release came out"
             else:
                 code, words = why_not(status, on.limits["test_days"], now)
-            if code:
+            if code and code not in PASSING:
                 _take_back(status, code, words)
                 return "stopped"
             return ""
-        if on is None or not status.behind or status.state in (*WAITING, "running"):
+        if on is None or not _may_plan(status, on, now):
             return ""
-        at = next_update_window(now)
-        if at - now < NOTICE or why_not(status, on.limits["test_days"], now)[0]:
+    # People are told first: a release nobody could be told about is never put down, also
+    # when the worker stops in between.
+    at, commit = next_update_window(now), status.latest_commit
+    if not _tell(status, at):
+        UpdateStatus.objects.filter(pk=1).update(
+            overnight_note=f"Version {status.latest_version} was not planned: nobody could be "
+            "told by email beforehand."
+        )
+        return ""
+    with transaction.atomic():
+        status = _locked()
+        on = approval()
+        if on is None or status.latest_commit != commit or not _may_plan(status, on, now):
             return ""
-        before = status.overnight_note
         status.state = "scheduled"
         status.scheduled_for = at
         status.state_changed_at = now
         status.requested_by = None
         status.auto_requested = False
         status.message = ""
-        status.overnight_commit = status.latest_commit
+        status.overnight_commit = commit
         status.overnight_note = ""
         status.save()
         record_event(
@@ -180,22 +211,16 @@ def plan(now=None) -> str:
             actor=None,
             metadata={"version": status.latest_version, "at": at.isoformat(timespec="minutes")},
         )
-    if not _tell(status, before):
-        with transaction.atomic():
-            status = _locked()
-            if status.overnight_commit and status.state in WAITING:
-                _take_back(status, "untold", "nobody could be told by email beforehand")
-        return "stopped"
     return "planned"
 
 
-def _tell(status, before: str) -> int:
+def _tell(status, at) -> int:
     from django.urls import reverse
 
     from core import task_mail
     from core.site_name import short_name
 
-    at = timezone.localtime(status.scheduled_for)
+    at = timezone.localtime(at)
     base = settings.PORTAL_BASE_URL
     lines = [
         f"Version {status.latest_version} of the portal installs by itself at "
@@ -205,12 +230,11 @@ def _tell(status, before: str) -> int:
         "It installs only after a fresh backup and while nobody is using the portal. The portal "
         "is away for a few seconds.",
         "",
-        "To stop it, press Hold updates:",
-        f"- Board members: {base}{reverse('automations')}#{KIND}",
-        f"- System administrators: {base}{reverse('sysadmin_area', args=['updates'])}",
+        "To stop it, press Hold updates on System administration, Updates:",
+        f"{base}{reverse('sysadmin_area', args=['updates'])}",
     ]
-    if before:
-        lines += ["", f"Last time: {before}"]
+    if status.overnight_note:
+        lines += ["", f"Last time: {status.overnight_note}"]
     return task_mail._send(
         [*task_mail._board(), *task_mail._sysadmins()],
         f"[{short_name()}] Version {status.latest_version} installs tonight",
@@ -226,7 +250,7 @@ def _night_of(now) -> tuple[datetime.datetime, datetime.datetime]:
 
 
 def _backup_wait(now) -> str:
-    """Why the backup is not fresh enough, or "". Asks for one, once a night."""
+    """Why the backup is not fresh enough, or "". Asks for one."""
     from core import backup_schedule, offsite
     from core.models import Heartbeat, HostTask
 
@@ -238,8 +262,9 @@ def _backup_wait(now) -> str:
         return ""
     asked = HostTask.objects.filter(
         kind=HostTask.Kind.BACKUP, requested_at__gte=now - BACKUP_AGE
-    ).exists()
-    if not asked:
+    ).values_list("state", flat=True)
+    # Once more after one that failed, never a row of them.
+    if len(asked) < 2 and all(state in ("failed", "refused") for state in asked):
         backup_schedule._request(HostTask.Kind.BACKUP)
     return "no backup finished in the hours before"
 
@@ -268,14 +293,16 @@ def decide(commit: str, version: str, now=None) -> bool:
         elif not _same(status.overnight_commit, commit) or version != status.latest_version:
             code, words = "newer", "a newer release came out"
         else:
-            code, words = why_not(status, on.limits["test_days"], now)
+            code, words = why_not(status, on.limits["test_days"], now, asking=True)
         start, end = _night_of(now)
-        if not code and not start <= now < end:
+        if not start <= now < end:
             code, words = "late", "the server did not get to it during the night"
-        if code:
+        if code and code not in PASSING:
             _take_back(status, code, words)
             return False
-        for wait_code, wait in (("backup", _backup_wait(now)), ("in_use", _in_use(now))):
+        waits = [(code, words)] if code else []
+        waits += [("backup", _backup_wait(now)), ("in_use", _in_use(now))]
+        for wait_code, wait in waits:
             if not wait:
                 continue
             if now + AGAIN >= end:

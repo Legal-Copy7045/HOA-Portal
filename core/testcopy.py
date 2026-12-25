@@ -470,6 +470,9 @@ def read_heartbeat(raw: bytes, box_key: str, *, now=None) -> dict:
 TROUBLE_CHECKS = frozenset({"database", "worker", "storage", "errors", "jobs"})
 
 
+HEARTBEAT_SILENCE = datetime.timedelta(hours=1)  # it reports every 15 minutes
+
+
 def _in_trouble() -> bool:
     from core import health
 
@@ -498,8 +501,12 @@ def write_heartbeat(now=None) -> bool:
     if state.heartbeat_version != settings.APP_RELEASE or state.heartbeat_since is None:
         state.heartbeat_version = settings.APP_RELEASE
         state.heartbeat_since = now
-    if _in_trouble():
+    # A silence is trouble too: the worker, which reports, or the whole box was down.
+    silent = state.heartbeat_at is not None and now - state.heartbeat_at > HEARTBEAT_SILENCE
+    if silent or _in_trouble():
         state.heartbeat_trouble_at = now
+        # Kept before the upload, which can fail for the same reason.
+        state.save(update_fields=["heartbeat_version", "heartbeat_since", "heartbeat_trouble_at"])
     body = make_heartbeat(
         settings.TEST_COPY_SEED,
         version=state.heartbeat_version,
@@ -618,27 +625,32 @@ def connected() -> bool:
     return bool(_bucket() and configured_box_key())
 
 
-def clean_refusal(version: str, days: int, *, now=None) -> str:
-    """Why ``version`` has not proved itself on the test box for ``days`` days yet, or
-    "" (D-AUTO-RELEASE). Unlike ``soak_refusal`` anything not known refuses."""
+def clean_refusal(version: str, days: int, *, now=None) -> tuple[str, str]:
+    """(code, words) of why ``version`` has not proved itself on the test box for
+    ``days`` days yet, or ("", "") (D-AUTO-RELEASE): "report" when the report can't be read
+    now, "test" for what it says. Unlike ``soak_refusal`` anything not known refuses."""
     if not connected():
-        return "the test site's report is not connected"
+        return "report", "the test site's report is not connected"
     now = now or timezone.now()
     try:
         beat = read_heartbeat(kept_heartbeat(), configured_box_key(), now=now)
     except CopyError as exc:
-        return f"the test site's report can't be used: {exc}"
+        return "report", f"the test site's report can't be used: {str(exc).rstrip('.')}"
     if beat["version"] != version:
-        return f"the test site runs {beat['version'][:20]}, not {version[:20]}"
+        return "test", f"the test site runs {beat['version'][:20]}, not {version[:20]}"
     if beat["clean_since"] is None:
-        return "the test site doesn't report yet whether its own checks pass"
+        return "test", "the test site doesn't report yet whether its own checks pass"
     ran = (now - beat["clean_since"]).days
     if ran < days:
         return (
+            "test",
             f"it has run without a problem on the test site for {ran} of "
-            f"{days} day{'' if days == 1 else 's'}"
+            f"{days} day{'' if days == 1 else 's'}",
         )
-    return ""
+    # The rule for every install (D132), which the server checks too.
+    if soak_refusal(version, now=now):
+        return "test", "it has not run on the test site for the hours Server warnings asks"
+    return "", ""
 
 
 def soak_refusal(version: str, *, now=None, heartbeat: bytes | None = None) -> str:

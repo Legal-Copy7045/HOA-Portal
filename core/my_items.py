@@ -563,7 +563,8 @@ def items_for(user) -> list[Item]:
     from ledger.bankfeeds import settle
     from operations import standing
 
-    approvals = standing.states() if standing.sees(user) else []
+    reviews = can(user, "access_review.record")  # whatever else the board's matrix leaves them
+    approvals = standing.states() if reviews or standing.sees(user) else []
     out.extend(standing.my_items(user, approvals))
     from accounts import access_review
 

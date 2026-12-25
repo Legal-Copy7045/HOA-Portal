@@ -4,6 +4,7 @@ core.overnight): what the portal plans, who can hold it, and the server agent's 
 from __future__ import annotations
 
 import datetime
+import json
 import shutil
 import subprocess  # nosec B404 - runs the repository's own script
 from io import StringIO
@@ -170,8 +171,18 @@ def test_a_release_that_proved_itself_is_planned_and_people_are_told(on, evening
 
 def test_nobody_told_means_nothing_installs(on, evening, monkeypatch):
     monkeypatch.setattr("core.task_mail._send", lambda *a, **kw: 0)
-    assert overnight.plan(evening) == "stopped"
+    assert overnight.plan(evening) == ""
     assert now_is().state == "idle" and "nobody could be told" in now_is().overnight_note
+    assert not AuditEvent.objects.filter(action__startswith="system.overnight").exists()
+
+
+def test_a_release_changed_while_people_were_told_is_not_planned(on, evening, monkeypatch):
+    def tell(*a, **kw):
+        UpdateStatus.objects.update(latest_commit="ccccccc", latest_version="1.2.1")
+        return 1
+
+    monkeypatch.setattr("core.task_mail._send", tell)
+    assert overnight.plan(evening) == "" and now_is().state == "idle"
 
 
 def test_less_than_six_hours_before_it_waits_for_the_next_night(on, evening, site):
@@ -219,10 +230,37 @@ def test_the_test_site_has_to_have_run_it_without_a_problem(on, evening, site, r
     assert overnight.plan(evening) == ""
 
 
-@pytest.mark.parametrize("raw", [b"", b"{}", beat(timezone.now()).replace(b"clean_since", b"x")])
+@pytest.mark.parametrize("raw", ["empty", "no fields", "changed"])
 def test_a_report_that_cant_be_trusted_refuses(on, evening, site, raw):
-    site["beat"] = raw
-    assert overnight.why_not(now_is(), 3, evening)[0] == "test"
+    longer = json.loads(beat(evening, clean_days=9))["clean_since"]
+    changed = json.dumps(
+        {**json.loads(beat(evening, clean_days=1)), "clean_since": longer}
+    ).encode()
+    site["beat"] = {"empty": b"", "no fields": b"{}", "changed": changed}[raw]
+    assert overnight.why_not(now_is(), 3, evening)[0] == "report"
+    assert overnight.plan(evening) == "" and now_is().state == "idle"
+
+
+def test_the_boards_rule_for_every_install_counts_too(on, evening, monkeypatch):
+    """The server refuses such an install later, and would call it failed."""
+    monkeypatch.setattr(testcopy, "soak_refusal", lambda *a, **kw: "Not installed yet: ...")
+    code, words = overnight.why_not(now_is(), 3, evening)
+    assert code == "test" and "Server warnings" in words
+
+
+@pytest.mark.parametrize("what", ["busy", "check", "report"])
+def test_what_passes_by_itself_leaves_the_plan(on, evening, site, mailoutbox, what):
+    """A long backup keeps the server from answering for a while."""
+    overnight.plan(evening)
+    told = len(mailoutbox)
+    if what == "busy":
+        UpdateStatus.objects.update(agent_seen_at=evening - datetime.timedelta(minutes=20))
+    elif what == "check":
+        UpdateStatus.objects.update(check_error="no network")
+    else:
+        site["beat"] = b""
+    assert overnight.plan(evening) == "" and now_is().state == "scheduled"
+    assert len(mailoutbox) == told
 
 
 def test_a_persons_own_install_is_left_alone(on, evening, board):
@@ -242,7 +280,10 @@ def test_it_is_taken_back_when_something_changes(on, evening, board, what):
     assert overnight.plan(evening) == "stopped"
     row = now_is()
     assert (row.state, row.scheduled_for, row.overnight_commit) == ("idle", None, "")
-    assert AuditEvent.objects.get(action="system.overnight_stopped").metadata["reason"] == what
+    event = AuditEvent.objects.get(action="system.overnight_stopped")
+    assert event.metadata["reason"] == what
+    # The one that was planned, never the newer one.
+    assert ("1.2.1" in row.overnight_note) is False
 
 
 # --- Holding updates ------------------------------------------------------------------------
@@ -278,6 +319,7 @@ def test_nobody_else_holds_them(on, client, role):
 
 def test_a_person_still_installs_while_updates_are_on_hold(on, client, board, monkeypatch):
     overnight.set_hold(board[0], True)
+    UpdateStatus.objects.update(overnight_note="Version 1.1.9 was not installed: updates on hold.")
     admin = make_member(roles=[Role.SYSADMIN])
     client.force_login(admin)
     client.post(
@@ -285,10 +327,15 @@ def test_a_person_still_installs_while_updates_are_on_hold(on, client, board, mo
         {"action": "schedule_update", "confirm_notes": "yes", "latest_version": "1.2.0"},
     )
     assert now_is().state == "scheduled" and now_is().requested_by == admin
+    assert now_is().overnight_note == "" and now_is().overnight_commit == ""
 
 
-def test_a_release_somebody_canceled_is_left_to_people(on, evening, client):
-    overnight.plan(evening)
+@pytest.mark.parametrize("whose", ["portal", "person"])
+def test_a_release_somebody_canceled_is_left_to_people(on, evening, client, whose):
+    if whose == "portal":
+        overnight.plan(evening)
+    else:
+        status(evening, state="scheduled", scheduled_for=evening)
     client.force_login(make_member(roles=[Role.SYSADMIN]))
     client.post(reverse("system_status"), {"action": "cancel_schedule"})
     row = now_is()
@@ -325,6 +372,33 @@ def test_without_a_fresh_backup_it_asks_for_one_and_waits(asked):
     UpdateStatus.objects.update(state="requested")
     backed_up(later)
     assert overnight.decide(COMMIT, "1.2.0", later) is True
+
+
+def test_a_failed_backup_is_asked_for_once_more(asked):
+    Heartbeat.objects.all().delete()
+    for n in (1, 2, 2):
+        UpdateStatus.objects.update(state="requested")
+        assert overnight.decide(COMMIT, "1.2.0", asked) is False
+        assert HostTask.objects.filter(kind=HostTask.Kind.BACKUP).count() == n
+        HostTask.objects.update(state=HostTask.State.FAILED, requested_at=asked)
+
+
+@pytest.mark.parametrize("what", ["busy", "check", "report"])
+def test_at_night_it_waits_for_what_passes_by_itself(asked, site, what):
+    if what == "busy":  # the agent itself asks: it is there
+        UpdateStatus.objects.update(agent_seen_at=asked - datetime.timedelta(hours=1))
+    elif what == "check":
+        UpdateStatus.objects.update(check_error="no network")
+    else:
+        site["beat"] = b""
+    assert overnight.decide(COMMIT, "1.2.0", asked) is (what == "busy")
+    assert now_is().state == ("requested" if what == "busy" else "scheduled")
+
+
+def test_the_plan_leaves_an_install_the_server_has_taken_up(asked):
+    """Its own mark on the release would read as tried before."""
+    UpdateStatus.objects.update(auto_install_commit=COMMIT[:7])
+    assert overnight.plan(asked) == "" and now_is().state == "requested"
 
 
 @pytest.mark.parametrize("what", ["owner", "meeting", "unknown"])
@@ -476,6 +550,14 @@ def test_the_result_goes_to_the_board_too(on, evening, mailoutbox, state):
     assert ("left to a person now" in body) is (state == "failed")
 
 
+def test_the_email_links_a_page_every_board_member_can_hold_updates_on(on, evening, client, board):
+    """Automations can be narrowed on Board permissions; this one shows the box too."""
+    overnight.plan(evening)
+    client.force_login(board[1])
+    html = client.get(reverse("sysadmin_area", args=["updates"])).content.decode()
+    assert 'data-testid="overnight-hold"' in html
+
+
 def test_automations_shows_the_plan_and_what_it_did(on, evening, client, board, monkeypatch):
     OpsEvent.objects.create(
         at=evening, kind="updates", key="overnight", state="info", message="Update installed: 1.1.0"
@@ -502,6 +584,7 @@ def test_the_clean_time_starts_again_when_one_of_its_checks_fails(settings, monk
     monkeypatch.setattr(testcopy, "_client", lambda: Client())
     trouble = {"now": False}
     monkeypatch.setattr(testcopy, "_in_trouble", lambda: trouble["now"])
+    monkeypatch.setattr(testcopy, "HEARTBEAT_SILENCE", datetime.timedelta(days=9))
     start = timezone.now() - datetime.timedelta(days=4)
     read = lambda at: testcopy.read_heartbeat(  # noqa: E731
         sent["Body"], testcopy.box_public(BOX_SEED), now=at
@@ -515,6 +598,45 @@ def test_the_clean_time_starts_again_when_one_of_its_checks_fails(settings, monk
     later = bad + datetime.timedelta(days=1)
     testcopy.write_heartbeat(later)
     assert read(later) == bad
+
+
+def test_a_silence_or_a_failed_upload_is_trouble_too(settings, monkeypatch):
+    from core.models import TestCopyState
+
+    settings.ENVIRONMENT = "test"
+    settings.TEST_COPY_SEED = BOX_SEED
+    settings.BACKUP_S3_BUCKET = "test-bucket"
+    fails = {"now": False}
+
+    class Client:
+        def put_object(self, **kw):
+            if fails["now"]:
+                raise OSError
+
+    monkeypatch.setattr(testcopy, "_client", lambda: Client())
+    trouble = {"now": False}
+    monkeypatch.setattr(testcopy, "_in_trouble", lambda: trouble["now"])
+    start = timezone.now() - datetime.timedelta(days=4)
+    testcopy.write_heartbeat(start)
+    testcopy.write_heartbeat(start + datetime.timedelta(minutes=15))
+    assert TestCopyState.objects.get(pk=1).heartbeat_trouble_at is None
+    fails["now"] = trouble["now"] = True
+    bad = start + datetime.timedelta(minutes=30)
+    with pytest.raises(testcopy.CopyError):
+        testcopy.write_heartbeat(bad)
+    assert TestCopyState.objects.get(pk=1).heartbeat_trouble_at == bad
+    fails["now"] = trouble["now"] = False
+    back = start + datetime.timedelta(days=3)  # nothing heard for days
+    testcopy.write_heartbeat(back)
+    assert TestCopyState.objects.get(pk=1).heartbeat_trouble_at == back
+
+
+def test_the_disk_forecast_knows_the_nights_installs():
+    from core import growth
+
+    now = timezone.now()
+    OpsEvent.objects.create(at=now, kind="updates", key="overnight", state="info", message="x")
+    assert growth.update_times(now - datetime.timedelta(hours=1)) == [now]
 
 
 @pytest.mark.parametrize(

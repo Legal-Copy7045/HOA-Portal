@@ -4,6 +4,7 @@ yearly full reviews."""
 from __future__ import annotations
 
 import datetime
+import re
 
 import pytest
 from django.core.cache import cache
@@ -52,6 +53,7 @@ def reviewed(by, days=0):
 
 @pytest.fixture
 def light(board):
+    reviewed(board[1])  # each has read the other's access
     reviewed(board[0])
     row = standing.propose("access_review", limits={"full_days": 365}, actor=board[0])
     standing.approve(row.pk, actor=board[1])
@@ -125,9 +127,14 @@ def test_what_looks_wrong(light, board):
     assert ok.pk not in found and board[0].pk not in found
     assert found[seller.pk] == ["former_owner"]
     assert found[newly.pk] == ["new_access"]
+    phone = member(roles=[Role.AUDITOR])
+    from allauth.mfa.models import Authenticator
+
+    Authenticator.objects.filter(user=phone).delete()
+    assert "no_second_step" in wrong()[phone.pk]
     assert set(found[unsafe.pk]) == {"no_second_step", "new_access"}
     assert set(found[left.pk]) == {"office_no_seat", "new_access"}
-    assert "4 logins look wrong" in titles(board[0])
+    assert "5 logins look wrong" in titles(board[0])
 
 
 def test_a_login_switched_off_is_done_with(light):
@@ -199,11 +206,19 @@ def test_the_page_shows_what_looks_wrong_and_the_full_list_records_the_review(li
     assert odd.email in html and fine.email not in html
     assert "access-review-confirm" not in html
     client.post(reverse("access_review_record"))
-    assert AccessReview.objects.count() == 1  # never from the short list
+    assert AccessReview.objects.count() == 2  # never from the short list
     html = client.get(reverse(URL) + "?all=1").content.decode()
     assert fine.email in html and "access-review-confirm" in html
-    client.post(reverse("access_review_record"), {"all": "1"})
-    assert AccessReview.objects.count() == 2
+    opened = re.search(r'name="opened" value="([^"]+)"', html)[1]
+    late = member(roles=[Role.AUDITOR])
+    for value in (opened, "", "yesterday", "2026-12-01"):
+        client.post(reverse("access_review_record"), {"all": "1", "opened": value})
+    assert AccessReview.objects.count() == 2  # the page never showed the last one
+    html = client.get(reverse(URL) + "?all=1").content.decode()
+    assert late.email in html
+    opened = re.search(r'name="opened" value="([^"]+)"', html)[1]
+    client.post(reverse("access_review_record"), {"all": "1", "opened": opened})
+    assert AccessReview.objects.count() == 3
     assert not wrong()  # a full review has read the new access too
     assert "No login looks wrong now." in client.get(reverse(URL)).content.decode()
 
@@ -244,10 +259,65 @@ def test_made_up_values_are_refused(light, board, client, raw):
 
 def test_turning_it_off_and_the_automations_page(light, board, client):
     member(board=True)
-    assert BoardSeat.objects.count() == 3
+    assert BoardSeat.objects.unscoped("test").count() == 3
     client.force_login(board[0])
     html = client.get(reverse("automations")).content.decode()
     assert "Lighter access review" in html and "Full access review recorded" in html
     standing.stop(light.pk, actor=board[0])
     assert access_review.light() is None
     assert not any("wrong" in t for t in titles(board[0]))
+
+
+def test_access_entered_ahead_or_before_the_login_counts_from_when_it_works(light, board):
+    ahead = member(lots=[LotFactory()])
+    old = member(roles=[Role.MANAGER])
+    with system_access("test"):
+        RoleAssignment.objects.create(
+            person=ahead.person, role=Role.AUDITOR, start_date=timezone.localdate()
+        )
+        RoleAssignment.objects.update(created_at=timezone.now() - datetime.timedelta(days=40))
+    User.objects.filter(pk__in=[ahead.pk, old.pk]).update(
+        date_joined=timezone.now() - datetime.timedelta(days=50)
+    )
+    found = access_review.rows()
+    since = {r.user.pk: r.given_at for r in found}
+    assert timezone.localtime(since[ahead.pk]).time() == datetime.time()
+    assert timezone.localdate(since[ahead.pk]) == timezone.localdate()
+    User.objects.filter(pk=old.pk).update(date_joined=timezone.now())
+    assert "new_access" in wrong()[old.pk]
+
+
+def test_ones_own_full_review_never_clears_ones_own_new_access(light, board):
+    new = member(board=True)
+    reviewed(new)
+    assert wrong()[new.pk] == ["new_access"]
+    reviewed(board[0])
+    assert new.pk not in wrong()
+
+
+def test_a_board_member_left_out_of_automations_is_still_reminded(light, board, monkeypatch):
+    member(roles=[Role.MANAGER])
+    monkeypatch.setattr(standing, "sees", lambda user: False)
+    assert "1 login looks wrong" in titles(board[0])
+
+
+def test_it_is_checked_again_when_it_is_approved_and_never_bars_a_shorter_time(light, board):
+    from unittest import mock
+
+    with mock.patch.object(access_review, "not_ready", return_value="Record a full review"):
+        shorter = standing.propose("access_review", limits={"full_days": 100}, actor=board[0])
+        assert standing.in_force("access_review").approval == shorter
+        standing.stop(shorter.pk, actor=board[0])
+    row = standing.propose("access_review", limits={"full_days": 365}, actor=board[0])
+    with (
+        mock.patch.object(access_review, "not_ready", return_value="Record a full review"),
+        pytest.raises(StandingError, match="Record a full review"),
+    ):
+        standing.approve(row.pk, actor=board[1])
+    with pytest.raises(StandingError, match="of 90 or more"):
+        standing.propose("access_review", limits={"full_days": 60}, actor=board[0])
+
+
+def test_the_people_page_says_when_the_next_one_is_due(light, board, client):
+    client.force_login(board[0])
+    assert "within 365 days" in client.get(reverse("people")).content.decode()

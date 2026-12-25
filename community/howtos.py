@@ -491,6 +491,7 @@ def done_by(howto: HowTo, user, request=None) -> str:
 
 # Pages no menu or overview lists, by the name their own link or heading has.
 PAGE_NAMES = {
+    "access_review": "Access review",
     "agenda_decisions": "Decisions waiting for you",
     "assistant_asked": "What people asked",
     "base_calendar": "Base calendar",

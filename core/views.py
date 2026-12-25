@@ -372,10 +372,10 @@ def _update_action(request, action, review=None):
                 status.scheduled_for = None
                 status.state_changed_at = timezone.now()
                 fields = ["state", "scheduled_for", "state_changed_at"]
-                if status.overnight_commit:
-                    # The portal had put it down for tonight: it leaves this release
-                    # to people from now on (D-AUTO-RELEASE).
-                    status.auto_install_commit = status.overnight_commit
+                if status.overnight_commit or overnight.approval():
+                    # Whoever put it down for tonight, a person said no: the portal leaves
+                    # this release to people from now on (D-AUTO-RELEASE).
+                    status.auto_install_commit = status.overnight_commit or status.latest_commit
                     status.overnight_commit = ""
                     fields += ["auto_install_commit", "overnight_commit"]
                 status.save(update_fields=fields)
@@ -389,7 +389,7 @@ def _update_action(request, action, review=None):
         elif action == "schedule_update":
             status.state = "scheduled"
             status.auto_requested = False  # a person asked (D-AUTOINSTALL)
-            status.overnight_commit = ""
+            status.overnight_commit = status.overnight_note = ""
             status.scheduled_for = next_update_window()
             status.state_changed_at = timezone.now()
             status.requested_by = request.user
@@ -403,6 +403,7 @@ def _update_action(request, action, review=None):
                     "message",
                     "auto_requested",
                     "overnight_commit",
+                    "overnight_note",
                 ]
             )
             when = timezone.localtime(status.scheduled_for)
@@ -415,7 +416,7 @@ def _update_action(request, action, review=None):
         else:
             status.state = "requested"
             status.auto_requested = False  # a person asked (D-AUTOINSTALL)
-            status.overnight_commit = ""
+            status.overnight_commit = status.overnight_note = ""
             status.scheduled_for = None
             status.state_changed_at = timezone.now()
             status.requested_by = request.user
@@ -429,6 +430,7 @@ def _update_action(request, action, review=None):
                     "message",
                     "auto_requested",
                     "overnight_commit",
+                    "overnight_note",
                 ]
             )
             messages.success(

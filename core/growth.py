@@ -180,9 +180,9 @@ def update_times(since) -> list:
     from core.models import HostTask, OpsEvent, OpsEventKind
 
     times = list(
-        OpsEvent.objects.filter(kind=OpsEventKind.UPDATES, key="update", at__gte=since).values_list(
-            "at", flat=True
-        )
+        OpsEvent.objects.filter(
+            kind=OpsEventKind.UPDATES, key__in=("update", "overnight"), at__gte=since
+        ).values_list("at", flat=True)
     )
     times += list(
         HostTask.objects.filter(

@@ -43,7 +43,7 @@ def test_a_release_is_planned_for_the_night_and_held(
     settings.DEPLOYMENT_STAGE = "production"
     settings.APP_RELEASE = "1.1.0"
     monkeypatch.setattr(testcopy, "connected", lambda: True)
-    monkeypatch.setattr(testcopy, "clean_refusal", lambda *a, **kw: "")
+    monkeypatch.setattr(testcopy, "clean_refusal", lambda *a, **kw: ("", ""))
     now = timezone.localtime().replace(hour=20, minute=0)
     UpdateStatus.objects.update_or_create(
         pk=1,

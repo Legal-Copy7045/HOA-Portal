@@ -35,7 +35,7 @@
   <p class="small muted">To end a seat, office, role or ownership, or to reset a lost authenticator, open the person's page. To switch off a login at once (for example a compromised account), use Suspend login on the person's page; <a href="{% url 'suspended_logins' %}">Suspended logins</a> lists them.</p>
   {% if not only_wrong %}<section class="card" data-testid="access-review-confirm"><h2>Record your review</h2>
     <p class="small">When you have gone through every login above, record it. {% if needs_action %}{{ needs_action }} login{{ needs_action|pluralize }} still need{{ needs_action|pluralize:"s," }} action; you can record the review and fix them after.{% endif %}</p>
-    <form method="post" action="{% url 'access_review_record' %}" class="inline" data-confirm="Record that you reviewed every login above?">{% csrf_token %}{% if light %}<input type="hidden" name="all" value="1">{% endif %}<button type="submit">{% icon "check-circle" %} I have reviewed this list</button></form>
+    <form method="post" action="{% url 'access_review_record' %}" class="inline" data-confirm="Record that you reviewed every login above?">{% csrf_token %}{% if light %}<input type="hidden" name="all" value="1"><input type="hidden" name="opened" value="{{ opened }}">{% endif %}<button type="submit">{% icon "check-circle" %} I have reviewed this list</button></form>
   </section>{% endif %}
 
   {% if kept %}<section class="card" data-testid="access-kept"><h2>Kept with a reason</h2><ul class="list">{% for k in kept %}<li><div class="grow"><div class="title">{{ k.user|person_name }}</div><div class="small muted">{{ k.kept_at|date:"M j, Y" }}, {{ k.kept_by|person_name }}: {{ k.reason }}</div></div></li>{% endfor %}</ul></section>{% endif %}

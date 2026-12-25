@@ -270,7 +270,7 @@ def _checked(spec: Spec, limits: dict) -> dict:
                 raise StandingError(f"Enter: {x.label.lower()}.")
             continue
         if not isinstance(value, int) or not x.least <= value <= MOST:
-            low = "above zero" if x.least else "of zero or more"
+            low = "above zero" if x.least == 1 else f"of {x.least or 'zero'} or more"
             raise StandingError(f"{x.label}: enter a number {low}.")
         if x.unit == "percent" and value > 100:
             raise StandingError(f"{x.label}: enter 100% or less.")
@@ -305,6 +305,12 @@ def _tightens(spec: Spec, on: State, category, limits: dict) -> bool:
     return set(old.limits) <= set(limits) and all(limits[k] <= old.limits[k] for k in old.limits)
 
 
+def _refuse_not_ready(spec: Spec) -> None:
+    refusal = import_string(spec.not_ready)() if spec.not_ready else ""
+    if refusal:
+        raise StandingError(refusal)
+
+
 def propose(
     kind: str,
     *,
@@ -328,9 +334,8 @@ def propose(
         if category is None:
             raise StandingError("Choose the expense line.")
     limits = _checked(spec, limits or {})
-    refusal = import_string(spec.not_ready)() if spec.not_ready else ""
-    if refusal:
-        raise StandingError(refusal)
+    if in_force(kind, vendor.pk if vendor is not None else None) is None:
+        _refuse_not_ready(spec)
     _refuse_own(actor, spec, "standing_propose", request, vendor)
     alone = approval_rules.alone(spec.rule, actor, request)
     vendor_id = vendor.pk if vendor is not None else None
@@ -404,6 +409,8 @@ def approve(approval_id, *, actor, request=None) -> StandingApproval:
         raise StandingError("This is already decided.")
     if row.category is not None and not row.category.active:
         raise StandingError("Its expense line is no longer used. Propose it again.")
+    if in_force(row.kind, row.vendor_id) is None:
+        _refuse_not_ready(spec)  # it can have changed since it was proposed
     _refuse_own(actor, spec, "standing_approve", request, row.vendor)
     alone = ""
     if row.proposed_by_id == actor.pk:
