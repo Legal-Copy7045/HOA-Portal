@@ -29,6 +29,7 @@ from operations import standing
 from operations.standing_specs import ONE_CHARGEBACK, ONE_JOURNAL, ONE_LETTER, PLANS
 
 DAYS = 30  # what the total is counted over
+MONTH_AT_LEAST = 28  # and its payments are no closer together than a month
 FIRST_DUE_DAYS = 31  # a standard plan starts within about a month
 MOST_MONTHS = 24
 TITLES = frozenset({"mr", "mrs", "ms", "miss", "mx", "dr", "jr", "sr", "and"})
@@ -148,13 +149,12 @@ def still_within(kind: str, fits, error) -> None:
 # --- Payment plans --------------------------------------------------------------------------
 
 
-def standard_plan(plan, installments: list[tuple[datetime.date, int]]) -> bool:
-    """Whether a plan just prepared has the terms the board approved: paid about monthly
+def standard_plan(plan, installments: list[tuple[datetime.date, int]], st) -> bool:
+    """Whether a plan just prepared has the terms the board approved (``st``): paid about monthly
     from about a month on, no later payment larger than the first, no note, and no earlier
     plan on this account that the board declined, was canceled or was given up."""
     from ledger.models import PaymentPlan, PaymentPlanEvent, PlanEventKind
 
-    st = standing.in_force(PLANS)
     if st is None or plan.note:
         return False
     days = [d for d, _c in installments]
@@ -173,7 +173,7 @@ def standard_plan(plan, installments: list[tuple[datetime.date, int]]) -> bool:
         plan.total_cents <= st.limits["total_cents"]
         and len(installments) <= st.limits["months"]
         and (days[0] - timezone.localdate()).days <= FIRST_DUE_DAYS
-        and all(gap <= FIRST_DUE_DAYS for gap in gaps)
+        and all(MONTH_AT_LEAST <= gap <= FIRST_DUE_DAYS for gap in gaps)
         and max(amounts) == amounts[0]
         and not broken
     )

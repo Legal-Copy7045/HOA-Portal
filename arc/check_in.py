@@ -55,12 +55,15 @@ def _unchecked_scan(req) -> bool:
     has nothing to check: while its neighbor's answer is missing, that holds the request."""
     from arc.paper import waiting_requests
 
+    gone = services.removed_file_ids(req)
     return (
         ScanReading.objects.filter(arc_request=req)
         .exclude(state__in=("done", "failed"))
-        .exclude(attachment_id__in=services.removed_file_ids(req))
+        .exclude(attachment_id__in=gone)
         .exists()
-        or SignoffProposal.objects.filter(reading__arc_request=req, state="pending").exists()
+        or SignoffProposal.objects.filter(reading__arc_request=req, state="pending")
+        .exclude(reading__attachment_id__in=gone)
+        .exists()
         or req.pk in waiting_requests()
     )
 

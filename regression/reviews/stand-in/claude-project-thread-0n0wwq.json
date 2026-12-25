@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-0n0wwq",
- "reviewed_commit": "0ef01558367e1836536aded16402d45428889eda",
- "reviewed_at": "2026-12-25 10:29 UTC",
+ "reviewed_commit": "4e1e0736b475cf9ff3eacdbabae5544911ba50d8",
+ "reviewed_at": "2026-12-25 12:16 UTC",
  "reviewer": "release-security-review",
  "status": "done",
- "passes": 7,
+ "passes": 9,
  "findings": [
   {
    "id": "SIR-001",
@@ -333,6 +333,51 @@
    "line": 258,
    "outcome": "not-real",
    "note": "The comment above the budgets names it: the manager's My items asks once which automations are on"
+  },
+  {
+   "id": "FIX-007",
+   "severity": "medium",
+   "title": "An automatic packet can offer another meeting's minutes (executive or annual) for approval as the previous board meeting's",
+   "file": "governance/packets.py",
+   "line": 214,
+   "outcome": "fixed",
+   "note": "An automatic packet takes only the previous meeting's own minutes while they wait; tested"
+  },
+  {
+   "id": "FIX-008",
+   "severity": "low",
+   "title": "Automatic packets keep a private item's owner-wide paper in the auditor's copy",
+   "file": "governance/meeting_prep.py",
+   "line": 212,
+   "outcome": "fixed",
+   "note": "Papers come with their items, not as chosen attachments"
+  },
+  {
+   "id": "FIX-009",
+   "severity": "medium",
+   "title": "An automatic packet now leaves out the draft minutes of a live meeting sent for approval at the next meeting",
+   "file": "governance/meeting_prep.py",
+   "line": 215,
+   "outcome": "fixed",
+   "note": "Also those sent from the live meeting; tested"
+  },
+  {
+   "id": "FIX-010",
+   "severity": "low",
+   "title": "Older unapproved minutes are still offered as the previous board meeting's",
+   "file": "governance/packets.py",
+   "line": 653,
+   "outcome": "fixed",
+   "note": "Automatic packets look at the previous meeting only; the form's default stays a person's choice"
+  },
+  {
+   "id": "FIX-011",
+   "severity": "low",
+   "title": "Without the clean-scan setting, an item's paper stays out of the .zip after its scan turns clean",
+   "file": "governance/meeting_prep.py",
+   "line": 197,
+   "outcome": "fixed",
+   "note": "The mark holds the scan's result"
   }
  ]
 }

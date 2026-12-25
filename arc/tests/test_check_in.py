@@ -10,11 +10,13 @@ from django.utils import timezone
 
 from arc import check_in, services
 from arc.models import (
+    ArcFileRemoval,
     ArcProjectType,
     ArcRequest,
     ArcState,
     LotNeighbor,
     ScanReading,
+    SignoffProposal,
     SignoffRequest,
 )
 from arc.tests import test_arc
@@ -127,4 +129,20 @@ def test_a_reading_that_failed_holds_nothing_back_once_the_neighbors_answered(w)
     )
     assert any("scanned form" in x for x in check_in.missing(req))
     ScanReading.objects.filter(pk=row.pk).update(state="failed")
+    assert check_in.missing(req) == []
+
+
+def test_an_answer_on_a_form_the_owner_took_off_holds_nothing_back(w):
+    req = submitted(w)
+    form = attach(req, pdf("form.pdf"), actor=w["owner"], label="Plan")
+    with system_access("test"):
+        reading = ScanReading.objects.create(
+            arc_request=req, attachment_id=form.pk, state="done", requested_by=w["owner"]
+        )
+        SignoffProposal.objects.create(
+            reading=reading, signoff=SignoffRequest.objects.filter(arc_request=req).first()
+        )
+    assert any("scanned form" in x for x in check_in.missing(req))
+    with system_access("test"):
+        ArcFileRemoval.objects.create(request=req, attachment_id=form.pk, removed_by=w["owner"])
     assert check_in.missing(req) == []
