@@ -529,6 +529,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
         {
             "system.view_status": "See server status",
             "system.view_tasks": "See the history of server tasks",
+            "system.hold_updates": "Hold the portal's overnight updates, or let them go on",
             "system.confirm_emergency_sheet": "Confirm the printed emergency sheet is in its "
             "envelope and still right",
             "system.helper_insights": "See helper usage counts (Helper insights)",

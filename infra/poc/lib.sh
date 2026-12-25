@@ -458,8 +458,9 @@ preview_allowed() {
 # itself (D-AUTOINSTALL) is for a test system only: a POC install, the test
 # box included. Exactly "poc", read from the server's own .env by env_stage;
 # an empty, unknown or ambiguous stage (two DEPLOYMENT_STAGE lines) is
-# refused, so the production site can never install by itself whatever the
-# portal's database says.
+# refused, so this switch does nothing on the production site whatever the
+# portal's database says. What the board can approve there is another matter
+# (D-AUTO-RELEASE, overnight_go in portal-agent.sh).
 auto_install_allowed() {
   [ "${1:-}" = poc ]
 }

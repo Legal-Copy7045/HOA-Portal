@@ -57,6 +57,7 @@ from core.views import (
     subject_timeline,
     system_status,
     system_update_review,
+    update_hold,
 )
 
 
@@ -79,6 +80,7 @@ urlpatterns = [
     # D-SERVICE-COSTS (owner 2026-12-22): what the outside services cost; board and sysadmin.
     path("ops/costs/", service_costs_views.service_costs, name="service_costs"),
     path("ops/status/", system_status, name="system_status"),
+    path("ops/update/hold/", update_hold, name="update_hold"),
     path("ops/update/review/", system_update_review, name="system_update_review"),
     path("ops/status/restart/", system_restart, name="system_restart"),
     # The email usage counter's limits (0.87.0): board or sysadmin, POST only.

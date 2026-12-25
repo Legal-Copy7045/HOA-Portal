@@ -153,6 +153,7 @@ urlpatterns = [
         access_review.access_review_record,
         name="access_review_record",
     ),
+    path("board/access-review/keep/", access_review.access_review_keep, name="access_review_keep"),
     # Sign-in methods list (owner 2026-12-07): the board's CSV from People.
     path(
         "board/people/sign-in-methods.csv",

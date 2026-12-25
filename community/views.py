@@ -468,9 +468,11 @@ def people(request):
         from accounts import access_review
 
         last = access_review.latest()
+        every = access_review.light() or access_review.REVIEW_EVERY_DAYS
         context["access_review"] = {
             "last_on": last.reviewed_at if last else None,
-            "due": access_review.is_due(),
+            "due": access_review.is_due(days=every, last=last),
+            "every": every,
         }
     return render(request, "community/people.html", context)
 

@@ -420,17 +420,27 @@ def _canonical(data: dict) -> bytes:
     return _HB_LABEL + json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
 
 
+def _canonical_clean(data: dict) -> bytes:
+    body = {k: data[k] for k in ("version", "since", "at", "clean_since")}
+    return _HB_LABEL + b"clean:" + json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+
+
 @sensitive_variables("seed")
-def make_heartbeat(seed: str, *, version: str, since, at) -> bytes:
+def make_heartbeat(seed: str, *, version: str, since, at, clean_since=None) -> bytes:
     _, ed = box_keys(seed)
     data = {"version": version, "since": since.isoformat(), "at": at.isoformat()}
     data["sig"] = _b64(ed.sign(_canonical(data)))
+    if clean_since is not None:
+        # Apart from the first signature, which an earlier production checks too.
+        data["clean_since"] = clean_since.isoformat()
+        data["clean_sig"] = _b64(ed.sign(_canonical_clean(data)))
     return json.dumps(data, sort_keys=True).encode()
 
 
 def read_heartbeat(raw: bytes, box_key: str, *, now=None) -> dict:
-    """The heartbeat's version, since and at, if signed by the test box and
-    fresh; CopyError otherwise."""
+    """The heartbeat's version, since and at, and since when its own checks passed
+    (None from a test box that doesn't say), if signed by the test box and fresh;
+    CopyError otherwise."""
     _, ed_pub = parse_box_public(box_key)
     try:
         data = json.loads(raw[:4096])
@@ -439,6 +449,10 @@ def read_heartbeat(raw: bytes, box_key: str, *, now=None) -> dict:
         version = str(data["version"])
         since = datetime.datetime.fromisoformat(data["since"])
         at = datetime.datetime.fromisoformat(data["at"])
+        clean_since = None
+        if "clean_since" in data:
+            ed_pub.verify(_unb64(str(data["clean_sig"])), _canonical_clean(data))
+            clean_since = datetime.datetime.fromisoformat(data["clean_since"])
     except InvalidSignature as exc:
         raise CopyError("The test box's heartbeat is not signed by its key.") from exc
     except (ValueError, KeyError, TypeError) as exc:
@@ -446,9 +460,32 @@ def read_heartbeat(raw: bytes, box_key: str, *, now=None) -> dict:
     now = now or timezone.now()
     if at > now + datetime.timedelta(minutes=10) or now - at > HEARTBEAT_MAX_AGE:
         raise CopyError("The test box has not reported for over two hours.")
-    if since > at:
+    if since > at or (clean_since is not None and not since <= clean_since <= at):
         raise CopyError("The test box's heartbeat is unreadable.")
-    return {"version": version, "since": since, "at": at}
+    return {"version": version, "since": since, "at": at, "clean_since": clean_since}
+
+
+# What says that a release does not run well (core.health): a failing one starts the
+# clean days again. Not the checks about how this box is set up.
+TROUBLE_CHECKS = frozenset({"database", "worker", "storage", "errors", "jobs"})
+
+
+HEARTBEAT_SILENCE = datetime.timedelta(hours=1)  # it reports every 15 minutes
+
+
+def _in_trouble() -> bool:
+    from core import health
+
+    for key, _label, check in health.CHECKS:
+        if key not in TROUBLE_CHECKS:
+            continue
+        try:
+            result = check()
+        except Exception:  # a broken check is itself a failure
+            return True
+        if result is not None and not result[0]:
+            return True
+    return False
 
 
 def write_heartbeat(now=None) -> bool:
@@ -464,18 +501,32 @@ def write_heartbeat(now=None) -> bool:
     if state.heartbeat_version != settings.APP_RELEASE or state.heartbeat_since is None:
         state.heartbeat_version = settings.APP_RELEASE
         state.heartbeat_since = now
+    # A silence is trouble too: the worker, which reports, or the whole box was down.
+    silent = state.heartbeat_at is not None and now - state.heartbeat_at > HEARTBEAT_SILENCE
+    if silent or _in_trouble():
+        state.heartbeat_trouble_at = now
+        # Kept before the upload, which can fail for the same reason.
+        state.save(update_fields=["heartbeat_version", "heartbeat_since", "heartbeat_trouble_at"])
     body = make_heartbeat(
         settings.TEST_COPY_SEED,
         version=state.heartbeat_version,
         since=state.heartbeat_since,
         at=now,
+        clean_since=max(state.heartbeat_since, state.heartbeat_trouble_at or state.heartbeat_since),
     )
     try:
         _client().put_object(Bucket=_bucket(), Key=BUCKET_PREFIX + HEARTBEAT_NAME, Body=body)
     except Exception as exc:
         raise CopyError(f"Heartbeat upload failed: {_code(exc)}") from exc
     state.heartbeat_at = now
-    state.save(update_fields=["heartbeat_version", "heartbeat_since", "heartbeat_at"])
+    state.save(
+        update_fields=[
+            "heartbeat_version",
+            "heartbeat_since",
+            "heartbeat_trouble_at",
+            "heartbeat_at",
+        ]
+    )
     return True
 
 
@@ -502,13 +553,19 @@ def fetch_heartbeat() -> bytes:
 
 def keep_heartbeat() -> bool:
     """Production's worker, every 15 minutes while the soak rule is on: the
-    test box's heartbeat, kept in the database for the web server (which holds
+    test box's heartbeat (or releases may install at night, D-AUTO-RELEASE), kept in
+    the database for the web server (which holds
     no key to the bucket). It is checked where it is used: the signature and
     the time are inside it. A failed read keeps the last one, which then ages."""
-    from core import environment
+    from core import environment, overnight
     from core.models import TestCopyState
 
-    if environment.is_test() or not soak_hours() or not _bucket() or not configured_box_key():
+    if (
+        environment.is_test()
+        or not (soak_hours() or overnight.approval())
+        or not _bucket()
+        or not configured_box_key()
+    ):
         return False
     raw = fetch_heartbeat()
     TestCopyState.objects.filter(pk=1).update(box_heartbeat=raw.decode("ascii", "ignore"))
@@ -561,6 +618,39 @@ def soak_hours() -> int:
         return max(0, int(rule("releases.require_test_soak_hours") or 0))
     except (TypeError, ValueError):
         return 0
+
+
+def connected() -> bool:
+    """Whether production reads the test box's report."""
+    return bool(_bucket() and configured_box_key())
+
+
+def clean_refusal(version: str, days: int, *, now=None) -> tuple[str, str]:
+    """(code, words) of why ``version`` has not proved itself on the test box for
+    ``days`` days yet, or ("", "") (D-AUTO-RELEASE): "report" when the report can't be read
+    now, "test" for what it says. Unlike ``soak_refusal`` anything not known refuses."""
+    if not connected():
+        return "report", "the test site's report is not connected"
+    now = now or timezone.now()
+    try:
+        beat = read_heartbeat(kept_heartbeat(), configured_box_key(), now=now)
+    except CopyError as exc:
+        return "report", f"the test site's report can't be used: {str(exc).rstrip('.')}"
+    if beat["version"] != version:
+        return "test", f"the test site runs {beat['version'][:20]}, not {version[:20]}"
+    if beat["clean_since"] is None:
+        return "test", "the test site doesn't report yet whether its own checks pass"
+    ran = (now - beat["clean_since"]).days
+    if ran < days:
+        return (
+            "test",
+            f"it has run without a problem on the test site for {ran} of "
+            f"{days} day{'' if days == 1 else 's'}",
+        )
+    # The rule for every install (D132), which the server checks too.
+    if soak_refusal(version, now=now):
+        return "test", "it has not run on the test site for the hours Server warnings asks"
+    return "", ""
 
 
 def soak_refusal(version: str, *, now=None, heartbeat: bytes | None = None) -> str:

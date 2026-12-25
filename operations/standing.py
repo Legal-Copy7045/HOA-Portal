@@ -76,7 +76,8 @@ class Spec:
     title: str  # the switch's name
     does: str  # what happens once it is on, in one or two sentences
     asks: str  # My items: "Approve the portal ..."
-    anchor_page: str  # where it shows its work (a URL name) and the part of that page
+    # Where it shows its work (a URL name) and the part of that page; "" when only here.
+    anchor_page: str
     anchor: str
     exceptions: str = ""  # what still comes to a person, in one sentence
     permission: str = PERMISSION
@@ -90,6 +91,9 @@ class Spec:
     # (actor, action, request), with vendor= when it is per vendor: raises on an own matter
     refuse: str = ""
     recent: str = ""  # () -> [(when, words, url)], newest first
+    # A box of its own on the card: (user) -> the template's ``box``, or None
+    panel: str = ""
+    panel_template: str = ""
     # Whether the change from ``old`` to ``new`` limits lets the portal do more;
     # default: any limit higher, new or gone.
     # A function or its dotted name.
@@ -97,7 +101,7 @@ class Spec:
 
     @property
     def url(self) -> str:
-        return f"{reverse(self.anchor_page)}#{self.anchor}"
+        return f"{reverse(self.anchor_page)}#{self.anchor}" if self.anchor_page else ""
 
 
 SPECS: dict[str, Spec] = {}
@@ -277,7 +281,7 @@ def _checked(spec: Spec, limits: dict) -> dict:
                 raise StandingError(f"Enter: {x.label.lower()}.")
             continue
         if not isinstance(value, int) or not x.least <= value <= MOST:
-            low = "above zero" if x.least else "of zero or more"
+            low = "above zero" if x.least == 1 else f"of {x.least or 'zero'} or more"
             raise StandingError(f"{x.label}: enter a number {low}.")
         if x.unit == "percent" and value > 100:
             raise StandingError(f"{x.label}: enter 100% or less.")
@@ -312,6 +316,12 @@ def _tightens(spec: Spec, on: State, category, limits: dict) -> bool:
     return set(old.limits) <= set(limits) and all(limits[k] <= old.limits[k] for k in old.limits)
 
 
+def _refuse_not_ready(spec: Spec) -> None:
+    refusal = import_string(spec.not_ready)() if spec.not_ready else ""
+    if refusal:
+        raise StandingError(refusal)
+
+
 def propose(
     kind: str,
     *,
@@ -335,9 +345,8 @@ def propose(
         if category is None:
             raise StandingError("Choose the expense line.")
     limits = _checked(spec, limits or {})
-    refusal = import_string(spec.not_ready)() if spec.not_ready else ""
-    if refusal:
-        raise StandingError(refusal)
+    if in_force(kind, vendor.pk if vendor is not None else None) is None:
+        _refuse_not_ready(spec)
     _refuse_own(actor, spec, "standing_propose", request, vendor)
     alone = approval_rules.alone(spec.rule, actor, request)
     vendor_id = vendor.pk if vendor is not None else None
@@ -412,6 +421,8 @@ def approve(approval_id, *, actor, request=None) -> StandingApproval:
         raise StandingError("This is already decided.")
     if row.category is not None and not row.category.active:
         raise StandingError("Its expense line is no longer used. Propose it again.")
+    if in_force(row.kind, row.vendor_id) is None:
+        _refuse_not_ready(spec)  # it can have changed since it was proposed
     _refuse_own(actor, spec, "standing_approve", request, row.vendor)
     alone = ""
     if row.proposed_by_id == actor.pk:
@@ -560,11 +571,16 @@ def decidable(st: State, user) -> bool:
     )
 
 
-def my_items(user) -> list:
-    """The standing approvals waiting for another board member."""
+def sees(user) -> bool:
+    return any(can(user, p) for p in {s.permission for s in SPECS.values()})
+
+
+def my_items(user, found: list[State] | None = None) -> list:
+    """The standing approvals waiting for another board member. ``found``: ``states()``
+    where the caller has read them (``core.my_items`` shares them)."""
     from core.my_items import Item
 
-    if not any(can(user, p) for p in {s.permission for s in SPECS.values()}):
+    if not sees(user):
         return []
     return [
         Item(
@@ -575,7 +591,7 @@ def my_items(user) -> list:
             reverse("automations") + f"#{st.approval.kind}",
             "warning",
         )
-        for st in states()
+        for st in (states() if found is None else found)
         if decidable(st, user)
     ]
 

@@ -190,6 +190,16 @@ def backup_schedule(timestamp: int) -> str:
 
 
 @app.periodic(cron="*/10 * * * *")
+@app.task(queue="maintenance", queueing_lock="overnight_update")
+def overnight_update(timestamp: int) -> str:
+    """Puts a release that proved itself on the test site down for tonight, or takes
+    it back, under the board's approval (D-AUTO-RELEASE)."""
+    from core import overnight
+
+    return overnight.plan()
+
+
+@app.periodic(cron="*/10 * * * *")
 @app.task(queue="maintenance", queueing_lock="host_task_results")
 def host_task_results(timestamp: int) -> int:
     """Email a finished server task's result again when no message went the first

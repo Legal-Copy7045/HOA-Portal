@@ -223,20 +223,23 @@ def _words(counts: Counter) -> str:
 
 
 def current(request, now=None) -> Busy:
-    """Who else is active, as the person asking sees it."""
+    """Who else is active, as the person asking sees it; with no ``request`` (the
+    portal itself asks, core.overnight) everyone who is."""
     from core.models import PortalPresence
     from governance.live_meeting import running_now
 
     now = now or timezone.now()
-    real = getattr(request, "demo_real_user", None) or request.user
-    own_key = _key(request.session)
+    own_pk, own_key = None, ""
+    if request is not None:
+        own_pk = (getattr(request, "demo_real_user", None) or request.user).pk
+        own_key = _key(request.session)
     known = {key for key, _one, _many in TYPES}
     people: dict[int, str] = {}
     newest = None
     elsewhere = []
     rows = PortalPresence.objects.filter(seen_at__gte=now - WINDOW).order_by("-seen_at")
     for row in rows:
-        if row.user_id == real.pk:
+        if row.user_id == own_pk:
             if row.key != own_key:
                 elsewhere.append("phone" if row.device == "phone" else "computer")
             continue

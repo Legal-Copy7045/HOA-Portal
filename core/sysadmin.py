@@ -201,7 +201,7 @@ AREA_STATUS: dict[str, frozenset[str]] = {
     "backups": frozenset({"can_run_task", "dr"}),
     "updates": frozenset(
         {"auto_install", "build", "can_run_task", "last_restart", "nightly_hour_label"}
-        | {"pending_migrations", "release_preview", "update", "version"}
+        | {"overnight", "pending_migrations", "release_preview", "update", "version"}
     ),
     "host": frozenset({"agent_ok", "can_run_task", "test_alert", "update"}),
     "files": frozenset(

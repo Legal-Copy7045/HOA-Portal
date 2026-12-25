@@ -533,6 +533,7 @@ def _unapply_a_leaf(name: str) -> str | None:
     """Unapply one project migration that can be reversed on database ``name``;
     return its file's path (relative), or None."""
     from django.core.management import call_command
+    from django.db.migrations import CreateModel
     from django.db.migrations.loader import MigrationLoader
 
     loader = MigrationLoader(None, ignore_no_migrations=True)
@@ -547,6 +548,9 @@ def _unapply_a_leaf(name: str) -> str | None:
             continue
         if loader.graph.backwards_plan((app, migration)) != [(app, migration)]:
             continue  # taking it back would take other apps' migrations with it
+        operations = loader.disk_migrations[(app, migration)].operations
+        if any(isinstance(op, CreateModel) for op in operations):
+            continue  # the grants after every migrate need this tree's append-only tables
         connection.close()
         settings_name = connection.settings_dict
         settings_name["NAME"] = name

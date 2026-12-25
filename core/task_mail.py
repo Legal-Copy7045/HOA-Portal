@@ -222,6 +222,14 @@ def update_finished(status) -> int:
             if getattr(status, "auto_requested", False)
             else []
         ),
+        *(
+            [
+                "Installed by the portal itself, as the board approved on Automations."
+                + (" It is left to a person now." if not ok else "")
+            ]
+            if status.overnight_commit
+            else []
+        ),
         "",
         f"Details: {_url('sysadmin_home')}",
         "",
@@ -229,6 +237,8 @@ def update_finished(status) -> int:
         settings.SITE_NAME,
     ]
     recipients = [_active_email(status.requested_by), *_sysadmins()]
+    if status.overnight_commit:
+        recipients += _board()
     word = "result not recorded" if unknown else ("succeeded" if ok else "failed")
     subject = f"[{short_name()}] Server task {word}: Install update"
     return _send(recipients, subject, "\n".join(lines), retry=True)

@@ -1,0 +1,235 @@
+{
+ "branch": "claude/project-thread-h2p2dn",
+ "reviewed_commit": "36b5c1ef79423d1bf1580657926530a212c88e7a",
+ "reviewed_at": "2026-12-25 02:55 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "New access is missed when it was entered before the last full review but not on that review's list",
+   "file": "accounts/access_review.py",
+   "line": 337,
+   "outcome": "fixed",
+   "note": "Access counts from the latest of when it was entered, its first day and when the login was made; test_access_entered_ahead_or_before_the_login_counts_from_when_it_works."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A board member can clear the flag on their own new access by recording a full review alone",
+   "file": "accounts/access_review.py",
+   "line": 337,
+   "outcome": "fixed",
+   "note": "A full review by the login's own holder never clears it; test_ones_own_full_review_never_clears_ones_own_new_access."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "The test site's 'ran without a problem' ignores the time its worker was down and trouble found when the upload fails",
+   "file": "core/testcopy.py",
+   "line": 502,
+   "outcome": "fixed",
+   "note": "More than an hour of silence is trouble, and trouble is saved before the upload; test_a_silence_or_a_failed_upload_is_trouble_too."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "medium",
+   "title": "The overnight plan does not check the board's test-hours rule; the agent then fails the install and never tries it again",
+   "file": "core/overnight.py",
+   "line": 111,
+   "outcome": "fixed",
+   "note": "clean_refusal asks soak_refusal too, so nothing is planned that the server would refuse; test_the_boards_rule_for_every_install_counts_too."
+  },
+  {
+   "id": "SIR-005",
+   "severity": "medium",
+   "title": "A server task longer than five minutes, the nightly backup included, cancels the planned install",
+   "file": "core/overnight.py",
+   "line": 94,
+   "outcome": "fixed",
+   "note": "What passes by itself (server busy, a failed check, no report) leaves the plan and waits at night; test_what_passes_by_itself_leaves_the_plan."
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "The ten-minute plan can take back an install the agent just got GO for",
+   "file": "core/overnight.py",
+   "line": 103,
+   "outcome": "fixed",
+   "note": "plan() leaves an install the server has taken up; test_the_plan_leaves_an_install_the_server_has_taken_up."
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "When no email can be sent the release is planned and taken back every ten minutes",
+   "file": "core/overnight.py",
+   "line": 187,
+   "outcome": "fixed",
+   "note": "Nothing is planned or recorded when nobody could be told; test_nobody_told_means_nothing_installs."
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "Storage growth no longer sees updates installed at night",
+   "file": "core/growth.py",
+   "line": 183,
+   "outcome": "fixed",
+   "note": "growth.update_times reads both keys; test_the_disk_forecast_knows_the_nights_installs."
+  },
+  {
+   "id": "SIR-009",
+   "severity": "low",
+   "title": "The 'without a passkey or app' flag does not show for board or staff who have only phone codes",
+   "file": "accounts/access_review.py",
+   "line": 328,
+   "outcome": "fixed",
+   "note": "The flag looks at passkeys and apps only; test_what_looks_wrong."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A backup or other server task longer than 5 minutes takes tonight's install back, including the backup this feature asks for",
+   "file": "core/overnight.py",
+   "line": 94,
+   "outcome": "fixed",
+   "note": "As SIR-005."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A person's cancelled 'Install tonight' is put down again by the portal within ten minutes",
+   "file": "core/views.py",
+   "line": 375,
+   "outcome": "fixed",
+   "note": "Canceling any planned install marks the release while the automation is on; test_a_release_somebody_canceled_is_left_to_people[person]."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "The test-site soak rule is not checked before planning, so the install 'fails' at night and is never tried again",
+   "file": "core/overnight.py",
+   "line": 111,
+   "outcome": "fixed",
+   "note": "As SIR-004."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "The board can miss the promised notice: the plan is committed before the email goes and nothing notices a crash in between",
+   "file": "core/overnight.py",
+   "line": 183,
+   "outcome": "fixed",
+   "note": "The email goes out before the plan is saved, under the lock again afterwards; test_a_release_changed_while_people_were_told_is_not_planned."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "Trouble on the test site is forgotten when the heartbeat upload fails, and hours with no worker at all count as clean",
+   "file": "core/testcopy.py",
+   "line": 501,
+   "outcome": "fixed",
+   "note": "As SIR-003."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "medium",
+   "title": "A full review clears 'new access' that the reviewer never saw",
+   "file": "accounts/access_review.py",
+   "line": 337,
+   "outcome": "fixed",
+   "note": "The full list carries when it was opened; access given since refuses the record; test_the_page_shows_what_looks_wrong_and_the_full_list_records_the_review."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "medium",
+   "title": "A seat, office or role entered ahead of its start date is never flagged as new access if a review falls in between",
+   "file": "accounts/access_review.py",
+   "line": 337,
+   "outcome": "fixed",
+   "note": "As SIR-001."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "medium",
+   "title": "With 'change governing rules' narrowed to some offices, other board members lose the lighter review's reminders and get the quarterly one",
+   "file": "core/my_items.py",
+   "line": 564,
+   "outcome": "fixed",
+   "note": "The states are read for whoever records reviews; test_a_board_member_left_out_of_automations_is_still_reminded."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The People page still says the review is due every quarter while the lighter review is on",
+   "file": "community/views.py",
+   "line": 473,
+   "outcome": "fixed",
+   "note": "The People card uses the automation's days; test_the_people_page_says_when_the_next_one_is_due."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The lighter review can be approved without a recent full review, and later even a stricter setting is refused",
+   "file": "operations/standing.py",
+   "line": 331,
+   "outcome": "fixed",
+   "note": "not_ready is checked again at approval and not for a change to one in force; test_it_is_checked_again_when_it_is_approved_and_never_bars_a_shorter_time."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A new board member can clear the flag on their own access by recording the full review",
+   "file": "accounts/access_review.py",
+   "line": 247,
+   "outcome": "fixed",
+   "note": "As SIR-002."
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The note, audit record and next email name the wrong version, and the note stays after the version was installed",
+   "file": "core/overnight.py",
+   "line": 117,
+   "outcome": "fixed",
+   "note": "The version is named only when it is the planned one, and a person's install clears the note; test_it_is_taken_back_when_something_changes."
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The notice email sends board members to a page some of them can't open",
+   "file": "core/overnight.py",
+   "line": 209,
+   "outcome": "fixed",
+   "note": "The email links System administration, Updates, open to the whole board and the sysadmins."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A backup that failed in the last six hours is never asked for again",
+   "file": "core/overnight.py",
+   "line": 239,
+   "outcome": "fixed",
+   "note": "A failed backup is asked for once more; test_a_failed_backup_is_asked_for_once_more."
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Overnight installs are left out of the disk growth forecast",
+   "file": "core/growth.py",
+   "line": 183,
+   "outcome": "fixed",
+   "note": "As SIR-008."
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "The refusal for a number under the limit's minimum names the wrong minimum",
+   "file": "operations/standing.py",
+   "line": 273,
+   "outcome": "fixed",
+   "note": "The refusal names the limit's own minimum; test_it_is_checked_again_when_it_is_approved_and_never_bars_a_shorter_time."
+  }
+ ]
+}

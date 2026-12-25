@@ -35,6 +35,7 @@
         {% with "ch-"|add:a.kind|add:"-"|add:o.key as prefix %}{% include "operations/_standing_fields.html" with fields=o.fields %}{% endwith %}
         <div class="form-actions"><button type="submit" class="secondary">Propose the change</button></div></form></details>{% endif %}
     </div>{% endwith %}{% endfor %}
+    {% if e.box %}{% include e.spec.panel_template with box=e.box next="automations" %}{% endif %}
     {% if e.recent %}<h3>Lately</h3><ul class="small" data-testid="auto-recent-{{ e.spec.kind }}">{% for when, words, link in e.recent %}<li>{{ when|date:"M j, Y" }}: {% if link %}<a href="{{ link }}">{{ words }}</a>{% else %}{{ words }}{% endif %}</li>{% endfor %}</ul>{% endif %}
     {% if e.not_ready %}<p class="small" data-testid="auto-not-ready-{{ e.spec.kind }}">{% icon "info" %} {% if e.on %}It does nothing now.{% else %}It can't be turned on yet.{% endif %} {% need e.not_ready %}</p>
     {% elif e.spec.per_vendor and not vendors or e.spec.expense_line and not categories %}<p class="small">Add a vendor and an expense line first.</p>
@@ -43,7 +44,7 @@
       {% if e.spec.expense_line %}<div class="field"><label for="c-{{ e.spec.kind }}">Expense line</label><select id="c-{{ e.spec.kind }}" name="category" required><option value="">Choose one</option>{% for c in categories %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}</select></div>{% endif %}
       {% with "n-"|add:e.spec.kind as prefix %}{% include "operations/_standing_fields.html" with fields=e.fields %}{% endwith %}
       <div class="form-actions"><button type="submit" class="secondary">{% if e.spec.per_vendor %}Propose this vendor{% else %}Propose turning it on{% endif %}</button></div></form>{% endif %}
-    <p class="small"><a href="{{ e.spec.url }}">See its work</a></p>
+    {% if e.spec.url %}<p class="small"><a href="{{ e.spec.url }}">See its work</a></p>{% endif %}
   </section>{% endfor %}
 
   <section class="card" data-testid="auto-elsewhere"><h2>Set on other pages</h2>

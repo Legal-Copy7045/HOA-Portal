@@ -1,0 +1,11 @@
+{# D-AUTO-RELEASE: the portal's own overnight installs (core.overnight.panel): what is planned, and the hold. #}
+{% load portal %}<div class="hint" data-testid="overnight-box">
+  {% if box.status.hold_at %}<p><span class="status tone-warning" data-testid="overnight-held">Updates on hold</span> since {{ box.status.hold_at|date:"M j, Y" }}, by {{ box.status.hold_by|person_name }}{% if box.status.hold_reason %}: {{ box.status.hold_reason }}{% endif %}. Nothing installs by itself until somebody lets them go on.</p>
+  {% elif box.planned %}<p data-testid="overnight-planned"><span class="status tone-warning">Tonight</span> Version {{ box.status.latest_version }} installs by itself at {{ box.planned|date:"g:i A" }} on {{ box.planned|date:"M j" }}, after a fresh backup and while nobody is using the portal.</p>
+  {% elif box.why %}<p data-testid="overnight-why">Version {{ box.status.latest_version }} is not planned: {{ box.why }}.</p>
+  {% else %}<p>New versions install by themselves at night. None is planned now.</p>{% endif %}
+  {% if box.status.overnight_note %}<p class="small" data-testid="overnight-note">Last time: {{ box.status.overnight_note }}</p>{% endif %}
+  {% if box.can_hold %}<form method="post" action="{% url 'update_hold' %}" class="form-grid">{% csrf_token %}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    {% if box.status.hold_at %}<input type="hidden" name="on" value="no"><div class="form-actions"><button type="submit" class="secondary" data-testid="overnight-resume">Let updates go on</button></div>
+    {% else %}<input type="hidden" name="on" value="yes"><div class="field"><label for="hold-reason">Why hold updates <span class="muted">(optional)</span></label><input id="hold-reason" name="reason" maxlength="200"></div><div class="form-actions"><button type="submit" class="secondary" data-testid="overnight-hold">Hold updates</button></div>{% endif %}</form>{% endif %}
+</div>

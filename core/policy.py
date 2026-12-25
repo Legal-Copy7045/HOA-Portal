@@ -435,6 +435,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # The board sees the history (who asked, when, the outcome); no owner data.
     "system.run_task": frozenset({SYSADMIN}),
     "system.view_tasks": frozenset({BOARD, SYSADMIN}),
+    # Stopping the portal's own overnight installs, and letting them go on again
+    # (D-AUTO-RELEASE): whoever approved them, and whoever looks after the server.
+    "system.hold_updates": frozenset({BOARD, SYSADMIN}),
     # The printed emergency access sheet (D-EMERGENCY-SHEET): a sysadmin
     # prints it (system.run_task); a sysadmin or a board member, whoever is at
     # the envelope, confirms that it is there and still right.

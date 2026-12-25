@@ -820,7 +820,8 @@ class _Masker:
         # release counted as tried (production's own attempts never block it).
         c.execute(
             "UPDATE core_updatestatus SET auto_install = false, auto_install_commit = '', "
-            "auto_requested = false"
+            "auto_requested = false, overnight_commit = '', overnight_note = '', "
+            "hold_at = NULL, hold_by_id = NULL, hold_reason = ''"
         )
         c.execute("DELETE FROM core_testcopystate")
         self.cancel_waiting_changes()

@@ -357,7 +357,7 @@ STEPS: list[Step] = [
         features=("online_payments", "autopay", "bank_feeds"),
         links=(
             (
-                "Automations: bills entered, approved and matched",
+                "Automations: bills, new versions at night, a lighter access review",
                 "automations",
                 "community.manage_rules",
             ),

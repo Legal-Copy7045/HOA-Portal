@@ -2546,6 +2546,26 @@ FUNCTIONS += (
         ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )
+# D-AUTO-RELEASE, D-ACCESS-LIGHT (owner 2026-12-24): test_overnight_access_scenarios.py
+FUNCTIONS += (
+    F(
+        "system.overnight_installs",
+        "System",
+        "New versions at night on the live site: once the board turned it on a release is put "
+        "down for tonight, and a board member or a sysadmin holds updates at once; everyone "
+        "else is refused",
+        ("overnight_access_1225.yaml",),
+        ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    ),
+    F(
+        "board.access_review_light",
+        "Board",
+        "The lighter access review: the board sees only the logins that look wrong and keeps "
+        "one with a reason, never their own; everyone else is refused",
+        ("overnight_access_1225.yaml",),
+        ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
 # D-SETUP-FUNNEL, D-COMPARE (owner 2026-12-22): test_setup_totals_compare_scenarios.py
 FUNCTIONS += (
     F(
@@ -6282,6 +6302,17 @@ DECISIONS["board.automations"] = D(
     ("sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
     ("community.manage_rules",),
+)
+# D-AUTO-RELEASE, D-ACCESS-LIGHT (owner 2026-12-24): the hold is the board's or a sysadmin's.
+DECISIONS["system.overnight_installs"] = D(
+    ("manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("system.hold_updates",),
+)
+DECISIONS["board.access_review_light"] = D(
+    ("sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("access_review.record",),
 )
 # D-SETUP-FUNNEL and D-COMPARE (owner 2026-12-22): the board's, and the board's or a sysadmin's.
 DECISIONS["board.owner_setup_totals"] = D(

@@ -1425,6 +1425,14 @@ _SPECS = [
     # on a test system ("on": true/false); refused anywhere else ("stage").
     _spec("system.auto_install", "Automatic release installs switched", "on"),
     _spec("system.auto_install_refused", "Automatic release installs refused", "stage"),
+    # D-ACCESS-LIGHT: ids and a fixed code only, never the reason.
+    _spec("access_review.kept", "Login that looked wrong kept as it is", "user_id", "flag"),
+    # D-AUTO-RELEASE: release numbers, times and fixed codes only.
+    _spec(
+        "system.overnight_planned", "Release put down for tonight by the portal", "version", "at"
+    ),
+    _spec("system.overnight_stopped", "Overnight install not done", "version", "reason"),
+    _spec("system.updates_held", "Overnight updates held or let go on", "on"),
     _spec("backup.files_exported", "File store exported (backup)", "count"),
     _spec("backup.files_imported", "File store imported (restore)", "count", "overwrite", "failed"),
     _spec("feature.switched", "Feature switched on or off", "feature", "enabled", "people"),

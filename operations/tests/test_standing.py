@@ -61,8 +61,9 @@ def approved(w, **over):
 def test_every_automation_is_complete():
     """Its page exists, its functions import, and it is off until approved."""
     for spec in SPECS.values():
-        assert spec.url.startswith("/") and spec.does and spec.exceptions and spec.asks
-        for dotted in (spec.check, spec.not_ready, spec.refuse, spec.recent):
+        assert spec.url.startswith("/") or spec.panel  # its work is there, or on its card
+        assert spec.does and spec.exceptions and spec.asks
+        for dotted in (spec.check, spec.not_ready, spec.refuse, spec.recent, spec.panel):
             if dotted:
                 import_string(dotted)
         assert spec.rule in approval_rules.REGISTRY and spec.permission in policy.PERMISSIONS

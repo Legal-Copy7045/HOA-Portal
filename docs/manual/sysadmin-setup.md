@@ -856,6 +856,16 @@ With it on, each new release installs by itself within about 15 minutes of being
 
 If an automatic install fails, System administration shows **Last update failed** with the reason, as for any update, and that release is not tried again by itself: install it with **Install now** once fixed, or the next release installs automatically. It stays on, release after release, until you press **Turn off automatic installs**; refreshing the test box from a masked copy keeps it on.
 
+#### New versions at night on the live site (D-AUTO-RELEASE)
+
+**Where:** Settings → **Automations** → **Install new versions at night** (the board turns it on; off at the start). It needs the test site's report, connected on System administration → **Test box**.
+
+The portal then puts a new version down for the coming night once it has run on the test site for the days the board chose, with the test site's own checks passing all that time. You and the board are emailed at least six hours before. It installs only after a fresh backup and while nobody is using the portal, between the nightly hour and two hours later. Otherwise it tries again the next night.
+
+These still wait for you: a version with an "Action needed" line, a major version, and one that failed or was canceled once. The page says why a version isn't planned.
+
+**To stop it**, press **Hold updates** on Automations or on System administration → **Updates**. Any board member or sysadmin can, at once. **Let updates go on** ends the hold. You can still install a version yourself while updates are on hold.
+
 #### Use preview: the next release on a test system (D198)
 
 **Where:** on the POC or the test box only (never the production site: there the button does not exist and the server refuses it too), the Portal update card on System administration → Updates → **Use preview**, when a preview of the next release has been published. A preview is the next release's combined code, published while its full test suite still runs, so you can try it before it is released.

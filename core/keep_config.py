@@ -197,7 +197,7 @@ _RESET = {
         ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification
     """,
     "accounts": """
-        Invitation MfaReset AccessReview AccountRecovery RecoveryShortening
+        Invitation MfaReset AccessReview AccessFlagKept AccountRecovery RecoveryShortening
         RecoveryShorteningDecision RecoveryLink PhoneSignIn PhoneCodeEvent AuthenticatorHold
         ReminderDismissal LoginStatusEvent
     """,

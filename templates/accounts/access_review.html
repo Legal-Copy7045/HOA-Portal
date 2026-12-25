@@ -4,12 +4,13 @@
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% if user|can:"person.manage" %}<a href="{% url 'people' %}">People</a> / {% endif %}Access review</nav>
   <div class="page-head"><div><h1>Access review</h1>
-    <p class="subtitle">Every login, what it can reach, and anything worth a second look. Review it every {{ every_days }} days: end seats, offices and roles that should have ended from the person's page. Viewing this page is logged.</p></div></div>
+    <p class="subtitle">{% if only_wrong %}Only the logins that look wrong. End access that should have ended from the person's page, or keep it and say why. Every login is read once every {{ every_days }} days. Viewing this page is logged.{% else %}Every login, what it can reach, and anything worth a second look. Review it every {{ every_days }} days: end seats, offices and roles that should have ended from the person's page. Viewing this page is logged.{% endif %}</p></div></div>
 
   <section class="card"><h2>Last review</h2>
     {% if last %}<p>Recorded by {{ last_name }} on {{ last.reviewed_at|date:"M j, Y" }}: {{ last.logins }} login{{ last.logins|pluralize }}, {{ last.flagged }} flagged.{% if also %} Also reviewed by {% for name, when in also %}{{ name }} ({{ when|date:"M j" }}){% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
     {% else %}<p>No access review has been recorded yet.</p>{% endif %}
-    {% if due %}<p class="small"><span class="status tone-warning">Due</span> The last review is more than {{ every_days }} days old. Go through the list below, then record your review at the end.</p>{% endif %}
+    {% if due %}<p class="small"><span class="status tone-warning">Due</span> The last review is more than {{ every_days }} days old. {% if only_wrong %}Open the full list, go through it, then record your review at the end.{% else %}Go through the list below, then record your review at the end.{% endif %}</p>{% endif %}
+    {% if light %}<p><a class="btn secondary small" href="{% url 'access_review' %}{% if only_wrong %}?all=1{% endif %}" data-testid="access-review-switch">{% if only_wrong %}Show every login{% else %}Show only what looks wrong{% endif %}</a></p>{% endif %}
   </section>
 
   <div class="grid grid-4">
@@ -20,20 +21,24 @@
   </div>
 
   {# WD-BOARD-035 / WP-BOARD-014 (0.68.0): four columns that fit; only real problems flagged, each with its action. #}
-  <div class="table-card"><div class="table-wrap"><table class="stack-sm access-table" data-testid="access-table">
+  {% if only_wrong and not rows %}<div class="alert info" data-testid="access-nothing-wrong">{% icon "check-circle" %}<span>No login looks wrong now.</span></div>
+  {% else %}<div class="table-card" id="logins"><div class="table-wrap"><table class="stack-sm access-table" data-testid="access-table">
     <thead><tr><th scope="col">Login</th><th scope="col">Access</th><th scope="col">Sign-in</th><th scope="col">Needs action</th></tr></thead>
     <tbody>{% for r in rows %}<tr{% if r.problems %} class="row-warning"{% endif %}>
       <td class="cell-title">{% if r.person %}<a href="{% url 'person_detail' r.person.pk %}">{{ r.person.display_name }}</a>{% else %}<span class="muted">No person record</span>{% endif %}<div class="small muted">{{ r.user.email }}</div></td>
       <td class="small" data-label="Access">{% for n in r.lots %}{{ n }}{% if not forloop.last %}; {% endif %}{% endfor %}{% if r.board or r.offices or r.roles %}{% if r.lots %}<br>{% endif %}{% if r.board %}Board{% endif %}{% for o in r.offices %}{% if r.board or not forloop.first %}, {% endif %}{{ o }}{% endfor %}{% for x in r.roles %}{% if r.board or r.offices or not forloop.first %}, {% endif %}{{ x }}{% endfor %}{% endif %}{% for c in r.contacts %}<br><span class="muted">{{ c }}</span>{% endfor %}{% if not r.lots and not r.privileged and not r.contacts %}<span class="muted">-</span>{% endif %}</td>
       <td class="small" data-label="Sign-in">{% if r.user.last_login %}{{ r.user.last_login|date:"M j, Y" }}{% else %}<span class="muted">Never</span>{% endif %}<br>{% if r.mfa %}Authenticator: yes{% else %}<span class="muted">No authenticator yet</span>{% endif %}</td>
-      <td class="small" data-label="Needs action">{% for p in r.problems %}<div data-testid="access-problem-{{ p.flag }}"><span class="badge tone-warning">{{ p.text }}</span>{% if r.person %} <a class="btn secondary small" href="{% url 'person_detail' r.person.pk %}#{{ p.anchor }}">{{ p.action }}</a>{% endif %}</div>{% empty %}{% if r.notes %}<span class="muted">{{ r.notes|join:"; " }}</span>{% else %}<span class="muted">-</span>{% endif %}{% endfor %}</td>
+      <td class="small" data-label="Needs action">{% if light %}{% for p in r.wrong %}<div class="field" data-testid="access-wrong-{{ p.flag }}"><span class="badge tone-warning">{{ p.text }}</span>{% if r.person %} <a class="btn secondary small" href="{% url 'person_detail' r.person.pk %}#{{ p.anchor }}">{{ p.action }}</a>{% endif %}
+        {% if r.user.pk == request.user.pk %}<p class="small muted">Another board member looks at your own login.</p>{% else %}<details><summary>Keep it</summary><form method="post" action="{% url 'access_review_keep' %}">{% csrf_token %}<input type="hidden" name="user" value="{{ r.user.pk }}"><input type="hidden" name="flag" value="{{ p.flag }}"><label for="keep-{{ r.user.pk }}-{{ p.flag }}">Why the access stays</label><input id="keep-{{ r.user.pk }}-{{ p.flag }}" name="reason" required minlength="5" maxlength="300"><button type="submit" class="secondary small">Keep the access</button></form></details>{% endif %}</div>{% empty %}<span class="muted">-</span>{% endfor %}{% else %}{% for p in r.problems %}<div data-testid="access-problem-{{ p.flag }}"><span class="badge tone-warning">{{ p.text }}</span>{% if r.person %} <a class="btn secondary small" href="{% url 'person_detail' r.person.pk %}#{{ p.anchor }}">{{ p.action }}</a>{% endif %}</div>{% empty %}{% if r.notes %}<span class="muted">{{ r.notes|join:"; " }}</span>{% else %}<span class="muted">-</span>{% endif %}{% endfor %}{% endif %}</td>
     </tr>{% endfor %}</tbody>
-  </table></div></div>
+  </table></div></div>{% endif %}
   <p class="small muted">To end a seat, office, role or ownership, or to reset a lost authenticator, open the person's page. To switch off a login at once (for example a compromised account), use Suspend login on the person's page; <a href="{% url 'suspended_logins' %}">Suspended logins</a> lists them.</p>
-  <section class="card" data-testid="access-review-confirm"><h2>Record your review</h2>
+  {% if not only_wrong %}<section class="card" data-testid="access-review-confirm"><h2>Record your review</h2>
     <p class="small">When you have gone through every login above, record it. {% if needs_action %}{{ needs_action }} login{{ needs_action|pluralize }} still need{{ needs_action|pluralize:"s," }} action; you can record the review and fix them after.{% endif %}</p>
-    <form method="post" action="{% url 'access_review_record' %}" class="inline" data-confirm="Record that you reviewed every login above?">{% csrf_token %}<button type="submit">{% icon "check-circle" %} I have reviewed this list</button></form>
-  </section>
+    <form method="post" action="{% url 'access_review_record' %}" class="inline" data-confirm="Record that you reviewed every login above?">{% csrf_token %}{% if light %}<input type="hidden" name="all" value="1"><input type="hidden" name="opened" value="{{ opened }}">{% endif %}<button type="submit">{% icon "check-circle" %} I have reviewed this list</button></form>
+  </section>{% endif %}
+
+  {% if kept %}<section class="card" data-testid="access-kept"><h2>Kept with a reason</h2><ul class="list">{% for k in kept %}<li><div class="grow"><div class="title">{{ k.user|person_name }}</div><div class="small muted">{{ k.kept_at|date:"M j, Y" }}, {{ k.kept_by|person_name }}: {{ k.reason }}</div></div></li>{% endfor %}</ul></section>{% endif %}
 
   {% if history %}<section class="card"><h2>Earlier reviews</h2><ul class="list">{% for h in history %}<li><div class="grow"><div class="title">{{ h.reviewed_at|date:"M j, Y" }}</div><div class="small muted">{{ h.logins }} logins · {{ h.flagged }} flagged · {{ h.inactive }} inactive · {{ h.without_mfa }} without an authenticator</div></div></li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

@@ -26,6 +26,7 @@ from core import (
     fresh_mfa,
     host_tasks,
     offsite,
+    overnight,
     policy,
     release_preview,
 )
@@ -114,6 +115,7 @@ def tasks_context(request) -> dict:
         # D198: a preview running or on offer (never on the production stage).
         "release_preview": release_preview.summary(request.user),
         "auto_install": auto_install.summary(request.user),
+        "overnight": overnight.panel(request.user),
         "guarded": [
             {"spec": g, "page": browser_ops.page_for(g.kind)}
             for g in browser_ops.GUARDED.values()
