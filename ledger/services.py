@@ -3554,7 +3554,7 @@ def post_late_fees(
         )
     if not late_fee_cited():
         raise LedgerError(LATE_FEE_UNCITED)
-    if approval is not None and int(fee) > approval.limits["fee_cents"]:
+    if approval is not None and int(fee) > approval.limits.get("fee_cents", fee):
         return 0
     _refuse_closed(on or timezone.localdate(), "The date of the fee")
     period = _period(year, month)

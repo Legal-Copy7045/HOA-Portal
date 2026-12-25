@@ -1100,6 +1100,8 @@ def test_nobody_is_asked_to_mail_a_notice_its_hold_stopped(due):
     assert not asked()
     with mock.patch("comms.service_send.to_check", return_value={"left": ["letter_1"]}):
         assert [i for i in items_for(due["board"]) if "cancel" in i.title]
+        with mock.patch("core.conflicts.is_own", return_value=True):  # their own home's
+            assert not [i for i in items_for(due["board"]) if "cancel" in i.title]
     collection_holds.lift(due["lot_a"], actor=due["board"])
     assert asked()
 

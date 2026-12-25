@@ -99,7 +99,7 @@ def _problem(limits: dict, homes: int) -> str:
     return ""
 
 
-def _typed(first: datetime.date) -> set[tuple[int, int | None, datetime.date]]:
+def _typed(first: datetime.date) -> list[tuple[int, int | None, datetime.date]]:
     """(lot id, account id, day) of the late fees a person typed on a home's account since
     ``first``: they name no month. Those the board posted on a special assessment are not typed."""
     from ledger.models import EntryKind, LedgerEntry, SpecialAssessmentLateFee
@@ -108,7 +108,9 @@ def _typed(first: datetime.date) -> set[tuple[int, int | None, datetime.date]]:
         typed = LedgerEntry.objects.filter(
             kind=EntryKind.LATE_FEE, period="", posted_by__isnull=False, posted_on__gte=first
         ).exclude(pk__in=SpecialAssessmentLateFee.objects.values("entry_id"))
-        return set(typed.values_list("lot_id", "account_id", "posted_on"))
+        return list(
+            typed.values_list("lot_id", "account_id", "posted_on").order_by("posted_on", "pk")
+        )
 
 
 def _counted(late: list[dict], today: datetime.date) -> list[dict]:
@@ -164,16 +166,17 @@ def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int
     firsts = [this]
     for _ in range(int(rule("late_fee.grace_days") or 0) // 28 + 1 + automatic):
         firsts.insert(0, (firsts[0] - datetime.timedelta(days=1)).replace(day=1))
-    typed = _typed(firsts[0])
+    typed = list(_typed(firsts[0]))
 
     def by_hand(r, first) -> bool:  # typed once this month was late and before the next one was
         following = (first + datetime.timedelta(days=32)).replace(day=1)
         start = _late_by_due_day(r)
         until = r["late_from"] + (following - first)  # as long after the portal's own day
-        return any(
-            (lot, account) == (r["lot"].pk, r["account_id"]) and start <= day < until
-            for lot, account, day in typed
-        )
+        for i, (lot, account, day) in enumerate(typed):
+            if (lot, account) == (r["lot"].pk, r["account_id"]) and start <= day < until:
+                del typed[i]  # one typed fee is one month's: the oldest it can be for
+                return True
+        return False
 
     out = {}
     for first in firsts:
@@ -184,10 +187,10 @@ def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int
             r
             for r in (_counted(late, today) if automatic else late)
             if r["lot"].pk not in waived
-            and not by_hand(r, first)
             and (
                 first == this or r["late_from"] >= start or fell_through(r["entry"], r["late_from"])
             )
+            and not by_hand(r, first)  # last: only a month still to be charged uses one up
         ]
     return out
 
@@ -199,7 +202,7 @@ def _special(today: datetime.date, since: datetime.date) -> list[dict]:
 
     late = _counted(sa.late_fee_candidates(today), today)
     late = [r for r in late if r["late_from"] >= since]
-    typed = _typed(min(_late_by_due_day(r) for r in late)) if late else set()
+    typed = _typed(min(_late_by_due_day(r) for r in late)) if late else []
     return [
         r
         for r in late

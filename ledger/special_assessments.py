@@ -941,7 +941,7 @@ def post_late_fees(
 
     if not services.late_fee_cited():
         raise SpecialAssessmentError(services.LATE_FEE_UNCITED)
-    if approval is not None and int(fee) > approval.limits["fee_cents"]:
+    if approval is not None and int(fee) > approval.limits.get("fee_cents", fee):
         return 0
     from core import conflicts
 

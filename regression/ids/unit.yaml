@@ -27720,3 +27720,4 @@ UNIT-56189: "ledger/tests/test_collection_auto.py::test_a_lowered_limit_during_t
 UNIT-56190: "comms/tests/test_statement_autosend.py::test_a_lowered_limit_while_the_letters_are_checked_stops_them"
 UNIT-56191: "ledger/tests/test_late_fee_auto.py::test_a_fee_typed_for_a_month_posted_late_is_not_charged_again[weeks after it]"
 UNIT-56192: "ledger/tests/test_late_fee_auto.py::test_a_fee_typed_for_a_month_posted_late_is_not_charged_again[posted six weeks late]"
+UNIT-56193: "ledger/tests/test_late_fee_auto.py::test_one_typed_fee_spares_one_of_two_late_months"

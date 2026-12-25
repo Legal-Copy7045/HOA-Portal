@@ -798,6 +798,21 @@ def refuse_own(
     _refuse_own_one(mailing, actor, request, action, error)
 
 
+def is_own(mailing: Mailing, user) -> bool:
+    """Whether a mailing of one home is ``user``'s own matter, asked without a refusal."""
+    from comms import document_send
+    from core import conflicts
+
+    spec = papermail.document_spec(mailing)
+    if spec is not None and conflicts.is_own(user, document_send.record_of(spec)):
+        return True
+    letter = case_letter(mailing)
+    if letter is None:
+        return False
+    with system_access("own matter: case of the letter"):
+        return conflicts.is_own(user, letter.case)
+
+
 def _refuse_own_one(mailing: Mailing, actor, request, action: str, error) -> None:
     from core import conflicts
 

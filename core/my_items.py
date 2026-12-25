@@ -1798,7 +1798,7 @@ def items_for(user) -> list[Item]:
             )
     # Paper mail (D55): mailings prepared but not marked as mailed.
     if can(user, "mail.print"):
-        out.extend(_paper_mail_items())
+        out.extend(_paper_mail_items(user))
         # Owner notices waiting for approval, and sent ones whose paper
         # letters are not marked mailed (owner 2026-12-07).
         from comms import owner_comms
@@ -2066,7 +2066,7 @@ def _finance_option_items(user) -> list[Item]:
     return out
 
 
-def _paper_mail_items() -> list[Item]:
+def _paper_mail_items(user) -> list[Item]:
     from comms import owner_comms, papermail, print_mail, service_send
     from ledger.models_auto import CollectionHold
 
@@ -2088,7 +2088,12 @@ def _paper_mail_items() -> list[Item]:
     on_hold = (
         {m.pk for m in mailings if m.pk in notices and print_mail.on_hold(m)} if any_hold else ()
     )
-    cancel = {m.pk for m in mailings if m.pk in on_hold and service_send.to_check(m)}
+    # Never one's own home's: it would tell them of the hold, and they can't cancel it.
+    cancel = {
+        m.pk
+        for m in mailings
+        if m.pk in on_hold and service_send.to_check(m) and not print_mail.is_own(m, user)
+    }
     mailings = [m for m in mailings if m.pk not in on_hold or m.pk in cancel]
     statements_wait = any(m.kind == "statement" for m in mailings)
     if mailings:

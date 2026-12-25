@@ -759,6 +759,20 @@ def test_a_fee_typed_for_a_month_posted_late_is_not_charged_again(f, posted, typ
         assert {r["lot"] for r in _of(8)} == {f["paid"]}
 
 
+def test_one_typed_fee_spares_one_of_two_late_months(f):
+    """September 20 can be August's, posted late, or September's: only August is spared."""
+    on(f)
+    with on_day(2027, 8, 20):
+        services.post_monthly_assessments(year=2027, month=8, actor=SYSTEM)
+    with on_day(2027, 9, 1):
+        services.post_monthly_assessments(year=2027, month=9, actor=SYSTEM)
+    account = late_fee_auto.rows(DAY)[0]["account_id"]
+    typed = [(f["late"].pk, account, datetime.date(2027, 9, 20))]
+    with on_day(2027, 9, 24), mock.patch.object(late_fee_auto, "_typed", return_value=typed):
+        assert {r["lot"] for r in _of(8)} == {f["paid"]}
+        assert f["late"] in {r["lot"] for r in _of(9)}
+
+
 def test_an_installments_fee_typed_before_it_was_turned_on_counts(f):
     levied(f, datetime.date(2027, 7, 1))
     on(f)
