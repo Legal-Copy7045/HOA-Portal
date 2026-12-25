@@ -213,9 +213,11 @@ def special_assessment_action(request, pk, action):
             # Drafted for the board's approval (owner 2026-12-07); email and
             # paper go out together once approved.
             comm = special_assessments.draft_notice(sa, actor=request.user, request=request)
+            from comms import owner_comms
+
             messages.success(
                 request,
-                "The owner notice is drafted. A board member other than you approves it; then "
+                f"The owner notice is drafted. {owner_comms.approvers_line()}; then "
                 "the emails go out and the paper letters are queued.",
             )
             return redirect("owner_communication", pk=comm.pk)

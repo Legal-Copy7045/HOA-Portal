@@ -217,7 +217,8 @@ _RESET = {
         PersonMergeProposal DeliveryRequest DeliveryRequestDecision
     """,
     "comms": """
-        Announcement AnnouncementRead AnnouncementDismissal Event ThreadMessage FaqEntry
+        Announcement AnnouncementRead AnnouncementDismissal
+        AnnouncementChange Event ThreadMessage FaqEntry
         DigestItem BoardDigestItem SmsVerification UrgentNotice EventRsvp EventRsvpHousehold
         TextMessage
         VolunteerSlot

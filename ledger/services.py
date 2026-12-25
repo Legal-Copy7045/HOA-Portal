@@ -3372,11 +3372,19 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
 
 @internal("ledger service")
 def post_late_fees(
-    *, year: int, month: int, actor, request=None, on=None, skip_lots=frozenset()
+    *,
+    year: int,
+    month: int,
+    actor,
+    request=None,
+    on=None,
+    skip_lots=frozenset(),
+    only_lots=None,
 ) -> int:
     """Post the late fee to each late lot for the month (once per lot and month).
     The board does this by button; SYSTEM only when automatic posting is on.
-    ``skip_lots``: lot ids whose fee for the month was waived on Month close."""
+    ``skip_lots``: lot ids whose fee for the month was waived on Month close.
+    ``only_lots``: the homes Month close lists; no other home is charged."""
     if actor is SYSTEM:
         if not rule("late_fee.auto_apply"):
             return 0
@@ -3393,7 +3401,7 @@ def post_late_fees(
     period = _period(year, month)
     created = 0
     for row in late_fee_candidates(year=year, month=month, on=on):
-        if row["lot"].pk in skip_lots:
+        if row["lot"].pk in skip_lots or (only_lots is not None and row["lot"].pk not in only_lots):
             continue
         try:
             with transaction.atomic():

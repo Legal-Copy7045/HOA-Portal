@@ -214,7 +214,7 @@ def test_a_late_item_is_tagged_inside_its_row_never_a_coloured_band():
         }
 
     # The tag follows the date (status), never the tone (0.106.0 review BUG-001).
-    nav = {"waiting_strip": {"count": 3, "lines": [line("overdue"), line("due_soon"), line("")]}}
+    nav = {"waiting_strip": {"count": 3, "shown": [line("overdue"), line("due_soon"), line("")]}}
     html = render_to_string("partials/waiting_strip.html", {"nav": nav})
     rows = re.findall(r'<li [^>]*data-testid="waiting-strip-line".*?</li>', html, flags=re.S)
     assert len(rows) == 3
@@ -244,3 +244,40 @@ def test_the_tag_follows_the_date_not_the_tone():
     assert due_status(today) == "due_soon"
     assert due_status(today + datetime.timedelta(days=2)) == "due_soon"
     assert due_status(today + datetime.timedelta(days=3)) == ""
+
+
+def test_a_long_list_shows_the_most_urgent_and_folds_the_rest(rf, monkeypatch):
+    """Issue 695: 37 waiting items pushed the page's own title off the screen."""
+    import datetime
+
+    from django.template.loader import render_to_string
+
+    from core.my_items import Item
+
+    day = datetime.date(2030, 1, 1)
+    items = [
+        Item("Tasks", f"Task-{n}.", "x", f"/t/{n}/", due=day + datetime.timedelta(days=n), nav="t")
+        for n in range(37, 0, -1)
+    ]
+    monkeypatch.setattr("core.my_items.items_for_request", lambda r: items)
+    monkeypatch.setattr("core.my_items.on_side", lambda found, side: found)
+    monkeypatch.setattr("core.my_items.view_side", lambda r: "")
+    monkeypatch.setattr(
+        waiting_strip,
+        "_entry_for",
+        lambda r, nav: {"name": "t", "count": len(items), "keys": {"t": len(items)}},
+    )
+    request = rf.get("/t/")
+    request._nav_counts = {"t": 37}
+    found = waiting_strip.strip(request, {"sections": []})
+    assert [line["title"] for line in found["shown"]] == [f"Task-{n}." for n in range(1, 6)]
+    assert len(found["rest"]) == 32 and found["listed"] == 37
+    html = render_to_string("partials/waiting_strip.html", {"nav": {"waiting_strip": found}})
+    assert "Show all 37" in html
+    # One more than five is shown, never folded.
+    del items[6:]
+    assert waiting_strip.strip(request, {"sections": []})["rest"] == []
+
+
+def test_pages_that_open_on_their_own_list_have_no_strip():
+    assert {"inbox", "finance_overview"} <= waiting_strip.SELF_EXPLAINED

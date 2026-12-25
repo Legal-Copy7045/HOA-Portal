@@ -85,3 +85,4 @@ features:
   service_topups.yaml@0.184.0: ["Match a service's top-ups on the bank statement", "Enter PostGrid's monthly bill"]
   emergency_lines_1224.yaml@0.184.0: ["Keep the emergency sheet right"]
   automations_1224.yaml@0.185.0: ["Let the portal handle routine bills by itself", "Check a bank payment the portal couldn't match", "Approve an invoice"]
+  board_first_month_1225.yaml@0.190.0: ["Start in a new board office or as an ARC reviewer", "Correct or take down an announcement", "Change your ARC vote, or settle a disagreement", "Waive a late fee", "Decide what is waiting for you"]

@@ -357,7 +357,7 @@ def _asked(words: list[str]) -> list[frozenset[str]]:
     """Each word of the task asked about, as the roots that stand for it."""
     out = []
     for word in words:
-        if word in FILLER:
+        if word in FILLER or re.fullmatch(r"20\d\d", word):  # "budget 2027": the year says no task
             continue
         word = _spelled(word)
         roots = frozenset({_root(word), *(_root(w) for w in SAME.get(word, "").split())})
@@ -497,6 +497,8 @@ PAGE_NAMES = {
     "community_guide": "Community guide",
     "emergency_sheet": "Emergency sheet",
     "error_reports": "Error reports",
+    "decisions": "Decisions waiting for you",
+    "getting_started": "Getting started",
     "helper_insights": "Helper insights",
     "incidents": "Incidents",
     "interfund_loans": "Loans between funds",

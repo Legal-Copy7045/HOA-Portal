@@ -482,6 +482,7 @@ SUBPAGES = {
         "welcome",
         "getting_started",
         "getting_started_step",
+        "howto",
         "faq",
         "who_can_do_what",
         "role_map",
