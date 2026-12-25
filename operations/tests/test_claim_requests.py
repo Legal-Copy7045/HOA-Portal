@@ -906,6 +906,7 @@ def test_a_credited_claim_is_no_vendor_payment(w, tools, monkeypatch):  # noqa: 
     assert any(t.startswith("Owner credit") for t in titles)
     assert not any(t.startswith("Vendor payment") for t in titles)
     assert anomalies._unusual_actor(since, {}) == []
+    assert anomalies._large_payments(since, {}) == []
 
 
 def test_the_annual_letter_counts_only_credits_that_were_given(w, tools):  # noqa: F811

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-c2h566",
- "reviewed_commit": "f000a142d2ebd40849ff5547f4ba9f510e3f8945",
- "reviewed_at": "2026-12-25 11:23 UTC",
+ "reviewed_commit": "27299ae2ad092af2c66b7526675ab5084d608340",
+ "reviewed_at": "2026-12-25 11:34 UTC",
  "reviewer": "release-security-review",
  "status": "done",
  "passes": 1,
@@ -176,9 +176,12 @@
    "severity": "low",
    "title": "A claim credited to a homeowner account is reported as a vendor payment by the anomaly checks",
    "file": "ledger/anomalies.py",
-   "line": 833,
+   "line": 391,
    "outcome": "fixed",
-   "note": "Credits, which move no cash, are left out of the vendor payment checks; tested"
+   "history": [
+    "fixed: Credits, which move no cash, are left out of the vendor payment checks; tested"
+   ],
+   "note": "Every vendor payment check leaves out credits, which move no cash; tested"
   },
   {
    "id": "FIX-001",
