@@ -19,3 +19,8 @@ The first review ran on 2026-12-24 on the change against the prepared 0.186.0: t
 ## Not reviewed
 
 No real meeting, owner request or bank line was tried (MAN-1635 to MAN-1639).
+
+## After the review: the automation drafts checked together (2026-12-25)
+
+- **Medium, fixed:** a coding rule (learned, or made by a person) booked a vendor's bank line as an expense while that vendor's bill was still a draft, waiting for approval or an upload not entered yet, so the cost was in the books twice and could be paid twice. `coding._vendor_bill_open` now leaves such a line to a person, whether or not bills are recorded from the bank statement.
+- **Low, fixed:** three owner payments booked by mistake started a rule that hid later deposits from the check for owners' payments. The portal learns from money out only.

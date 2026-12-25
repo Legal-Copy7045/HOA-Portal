@@ -4,7 +4,8 @@ the board turns it on (``operations.standing``).
 After people coded the same words the same way a set number of times, the portal starts
 the rule itself instead of suggesting it (``learn``, before the daily close). The rule is
 narrower than one a person makes: only the bank account it was seen on, and only amounts
-near those seen, up to the board's limit. Left to a person: words that name nobody, words
+near those seen, up to the board's limit. Left to a person: money in (a deposit may be an
+owner's, and one booked by a rule is no longer looked at for that), words that name nobody, words
 coded in more than one way or that also paid a bill, transfers, refunds and adjustments,
 a service's top-ups (they have their own rule and limits), money a person put in another
 fund than the rule would, and words whose rule a person ended before.
@@ -107,7 +108,7 @@ def _found(limits: dict) -> list[dict]:
         by_hand = [e for e in entries if e.rule_id is None and e.coded_by_id is not None]
         # The bank's days: lines of closed months are all booked on one later day.
         days = {e.transaction.posted_on for e in by_hand}
-        if len(days) < limits["times"] or not _names_somebody(text):
+        if sign != LineSign.OUT or len(days) < limits["times"] or not _names_somebody(text):
             continue
         category = by_hand[0].category
         same = [e for said, e in words if text in said]
