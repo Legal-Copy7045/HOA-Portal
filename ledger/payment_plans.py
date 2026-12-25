@@ -332,8 +332,8 @@ def _approve_standard(plan: PaymentPlan, items: list[tuple[datetime.date, int]])
             "A standard payment plan started",
             f"A plan of {format_cents(plan.total_cents)} in {len(items)} "
             f"payment{'' if len(items) == 1 else 's'}, prepared by "
-            f"{display_name(plan.prepared_by)}, took effect without another approval: "
-            "it is within the terms the board approved on Automations, where any board member can turn this off.",
+            f"{display_name(plan.prepared_by)}, took effect without another approval: within "
+            "the terms on Automations, where any board member can turn this off.",
             reverse("payment_plan_detail", args=[plan.pk]),
         )
 

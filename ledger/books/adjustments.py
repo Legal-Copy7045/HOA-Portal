@@ -294,9 +294,11 @@ def _allowance_words(reason: str) -> bool:
 
 def _from_a_page(entry) -> bool:
     """Whether another page prepared the entry (the year-end allowance, PostGrid's
-    bill): that page says that a second board member approves it."""
+    bill), or the one it reverses: a second board member approves it."""
     from comms.models import PostGridTrueUp
 
+    if entry.reverses_id and _from_a_page(entry.reverses):
+        return True
     if _allowance_words(entry.reason):
         return True
     with system_access("journal entry: whether PostGrid's bill prepared it"):
@@ -352,7 +354,8 @@ def enter(
         lines = _clean_lines(lines)
     kinds = _claim_accounts(lines, actor=actor, request=request) if reverses is None else {}
     total = sum(x.debit_cents for x in lines)
-    fits = typed and not _allowance_words(reason) and small(total, lines)
+    prepared = _allowance_words(reason) or (reverses is not None and _from_a_page(reverses))
+    fits = typed and not prepared and small(total, lines)
     alone = can(actor, ACTION) and approval_rules.alone(RULE, actor, request, within_limit=fits)
     with transaction.atomic():
         if reverses is not None:

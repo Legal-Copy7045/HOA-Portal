@@ -104,10 +104,9 @@ def _to_own(version, actor) -> bool:
     from operations import bills
     from operations.models import Vendor
 
-    to = _plain(version.recipient_name)
+    name = version.recipient_name
     where = " ".join(bills._address_key(version.recipient_address))
-    me = _plain(display_name(actor))
-    if me and (me in to or to in me):
+    if _names(name, display_name(actor)):
         return True
     with system_access("one approver: a letter to one's own home"):
         for lot in Lot.objects.all():
@@ -115,22 +114,26 @@ def _to_own(version, actor) -> bool:
             if street and street in where and conflicts.party_to_lots(actor, {lot.pk}):
                 return True
         for person in Person.objects.all():
-            names = {_plain(person.display_name), _plain(person.legal_name)} - {""}
-            if any(n in to for n in names) and conflicts.shares_a_home(
-                actor, person, override=False
-            ):
+            theirs = _names(name, person.display_name) or _names(name, person.legal_name)
+            if theirs and conflicts.shares_a_home(actor, person, override=False):
                 return True
     return any(
-        _names_vendor(version.recipient_name, v) and conflicts.is_own(actor, v)
+        any(_names(name, n) for n in bills._vendor_names(v)) and conflicts.is_own(actor, v)
         for v in Vendor.objects.all()
     )
 
 
-def _names_vendor(to: str, vendor) -> bool:
+def _names(to: str, name: str) -> bool:
+    """Whether ``to`` may mean ``name``: one holds the other, or its words."""
     from operations import bills
 
-    names = bills._vendor_names(vendor)
-    return any(bills.similar_name(to, n) or _plain(n) in _plain(to) for n in names if _plain(n))
+    x, y = _plain(to), _plain(name)
+    if not x or not y:
+        return False
+    # Without initials and titles: "Ms. Casey Reed" is Casey A. Reed.
+    long_x, long_y = ({w for w in t.split() if len(w) > 2} for t in (x, y))
+    same = min(len(long_x), len(long_y)) >= 2 and (long_x <= long_y or long_y <= long_x)
+    return y in x or x in y or same or bills.similar_name(to, name)
 
 
 def still_within(kind: str, fits, error) -> None:

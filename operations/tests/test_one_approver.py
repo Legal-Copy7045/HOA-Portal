@@ -328,6 +328,13 @@ def test_nobody_finishes_alone_later_what_a_page_prepared(books_day, books, clie
     assert 'value="approve"' not in shown
     adjustments.approve(entry, actor=w.board2, request=fresh(w.board2))
     assert adjustments.status(entry) == "approved"
+    entry = type(entry).objects.get(pk=entry.pk)
+    undo = adjustments.reverse(
+        entry, entry_on=NOV10, reason="Wrong", actor=w.board, request=fresh(w.board)
+    )
+    assert adjustments.status(undo) == "waiting"  # two approved it, so two undo it
+    with pytest.raises(adjustments.JournalError, match="different board member"):
+        adjustments.approve(undo, actor=w.board, request=fresh(w.board))
 
 
 def test_a_letter_to_oneself_or_ones_home_needs_another_member(homes):
@@ -345,9 +352,8 @@ def test_a_letter_to_oneself_or_ones_home_needs_another_member(homes):
 
 
 def test_a_letter_to_ones_own_written_differently_needs_another_member(homes, monkeypatch):
-    from community.models import Lot
+    from community.models import Lot, Person
     from core import conflicts
-    from core.people import display_name
     from operations.models import Vendor
 
     w = homes
@@ -363,7 +369,8 @@ def test_a_letter_to_ones_own_written_differently_needs_another_member(homes, mo
     assert not one_approver.letter(v, w.board)
     v.recipient_address = "PO Box 9, Lakeview, PA 19000"
     assert one_approver.letter(v, w.board)
-    v.recipient_name = f"Ms. {display_name(w.owner_a)}"
+    Person.objects.unscoped("t").filter(user=w.owner_a).update(display_name="Casey A. Reed")
+    v.recipient_name = "Ms. Casey Reed"
     assert one_approver.letter(v, w.board)
     monkeypatch.setattr(conflicts, "shares_a_home", lambda a, p, **k: p.user_id == w.owner_a.pk)
     assert not one_approver.letter(v, w.board)
