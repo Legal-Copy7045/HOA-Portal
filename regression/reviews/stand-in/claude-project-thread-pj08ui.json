@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-pj08ui",
- "reviewed_commit": "ffc1843e024c828170c471b08b1d3c0a2e71e245",
- "reviewed_at": "2026-12-25 03:09 UTC",
+ "reviewed_commit": "450930fabdb6b6fd0b5547ffd2d428b374788b24",
+ "reviewed_at": "2026-12-25 04:50 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 4,
+ "passes": 2,
  "findings": [
   {
    "id": "BUG-001",
@@ -104,7 +104,7 @@
    "file": "core/maskcopy_fields.py",
    "line": 813,
    "outcome": "catch-up",
-   "note": "Emptying the version could clash for one person's two approvals (CodeRabbit), so it is kept; in a masked copy such a vendor starts its approvals again",
+   "note": "The version is hashed again in the copy; such a vendor starts its approvals again there",
    "issue": "#615"
   },
   {
@@ -152,6 +152,44 @@
    "line": 287,
    "outcome": "fixed",
    "note": "Same point as SIR-503"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A sole board member's own matter is still not recorded in packets and minutes when their second-factor check is fresh",
+   "file": "governance/packet_sections.py",
+   "line": 760,
+   "outcome": "fixed",
+   "note": "Recorded by whose matter it is, without the sole member's exception; test covers it"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A masked copy keeps an unsalted hash of a vendor's real name and email",
+   "file": "core/maskcopy_fields.py",
+   "line": 815,
+   "outcome": "fixed",
+   "note": "Hashed again with the copy's salt"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Minutes filed for a sole board member still don't record their own matter when it is a private written consent or a withdrawn item",
+   "file": "governance/minutes_withheld.py",
+   "line": 26,
+   "outcome": "catch-up",
+   "note": "Point 1",
+   "issue": "#675"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "When a second board member joins, a packet passed over while the first sat alone stays open until the night, or for good once its meeting has begun",
+   "file": "governance/packets.py",
+   "line": 967,
+   "outcome": "catch-up",
+   "note": "Point 2",
+   "issue": "#675"
   }
  ]
 }

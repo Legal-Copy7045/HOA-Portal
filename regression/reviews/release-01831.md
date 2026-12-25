@@ -22,9 +22,12 @@ A second full round ran on 2026-12-25 on the release rebuilt on the final 0.183.
 - **SIR-505, BUG-002 (info):** the page with the earlier certified minutes and the Verify page now say the same about it.
 - **SIR-506 (info):** a weekly update of the intrusion monitoring alone could be reported as not checked.
 
+A short third round read those last fixes: 4 low points, of which SIR-001 (the record was not made while the sole member had just passed the sign-in check) and SIR-002 (the masked copy kept a hash of a vendor's name and email) are fixed.
+
 ## Left for the catch-up releases
 
-- **SIR-504 (low):** in a masked test copy, a vendor that waits for its second approval starts again. Emptying the kept version there could stop the copy from being made, so that fix was taken back (#615).
+- **SIR-509, SIR-510 (low):** two narrower cases of a sole board member who is joined by a second one (#675).
+- **SIR-504 (low):** in a masked test copy, a vendor that waits for its second approval starts again. Emptying the kept version there could stop the copy from being made, so it is hashed again instead (#615).
 - **SIR-507 (low):** a packet the portal makes again overnight can carry the name of a serving member who did not build it; a separate audit line says so (#615).
 - **EXP-001 (low):** an older stored version of a member's own packet copy still names a paper withheld from them since. The paper itself stays closed. Older than this release.
 

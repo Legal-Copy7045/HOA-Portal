@@ -247,13 +247,15 @@ def test_no_packet_is_made_again_for_a_sole_board_member_until_somebody_joins(se
 def test_what_is_built_for_a_sole_board_member_still_records_their_own_matter(seats, monkeypatch):
     """CodeRabbit on 0.183.1: a second member ends the exception (D177), and the packet and the
     minutes made before are closed to them only by what was recorded then."""
-    from core import sole_board
+    from core import conflicts, sole_board
     from governance import packet_sections, packets
     from governance.models import MeetingPacket
 
     with system_access("t"):
         item, coming = _coming_with_their_matter(seats, listed=True)
         monkeypatch.setattr(sole_board, "applies", lambda user, **k: user == seats[2])
+        # Alone, and just checked: they may act on it, and it is still their own matter.
+        monkeypatch.setattr(conflicts, "own_matter", lambda *a, **k: False)
         assert item.pk in packet_sections.recused_members(coming)[seats[2]]  # the minutes ask this
         packets.build_packet(coming, variant="board", actor=seats[0])
         assert MeetingPacket.objects.filter(variant="recused", member=seats[2]).exists()
