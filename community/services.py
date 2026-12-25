@@ -3061,7 +3061,7 @@ def set_rule(
 # Said when the first charge date turned automatic posting on (D-GOLIVE-FIXES).
 AUTO_POST_ON = (
     "Automatic monthly posting is on too, so the charge goes onto every home on the 1st. "
-    "You can turn it off in Community settings."
+    "If you would rather post by hand, change Post the monthly charge automatically."
 )
 
 
@@ -3070,7 +3070,9 @@ def _auto_post_with_first_charge(*, citation: str, actor, request) -> bool:
     resolution. A yes or no the board has recorded stays. True when it was turned on."""
     from community.models import GoverningRule
 
-    if GoverningRule.objects.filter(key="dues.auto_post").exclude(value="").exists():
+    # Under the row's lock, so a "no" saved at the same moment is never replaced.
+    row, _new = GoverningRule.objects.select_for_update().get_or_create(key="dues.auto_post")
+    if row.value != "":
         return False
     set_rule(key="dues.auto_post", value="true", citation=citation, actor=actor, request=request)
     return True

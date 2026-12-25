@@ -174,3 +174,68 @@ def test_an_opened_or_expired_letter_is_not_waiting_to_be_mailed():
     assert status() == "letter_ready"
     assert status(opened_at=now) == "opened"
     assert status(expires_at=now - datetime.timedelta(days=1)) == "no_email"
+
+
+# --- What the reviews found ----------------------------------------------------------------
+
+
+def test_one_queued_before_sign_ups_closed_is_canceled_not_lost(production, board):
+    owner = _owner("Pat Imaginary", "pat.i@example.com")
+    _open_signups()
+    inv = services.create_invitation(person=owner, actor=board)
+    MailHold.objects.update(signups_open=False)
+    assert services.send_invitation_email(inv.pk) is False
+    with system_access("t"):
+        inv.refresh_from_db()
+    assert inv.sent_at is None and inv.status == "revoked"
+    assert _status(owner)["status"] == "not_invited"
+
+
+def test_an_owner_cannot_invite_a_co_owner_while_closed(production):
+    from accounts import home_signup
+
+    lot = LotFactory()
+    me = make_member(lots=[lot], email="me.owner@example.com")
+    other = community.record_person(
+        display_name="Pat Imaginary", email="pat.i@example.com", actor=SYSTEM
+    )
+    community.record_ownership(person=other, lot=lot, start_date=days_ago(30), actor=SYSTEM)
+    with pytest.raises(home_signup.HomeSignupError, match="opens sign-ups"):
+        home_signup.invite_co_owner(me, other.pk)
+    assert _count() == 0
+
+
+def test_a_buyers_invitation_waits_for_sign_ups(production, board):
+    from community import transfer_flow
+
+    owner = _owner("Pat Imaginary", "pat.i@example.com")
+    assert transfer_flow.buyer_how(owner) == "closed"
+    with system_access("t"):
+        lot_id = owner.ownerships.first().lot_id
+    with mock.patch("community.transfer_flow._queue") as queue:
+        transfer_flow.send_queued(lot_id, [owner.pk], board.pk, attempt=1)
+    assert queue.call_args[0][1] == [owner.pk]
+
+
+def test_a_letter_nobody_mailed_is_not_a_slow_sign_up(board):
+    features.set_feature("paper_invitations", True, actor=board)
+    owner = _owner("Morgan Paperless", "")
+    rollout.print_letters([owner.pk], actor=board)
+    with system_access("t"):
+        Invitation.objects.update(created_at=timezone.now() - datetime.timedelta(days=20))
+    assert rollout.stale_person_ids() == []
+    with system_access("t"):
+        Invitation.objects.update(mailed_at=timezone.now())
+    assert rollout.stale_person_ids() == [owner.pk]
+
+
+@pytest.mark.parametrize(
+    ("post", "status"), [("service", "invited"), ("service_queued", "letter_ready")]
+)
+def test_only_a_letter_the_service_took_counts(board, post, status):
+    features.set_feature("paper_invitations", True, actor=board)
+    owner = _owner("Morgan Paperless", "")
+    sent = {"mailing_id": 1, "post": post}
+    with mock.patch("comms.document_send.send", return_value=sent):
+        assert rollout.mail_letters([owner.pk], actor=board)["sent"] == 1
+    assert _status(owner)["status"] == status

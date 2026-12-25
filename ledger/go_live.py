@@ -417,7 +417,7 @@ def board_items(user, today: datetime.date | None = None) -> list:
                 "Finance overview",
                 "Open mail to the community: owners get no statements yet",
                 f"The first portal charge is {_day(first)}. The pre-launch message hold keeps "
-                "every statement and notice back, but automatic payments are still taken.",
+                "every statement and notice back; automatic payments don't wait for it.",
                 reverse("mail_hold"),
                 "danger" if today >= first else "warning",
                 first,

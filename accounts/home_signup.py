@@ -375,6 +375,13 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
             f"The board has already sent {person.display_name} an invitation. "
             "They can use that one."
         )
+    from accounts import rollout
+
+    if rollout.signups_closed():
+        # The message hold would drop it (D-GOLIVE-FIXES): never called sent.
+        raise HomeSignupError(
+            "Invitations can't go out until the board opens sign-ups. Try again then."
+        )
     on_file = normalize_email_address(person.email or "")
     if holds_a_seat_office_or_role(person.pk):
         # Never an owner's to start, whichever address it goes to: a seat, office

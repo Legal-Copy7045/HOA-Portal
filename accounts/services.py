@@ -368,6 +368,21 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
             return False
         if invitation.channel not in (InvitationChannel.EMAIL, InvitationChannel.COOWNER):
             return False
+        from comms import mailhold
+
+        if mailhold.invitation_held(invitation.email):
+            # Sign-ups closed since it was queued: canceled, so the person shows as not
+            # invited and is invited again later, instead of a lost email shown as sent.
+            invitation.revoked_at = timezone.now()
+            invitation.token_hash = ""  # nosec B105 - clearing a hash, not a secret
+            invitation.save(update_fields=["revoked_at", "token_hash"])
+            record_event(
+                "invite.revoked",
+                target=invitation,
+                channel=Channel.WORKER,
+                metadata={"person_id": invitation.person_id, "reason": "signups_closed"},
+            )
+            return False
         invitation.token_hash = _hash(token)
         invitation.sent_at = timezone.now()
         invitation.send_count += 1

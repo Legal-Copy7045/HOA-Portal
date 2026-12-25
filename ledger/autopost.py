@@ -79,13 +79,17 @@ def _missed_by_hand(now=None) -> dict | None:
 
     first = go_live.first_charge_on()
     today = _now(now).date()
-    if first is None or today.day < MANUAL_FROM_DAY:
+    if first is None or today <= first or today.day < MANUAL_FROM_DAY:
         return None
     if go_live.period_before_first_charge(today.year, today.month):
         return None
     status = services.auto_post_status(now)
     if status["homes"] or not status["missed"]:
         return None
+    from ledger.dues import amount_for
+
+    if not amount_for(today.year, today.month):
+        return None  # no monthly charge to post: the Setup guide asks for the amount
     return {
         **status,
         "reason": "",
@@ -143,8 +147,8 @@ def check_and_alert(now=None) -> bool:
         settings_link = settings.PORTAL_BASE_URL + reverse("community_settings")
         why = (
             f"The monthly {{term}} for {m['month']:%B %Y} isn't on any home yet, so nobody has "
-            "been charged. Automatic posting is off; to have it post itself on the 1st, turn it "
-            f"on in Community settings:\n{settings_link}#rule-dues.auto_post\n\n"
+            "been charged. Automatic posting is off. To have it post itself on the 1st, "
+            f"change that here:\n{settings_link}#rule-dues.auto_post\n\n"
         )
     else:
         why = (

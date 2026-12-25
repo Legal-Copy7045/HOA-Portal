@@ -5,13 +5,15 @@ data here is fictional."""
 
 from __future__ import annotations
 
+from unittest import mock
+
 import pytest
 from django.urls import reverse
 
 from community import register_import as ri
 from community.models import ContactMethod, ContactProfile, Person
-from community.tests.factories import make_member
-from community.tests.test_register_emails import _fresh, _import, _upload
+from community.tests.factories import LotFactory, make_member
+from community.tests.test_register_emails import _fresh, _import, _owner, _upload
 from core.scoping import system_access
 from documents.models import ScanResult
 
@@ -143,3 +145,57 @@ def test_a_second_homes_other_mailing_address_is_said(client, board):
     with system_access("t"):
         pat = Person.objects.get(email="pat.i@example.com")
     assert _profile(pat).mail_street == "PO Box 9"
+
+
+def test_another_phone_on_record_is_kept_and_said(client, board):
+    pat = _person()
+    with system_access("t"):
+        ContactMethod.objects.create(person=pat, kind="phone", value="+16105550111")
+    record = _upload(client, _csv(PAT.format("215-555-0100", ",,,")))
+    _page, result = _plan(client, record)
+    assert result.contacts == [] and [n.message for n in result.notes] == [ri.OTHER_PHONE]
+    _import(client, record)
+    assert _phones(pat) == ["+16105550111"]
+
+
+def test_someone_who_signs_in_is_told(client, board):
+    member = make_member(email="pat.i@example.com")
+    with system_access("t"):
+        Person.objects.filter(pk=member.person.pk).update(
+            display_name="Pat Imaginary", email="pat.i@example.com"
+        )
+    second = "2,102 Fictional Lane,Pat Imaginary,pat.i@example.com,2019-06-14,215-555-0100,"
+    record = _upload(client, _csv(PAT.format("215-555-0100", POST), second + POST))
+    with mock.patch("community.services._staff_change_notice") as told:
+        _import(client, record)
+    assert told.call_args_list and told.call_args_list[0][0][0].pk == member.person.pk
+    assert len(_phones(member.person)) == 1
+    assert _profile(member.person).mail_street == "PO Box 9"
+
+
+def test_a_shared_email_never_carries_the_other_owners_details(client, board):
+    record = _upload(
+        client,
+        _csv(
+            PAT.format("", ",,,"),
+            "2,102 Fictional Lane,Casey Madeup,pat.i@example.com,2019-06-14,215-555-0100," + POST,
+        ),
+    )
+    _import(client, record)
+    with system_access("t"):
+        pat = Person.objects.get(display_name="Pat Imaginary")
+    assert _phones(pat) == [] and _profile(pat) is None
+
+
+def test_details_come_too_when_the_file_fills_in_the_email(client, board):
+    lot = LotFactory(number=1, street_address="100 Fictional Lane")
+    pat = _owner(lot, "Pat Imaginary")
+    record = _upload(
+        client,
+        _csv(
+            PAT.format("", ",,,"),
+            "2,102 Fictional Lane,Pat Imaginary,pat.i@example.com,2019-06-14,215-555-0100," + POST,
+        ),
+    )
+    _import(client, record)
+    assert len(_phones(pat)) == 1 and _profile(pat).mail_street == "PO Box 9"

@@ -107,8 +107,8 @@ def test_the_first_charge_date_turns_automatic_posting_on(w):
 
 def test_the_first_charge_date_is_the_next_automatic_posting(client, w):
     _rule("golive.first_charge_on", "2027-04-01")
-    client.force_login(w["board"])
     with _on(2027, 1, 20):
+        client.force_login(w["board"])
         page = client.get(reverse("ledger_home")).content.decode()
         assert "Next: April 2027 on Apr 1, 2027." in page and "Next: February" not in page
 
@@ -200,3 +200,14 @@ def test_a_date_recorded_before_the_change_asks_about_posting(w):
         assert _items(w["board"], words) and not _items(w["manager"], words)
         _rule("dues.auto_post", "false")
         assert not _items(w["board"], words)
+
+
+def test_nothing_is_told_by_the_day_itself_or_with_no_amount(w):
+    _rule("dues.auto_post", "false")
+    _rule("golive.first_charge_on", "2027-04-15")
+    with _on(2027, 4, 15):
+        assert autopost.missed() is None
+    with _on(2027, 4, 16):
+        assert autopost.missed() is not None
+        _rule("dues.monthly_cents", "0")
+        assert autopost.missed() is None

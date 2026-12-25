@@ -180,6 +180,7 @@ class Check:
     # has none on record ({"lot", "person_id", "phone", "mailing"}), added with the home
     # the import gives them (D-GOLIVE-FIXES; before, only a second upload offered them).
     contacts: list = field(default_factory=list)
+    household_contacts: list[int] = field(default_factory=list)  # the same, for these
     # The sole board member's own homes (D177; owner 2026-12-16: "the home
     # owners import needs to allow the single member to import themselves"):
     # planned like any other home whether or not their passkey or app check
@@ -829,55 +830,112 @@ def _plan_contacts(result: Check, known: dict[str, int], *, actor, sole: bool) -
     from community.models import ContactProfile
     from core import phones as phone_rules
 
+    # Someone whose missing email this same file fills in is known by it then.
+    known = {**known, **{f["email"]: f["person_id"] for f in result.emails}}
     rows = [
         (number, known.get(o["email"].lower()), o)
         for number, owners in sorted(result.fill.items())
         for o in owners
         if o["email"] and (o.get("phone") or o.get("mailing"))
     ]
-    # One person has one mailing address: a second home's different one is said, not lost.
-    first: dict[str, dict] = {}
-    for number, _pid, o in rows:
-        if o.get("mailing"):
-            kept = first.setdefault(o["email"].lower(), o["mailing"])
-            if not _same_mailing(kept, o["mailing"]):
-                result.notes.append(Problem(SECOND_MAILING, lot=number))
     ids = {pid for _n, pid, _o in rows if pid}
-    if not ids:
-        return
     phones, on_file = _profiles(ids)
     with system_access("register import: people matched"):
-        names = {
-            pk: {services.name_key(name), services.name_key(legal)} - {""}
-            for pk, name, legal in Person.objects.filter(pk__in=ids).values_list(
-                "pk", "display_name", "legal_name"
-            )
+        people = {p.pk: p for p in Person.objects.filter(pk__in=ids)}
+        chose_post = {
+            p.person_id
+            for p in ContactProfile.objects.filter(person_id__in=ids)
+            if p.mail_to_home is not None or p.mail_street
         }
-        chosen_post = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=ids)}
-    planned: set[int] = set()
+
+    def note(message: str, number: int) -> None:
+        result.notes.append(Problem(message, lot=number))
+
+    # One person has one mailing address and here one phone: the first the file gives.
+    first: dict[tuple, dict] = {}
     for number, pid, o in rows:
-        if not pid or services.name_key(o["name"]) not in names.get(pid, set()):
+        name = services.name_key(o["name"])
+        person = people.get(pid)
+        if person is not None and name not in (
+            services.name_key(person.display_name),
+            services.name_key(person.legal_name),
+        ):
             continue  # someone else's email: never their details
-        profile = chosen_post.get(pid)
-        has_post = profile is not None and (
-            profile.mail_to_home is not None or bool(profile.mail_street)
-        )
+        who = (o["email"].lower(), name)
         tel = phone_rules.tel(o["phone"]) if o.get("phone") else ""
-        if tel and pid in phones and tel in phones[pid]["tels"]:
-            tel = ""
-        mailing = o.get("mailing") if pid not in planned else None
-        if mailing and has_post:
+        mailing = o.get("mailing")
+        if mailing and pid in chose_post:
             if not _same_mailing(mailing, on_file.get(pid)):
-                result.notes.append(Problem(OTHER_MAILING, lot=number))
+                note(OTHER_MAILING, number)
             mailing = None
+        if mailing and not _same_mailing(first.setdefault(who, mailing), mailing):
+            note(SECOND_MAILING, number)
+            mailing = None
+        if person is None:
+            continue  # recorded by this import, with these details
+        if tel and pid in phones:
+            if tel not in phones[pid]["tels"]:
+                note(OTHER_PHONE, number)
+            tel = ""
         if not tel and not mailing:
             continue
-        if _own_or_alone(result, actor, Person(pk=pid), number, sole=sole):
-            result.notes.append(Problem(HOUSEHOLD_CONTACTS, lot=number))
+        if _own_or_alone(result, actor, person, number, sole=sole):
+            result.household_contacts.append(number)
+            note(HOUSEHOLD_CONTACTS, number)
             continue
-        if mailing:
-            planned.add(pid)
         result.contacts.append({"lot": number, "person_id": pid, "phone": tel, "mailing": mailing})
+
+
+def _add_contacts(
+    person, *, name: str, planned: dict | None, given: dict, made: dict, alone: bool, **who
+):
+    """What the check planned for someone on record before, or what this row gives
+    someone the import has just recorded for another home (the same name only)."""
+    from community import services
+    from core import conflicts
+
+    if person.pk in made:
+        if made[person.pk] == services.name_key(name) and (
+            given.get("phone") or given.get("mailing")
+        ):
+            services.record_imported_contact(
+                person, phone=given.get("phone") or "", mailing=given.get("mailing"), **who
+            )
+        return
+    if not planned:
+        return
+    if alone:  # the sole board member's own household (D177), as the emails are recorded
+        conflicts.record_own_step(
+            who["actor"],
+            person,
+            area="register",
+            action="fill_contact",
+            request=who["request"],
+            household=True,
+        )
+    if person.user_id is None or person.user_id == getattr(who["actor"], "pk", None):
+        services.record_imported_contact(
+            person, phone=planned["phone"], mailing=planned["mailing"], **who
+        )
+        return
+    # They sign in: told, as of any contact detail the board changes.
+    with system_access("register import: phone on record"):
+        listed = bool(planned["phone"]) and services._phone_on_list(person, planned["phone"])
+    if planned["phone"] and not listed:
+        services.add_contact_method(
+            person, kind="phone", value=planned["phone"], untyped=True, **who
+        )
+    if planned["mailing"]:
+        m = planned["mailing"]
+        services.record_mailing_address(
+            person,
+            street=m["street"],
+            city=m["city"],
+            state=m["state"],
+            zip_code=m["zip"],
+            via="register_import",
+            **who,
+        )
 
 
 CONFLICT_OWNERS = (
@@ -910,6 +968,10 @@ HOUSEHOLD_EMAILS = (
 HOUSEHOLD_CONTACTS = (
     "an owner here shares a home with you: their phone and mailing address are left for "
     "another board member"
+)
+OTHER_PHONE = (
+    "an owner here has another phone on record; it is kept. Add the file's on their page if "
+    "it is right"
 )
 OTHER_MAILING = (
     "an owner here already has a different choice for their mail on record; it is kept. "
@@ -1385,7 +1447,7 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
                 metadata={"emails": filled},
             )
         contacts = {(c["lot"], c["person_id"]): c for c in result.contacts}
-        made: set[int] = set()  # people this import records
+        made: dict[int, str] = {}  # people this import records -> their name's key
         for number, owners in result.fill.items():
             with system_access("register import: lot"):
                 lot = Lot.objects.filter(number=number).first()
@@ -1415,7 +1477,7 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
                         request=request,
                     )
                     created_people += 1
-                    made.add(person.pk)
+                    made[person.pk] = services.name_key(owner["name"])
                     if owner.get("phone") or owner.get("mailing"):
                         services.record_imported_contact(
                             person,
@@ -1426,17 +1488,16 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
                         )
                 else:
                     matched_people += 1
-                    # Someone this import recorded for another home: what that row
-                    # left out. Someone on record before: what the check planned.
-                    extra = owner if person.pk in made else contacts.get((number, person.pk))
-                    if extra and (extra.get("phone") or extra.get("mailing")):
-                        services.record_imported_contact(
-                            person,
-                            phone=extra.get("phone") or "",
-                            mailing=extra.get("mailing"),
-                            actor=actor,
-                            request=request,
-                        )
+                    _add_contacts(
+                        person,
+                        name=owner["name"],
+                        planned=contacts.get((number, person.pk)),
+                        given=owner,
+                        made=made,
+                        alone=number in result.alone_lots,
+                        actor=actor,
+                        request=request,
+                    )
                 kind = owner["kind"] or (
                     OwnershipType.JOINT if len(owners) > 1 else OwnershipType.SOLE
                 )
@@ -1553,6 +1614,7 @@ def refuse_own_stages(result: Check, *, actor, request=None) -> None:
         (result.own_stages, "collection", "carry_over"),
         (result.own_emails, "register", "fill_email"),
         (result.household_emails, "register", "fill_email"),
+        (result.household_contacts, "register", "fill_contact"),
     ):
         if not numbers:
             continue

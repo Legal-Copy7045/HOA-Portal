@@ -560,6 +560,10 @@ def stale_person_ids(days: int | None = None, now=None) -> list[int]:
         signed = Person.objects.filter(user__isnull=False, user_id__in=enrolled).values("pk")
         first = (
             Invitation.objects.filter(person_id__in=owners, revoked_at__isnull=True)
+            # A letter nobody mailed or opened invited nobody yet.
+            .exclude(
+                channel=InvitationChannel.PAPER, mailed_at__isnull=True, opened_at__isnull=True
+            )
             .exclude(person_id__in=signed)
             .values("person_id")
             .annotate(first=Min("created_at"))
@@ -985,7 +989,8 @@ def _mail_letters(person_ids, *, mail_class: str, actor, request) -> dict:
         post = result["post"]
         if post in ("service", "service_queued"):
             out["sent"] += 1
-            record_mailed([i.pk for i in invs], actor=actor, request=request)
+            if post == "service":  # DocuPost's is marked once it says it was mailed
+                record_mailed([i.pk for i in invs], actor=actor, request=request)
         elif post == "service_test":
             out["test"] += 1
         elif post == "service_failed":

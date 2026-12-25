@@ -293,7 +293,9 @@ def buyer_how(person: Person | None, email: str = "") -> str:
     email = person.email if person is not None else email
     usable = bool(email) and not (person is not None and _bouncing(person))
     if usable:
-        return "email"
+        from comms import mailhold
+
+        return "closed" if mailhold.invitation_held(email) else "email"
     return "letter" if _paper_on() else "none"
 
 
@@ -1453,8 +1455,9 @@ def send_queued(lot_id: int, person_ids, actor_id: int, attempt: int = 1) -> int
             if p.pk in owners and p.pk not in waiting
         ]
     result = rollout.send_capped(people, actor=actor)
-    if result.capped_ids and attempt < QUEUE_DAYS:
-        _queue(lot_id, result.capped_ids, actor_id, attempt=attempt + 1)
+    later = result.capped_ids + result.closed_ids  # sign-ups may open again
+    if later and attempt < QUEUE_DAYS:
+        _queue(lot_id, later, actor_id, attempt=attempt + 1)
     record_event(
         "transfer_flow.queued_sent",
         actor=actor,

@@ -18,12 +18,12 @@
 - feature: "While owner sign-ups are closed an owner's invitation, setup link or reminder is refused with the way to open them, and never recorded or counted as sent; board members and sysadmins are still invited"
   since: "0.183.2"
   docs: docs/decisions.md
-  match: ["^unit:accounts/tests/test_closed_signups\\.py::test_(an_owner_is|a_board_member|a_batch|no_reminder|the_page_says|nothing_changes|a_buyer)", "^scenarios:scenarios: area_people_setup::test_an_owner_is_never_shown"]
+  match: ["^unit:accounts/tests/test_closed_signups\\.py::test_(an_owner_is|a_board_member|a_batch|no_reminder|the_page_says|nothing_changes|a_buyer|one_queued|an_owner_cannot)", "^scenarios:scenarios: area_people_setup::test_an_owner_is_never_shown"]
 - feature: "A printed invitation letter reads Letter not mailed yet until it is recorded as mailed or the print-and-mail service takes it"
   since: "0.183.2"
   docs: docs/decisions.md
-  match: ["^unit:accounts/tests/test_closed_signups\\.py::test_(a_letter_counts|an_opened_or_expired)"]
-- feature: "Register import: owners already in the portal get the file's phone and mailing address when they have none (a fresh check first, same name only); a different address is listed and the record kept"
+  match: ["^unit:accounts/tests/test_closed_signups\\.py::test_(a_letter_counts|a_letter_nobody|only_a_letter|an_opened_or_expired)"]
+- feature: "Register import: owners already in the portal get the file's phone and mailing address when they have none (a fresh check first, same name only, someone who signs in is told); a different one is listed and the record kept"
   since: "0.183.2"
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_register_matched_contacts\\.py::"]
