@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-010zpz",
- "reviewed_commit": "2a2622d0f07c50c473cf5ada7676d54cd8e9307c",
- "reviewed_at": "2026-12-25 15:25 UTC",
+ "reviewed_commit": "db64c3ba0391a1f96bb3abc285395f610790d70b",
+ "reviewed_at": "2026-12-25 15:52 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 8,
+ "passes": 10,
  "findings": [
   {
    "id": "BUG-001",
@@ -328,6 +328,92 @@
    "line": 56,
    "outcome": "fixed",
    "note": "same fix as SIR-533"
+  },
+  {
+   "id": "SIR-551",
+   "severity": "low",
+   "title": "A request can still be approved after Stripe already showed its refund, and the approver is told to make it",
+   "file": "payments/refund_requests.py",
+   "line": 542,
+   "outcome": "fixed",
+   "note": "refused at approval"
+  },
+  {
+   "id": "SIR-552",
+   "severity": "info",
+   "title": "Credit no longer kept after a refund item is closed with a note waits for the cancel before it pays open charges",
+   "file": "payments/refund_requests.py",
+   "line": 195,
+   "outcome": "catch-up",
+   "note": "rare or wording",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-553",
+   "severity": "info",
+   "title": "The nightly count of a partly used transfer reads the whole journal once for every pair of days",
+   "file": "ledger/reserve_due.py",
+   "line": 331,
+   "outcome": "fixed",
+   "note": "stops at once when nothing is owed"
+  },
+  {
+   "id": "SIR-554",
+   "severity": "info",
+   "title": "'Fed. ID No.' and 'Employer's ID' without dashes still don't stop a certificate from being read",
+   "file": "operations/certificate_reader.py",
+   "line": 57,
+   "outcome": "catch-up",
+   "note": "rare or wording",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-561",
+   "severity": "low",
+   "title": "Approving a refund that Stripe already shows says 'Make the refund at Stripe' above a page that says to cancel it",
+   "file": "payments/views.py",
+   "line": 1068,
+   "outcome": "fixed",
+   "note": "same fix as SIR-551"
+  },
+  {
+   "id": "SIR-562",
+   "severity": "info",
+   "title": "A refund of another amount that later fails at Stripe has already let the kept credit go",
+   "file": "payments/refund_requests.py",
+   "line": 687,
+   "outcome": "catch-up",
+   "note": "rare or wording",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-563",
+   "severity": "info",
+   "title": "The daily look-back still counts as finished when a payment's check fails for a reason other than Stripe",
+   "file": "payments/sync.py",
+   "line": 413,
+   "outcome": "catch-up",
+   "note": "rare or wording",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-564",
+   "severity": "info",
+   "title": "A transfer that is not used up makes the nightly job rebuild the books hundreds of times under the books' lock",
+   "file": "ledger/reserve_due.py",
+   "line": 331,
+   "outcome": "fixed",
+   "note": "same fix as SIR-553"
+  },
+  {
+   "id": "SIR-565",
+   "severity": "info",
+   "title": "'Fed. ID', 'Taxpayer No.' and 'SS No.' before a number without dashes still don't stop a certificate from being read",
+   "file": "operations/certificate_reader.py",
+   "line": 56,
+   "outcome": "catch-up",
+   "note": "rare or wording",
+   "issue": "#744"
   }
  ]
 }

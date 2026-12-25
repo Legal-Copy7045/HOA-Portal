@@ -143,6 +143,16 @@ def test_a_refund_of_another_amount_ends_it(approved):
     assert _open(approved) == {dues.pk: 15_000}
 
 
+def test_a_refund_of_another_amount_pays_the_month_posted_before_it(approved):
+    dues = _post_month(approved)
+    assert _open(approved) == {dues.pk: 20_000}
+    approved["fake"].refunds[approved["payment"].charge_id] = [
+        {"id": "re_test_other2", "amount": 1_000, "status": "succeeded"}
+    ]
+    sync.poll_recorded()
+    assert _open(approved) == {dues.pk: 15_000}
+
+
 def test_a_check_refund_never_leaves_the_kept_credit_short(approved):
     """Another refund recorded meanwhile takes credit first; nothing goes below zero."""
     dues = _post_month(approved)
