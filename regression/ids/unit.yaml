@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-54116
+# highest issued: UNIT-54131
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25964,3 +25964,18 @@ UNIT-54113: "payments/tests/test_bank_taken_back.py::test_the_daily_job_finds_on
 UNIT-54114: "payments/tests/test_bank_taken_back.py::test_refunds_are_still_seen_when_disputes_cannot_be_read"
 UNIT-54115: "payments/tests/test_bank_taken_back.py::test_an_approved_refund_of_it_is_stopped"
 UNIT-54116: "payments/tests/test_bank_taken_back.py::test_no_returned_check_fee_is_added_by_itself"
+UNIT-54117: "payments/tests/test_autopay_posted_late.py::test_the_payer_is_told_and_then_charged_once[card]"
+UNIT-54118: "payments/tests/test_autopay_posted_late.py::test_the_payer_is_told_and_then_charged_once[us_bank_account]"
+UNIT-54119: "payments/tests/test_autopay_posted_late.py::test_nothing_is_charged_unless_the_email_went_out"
+UNIT-54120: "payments/tests/test_autopay_posted_late.py::test_one_held_back_is_not_a_notice"
+UNIT-54121: "payments/tests/test_autopay_posted_late.py::test_paid_by_hand_first_it_is_not_charged"
+UNIT-54122: "payments/tests/test_autopay_posted_late.py::test_turned_off_first_it_is_not_charged"
+UNIT-54123: "payments/tests/test_autopay_posted_late.py::test_a_larger_amount_is_told_again"
+UNIT-54124: "payments/tests/test_autopay_posted_late.py::test_a_week_missed_is_told_again"
+UNIT-54125: "payments/tests/test_autopay_posted_late.py::test_posted_in_its_week_it_is_charged_as_usual"
+UNIT-54126: "payments/tests/test_autopay_posted_late.py::test_posted_after_the_last_run_of_its_week"
+UNIT-54127: "payments/tests/test_autopay_posted_late.py::test_set_up_after_the_due_day_it_starts_with_the_next_month"
+UNIT-54128: "payments/tests/test_autopay_posted_late.py::test_a_month_missed_long_ago_is_left_alone"
+UNIT-54129: "payments/tests/test_autopay_posted_late.py::test_a_yearly_payers_month_before_the_year_is_covered"
+UNIT-54130: "payments/tests/test_autopay_posted_late.py::test_above_the_boards_limit_it_still_waits_for_the_board"
+UNIT-54131: "payments/tests/test_autopay_posted_late.py::test_the_notice_changes_nothing_about_automatic_payments"

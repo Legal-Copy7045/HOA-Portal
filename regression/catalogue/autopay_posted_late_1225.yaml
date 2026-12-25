@@ -1,0 +1,5 @@
+# Automatic payment of a month posted late (D-AUTOPAY-LATE), 2026-12-25.
+- feature: "A month posted more than a week after its due day is still paid automatically: the payers are emailed the amount and the day first, and it is charged once, three days later"
+  since: "0.184.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:payments/tests/test_autopay_posted_late\\.py::"]

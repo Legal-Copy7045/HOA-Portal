@@ -5110,3 +5110,11 @@ A bank can take an ACH payment back for some weeks after it cleared. Stripe repo
 - **An inquiry** (the bank asks before it takes anything) reverses nothing. The board is asked to answer it, and the payment is followed until 120 days after the question.
 - **No fee is added.** The returned-check fee rule covers checks and payments recorded by hand; charging it for online payments would be a board decision.
 - **Not chosen**: reversing on any dispute, whatever its status, since an inquiry or a won dispute takes no money.
+
+## D-AUTOPAY-LATE. Automatic payment of a month posted late (2026-12-25)
+
+A month's charge posted more than a week after its due day was never charged automatically, and nobody was told.
+
+- **Told first, then charged**: the payers get an email with the amount and the day, three days ahead, and My account shows it. No charge without an email that went out, and a larger amount is told again.
+- **Only recent postings**: a month posted in the last 30 days, due after automatic payments were set up. Older ones stay with the owner.
+- **Not chosen**: charging at once, since the usual day has passed and the owner may have made other plans; and only telling, since the owner asked for automatic payment.

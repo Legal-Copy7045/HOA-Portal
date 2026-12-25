@@ -3310,6 +3310,14 @@ _SPECS = [
         "amount_cents",
         "period",
     ),
+    _spec(
+        "payments.autopay_late_notice",
+        "Payers told that a month posted late will be charged automatically",
+        "lot_id",
+        "account_id",
+        "period",
+        "amount_cents",
+    ),
     _spec("payments.autopay_detach_failed", "Stripe could not detach a payment method", "code"),
     # D47: schedule (monthly / once a year) and board review above the limit.
     _spec(

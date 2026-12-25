@@ -74,6 +74,7 @@ ABOUT_WORDS = {
     "live_minutes": "Meeting minutes",
     "presidents_letter": "Annual Board Letter",
     "autopay_lapsed": "Yearly automatic payment not made",
+    "autopay_late": "Automatic payment for a month posted late",
     "arc_signoff_closed": "Neighbor acknowledgment closed",
 }
 DOCUMENT_ABOUT = "document."  # comms.document_send.ABOUT_PREFIX: a document sent by email
