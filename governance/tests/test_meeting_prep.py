@@ -170,13 +170,17 @@ def test_its_packet_holds_the_draft_minutes_and_the_items_papers(w):
     last = meeting(w, days=-20, title="December board meeting")
     services.set_meeting_status(last, "held", actor=w["b1"])
     minutes = paper("December minutes", "minutes")
-    services.attach_minutes(last, minutes, actor=w["b1"])
     m = meeting(w)
+    assert meeting_prep.run()["packets"] == 1
+    with system_access("t"):  # nobody said whose minutes they are
+        assert not built(m).get(variant="board").items.exists()
+    services.attach_minutes(last, minutes, actor=w["b1"])
     quote = paper("Light quote", "financial")
     item(w, document_ids=[quote.pk])
     assert meeting_prep.run()["packets"] == 1
     with system_access("t"):
-        held = set(built(m).get(variant="board").items.values_list("document_id", flat=True))
+        packet = built(m).filter(variant="board").order_by("-pk").first()
+        held = set(packet.items.values_list("document_id", flat=True))
     assert {minutes.pk, quote.pk} <= held
 
 

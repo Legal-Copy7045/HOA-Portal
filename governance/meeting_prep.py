@@ -205,10 +205,16 @@ def _mark(meeting: Meeting, minutes, documents) -> str:
 
 
 def _build(meeting: Meeting, st: standing.State) -> bool:
+    from governance.services import minutes_approval
+
     latest = _latest_packet(meeting)
     if latest is not None and latest.built_by_id is not None:
         return False  # a person's packet stays theirs
     minutes = packets.default_draft_minutes(SYSTEM, meeting)
+    if minutes is not None:
+        held = Meeting.objects.filter(kind=meeting.kind, minutes_document=minutes).first()
+        if held is None or minutes_approval(held) is not None:
+            minutes = None  # only filed since: a person says whose minutes they are
     ids = packets.agenda_document_ids(meeting, owners=False)
     documents = list(
         packets.attachment_choices(SYSTEM, PacketVariant.BOARD).filter(pk__in=ids)[
@@ -229,7 +235,6 @@ def _build(meeting: Meeting, st: standing.State) -> bool:
             packet = packets.build_packet(
                 meeting,
                 variant=PacketVariant.BOARD,
-                attachment_ids=[d.pk for d in documents],
                 minutes_id=minutes.pk if minutes else None,
                 actor=SYSTEM,
             )
