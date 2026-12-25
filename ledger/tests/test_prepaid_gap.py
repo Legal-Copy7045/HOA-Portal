@@ -313,15 +313,7 @@ def test_a_payment_after_the_raise_that_clears_an_older_month_is_short_as_before
     _late_rules()
     lot = LotFactory(street_address="45 Lakeview Way")
     make_member(lots=[lot], since=D(2024, 1, 1))
-    services.post_charge(
-        lot=lot,
-        kind="assessment",
-        amount_cents=4000,
-        description="November 2027 (demo)",
-        posted_on=D(2027, 11, 1),
-        period="2027-11",
-        actor=SYSTEM,
-    )
+    _post((2027, 11))
     _amount(4100, D(2027, 12, 1))
     _pay_ahead(w, 8000, lot=lot)  # November, and $40.00 toward a $41.00 month
     _post((2028, 1))

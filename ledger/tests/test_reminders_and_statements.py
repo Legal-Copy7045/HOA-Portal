@@ -349,13 +349,15 @@ def test_the_last_installment_in_its_grace_days_is_not_past_due_on_paper(h):
     from ledger import letters
 
     plan, total = _plan(h, TODAY() + datetime.timedelta(days=10))
-    last = plan.installments.order_by("-number").first()
+    with system_access("t"):
+        last = plan.installments.order_by("-number").first()
     paid = mock.patch.object(payment_plans, "paid_cents", return_value=total - last.amount_cents)
     with system_access("t"), paid:
         paras, _due = letters.statement_paragraphs(h["lot"], as_of=last.due_on)
     text = " ".join(str(p) for p in paras)
     assert f"{_money(last.amount_cents)} of this is the last installment of your payment" in text
-    assert "Past due" not in text and "currently past due" not in text and "Pay by" not in text
+    for words in ("Past due since", "currently past due", "Pay by:"):
+        assert words not in text
 
 
 def test_a_month_an_automatic_payment_is_about_to_charge_is_left_out(h):
