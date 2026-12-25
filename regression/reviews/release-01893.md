@@ -11,7 +11,7 @@ Diff-scoped security review (bugs, claims, exposure) and the line-level logic pa
 - **SIR-502, SIR-503 (low):** the reversal of a voided vendor check was still offered for matching, and voided checks or checks cleared by hand stayed on the stale checks warning.
 - **SIR-504 (low):** Mark cleared accepted a bank line that already has a category or a match.
 - **SIR-507 (low), SIR-508 (info):** names on a letter mailed by hand after the service mailed none; the first retry of a failed paper copy.
-- **SIR-702 (low):** an update with a migration skipped its backup when only the web site was down, though the backup no longer needs it.
+- **SIR-702 (low):** an update with a migration skipped its backup when only the web site was down, though the backup no longer needs it. It also goes on after a failed backup only when the web site was down beforehand (SIR-801).
 
 ## Left for the catch-up releases (#751)
 
