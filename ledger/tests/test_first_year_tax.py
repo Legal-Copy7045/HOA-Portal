@@ -84,3 +84,9 @@ def test_a_failed_test_on_part_of_the_year_names_no_other_form():
     w["sixty"] = {**w["sixty"], "passes": False}
     text = tax.form_choice(w)["text"]
     assert "Check the tests on the whole year before" in text and "File Form 1120 inst" not in text
+
+
+def test_missing_months_over_new_year_name_both_years():
+    _books_from(D(2026, 3, 31))
+    m = tax.missing_months(D(2025, 7, 1), D(2026, 6, 30))
+    assert m["months"] == "July 2025 to March 2026"

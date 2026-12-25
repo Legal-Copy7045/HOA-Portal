@@ -365,3 +365,44 @@ def test_a_month_an_automatic_payment_is_about_to_charge_is_left_out(h):
 
     with mock.patch.object(autopay, "posted_late_pays", return_value=1000):
         assert _asks(h) == h["owed"] - 1000
+
+
+# --- Points from CodeRabbit's review (0.189.7) ---------------------------------------------
+
+
+def test_a_payment_toward_the_plan_leaves_a_new_charge_to_pay(h, monkeypatch):
+    """Money on its way for later installments isn't for the charge outside the plan."""
+    from payments import bank_status
+
+    plan, _total = _plan(h, TODAY() + datetime.timedelta(days=10))
+    owe(h["lot"], days=5, cents=4000)
+    monkeypatch.setattr(bank_status, "all_processing_cents", lambda lot_id: 3000)
+    ids = [int(pk) for pk in plan.charge_ids]
+    monkeypatch.setattr(bank_status, "all_on_the_way", lambda lot_id: [(3000, ids)])
+    line = _line(h)
+    assert (line.due_cents, line.to_pay_cents, line.on_the_way) == (4000, 4000, False)
+
+
+def test_an_automatic_payment_of_a_plans_charge_leaves_a_new_fee_to_pay(h, monkeypatch):
+    """The plan's part that automatic payments pay isn't taken off twice."""
+    from payments import autopay
+
+    plan, total = _plan(h, TODAY() + datetime.timedelta(days=10))
+    owe(h["lot"], days=5, cents=1000)
+    paid = 2000  # of the plan's money, by the next automatic payment
+    left = total + 1000 - paid
+    pays = {int(plan.charge_ids[0]): paid}
+    monkeypatch.setattr(autopay, "statement_line", lambda account: ("Paid automatically.", left))
+    monkeypatch.setattr(autopay, "shortfall", lambda lot_id: {"pays": pays})
+    assert _line(h).to_pay_cents == 1000
+
+
+def test_an_installment_already_on_its_way_is_not_announced_as_the_next_one(h, monkeypatch):
+    from ledger import payment_plans
+
+    plan, total = _plan(h, TODAY() + datetime.timedelta(days=10))
+    first = payment_plans.schedule(plan)[0]["cumulative_cents"]
+    assert payment_plans.not_due_yet(plan)[1]["cumulative_cents"] == first
+    later, nxt = payment_plans.not_due_yet(plan, coming=first)
+    assert later == total - first
+    assert nxt is None or nxt["cumulative_cents"] > first

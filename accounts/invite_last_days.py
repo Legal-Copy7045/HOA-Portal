@@ -59,7 +59,9 @@ def _still_theirs(found) -> list[Invitation]:
     return [
         inv
         for inv in found
-        if inv.person_id not in left and _passes_the_hold(inv) and not bounces.bouncing(inv.person)
+        if inv.person_id not in left
+        and _passes_the_hold(inv)
+        and inv.email.lower() not in {b["address"].lower() for b in bounces.bouncing(inv.person)}
     ]
 
 

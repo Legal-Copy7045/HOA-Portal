@@ -76,7 +76,7 @@
   "remove": {uses: 1, reason: "password removal by a sysadmin (system.password_purge, fresh check): the login row only"}
   "with_password": {uses: 1, reason: "who has a password: logins only (homeowners shown to the sysadmin as a count)"}
 "accounts/password_reset.py":
-  "_can_set_up": {uses: 1, reason: "whether the one login asking to reset its password never finished signing up, a yes or no for its own email"}
+  "_can_set_up": {uses: 1, reason: "password reset: the person behind the login whose emailed reset link is open, only to choose which help to offer (no owner data shown)"}
 "accounts/phone_signin.py":
   "_check": {uses: 1, reason: "phone code check"}
   "_elevated_ids": {uses: 1, reason: "phone sign-in eligibility"}
@@ -925,6 +925,7 @@
   "_apply": {uses: 1, reason: "register import: apply a choice"}
   "_deliveries": {uses: 1, reason: "register: delivery choices on record"}
   "_email_holders": {uses: 1, reason: "register import: emails in the portal"}
+  "_fill_mailing": {uses: 1, reason: "register import: an address saved since the check is kept"}
   "_holders_of": {uses: 1, reason: "register import: who has the file's emails on record, to match owners by email and name"}
   "_importer_email": {uses: 1, reason: "register import: importer email"}
   "_note_same_names": {uses: 1, reason: "register import: names on record, to say when an owner without an email may be recorded twice"}
@@ -2035,6 +2036,7 @@
   "late_fee_suspended": {uses: 1, reason: "late fees suspended"}
   "late_fee_suspended_lots": {uses: 1, reason: "late fees suspended"}
   "not_due_yet": {uses: 1, reason: "amounts of a plan the caller already read, for the same home's statement"}
+  "on_the_way": {uses: 1, reason: "what bank payments on their way pay of a plan the caller already read, same home"}
   "paid_cents": {uses: 1, reason: "payment plan progress"}
   "plan_for_case": {uses: 1, reason: "payment plan of a case"}
   "plan_kept": {uses: 1, reason: "payment plan kept"}

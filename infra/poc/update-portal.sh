@@ -282,21 +282,32 @@ fi
 # A release that changes the database (it brings or changes a migration) gets a backup of the
 # portal as it is first, before the code moves (review 2026-12-25): the way back from a
 # migration that fails or converts something wrongly is then minutes old, not last night's.
-# Nothing for a person to do; a backup that fails stops the update with nothing changed
+# Nothing for a person to do; a backup that fails stops the update with nothing changed,
+# unless the web site was down already (the update may be its repair); a stopped database skips it
 # (when only its off-site copy fails, the update warns and goes on).
 # (A preview is checked out further up and is only ever a test system's.)
 if [ -z "${PREVIEW:-}" ] && [ "$AHEAD" -eq 0 ] && [ "${HOA_UPDATE_BACKUP:-1}" != "0" ]; then
   MIGRATIONS="$(g diff --name-only HEAD "$TARGET" -- '*/migrations/*.py')"
-  if [ -n "$MIGRATIONS" ] && [ -n "$(portal_services_down)" ]; then
-    echo "This release changes the database, but the portal is not all running, so no backup can be taken first; going on (the nightly backup is the way back)."
+  if [ -n "$MIGRATIONS" ] && ! backup_can_run; then
+    echo "This release changes the database, but the database is not running, so no backup can be taken first; going on (the nightly backup is the way back)."
   elif [ -n "$MIGRATIONS" ]; then
     echo "==> This release changes the database: taking a backup of the portal as it is first"
+    # Asked before the backup: a web site that stops answering during it is no reason to go on.
+    WEB_WAS_DOWN=0
+    if web_is_down; then WEB_WAS_DOWN=1; fi
     PRE_OUT="$(bash "$APP_DIR/infra/poc/backup.sh" --before-update 2>&1)" || {
       printf '%s\n' "$PRE_OUT" | tail -5 >&2
-      stop 18 backup-failed "The backup before the update failed, so nothing was installed."
+      # With the web site down, the update may be its repair: it goes on.
+      [ "$WEB_WAS_DOWN" -eq 1 ] ||
+        stop 18 backup-failed "The backup before the update failed, so nothing was installed."
+      PRE_FAILED=1
     }
-    PRE_STAMP="$(sed -n 's|^Backup done: .*/||p' <<<"$PRE_OUT" | tail -1)"
-    echo "    Backup before the update: ${PRE_STAMP:-taken} (Restore from a backup lists it)."
+    if [ -n "${PRE_FAILED:-}" ]; then
+      echo "    The backup before the update failed while the web site is not running; going on (the nightly backup is the way back)."
+    else
+      PRE_STAMP="$(sed -n 's|^Backup done: .*/||p' <<<"$PRE_OUT" | tail -1)"
+      echo "    Backup before the update: ${PRE_STAMP:-taken} (Restore from a backup lists it)."
+    fi
   fi
 fi
 

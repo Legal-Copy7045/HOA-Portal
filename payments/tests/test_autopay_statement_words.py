@@ -140,3 +140,21 @@ def test_a_second_try_that_is_on_hold_is_asked_for(
         autopay.run()
     monkeypatch.setattr("payments.autopay_pause.paused", lambda: paused)
     assert autopay.retry_cents(aw["lot"].pk) == (0 if paused else MONTHLY)
+
+
+def test_a_second_try_leaves_out_what_a_payment_on_its_way_pays(
+    client, aw, monkeypatch, django_capture_on_commit_callbacks
+):
+    from payments import bank_status
+
+    _limit(aw, 1_000_000)
+    _enrol_yearly(client, aw, "card")
+    dues = _post_dues(aw)
+    aw["fake"].outcomes[_events()[0].payment_method_id] = ["decline:insufficient_funds"]
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay.run()
+    owed = {dues.pk: MONTHLY}
+    assert autopay.retry_pays(aw["lot"].pk, owed) == MONTHLY
+    monkeypatch.setattr(bank_status, "all_on_the_way", lambda lot_id: [(MONTHLY, [dues.pk])])
+    assert autopay.retry_cents(aw["lot"].pk) > 0  # the months to come
+    assert autopay.retry_pays(aw["lot"].pk, owed) == 0

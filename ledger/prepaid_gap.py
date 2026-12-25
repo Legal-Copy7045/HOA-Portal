@@ -92,23 +92,40 @@ def only_the_rise_is_open(entry, on: datetime.date) -> bool:
             months = paid.setdefault(source, {})
             months[period] = months.get(period, 0) + cents
             paid_on[source] = day
+    # Two payments made at the same amount (two owners, or one in parts) count as one.
+    together: dict[int, dict[str, int]] = {}
+    for source, months in paid.items():
+        months = {m: cents for m, cents in months.items() if cents > 0}
+        then = _amount_then(months, paid_on[source], dues)
+        if _rise_since(entry.period, months, then, dues) >= open_cents:
+            return True
+        joint = together.setdefault(then, {})
+        for m, cents in months.items():
+            joint[m] = joint.get(m, 0) + cents
+    # From each month on: one paid in part long ago takes nothing from the later ones.
     return any(
-        _rise_since(entry.period, months, paid_on[source], dues) >= open_cents
-        for source, months in paid.items()
+        _rise_since(entry.period, {m: c for m, c in months.items() if m >= first}, then, dues)
+        >= open_cents
+        for then, months in together.items()
+        for first in months
     )
 
 
-def _rise_since(period: str, months: dict[str, int], day: datetime.date, dues) -> int:
-    """What the monthly amount rose by, over the months this payment covers up to
-    ``period``; 0 when it doesn't reach that month."""
-    months = {m: cents for m, cents in months.items() if cents > 0}
-    if not months or min(months) > period:
+def _amount_then(months: dict[str, int], day: datetime.date, dues) -> int:
+    """The monthly amount on the day of the payment; for money from before the first
+    scheduled amount, that of the first month it paid."""
+    if not months:
         return 0
     first = datetime.date.fromisoformat(f"{min(months)}-01")
-    # Money from before the first scheduled amount: the amount of the first month it paid.
-    then = next((c for d in (day, first) if (c := dues.amount_for(d.year, d.month) or 0) > 0), 0)
-    if then <= 0:
+    return next((c for d in (day, first) if (c := dues.amount_for(d.year, d.month) or 0) > 0), 0)
+
+
+def _rise_since(period: str, months: dict[str, int], then: int, dues) -> int:
+    """What the monthly amount rose by from ``then``, over the months this money covers up
+    to ``period``; 0 when it doesn't reach that month."""
+    if then <= 0 or not months or min(months) > period:
         return 0
+    first = datetime.date.fromisoformat(f"{min(months)}-01")
     last = dues.add_months(first, sum(months.values()) // then - 1)
     if f"{last:%Y-%m}" < period:
         return 0
@@ -142,7 +159,7 @@ def gap_for(account, today: datetime.date | None = None) -> Gap | None:
     credit += max(bank_status.all_processing_cents(account.lot_id), 0)
     st = autopay.state(account.pk)
     yearly_on = None
-    if st.status == autopay.ON:
+    if st.status == autopay.ON and autopay.autopay_enabled():
         if st.schedule != autopay.ANNUAL:
             return None  # the monthly payment takes what the credit leaves
         yearly_on = autopay.next_annual_date(account, st)

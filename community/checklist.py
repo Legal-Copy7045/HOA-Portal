@@ -747,6 +747,9 @@ def list_name(user) -> str:
     from accounts import phone_signin
     from community import owner_setup
 
+    # A role held now answers it without a read (My items has a read budget).
+    if policy.roles_for(user).groups & policy.ELEVATED:
+        return "Finish setting up"
     if owner_setup.finished_at(user) is not None and not phone_signin.elevated(user):
         return "More to set up"
     return "Finish setting up"

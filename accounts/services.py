@@ -402,6 +402,9 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
             return False
         if invitation.channel not in (InvitationChannel.EMAIL, InvitationChannel.COOWNER):
             return False
+        reminded, sent = invitation.reminded_at, invitation.sent_at
+        if reminder and invitation.token_hash and reminded and sent and sent > reminded:
+            return False  # queued twice, and it went: this link stays good
         from comms import mailhold
 
         if mailhold.invitation_held(invitation.email):

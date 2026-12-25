@@ -1571,6 +1571,8 @@ def my_items(user) -> list:
             emailed = (
                 f"the emails went out {short_date(st.released_on)}; "
                 if st.release.email_people
+                else ""  # its emails, if any, went on their own; nobody approves it
+                if comm.kind == "statement"
                 else f"approved {short_date(st.released_on)}, no emails to send; "
             )
             out.append(

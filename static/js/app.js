@@ -772,7 +772,9 @@ portalButtonConfirm();
       box.scrollIntoView({ block: "start" });
     }
   }
-  if (window.location.hash && document.getElementById(window.location.hash.slice(1))) openTo(window.location.hash);
+  var part = "";
+  try { part = decodeURIComponent(window.location.hash.slice(1)); } catch (err) { part = ""; }
+  if (part && document.getElementById(part)) openTo(window.location.hash);
   else toErrors();
   window.addEventListener("hashchange", function () { openTo(window.location.hash); });
 })();

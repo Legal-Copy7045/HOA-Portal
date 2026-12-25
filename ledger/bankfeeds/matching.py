@@ -66,7 +66,7 @@ class Candidate:
 def active_matches():
     """Matches confirmed and not undone."""
     undone = BankMatch.objects.filter(undoes__isnull=False).values_list("undoes_id", flat=True)
-    return BankMatch.objects.filter(undoes__isnull=True).exclude(pk__in=list(undone))
+    return BankMatch.objects.filter(undoes__isnull=True).exclude(pk__in=undone)
 
 
 def _taken() -> tuple[set[int], set[tuple[str, int]]]:

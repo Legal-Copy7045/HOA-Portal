@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-xud6al",
- "reviewed_commit": "6956d34a7681253512d7a7270f0200357655d3f6",
- "reviewed_at": "2026-12-25 17:33 UTC",
+ "reviewed_commit": "7d7a4bf9c5e8b35de872db47a4fdc3e1ac0a8e9e",
+ "reviewed_at": "2026-12-25 19:43 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -296,6 +296,47 @@
    "file": "arc/review_emails.py",
    "line": 113,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "low",
+   "title": "Two payments ahead still draw a late fee after a raise when an old month at a lower amount was paid late",
+   "file": "ledger/prepaid_gap.py",
+   "line": 102,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "low",
+   "title": "The statement asks for a payment plan installment that a payment on its way already pays",
+   "file": "ledger/statement_email.py",
+   "line": 169,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "low",
+   "title": "Two payments ahead no longer count together once an earlier month was partly paid at the same amount",
+   "file": "ledger/prepaid_gap.py",
+   "line": 102,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1103",
+   "severity": "low",
+   "title": "The statement leaves out part of what is owed while an automatic payment with installments is on its way",
+   "file": "payments/autopay.py",
+   "line": 3903,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1301",
+   "severity": "low",
+   "title": "A home that never paid ahead gets no late fee after the monthly amount went down, now also when its oldest month was partly paid",
+   "file": "ledger/prepaid_gap.py",
+   "line": 110,
+   "outcome": "catch-up",
+   "issue": "760"
   }
  ]
 }

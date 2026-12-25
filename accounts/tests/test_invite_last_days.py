@@ -229,3 +229,22 @@ def test_a_new_board_member_is_reminded_while_sign_ups_are_closed(pat, monkeypat
     monkeypatch.setattr(mailhold, "waiting_addresses", lambda: {"pat@example.test"})
     with _later(days=6):
         assert [i.person_id for i in invite_last_days.due()] == [pat.pk]
+
+
+def test_a_reminder_queued_twice_goes_once_and_its_link_stays_good(pat):
+    with _later(days=5, hours=1), mock.patch("accounts.tasks.send_invitation.defer"):
+        assert invite_last_days.send() == 1
+        pk = _inv(pat).pk
+    with _later(days=5, hours=2):
+        assert services.send_invitation_email(pk, reminder=True)
+        link = _inv(pat).token_hash
+        assert not services.send_invitation_email(pk, reminder=True)
+        assert _inv(pat).token_hash == link and len(mail.outbox) == 1
+
+
+def test_another_address_that_bounces_does_not_stop_the_reminder(pat):
+    from comms import bounces
+
+    other = [{"address": "old@example.test"}]
+    with _later(days=6), mock.patch.object(bounces, "bouncing", return_value=other):
+        assert [i.person_id for i in invite_last_days.due()] == [pat.pk]
