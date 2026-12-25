@@ -12,7 +12,7 @@
     <h1>One more step</h1>
     {% if ways.passkey %}
         {% if not ways.app %}<p>Use the passkey you made for this portal: your fingerprint, face or screen lock.</p>{% endif %}
-        {% if not ways.app %}<div class="stack-actions"><button type="button" id="mfa_webauthn_authenticate" form="webauthn_form">{% icon "key" %} Use my passkey</button></div>{% endif %}
+        {% if not ways.app %}<div class="stack-actions"><button type="button" id="mfa_webauthn_authenticate" form="webauthn_form" class="primary">{% icon "key" %} Use my passkey</button></div>{% endif %}
         {% if ways.app or ways.codes %}{% include "accounts/partials/passkey_missing.html" with words="No passkey was used. If yours is on another phone or computer, type a code here instead. You can add a passkey on this one after you sign in." %}
         {% else %}{% include "accounts/partials/passkey_missing.html" with words="No passkey was used. If yours is on another phone or computer, sign in there, or open More help below." %}{% endif %}
     {% endif %}

@@ -626,7 +626,7 @@ def test_records_requests_owner_side(client, w):
 
 def test_css_sizes_contrast_and_print():
     css = (ROOT / "static/css/site.css").read_text()
-    assert "font-size: 17px" in css.split("body {", 1)[1].split("}", 1)[0]
+    assert "font-size: 1.0625rem" in css.split("body {", 1)[1].split("}", 1)[0]
     assert ":focus-visible { outline: 3px solid var(--green-700)" in css
     assert "#cfcec6" not in css  # low-contrast border is gone
     assert not re.search(r"(?<!-)color:\s*var\(--faint\)", css)
