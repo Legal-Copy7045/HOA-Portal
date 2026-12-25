@@ -18,7 +18,7 @@
 - feature: "Claude connector reads (release B): the portal's search without people or the neighbor directory, the ARC queue and one request (recused reviewers see the number and status only), violations, owner requests, inspections, meetings (no executive sessions for owners), elections, homes past due and unpaid vendor bills; each tool needs its page's permission, reads through the page's scoping, stops at 50 rows and never shows an email address or phone number"
   since: "0.191"
   docs: docs/claude/security.md
-  match: ["^unit:accounts/tests/test_connector_reads\\.py::test_(every_release_b|search_leaves_out_homes|phone_numbers_are_masked|dates_and_amounts|an_arc_number_is_read|violations_show|owner_requests_list|meetings_list|search_leaves|arc_request_refuses|money_tools|through_mcp)"]
+  match: ["^unit:accounts/tests/test_connector_reads\\.py::test_(every_release_b|a_cut_address|a_common_word|past_due_names|an_answered|the_board_is_told|search_leaves_out_homes|phone_numbers_are_masked|dates_and_amounts|an_arc_number_is_read|violations_show|owner_requests_list|meetings_list|search_leaves|arc_request_refuses|money_tools|through_mcp)"]
 - feature: "System administration, Claude connections: sysadmins only (system.connector_review) see who has Claude connected, when and how much, and end a connection (the member is emailed); 404 while the connector is off"
   since: "0.191"
   docs: docs/claude/security.md

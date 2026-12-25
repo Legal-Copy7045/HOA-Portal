@@ -292,3 +292,82 @@ def test_a_connection_that_already_stopped_is_not_ended_by_the_sysadmin(
     grant.refresh_from_db()
     assert grant.ended_reason == ConnectorGrant.Ended.EXPIRED
     assert not mailoutbox
+
+
+@pytest.mark.parametrize(
+    "cut",
+    [
+        "…call Morgan at morgan.reyes@lakevie…",
+        "…call Morgan at 717-555-014…",
+        "…call Morgan at 717 555 01…",
+        "…555 0142 call Morgan…",
+    ],
+)
+def test_a_cut_address_or_number_never_shows_in_a_snippet(cut):
+    # Review SIR-502 on 0.182.0: the search cuts its snippets before they are masked.
+    out = connector_reads._clean_snippet(cut)
+    assert "Morgan" in out or "call" in out
+    assert "lakevie" not in out and "555" not in out
+
+
+def test_a_common_word_shows_every_area(board, monkeypatch):
+    from types import SimpleNamespace
+
+    from core import search as portal_search
+
+    def group(label, n):
+        return SimpleNamespace(
+            area=SimpleNamespace(key=label.lower(), label=label),
+            more=False,
+            results=[
+                SimpleNamespace(title=f"{label} {i}", detail="", snippet="", url="/")
+                for i in range(n)
+            ],
+        )
+
+    monkeypatch.setattr(
+        portal_search, "search", lambda user, q: [group("Documents", 60), group("Violations", 2)]
+    )
+    out = connector_reads.search(board, {"query": "fence"})
+    assert [r["area"] for r in out["items"]].count("Violations") == 2
+    assert out["total"] == 62 and out["shown"] == 50 and out["more_in"] == ["Documents"]
+
+
+def test_past_due_names_the_former_owners_still_owing(board, monkeypatch):
+    from types import SimpleNamespace
+
+    from ledger import former_owners
+
+    row = SimpleNamespace(
+        lot=SimpleNamespace(label="12 Lakeview Drive"),
+        account=SimpleNamespace(number="012-01"),
+        balance_cents=12345,
+        past_due_cents=12000,
+        days_past_due=45,
+        status="Statement sent",
+    )
+    monkeypatch.setattr(former_owners, "standings", lambda: [row])
+    out = connector_reads.delinquency(board, {})
+    assert out["former_owners_count"] == 1
+    assert out["former_owners_still_owing"][0]["balance"] == "$123.45"
+    assert "30 days" in out["lists"] or "every home" in out["lists"]
+
+
+def test_an_answered_request_comes_after_the_waiting_ones(board):
+    lot = LotFactory()
+    owner = make_member(lots=[lot])
+    answered = _owner_request(lot, owner, "Answered")
+    answered.first_response_at = timezone.now()
+    answered.respond_by = timezone.localdate() - datetime.timedelta(days=9)
+    answered.save()
+    _owner_request(lot, owner, "Waiting")
+    rows = connector_reads.owner_requests(board, {})["items"]
+    assert [r["subject"] for r in rows] == ["Waiting", "Answered"]
+    assert rows[1]["respond_by"] is None
+
+
+def test_the_board_is_told_everything_claude_can_read():
+    """The text the second board member approves names each kind of read (SIR-508)."""
+    said = next(f for f in features.FEATURES if f.key == connector.FEATURE).description
+    for word in ("architectural", "violations", "owner requests", "past due", "vendor bills"):
+        assert word in said, word

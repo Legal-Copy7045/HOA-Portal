@@ -13,6 +13,8 @@ detail, key, file content or audit row. Text owners or others wrote is cut to
 from __future__ import annotations
 
 import re
+from collections import Counter
+from itertools import zip_longest
 
 from django.db.models import F
 from django.urls import reverse
@@ -43,6 +45,16 @@ def _ct():
 def _clean(value) -> str:
     text = _ct()._text(value)
     return _PHONE.sub("[phone]", _EMAIL.sub("[email]", text))
+
+
+def _clean_snippet(text: str) -> str:
+    """A search snippet is cut to length before it gets here, so an address or a number
+    at a cut end may be only a part, which the masks miss: that end is left out."""
+    if text.startswith("…"):
+        text = "…" + re.sub(r"^[\d\s().+-]*", "", text[1:])
+    if text.endswith("…"):
+        text = re.sub(r"[\d\s().+-]*$", "", re.sub(r"\S*$", "", text[:-1])) + "…"
+    return _clean(text)
 
 
 def _page(rows: list, total: int, page: str, **extra) -> dict:
@@ -100,26 +112,39 @@ def search(user, arguments: dict) -> dict:
             if problem == "short"
             else f"Use at most {portal_search.MAX_LENGTH} characters."
         )
-    rows = []
+    found: list[list[dict]] = []
+    labels: list[str] = []
     more = []
     for group in portal_search.search(user, q):
         if group.area.key in SEARCH_LEFT_OUT:
             continue
         if group.more:
             more.append(group.area.label)
+        rows: list[dict] = []
+        found.append(rows)
+        labels.append(group.area.label)
         for result in group.results:
             rows.append(
                 {
                     "area": group.area.label,
                     "title": _clean(result.title),
                     "detail": _clean(getattr(result, "detail", "")),
-                    "snippet": _clean(result.snippet),
+                    "snippet": _clean_snippet(result.snippet),
                     "date": ct._when(getattr(result, "date", None)),
                     "link": ct._link(result.url),
                 }
             )
-    # Each area shows its first few; "more_in" names the areas with more on the page.
-    return _page(rows, len(rows), "search", query=q, more_in=more)
+    # Each area's best first, so a common word never fills the list with one area;
+    # "more_in" names the areas with more on the page.
+    total = sum(len(rows) for rows in found)
+    mixed = [row for turn in zip_longest(*found) for row in turn if row is not None]
+    shown = Counter(row["area"] for row in mixed[: ct.MAX_ROWS])
+    more += [
+        label
+        for label, rows in zip(labels, found, strict=True)
+        if len(rows) > shown[label] and label not in more
+    ]
+    return _page(mixed, total, "search", query=q, more_in=more)
 
 
 # --- Architectural review ---------------------------------------------------------------------
@@ -139,19 +164,20 @@ def arc_queue(user, arguments: dict) -> dict:
         .order_by(F("review_due_on").asc(nulls_last=True), "created_at")
     )
     total = rows.count()
-    items = [
-        {
+    items = []
+    for r in rows[: ct.MAX_ROWS]:
+        recused = services.is_recused(user, r)
+        item = {
             "number": f"ARC-{r.pk}",
             "home": r.lot.label,
-            "project": _clean(r.title),
-            "types": r.types_display,
             "status": r.get_state_display(),
             "decision_due": ct._when(r.review_due_on),
-            "you_are_recused": services.is_recused(user, r),
+            "you_are_recused": recused,
             "link": ct._link(reverse("arc_detail", args=[r.pk])),
         }
-        for r in rows[: ct.MAX_ROWS]
-    ]
+        if not recused:  # recused: number, home and status only, as arc_request
+            item.update(project=_clean(r.title), types=r.types_display)
+        items.append(item)
     return _page(items, total, "arc_list")
 
 
@@ -175,6 +201,7 @@ def arc_request(user, arguments: dict) -> dict:
         "home": r.lot.label,
         "status": r.get_state_display(),
         "link": ct._link(reverse("arc_detail", args=[r.pk])),
+        "shown": 1,
         "note": ct.UNTRUSTED_NOTE,
     }
     if services.is_recused(user, r):
@@ -245,7 +272,12 @@ def owner_requests(user, arguments: dict) -> dict:
         OwnerRequest.objects.for_user(user)
         .select_related("lot")
         .filter(state__in=OPEN_REQUEST_STATES)
-        .order_by(F("respond_by").asc(nulls_last=True), "created_at")
+        # Not answered yet first; an answered one's date is past and says nothing.
+        .order_by(
+            F("first_response_at").asc(nulls_first=True),
+            F("respond_by").asc(nulls_last=True),
+            "created_at",
+        )
     )
     total = rows.count()
     items = [
@@ -255,7 +287,7 @@ def owner_requests(user, arguments: dict) -> dict:
             "type": r.get_request_type_display(),
             "subject": _clean(r.subject),
             "status": r.get_state_display(),
-            "respond_by": ct._when(r.respond_by),
+            "respond_by": ct._when(r.respond_by) if r.first_response_at is None else None,
             "assigned": r.assignee_id is not None,
             "answered": r.first_response_at is not None,
             "link": ct._link(reverse("request_detail", args=[r.pk])),
@@ -267,10 +299,15 @@ def owner_requests(user, arguments: dict) -> dict:
 
 def inspections(user, arguments: dict) -> dict:
     from operations import inspections as svc
+    from operations.models import Reason
 
     ct = _ct()
     today = timezone.localdate()
     plans = list(svc.plans_for(user).filter(active=True).order_by("title"))
+    storms: dict[int, list] = {}  # after a storm: due on the page beside the schedule
+    for due in svc.due_list(plans, today, window=False):
+        if due.reason == Reason.STORM:
+            storms.setdefault(due.plan.pk, []).append(ct._when(due.when))
     items = []
     for plan in plans[: ct.MAX_ROWS]:
         last = svc.last_filed(plan)
@@ -280,6 +317,7 @@ def inspections(user, arguments: dict) -> dict:
                 "kind": plan.get_kind_display(),
                 "schedule": svc.schedule_words(plan),
                 "next_due": ct._when(svc.next_round(plan, today)),
+                "after_storm_due": storms.get(plan.pk, []),
                 "last_filed": ct._when(last.filed_at) if last is not None else None,
                 "link": ct._link(reverse("inspection_plan", args=[plan.pk])),
             }
@@ -350,9 +388,10 @@ def elections(user, arguments: dict) -> dict:
 
 
 def delinquency(user, arguments: dict) -> dict:
-    """Homes past due, as Collections lists them: what is open by age."""
+    """Homes past due, as Collections lists them: what is open by age, then the
+    former owners who still owe on an account closed at a sale."""
     from ledger import collection_policy as cp
-    from ledger import services
+    from ledger import former_owners, services
 
     ct = _ct()
     on = cp.active()
@@ -373,11 +412,25 @@ def delinquency(user, arguments: dict) -> dict:
                 "link": ct._link(reverse("lot_ledger", args=[lot.pk])),
             }
         )
+    former = [
+        {
+            "home_sold": row.lot.label,
+            "account": row.account.number,
+            "balance": _dollars(row.balance_cents),
+            "past_due": _dollars(row.past_due_cents),
+            "days_past_due": row.days_past_due,
+            "status": _clean(row.status),
+        }
+        for row in former_owners.standings()
+    ]
     return _page(
         items,
         len(items),
         "collections",
         homes=len(items),
+        lists="every home past due" if on else "homes with something open over 30 days",
+        former_owners_still_owing=former[: ct.MAX_ROWS],
+        former_owners_count=len(former),
         open_by_age={label: _dollars(c) for label, c in services.aging_columns(totals)},
     )
 
@@ -407,6 +460,7 @@ def payables(user, arguments: dict) -> dict:
         )
     return {
         "as_of": ct._when(data["as_of"]),
+        "shown": sum(len(g["vendors"]) for g in groups),
         "groups": groups,
         "page": ct._page_url("payables_aging"),
         "note": ct.UNTRUSTED_NOTE,

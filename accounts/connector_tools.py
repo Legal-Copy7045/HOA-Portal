@@ -112,13 +112,15 @@ def _soonest(item) -> tuple:
 
 
 def _item_rows(items) -> list[dict]:
+    from accounts import connector_reads  # it imports this module
+
     rows = []
     for item in sorted(items, key=_soonest)[:MAX_ROWS]:
         rows.append(
             {
                 "area": _text(item.area),
-                "title": _text(item.title),
-                "detail": _text(item.detail),
+                "title": connector_reads._clean(item.title),
+                "detail": connector_reads._clean(item.detail),
                 "due": _when(item.due),
                 "urgency": item.tone,
                 "link": _link(item.url),
@@ -291,7 +293,7 @@ TOOLS += (
         name="search",
         title="Search the portal",
         description=(
-            "Search the portal as its Search page does (documents, rules, homes, meetings, "
+            "Search the portal as its Search page does (documents, rules, meetings, "
             "resolutions, ARC, violations, requests, vendors, invoices, announcements, help), "
             "showing only what this board member may open. People and the neighbor directory "
             "are left out. Read only."
@@ -412,8 +414,8 @@ TOOLS += (
         name="delinquency",
         title="Homes past due",
         description=(
-            "Homes with charges past due and what is open by age, as Collections lists them, "
-            "with the totals. Read only."
+            "Homes with charges past due and what is open by age, with the totals, then former "
+            "owners still owing on a closed account, as Collections lists them. Read only."
         ),
         page="collections",
         permission="finance.view",
