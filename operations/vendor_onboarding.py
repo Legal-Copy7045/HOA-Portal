@@ -1361,9 +1361,9 @@ def _link_token(link: OnboardingLink) -> str:
 
 def _what_it_asks(link: OnboardingLink) -> tuple[str, str]:
     """(what the vendor should send, "Reminder: " or "") of a request the portal
-    made by itself (D-VENDOR-CHASE); blank for a person's."""
+    made by itself (D-VENDOR-CHASE); blank for a person's, and for one the board sent back."""
     rnd = link.round
-    if rnd.created_by_id is not None:
+    if rnd.created_by_id is not None or rnd.status == RoundStatus.RETURNED:
         return "", ""
     words = []
     if "coi_gl" in rnd.items:

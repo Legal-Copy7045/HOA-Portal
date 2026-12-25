@@ -455,3 +455,24 @@ def test_a_shorter_link_life_set_later_brings_the_next_email_forward(w):
     community.set_rule(key="vendor.onboarding_link_days", value="5", citation="R-1", actor=w["b1"])
     age(rnd, 5)
     assert vendor_chase.run()["reminded"] == 1
+
+
+def test_while_mail_is_on_hold_people_hear_of_the_certificate(w, monkeypatch):
+    from comms import mailhold
+
+    on(w)
+    vendor_chase.run()
+    assert w["vendor"].pk in vendor_chase.handled_vendors()
+    monkeypatch.setattr(mailhold, "active", lambda: True)
+    assert w["vendor"].pk not in vendor_chase.handled_vendors()
+    assert w["vendor"].pk not in vendor_chase.handled_vendors(with_unanswered=True)
+
+
+def test_a_form_the_board_sent_back_is_no_reminder(w):
+    on(w)
+    vendor_chase.run()
+    rnd = rounds(w["vendor"]).get()
+    send_links()
+    OnboardingRound.objects.filter(pk=rnd.pk).update(status=RoundStatus.RETURNED)
+    rnd.refresh_from_db()
+    assert vo._what_it_asks(rnd.links.get()) == ("", "")

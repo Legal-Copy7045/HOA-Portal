@@ -182,6 +182,16 @@ def _read(submission) -> tuple[list[str], str]:
     return found, ai.current_model()
 
 
+def _conflicted(rnd, approval) -> bool:
+    """D65: nobody's own vendor is accepted on their word: not of whoever stands behind
+    the automation, nor of whoever asked for the certificate."""
+    from operations.models import Invoice
+    from operations.services import own_interest
+
+    bills = Invoice(vendor=rnd.vendor)
+    return any(own_interest(u, bills) for u in {*approval.people, rnd.created_by})
+
+
 def process(submission_id: int) -> str:
     """Read one submission and accept it, or hand it to the board; what it did."""
     with system_access("vendor certificate"):
@@ -201,6 +211,8 @@ def process(submission_id: int) -> str:
             vo._tell_board_submitted(submission.round, submission)
             return "off"
         found, model = _read(submission)
+        if _conflicted(submission.round, approval):
+            found.append("a board member behind this has a conflict of interest with the vendor")
         try:
             with transaction.atomic():
                 CertificateCheck.objects.create(

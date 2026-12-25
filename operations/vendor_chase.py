@@ -225,16 +225,17 @@ def handled_vendors(
     if st is None or not_ready():
         return set()
     every = _every(st)
+    sending = _can_send()  # while mail is on hold nobody is asked: people are reminded
     asking = {
         r.vendor_id
         for r in _open_rounds()
-        if CERTIFICATE in r.items and (with_unanswered or not _gave_up(r, every))
+        if CERTIFICATE in r.items and (with_unanswered if _gave_up(r, every) else sending)
     }
     sent_in = OnboardingRound.objects.filter(  # waits for the board already
         created_by__isnull=True, status=RoundStatus.SUBMITTED, mode=RoundMode.UPDATE
     )
     asking |= {r.vendor_id for r in sent_in if CERTIFICATE in r.items}
-    if _can_send():
+    if sending:
         coming = _askable(_wanted(today or timezone.localdate()))
         asking |= {pk for pk, items in coming.items() if CERTIFICATE in items}
     return asking

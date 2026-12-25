@@ -622,3 +622,23 @@ def test_a_deposit_since_the_last_statement_counts_however_long_ago(monkeypatch,
     monkeypatch.setattr(statement_checks, "_on_the_account", lambda line, account: False)
     accounts = statement_checks._deposits(TODAY, TODAY - datetime.timedelta(days=since))
     assert accounts == ({7} if found else set())
+
+
+def test_an_account_brought_over_with_the_attorney_is_held_back(s, monkeypatch):
+    """Recorded at the start of the books, with no collection case here (D169)."""
+    from ledger import carried_stage
+
+    on(s)
+    monkeypatch.setattr(carried_stage, "with_attorney", lambda lot_id: lot_id == s["lot_a"].pk)
+    held(s, s["lot_a"], "attorney")
+
+
+def test_the_invoice_names_who_set_it_up_not_who_lowered_a_limit(s, settings):
+    """Else the member who set it up could approve the invoice."""
+    live(s, settings)
+    on(s)
+    lower = LIMITS | {"batch_cents": 400_00}
+    standing.propose(STATEMENTS, limits=lower, category_id=s["postage"].pk, actor=s["board2"])
+    assert go() == StatementRun.QUEUED
+    run_sends(batch())
+    assert Invoice.objects.get().entered_by == s["board"]

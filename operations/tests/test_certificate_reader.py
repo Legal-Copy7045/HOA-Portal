@@ -23,7 +23,7 @@ from operations import certificate_reader as reader
 from operations import standing
 from operations import vendor_onboarding as vo
 from operations.models import RoundStatus, Vendor, VendorProfile
-from operations.onboarding_models import CertificateCheck, OnboardingDecision
+from operations.onboarding_models import CertificateCheck, OnboardingDecision, VendorConflict
 from operations.standing_specs import CERTIFICATES
 from operations.tests.standing_helpers import turn_on
 from operations.tests.vendor_helpers import enable, fill_and_submit
@@ -363,3 +363,14 @@ def test_the_reader_sends_with_the_key_it_checked(monkeypatch):
     monkeypatch.setattr(ai, "_generate_json", lambda *a, **k: sent.update(k) or {})
     ai.read_certificate(b"%PDF-1.7 demo")
     assert sent["key"] == "checked-key"
+
+
+def test_a_vendor_of_whoever_turned_it_on_waits_for_the_board(w):
+    """D65: nobody's own vendor is accepted under their approval."""
+    on(w)
+    _rnd, sub = submitted(w)
+    VendorConflict.objects.create(
+        vendor=w["vendor"], person=w["b2"].person, recorded_by=make_member(board=True)
+    )
+    assert process(sub) == "unclear"
+    assert "conflict of interest" in reader.unclear(sub)[0] and expires(w) == OLD

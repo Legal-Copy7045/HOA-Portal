@@ -26403,3 +26403,8 @@ UNIT-50306: "operations/tests/test_vendor_chase.py::test_a_shorter_link_life_set
 UNIT-50307: "operations/tests/test_certificate_reader.py::test_a_lapse_that_is_over_waits_for_the_board"
 UNIT-50308: "operations/tests/test_certificate_reader.py::test_a_renewal_sent_months_early_is_a_normal_term"
 UNIT-50309: "operations/tests/test_certificate_reader.py::test_the_reader_sends_with_the_key_it_checked"
+UNIT-50310: "comms/tests/test_statement_autosend.py::test_an_account_brought_over_with_the_attorney_is_held_back"
+UNIT-50311: "comms/tests/test_statement_autosend.py::test_the_invoice_names_who_set_it_up_not_who_lowered_a_limit"
+UNIT-50312: "operations/tests/test_vendor_chase.py::test_while_mail_is_on_hold_people_hear_of_the_certificate"
+UNIT-50313: "operations/tests/test_vendor_chase.py::test_a_form_the_board_sent_back_is_no_reminder"
+UNIT-50314: "operations/tests/test_certificate_reader.py::test_a_vendor_of_whoever_turned_it_on_waits_for_the_board"

@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-uu74yi",
  "reviewed_commit": "d1564eafab97671d7e37135a0af75f52e61a7b1e",
- "reviewed_at": "2026-12-25 02:35 UTC",
+ "reviewed_at": "2026-12-25 02:45 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 3,
  "findings": [
   {
    "id": "SIR-001",
@@ -104,6 +104,96 @@
    "line": 53,
    "outcome": "fixed",
    "note": "Fixed with a test where behavior changed"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "After a limit is only lowered, the automatic PostGrid invoice names the wrong person as its entrant",
+   "file": "comms/print_mail.py",
+   "line": 1116,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "While outgoing mail is on hold, an open certificate request keeps hiding the expiring certificate from people",
+   "file": "operations/vendor_chase.py",
+   "line": 228,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A form the board returns goes out as a 'Reminder' that does not say it was returned",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1362,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A certificate is accepted on the approval of a board member who has a conflict with that vendor",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2168,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "After a limit is lowered, the original proposer of automatic statements can approve the PostGrid invoice",
+   "file": "comms/print_mail.py",
+   "line": 1116,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "The privacy policy's Gemini line does not name vendors' insurance certificates",
+   "file": "community/privacy_policy.py",
+   "line": 194,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "An account carried over as with the attorney still gets its statement mailed automatically",
+   "file": "ledger/statement_checks.py",
+   "line": 81,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "After a limit is lowered, the original proposer is no longer barred from approving the PostGrid invoice",
+   "file": "comms/print_mail.py",
+   "line": 1116,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A certificate is accepted without looking at conflicts of interest",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2168,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "info",
+   "title": "Neither the vendor form nor the privacy policy says Gemini reads the certificate",
+   "file": "community/privacy_policy.py",
+   "line": 194,
+   "outcome": "fixed",
+   "note": "Fixed in 0.186.0, see release-01860.md"
   }
  ]
 }
