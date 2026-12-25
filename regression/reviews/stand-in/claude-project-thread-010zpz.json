@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-010zpz",
- "reviewed_commit": "257acb596d2753e9ae8b196906bb6148bbe2e847",
- "reviewed_at": "2026-12-25 14:32 UTC",
+ "reviewed_commit": "2a2622d0f07c50c473cf5ada7676d54cd8e9307c",
+ "reviewed_at": "2026-12-25 15:25 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 6,
+ "passes": 8,
  "findings": [
   {
    "id": "BUG-001",
@@ -245,6 +245,89 @@
    "line": 56,
    "outcome": "fixed",
    "note": "more spellings are known"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "low",
+   "title": "A refund already made and recorded by hand is still asked for, when Stripe showed it before the request was approved",
+   "file": "payments/refund_requests.py",
+   "line": 219,
+   "outcome": "fixed",
+   "note": "a refund seen since the request was made counts"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "info",
+   "title": "With a month posted late, My account still calls included installments unpaid until the late-month email is sent",
+   "file": "payments/autopay.py",
+   "line": 3791,
+   "outcome": "fixed",
+   "note": "no longer waits for the email"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "info",
+   "title": "A tax number under 'Employer ID' or 'TaxID' without dashes still doesn't stop a certificate from being read",
+   "file": "operations/certificate_reader.py",
+   "line": 57,
+   "outcome": "fixed",
+   "note": "more names are known"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "A refund made at Stripe before the request was approved is still asked for again",
+   "file": "payments/refund_requests.py",
+   "line": 219,
+   "outcome": "fixed",
+   "note": "same fix as SIR-531"
+  },
+  {
+   "id": "SIR-542",
+   "severity": "low",
+   "title": "A refund still pending at Stripe is asked for again on My items, the request's page and in the reminder email",
+   "file": "payments/refund_requests.py",
+   "line": 887,
+   "outcome": "catch-up",
+   "note": "a refund still pending at Stripe",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-543",
+   "severity": "low",
+   "title": "The request's page still says 'Make the refund in the Stripe Dashboard' around the note not to make it again",
+   "file": "templates/payments/refund_request.html",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "heading, status and button say to cancel"
+  },
+  {
+   "id": "SIR-544",
+   "severity": "info",
+   "title": "The board's item for a refund of a reversed payment still says to record it",
+   "file": "payments/refund_requests.py",
+   "line": 705,
+   "outcome": "catch-up",
+   "note": "wording for a reversed payment",
+   "issue": "#744"
+  },
+  {
+   "id": "SIR-545",
+   "severity": "info",
+   "title": "Before the email about a late month goes out, My account still calls the installments unpaid that the usual month's charge will collect",
+   "file": "payments/autopay.py",
+   "line": 3791,
+   "outcome": "fixed",
+   "note": "same fix as SIR-532"
+  },
+  {
+   "id": "SIR-546",
+   "severity": "info",
+   "title": "'Employer ID', 'Fed ID', 'TaxID', 'Tax No.' and 'SS#' without dashes still don't stop a certificate from being read",
+   "file": "operations/certificate_reader.py",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "same fix as SIR-533"
   }
  ]
 }

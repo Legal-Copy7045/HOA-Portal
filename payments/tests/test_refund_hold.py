@@ -185,10 +185,23 @@ def _says_do_not_repeat(w):
     late = timezone.now() + datetime.timedelta(days=10)
     (step,) = refund_requests.describe(w["req"], w["board"])["stripe_steps"]
     assert "Don't make this refund again" in step
+    assert "cancel it" in refund_requests.describe(w["req"])["status_words"]
     with mock.patch.object(timezone, "now", return_value=late):
         [item] = refund_requests.board_items(w["board"])
     assert item.title.startswith("Cancel the refund") and "Don't make it again" in item.detail
     assert refund_requests.remind(late) == 0
+
+
+def test_one_made_before_it_was_approved_is_not_asked_for_again(approved):
+    later = timezone.now() + datetime.timedelta(hours=1)
+    approved["fake"].refunds[approved["payment"].charge_id] = [
+        {"id": "re_test_early1", "amount": 5_000, "status": "succeeded"}
+    ]
+    refused = refund_requests.RefundRequestError("the payment moved")
+    with mock.patch.object(refund_requests, "_record", side_effect=refused):
+        sync.poll_recorded()
+    with mock.patch.object(refund_requests, "approved_at", return_value=later):
+        _says_do_not_repeat(approved)
 
 
 def test_one_that_fails_at_stripe_is_still_to_be_made(approved):

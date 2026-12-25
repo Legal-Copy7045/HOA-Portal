@@ -21,9 +21,11 @@ Second round, on the fixes above and on 0.188.0 and 0.189.0's latest commits (25
 - **SIR-514, SIR-523 (low):** My account called an installment unpaid that the usual month's automatic payment was about to take.
 - **SIR-515, SIR-524 (info):** more ways of writing "tax ID" stop a certificate from being read.
 
+Third round, on those fixes with 0.189.0 joined: 4 low, 5 info. Fixed: SIR-531 and SIR-541 (a refund made before the approval was still asked for), SIR-543 (the page's heading and status still said to make it), SIR-532 and SIR-545, SIR-533 and SIR-546. Left: SIR-542, SIR-544.
+
 ## Left for the catch-up releases (#744)
 
-SIR-502, SIR-505, SIR-507, SIR-508, SIR-509, EXP-003.
+SIR-542 (a refund Stripe still calls pending is asked for again after 3 days), SIR-544, SIR-502, SIR-505, SIR-507, SIR-508, SIR-509, EXP-003.
 
 ## Not tried
 

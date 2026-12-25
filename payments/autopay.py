@@ -3788,11 +3788,11 @@ def shortfall(lot_id: int) -> dict | None:
         if after != period:
             if (more := _assessment(lot_id, account.pk, after)) is not None:
                 owed -= still_open([more])
-            if st.pays_installments and _late_notice(account, period) is not None:
+            if st.pays_installments:
                 # A late month is charged alone: the usual one takes the installments too.
                 with_usual = [v for v in installments if v.entry.posted_on <= _month_end(after)]
                 owed -= still_open(with_usual)
-        if st.pays_installments and _late_notice(account, period) is None:
+        elif st.pays_installments and _late_notice(account, period) is None:
             end = _month_end(period)
             collected += [v for v in installments if v.entry.posted_on <= end]
     # Credit or a bank payment on its way already lowers the next charge
