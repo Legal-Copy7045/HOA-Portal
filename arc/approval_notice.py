@@ -831,12 +831,18 @@ def _reminder_email(req, decision, notice, *, attached: bool) -> tuple[str, str]
         if attached
         else "The decision letter is on the request's page."
     )
-    start = (
-        "Do not start the work yet: the full approval comes once a committee member has checked "
-        "the township permit."
-        if decision.outcome == "approved_pending_permit"
-        else "Once you acknowledge, you may start the work as the approval allows."
-    )
+    if req.state == "approved_pending_permit":
+        start = (
+            "Do not start the work yet: also upload the township permit on the request's page and "
+            "press Submit all Permits. A committee member then checks it."
+        )
+    elif decision.outcome == "approved_pending_permit":
+        start = (
+            "Do not start the work yet: the full approval comes once a committee member has "
+            "checked the township permit."
+        )
+    else:
+        start = "Once you acknowledge, you may start the work as the approval allows."
     body = (
         f"Your architectural request “{title}”{at} was approved on {day:%B} {day.day}, "
         f"{day.year}. Nobody from your home has acknowledged the approval yet.\n\n"

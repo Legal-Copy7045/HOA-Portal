@@ -526,7 +526,7 @@ def _pay_context(request) -> dict:
 def _no_checks_line(request) -> bool:
     """Whether the Paying step says checks are no longer accepted: never while the
     portal's first charge is still ahead, when owners pay the way they do today
-    (Steve 2026-12-24, #663)."""
+    (owner 2026-12-24, #663)."""
     from ledger import go_live
     from payments.services import checks_accepted
 

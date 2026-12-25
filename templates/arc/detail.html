@@ -98,7 +98,7 @@
       <details class="panel fold" data-testid="fold-history"><summary>History ({{ history|length }})</summary><div class="panel-body">{% include "partials/workflow.html" with obj=obj actions=None blocked_steps=None %}</div></details>
     </aside>
   </div>
-  <p class="alert warning" role="alert" id="photo-not-added" data-unsent-note hidden>{% icon "alert" %}<span>Your photo hasn't been added yet, so nothing was sent. <button type="button" class="small" data-unsent-add>Add it now</button> <button type="button" class="small secondary" data-unsent-drop>Send without it</button></span></p>
+  <p class="alert warning" role="alert" id="photo-not-added" data-unsent-note hidden>{% icon "alert" %}<span>The file you chose hasn't been added yet, so nothing was sent. <button type="button" class="small" data-unsent-add>Add it now</button> <button type="button" class="small secondary" data-unsent-drop>Send without it</button></span></p>
   {% url "timeline_arc" obj.pk as history_url %}{% include "partials/timeline_link.html" with url=history_url what="request" %}
 {% endblock %}
 {% block extra_body %}<script src="{% static 'js/forms.js' %}"></script><script src="{% static 'js/unsent-files.js' %}"></script>{% endblock %}

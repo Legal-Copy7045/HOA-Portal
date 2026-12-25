@@ -393,10 +393,31 @@ def editor_anchor() -> str:
 
 
 def sample_kind() -> str:
-    """The wording most owners get now, for the roll-out page's preview."""
+    """The wording most owners get now, for the roll-out page's preview: before the first
+    charge the one for owners already here; otherwise what most owners still without a
+    login get (``already_here``)."""
+    import datetime
+
+    from django.db.models import Count, Q
+    from django.utils import timezone
+
+    from community.models import Ownership
     from ledger import go_live
 
-    return launch_or_owner() if go_live.before_first_charge() is not None else OWNER
+    if go_live.before_first_charge() is None:
+        since = timezone.localdate() - datetime.timedelta(days=ALREADY_HERE_DAYS)
+        with system_access("welcome letter: which wording most owners get"):
+            waiting = (
+                Ownership.objects.active()
+                .filter(person__user__isnull=True)
+                .aggregate(
+                    long=Count("pk", filter=Q(start_date__lte=since)),
+                    new=Count("pk", filter=Q(start_date__gt=since)),
+                )
+            )
+        if waiting["long"] <= waiting["new"]:
+            return OWNER
+    return launch_or_owner()
 
 
 def _place_signup(paras: list[str], signup: str, lead: str = SIGNUP_LEAD) -> list[str]:

@@ -21,7 +21,7 @@ An owner's first day, part two: setting up, paying and the first letter. Owners 
 ### Added
 
 - "First letter for owners already here" on Letters and certificates, with its own wording and preview. Invitations to owners who lived here before the portal opened use it.
-- A photo chosen but not added to an architectural request stops the sending once and asks whether to add it or send without it.
+- A photo, plan or permit chosen but not added to an architectural request stops the sending once and asks whether to add it or send without it.
 - "Find a document" is among the tasks on an owner's dashboard.
 
 ### Changed

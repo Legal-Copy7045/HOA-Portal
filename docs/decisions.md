@@ -5479,7 +5479,7 @@ A trial of an owner's first day (issues #657 to #673) found places where a homeo
 - **Checks (#663).** The owner chose "As today, no check wording": while the first charge is ahead, the Paying step says to pay the way owners do today and does not mention checks. From the first charge day it says again that they are no longer accepted.
 - **D-INVITE-WHY (#659).** A used, replaced or expired invitation says which it is and what to do. Only the whole link or code learns it, never a name, address or home; a mailbox the board has since corrected learns nothing. The invitation keeps the hashes of its earlier links for this; they open nothing.
 - **D-LAUNCH-LETTER (#664).** Owners who lived here before the portal opened (on the deed 90 days or more, or the home's first owner on record while the first charge is ahead) get "First letter for owners already here", not a welcome to the neighborhood. A board that saved only its own welcome letter keeps sending that one: a default never replaces its words. The printed invitation has one QR code, the activation code's.
-- **Texts (#667).** A number confirmed for sign-in codes by text (not by a call) within the last hour gets urgent texts without a second code. The checked box is still the consent.
+- **Texts (#667).** A number confirmed for sign-in codes by text (not by a call) within the last hour gets urgent texts without a second code. The checked box is still the consent; where a code was texted, typing it is.
 
 ## D-LETTER-TENANT. A printed invitation never reaches a tenant unasked (issue #676, 2026-12-25)
 

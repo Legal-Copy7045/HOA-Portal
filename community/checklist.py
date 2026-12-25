@@ -434,7 +434,6 @@ def _welcome_letter_step(user, marks) -> Step | None:
     every printed invitation and the opening of the emailed one. Done once
     the board has saved its own wording or this person said it is reviewed."""
     from community.models import HelpMark, WelcomeLetterVersion
-    from community.welcome_letter import editor_anchor
     from core.scoping import system_access
 
     if not policy.can(user, "letters.manage"):
@@ -447,7 +446,7 @@ def _welcome_letter_step(user, marks) -> Step | None:
         "Every invitation, printed or emailed, opens with the board's letter: one for new owners, "
         "one for owners already here. Read them and adjust the wording before invitations are "
         "sent.",
-        reverse("letters_settings") + editor_anchor(),
+        reverse("letters_settings") + "#welcome-letter",
         saved or (HelpMark.Kind.OPENED, "welcome_letter") in marks,
         "Welcome letter",
         action="seen_welcome_letter",

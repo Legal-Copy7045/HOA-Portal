@@ -15,7 +15,7 @@ from accounts.models import PhoneSignIn
 from audit.models import AuditEvent
 from comms import sms
 from comms.models import SmsVerification
-from community import checklist, owner_setup_views, welcome_letter
+from community import checklist, owner_setup_views, settings_compare, welcome_letter
 from community import services as community
 from community.models import GoverningRule, OwnerSetupProgress, Person
 from community.tests.factories import LotFactory, days_ago, make_member
@@ -81,13 +81,22 @@ def test_a_buyer_before_the_first_charge_is_welcomed():
     assert welcome_letter.invitation_kind(_new_owner(lot, 5), lot) == "owner"
 
 
+def _compared_words():
+    return settings_compare.BY_KEY["wording"].collect(settings_compare._Words("0" * 32))
+
+
 def test_the_boards_own_welcome_letter_is_used_until_it_saves_the_other(board):
     lot = LotFactory()
     person = _new_owner(lot, 400)
     welcome_letter.save(subject="Hello", body="Our own words.", actor=board)
     assert welcome_letter.invitation_kind(person, lot) == "owner"
+    # Compare portals reads the words those owners really get, not the unused default (SIR-506).
+    marks = _compared_words()
+    assert marks["welcome.launch"]["raw"] == marks["welcome.owner"]["raw"]
     welcome_letter.save(subject="Hi", body="Now online.", actor=board, kind="launch")
     assert welcome_letter.invitation_kind(person, lot) == "launch"
+    marks = _compared_words()
+    assert marks["welcome.launch"]["raw"] != marks["welcome.owner"]["raw"]
     assert AuditEvent.objects.filter(action="welcome.launch_letter_saved").count() == 1
 
 
@@ -124,6 +133,11 @@ def test_on_paper_a_line_about_a_button_is_left_out():
 
 
 def test_the_board_is_sent_to_the_letter_most_owners_get(board):
+    assert welcome_letter.editor_anchor() == "#welcome-letter"
+    # No first charge ahead: what most owners still without a login get (SIR-501).
+    _new_owner(LotFactory(), 400)
+    assert welcome_letter.editor_anchor() == "#welcome-letter-launch"
+    _new_owner(LotFactory(), 10)
     assert welcome_letter.editor_anchor() == "#welcome-letter"
     _ahead()
     assert welcome_letter.editor_anchor() == "#welcome-letter-launch"
@@ -259,7 +273,7 @@ def test_picking_neither_email_nor_mail_is_said(client, owner):
     assert "You didn't pick email or mail" in _said(_reach(client, action="next"))
 
 
-# --- Paying (#663, Steve 2026-12-24: nothing about checks before the first charge) --------
+# --- Paying (#663, owner 2026-12-24: nothing about checks before the first charge) --------
 
 
 def test_checks_are_not_mentioned_before_the_first_charge(client, owner, monkeypatch):

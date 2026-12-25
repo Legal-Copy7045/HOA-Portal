@@ -1109,6 +1109,7 @@
   "history": {uses: 1, reason: "welcome letter history"}
   "home_for": {uses: 1, reason: "welcome letter: the person's own home"}
   "kind_for": {uses: 1, reason: "welcome letter: owner of record?"}
+  "sample_kind": {uses: 1, reason: "welcome letter, for the board's preview and links: counts only, how many owners without a login have owned their home for a while and how many are new"}
   "save": {uses: 1, reason: "welcome letter save"}
   "values": {uses: 1, reason: "welcome letter owners"}
 "compliance/services.py":
