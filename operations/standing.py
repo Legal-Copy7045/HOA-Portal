@@ -120,6 +120,9 @@ class State:
     status: str
     approved_by: object = None
     approved_at: datetime.datetime | None = None
+    proposed_by: object = None
+    lowered_by: object = None  # whoever only lowered its limits since
+    lowered_at: datetime.datetime | None = None
     how: str = ""  # how it was approved (StandingHow)
     resolution: str = ""  # the board resolution that covers it, once added
     set_by: object = None  # the officer who set a tolerance last
@@ -136,6 +139,11 @@ class State:
     @property
     def alone(self) -> bool:
         return self.how == How.ALONE
+
+    @property
+    def behind(self) -> list:
+        """``people`` in a fixed order, for the pages."""
+        return sorted(self.people, key=lambda u: u.pk)
 
     @property
     def spec(self) -> Spec:
@@ -157,7 +165,7 @@ class State:
 
 
 def state(approval: StandingApproval) -> State:
-    st = State(approval, WAITING)
+    st = State(approval, WAITING, proposed_by=approval.proposed_by)
     for s in approval.steps.all():
         if s.step == Step.APPROVED:
             st.status, st.approved_by, st.approved_at = IN_FORCE, s.by, s.at
@@ -180,6 +188,8 @@ def _stands_on(st: State, step) -> None:
     row = st.approval
     st.how, st.people = step.how, {row.proposed_by, step.by}
     st.chain.append(row.pk)
+    if step.how == How.LOWERED:
+        st.lowered_by, st.lowered_at = step.by, step.at
     while step.how == How.LOWERED:
         step = (
             StandingApprovalStep.objects.filter(
@@ -195,6 +205,7 @@ def _stands_on(st: State, step) -> None:
         if step is None:
             return
         st.how, st.people = step.how, {step.approval.proposed_by, step.by}
+        st.proposed_by, st.approved_by, st.approved_at = step.approval.proposed_by, step.by, step.at
         st.chain.append(step.approval_id)
         said = step.approval.steps.filter(step=Step.CITED).last()
         if said is not None and not st.resolution:
@@ -343,17 +354,18 @@ def propose(
         _lock(kind)
         now = states(kind, vendor_id)
         on = next((s for s in now if s.status == IN_FORCE), None)
-        tighter = on is not None and _tightens(spec, on, category, limits)
+        same = (
+            on is not None
+            and on.approval.limits == limits
+            and on.approval.category_id == (category.pk if category else None)
+        )
+        # The same limits with other people behind them is no lowering: it needs their approval.
+        others = same and (on.alone or actor not in on.people)
+        tighter = on is not None and not others and _tightens(spec, on, category, limits)
         for st in now:
             if st.status == WAITING:  # the newest proposal replaces it
                 _add(st.approval, Step.DECLINED, actor=actor, request=request, how=How.REPLACED)
-        if (
-            on is not None
-            and not on.alone
-            and actor in on.people  # another person behind the same limits is a change
-            and on.approval.limits == limits
-            and on.approval.category_id == (category.pk if category else None)
-        ):
+        if same and not others:
             raise StandingError("Nothing was changed.")
         row = StandingApproval.objects.create(
             kind=kind, vendor=vendor, category=category, limits=limits, proposed_by=actor
@@ -460,7 +472,16 @@ def may_set_tolerances(st: State, user) -> bool:
         st.status == IN_FORCE
         and any(x.tolerance and x.key in st.approval.limits for x in st.spec.limits)
         and can(user, SET_PERMISSION, matter=_matter(st.approval))
+        and not _interested(st.approval, user)
     )
+
+
+def _interested(row: StandingApproval, user) -> bool:
+    """The vendor has the user's name or email address, or its disclosure names them."""
+    from operations.services import own_interest
+
+    matter = _matter(row)
+    return matter is not None and bool(own_interest(user, matter))
 
 
 def _matter(row: StandingApproval):
@@ -538,13 +559,12 @@ def cite(approval_id, *, note: str, actor, request=None) -> StandingApproval:
 
 def decidable(st: State, user) -> bool:
     """Whether ``user`` gets the Approve button of a waiting one."""
-    from core import approval_rules, conflicts
+    from core import approval_rules
 
-    matter = _matter(st.approval)
     return (
         st.status == WAITING
         and can(user, st.spec.permission)
-        and not (matter is not None and conflicts.bars_decision(user, matter))
+        and not _interested(st.approval, user)
         and approval_rules.decide_offered(
             st.spec.rule, user, st.approval.proposed_by_id, started_at=st.approval.proposed_at
         )

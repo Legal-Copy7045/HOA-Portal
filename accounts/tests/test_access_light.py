@@ -257,6 +257,17 @@ def test_made_up_values_are_refused(light, board, client, raw):
     assert response.status_code == 302 and not AccessFlagKept.objects.exists()
 
 
+def test_it_never_reads_as_not_working_once_a_quarter_has_passed(light, board, client):
+    from unittest import mock
+
+    client.force_login(board[0])
+    with mock.patch.object(access_review, "is_due", return_value=True):
+        assert access_review.not_ready() == ""
+        assert "On, not working" not in client.get(reverse("automations")).content.decode()
+        standing.stop(light.pk, actor=board[0])
+        assert "full access review first" in access_review.not_ready()
+
+
 def test_turning_it_off_and_the_automations_page(light, board, client):
     member(board=True)
     assert BoardSeat.objects.unscoped("test").count() == 3

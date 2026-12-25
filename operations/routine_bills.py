@@ -64,15 +64,22 @@ def check_limits(limits: dict) -> None:
 
 
 def refuse_own(actor, action: str, request, *, vendor) -> None:
-    """D65: nobody a vendor's conflict disclosure names decides on its bills."""
+    """D65, D-OWN-BILL: nobody with an interest in a vendor decides on its bills."""
+    from operations.services import own_interest
+
+    bills = Invoice(vendor=vendor)
     conflicts.refuse(
         actor,
-        Invoice(vendor=vendor),
+        bills,
         area="invoice",
         action=action,
         request=request,
         error=standing.StandingError,
     )
+    why = own_interest(actor, bills)
+    if why:
+        conflicts.audit_refusal(actor, bills, area="invoice", action=action, request=request)
+        raise standing.StandingError(f"{why}, so another board member decides on its bills.")
 
 
 def year_spent(vendor_id: int, day: datetime.date, *, but=None) -> int:
@@ -100,7 +107,7 @@ def problem(invoice, st: standing.State) -> str:
     from core import approval_rules
     from documents.attachments import attachments_for
     from operations import bills, services, spending
-    from operations.vendor_onboarding import is_active, person_conflicted
+    from operations.vendor_onboarding import is_active
 
     limits, today = st.limits, timezone.localdate()
     expected = limits["expected_cents"]
@@ -133,8 +140,9 @@ def problem(invoice, st: standing.State) -> str:
         return "it has a warning"
     if not view["budget"]["found"]:
         return "its expense line has no adopted budget"
-    if (bills.bill_view(invoice) or {}).get("amount_differs"):
-        return "the amount entered isn't the one read on the bill"
+    unlike = _unlike_the_bill(invoice)
+    if unlike:
+        return unlike
     if bills._vendor_changed(invoice.vendor):
         return "the vendor's record was changed lately"
     if _duplicate(invoice, [a.sha256 for a in attachments_for(invoice)]):
@@ -142,10 +150,10 @@ def problem(invoice, st: standing.State) -> str:
     # The standing approval stands in for the invoice's own, so it must carry as
     # many board approvals as the invoice would need (as SEC-002 for contracts).
     # Whoever approved it and has a conflict with the vendor by now doesn't count.
-    if any(person_conflicted(p, invoice.vendor_id) for p in st.people):
+    if any(services.own_interest(p, invoice) for p in st.people):
         return "a board member who set it up has a conflict of interest with the vendor"
     mine = services.submitters(invoice)
-    if any(person_conflicted(u, invoice.vendor_id) for u in User.objects.filter(pk__in=mine)):
+    if any(services.own_interest(u, invoice) for u in User.objects.filter(pk__in=mine)):
         return "a person who entered or submitted it has a conflict of interest with the vendor"
     # None of them counts, unless they could approve it alone by hand.
     people = {p for p in st.people if p.pk not in mine or services.may_approve_own(p, invoice)}
@@ -155,6 +163,26 @@ def problem(invoice, st: standing.State) -> str:
         and all(approval_rules.could_fall_back(services.INVOICE_RULE, p) for p in people)
     ):
         return "its amount needs more approvals than this list has"
+    return ""
+
+
+def _unlike_the_bill(invoice) -> str:
+    """Nobody looks at the bill before it is approved here, so the portal must have read
+    it itself and found what was entered: one typed in, or corrected, waits."""
+    from operations import bills
+
+    bill = (bills.bill_view(invoice) or {}).get("bill")
+    if bill is None:
+        return "the portal didn't read its bill itself"
+    if bill.total_cents != invoice.amount_cents:
+        return "the amount entered isn't the one read on the bill"
+    number = (bill.invoice_number or "").strip().casefold()
+    if bill.invoice_date != invoice.invoice_date or number != invoice.number.strip().casefold():
+        return "the number or date entered isn't the one read on the bill"
+    if not any(bills.same_name(bill.vendor_name, n) for n in bills._vendor_names(invoice.vendor)):
+        return "the name on the bill isn't the vendor's"
+    if bill.bank_details:
+        return "the bill prints bank or payment app details"
     return ""
 
 

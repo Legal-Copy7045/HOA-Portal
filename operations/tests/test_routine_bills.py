@@ -10,9 +10,12 @@ import pytest
 from audit.models import AuditEvent
 from community.models import Role
 from community.tests.factories import make_member
+from core.people import display_name
 from documents.attachments import attach
 from ledger.models import Budget, BudgetLine, BudgetStatus
 from operations import bills, routine_bills, services, standing, vendor_onboarding
+from operations.bill_models import BillReading, BillState
+from operations.bill_reader import BillRead
 from operations.demo_files import attach_sample_invoice, text_pdf
 from operations.models import Contract, ExpenseCategory, Invoice, RoutineBillApproval, Vendor
 
@@ -47,7 +50,23 @@ def w():
     return out
 
 
-def submit(w, *, number="PL-1", cents=52_000, day=DAY, file=True, by=None, **over):
+def read(invoice, **over):
+    """The bill as the portal read it, saying what was entered unless told otherwise."""
+    bill = BillRead(
+        **{
+            "vendor_name": invoice.vendor.name,
+            "invoice_number": invoice.number,
+            "invoice_date": invoice.invoice_date,
+            "total_cents": invoice.amount_cents,
+            **over,
+        }
+    )
+    BillReading.objects.create(state=BillState.READ, proposal=bill.as_json(), invoice=invoice)
+
+
+def submit(
+    w, *, number="PL-1", cents=52_000, day=DAY, file=True, by=None, bill=(), typed=False, **over
+):
     invoice = services.create_invoice(
         vendor=over.pop("vendor", w["vendor"]),
         number=number,
@@ -59,6 +78,8 @@ def submit(w, *, number="PL-1", cents=52_000, day=DAY, file=True, by=None, **ove
     )
     if file:
         attach(invoice, text_pdf("bill.pdf", [f"Invoice {number}"]), actor=w["manager"])
+    if not typed:
+        read(invoice, **dict(bill))
     services.INVOICE.apply(invoice, "submit", actor=by or w["manager"])
     invoice.refresh_from_db()
     return invoice
@@ -247,10 +268,77 @@ def test_two_people_still_count_after_a_limit_was_lowered(w, monkeypatch):
     held(w, "more approvals", number="PL-2", cents=50_500, actor=w["board"])
 
 
-def test_an_amount_not_read_on_the_bill_needs_a_person(w, monkeypatch):
-    view = {"bill": None, "amount_differs": True, "notes": []}
-    monkeypatch.setattr(bills, "bill_view", lambda invoice: view)
-    held(w, "isn't the one read")
+@pytest.mark.parametrize(
+    ("bill", "words"),
+    [
+        ({"total_cents": 51_000}, "amount entered isn't the one read"),
+        ({"total_cents": None}, "amount entered isn't the one read"),
+        ({"invoice_number": "PL-77"}, "number or date entered"),
+        ({"invoice_date": DAY - datetime.timedelta(days=1)}, "number or date entered"),
+        ({"vendor_name": "Somebody Else LLC"}, "name on the bill"),
+        ({"bank_details": True}, "bank or payment app details"),
+    ],
+    ids=["amount", "no-amount", "number", "date", "name", "bank-details"],
+)
+def test_a_bill_that_says_something_else_needs_a_person(w, bill, words):
+    held(w, words, bill=bill)
+
+
+def test_one_typed_in_needs_a_person(w):
+    """Whoever types an invoice in and pays it would otherwise be the only one to see it."""
+    held(w, "didn't read its bill", typed=True)
+
+
+@pytest.mark.parametrize("how", ["name", "company", "email"])
+def test_a_vendor_of_ones_own_is_never_on_ones_list(w, how):
+    """As when approving by hand (D-OWN-BILL): no disclosure is needed for it."""
+    me = w["board"]
+    vendor = w["vendor"]
+    mine = display_name(me)
+    if how == "email":
+        vendor.email = me.email.upper()
+    else:
+        vendor.name = mine if how == "name" else f"{mine}, LLC"
+    vendor.save()
+    limits = {**w["row"].limits, "year_cents": 900_000}
+    asked = {"limits": limits, "category_id": w["cat"].pk, "vendor": vendor}
+    with pytest.raises(standing.StandingError, match="your name or email"):
+        standing.propose("bills_routine", actor=me, **asked)
+    assert AuditEvent.objects.filter(action="policy.own_matter_refused", actor=me).exists()
+    with pytest.raises(standing.StandingError, match="your name or email"):
+        standing.set_tolerances(w["row"].pk, {"tolerance_percent": 5}, actor=me)
+    assert not standing.may_set_tolerances(standing.state(w["row"]), me)
+    row = standing.propose("bills_routine", actor=w["board2"], **asked)
+    assert not standing.decidable(standing.state(row), me)
+    with pytest.raises(standing.StandingError, match="your name or email"):
+        standing.approve(row.pk, actor=me)
+    held(w, "conflict of interest")  # approved with them before it was theirs
+
+
+def test_the_same_limits_with_another_person_behind_them_wait_for_approval(w):
+    alone(w)
+    kept = standing.in_force("bills_routine", w["vendor"].pk)
+    asked = {"limits": w["row"].limits, "category_id": w["cat"].pk, "vendor": w["vendor"]}
+    row = standing.propose("bills_routine", actor=w["board2"], **asked)
+    assert standing.state(row).status == standing.WAITING
+    assert standing.still(kept.approval.pk)
+    standing.approve(row.pk, actor=w["board"])
+    now = standing.in_force("bills_routine", w["vendor"].pk)
+    assert now.people == {w["board"], w["board2"]} and not now.alone
+
+
+def test_a_lowered_limit_keeps_the_names_of_who_approved_it(w, client):
+    third = make_member(board=True)
+    limits = {**w["row"].limits, "year_cents": 140_000}
+    standing.propose(
+        "bills_routine", limits=limits, category_id=w["cat"].pk, vendor=w["vendor"], actor=third
+    )
+    now = standing.in_force("bills_routine", w["vendor"].pk)
+    assert (now.proposed_by, now.approved_by) == (w["board"], w["board2"])
+    assert now.lowered_by == third and now.behind == [w["board"], w["board2"]]
+    client.force_login(w["board"])
+    page = client.get("/settings/automations/").content.decode()
+    assert f"Limits lowered by {display_name(third)}" in page
 
 
 def test_it_never_carries_more_approvals_than_the_board_gave(w, monkeypatch):

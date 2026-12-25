@@ -122,7 +122,7 @@ def _entry(spec: Spec, states: list[State], user) -> dict:
         "on": on,
         "waiting": [s for s in mine if s.status == standing.WAITING],
         "fields": _fields(spec, None),
-        "not_ready": import_string(spec.not_ready)() if spec.not_ready and not on else "",
+        "not_ready": import_string(spec.not_ready)() if spec.not_ready else "",
         "recent": import_string(spec.recent)() if spec.recent and on else [],
         "box": import_string(spec.panel)(user) if spec.panel else None,
     }

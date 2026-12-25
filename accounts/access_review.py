@@ -315,7 +315,8 @@ def light(states=None) -> int | None:
 
 
 def not_ready() -> str:
-    if is_due():
+    """Only to turn it on: while it is on, a full review that is due is a reminder."""
+    if light() is None and is_due():
         return (
             "Record a full access review first (People, Access review), so that it starts from "
             "a list somebody has read."

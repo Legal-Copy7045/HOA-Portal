@@ -25,7 +25,7 @@ from community.tests.factories import make_member
 from core import ai
 from documents.add_document import outcome
 from documents.models import AddedDocument
-from operations import standing
+from operations import bills, standing
 from operations.models import BillReading, ExpenseCategory, Invoice, InvoiceApproval
 from operations.tests.test_bills import ADDRESS, DAY, answer, bill_pdf
 
@@ -82,6 +82,14 @@ def test_one_a_member_sent_on_is_theirs_so_another_approves_it(on, world):
     receive(on, world["board"].email)
     invoice = BillReading.objects.get().invoice
     assert invoice.entered_by == world["board"] and invoice.state == "pending_approval"
+
+
+def test_one_a_member_sent_on_stays_theirs_when_another_opens_it(world, bills_topic, vendor):
+    email, _ = bill_mail(
+        bills_topic, file=bill_pdf(), sender=world["board"].email, auth=InboxAuth.CHECKED
+    )
+    reading = bills.upload(bill_pdf(), actor=world["manager"], email_id=email.pk)
+    assert reading.created_by == world["board"] and reading.email_sent_on
 
 
 def test_one_to_question_waits_on_invoices_with_the_reason(on, monkeypatch):
