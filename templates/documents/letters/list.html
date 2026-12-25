@@ -6,7 +6,7 @@
     <p class="subtitle">{% if outside %}Letters from the board to a person or company, and the Annual Board Letter to every owner.{% else %}The Annual Board Letter to every owner.{% endif %}</p></div>
     <div class="actions">{% if new_url %}<a class="btn" href="{{ new_url }}" data-testid="new-letter">{% icon "plus" %} New letter</a>{% endif %}</div></div>
 
-  <div class="table-card"><div class="table-wrap"><table class="stack-sm" data-testid="letters-open">
+  <div class="table-card" id="letters"><div class="table-wrap"><table class="stack-sm" data-testid="letters-open">
     <thead><tr><th>Letter</th><th>Type</th><th>To</th><th>Status</th></tr></thead>
     <tbody>{% for r in open %}<tr class="row-link">
       <td class="cell-title"><a class="row-main" href="{{ r.url }}">{{ r.title }}</a><div class="small muted">{{ r.detail }}</div></td>

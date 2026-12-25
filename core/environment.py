@@ -204,6 +204,11 @@ PEOPLE_FACING_JOBS: tuple[Job, ...] = (
         "operations.tasks.vendor_reminders",
     ),
     Job(
+        "learned_rules",
+        "Monthly list of new bank line rules for the board",
+        "ledger.tasks.learned_rules",
+    ),
+    Job(
         "volunteer_reminders",
         "Volunteer turn reminders and gap alerts",
         "operations.tasks.volunteer_reminders",

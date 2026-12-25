@@ -129,6 +129,8 @@ INVENTORY = {
     "Approve a service's top-up rule and its limits": "service.topup",
     # D-AUTOMATIONS: turning an automation on, or raising what it may do.
     "Turn on an automation or raise its limits": "automation.turn_on",
+    # D-ONE-APPROVER: the automations that take a second approver away.
+    "Let one board member approve small things": "automation.one_approver",
     "Approve a work-order estimate": "workorder.estimate",
     "Approve a disbursement": "disbursement.approve",
     "Write, void or clear a disbursement check": None,  # own matter only (D66)
@@ -166,7 +168,7 @@ INVENTORY = {
 
 
 def test_the_registry_covers_every_inventory_action():
-    assert len(INVENTORY) == 59
+    assert len(INVENTORY) == 60
     for action, key in INVENTORY.items():
         if key is None:
             continue  # a pure own-matter rule: the fixed rule, not a row
@@ -404,6 +406,8 @@ OLD = {
     "service.topup": [(OTHER, None, None, True, False)] * 3,
     # D-AUTOMATIONS: a second board member approves the automation and its limits.
     "automation.turn_on": [(OTHER, None, None, True, False)] * 3,
+    # D-ONE-APPROVER: the same, with a fresh check.
+    "automation.one_approver": [(OTHER, None, None, True, True)] * 3,
     "contract.approve": [(OTHER, TWO, None, True, False)] * 3,
     "workorder.estimate": [(OTHER, None, None, True, False)] * 3,
     "disbursement.approve": [(OTHER, TWO, None, True, False)] * 3,

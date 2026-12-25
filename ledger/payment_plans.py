@@ -311,7 +311,31 @@ def prepare(
                 "installments": len(items),
             },
         )
+        _approve_standard(plan, items)
     return plan
+
+
+def _approve_standard(plan: PaymentPlan, items: list[tuple[datetime.date, int]]) -> None:
+    """A plan within the terms the board approved needs no other approval
+    (D-ONE-APPROVER)."""
+    from django.urls import reverse
+
+    from core import delayed
+    from core.people import display_name
+    from operations import one_approver, standing, standing_acts
+
+    st = standing.in_force(one_approver.PLANS)
+    if one_approver.standard_plan(plan, items, st):
+        standing_acts.record(st, f"plan:{plan.pk}", cents=plan.total_cents)
+        approve(plan, note="Within the standard terms the board approved", actor=SYSTEM)
+        delayed.tell_board(
+            "A standard payment plan started",
+            f"A plan of {format_cents(plan.total_cents)} in {len(items)} "
+            f"payment{'' if len(items) == 1 else 's'}, prepared by "
+            f"{display_name(plan.prepared_by)}, took effect without another approval: within "
+            "the terms on Automations, where any board member can turn this off.",
+            reverse("payment_plan_detail", args=[plan.pk]),
+        )
 
 
 def _event(plan, kind, *, actor, note="", signed_as=None):
@@ -346,7 +370,7 @@ def approve(plan: PaymentPlan, *, note: str = "", actor, request=None) -> Paymen
         raise PaymentPlanError(waiting_only)
     _refuse_own(actor, plan, "approve", request)
     alone = ""
-    if plan.prepared_by_id == actor.pk:
+    if actor is not SYSTEM and plan.prepared_by_id == actor.pk:
         alone = approval_rules.alone(RULE, actor, request, started_at=plan.created_at)
         if not alone:
             raise PaymentPlanError(
@@ -374,7 +398,7 @@ def approve(plan: PaymentPlan, *, note: str = "", actor, request=None) -> Paymen
         )
         record_event(
             "payment_plan.approved",
-            actor=actor,
+            actor=_user(actor),
             request=request,
             target=plan,
             metadata={"plan_id": plan.pk, "case_id": plan.case_id, "lot_id": plan.lot_id},

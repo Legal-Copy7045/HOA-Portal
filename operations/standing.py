@@ -42,6 +42,7 @@ from operations.standing_models import StandingStepKind as Step
 
 WAITING, IN_FORCE, OVER = "waiting", "approved", "over"
 RULE = "automation.turn_on"  # its approval rule (D181, core.approval_rules)
+ONE_APPROVER_RULE = "automation.one_approver"  # that of those that spare a second approver
 PERMISSION = "community.manage_rules"  # the board
 SET_PERMISSION = "automation.set_tolerances"  # the offices the board chose
 MOST = 100_000_000  # $1,000,000, or as many of any other unit: a typing mistake

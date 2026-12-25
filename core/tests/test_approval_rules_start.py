@@ -154,6 +154,7 @@ def test_the_owners_table_has_57_rows_each_mapped():
         "payments.autopay_resume",  # G6, go-live plan, owner 2026-12-21
         "board_letters.agree",  # D-LETTERS, owner 2026-12-21
         "automation.turn_on",  # D-AUTOMATIONS, owner 2026-12-24
+        "automation.one_approver",  # D-ONE-APPROVER, owner 2026-12-24
         "service.topup",  # D-SERVICE-TOPUPS (0.184.0): a second board member approves a rule
     }
     assert set(keys) | extra == set(ar.REGISTRY)

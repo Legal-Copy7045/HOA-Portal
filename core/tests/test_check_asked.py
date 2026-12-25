@@ -122,6 +122,7 @@ DECIDED_ON = {
     "invoice.approve": "invoice_detail",
     "service.topup": "service_costs",
     "automation.turn_on": "automations",
+    "automation.one_approver": "automations",
     "contract.approve": "contract_detail",
     "workorder.estimate": "work_order_detail",
     "disbursement.approve": "disbursement_detail",

@@ -3,7 +3,7 @@ the checks and the exceptions are in the module each entry names."""
 
 from __future__ import annotations
 
-from operations.standing import Limit, Spec, register
+from operations.standing import ONE_APPROVER_RULE, Limit, Spec, register
 
 BILLS_ENTER = "bills_enter"
 BILLS_ROUTINE = "bills_routine"
@@ -11,6 +11,16 @@ BILLS_PAY = "bills_pay"
 STATEMENTS = "statements"  # D-STATEMENT-AUTO
 REMINDERS = "vendor_reminders"  # D-VENDOR-CHASE
 CERTIFICATES = "vendor_certificates"
+MEETINGS = "meeting_prep"  # D-MEETING-PREP
+CODING = "learned_rules"  # D-LEARN-RULES
+ARC_CHECK_IN = "arc_check_in"  # D-ARC-CHECK-IN
+ANSWERS = "routine_answers"  # D-ROUTINE-ANSWERS
+BUDGET = "next_budget"  # D-AUTO-BUDGET
+RESTORE_TEST = "restore_test"  # D-TEST-IS-DRILL
+ONE_JOURNAL = "one_journal"  # D-ONE-APPROVER, and the three below
+ONE_CHARGEBACK = "one_chargeback"
+ONE_LETTER = "one_letter"
+PLANS = "standard_plans"
 
 register(
     Spec(
@@ -157,5 +167,202 @@ register(
         anchor="vendor-chase",
         not_ready="operations.certificate_reader.not_ready",
         recent="operations.certificate_reader.recent",
+    )
+)
+
+# --- Meetings and routine board tasks (D-MEETING-PREP and on) -----------------------------
+
+register(
+    Spec(
+        MEETINGS,
+        title="Prepare board meetings",
+        does="Ahead of each scheduled board meeting the portal puts what waits for the board on "
+        "the agenda, drafts the notice to owners and builds the packet with the last minutes. "
+        "It builds the packet again when something changes.",
+        exceptions="Missing papers, listed on the meeting and in My items. A board member sends "
+        "the notice. Motions, votes and minutes stay with the board, and so do annual, special "
+        "and executive meetings.",
+        asks="preparing board meetings by itself",
+        anchor_page="meetings",
+        anchor="meetings",
+        limits=(Limit("days_ahead", "Days before the meeting to start", unit="days", default=14),),
+        check="governance.meeting_prep.check_limits",
+        recent="governance.meeting_prep.recent",
+        # Earlier or later lets the portal do nothing new.
+        loosens=lambda old, new: False,
+    )
+)
+register(
+    Spec(
+        CODING,
+        title="Learn how to book bank lines",
+        does="Once the board or the manager booked the same bank line the same way several "
+        "times, the portal starts the rule for it, for that bank account and amounts near those "
+        "seen. The board gets a list of new rules each month.",
+        exceptions="A larger or unusual amount, a line that was booked in more than one way or "
+        "that also paid a bill, money in, transfers and refunds. A line naming a vendor with an "
+        "open bill waits too.",
+        asks="starting rules for bank lines by itself",
+        anchor_page="books_coding",
+        anchor="rules",
+        limits=(
+            Limit(
+                "times",
+                "Times people must have booked it the same way",
+                unit="times",
+                default=3,
+                least=2,
+            ),
+            Limit(
+                "most_cents",
+                "The most one line may be",
+                default=500_00,
+                tolerance=True,
+            ),
+        ),
+        not_ready="ledger.books.learned_rules.not_ready",
+        recent="ledger.books.learned_rules.recent",
+        loosens="ledger.books.learned_rules.loosens",
+    )
+)
+register(
+    Spec(
+        ARC_CHECK_IN,
+        title="Check home change requests in",
+        does="A home change request with every required item goes straight to the committee's "
+        "review. The committee decides it as before. The time to answer starts then.",
+        exceptions="A request with something missing, a scanned form nobody checked, one made "
+        "from paper or an email, and one that was returned before.",
+        asks="starting the review of complete home change requests by itself",
+        anchor_page="arc_list",
+        anchor="results",
+        recent="arc.check_in.recent",
+    )
+)
+register(
+    Spec(
+        ANSWERS,
+        title="Answer routine owner requests at once",
+        does="The portal tells an owner at once that a request or records request arrived, and "
+        "offers documents about it that the owner may already open.",
+        exceptions="Every request still gets its answer from a person, by the same date as "
+        "before. A document an owner can't open is never named.",
+        asks="acknowledging owners' requests by itself",
+        anchor_page="records_requests",
+        anchor="records",
+        recent="governance.routine_answers.recent",
+    )
+)
+register(
+    Spec(
+        BUDGET,
+        title="Draft next year's budget",
+        does="Before the new fiscal year the portal drafts its budget: each line the higher of "
+        "this year's budget and spending, at least what the contracts in force cost, and the "
+        "reserve plan's contribution.",
+        exceptions="The draft, for the board to change and adopt. A year that already has a "
+        "budget is left alone.",
+        asks="drafting next year's budget by itself",
+        anchor_page="budgets",
+        anchor="years",
+        limits=(
+            Limit("days_before", "Days before the fiscal year starts", unit="days", default=120),
+        ),
+        check="ledger.auto_budget.check_limits",
+        recent="ledger.auto_budget.recent",
+        loosens=lambda old, new: False,
+    )
+)
+register(
+    Spec(
+        RESTORE_TEST,
+        title="Count the quarterly recovery test as the restore drill",
+        does="Each quarter the portal restores the newest off-site backup into a throwaway copy "
+        "and checks it. Once one passes, nobody has to run the restore drill by hand.",
+        exceptions="A test that failed, or none that passed in 100 days.",
+        asks="counting the quarterly recovery test as the restore drill",
+        anchor_page="server_tasks",
+        anchor="backups",
+        not_ready="core.dr_test.not_a_drill_yet",
+        recent="core.dr_test.recent",
+    )
+)
+
+_EACH = "The most one may be"
+_FRESH = "The board member confirms it's them, and the board is told by email."
+register(
+    Spec(
+        ONE_JOURNAL,
+        title="One board member for a small journal entry",
+        does="The board member who enters a small journal entry in the operating fund may "
+        f"approve it too. {_FRESH}",
+        exceptions="A larger one, one over the total, and any entry in the reserve fund or "
+        "between funds: a second board member approves it. Also one the manager entered.",
+        asks="letting one board member finish a small journal entry",
+        anchor_page="journal_entries",
+        anchor="entries",
+        rule=ONE_APPROVER_RULE,
+        limits=(
+            Limit("each_cents", _EACH, default=100_00),
+            Limit("total_cents", "The most in 30 days, all together", default=300_00),
+        ),
+        check="operations.one_approver.check_limits",
+        recent="operations.one_approver.recent_journal",
+    )
+)
+register(
+    Spec(
+        ONE_CHARGEBACK,
+        title="One board member for a small charge-back",
+        does="The board member who enters a small charge to a home may approve it too. The "
+        f"owners are told as before. {_FRESH}",
+        exceptions="A larger one, or one over the home's total. A board member never charges "
+        "their own home.",
+        asks="letting one board member finish a small charge-back",
+        anchor_page="ledger_home",
+        anchor="results",
+        rule=ONE_APPROVER_RULE,
+        limits=(
+            Limit("each_cents", _EACH, default=100_00),
+            Limit("total_cents", "The most in 30 days for one home", default=200_00),
+        ),
+        check="operations.one_approver.check_limits",
+        recent="operations.one_approver.recent_chargebacks",
+    )
+)
+register(
+    Spec(
+        ONE_LETTER,
+        title="One board member for a board letter",
+        does="The board member who writes a letter to one person or company may agree its "
+        f"wording too. It is still signed as before. {_FRESH}",
+        exceptions="The Annual Board Letter, and a letter to the writer, their home or a vendor "
+        "they have an interest in.",
+        asks="letting one board member agree a board letter's wording",
+        anchor_page="board_letters",
+        anchor="letters",
+        rule=ONE_APPROVER_RULE,
+        recent="operations.one_approver.recent_letters",
+    )
+)
+register(
+    Spec(
+        PLANS,
+        title="Start a standard payment plan without another approval",
+        does="A payment plan within these terms takes effect as soon as a board member or "
+        "the manager prepares it: monthly payments from about a month on, none larger than the "
+        "first. The board is emailed each time.",
+        exceptions="A larger or longer plan, one with a note, and an account whose earlier plan "
+        "was missed.",
+        asks="starting standard payment plans without another approval",
+        anchor_page="payment_plans",
+        anchor="plans",
+        rule=ONE_APPROVER_RULE,
+        limits=(
+            Limit("total_cents", "The most a plan may cover", default=1000_00),
+            Limit("months", "The most monthly payments", unit="payments", default=6),
+        ),
+        check="operations.one_approver.check_plan",
+        recent="operations.one_approver.recent_plans",
     )
 )

@@ -472,6 +472,8 @@ def comment(letter: BoardLetter, *, actor, text: str, request=None) -> BoardLett
 
 def agree(letter: BoardLetter, *, actor, version_number: int, request=None) -> BoardLetterEvent:
     """Agree to the current wording (exactly the version the page showed)."""
+    from operations import one_approver
+
     policy.require(actor, "letters.agree")
     approval_rules.require_fresh(AGREE_RULE, request, error=LetterError)
     with transaction.atomic():
@@ -491,7 +493,14 @@ def agree(letter: BoardLetter, *, actor, version_number: int, request=None) -> B
             )
         alone = ""
         if version.created_by_id == actor.pk:
-            alone = approval_rules.alone(AGREE_RULE, actor, request, started_at=version.created_at)
+            within = one_approver.letter(version, actor)  # D-ONE-APPROVER
+            alone = approval_rules.alone(
+                AGREE_RULE,
+                actor,
+                request,
+                started_at=version.created_at,
+                within_limit=within,
+            )
             if not alone:
                 raise LetterError(
                     approval_rules.refusal(
@@ -499,6 +508,7 @@ def agree(letter: BoardLetter, *, actor, version_number: int, request=None) -> B
                         "Another board member agrees the wording you wrote.",
                         request=request,
                         started_at=version.created_at,
+                        within_limit=within,
                     )
                 )
         event = BoardLetterEvent.objects.create(

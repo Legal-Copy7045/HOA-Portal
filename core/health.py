@@ -185,12 +185,29 @@ def _email():
     )
 
 
+def last_drill() -> tuple[datetime.datetime | None, int]:
+    """When a restore was last proved, and how many days that counts: the restore
+    drill, or the recovery test where the board lets it count (D-TEST-IS-DRILL)."""
+    from core import dr_test
+    from core.models import Heartbeat
+
+    drill = Heartbeat.objects.filter(name=RESTORE_DRILL_BEAT).values_list("at", flat=True).first()
+    test = dr_test.as_drill()
+    proofs = [(drill, RESTORE_DRILL_STALE_DAYS)] if drill is not None else []
+    if test is not None:
+        proofs.append((test.recorded_at, dr_test.STALE_DAYS))
+    return max(  # the one that counts longest
+        proofs,
+        key=lambda p: p[0] + datetime.timedelta(days=p[1]),
+        default=(None, RESTORE_DRILL_STALE_DAYS),
+    )
+
+
 def _backups():
     from core import offsite
     from core.models import Heartbeat
 
     beats = dict(Heartbeat.objects.filter(name__startswith="backup_").values_list("name", "at"))
-    beats.update(Heartbeat.objects.filter(name=RESTORE_DRILL_BEAT).values_list("name", "at"))
     now = timezone.now()
     production = settings.DEPLOYMENT_STAGE == "production"
 
@@ -198,9 +215,9 @@ def _backups():
         at = beats.get(name)
         return None if at is None else int((now - at).total_seconds() // 3600)
 
-    drill_at = beats.get(RESTORE_DRILL_BEAT)
+    drill_at, drill_lasts = last_drill()
     drill_days = None if drill_at is None else (now - drill_at).days
-    drill_late = drill_days is None or drill_days > RESTORE_DRILL_STALE_DAYS
+    drill_late = drill_at is None or now - drill_at > datetime.timedelta(days=drill_lasts)
     drill = (
         "restore drill never run" if drill_days is None else f"restore drill {drill_days} days ago"
     )
@@ -228,11 +245,10 @@ def _backups():
     detail = f"Last backup {local} h ago; off-site {remote} h ago, {locked}; {drill}"
     if production and drill_late:
         return False, (
-            f"{detail}: a restore drill is needed at least every {RESTORE_DRILL_STALE_DAYS} "
-            "days in production"
+            f"{detail}: a restore drill is needed at least every {drill_lasts} days in production"
         )
     if drill_late:
-        detail += f". Not production-ready: no restore drill in {RESTORE_DRILL_STALE_DAYS} days"
+        detail += f". Not production-ready: no restore drill in {drill_lasts} days"
     return True, detail
 
 

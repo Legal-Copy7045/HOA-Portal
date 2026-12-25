@@ -23,6 +23,9 @@
     <p class="small muted">Each step emails {{ obj.requester.display_name }}{% if staff_steps.fulfil %}; marking it fulfilled sends the links to the documents shared below{% endif %}.</p>
   </section>
   {% elif own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj actions=None no_history=True %}{% endif %}
+  {% if offered %}<section class="card" data-testid="records-offered"><h2>{% if own_request %}You may be looking for{% else %}Offered by the portal{% endif %}</h2>
+    <p class="small muted">{% if own_request %}You can open these now.{% if obj.state == "submitted" or obj.state == "in_progress" %} The association still answers your request.{% endif %}{% else %}{{ obj.requester.display_name }} was shown these documents, open to every owner.{% if obj.state == "submitted" or obj.state == "in_progress" %} Provide what else was asked for.{% endif %}{% endif %}</p>
+    <ul class="list files">{% for d in offered %}<li>{% icon "file" %}<div class="grow"><a href="{% url 'document_detail' d.pk %}">{{ d.title }}</a></div></li>{% endfor %}</ul></section>{% endif %}
   {% if shared or may_share %}
   <section class="card" data-testid="records-shared" aria-labelledby="rr-shared-h">
     <h2 id="rr-shared-h">{% if staff_view %}Documents shared with {{ obj.requester.display_name }}{% else %}Documents shared with you{% endif %}</h2>

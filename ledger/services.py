@@ -2380,7 +2380,7 @@ def create_budget(*, fiscal_year: int, actor, request=None) -> Budget:
         raise LedgerError("That year already has a budget.") from exc
     record_event(
         "budget.created",
-        actor=actor,
+        actor=_user(actor),
         request=request,
         target=budget,
         metadata={"fiscal_year": fiscal_year},
@@ -2429,7 +2429,7 @@ def add_line(
     )
     record_event(
         "budget.line_added",
-        actor=actor,
+        actor=_user(actor),
         request=request,
         target=budget,
         metadata={"kind": kind, "annual_cents": annual_cents},

@@ -11,7 +11,7 @@
       {% for ln in lines %}<tr><td class="cell-title">{{ ln.account }}</td><td data-label="Fund">{{ ln.get_fund_display }}</td><td class="num" data-label="Debit">{% if ln.debit_cents %}{{ ln.debit_cents|cents }}{% endif %}</td><td class="num" data-label="Credit">{% if ln.credit_cents %}{{ ln.credit_cents|cents }}{% endif %}</td><td data-label="Memo">{{ ln.memo }}</td></tr>{% endfor %}
     </tbody></table></div>
     <p><strong>Reason:</strong> {{ entry.reason|linebreaksbr }}</p>
-    <p class="small muted">Entered by {{ entry.entered_by.person.display_name|default:"staff" }} on {{ entry.entered_at|date:"M j, Y" }}.{% if decision %} {{ decision.get_outcome_display }}{% if decision.alone %} alone in setup mode{% endif %} by {{ decision.decided_by.person.display_name|default:"a board member" }} on {{ decision.decided_at|date:"M j, Y" }}{% if decision.note %}: “{{ decision.note }}”{% endif %}.{% endif %}</p>
+    <p class="small muted">Entered by {{ entry.entered_by.person.display_name|default:"staff" }} on {{ entry.entered_at|date:"M j, Y" }}.{% if decision %} {% if decision.alone %}{% alone_words entry as how %}{{ how|capfirst }}:{% else %}{{ decision.get_outcome_display }} by{% endif %} {{ decision.decided_by.person.display_name|default:"a board member" }} on {{ decision.decided_at|date:"M j, Y" }}{% if decision.note %}: “{{ decision.note }}”{% endif %}.{% endif %}</p>
     {% if files %}<ul class="list small">{% for f in files %}<li><a class="grow" href="{% url 'journal_entry_file' entry.pk f.pk %}">{% icon "download" %} {{ f.original_filename }}</a></li>{% endfor %}</ul>{% endif %}
   </section>
   {% if can_approve or can_refuse or can_withdraw %}<section class="card" data-testid="journal-decide"><h2>Decide</h2>
@@ -21,7 +21,7 @@
     {% if not can_approve %}<p class="small muted">A board member other than the one who entered it approves it.</p>{% endif %}
   </section>{% endif %}
   {% if can_reverse %}<section class="card" data-testid="journal-reverse"><h2>Reverse</h2>
-    <form method="post" class="inline-form" data-confirm="Enter a reversing entry? It swaps every line and needs a second board member's approval.">{% csrf_token %}<input type="hidden" name="action" value="reverse">
+    <form method="post" class="inline-form" data-confirm="Enter a reversing entry? It swaps every line. A second board member approves it, unless the board's rules let you finish it alone.">{% csrf_token %}<input type="hidden" name="action" value="reverse">
       <div><label for="rd">Date</label><input id="rd" type="date" name="entry_on" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></div>
       <div><label for="rr">Reason <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><input id="rr" name="reason" maxlength="500" required></div>
       <button type="submit" class="secondary">Reverse</button></form></section>{% endif %}

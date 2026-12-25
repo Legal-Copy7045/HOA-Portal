@@ -285,6 +285,8 @@ STEPS: list[Step] = [
         "at the owner's starting value (2026-12-08) or, where none was chosen, the level's "
         "preset. The board can change any one rule there (stricter at once; looser after a "
         "7-day notice), and record its own amounts. Nobody ever approves their own matter. "
+        "Small journal entries, charge-backs and letters can need one board member instead of "
+        "two, and standard payment plans none, once the board turns that on. "
         "Raising the level takes effect at once; lowering it follows its approval rule "
         "(starting value: one board member and 7 days' notice). Initial setup mode, shown here, "
         "ends when every step of this setup (all but the optional last one) is complete.",
@@ -293,6 +295,7 @@ STEPS: list[Step] = [
         links=(
             ("Security level", "security_level", "security.view"),
             ("Approval rules", "approval_rules", "approval_rules.view"),
+            ("One approver on small things", "automations", "community.manage_rules"),
         ),
     ),
     Step(
@@ -561,7 +564,8 @@ STEPS: list[Step] = [
         "always needed, sometimes needed as advice only, or needed above a size) are set per "
         "type of project. The approval wording owners acknowledge, and how often they are "
         "reminded. Each home's neighbors from the development plan: one home at a time, or "
-        "all at once from a spreadsheet (Import home neighbors, with a template).",
+        "all at once from a spreadsheet (Import home neighbors, with a template). Whether a "
+        "complete request goes straight to review.",
         groups=("Architectural review",),
         links=(
             ("ARC request types (required submittals)", "arc_project_types", "arc.configure"),
@@ -569,6 +573,11 @@ STEPS: list[Step] = [
             ("ARC approval wording (owners acknowledge)", "arc_approval_wording", "arc.configure"),
             ("Home neighbors", "arc_neighbors", "arc.configure"),
             ("Import home neighbors", "arc_neighbor_import", "arc.configure"),
+            (
+                "Check home change requests in by themselves",
+                "automations",
+                "community.manage_rules",
+            ),
         ),
     ),
     Step(
@@ -593,16 +602,21 @@ STEPS: list[Step] = [
         "requests",
         "Owner requests",
         "How quickly the board aims to answer each type of owner request, and how long new "
-        "owners, contacts and tenants see their getting-started checklist.",
+        "owners, contacts and tenants see their getting-started checklist. Whether the portal "
+        "acknowledges a request at once.",
         groups=("Owner requests",),
+        links=(("Answer routine requests at once", "automations", "community.manage_rules"),),
         features=("owner_help",),
     ),
     Step(
         "governance",
         "Meetings",
         "Meeting notice: how many days ahead owners are told of a meeting, and how the "
-        "notice reaches them.",
-        links=(("Board permissions", "board_permissions", "board_permissions.view"),),
+        "notice reaches them. Whether the portal prepares the agenda, notice and packet.",
+        links=(
+            ("Board permissions", "board_permissions", "board_permissions.view"),
+            ("Prepare board meetings by themselves", "automations", "community.manage_rules"),
+        ),
         groups=("Meetings",),
         # Catch-all only as a safety net: every group in community/rules.py
         # must be named by a step (a guard test fails otherwise).

@@ -12,7 +12,7 @@ from core import conflicts, policy
 from core.dashboard import proxy_meetings
 from core.workflow import WorkflowError
 from documents.models import Document
-from governance import meeting_workspace, services
+from governance import meeting_workspace, routine_answers, services
 from governance.election_views import meeting_extras
 from governance.models import (
     AttendMode,
@@ -455,7 +455,7 @@ def _packets_for_view(request, user, meeting) -> dict:
 def _workspace_context(request, meeting, approval, step, packet) -> dict:
     """The board's steps: the strip, the next thing to do, the agenda and
     minutes (was the meeting agenda page) and the packet builder."""
-    from governance import agenda
+    from governance import agenda, meeting_prep
     from governance.agenda_views import meeting_agenda_context
     from governance.packet_views import packet_context
 
@@ -506,6 +506,7 @@ def _workspace_context(request, meeting, approval, step, packet) -> dict:
         "can_decide": policy.can(request.user, "agenda.decide"),
         "agenda_intro": _intro,
         "publication": publication,
+        "prep": meeting_prep.panel(meeting) if policy.can(user, "agenda.prepare") else None,
     }
 
 
@@ -880,6 +881,7 @@ def records_request_detail(request, pk):
             "history": services.RECORDS.history(obj),
             "action_url_name": "records_request_action",
             "shared": shared,
+            "offered": [d for d in routine_answers.offered(obj) if d not in shared],
             "shareable": services.shareable_documents(obj, request.user) if staff else [],
             "may_share": staff and obj.state in services.RECORDS_OPEN,
         },

@@ -45,7 +45,8 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # D-SERVICE-INVOICES board +1: My items asks whether the board chose to enter a service's bills.
 # D-SERVICE-TOPUPS board +1: My items reads the top-up rules waiting for a second board member.
 # D-AUTOMATIONS board +1: My items reads the automations waiting for a second board member.
-BUDGET = {"board": 221, "manager": 98}
+# D-MEETING-PREP manager +1: My items asks once which automations are on.
+BUDGET = {"board": 221, "manager": 99}
 
 
 @pytest.fixture(autouse=True)

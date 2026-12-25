@@ -292,14 +292,21 @@ def _finance(request):
 
 @login_required
 def payment_plans_page(request):
+    from operations import standing
+    from operations.standing_specs import PLANS
+
     _finance(request)
     plans = list(PaymentPlan.objects.for_user(request.user).select_related("lot", "case"))
     rows = [payment_plans.overview(p) for p in plans]
-    return render(request, "ledger/payment_plans.html", {"rows": rows})
+    ctx = {"rows": rows, "starts_at_once": standing.in_force(PLANS) is not None}
+    return render(request, "ledger/payment_plans.html", ctx)
 
 
 @login_required
 def payment_plan_new(request, pk):
+    from operations import standing
+    from operations.standing_specs import PLANS
+
     policy.require(request.user, "payment_plan.prepare")
     case = get_object_or_404(CollectionCase.objects.for_user(request.user), pk=pk)
     charges, total, _account = payment_plans.covered_charges(case)
@@ -319,7 +326,11 @@ def payment_plan_new(request, pk):
         except payment_plans.PaymentPlanError as exc:
             form.add_error(None, str(exc))
         else:
-            messages.success(request, "Prepared. Another board member is asked to approve it.")
+            if payment_plans.status(plan) == "active":
+                said = "Prepared. It is within the board's standard terms, so it is in force."
+            else:
+                said = "Prepared. Another board member is asked to approve it."
+            messages.success(request, said)
             return redirect("payment_plan_detail", pk=plan.pk)
     return render(
         request,
@@ -329,6 +340,7 @@ def payment_plan_new(request, pk):
             "charges": charges,
             "total": total,
             "form": form,
+            "starts_at_once": standing.in_force(PLANS) is not None,
             **conflicts.page_context(request.user, case),
             "suspend": rule_with_citation(payment_plans.SUSPEND_RULE),
             "grace": rule_with_citation(payment_plans.GRACE_RULE),

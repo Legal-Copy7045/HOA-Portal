@@ -102,8 +102,10 @@ def attachment_choices(user, variant: str, *, own_matters: bool = False):
     owner-wide (owner packet) or owner-wide and board-only (board packet).
     Never lot or committee documents, and never other packets. ``own_matters``: a rebuild
     keeps the first build's choices, also what is withheld from its builder since (#606)."""
+    from governance.packet_sections import library
+
     return (
-        Document.objects.for_user(user, own_matters=own_matters)
+        library(user, own_matters=own_matters)
         .filter(
             archived=False,
             current_version__isnull=False,
@@ -957,8 +959,9 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
     latest = MeetingPacket.objects.filter(
         meeting_id=meeting_id, variant=PacketVariant.BOARD
     ).first()
-    if latest is None or latest.built_by is None:
+    if latest is None:
         return False
+    builder = latest.built_by or SYSTEM  # the portal built it (governance.meeting_prep)
     meeting = Meeting.objects.get(pk=meeting_id)
     if meeting.status == MeetingStatus.CANCELLED:
         return False
@@ -979,7 +982,7 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
         if doc is not None
     }
     rows = list(latest.items.all())
-    closed = _closed_to({r.document_id for r in rows}, also=latest.built_by)
+    closed = _closed_to({r.document_id for r in rows}, also=builder)
     # A copy that still lists a paper withheld since is made again too.
     stale = any((user.pk, doc) in held for user, docs in closed.items() for doc in docs)
     stale = stale or bool(made_private and recused)
@@ -992,7 +995,7 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
             variant=PacketVariant.BOARD,
             attachment_ids=[r.document_id for r in rows if r.role == "attachment"],
             minutes_id=minutes,
-            actor=_rebuilder(latest.built_by),
+            actor=SYSTEM if latest.built_by is None else _rebuilder(latest.built_by),
             rebuild=True,
         )
         # Its builds are recorded in a board member's name: say that the portal did it.

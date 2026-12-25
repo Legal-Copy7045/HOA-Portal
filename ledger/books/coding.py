@@ -286,11 +286,40 @@ def first_rule_for(line, rules=None) -> CodingRule | None:
     return None
 
 
+def _vendor_bill_open(lines) -> set[int]:
+    """Money out that names a vendor with a bill nobody has decided or paid yet: a
+    draft, one waiting for approval, an approved one of any amount, or an upload not
+    entered yet. The line may pay it, so a person books it: a rule would put the
+    cost in the books now, and the bill again when it is approved."""
+    from ledger.bankfeeds import settle
+    from operations import bills
+    from operations.models import Invoice
+
+    lines = [x for x in lines if x.amount_cents < 0]
+    if not lines:
+        return set()
+    waiting = Invoice.objects.filter(state__in=("draft", "pending_approval"))
+    vendors = set(waiting.values_list("vendor_id", flat=True))
+    vendors |= {b.invoice.vendor_id for b in settle.open_bills()}
+    uploads = [bills.bill_of(r).vendor_name for r in bills.open_bills()]
+    known = settle._Names()
+    names = [n for pk in vendors for n in known.names.get(pk, [])] + [n for n in uploads if n]
+    out = set()
+    for line in lines:
+        words = settle._words(line.description)
+        if (
+            any(settle._score(words, n) for n in names)
+            or known.learned.get(settle._signature(line), set()) & vendors
+        ):
+            out.add(line.pk)
+    return out
+
+
 def apply_rules(lines=None) -> int:
     """Code every unhandled line a rule matches (as SYSTEM, by that rule).
     Left alone: a prepaid service's top-ups, which have their own limits
-    (D-SERVICE-TOPUPS), and a payment of an approved invoice whose vendor the
-    line names, which would be booked twice. Lines that pay an approved bill
+    (D-SERVICE-TOPUPS), and a line that names a vendor with an open bill, which
+    would be booked twice (``_vendor_bill_open``). Lines that pay an approved bill
     are recorded as its payment first (D-BILL-SETTLE)."""
     from ledger.bankfeeds import settle
     from operations import service_topups
@@ -302,7 +331,7 @@ def apply_rules(lines=None) -> int:
         return 0
     done = 0
     lines = unhandled_lines() if lines is None else lines
-    held = settle.elsewhere(lines) | settle.held_for_person()
+    held = settle.elsewhere(lines) | settle.held_for_person() | _vendor_bill_open(lines)
     for line in lines:
         r = first_rule_for(line, rules)
         if r is None or line.pk in held or service_topups.invoiced(line):
