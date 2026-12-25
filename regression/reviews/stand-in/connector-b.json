@@ -1,7 +1,7 @@
 {
  "branch": "connector-b",
- "reviewed_commit": "7d471089b5721a9c138524469247d7410253e2db",
- "reviewed_at": "2026-12-21 22:54 UTC",
+ "reviewed_commit": "61f0f45a595742aba801b0d15c907989753b1e75",
+ "reviewed_at": "2026-12-25 03:12 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -221,6 +221,144 @@
    "outcome": "catch-up",
    "note": "low: a 404 instead of a message in a race",
    "issue": "#422"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Homes past due (delinquency tool) leaves out former owners still owing, though it says it lists what Collections lists, with the totals",
+   "file": "accounts/connector_reads.py",
+   "line": 360,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Search tool cuts the combined list at 50, so whole later areas (ARC, violations, requests, invoices) vanish unnamed",
+   "file": "accounts/connector_reads.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Inspections tool omits after-storm inspections that are due",
+   "file": "accounts/connector_reads.py",
+   "line": 282,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The words the board and members agree to still describe only release A's reads",
+   "file": "core/features.py",
+   "line": 956,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Payables and single ARC request reads are audited with a count of 0",
+   "file": "accounts/connector_reads.py",
+   "line": 408,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "delinquency reports a former owner's closed-account debt as the home's past-due balance and leaves out Collections' former-owner list",
+   "file": "accounts/connector_reads.py",
+   "line": 360,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Search masks contact details after the snippet was cut, so an email address or phone number at the cut leaves unmasked",
+   "file": "accounts/connector_reads.py",
+   "line": 116,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "board_needs, my_items and calendar return the same owner text unmasked that the new reads mask",
+   "file": "accounts/connector_tools.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "arc_queue and search give a recused reviewer the project details that arc_request withholds",
+   "file": "accounts/connector_reads.py",
+   "line": 146,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "elections says 'Voting open' for an election whose voting has not opened yet",
+   "file": "accounts/connector_reads.py",
+   "line": 336,
+   "outcome": "catch-up",
+   "note": "Low: wording of one state before voting opens.",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "owner_requests puts already answered requests first and shows a response date that no longer applies",
+   "file": "accounts/connector_reads.py",
+   "line": 248,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "search drops whole areas past 50 rows and more_in does not name them",
+   "file": "accounts/connector_reads.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The feature, setup, member and MCP texts still say the connector reads only needs, own items and the calendar",
+   "file": "core/features.py",
+   "line": 956,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The audited count is always 0 for payables and arc_request",
+   "file": "accounts/connector_reads.py",
+   "line": 408,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Claude connections shows a 'last question' for a connection that never asked one",
+   "file": "templates/accounts/connector_admin.html",
+   "line": 15,
+   "outcome": "catch-up",
+   "note": "Low: shows the connection time as the last question.",
+   "issue": "#422"
   }
- ]
+ ],
+ "passes": 2
 }
