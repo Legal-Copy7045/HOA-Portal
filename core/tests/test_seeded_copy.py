@@ -9,14 +9,17 @@ module seeds for itself, which the last test checks too.
 
 from __future__ import annotations
 
+import datetime
 import io
 import json
 import os
 import time
 
 import pytest
+import time_machine
 from django.apps import apps
 from django.db import connection, models
+from django.utils import timezone
 
 from core.scoping import system_access
 from core.tests import seeded_copy, template_db
@@ -62,8 +65,12 @@ def test_the_seed_and_copy_names_fit_postgres(monkeypatch):
     monkeypatch.setattr(
         template_db, "ACTIVE", {"template": "x", "worker": "gw13", "run": "0123456789abcdef"}
     )
-    name = seeded_copy.seed_name("test_hoa_gw13")
-    assert name == "test_hoa_seed_0123456789ab"
+    noon = datetime.datetime(2026, 12, 24, 12, tzinfo=timezone.get_current_timezone())
+    with time_machine.travel(noon):
+        name = seeded_copy.seed_name("test_hoa_gw13")
+    with time_machine.travel(noon - datetime.timedelta(days=1)):
+        assert seeded_copy.seed_name("test_hoa_gw13") != name  # each day has its own (#601)
+    assert name == "test_hoa_1224_seed_0123456789ab"
     assert len(name) <= 63 and len("test_hoa_gw13_seed") <= 63
 
 
@@ -112,7 +119,7 @@ def test_under_xdist_the_worker_database_is_a_copy_of_the_template(request):
     assert seeded_copy.enabled()
     assert template_db.ACTIVE["template"].endswith("_template")
     assert seeded_copy.seed_name(connection.settings_dict["NAME"]).startswith(
-        template_db.ACTIVE["template"][: -len("_template")] + "_seed_"
+        template_db.ACTIVE["template"][: -len("_template")] + f"_{timezone.localdate():%m%d}_seed_"
     )
 
 

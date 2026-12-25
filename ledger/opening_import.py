@@ -152,10 +152,11 @@ def part_reversed_lot_ids(loaded: set[int]) -> set[int]:
         rows = list(
             LedgerEntry.objects.unscoped("opening balances")
             .filter(reference__startswith=REF_PREFIX, reverses__isnull=True, lot_id__in=loaded)
-            .values_list("lot_id", "reference", "reversed_by")
+            .values_list("lot_id", "reference", "reversed_by", "moved_to")
         )
-    undone = {(lot, ref) for lot, ref, reversal in rows if reversal is not None}
-    return {lot for lot, ref, reversal in rows if reversal is None and (lot, ref) in undone}
+    # One moved to another owner's account by a backdated sale is still loaded (#609).
+    undone = {(lot, ref) for lot, ref, reversal, moved in rows if reversal and not moved}
+    return {lot for lot, ref, reversal, _moved in rows if not reversal and (lot, ref) in undone}
 
 
 PART_REVERSED = (
