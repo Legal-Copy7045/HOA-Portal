@@ -1698,7 +1698,7 @@ def _credit_and_on_the_way(lot_id: int, account_id: int, targets=()) -> int:
     from ledger import allocation
     from payments import bank_status
 
-    credit = max(allocation.unapplied_credit(lot_id, account=account_id), 0)
+    credit = allocation.free_credit(lot_id, account=account_id)
     pending = bank_status.one_time_processing(lot_id) if _is_current(lot_id, account_id) else []
     if not pending:
         return credit
@@ -3326,7 +3326,7 @@ def prepaid_through(account) -> datetime.date | None:
         year, month = _shift(today.year, today.month, -1)
     else:
         year, month = (int(x) for x in latest.split("-"))
-    credit = allocation.unapplied_credit(account.lot_id, account=account.pk)
+    credit = allocation.free_credit(account.lot_id, account=account.pk)
     # Whole months of credit, each at the amount in effect for it (D149).
     for _ in range(120):
         nxt = _shift(year, month, 1)

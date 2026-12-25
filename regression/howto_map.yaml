@@ -84,3 +84,4 @@ features:
   alerts.yaml@0.183.0: ["Turn text messages on or off", "Send an urgent text message"]
   bank_taken_back_1225.yaml@0.184.0: nothing_to_do
   autopay_posted_late_1225.yaml@0.184.0: nothing_to_do
+  refund_hold_1225.yaml@0.184.0: nothing_to_do

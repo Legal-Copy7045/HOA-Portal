@@ -173,6 +173,15 @@ def _open_on_account(account_id, *, exclude=None) -> int:
     return total
 
 
+def held_by_account(lot_id) -> dict[int, int]:
+    """Account -> cents of the home's approved requests whose refund is still to come."""
+    held: dict[int, int] = {}
+    for req in _approved_open(lot_id=lot_id):
+        if req.account_id is not None and not _reversed(req.payment):
+            held[req.account_id] = held.get(req.account_id, 0) + req.account_cents
+    return held
+
+
 def _check_refunds_reserved(account_id) -> int:
     """Check refunds (Disbursements) proposed or approved on this account and
     not yet issued: the same credit cannot go back twice (release 0.137.0
@@ -294,13 +303,15 @@ def open_for_payment(payment):
         )
 
 
-def _approved_open(payment=None):
+def _approved_open(payment=None, *, lot_id=None):
     with system_access("refund request: approved"):
         rows = (
             RefundRequest.objects.filter(steps__kind=RefundStepKind.APPROVED)
             .exclude(steps__kind__in=REFUND_FINAL)
-            .select_related("payment", "lot")
+            .select_related("payment__entry", "lot")
         )
+        if lot_id is not None:
+            rows = rows.filter(lot_id=lot_id)
         if payment is not None:
             rows = rows.filter(payment=payment)
         return list(rows.distinct())
@@ -580,6 +591,8 @@ def cancel(req: RefundRequest, *, note: str, actor, request=None) -> RefundStep:
     way, the amount was wrong): any board member with a reason, never on
     their own home. A refund made at Stripe afterwards is recorded by hand,
     as any other."""
+    from ledger import allocation
+
     require(actor, PROPOSE)
     note = _clean(note, NOTE_MAX)
     if len(note) < 3:
@@ -592,6 +605,7 @@ def cancel(req: RefundRequest, *, note: str, actor, request=None) -> RefundStep:
         if status(req) != APPROVED:
             raise RefundRequestError("Only an approved refund not yet made can be canceled.")
         step = _decision_step(req, RefundStepKind.CANCELED, actor=actor, note=note)
+        allocation.release_held(req.lot_id)  # the credit pays what is open again
         _audit("payments.refund_request_canceled", req, actor, request)
     return step
 

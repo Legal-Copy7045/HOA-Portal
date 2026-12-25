@@ -5118,3 +5118,12 @@ A month's charge posted more than a week after its due day was never charged aut
 - **Told first, then charged**: the payers get an email with the amount and the day, three days ahead, and My account shows it. No charge without an email that went out, and a larger amount is told again.
 - **Only recent postings**: a month posted in the last 30 days, due after automatic payments were set up. Older ones stay with the owner.
 - **Not chosen**: charging at once, since the usual day has passed and the owner may have made other plans; and only telling, since the owner asked for automatic payment.
+
+## D-REFUND-HOLD. Credit approved for an online refund is kept for it (2026-12-25)
+
+Credit the board had approved to refund still paid the next charge posted before the refund was made. The balance was right, but the owner was left owing on a line called a refund, which automatic payments never pay.
+
+- **Kept aside** from approval until the refund is recorded or canceled. The month stays open under its own name and automatic payments charge all of it.
+- **No late fee or interest** on what that credit would have covered: the balance shows the owner owes nothing.
+- **A request still waiting for approval keeps nothing**: it may be refused.
+- **Not chosen**: moving the money afterwards, when the refund is recorded, since an automatic payment made in between would already have charged too little.

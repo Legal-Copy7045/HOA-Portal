@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-54131
+# highest issued: UNIT-54138
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25979,3 +25979,10 @@ UNIT-54128: "payments/tests/test_autopay_posted_late.py::test_a_month_missed_lon
 UNIT-54129: "payments/tests/test_autopay_posted_late.py::test_a_yearly_payers_month_before_the_year_is_covered"
 UNIT-54130: "payments/tests/test_autopay_posted_late.py::test_above_the_boards_limit_it_still_waits_for_the_board"
 UNIT-54131: "payments/tests/test_autopay_posted_late.py::test_the_notice_changes_nothing_about_automatic_payments"
+UNIT-54132: "payments/tests/test_refund_hold.py::test_a_month_posted_before_the_refund_stays_open_and_the_refund_takes_the_credit"
+UNIT-54133: "payments/tests/test_refund_hold.py::test_a_canceled_refund_pays_the_month_at_once"
+UNIT-54134: "payments/tests/test_refund_hold.py::test_one_only_asked_for_keeps_nothing"
+UNIT-54135: "payments/tests/test_refund_hold.py::test_new_money_and_credit_beyond_the_refund_still_pay_the_month"
+UNIT-54136: "payments/tests/test_refund_hold.py::test_an_automatic_payment_charges_the_whole_month"
+UNIT-54137: "payments/tests/test_refund_hold.py::test_no_late_fee_or_interest_while_the_credit_covers_what_is_open"
+UNIT-54138: "payments/tests/test_refund_hold.py::test_a_check_refund_never_leaves_the_kept_credit_short"

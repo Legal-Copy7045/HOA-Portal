@@ -3358,6 +3358,8 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
             open_cents = _allocation().state_as_of(entry.lot_id, on).open.get(entry.pk, 0)
             if open_cents <= 0:
                 continue  # this month's dues are paid (or reversed)
+            if open_cents <= _allocation().held_credit(entry.lot_id, entry.account_id):
+                continue  # its owner owes nothing: the credit waits for a refund (D-REFUND-HOLD)
             out.append(
                 {
                     "lot": entry.lot,
