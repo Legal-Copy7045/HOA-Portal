@@ -22,4 +22,4 @@
   match: ["^unit:core/tests/test_catch_up_part39\\.py::test_the_scan_reader"]
 - feature: "Who is recused from an ARC request is worked out once while a page is read, and afresh for every form that is sent"
   since: "0.183.1"
-  match: ["^unit:arc/tests/test_catch_up_part39\\.py"]
+  match: ["^unit:arc/tests/test_catch_up_part39\\.py::test_the_recused"]

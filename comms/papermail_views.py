@@ -1189,15 +1189,27 @@ def _postgrid_again(request) -> None:
         raise trueup.TrueUpError(str(exc)) from exc
 
 
+def _postgrid_email(reading) -> list:
+    """What was odd about the email this bill came in, if it came by email."""
+    from comms.print_mail import POSTGRID, PROVIDER_NAMES
+    from operations import bills
+    from operations.models import Vendor
+
+    vendor = Vendor.objects.filter(name__iexact=PROVIDER_NAMES[POSTGRID]).order_by("id").first()
+    return bills.email_warnings(reading, vendor)
+
+
 def _postgrid_warnings(reading) -> list[str]:
     """What is odd about the bill itself (keys of ``bills.APPROVER_WORDS``)."""
     from comms.print_mail import POSTGRID, PROVIDER_NAMES
     from operations import bills
 
+    found = [caution.key for caution in _postgrid_email(reading)]
     if reading.state in ("failed", "not_scanned"):  # its writer can cause that
-        return ["unread"]
+        return [*found, "unread"]
     bill = bills.bill_of(reading)
-    found = ["payment_change"] if bill.payment_change else []
+    if bill.payment_change:
+        found.append("payment_change")
     if bill.vendor_name and not bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID]):
         found.append("vendor_name")
     if bill.pay_to_name and not bills.similar_name(bill.pay_to_name, PROVIDER_NAMES[POSTGRID]):
@@ -1234,6 +1246,7 @@ def _postgrid_context(reading, bill) -> dict:
             cautions.insert(0, bills.APPROVER_WORDS[key])
     if "vendor_name" in found:
         cautions.insert(0, "The name on this bill isn't PostGrid's.")
+    cautions = [caution.text for caution in _postgrid_email(reading)] + cautions
     return {
         "ai_ready": ready,
         "bill_cautions": cautions,

@@ -486,7 +486,7 @@ who may do it (`for:`), its page (`page:`), its switch, search words, numbered s
   `assistant.search_howtos` finds the closest by words in memory (rare words count most;
   `howtos.SAME` everyday words, `FILLER`, misspellings; each task in the question on its own).
   They show as "this looks close" (`Answer.near`), still counted as unanswered.
-- Scoring: `community/assistant_questions.yaml` holds realistic questions with the guides, or the
+- Scoring: `community/assistant_questions.json` holds realistic questions with the guides, or the
   manuals' sections, each should bring. Before a change to the helper, and after it is installed on
   the test site, run `python manage.py score_helper` there (score, tokens, seconds; `--misses`
   lists what it got wrong; about five minutes, a cent or a few). It uses the portal's own key,

@@ -1,0 +1,195 @@
+{
+ "branch": "claude/project-thread-b6mbpg",
+ "reviewed_commit": "b517106b155d080f412443b461f6979337b58e48",
+ "reviewed_at": "2026-12-25 02:23 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "An objection on a paper form stops counting when a co-owner's clean form is scanned after it, before the changed project is emailed out",
+   "file": "arc/signoffs.py",
+   "line": 968,
+   "outcome": "catch-up",
+   "note": "Low, narrow case",
+   "issue": "#637"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Contact retention never clears the cell number of a manager or board member who had no home here",
+   "file": "community/retention.py",
+   "line": 62,
+   "outcome": "catch-up",
+   "note": "Low; the owner chooses how long a former manager's number is kept",
+   "issue": "#623"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "info",
+   "title": "Release notes say a recused board member gets no label about objections, but the acknowledgments card shows it to them",
+   "file": "templates/arc/_signoffs.html",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The applicant now reads a neighbor's earlier, replaced comment",
+   "file": "templates/arc/_signoffs.html",
+   "line": 16,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "A recused board member still sees the red objection label on the request",
+   "file": "templates/arc/_signoffs.html",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A buyer is emailed the seller's ARC denial and a reminder to appeal it, for a request the buyer may not open",
+   "file": "arc/notify.py",
+   "line": 85,
+   "outcome": "catch-up",
+   "note": "Low, narrow case",
+   "issue": "#637"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The cell number of a manager or board member without a home is kept with no end after their role ends",
+   "file": "community/retention.py",
+   "line": 62,
+   "outcome": "catch-up",
+   "note": "Low; the owner chooses how long a former manager's number is kept",
+   "issue": "#623"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "Urgent texts still go to a login that was switched off or suspended",
+   "file": "community/services.py",
+   "line": 3545,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "info",
+   "title": "The applicant now also reads the comments of a neighbor's superseded answers",
+   "file": "templates/arc/_signoffs.html",
+   "line": 16,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "An objection made after a paper acknowledgment is never announced to the committee",
+   "file": "arc/signoffs.py",
+   "line": 833,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The objection notice and queue mark disappear while the committee still has to decide after the permit",
+   "file": "arc/signoffs.py",
+   "line": 909,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Confirming one scanned signature twice at once records two acknowledgments",
+   "file": "arc/signoffs.py",
+   "line": 1497,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "'Your appeal' says it was sent 'by the board' when the appellant holds a board seat",
+   "file": "templates/arc/_appeal.html",
+   "line": 6,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The appeal email's button says to vote when the text says the vote is at the board meeting",
+   "file": "arc/appeals.py",
+   "line": 116,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The public texting terms and the Twilio keys page still leave out people who can now get texts",
+   "file": "templates/comms/text_terms.html",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The denial letter's code has no manual check, though the release asks for one",
+   "file": "regression/manual.yaml",
+   "line": 1353,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Choosing another neighbor on a scanned signature that was just confirmed moves its objection mark to the wrong home",
+   "file": "arc/signoffs.py",
+   "line": 1510,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "An objection made during an appeal tells reviewers to read it before the committee decides, but the board decides then",
+   "file": "comms/threads.py",
+   "line": 654,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "info",
+   "title": "On a paper form with several neighbors, the order of the rows decides whether the committee gets an objection email",
+   "file": "arc/paper.py",
+   "line": 546,
+   "outcome": "fixed",
+   "note": "Fixed in this release; see regression/reviews/release-01830.md"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "info",
+   "title": "The sysadmin manual and the reminder-days rule still say dues and payment texts, and urgent alerts, are for owners only",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 438,
+   "outcome": "catch-up",
+   "note": "Words only; patch ready for 0.183.1",
+   "issue": "#637"
+  }
+ ]
+}

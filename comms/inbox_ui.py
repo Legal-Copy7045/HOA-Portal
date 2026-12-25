@@ -844,13 +844,13 @@ def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
     request_type = "billing" if email.topic_kind in billing else "general"
     lot_id = lots[0].pk if len(lots) == 1 else None
     person_id = person.pk if person is not None else None
-    if kind == "arc":
-        from comms import inbox_documents
+    from comms import inbox_documents
 
-        if inbox_documents.sent_on(email):
-            # D-EMAIL-DOC: the board or the manager sent it on for an owner:
-            # never the sender's own name or home.
-            lot_id = person_id = None
+    if inbox_documents.sent_on(email):
+        # D-EMAIL-DOC: the board or the manager sent it on for an owner:
+        # never the sender's own name or home.
+        lot_id = person_id = None
+    if kind == "arc":
         # 0.71.0: a blank paper application matched by its reference names the
         # home (and the owner) it was printed for. Only a prefill: the person
         # is still confirmed on Save (filed by staff unless the email is
