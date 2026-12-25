@@ -9,6 +9,7 @@ import re
 from unittest import mock
 
 import pytest
+from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages import get_messages
 from django.core import mail
 from django.urls import reverse
@@ -164,6 +165,10 @@ def test_the_co_owner_with_their_own_address_gets_the_homes_letter(board, rented
         ("7 Rented Lane", "7 Rented Lane Hillcrest PA 17000", True),
         ("7 Rented Lane", "7 Rented Lane, Unit 2\nHillcrest, PA 17000", True),
         ("7 Rented Lane, Hillcrest", "7 Rented Ln\nHillcrest, PA 17000", True),
+        ("7 Rented Lane Hillcrest PA 17000", "7 Rented Ln\nHillcrest, PA 17000", True),
+        ("7 Rented Square", "7 Rented Sq\nHillcrest, PA 17000", True),
+        ("Unit 2, 7 Rented Lane", "7 Rented Lane\nHillcrest, PA 17000", True),
+        ("Unit 2, 7 Rented Lane", "90 Far Road, Unit 2\nHillcrest, PA 17000", False),
     ],
 )
 def test_a_rented_home_is_recognized_however_its_address_is_typed(paper_on, home, typed, held):
@@ -268,11 +273,30 @@ def test_a_mailed_letter_is_still_known_for_the_owner_who_stays(board, paper_on)
     leaves = _owner("Avery Lee (demo)", "", lot)
     stays = _owner("Morgan Lee (demo)", "", lot)
     rollout.mail_letters([leaves.pk, stays.pk], actor=board)
+    letter = _invs(leaves)[0]
+    rollout.invitation_letter_pdf(letter, final=True)  # printed
     with system_access("test"):
         row = Ownership.objects.get(person=leaves)
     community.end_ownership(ownership=row, end_date=days_ago(0), actor=SYSTEM)
     with pytest.raises(rollout.RolloutError, match="already have an invitation letter"):
         rollout.mail_letters([stays.pk], actor=board)
+    letter.refresh_from_db()
+    assert letter.revoked_at is not None
+    assert rollout.letter_went_out(letter, timezone.now(), by=board) == 1
+    assert _invs(stays)[0].mailed_at is not None
+
+
+def test_a_waiting_letter_of_an_owner_who_left_does_not_block_a_new_one(board, paper_on):
+    lot = LotFactory()
+    leaves = _owner("Avery Lee (demo)", "", lot)
+    stays = _owner("Morgan Lee (demo)", "", lot)
+    rollout.mail_letters([leaves.pk, stays.pk], actor=board)
+    with pytest.raises(rollout.RolloutError, match="already have an invitation letter"):
+        rollout.mail_letters([stays.pk], actor=board)
+    with system_access("test"):
+        row = Ownership.objects.get(person=leaves)
+    community.end_ownership(ownership=row, end_date=days_ago(0), actor=SYSTEM)
+    assert len(rollout.mail_letters([stays.pk], actor=board)["mailings"]) == 1
 
 
 def test_a_waiting_letter_is_not_printed_for_an_owner_who_left(board, paper_on):
@@ -435,6 +459,40 @@ def test_a_letter_nobody_used_says_it_expired(board, paper_on):
         Invitation.objects.update(expires_at=timezone.now() - datetime.timedelta(hours=1))
     reason = invite_reasons.why_token(rollout.normalize_code(code))
     assert reason["why"] == invite_reasons.EXPIRED
+
+
+def test_a_shared_letter_that_expired_never_says_an_account_is_there(
+    client, board, paper_on, stopped
+):
+    lot = LotFactory()
+    other = _owner("Avery Lee (demo)", "", lot)
+    third = _owner("Casey Lee (demo)", "", lot)
+    code = _pdf_code(rollout.print_letters([other.pk, third.pk], actor=board)[0])
+    with system_access("test"):
+        user_id, stopped.user_id = stopped.user_id, None
+        stopped.save(update_fields=["user"])
+        Person.objects.filter(pk=third.pk).update(user_id=user_id)
+        Invitation.objects.update(expires_at=timezone.now() - datetime.timedelta(hours=1))
+    reason = invite_reasons.why_token(rollout.normalize_code(code))
+    assert reason["why"] == invite_reasons.EXPIRED and reason["setup"] is False
+
+
+def test_a_password_reset_offers_a_setup_link_only_to_who_can_get_one(rf, stopped):
+    from accounts.password_reset import ResetFromKeyView
+
+    def page():
+        with system_access("test"):
+            user = User.objects.get(pk=stopped.user_id)
+        view = ResetFromKeyView()
+        view.reset_user = user
+        request = rf.get("/")
+        request.user, request.session = AnonymousUser(), {}
+        return view._second_step(request).content.decode()
+
+    assert "Get a new setup link" in page()
+    with mock.patch("accounts.password_reset.setup_again_refusal", return_value="phone codes"):
+        asked = page()
+    assert "Get a new setup link" not in asked and "assisted reset" in asked
 
 
 def test_picking_an_owner_after_the_code_was_used_says_so(client, board, paper_on):

@@ -768,10 +768,20 @@ def _names_street(address: str, home) -> bool:
     from community.transfer_flow import _street_key
 
     first = (home.street_address or "").strip().split("\n")[0]
-    street = _street_key(first.split(",")[0])
-    return bool(street) and any(
-        f" {street} " in f" {_street_key(line)} " for line in address.splitlines()
-    )
+    parts = [_street_key(part) for part in first.split(",")]
+    # "Unit 2, 7 Example Lane": the street is the part that starts with its number.
+    street = next((p for p in parts if p[:1].isdigit()), parts[0])
+    if not street:
+        return False
+    whole = f" {_street_key(first)} "
+    for line in address.splitlines():
+        if f" {street} " in f" {_street_key(line)} ":
+            return True
+        # The home typed with its town and no comma: "7 Example Lane Hillcrest PA".
+        for part in (_street_key(p) for p in line.split(",")):
+            if part[:1].isdigit() and " " in part and f" {part} " in whole:
+                return True
+    return False
 
 
 def reaches_tenant(person, lot, tenants=None) -> bool:
@@ -1065,13 +1075,19 @@ def _letter_under_way(entry) -> bool:
         # The mailing names one of the home's owners and its letter covers them
         # all, also once that one's own invitation is replaced.
         with system_access("printed invitation: one letter"):
-            keys |= set(
+            others = list(
                 Invitation.objects.filter(
                     channel=InvitationChannel.PAPER,
                     letter_lot_id=inv.letter_lot_id,
                     token_hash=inv.token_hash,
-                ).values_list("pk", flat=True)
+                ).select_related("person")
             )
+            # Not a letter still waiting for someone who left: it can't be printed.
+            keys |= {
+                o.pk
+                for o in others
+                if o.sent_at is not None or (o.revoked_at is None and services.matches_record(o))
+            }
     return any(document_send.mailed_since("invitation", str(k), since) for k in sorted(keys))
 
 
@@ -1335,10 +1351,10 @@ def letter_went_out(inv: Invitation, when, by=None) -> int:
 
 def _mark_mailed(wanted: set[int], *, when, by, request) -> int:
     with transaction.atomic(), system_access("record letters mailed"):
-        # A home's letter covers its owners (D-OWNER-SETUP): mark them all.
+        # A home's letter covers its owners (D-OWNER-SETUP): mark them all, also when
+        # the one it was addressed to has left since and their own invitation is closed.
         hashes = set(
-            Invitation.objects.pending()
-            .filter(pk__in=wanted, channel=InvitationChannel.PAPER)
+            Invitation.objects.filter(pk__in=wanted, channel=InvitationChannel.PAPER)
             .exclude(token_hash="")  # nosec B106 - an empty hash, not a password
             .values_list("token_hash", flat=True)
         )

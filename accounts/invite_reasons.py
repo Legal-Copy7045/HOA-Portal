@@ -63,7 +63,9 @@ def why(code_hash: str) -> dict:
         ended = [r for r in rows if r.revoked_at is None and r.expires_at <= timezone.now()]
         if ended:
             on = timezone.localdate(max(r.expires_at for r in ended))
-            return {**out, "why": EXPIRED, "expired_on": on}
+            # A shared letter: whose login is unfinished isn't told, the board helps.
+            setup = out["setup"] and len(rows) == 1
+            return {**out, "setup": setup, "why": EXPIRED, "expired_on": on}
     return {}
 
 

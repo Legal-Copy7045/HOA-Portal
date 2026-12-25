@@ -19,8 +19,11 @@ from django.conf import settings
 from django.shortcuts import render
 
 from accounts.auth import has_strong_authenticator
+from accounts.services import setup_again_refusal
 from audit.models import Outcome
 from audit.services import record_event
+from community.models import Person
+from core.scoping import system_access
 from core.site_name import short_name
 
 SESSION_KEY = "password_reset_second_step"
@@ -37,6 +40,14 @@ def _mark_verified(request, user) -> None:
     request.session[SESSION_KEY] = {"user": user.pk, "until": time.time() + VERIFIED_FOR_SECONDS}
 
 
+def _can_set_up(user) -> bool:
+    """Whether the owner can be emailed a new setup link (not one who signs in with
+    phone codes, or whose sign-in the board reset)."""
+    with system_access("password reset: setup link"):
+        person = Person.objects.filter(user=user).first()
+    return person is not None and not setup_again_refusal(person)
+
+
 class ResetFromKeyView(PasswordResetFromKeyView):
     """allauth's view with the second step in front of the password form."""
 
@@ -46,6 +57,7 @@ class ResetFromKeyView(PasswordResetFromKeyView):
             return render(
                 request,
                 "account/password_reset_no_mfa.html",
+                {"can_set_up": _can_set_up(user)},
                 status=403,
             )
         code_form = AuthenticateForm(user=user)

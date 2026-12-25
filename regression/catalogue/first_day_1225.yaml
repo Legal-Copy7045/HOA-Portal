@@ -7,7 +7,7 @@
 - feature: "A new setup link by email for an owner who never added a way to sign in, with limits; seats and staff ask the board (D59 as amended)"
   since: "0.189.4"
   docs: docs/manual/security.md
-  match: ["^unit:accounts/tests/test_first_day_signup\\.py::test_(an_owner_who_never|a_link_an_owner|the_link_is_never|after_three|a_seat_or|an_address_changed|the_expired_page)", "^manual:accept an invitation on a phone and a laptop"]
+  match: ["^unit:accounts/tests/test_first_day_signup\\.py::test_(an_owner_who_never|a_link_an_owner|the_link_is_never|after_three|a_seat_or|an_address_changed|the_expired_page|a_password_reset)", "^manual:accept an invitation on a phone and a laptop"]
 - feature: "Used, replaced and expired invitations say which and what to do; a mistyped letter code says what is wrong (D-INVITE-WHY)"
   since: "0.189.4"
   docs: docs/manual/security.md
