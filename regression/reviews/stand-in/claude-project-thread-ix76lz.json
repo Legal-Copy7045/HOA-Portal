@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-ix76lz",
  "reviewed_commit": "aff7e4dcd669ff9abf0461d6bb28c8bb8a68e4c1",
- "reviewed_at": "2026-12-25 15:45 UTC",
- "reviewer": "release-security-review",
+ "reviewed_at": "2026-12-25 15:52 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 4,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -137,6 +137,24 @@
    "file": "comms/tasks.py",
    "line": 161,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "Held statements and official notices still go to whoever has the address now: the new check only covers account mail",
+   "file": "comms/mailhold_release.py",
+   "line": 780,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A bank line that already cleared a check by hand can still be given a category or matched to another item",
+   "file": "ledger/books/coding.py",
+   "line": 181,
+   "outcome": "catch-up",
+   "note": "older than this release; undoing either one corrects it",
+   "issue": "#751"
   }
  ]
 }
