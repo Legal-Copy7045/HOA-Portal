@@ -20,6 +20,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.models import AuditEvent
+from audit.services import record_event
 from comms.models import BoardNotice
 from community.models import Role
 from community.tests.factories import make_member
@@ -230,6 +231,23 @@ def test_late_fees_and_unfinished_sends_wait_too(aw, monkeypatch):
     assert texts == plans == [1]
     assert ledger_tasks.late_fees(0) == 1
     assert comms_tasks.resume_print_mail_sends(0) == 1
+
+
+def test_statements_of_a_month_posted_during_the_hold_are_queued_again(
+    client, aw, monkeypatch, django_capture_on_commit_callbacks
+):
+    queued = []
+    monkeypatch.setattr(
+        "ledger.tasks.send_statement_emails.defer", lambda **kw: queued.append(kw) or 1
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        _post_dues(aw)  # before the restore: its statements went out in their time
+    restored.mark(_stamp(hours_ago=3))
+    queued.clear()
+    record_event("ledger.assessments_posted", actor=None, metadata={"period": "2026-12"})
+    with django_capture_on_commit_callbacks(execute=True):
+        assert restore_catchup.run() == "resumed"
+    assert queued == [{"year": 2026, "month": 12}]
 
 
 def test_only_a_sysadmin_resumes_and_the_board_is_told_what_is_still_missing(

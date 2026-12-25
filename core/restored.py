@@ -39,8 +39,8 @@ WAITING_TOLD = "system.restore_check_waiting"
 
 # The jobs held, as the banner and the board's email name them.
 HELD_WORDS = (
-    "automatic payments, payment reminders, late fees and interest, statements and the "
-    "other scheduled emails to owners"
+    "automatic payments, payment reminders, late fees and interest, statements and "
+    "most other scheduled emails to owners"
 )
 
 
@@ -147,6 +147,18 @@ def resume(*, actor=None, request=None, missing: int | None = 0) -> bool:
         metadata={"backup": current.backup, "missing": missing, "by_person": actor is not None},
     )
     return True
+
+
+def posted_while_held(mark_: Mark) -> list[tuple[int, int]]:
+    """The months whose charge was posted since the restore: their statements
+    were queued once, while the hold was on, so they are queued again."""
+    from audit.models import AuditEvent
+
+    periods = AuditEvent.objects.filter(
+        action="ledger.assessments_posted", id__gt=mark_.event_id
+    ).values_list("metadata__period", flat=True)
+    months = {tuple(int(part) for part in str(p).split("-")[:2]) for p in periods if p}
+    return sorted(m for m in months if len(m) == 2)
 
 
 def when_text(mark_: Mark) -> str:

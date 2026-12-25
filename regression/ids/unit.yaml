@@ -27137,3 +27137,4 @@ UNIT-50539: "ledger/tests/test_collection_auto.py::test_lifting_the_sellers_hold
 UNIT-50540: "ledger/tests/test_collection_auto.py::test_nobody_reads_the_bankruptcy_hold_on_their_own_former_account"
 UNIT-50541: "ledger/tests/test_collection_auto.py::test_a_prepared_notice_stays_stopped_after_a_sale_in_bankruptcy"
 UNIT-50542: "ledger/tests/test_collection_auto.py::test_a_lifted_hold_stays_lifted_after_the_next_sale"
+UNIT-54351: "payments/tests/test_restore_catchup.py::test_statements_of_a_month_posted_during_the_hold_are_queued_again"

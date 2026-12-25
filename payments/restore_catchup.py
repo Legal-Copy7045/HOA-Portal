@@ -31,6 +31,7 @@ import datetime
 import logging
 from dataclasses import dataclass
 
+from django.db import transaction
 from django.utils import timezone
 
 from core import restored
@@ -174,7 +175,8 @@ def run(now=None) -> str:
     when = restored.when_text(mark)
     since = mark.backup_at or mark.restored_at - datetime.timedelta(days=1)
     if not _online_payments_used():
-        restored.resume(missing=0)
+        if restored.resume(missing=0):
+            _queue_statements(mark)
         _tell_board(
             "Restored from a backup: automatic jobs are running again",
             f"The portal was restored from the backup of {when}. Online payments are not in "
@@ -199,13 +201,16 @@ def run(now=None) -> str:
             )
         return "waiting"
     if not missing:
-        restored.resume(missing=0)
+        if restored.resume(missing=0):
+            _queue_statements(mark)
         _tell_board(
             "Restored from a backup: no payment was lost",
             f"The portal was restored from the backup of {when}. It has every online payment "
             f"made since then, so {restored.HELD_WORDS} are running again. Anything else "
             "entered after that backup (votes, requests, checks recorded) has to be entered "
-            "again.",
+            "again. The portal doesn't know which letters and notices went out after that "
+            "backup either, so look at the ones due to be mailed before they go out a second "
+            "time.",
         )
         return "resumed"
     if not restored.missing_told(mark):
@@ -225,6 +230,17 @@ def run(now=None) -> str:
             "before they are sent again.",
         )
     return "missing"
+
+
+def _queue_statements(mark) -> None:
+    """The statements of a month posted during the hold: each account gets
+    its month at most once, so queuing them again sends nothing twice."""
+    from ledger.tasks import send_statement_emails
+
+    for year, month in restored.posted_while_held(mark):
+        transaction.on_commit(
+            lambda year=year, month=month: send_statement_emails.defer(year=year, month=month)
+        )
 
 
 def status() -> dict | None:
@@ -257,6 +273,7 @@ def resume_by_person(actor, request=None) -> int | None:
         left = None
     if not restored.resume(actor=actor, request=request, missing=left):
         return 0  # the portal lifted the hold itself in the meantime, and told the board
+    _queue_statements(mark)
     when = restored.when_text(mark)
     _tell_board(
         "Restored from a backup: automatic jobs were resumed",
