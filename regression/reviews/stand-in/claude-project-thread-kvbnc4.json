@@ -1,0 +1,95 @@
+{
+ "branch": "claude/project-thread-kvbnc4",
+ "reviewed_commit": "71b817d1d5c66baa341d27e44be41a152ab0ee79",
+ "reviewed_at": "2026-12-25 23:14 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A receipt typed with the check number and a claim number is counted twice when its deposit is linked",
+   "file": "operations/insurance_claims.py",
+   "line": 630,
+   "outcome": "fixed",
+   "note": "Either one's own number in the other is the same check; tested."
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Last month's Cloudflare invoice, entered by hand as asked, hides the warning for the next month without a billing period",
+   "file": "operations/service_invoices.py",
+   "line": 500,
+   "outcome": "fixed",
+   "note": "An invoice answers for one month only; tested."
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "'We have moved the deposits to another credit union' no longer raises the changed-payment warning from the file's own words",
+   "file": "operations/bill_reader.py",
+   "line": 79,
+   "outcome": "fixed",
+   "note": "Deposits, receipts, credit unions and lenders added; tested."
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A bill closed to a board member opens to them again once it is entered as an invoice",
+   "file": "operations/finance_views.py",
+   "line": 779,
+   "outcome": "catch-up",
+   "note": "Low; older than this release or contained. The notes now say what holds.",
+   "issue": "#768"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "A bill from a neighbor's email about a member's own home still shows that member the neighbor's address",
+   "file": "operations/bills.py",
+   "line": 490,
+   "outcome": "fixed",
+   "note": "A bill from such an email is closed too, page and lists; tested."
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "A malware-flagged file sent straight to a form that uses attach() leaves no audit event",
+   "file": "documents/attachments.py",
+   "line": 83,
+   "outcome": "catch-up",
+   "note": "Low; older than this release or contained. The notes now say what holds.",
+   "issue": "#768"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A bill from a neighbor's email about a board member's own home still shows that member the sender",
+   "file": "operations/bills.py",
+   "line": 512,
+   "outcome": "fixed",
+   "note": "The same as SEC-002."
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "A private-matter bill opens again to that person once it is an invoice",
+   "file": "operations/finance_views.py",
+   "line": 990,
+   "outcome": "catch-up",
+   "note": "Low; older than this release or contained. The notes now say what holds.",
+   "issue": "#768"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "The new PDF name pattern takes quadratic time on a crafted page",
+   "file": "documents/pdf_cut.py",
+   "line": 64,
+   "outcome": "catch-up",
+   "note": "Low; older than this release or contained. The notes now say what holds.",
+   "issue": "#768"
+  }
+ ]
+}
