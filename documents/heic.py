@@ -110,8 +110,8 @@ def _one_at_a_time():
 
 def to_jpeg(data: bytes, *, max_pixels: int = MAX_PIXELS) -> bytes:
     """The photo as an upright JPEG. The caller has had ``data`` scanned."""
+    from core.child_env import loader_env
     from core.pdf_reader import shut_out_children
-    from documents.pdf_cut import _env
 
     if sniff(data[:16]) == "webp":
         max_pixels //= 2  # its decoder needs twice the memory for each pixel
@@ -128,7 +128,7 @@ def to_jpeg(data: bytes, *, max_pixels: int = MAX_PIXELS) -> bytes:
                 stderr=subprocess.DEVNULL,
                 timeout=SECONDS,
                 check=False,
-                env=_env(),
+                env=loader_env(),  # none of the portal's settings or keys
             )
     except (subprocess.TimeoutExpired, OSError) as exc:
         _log(type(exc).__name__)

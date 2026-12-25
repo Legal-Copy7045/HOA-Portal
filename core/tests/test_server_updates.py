@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 from django.utils import timezone
 
+from core.child_env import child_env
+
 POC = Path("infra/poc")
 BASH = shutil.which("bash")
 needs_bash = pytest.mark.skipif(BASH is None, reason="bash not installed")
@@ -114,7 +116,7 @@ def _run(host: Path, cmd="run", now=NOW, env=None) -> subprocess.CompletedProces
         [BASH, str(POC / "host-updates.sh"), cmd],
         capture_output=True,
         text=True,
-        env=env,
+        env=child_env(env),
         timeout=600,
     )
 

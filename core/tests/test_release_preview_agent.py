@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from core.child_env import child_env
 from core.tests.script_env import script_env
 
 POC = Path("infra/poc")
@@ -317,7 +318,7 @@ def _lib(snippet: str, repo: Path | None = None) -> subprocess.CompletedProcess:
         text=True,
         timeout=3 * 3600,
         check=False,
-        env={"PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null"},
+        env=child_env({"PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null"}),
     )
 
 
@@ -583,7 +584,7 @@ def _task(vm: Path, stage: str, tag: str, commit: str, approved: str = "1") -> t
         [BASH, "-c", HARNESS, "agent", str(vm), str(POC / "lib.sh"), str(POC / "host-tasks.sh")],
         capture_output=True,
         text=True,
-        env=env,
+        env=child_env(env),
         timeout=3 * 3600,
         check=False,
     )

@@ -24,6 +24,8 @@ from django.conf import settings
 from django.db import connection
 from psycopg import sql
 
+from core.child_env import child_env
+
 pytestmark = pytest.mark.django_db
 SQL_FILE = Path("infra/poc/empty-database.sql")
 PSQL = shutil.which("psql")
@@ -153,7 +155,7 @@ def test_a_schema_bigger_than_one_transaction_may_lock_is_emptied(scratch_db):
         stdin=SQL_FILE.open(),
         capture_output=True,
         text=True,
-        env={"PGPASSWORD": params["password"], "PATH": "/usr/bin:/bin"},
+        env=child_env({"PGPASSWORD": params["password"], "PATH": "/usr/bin:/bin"}),
         # The schema is sized from the CI server's lock table (512 x 300 =
         # 153,600 locks). With one table per 9 objects (17,000 tables) emptying
         # it took over 600 s on a busy run (PR #81 and #84, 0.73.0); with dense

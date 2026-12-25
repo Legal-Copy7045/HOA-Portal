@@ -21,6 +21,7 @@ from audit.models import AuditEvent
 from community.models import Role
 from community.tests.factories import make_member
 from core import host_tasks
+from core.child_env import child_env
 from core.management.commands.host_alert import mask
 from core.models import HostTask, OpsEvent, UpdateStatus
 from core.tests.ops_pages import ops_page
@@ -122,7 +123,9 @@ process_host_task
         [BASH, "-c", harness, "a", str(tmp_path), str(POC / "host-tasks.sh")],
         capture_output=True,
         text=True,
-        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "HOA_TASK_WORK_ROOT": str(tmp_path / "w")},
+        env=child_env(
+            {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOA_TASK_WORK_ROOT": str(tmp_path / "w")}
+        ),
         timeout=3 * 3600,
     )
     assert result.returncode == 0, result.stderr

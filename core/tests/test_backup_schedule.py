@@ -17,6 +17,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import backup_schedule as bs
 from core import host_tasks, task_mail
+from core.child_env import child_env
 from core.models import BackupSchedule, HostTask, UpdateStatus
 
 pytestmark = pytest.mark.django_db
@@ -500,13 +501,15 @@ def _host(tmp_path, stamps, plan, *, hold=False, offsite=True, docker_log=None):
         [bash, str(poc / "prune-backups.sh")],
         capture_output=True,
         text=True,
-        env={
-            "PATH": f"{bin_dir}:/usr/bin:/bin",
-            "HOA_BACKUP_DIR": str(root),
-            "PLAN": "\n".join(plan) + "\n",
-            "DOCKER_LOG": str(docker_log or tmp_path / "docker.log"),
-            "NO_OFFSITE": "0" if offsite else "1",
-        },
+        env=child_env(
+            {
+                "PATH": f"{bin_dir}:/usr/bin:/bin",
+                "HOA_BACKUP_DIR": str(root),
+                "PLAN": "\n".join(plan) + "\n",
+                "DOCKER_LOG": str(docker_log or tmp_path / "docker.log"),
+                "NO_OFFSITE": "0" if offsite else "1",
+            }
+        ),
         timeout=3 * 3600,
     )
     assert result.returncode == 0, result.stderr

@@ -27,6 +27,7 @@ from audit.models import AuditEvent
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import growth, host_tasks
+from core.child_env import child_env
 from core.models import GrowthSnapshot, HostTask, OpsEvent, UpdateStatus
 from core.tests.ops_pages import ops_page
 
@@ -181,7 +182,7 @@ def _run(bin_dir, *args, compose_dir=None):
         [BASH, str(SCRIPT), *args],
         capture_output=True,
         text=True,
-        env=env,
+        env=child_env(env),
         timeout=3 * 3600,
     )
 
@@ -469,7 +470,7 @@ def test_the_image_that_ran_until_now_becomes_previous(tmp_path):
         [BASH, "-c", harness],
         capture_output=True,
         text=True,
-        env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+        env=child_env({"PATH": f"{bin_dir}:/usr/bin:/bin"}),
         timeout=3 * 3600,
     )
     assert result.returncode == 0, result.stderr
@@ -488,7 +489,7 @@ def test_a_rebuild_of_the_same_image_keeps_the_previous_there_was(tmp_path):
         [BASH, "-c", harness],
         capture_output=True,
         text=True,
-        env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+        env=child_env({"PATH": f"{bin_dir}:/usr/bin:/bin"}),
         timeout=3 * 3600,
     )
     assert result.returncode == 0, result.stderr
@@ -536,7 +537,7 @@ def test_the_summary_is_the_freed_line(tmp_path):
         [BASH, "-c", harness],
         capture_output=True,
         text=True,
-        env={"PATH": "/usr/bin:/bin"},
+        env=child_env({"PATH": "/usr/bin:/bin"}),
         timeout=3 * 3600,
     )
     assert result.stdout.startswith("Freed 1.2GiB (1288490188 bytes): 1 old portal image(s)")

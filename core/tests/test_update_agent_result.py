@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from core.child_env import child_env
+
 AGENT = Path("infra/poc/portal-agent.sh")
 BASH = shutil.which("bash") or "/bin/bash"
 
@@ -67,7 +69,9 @@ g() {{
         text=True,
         timeout=3 * 3600,
         check=False,
-        env={"PATH": "/usr/bin:/bin", "UPDATE_CONFIRM_SECONDS": "0", "UPDATE_POLL_SECONDS": "0"},
+        env=child_env(
+            {"PATH": "/usr/bin:/bin", "UPDATE_CONFIRM_SECONDS": "0", "UPDATE_POLL_SECONDS": "0"}
+        ),
     )
     assert done.returncode == 0, done.stderr
     result, message = done.stdout.strip().splitlines()

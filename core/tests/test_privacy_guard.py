@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from core.child_env import child_env
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / ".github" / "scripts" / "privacy_guard.py"
 
@@ -101,17 +103,16 @@ def test_made_up_data_is_reserved_or_random():
 
 
 def _repo(tmp_path, text):
-    env = {
-        "PATH": os.environ["PATH"],
-        # A runner's own Python (actions/setup-python on Bruce) finds libpython only
-        # through LD_LIBRARY_PATH: without it the guard never starts (exit 127).
-        **{k: os.environ[k] for k in ("LD_LIBRARY_PATH",) if k in os.environ},
-        "HOME": str(tmp_path),
-        "GIT_AUTHOR_NAME": "Casey",
-        "GIT_AUTHOR_EMAIL": "1+casey@users.noreply.github.com",
-        "GIT_COMMITTER_NAME": "Casey",
-        "GIT_COMMITTER_EMAIL": "1+casey@users.noreply.github.com",
-    }
+    env = child_env(
+        {
+            "PATH": os.environ["PATH"],
+            "HOME": str(tmp_path),
+            "GIT_AUTHOR_NAME": "Casey",
+            "GIT_AUTHOR_EMAIL": "1+casey@users.noreply.github.com",
+            "GIT_COMMITTER_NAME": "Casey",
+            "GIT_COMMITTER_EMAIL": "1+casey@users.noreply.github.com",
+        }
+    )
     subprocess.run(["git", "init", "-q", "-b", "main", str(tmp_path)], check=True, env=env)  # noqa: S603, S607  # nosec B603 B607
     (tmp_path / "fixture.py").write_text(text)
     subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True, env=env)  # noqa: S603, S607  # nosec B603 B607
@@ -127,7 +128,11 @@ def _run(tmp_path, env, terms):
         "HEAD": "HEAD",
     }
     return subprocess.run(  # noqa: S603  # nosec B603
-        [sys.executable, str(SCRIPT)], cwd=tmp_path, env=env, capture_output=True, text=True
+        [sys.executable, str(SCRIPT)],
+        cwd=tmp_path,
+        env=child_env(env),
+        capture_output=True,
+        text=True,
     )
 
 
@@ -172,7 +177,7 @@ def test_no_added_line_escapes_the_patch_reader(tmp_path, name, text):
         return subprocess.run(  # noqa: S603  # nosec B603 B607
             ["git", "-C", str(tmp_path), *args],  # noqa: S607
             check=True,
-            env=env,
+            env=child_env(env),
             capture_output=True,
             text=True,
         ).stdout.strip()
@@ -195,7 +200,7 @@ def test_an_attribute_never_hides_added_lines(tmp_path):
         return subprocess.run(  # noqa: S603  # nosec B603 B607
             ["git", "-C", str(tmp_path), *args],  # noqa: S607
             check=True,
-            env=env,
+            env=child_env(env),
             capture_output=True,
             text=True,
         ).stdout.strip()
@@ -219,7 +224,7 @@ def test_the_bytes_of_a_picture_are_not_read_as_words(tmp_path):
         return subprocess.run(  # noqa: S603  # nosec B603 B607
             ["git", "-C", str(tmp_path), *args],  # noqa: S607
             check=True,
-            env=env,
+            env=child_env(env),
             capture_output=True,
             text=True,
         ).stdout.strip()
@@ -244,7 +249,7 @@ def test_a_quoted_patch_path_is_read(tmp_path):
         return subprocess.run(  # noqa: S603  # nosec B603 B607
             ["git", "-C", str(tmp_path), *args],  # noqa: S607
             check=True,
-            env=env,
+            env=child_env(env),
             capture_output=True,
             text=True,
         ).stdout.strip()

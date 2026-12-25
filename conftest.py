@@ -4,6 +4,10 @@ import psycopg
 import pytest
 from django.db import connection
 
+from core.tests import runner_python
+
+runner_python.install()  # only with HOA_RUNNER_PYTHON=1
+
 
 @pytest.fixture(autouse=True)
 def _forget_environment_color():

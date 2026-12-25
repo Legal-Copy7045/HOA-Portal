@@ -21,6 +21,7 @@ from django.utils import timezone
 from community.models import Role
 from community.tests.factories import make_member
 from core import browser_ops, credential_checks, credentials, health, host_tasks
+from core.child_env import child_env
 from core.models import HostTask, HostTaskDecision, UpdateStatus
 from core.tests.ops_pages import ops_page
 
@@ -304,14 +305,16 @@ def _agent(tmp_path, claim, **env):
         [BASH, "-c", HARNESS, "agent", str(tmp_path), str(POC / "host-tasks.sh")],
         capture_output=True,
         text=True,
-        env={
-            "PATH": f"{bin_dir}:/usr/bin:/bin",
-            "CLAIM": claim,
-            "HOA_TASK_WORK_ROOT": str(tmp_path / "work"),
-            "HOA_REBOOT_MARKER": str(tmp_path / "reboot-pending"),
-            "HOA_PROC_STAT": str(tmp_path / "stat"),
-            **env,
-        },
+        env=child_env(
+            {
+                "PATH": f"{bin_dir}:/usr/bin:/bin",
+                "CLAIM": claim,
+                "HOA_TASK_WORK_ROOT": str(tmp_path / "work"),
+                "HOA_REBOOT_MARKER": str(tmp_path / "reboot-pending"),
+                "HOA_PROC_STAT": str(tmp_path / "stat"),
+                **env,
+            }
+        ),
         timeout=3 * 3600,
     )
     psql = (tmp_path / "psql.log").read_text() if (tmp_path / "psql.log").exists() else ""

@@ -17,6 +17,8 @@ from pathlib import Path
 import pytest
 from django.utils import timezone
 
+from core.child_env import child_env
+
 POC = Path("infra/poc")
 SCRIPT = POC / "egress-firewall.sh"
 BASH = shutil.which("bash")
@@ -155,7 +157,11 @@ class Fw:
             **self.extra_env,
         }
         return subprocess.run(  # noqa: S603  # nosec B603
-            [BASH, str(SCRIPT), *args], capture_output=True, text=True, env=env, timeout=3 * 3600
+            [BASH, str(SCRIPT), *args],
+            capture_output=True,
+            text=True,
+            env=child_env(env),
+            timeout=3 * 3600,
         )
 
     def chains(self, family: str = "4") -> dict:
@@ -570,11 +576,13 @@ def test_before_start_creates_then_applies_only_when_the_networks_are_new(tmp_pa
             [BASH, "-c", script],
             capture_output=True,
             text=True,
-            env={
-                "PATH": f"{tmp_path}:/usr/bin:/bin",
-                "HOA_EGRESS_BIN": str(tmp_path / "hoa-egress-firewall"),
-                "FAKE_IDS": ids,
-            },
+            env=child_env(
+                {
+                    "PATH": f"{tmp_path}:/usr/bin:/bin",
+                    "HOA_EGRESS_BIN": str(tmp_path / "hoa-egress-firewall"),
+                    "FAKE_IDS": ids,
+                }
+            ),
         )
         assert result.returncode == 0, result.stderr
         lines = [x for x in calls.read_text().splitlines() if not x.startswith("docker ")]
@@ -668,14 +676,14 @@ def test_the_agent_reports_only_the_expected_shape(tmp_path, output, expected):
         [BASH, "-c", "set -euo pipefail; source infra/poc/lib.sh; egress_firewall_state"],
         capture_output=True,
         text=True,
-        env={"PATH": "/usr/bin:/bin", "HOA_EGRESS_BIN": str(fake)},
+        env=child_env({"PATH": "/usr/bin:/bin", "HOA_EGRESS_BIN": str(fake)}),
     )
     assert result.stdout.strip() == expected
     missing = subprocess.run(  # noqa: S603  # nosec B603
         [BASH, "-c", "source infra/poc/lib.sh; egress_firewall_state; egress_firewall_refresh"],
         capture_output=True,
         text=True,
-        env={"PATH": "/usr/bin:/bin", "HOA_EGRESS_BIN": str(tmp_path / "none")},
+        env=child_env({"PATH": "/usr/bin:/bin", "HOA_EGRESS_BIN": str(tmp_path / "none")}),
     )
     assert missing.stdout.strip() == "absent 0" and missing.returncode == 0
 

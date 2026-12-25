@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from core.child_env import child_env
 from regression import run
 
 ROOT = run.ROOT
@@ -138,7 +139,7 @@ def test_a_shard_is_chosen_first_and_then_shared_by_the_workers(tmp_path):
                 *nodes,
             ],
             cwd=ROOT,
-            env=env,
+            env=child_env(env),
             capture_output=True,
             text=True,
             timeout=3 * 3600,

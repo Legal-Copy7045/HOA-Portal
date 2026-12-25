@@ -31,6 +31,8 @@ import tempfile
 import threading
 import time
 
+from core.child_env import child_env
+
 log = logging.getLogger(__name__)
 
 OCR_TIMEOUT = 45 * 60  # seconds for OCRmyPDF on the whole file
@@ -108,7 +110,7 @@ def run(args: list[str], *, cwd: str, timeout: float, gone=lambda: False) -> int
     proc = subprocess.Popen(  # noqa: S603  # nosec B603
         args,
         cwd=cwd,
-        env=env,
+        env=child_env(env),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

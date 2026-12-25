@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.child_env import child_env
 from core.tests import passed_once
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -204,7 +205,7 @@ def _run(tmp_path, env, *args):
     return subprocess.run(  # noqa: S603  # nosec B603 - this interpreter, a fixed command
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-n", "2",
          "--dist", "worksteal", "-o", "addopts=", "--rootdir", str(tmp_path), *args],
-        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=3 * 3600,
+        cwd=tmp_path, env=child_env(env), capture_output=True, text=True, timeout=3 * 3600,
     )  # fmt: skip
 
 

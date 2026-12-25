@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from core.child_env import child_env
+
 CI = Path(".github/workflows/ci.yml")
 BASH = shutil.which("bash")
 LOCAL = ["self-hosted", "hoa-local"]
@@ -51,16 +53,18 @@ def where(
         out.write_text("")
         subprocess.run(  # noqa: S603  # nosec B603
             [BASH, "-e", "-c", _where_step()["run"]],
-            env={
-                "PATH": "/usr/bin:/bin",
-                "GITHUB_OUTPUT": str(out),
-                "OWN_BRANCH": "true" if own_branch else "false",
-                "AUTHOR": author,
-                "LOCAL_RUNNER": local_runner,
-                "EVENT": event,
-                "PINS": "true" if pins else "false",
-                "REF": ref,
-            },
+            env=child_env(
+                {
+                    "PATH": "/usr/bin:/bin",
+                    "GITHUB_OUTPUT": str(out),
+                    "OWN_BRANCH": "true" if own_branch else "false",
+                    "AUTHOR": author,
+                    "LOCAL_RUNNER": local_runner,
+                    "EVENT": event,
+                    "PINS": "true" if pins else "false",
+                    "REF": ref,
+                }
+            ),
             check=True,
             capture_output=True,
             text=True,
@@ -647,7 +651,10 @@ def _run_test_database(tmp_path, **extra) -> tuple[str, dict, str]:
     )
     env.update(extra)
     result = subprocess.run(  # noqa: S603  # nosec B603 - the repository's own script
-        [bash, ".github/scripts/test_database.sh"], env=env, capture_output=True, text=True
+        [bash, ".github/scripts/test_database.sh"],
+        env=child_env(env),
+        capture_output=True,
+        text=True,
     )
     assert result.returncode == 0, result.stderr
     handed = {}

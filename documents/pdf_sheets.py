@@ -75,8 +75,8 @@ def join(form: bytes, attached: list[bytes], *, upright: bytes, wide: bytes) -> 
 
 
 def _run(kind: str, data: bytes, pages: int, seconds: float) -> Sheets:
+    from core.child_env import loader_env
     from core.pdf_reader import shut_out_children
-    from documents.pdf_cut import _env
 
     shut_out_children()  # the child runs as this user: nothing of ours to read in /proc
     seconds = max(1, min(SECONDS, int(seconds)))
@@ -88,7 +88,7 @@ def _run(kind: str, data: bytes, pages: int, seconds: float) -> Sheets:
             stderr=subprocess.DEVNULL,
             timeout=seconds + 1,
             check=False,
-            env=_env(),
+            env=loader_env(),  # none of the portal's settings or keys
         )
     except (subprocess.TimeoutExpired, OSError) as exc:
         logging.getLogger(__name__).warning("not laid out", extra={"exc_type": type(exc).__name__})

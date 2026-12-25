@@ -12,6 +12,7 @@ import pytest
 import yaml
 from PIL import Image
 
+from core.child_env import child_env
 from regression import nightly_report
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -118,7 +119,7 @@ def _decide(tmp_path, *, ref="main", runner="pc", event="schedule", workflow_ref
     }
     step = next(s for s in _where()["steps"] if s.get("id") == "where")
     done = subprocess.run(  # nosec B603 B607 - the workflow's own step
-        ["bash", "-c", step["run"]], env=env, capture_output=True, text=True
+        ["bash", "-c", step["run"]], env=child_env(env), capture_output=True, text=True
     )
     values = dict(line.split("=", 1) for line in out.read_text().splitlines() if "=" in line)
     return done.returncode, values
