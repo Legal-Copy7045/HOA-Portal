@@ -70,6 +70,14 @@ class InboxError(ValueError):
 # --- Small helpers ---------------------------------------------------------------------------
 
 
+def own_noted_emails(user) -> tuple[int, ...]:
+    """The emails closed to ``user`` because they became an internal note about their own
+    home or request (#703): what was made from one, such as a bill, is closed to them too."""
+    from comms import models
+
+    return models._own_noted_emails(user)
+
+
 def address_hash(address: str) -> str:
     """The keyed hash logs and audit use for an address (as outgoing mail)."""
     from comms import bounces
