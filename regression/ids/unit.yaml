@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-51398
+# highest issued: UNIT-51424
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -25948,3 +25948,8 @@ UNIT-51395: "arc/tests/test_paper_sender.py::test_a_paper_application_says_who_s
 UNIT-51396: "arc/tests/test_paper_sender.py::test_a_paper_application_says_who_sent_it[left_owner-homeowner-not an owner of the home it was printed for]"
 UNIT-51397: "arc/tests/test_paper_sender.py::test_a_paper_application_says_who_sent_it[None-unknown-Sent in from an unknown email address.]"
 UNIT-51398: "arc/tests/test_paper_sender.py::test_an_owner_of_two_homes_is_named_with_the_one_that_matters"
+UNIT-51420: "core/tests/test_role_page_sweep.py::test_each_login_opens_only_its_own_restricted_pages[authorized_contact]"
+UNIT-51421: "core/tests/test_role_page_sweep.py::test_each_login_opens_only_its_own_restricted_pages[committee_member]"
+UNIT-51422: "core/tests/test_role_page_sweep.py::test_each_login_opens_only_its_own_restricted_pages[everything_ended_today]"
+UNIT-51423: "core/tests/test_role_page_sweep.py::test_each_login_opens_only_its_own_restricted_pages[former_owner]"
+UNIT-51424: "core/tests/test_role_page_sweep.py::test_each_login_opens_only_its_own_restricted_pages[tenant]"
