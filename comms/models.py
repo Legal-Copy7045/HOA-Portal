@@ -807,6 +807,9 @@ class PaperMailSettings(models.Model):
     # Print on both sides (D180: on by default, it saves paper): a letter
     # printed here starts on a front side; a service prints both sides.
     duplex = models.BooleanField(default=True)
+    # The usual expense line of each type of mailing (``print_mail.MAIL_TYPES``):
+    # {type: ExpenseCategory pk}. Chosen on the send form unless changed there.
+    expense_lines = models.JSONField(default=dict, blank=True, db_default={})
     # Intelligent Mail barcode (USPS-B-3200): off until a Mailer ID is entered.
     imb_enabled = models.BooleanField(default=False)
     mailer_id = models.CharField(max_length=9, blank=True)
@@ -1494,6 +1497,8 @@ class ProviderMailing(ScopedAppendOnlyModel):
     double_sided = models.BooleanField(default=False)
     pieces_count = models.PositiveIntegerField(default=0)
     estimated_cents = models.PositiveBigIntegerField(default=0)
+    # How many of each price its pieces hold (``comms.mail_prices.parts``).
+    priced = models.JSONField(default=dict, blank=True)
     category = models.ForeignKey(
         "operations.ExpenseCategory",
         null=True,
@@ -1525,6 +1530,39 @@ class ProviderMailing(ScopedAppendOnlyModel):
     @classmethod
     def scope_for_owner(cls, queryset, roles):
         return queryset.none()
+
+
+class MailPrice(AppendOnlyModel):
+    """One of the print-and-mail service's prices from a moment on (D-MAIL-PRICES), in
+    tenths of a cent: worked out from a bank charge, or set by a person."""
+
+    key = models.CharField(max_length=20)
+    tenths = models.PositiveIntegerField()
+    charge = models.ForeignKey(
+        "operations.VendorCharge",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    person = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(charge__isnull=False, person__isnull=True)
+                | models.Q(charge__isnull=True, person__isnull=False),
+                name="mail_price_one_basis",
+            ),
+            models.UniqueConstraint(fields=["charge", "key"], name="mail_price_once_a_charge"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Mailing price #{self.pk}"
 
 
 class ProviderPiece(ScopedAppendOnlyModel):

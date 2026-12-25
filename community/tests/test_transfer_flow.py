@@ -1365,7 +1365,7 @@ def test_with_a_live_service_the_letter_is_sent_and_recorded(
         (piece,) = ProviderPiece.objects.filter(provider_mailing=sent)
         assert MailingEvent.objects.get(mailing=mailing).kind == "mailed"
     assert sent.live and sent.invoice is not None and sent.invoice.category == service["category"]
-    assert sent.invoice.state == "draft"  # the normal approval
+    assert sent.invoice.state == "approved"  # a board member sent it (D-SEND-AUTHORIZES)
     assert piece.mailing_class == "first_class" and piece.copy == ProviderPiece.REGULAR
     (letter,) = service["fake"].letters()
     pages = _pages(_sent_pdf(letter))

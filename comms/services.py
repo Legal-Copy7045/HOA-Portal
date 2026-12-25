@@ -957,7 +957,8 @@ def print_mail_outlook(letters: int, pages: int) -> dict:
     }
     if ready:
         out["test_mode"] = bool(print_mail.test_mode())
-        out["cost_cents"] = letters * print_mail.price(
+        out["cost_cents"] = print_mail.price_of(
+            letters,
             max(pages, 1),
             ProviderPiece.REGULAR,
             receipt=False,
@@ -1078,7 +1079,7 @@ def send_if_service_ready(
             send, _created = service_send.queue(
                 mailing,
                 actor=actor,
-                category=print_mail.default_category(),
+                category=print_mail.default_category(print_mail.mail_type(mailing)),
                 receipt=papermail.receipt_wanted(mailing) if receipt is None else bool(receipt),
                 quoted_cents=quoted,
                 request=request,
@@ -1088,7 +1089,7 @@ def send_if_service_ready(
         result = service_send.send_through(
             mailing,
             actor=actor,
-            category=print_mail.default_category(),
+            category=print_mail.default_category(print_mail.mail_type(mailing)),
             receipt=papermail.receipt_wanted(mailing) if receipt is None else bool(receipt),
             quoted_cents=quoted,
             request=request,

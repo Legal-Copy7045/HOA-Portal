@@ -12,6 +12,7 @@ import datetime
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
+from django.utils import timezone
 
 from audit.models import AuditEvent
 from community.models import Office, OfficeHolding, Role
@@ -241,3 +242,36 @@ def test_a_late_payment_gives_the_treasurer_the_whole_wait_again(w):
         with pytest.raises(register.RegisterError, match="Only the Treasurer"):
             register.sign(MONTH, actor=w["president"])
     assert register.waited(MONTH, today=later + datetime.timedelta(days=days + 1))
+
+
+def test_the_register_lists_top_ups_and_refunds(w, client, monkeypatch):
+    """D-SERVICE-TOPUPS: money to a prepaid service has no invoice, and still is on it."""
+    from types import SimpleNamespace
+
+    from operations import service_topups
+
+    _pay(w, 12_500)
+    before = register.register(MONTH, actor=w["manager"])["digest"]
+    register.sign(MONTH, actor=w["treasurer"])
+
+    def row(pk, cents, refund=False):
+        return SimpleNamespace(
+            pk=pk,
+            cents=cents,
+            refund=refund,
+            at=timezone.now(),
+            entry=SimpleNamespace(posted_on=datetime.date(2026, 10, 7)),
+            rule=SimpleNamespace(service="twilio", category=w["cat"]),
+        )
+
+    monkeypatch.setattr(
+        service_topups, "booked", lambda start, end: [row(1, 2_000), row(2, 500, refund=True)]
+    )
+    r = register.register(MONTH, actor=w["manager"])
+    assert (r["count"], r["total_cents"]) == (3, 14_000)
+    assert r["changed_since"] and r["digest"] != before
+    client.force_login(w["treasurer"])
+    page = client.get(reverse("treasurer_register") + f"?month={MONTH}").content.decode()
+    assert "Twilio" in page and "Top-up, no invoice" in page and "Money back, no invoice" in page
+    sig = register.sign(MONTH, actor=w["treasurer"], shown=r["digest"])
+    assert (sig.payments, sig.total_cents) == (3, 14_000)

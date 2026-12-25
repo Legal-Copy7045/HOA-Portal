@@ -66,6 +66,7 @@ from operations.models import (  # noqa: E402
     InvoiceApproval,
     InvoicePayment,
     PaymentMethod,
+    SpendAuthorization,
     Vendor,
     WorkOrder,
 )
@@ -404,6 +405,9 @@ def _fix_required_approvals(obj, actor) -> None:
             metadata={"contract_id": obj.contract_id, "period": period},
         )
         return
+    if SpendAuthorization.objects.filter(invoice=obj).exists():  # D-SEND-AUTHORIZES
+        Invoice.objects.filter(pk=obj.pk).update(required_approvals=0)
+        return  # ``authorize`` approves it, once its vendor is approved
     from operations import routine_bills
 
     if routine_bills.approve_if_routine(obj):  # D-ROUTINE-BILLS

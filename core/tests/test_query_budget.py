@@ -246,7 +246,7 @@ BUDGETS = {
     (
         "board",
         "print_mail_choice",
-    ): 205,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1
+    ): 206,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1; D-MAIL-PRICES +1
     # See history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; 0.121.0 +2 (F17:
     # which accounts have a job of their own, read once per page).
     ("board", "chart_of_accounts"): 246,  # D-LETTERS +1
@@ -271,7 +271,7 @@ BUDGETS = {
     ): 208,  # history note above; 0.88.0 +4; 0.89.0 186 (was 187); 0.108.0 +1; D-LETTERS +1
     ("manager", "lot_list"): 88,  # new budget in 0.56.0: 68; 0.88.0 +5
     ("manager", "paper_mail"): 101,  # 0.89.0: measured 92, lowered from 104; D-STATEMENT-AUTO +1
-    ("manager", "print_mail_choice"): 84,  # new budget in 0.56.0: 64; 0.88.0 +5
+    ("manager", "print_mail_choice"): 86,  # 0.56.0: 64; 0.88.0 +5; D-MAIL-PRICES +2: the prices
     ("manager", "chart_of_accounts"): 108,  # new budget in 0.56.0: 88; 0.88.0 +5
     (
         "manager",

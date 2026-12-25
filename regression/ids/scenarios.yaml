@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-8913
+# highest issued: SCN-9008
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6973,3 +6973,11 @@ SCN-8276: "scenarios: owner_comms_083::test_a_board_member_sends_their_own_annou
 SCN-8277: "scenarios: owner_comms_083::test_a_board_member_sends_their_own_announcement_after_seeing_the_letters[secretary]"
 SCN-8278: "scenarios: owner_comms_083::test_a_board_member_sends_their_own_announcement_after_seeing_the_letters[director]"
 SCN-8281: "scenarios: automations_scenarios::test_the_automations_are_set_up_together"
+SCN-9001: "scenarios: use_charges::test_inside_the_tolerance_nobody_is_asked"
+SCN-9002: "scenarios: use_charges::test_outside_it_the_board_accepts_the_difference"
+SCN-9003: "scenarios: use_charges::test_nobody_else_accepts_it[sysadmin]"
+SCN-9004: "scenarios: use_charges::test_nobody_else_accepts_it[manager]"
+SCN-9005: "scenarios: use_charges::test_nobody_else_accepts_it[auditor]"
+SCN-9006: "scenarios: use_charges::test_nobody_else_accepts_it[sole_owner]"
+SCN-9007: "scenarios: use_charges::test_nobody_else_accepts_it[phone_only]"
+SCN-9008: "scenarios: use_charges::test_a_visitor_is_sent_to_sign_in"

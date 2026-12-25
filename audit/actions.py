@@ -1855,6 +1855,21 @@ _SPECS = [
         "invoice_id",
         "charged_cents",
     ),
+    _spec(
+        "mailing.price_learned",
+        "PostGrid price updated from a charge",
+        "key",
+        "tenths",
+        "charge_id",
+    ),
+    _spec(
+        "mailing.prices_set",
+        "PostGrid prices set",
+        "letter",
+        "extra_page",
+        "certified",
+        "certified_receipt",
+    ),
     _spec("mailing.service_chosen", "Print-and-mail service chosen", "provider"),
     # PostGrid's monthly bill against the estimates (owner 2026-11-30).
     _spec(
@@ -3927,6 +3942,23 @@ _SPECS = [
         "Invoice approved under the board's routine bills",
         "approval_id",
         "amount_cents",
+    ),
+    _spec(
+        "invoice.authorized",
+        "Invoice approved: its cost was authorized when it was spent",
+        "basis",
+        "approval_id",
+        "estimated_cents",
+        "amount_cents",
+    ),
+    _spec(
+        "vendor.charge_settled",
+        "Bank charge of a vendor settled its open invoices",
+        "line_id",
+        "invoices",
+        "expected_cents",
+        "charged_cents",
+        "automatic",
     ),
     # D-EXPENSE-LINE: an invoice or an expense claim, by its approver.
     _spec("expense_line.changed", "Expense line changed by the approver", "from_id", "to_id"),

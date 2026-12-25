@@ -487,7 +487,13 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.BringItem": {"item": TEXT, "note": TEXT, "assignment": KEEP},
     # Items the committee wants brought (0.73.0): its own words.
     "comms.BringWant": {"item": TEXT},
-    "comms.PaperMailSettings": {"window": K, "mailer_id": K, "barcode_id": K, "service_type": K},
+    "comms.PaperMailSettings": {
+        "window": K,
+        "mailer_id": K,
+        "barcode_id": K,
+        "service_type": K,
+        "expense_lines": K,
+    },
     "comms.Mailing": {
         "kind": K,
         "subject": TEXT,
@@ -1908,7 +1914,8 @@ _LATER: dict[str, dict[str, str]] = {
     # Print and mail (D155), collection mailing costs, work order sends.
     "comms.PostGridTrueUp": {"journal_problem": K, "reason": TEXT, "bill_number": TEXT},
     "comms.PrintMailState": {"last_failure": TEXT},
-    "comms.ProviderMailing": {"provider": K},
+    "comms.ProviderMailing": {"provider": K, "priced": K},
+    "comms.MailPrice": {"key": K},
     # Send pressed on a mailing, followed by the worker (owner 2026-12-04).
     "comms.ServiceSend": {"provider": K, "token": REF},
     "comms.ServiceSendStep": {

@@ -3269,7 +3269,9 @@ def test_with_the_service_live_the_sellers_letter_goes_first_class_and_is_record
     with _sys():
         sent = ProviderMailing.objects.get(mailing=mailing)
         (piece,) = ProviderPiece.objects.filter(provider_mailing=sent)
-    assert sent.live and sent.invoice is not None and sent.invoice.state == "draft"
+    assert (
+        sent.live and sent.invoice is not None and sent.invoice.state == "approved"
+    )  # D-SEND-AUTHORIZES
     assert piece.mailing_class == "first_class"
     done = page(as_("president"), reverse("lot_transfer_done", args=[lot.pk]))
     assert "sent through PostGrid as a First-Class letter" in done

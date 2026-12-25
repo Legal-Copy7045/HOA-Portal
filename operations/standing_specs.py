@@ -8,6 +8,7 @@ from operations.standing import ONE_APPROVER_RULE, Limit, Spec, register
 BILLS_ENTER = "bills_enter"
 BILLS_ROUTINE = "bills_routine"
 BILLS_PAY = "bills_pay"
+USE_CHARGES = "use_charges"  # D-USE-CHARGES
 STATEMENTS = "statements"  # D-STATEMENT-AUTO
 REMINDERS = "vendor_reminders"  # D-VENDOR-CHASE
 CERTIFICATES = "vendor_certificates"
@@ -102,6 +103,40 @@ register(
         anchor="bank-payments",
         not_ready="ledger.bankfeeds.settle.not_ready",
         recent="ledger.bankfeeds.settle.recent",
+    )
+)
+register(
+    Spec(
+        USE_CHARGES,
+        title="Settle charges of a vendor that bills as you use it",
+        does="Some vendors, such as PostGrid, charge the association's account as it uses them. "
+        "The portal matches each charge on the bank statement with that vendor's oldest unpaid "
+        "invoices here. A difference within the tolerance goes on the same expense lines, so "
+        "the books show what the bank took.",
+        exceptions="A larger difference, a charge over the limit, one that fits more than one "
+        "set of invoices or none, an invoice not approved yet, and money back.",
+        asks="settling this vendor's bank charges by itself",
+        anchor_page="invoices",
+        anchor="bank-payments",
+        per_vendor=True,
+        limits=(
+            Limit("charge_cents", "The most one charge may be"),
+            Limit(
+                "tolerance_percent",
+                "Tolerance",
+                unit="percent",
+                help="How far a charge may be above or below the invoices it covers. With both, "
+                "the smaller one counts. With neither, only the exact amount settles.",
+                required=False,
+                tolerance=True,
+                least=0,
+            ),
+            Limit("tolerance_cents", "Tolerance", required=False, tolerance=True, least=0),
+        ),
+        not_ready="ledger.bankfeeds.settle.not_ready",
+        refuse="operations.routine_bills.refuse_own",
+        recent="operations.use_charges.recent",
+        loosens="operations.use_charges.loosens",
     )
 )
 register(

@@ -3,7 +3,9 @@
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -18,12 +20,14 @@ from documents.services import DocumentError
 from governance import record_sources
 from ledger.bankfeeds import settle
 from operations import (
+    authorize,
     bill_views,
     bills,
     expense_lines,
     routine_bills,
     services,
     spending,
+    use_charges,
     vendor_chase,
     vendor_crypto,
 )
@@ -797,6 +801,8 @@ def invoice_detail(request, pk):
             "payments": _payments(inv, user),
             # D-ROUTINE-BILLS: approved under the board's list, or why it wasn't.
             "routine": routine_bills.shown(inv),
+            "authorized": authorize.shown(inv),  # D-SEND-AUTHORIZES
+            "charged": use_charges.outcome(inv),  # D-USE-CHARGES
             "paid": services.paid_cents(inv),
             "needed": services.approvals_required(inv),
             "files": attachments.attachments_for(inv),
@@ -917,6 +923,34 @@ def invoice_action(request, pk, action):
     except (services.OperationsError, WorkflowError, DocumentError, KeyError) as exc:
         messages.error(request, str(exc) or "Something was missing.")
     return redirect("invoice_detail", pk=inv.pk)
+
+
+@login_required
+@require_POST
+def charge_accept(request):
+    """A vendor's bank charge paid the chosen invoices, difference and all (D-USE-CHARGES)."""
+    if not policy.can(request.user, "invoice.approve", second=False):
+        raise PermissionDenied  # before the line is looked up; ``accept`` checks the matter
+    line = settle.line_for(_int_or_none(request.POST.get("line")))
+    ids = {_int_or_none(x) for x in request.POST.getlist("invoice")} - {None}
+    if line is None:
+        raise Http404
+    try:
+        charge = use_charges.accept(line, ids, actor=request.user, request=request)
+        off = charge.difference_cents
+        messages.success(
+            request,
+            "Payment recorded and matched to the bank line."
+            + (
+                f" The difference of {format_cents(abs(off))} is on the same expense line"
+                f"{'' if charge.bills.count() == 1 else 's'}."
+                if off
+                else ""
+            ),
+        )
+    except use_charges.ChargeError as exc:
+        messages.error(request, str(exc))
+    return redirect(f"{reverse('invoices')}#bank-payments")
 
 
 def _int_or_none(raw) -> int | None:

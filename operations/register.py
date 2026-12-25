@@ -7,7 +7,8 @@ lists every payment recorded on a vendor invoice that month (reimbursements
 are paid through invoices too): date, vendor, invoice, category, fund,
 method, reference and amount, with the total. Reversals show as negative
 amounts. An expense claim credited to a homeowner account (D-CLAIM-CREDIT) is
-listed as credited, no cash, and the total says how much of it that is.
+listed as credited, no cash, and the total says how much of it that is. A top-up of a
+prepaid service, and its refund, are listed too: they have no invoice (D-SERVICE-TOPUPS).
 
 The person who holds the Treasurer office (Board offices) signs it; while
 nobody holds that office, another officer may sign as acting Treasurer
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+from dataclasses import dataclass
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -60,8 +62,35 @@ def payments(month: str) -> list:
         )
 
 
-def digest_of(rows) -> str:
+@dataclass(frozen=True)
+class TopUp:
+    """Money the bank paid to, or got back from, a service topped up in advance: no
+    invoice, but an expense like the rest (D-SERVICE-TOPUPS)."""
+
+    row: object
+    paid_on: datetime.date
+    amount_cents: int  # negative: money back
+
+    @property
+    def service(self) -> str:
+        from operations.service_topups import SERVICES
+
+        return str(SERVICES.get(self.row.rule.service, self.row.rule.service))
+
+
+def top_ups(month: str) -> list[TopUp]:
+    from operations.service_topups import booked
+
+    return [
+        TopUp(r, r.entry.posted_on, -r.cents if r.refund else r.cents)
+        for r in booked(*month_bounds(month))
+    ]
+
+
+def digest_of(rows, extra=()) -> str:
     text = "|".join(f"{p.pk}:{p.amount_cents}:{p.paid_on.isoformat()}" for p in rows)
+    # Added only where there are any: an earlier signature stays valid.
+    text += "".join(f"|T{t.row.pk}:{t.amount_cents}:{t.paid_on.isoformat()}" for t in extra)
     return hashlib.sha256(text.encode()).hexdigest()
 
 
@@ -70,8 +99,8 @@ def register(month: str, *, actor) -> dict:
     require(actor, VIEW)
     from operations.models import DisbursementRegisterSignature
 
-    rows = payments(month)
-    digest = digest_of(rows)
+    rows, extra = payments(month), top_ups(month)
+    digest = digest_of(rows, extra)
     signatures = list(
         DisbursementRegisterSignature.objects.filter(month=month).select_related("signed_by")
     )
@@ -80,7 +109,9 @@ def register(month: str, *, actor) -> dict:
         "month": month,
         "start": month_bounds(month)[0],
         "payments": rows,
-        "total_cents": sum(p.amount_cents for p in rows),
+        "top_ups": extra,
+        "count": len(rows) + len(extra),
+        "total_cents": sum(p.amount_cents for p in [*rows, *extra]),
         # Claims credited to a homeowner account: no money left the bank.
         "credited_cents": sum(p.amount_cents for p in rows if p.method == "credit"),
         "has_credits": any(p.method == "credit" for p in rows),
@@ -192,9 +223,8 @@ def waited(month: str, today=None) -> bool:
             .values_list("created_at", flat=True)
             .first()
         )
-    since = end
-    if newest is not None:
-        since = max(end, timezone.localdate(newest))
+    dates = [t.row.at for t in top_ups(month)] + ([newest] if newest is not None else [])
+    since = max([end, *(timezone.localdate(at) for at in dates)])
     today = today or timezone.localdate()
     return today > since + datetime.timedelta(days=_fallback_days())
 
@@ -212,7 +242,7 @@ def sign(month: str, *, actor, note: str = "", shown: str | None = None, request
     from operations.models import DisbursementRegisterSignature
 
     reg = register(month, actor=actor)
-    if not reg["payments"]:
+    if not reg["count"]:
         raise RegisterError("No payments were recorded this month: there is nothing to sign.")
     if reg["start"] > timezone.localdate():
         raise RegisterError("The month has not started yet.")
@@ -243,7 +273,7 @@ def sign(month: str, *, actor, note: str = "", shown: str | None = None, request
         with transaction.atomic():
             signature = DisbursementRegisterSignature.objects.create(
                 month=month,
-                payments=len(reg["payments"]),
+                payments=reg["count"],
                 total_cents=reg["total_cents"],
                 digest=reg["digest"],
                 signed_by=actor,

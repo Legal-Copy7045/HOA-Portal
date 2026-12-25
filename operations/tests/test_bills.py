@@ -18,7 +18,8 @@ from django.urls import reverse
 from audit.models import AuditEvent
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
-from core import ai, ai_usage, my_items
+from core import ai, ai_usage, features, my_items
+from core.policy import SYSTEM
 from core.scoping import system_access
 from documents import attachments as attachments_mod
 from documents.models import Attachment, ScanResult
@@ -892,6 +893,25 @@ def test_costs_the_portal_books_by_itself(w, reader, name):
     reader.raw = answer(vendor_name=name, pay_to_name="", pay_to_address="")
     found = _found(bills.upload(scanned(), actor=w["board"]), w, vendor=vendor)
     assert [(c.key, c.group) for c in found] == [("service_posted", bills.DUPLICATE)]
+
+
+def test_postgrids_bill_goes_to_its_own_page_and_makes_no_second_invoice(client, w, reader):
+    """D-SEND-AUTHORIZES: each mailing is invoiced as it is sent."""
+    features.set_feature("print_mail_service", True, actor=SYSTEM)
+    vendor = Vendor.objects.create(name="PostGrid")
+    reader.raw = answer(vendor_name="PostGrid Inc.", pay_to_name="", pay_to_address="")
+    reading = bills.upload(bill_pdf(), actor=w["board"])
+    client.force_login(w["board"])
+    sent = client.get(reverse("invoice_bill", args=[reading.pk]))
+    assert sent["Location"] == f"{reverse('postgrid_bill')}?reading={reading.pk}"
+    assert client.get(sent["Location"]).status_code == 200
+    for chosen in (vendor, w["vendor"]):
+        found = _found(reading, w, vendor=chosen)
+        with pytest.raises(bills.BillError, match="monthly bill"):
+            bills.confirm(
+                reading, confirmed=_ticks(found), actor=w["board"], **_fields(w, vendor=chosen)
+            )
+    assert not Invoice.objects.exists()
 
 
 # --- Confirming, and what the board sees ----------------------------------------------------------

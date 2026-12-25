@@ -107,6 +107,15 @@ def bill_check(request, pk):
     if reading.set_aside_at:
         messages.info(request, "That bill was set aside.")
         return redirect("invoices")
+    if policy.can(request.user, "mail.print") and bills.goes_on_postgrids_page(
+        bills.bill_of(reading).vendor_name
+    ):
+        messages.info(
+            request,
+            "This is PostGrid's bill. The portal already entered an invoice for each mailing, so "
+            "here you only check the total.",
+        )
+        return redirect(f"{reverse('postgrid_bill')}?reading={reading.pk}")
     got = bills.suggest(reading)
     initial = dict(got["initial"])
     if initial.get("amount_cents"):

@@ -133,6 +133,7 @@ urlpatterns = [
         name="automations_together",
     ),
     path("finance/invoices/", fv.invoices, name="invoices"),
+    path("finance/invoices/charge/", fv.charge_accept, name="charge_accept"),  # D-USE-CHARGES
     # D-BILL-READ: upload a bill, check what was read, save a draft invoice.
     path("finance/invoices/bill/", bill_views.bill_upload, name="invoice_bill_upload"),
     path("finance/invoices/bill/<int:pk>/", bill_views.bill_check, name="invoice_bill"),

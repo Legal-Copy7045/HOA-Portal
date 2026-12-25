@@ -511,6 +511,8 @@
   "tab_rows": {uses: 1, reason: "topic move lookup"}
 "comms/inbox_views.py":
   "_folder_context": {uses: 1, reason: "inbox list files: a subquery of email ids that narrows the reader's own scoped rows"}
+"comms/mail_prices.py":
+  "_charges": {uses: 1, reason: "how many letters each settled PostGrid charge held, for the price: counts only, nothing shown"}
 "comms/mailhold.py":
   "_allowed_people": {uses: 1, reason: "mail hold: who may still receive"}
   "_home_letter_paper": {uses: 1, reason: "mail hold: whether the mailing being sent is a home invitation letter (its document kind only)"}

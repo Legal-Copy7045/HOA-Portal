@@ -159,6 +159,8 @@ def save_settings(*, actor, request=None, **values) -> PaperMailSettings:
                 )
                 continue
             setattr(current, field, value)
+        if "expense_lines" in values:
+            current.expense_lines = values["expense_lines"]
         if "duplex" in values:
             current.duplex = bool(values["duplex"])
         if "mailer_id" in values:
