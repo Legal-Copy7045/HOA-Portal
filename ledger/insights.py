@@ -1014,7 +1014,7 @@ def align_with_progress(ctx: dict, progress: dict) -> dict:
     totals = progress["totals"]
     income = totals["income"]["actual"]
     expense = totals["expense"]["actual"]
-    to_reserve = totals["reserve"]["actual"]
+    to_reserve = totals["reserve"]["actual"] + progress["other_transfers"]
     result = income - expense - to_reserve
     ctx["surplus"] = result
     ctx["working"] = {
@@ -1237,6 +1237,8 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
         "expense": groups["expense"],
         "reserve": groups["reserve"],
         "totals": totals,
+        # Moved to the reserve besides the contribution (the November sweep).
+        "other_transfers": other_transfers,
         # For the template: each group with its title and total (the reserve
         # contribution apart, with no total row of its own).
         "groups": [

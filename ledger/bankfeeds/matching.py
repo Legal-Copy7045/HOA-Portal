@@ -108,7 +108,14 @@ def _open_items(today):
         out.append(
             Candidate("deposit", d.pk, d.deposited_on, d.total_cents, f"Deposit{ref}", 0, refs)
         )
-    open_payments = [p for p in items["payments"] if ("payment", p.pk) not in taken_items]
+    from operations.vendor_checks import voided_payment_ids
+
+    void_checks = voided_payment_ids()
+    open_payments = [
+        p
+        for p in items["payments"]
+        if ("payment", p.pk) not in taken_items and p.pk not in void_checks
+    ]
     joined, inside = _paid_together(open_payments)
     for p in open_payments:
         if p.pk in inside:
@@ -279,6 +286,7 @@ def named_by_reference(item: Candidate) -> bool:
     )
 
 
+INVESTMENT_LINE = "This bank line belongs to an investment entry, so its money is in the books."
 CODED_LINE = (
     "This bank line already has a category, so its money is in the books. Undo the category "
     "first, then match it."
@@ -358,10 +366,13 @@ def _may_explain(line: BankTransaction, item: Candidate) -> bool:
 
 def refuse_coded(line: BankTransaction) -> None:
     """One line explains one movement of money. Read under the matching lock."""
-    from ledger.books.coding import handled_line_ids
+    from ledger.books.coding import coded_line_ids
+    from ledger.investments import linked_line_ids
 
-    if line.pk in handled_line_ids():
+    if line.pk in coded_line_ids():
         raise BankFeedError(CODED_LINE)
+    if line.pk in linked_line_ids():
+        raise BankFeedError(INVESTMENT_LINE)
 
 
 def confirm(line: BankTransaction, *, kind: str, object_id: int, actor, request=None) -> BankMatch:

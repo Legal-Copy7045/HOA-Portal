@@ -12,11 +12,12 @@ from django.utils import timezone
 from community.tests.factories import LotFactory, make_member
 from core.models import FeatureSetting
 from core.policy import SYSTEM
+from core.scoping import system_access
 from ledger import disbursements as disb
 from ledger import services as owner_ledger
 from ledger.bankfeeds import matching, owner_hints, services
 from ledger.bankfeeds.base import TransactionInfo
-from ledger.books import coding, funds
+from ledger.books import close, coding, funds, package
 from ledger.books.models import Fund, GLCategory
 from ledger.models import AccountingSetup, BankTransaction
 from ledger.tests.test_disbursements import _approved_refund
@@ -119,6 +120,7 @@ def test_a_vendor_check_matched_to_the_bank_has_cleared(w):
     _line(w, today, -50_000, "CHECK 2001", check="2001")
     assert coding.auto_match() == 1
     assert (vc.status(check), vc.register()[0]["status"]) == ("cleared", "cleared")
+    assert vc.outstanding_checks(today) == []
     with pytest.raises(vc.VendorCheckError):
         vc.void_check(check, reason="Lost in the mail", actor=w["board"])
     inv.refresh_from_db()
@@ -136,6 +138,33 @@ def test_a_check_cashed_after_two_months_is_found_by_its_number(w, text, check, 
     else:  # only the amount agrees: never taken for it
         with pytest.raises(services.BankFeedError):
             matching.confirm(line, kind="payment", object_id=written.payment_id, actor=w["board"])
+
+
+@pytest.mark.parametrize("age", [10, 55])
+def test_a_voided_checks_bank_line_waits_for_a_person(w, age):
+    today = timezone.localdate()
+    _inv, check = _vendor_check(w, today - age * DAY)
+    vc.void_check(check, reason="Lost in the mail", actor=w["board"])
+    line = _line(w, today, -50_000, "CHECK 2001", check="2001")
+    assert coding.auto_match() == 0
+    assert line in coding.unhandled_lines()
+    with pytest.raises(services.BankFeedError):
+        matching.confirm(line, kind="payment", object_id=check.payment_id, actor=w["board"])
+
+
+def test_the_close_and_the_records_package_say_a_matched_refund_check_cleared(w):
+    today = timezone.localdate()
+    _refund_check(w)
+    later = today + 120 * DAY
+    assert [i.title for i in close._stale_check(later).items] == [
+        f"Check #1042 of {today:%b} {today.day}, {today.year}"
+    ]
+    _line(w, today, -12_345, "CHECK 1042", check="1042")
+    coding.auto_match()
+    assert close._stale_check(later).items == []
+    with system_access("test"):
+        files = package._disbursement_files(today, today, str)
+    assert "Cleared by the bank" in str(files["disbursements/checks.csv"])
 
 
 def test_a_bank_line_with_a_category_is_not_matched_too(w):

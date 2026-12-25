@@ -24,6 +24,7 @@ from ledger import (
     dues,
     insights,
     interfund,
+    reserve_due,
     reserve_minimum,
     year_end,
 )
@@ -191,6 +192,7 @@ def test_owners_see_the_contribution_and_the_sweep_apart(client, w):
         for conn, cents in ((w.op, -700_000), (w.rs, 700_000)):
             _code(w, conn, D(2027, 11, 6), cents, "transfer")
     with _at(2027, 12, 2):
+        reserve_due.sync()
         books = statements.budget_vs_actual(2027, through=D(2027, 11, 30))
         contribution = next(r for r in books["rows"] if r["line"].role)["actual_total"]
         client.force_login(w.owners[0])
@@ -201,6 +203,25 @@ def test_owners_see_the_contribution_and_the_sweep_apart(client, w):
     other = _row(group["rows"], statements.RESERVE_OTHER)
     assert (other["actual"], other["in_budget"]) == (700_000 - contribution, False)
     assert statements.RESERVE_OTHER in page.content.decode()
+
+
+def test_the_surplus_counts_the_sweep_also_with_months_from_the_ledger_only(db):
+    """The books start in April and nothing was imported for the months before."""
+    with _at(2027, 1, 2):
+        w = _world(opened=D(2027, 3, 31))
+        _adopt(w, 2027)
+    with _at(2027, 11, 6):
+        for conn, cents in ((w.op, -700_000), (w.rs, 700_000)):
+            _code(w, conn, D(2027, 11, 6), cents, "transfer")
+    with _at(2027, 12, 2):
+        reserve_due.sync()
+        progress = insights.budget_progress(2027)
+        assert progress["ledger_months"] and progress["other_transfers"] > 0
+        ctx = insights.align_with_progress(insights.owner_view(), progress)
+    totals = progress["totals"]
+    moved = totals["reserve"]["actual"] + progress["other_transfers"]
+    assert ctx["working"]["to_reserve"] == moved
+    assert ctx["surplus"] == totals["income"]["actual"] - totals["expense"]["actual"] - moved
 
 
 # --- What the reserve pays (#715) ---------------------------------------------------------
@@ -235,7 +256,7 @@ def test_a_bill_the_reserve_pays_uses_nothing_of_the_operating_budget(client, w)
 # --- Next year's draft (#715) -------------------------------------------------------------
 
 
-def test_a_draft_from_actuals_says_which_months_it_covers(w):
+def test_a_draft_from_actuals_says_which_months_it_covers(client, w):
     with _at(2027, 1, 2):
         budget = _adopt(w, 2027)
         assert "So far" not in budget.notes
@@ -245,6 +266,9 @@ def test_a_draft_from_actuals_says_which_months_it_covers(w):
     with _at(2027, 11, 5):
         _invoice(w, fund="reserve", day=D(2027, 11, 4))
         draft = budget_prep.prepare_next(budget, basis="actual", actor=w.board)
+        client.force_login(w.board)
+        page = client.get(reverse("budget_detail", args=[draft.pk])).content.decode()
+        assert "so far cover January 1 to November 5, 2027" in page
     assert "so far cover January 1 to November 5, 2027, not twelve months" in draft.notes
     lines = {x.name: x.annual_cents for x in draft.lines.all()}
     assert next(v for k, v in lines.items() if "ank" in k) == 50_000
@@ -331,12 +355,14 @@ def _lend(w, day, cents):
     )
 
 
-@pytest.mark.parametrize(("borrowed", "credit"), [(0, 700_000), (1_000_000, 700_000)])
-def test_the_sweep_gives_owners_no_money_borrowed_from_the_reserve(w, borrowed, credit):
-    """$11,000 of operating money and a $4,000 minimum leave $7,000, loan or no loan."""
+@pytest.mark.parametrize("target", [1_500_000, 2_500_000])
+@pytest.mark.parametrize("borrowed", [0, 1_000_000])
+def test_the_sweep_gives_owners_the_same_with_and_without_a_loan(w, borrowed, target):
+    """$11,000 of operating money and a $4,000 minimum leave $7,000 for owners. The loan
+    counts toward the reserve's target ($25,000 in it), so its repayment never overfills it."""
     with _at(2027, 10, 1):
         reserve_minimum.adopt(
-            amount_cents=1_500_000,
+            amount_cents=target,
             operating_minimum_cents=400_000,
             resolution_ref="R-2",
             effective_on=D(2027, 1, 1),
@@ -346,6 +372,7 @@ def test_the_sweep_gives_owners_no_money_borrowed_from_the_reserve(w, borrowed, 
             _lend(w, D(2027, 10, 1), borrowed)
     with _at(2027, 11, 5):
         work = year_end.sweep_working(2027)
-    assert work["credit"] == credit
-    rows = [r for r in work["working"] if "borrowed from the reserve" in str(r[0])]
-    assert [r[1] for r in rows] == ([-borrowed] if borrowed else [])
+    assert (work["amount"], work["credit"]) == (0, 700_000)
+    rows = {r[0]: r[1] for r in work["working"]}
+    assert rows.get("Less money borrowed from the reserve, not repaid yet", 0) == -borrowed
+    assert rows.get("Plus money lent to operating, not repaid yet", 0) == borrowed

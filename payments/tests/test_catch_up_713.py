@@ -90,3 +90,13 @@ def test_credit_the_months_before_do_not_use_still_comes_off(yearly):
         for month in range(5, 10):
             ledger.post_monthly_assessments(year=2027, month=month, actor=SYSTEM)
         assert autopay.next_charge(_account(yearly))[1] == 38_000
+
+
+def test_months_before_the_portals_first_charge_use_no_credit(yearly):
+    """First charge in June, yearly payment in April: June to March use this home's credit."""
+    community.set_rule(
+        key="golive.first_charge_on", value="2027-06-01", citation="Resolution 1", actor=SYSTEM
+    )
+    april = "2028-04"
+    with system_access("test"):
+        assert autopay._months_before(_account(yearly), april) == 10 * 4_000

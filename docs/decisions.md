@@ -5405,7 +5405,7 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **A check matched to its bank line has cleared**, as one on a reconciled statement: refund checks and vendor checks. No press is needed. Undoing the match makes it an issued check again.
 
-**A check cashed late** is matched at any time after it was written when the bank line carries its number. Without the number the 45 days stay.
+**A check cashed late** is matched at any time after it was written when the bank line carries its number. Without the number the 45 days stay. A check that was voided is never matched: if the bank pays it after all, its line waits for a person.
 
 **One bank line, one place in the books**: a line that has a category isn't offered for matching and can't be matched or recorded as an owner's payment until the category is undone.
 
@@ -5417,6 +5417,6 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **An adopted budget always puts its monthly amount on the schedule** for its first month, also when it keeps today's amount, so raising this year's amount later never carries into the adopted year. An unchanged amount is not announced as a change. A budget adopted in its own year at the same amount schedules nothing, as before.
 
-**The November sweep** takes off what operating still owes the reserve on a loan, on a row of its own, before it works out what goes to the reserve and to owners.
+**The November sweep** takes off what operating still owes the reserve on a loan, on a row of its own, before it works out what goes to the reserve and to owners. The loan counts toward the reserve's target, so its repayment never overfills it.
 
 **Left as they are**: the points money.md lists as accepted, such as a yearly payer with one month of credit, whose page names the yearly payment while one month's payment comes first.

@@ -3199,9 +3199,10 @@ def _next_annual_due(account, st: State) -> datetime.date | None:
 
 
 def _months_before(account, period: str) -> int:
-    """The assessments not posted yet for this month and those after it, up to
-    ``period``: what will use up credit before a yearly payment made then."""
-    months = periods_between(_period(_today()), _add(period, -1))
+    """The assessments not posted yet for this month (or the portal's first
+    charge month) and those after it, up to ``period``: what will use up
+    credit before a yearly payment made then."""
+    months = periods_between(_period(_from_day()), _add(period, -1))
     return sum(_monthly_cents(p) for p in months if not _posted(account, p))
 
 

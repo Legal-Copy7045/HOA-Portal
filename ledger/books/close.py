@@ -909,7 +909,7 @@ def _fund_check(end: datetime.date) -> Check:
 
 def _stale_check(end: datetime.date) -> Check:
     from ledger import disbursements
-    from ledger.bankfeeds.matching import active_matches
+    from ledger.bankfeeds.matching import active_matches, matched_ids
     from ledger.bankfeeds.settle import undone_payment_ids
     from operations.models import InvoicePayment
 
@@ -924,8 +924,10 @@ def _stale_check(end: datetime.date) -> Check:
     )
     start = funds.books_start() or datetime.date(1900, 1, 1)
     limit = end - datetime.timedelta(days=days)
-    for c in disbursements.outstanding_checks(start, end):
-        if c.issued_on <= limit and not c.cleared_on:
+    refunds = disbursements.outstanding_checks(start, end)
+    paid = matched_ids("check", [c.pk for c in refunds])
+    for c in refunds:
+        if c.issued_on <= limit and not c.cleared_on and c.pk not in paid:
             check.items.append(
                 Item(
                     f"check:{c.pk}",
