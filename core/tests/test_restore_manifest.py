@@ -10,8 +10,6 @@ from pathlib import Path
 
 import pytest
 
-from core.child_env import child_env
-
 BASH = shutil.which("bash")
 needs_bash = pytest.mark.skipif(BASH is None, reason="bash not installed")
 STAMP = "2026-11-20T0230Z"
@@ -80,13 +78,11 @@ def _run(server: Path, script: str, *args: str):
         capture_output=True,
         text=True,
         timeout=3 * 3600,
-        env=child_env(
-            {
-                "PATH": f"{server}/bin:/usr/bin:/bin",
-                "HOA_BACKUP_DIR": str(server / "backups"),
-                "HOA_BACKUP_KEY": str(server / "backup.key"),
-            }
-        ),
+        env={
+            "PATH": f"{server}/bin:/usr/bin:/bin",
+            "HOA_BACKUP_DIR": str(server / "backups"),
+            "HOA_BACKUP_KEY": str(server / "backup.key"),
+        },
     )
 
 

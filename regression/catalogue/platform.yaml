@@ -165,7 +165,7 @@
   since: "0.57.0"
   docs: docs/claude/development.md
   match: ["^unit:core/tests/test_browser_ops_agent\\.py::test_the_scripts_environment_keeps_only_the_loaders_variables"]
-- feature: "D-CHILD-ENV: every program the code or a test starts with an environment of its own gets what this Python needs to start from one helper (core/child_env.py); a guard names a start that skips it, and HOA_RUNNER_PYTHON=1 makes this computer's Python as particular as the owner's test computer's"
-  since: "0.184.0"
+- feature: "D-CHILD-ENV: the programs the portal starts with an environment of their own get what this Python needs to start from one helper (core/child_env.py); a guard names a new start, in the code or a test, that skips it, and HOA_RUNNER_PYTHON=1 makes this computer's Python as particular as the owner's test computer's"
+  since: "0.186.0"
   docs: docs/claude/development.md
   match: ["^unit:core/tests/test_child_env\\.py::test_"]

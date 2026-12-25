@@ -12,8 +12,6 @@ from pathlib import Path
 
 import yaml
 
-from core.child_env import child_env
-
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / ".github" / "scripts"
 PG = "postgres:16.16-alpine@sha256:" + "ab" * 32
@@ -48,7 +46,7 @@ def _ref(tmp_path, image, code="200"):
     env, log = _fake_bin(tmp_path, code)
     out = subprocess.run(  # noqa: S603  # nosec B603
         [BASH, str(SCRIPTS / "mirror_ref.sh"), image],
-        env=child_env(env),
+        env=env,
         capture_output=True,
         text=True,
         check=True,
@@ -102,7 +100,7 @@ def test_the_build_swaps_only_the_docker_hub_references_in_a_copy(tmp_path):
     (work / "Dockerfile").write_text(dockerfile)
     env, _ = _fake_bin(tmp_path)
     subprocess.run(  # noqa: S603  # nosec B603
-        [BASH, str(SCRIPTS / "build_image.sh"), "x:ci"], cwd=work, env=child_env(env), check=True
+        [BASH, str(SCRIPTS / "build_image.sh"), "x:ci"], cwd=work, env=env, check=True
     )
     built = (tmp_path / "built").read_text().splitlines()
     assert built[0] == "# syntax=mirror.gcr.io/docker/dockerfile:1.7"
@@ -145,7 +143,7 @@ def test_a_pull_the_mirror_cannot_serve_falls_back_to_docker_hub(tmp_path):
             fail.touch()
         out = subprocess.run(  # noqa: S603  # nosec B603
             [BASH, str(SCRIPTS / "pull_image.sh"), PG],
-            env=child_env({**env, "FAIL_MIRROR": str(fail)}),
+            env={**env, "FAIL_MIRROR": str(fail)},
             capture_output=True,
             text=True,
             check=True,

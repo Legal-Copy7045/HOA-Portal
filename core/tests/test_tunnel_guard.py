@@ -18,8 +18,6 @@ from pathlib import Path
 import pytest
 from django.utils import timezone
 
-from core.child_env import child_env
-
 POC = Path("infra/poc")
 BASH = shutil.which("bash")
 needs_bash = pytest.mark.skipif(BASH is None, reason="bash not installed")
@@ -120,7 +118,7 @@ def _guard(vm: Path, cmd="check", now=NOW, **env) -> subprocess.CompletedProcess
         [BASH, str(POC / "image-guard.sh"), cmd],
         capture_output=True,
         text=True,
-        env=child_env(full),
+        env=full,
         timeout=600,
     )
 
@@ -270,7 +268,7 @@ def _guard_hold(vm: Path, ref: str):
         ],
         capture_output=True,
         text=True,
-        env=child_env({"PATH": "/usr/bin:/bin", "IMAGE_GUARD_DIR": str(vm / "guard")}),
+        env={"PATH": "/usr/bin:/bin", "IMAGE_GUARD_DIR": str(vm / "guard")},
         timeout=60,
     )
     assert r.returncode == 0, r.stderr
@@ -288,7 +286,7 @@ def _lib_apply(vm: Path) -> subprocess.CompletedProcess:
         ],
         capture_output=True,
         text=True,
-        env=child_env({"PATH": "/usr/bin:/bin", "IMAGE_GUARD_DIR": str(vm / "guard")}),
+        env={"PATH": "/usr/bin:/bin", "IMAGE_GUARD_DIR": str(vm / "guard")},
         timeout=60,
     )
 

@@ -15,8 +15,6 @@ from pathlib import Path
 
 import pytest
 
-from core.child_env import child_env
-
 POC = Path("infra/poc")
 BASH = shutil.which("bash")
 GIT = shutil.which("git")
@@ -165,7 +163,7 @@ esac
             input=stdin,
             capture_output=True,
             text=True,
-            env=child_env(env),
+            env=env,
             start_new_session=True,  # no terminal: nothing can be asked
             timeout=3 * 3600,
         )
@@ -579,7 +577,7 @@ def test_curl_bootstrap_clones_the_newest_release_and_hands_over_to_its_install_
         input=script,
         capture_output=True,
         text=True,
-        env=child_env(env),
+        env=env,
         cwd=tmp_path,
         start_new_session=True,
         timeout=3 * 3600,

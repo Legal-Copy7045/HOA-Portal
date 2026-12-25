@@ -5107,7 +5107,7 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Choices**:
 - *One helper* (`core/child_env.py`) gives a child what it is handed plus that one variable, and nothing else of this process. The readers of uploaded files still get none of the portal's settings or keys. New for them: the folder of the running Python's own library is added when the variable is not set, a fixed path and no secret.
-- *The guard reads the source* and asks it of every start with an environment of its own, also a shell script's, since a script may start Python further on. What it can't follow, it names.
+- *The guard reads the source* and asks it of every start with an environment of its own, also a shell script's, since a script may start Python further on. What it can't follow, it names. Test files from before the helper are listed there with their number of starts, which may only go down: they pass on the stand-in, and move to the helper in a later release.
 - *A stand-in for that Python*, asked for with `HOA_RUNNER_PYTHON=1`, not always on: it is for a person or a release looking for this fault, and the usual runs stay as they were.
 
 **Not chosen**: changing the owner's test computer, which stays his to decide.

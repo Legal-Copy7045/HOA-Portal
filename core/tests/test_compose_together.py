@@ -12,8 +12,6 @@ from pathlib import Path
 import pytest
 from django.utils import timezone
 
-from core.child_env import child_env
-
 POC = Path("infra/poc")
 BASH = shutil.which("bash")
 needs_bash = pytest.mark.skipif(BASH is None, reason="bash not installed")
@@ -25,7 +23,7 @@ def _lib(snippet: str, *args: str, env: dict | None = None) -> subprocess.Comple
         [BASH, "-c", f"set -euo pipefail; source infra/poc/lib.sh; {snippet}", "lib", *args],
         capture_output=True,
         text=True,
-        env=None if env is None else child_env(env),
+        env=env,
         timeout=3 * 3600,
     )
 

@@ -12,7 +12,6 @@ import sys
 import pytest
 import yaml
 
-from core.child_env import child_env
 from regression import release_logs, run, standard
 
 TODAY = dt.date(2026, 11, 28)
@@ -271,16 +270,14 @@ def _git(path, *args):
         cwd=path,
         check=True,
         capture_output=True,
-        env=child_env(
-            {
-                "GIT_AUTHOR_NAME": "Test",
-                "GIT_AUTHOR_EMAIL": "test@example.invalid",
-                "GIT_COMMITTER_NAME": "Test",
-                "GIT_COMMITTER_EMAIL": "test@example.invalid",
-                "HOME": str(path),
-                "PATH": "/usr/bin:/bin:/usr/local/bin",
-            }
-        ),
+        env={
+            "GIT_AUTHOR_NAME": "Test",
+            "GIT_AUTHOR_EMAIL": "test@example.invalid",
+            "GIT_COMMITTER_NAME": "Test",
+            "GIT_COMMITTER_EMAIL": "test@example.invalid",
+            "HOME": str(path),
+            "PATH": "/usr/bin:/bin:/usr/local/bin",
+        },
     )
 
 

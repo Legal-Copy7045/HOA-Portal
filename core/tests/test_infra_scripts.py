@@ -12,8 +12,6 @@ from pathlib import Path
 
 import pytest
 
-from core.child_env import child_env
-
 POC = Path("infra/poc")
 BASH = shutil.which("bash")
 
@@ -208,7 +206,7 @@ def test_restore_drill_store_settings_win_over_a_live_r2_env():
         [BASH, "-c", f"set -euo pipefail; source infra/poc/lib.sh\n{block}\nenv"],
         capture_output=True,
         text=True,
-        env=child_env({"PATH": "/usr/bin:/bin", **live}),
+        env={"PATH": "/usr/bin:/bin", **live},
     )
     assert result.returncode == 0, result.stderr
     # Exported, so the docker compose process sees them (env prints only exports).
@@ -518,7 +516,7 @@ def _run_installed(tmp_path: Path, name: str, alert_rc: int, *, replace: dict[st
     path.write_text(script)
     env = {"PATH": f"{bin_dir}:/usr/bin:/bin"}
     result = subprocess.run(  # noqa: S603  # nosec B603
-        [BASH, str(path)], capture_output=True, text=True, env=child_env(env)
+        [BASH, str(path)], capture_output=True, text=True, env=env
     )
     return result, state
 
@@ -644,7 +642,7 @@ def _falco_step() -> str:
 
 def _gpg(args, env, text=False):
     return subprocess.run(  # noqa: S603  # nosec B603
-        [GPG, "--batch", *args], check=True, capture_output=True, env=child_env(env), text=text
+        [GPG, "--batch", *args], check=True, capture_output=True, env=env, text=text
     ).stdout
 
 
@@ -671,9 +669,7 @@ def _run_falco_step(tmp_path, keyring: Path, fpr: str) -> subprocess.CompletedPr
         [BASH, "-c", script],
         capture_output=True,
         text=True,
-        env=child_env(
-            {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "GNUPGHOME": str(tmp_path / "g")}
-        ),
+        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "GNUPGHOME": str(tmp_path / "g")},
     )
 
 

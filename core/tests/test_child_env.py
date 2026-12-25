@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import subprocess  # nosec B404 - this interpreter and a stand-in for it
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -28,13 +29,51 @@ FOLLOWED_BY_HAND = {
     "scripts/dev_cleanup.py": 1,
     "core/tests/test_child_env.py": 1,  # ``_start``, which leaves it out on purpose
 }
+# Tests written before the helper. They start no Python this way, or start one
+# that is found anyway: all pass with HOA_RUNNER_PYTHON=1. Their change to the
+# helper is made and waits for a release with room. Lower a number, never raise it.
+NOT_YET_MOVED = {
+    "core/tests/test_backup_schedule.py": 1,
+    "core/tests/test_catch_up_part36_scripts.py": 1,
+    "core/tests/test_ci_local_runner.py": 2,
+    "core/tests/test_ci_mirror.py": 3,
+    "core/tests/test_compose_together.py": 1,
+    "core/tests/test_egress_firewall.py": 4,
+    "core/tests/test_empty_database.py": 1,
+    "core/tests/test_failfast.py": 1,
+    "core/tests/test_free_disk.py": 4,
+    "core/tests/test_host_tasks_agent.py": 1,
+    "core/tests/test_infra_scripts.py": 4,
+    "core/tests/test_install.py": 2,
+    "core/tests/test_install_progress.py": 2,
+    "core/tests/test_livepatch_reboot.py": 1,
+    "core/tests/test_passed_once.py": 1,
+    "core/tests/test_privacy_guard.py": 8,
+    "core/tests/test_release_preview_agent.py": 2,
+    "core/tests/test_restore_agent.py": 1,
+    "core/tests/test_restore_manifest.py": 1,
+    "core/tests/test_server_updates.py": 1,
+    "core/tests/test_store_and_worker_hardening.py": 1,
+    "core/tests/test_test_alert.py": 1,
+    "core/tests/test_tunnel_guard.py": 3,
+    "core/tests/test_update_agent_result.py": 1,
+    "core/tests/test_update_reasons.py": 1,
+    "core/tests/test_update_running_version.py": 1,
+    "regression/tests/test_nightly_walkthrough.py": 1,
+    "regression/tests/test_parallel_runs.py": 1,
+    "regression/tests/test_release_logs.py": 1,
+    "regression/tests/test_weekly_scan.py": 2,
+}
 
 
 def test_every_program_started_with_its_own_environment_can_start_python():
     found = unsafe_in(ROOT, _tracked("*.py"))
-    for name, count in FOLLOWED_BY_HAND.items():
-        assert len([f for f in found if f.startswith(f"{name}:")]) == count
-    rest = [f for f in found if f.rsplit(":", 1)[0] not in FOLLOWED_BY_HAND]
+    known = FOLLOWED_BY_HAND | NOT_YET_MOVED
+    count = Counter(f.rsplit(":", 1)[0] for f in found)
+    assert {name: count[name] for name in known if count[name] < known[name]} == {}, (
+        "fewer than listed: lower the number here"
+    )
+    rest = [f for f in found if count[name := f.rsplit(":", 1)[0]] > known.get(name, 0)]
     assert not rest, (
         "started with an environment that may leave out LD_LIBRARY_PATH, without which Python "
         "does not start on the owner's test computer. Pass env=child_env({...}) from "

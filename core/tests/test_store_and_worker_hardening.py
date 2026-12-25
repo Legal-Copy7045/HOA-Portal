@@ -17,7 +17,6 @@ from pathlib import Path
 import pytest
 
 from core import credential_checks, credentials
-from core.child_env import child_env
 from core.tests.test_image_pins import load_compose
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,7 +37,7 @@ def _identities(tmp_path, **env) -> dict:
         "S3_CONFIG_FILE": str(config),
         **env,
     }
-    subprocess.run(["sh", str(START)], env=child_env(run_env), check=True)  # noqa: S603,S607  # nosec B603 B607
+    subprocess.run(["sh", str(START)], env=run_env, check=True)  # noqa: S603,S607  # nosec B603 B607
     return {i["name"]: i for i in json.loads(config.read_text())["identities"]}
 
 

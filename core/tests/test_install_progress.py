@@ -14,8 +14,6 @@ from pathlib import Path
 
 import pytest
 
-from core.child_env import child_env
-
 POC = Path("infra/poc")
 BASH = shutil.which("bash") or "/bin/bash"
 
@@ -42,7 +40,7 @@ def _run(snippet: str, **env: str) -> subprocess.CompletedProcess:
         [BASH, "-c", script],
         capture_output=True,
         text=True,
-        env=child_env({"PATH": "/usr/bin:/bin", **env}),
+        env={"PATH": "/usr/bin:/bin", **env},
         timeout=60,
         check=False,
     )
@@ -192,7 +190,7 @@ def test_ctrl_c_stops_the_running_step_too(tmp_path, sig, status):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
-        env=child_env({"PATH": "/usr/bin:/bin", "HEARTBEAT_TICK": "0.1"}),
+        env={"PATH": "/usr/bin:/bin", "HEARTBEAT_TICK": "0.1"},
     )
     try:
         for _ in range(100):

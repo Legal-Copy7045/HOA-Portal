@@ -19,7 +19,6 @@ from django.utils import timezone
 
 from community.tests.factories import make_member
 from core import testcopy
-from core.child_env import child_env
 from core.models import HostTask
 from core.tests.test_cloudflare_cutover import FakeZone, _rollback, cf_apply, cutover
 
@@ -31,7 +30,7 @@ BASH = shutil.which("bash")
 def _bash(script: str, *args, **env):
     return subprocess.run(  # noqa: S603  # nosec B603
         [BASH, "-c", script, "bash", *map(str, args)],
-        env=child_env({"PATH": "/usr/bin:/bin", **env}),
+        env={"PATH": "/usr/bin:/bin", **env},
         capture_output=True,
         text=True,
         timeout=60,

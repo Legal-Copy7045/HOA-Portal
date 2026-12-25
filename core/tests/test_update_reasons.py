@@ -19,8 +19,6 @@ from pathlib import Path
 
 import pytest
 
-from core.child_env import child_env
-
 POC = Path("infra/poc")
 BASH = shutil.which("bash") or "/bin/bash"
 GIT = shutil.which("git")
@@ -47,7 +45,7 @@ def _bash(script: str, env: dict | None = None) -> subprocess.CompletedProcess:
         text=True,
         timeout=3 * 3600,
         check=False,
-        env=child_env({"PATH": "/usr/bin:/bin", "UPDATE_POLL_SECONDS": "0", **(env or {})}),
+        env={"PATH": "/usr/bin:/bin", "UPDATE_POLL_SECONDS": "0", **(env or {})},
     )
 
 

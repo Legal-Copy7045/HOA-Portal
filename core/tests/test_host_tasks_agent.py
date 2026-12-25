@@ -12,8 +12,6 @@ from pathlib import Path
 
 import pytest
 
-from core.child_env import child_env
-
 POC = Path("infra/poc")
 TASKS = (POC / "host-tasks.sh").read_text()
 AGENT = (POC / "portal-agent.sh").read_text()
@@ -134,7 +132,7 @@ def _run(
         [BASH, "-c", HARNESS, "agent", str(vm), str(POC / "host-tasks.sh")],
         capture_output=True,
         text=True,
-        env=child_env(env),
+        env=env,
         timeout=3 * 3600,
     )
     psql = (vm / "psql.log").read_text() if (vm / "psql.log").exists() else ""

@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-from core.child_env import child_env
 from regression import weekly_scan
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -157,7 +156,7 @@ def _where(tmp_path, runner="pc", ref="refs/heads/main", local_runner=""):
         "LOCAL_RUNNER": local_runner,
     }
     done = subprocess.run(  # nosec B603 B607 - the workflow's own step
-        ["bash", "-c", step["run"]], env=child_env(env), capture_output=True, text=True, check=False
+        ["bash", "-c", step["run"]], env=env, capture_output=True, text=True, check=False
     )
     assert done.returncode == 0, done.stderr
     return dict(line.split("=", 1) for line in out.read_text().splitlines())["pc"]
@@ -205,7 +204,7 @@ def test_sunday_is_read_from_the_utc_weekday(tmp_path, weekday, sunday):
     step = next(s for s in where["steps"] if s.get("id") == "day")
     assert where["outputs"]["sunday"] == "${{ steps.day.outputs.sunday }}"
     env = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": str(out), "NOW_UTC_WEEKDAY": weekday}
-    subprocess.run(["bash", "-c", step["run"]], env=child_env(env), check=True)  # nosec B603 B607
+    subprocess.run(["bash", "-c", step["run"]], env=env, check=True)  # nosec B603 B607
     assert out.read_text().strip() == f"sunday={sunday}"
 
 
