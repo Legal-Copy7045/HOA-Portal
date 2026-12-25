@@ -12,8 +12,8 @@
    "title": "The new repository-wide guard is not in the release rerun's guard list, so a fix push can skip it",
    "file": "regression/tools/release_rerun.py",
    "line": 115,
-   "outcome": "fixed",
-   "note": "test_child_env.py is in GUARDS"
+   "outcome": "catch-up",
+   "note": "the one-line change to the fix-push rerun waits for the owner's OK (a CI process change); every full run has the guard"
   },
   {
    "id": "SIR-002",
