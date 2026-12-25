@@ -291,9 +291,15 @@ def overview(now=None) -> Overview:
                 "last_at": at,
                 "invitation": inv,
                 # A letter that was never mailed to someone who has a working email now:
-                # an emailed invitation takes its place (the letter's code stops).
+                # an emailed invitation takes its place (the letter's code stops), but
+                # not while that letter is in Paper mail already.
                 "can_email": status in SENDABLE
-                or (status == "letter_ready" and bool(person.email) and bounce_at is None),
+                or (
+                    status == "letter_ready"
+                    and bool(person.email)
+                    and bounce_at is None
+                    and not _letter_under_way({"invitation": inv})
+                ),
                 "can_letter": not has_login and (not person.email or bounce_at is not None),
                 "letter_to_mail": live_paper and inv.mailed_at is None,
                 "homes": [],
@@ -1133,11 +1139,7 @@ def _letter_under_way(entry) -> bool:
                 ).select_related("person")
             )
             # Not a letter still waiting for someone who left: it can't be printed.
-            keys |= {
-                o.pk
-                for o in others
-                if o.sent_at is not None or (o.revoked_at is None and services.matches_record(o))
-            }
+            keys |= {o.pk for o in others if o.sent_at is not None or services.matches_record(o)}
     return any(document_send.mailed_since("invitation", str(k), since) for k in sorted(keys))
 
 

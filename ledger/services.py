@@ -510,9 +510,9 @@ def assessment_months(today: datetime.date, *, back: int = 3, ahead: int = 3) ->
             notes.append(
                 term_text(
                     f"{month:%B %Y}: the {{term}} was reversed on {reversed_homes} "
-                    f"home{'' if reversed_homes == 1 else 's'} and has not been charged again. "
-                    "Posting the month skips a home once charged: use Charge back a cost on "
-                    "the home's account."
+                    f"home{'' if reversed_homes == 1 else 's'}. Posting the month again skips "
+                    "a home once charged: check the home's account, and if the charge is still "
+                    "owed, use Charge back a cost there."
                 )
             )
         # D175: only homes with an owner on the month's first day are charged.

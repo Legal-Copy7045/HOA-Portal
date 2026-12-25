@@ -177,9 +177,10 @@ def name_key(name: str) -> str:
     mark: the rule for finding the same person by name (Add a person's
     duplicate warning; the register import's email fill-in, D54 addendum)."""
     import re as _re
+    import unicodedata as _unicode
 
-    name = _re.sub(r"\(demo\)", "", (name or "").lower())
-    return " ".join(_re.sub(r"[^a-z0-9 ]+", " ", name).split())
+    name = _re.sub(r"\(demo\)", "", _unicode.normalize("NFKC", name or "").lower())
+    return " ".join(_re.sub(r"[\W_]+", " ", name).split())  # letters of every alphabet
 
 
 def similar_people(*, display_name: str, email: str = "", actor) -> list:
@@ -3092,6 +3093,7 @@ def set_rule(
     effective_month=None,
     expected=None,
     _agreed: bool = False,
+    _reason: str | None = None,
 ):
     """Record a rule's value and citation. The monthly {term} amount
     (``dues.monthly_cents``) is also scheduled (D149): from
@@ -3146,6 +3148,7 @@ def set_rule(
         row, _ = GoverningRule.objects.select_for_update().get_or_create(key=key)
         row.value, row.citation, row.notes = value, citation.strip()[:200], notes.strip()
         row.updated_by = _user(actor)
+        row._change_reason = _reason  # kept in the change history
         row.save()
         if key == "dues.monthly_cents":
             # Blank or 0 records "no amount" from that month (posting stops).
@@ -3180,9 +3183,7 @@ def set_rule(
             # (D-GOLIVE-FIXES): nobody has to remember a second setting.
             row.auto_post_note = AUTO_POST_ON
         if key == "golive.first_charge_on" and not value and now[0]:
-            row.auto_post_note = _auto_post_without_first_charge(
-                citation=now[1], actor=actor, request=request
-            )
+            row.auto_post_note = _auto_post_without_first_charge(actor=actor, request=request)
         if key == "dues.prorate_first_month" and actor is not SYSTEM:
             _board_notice("prorate_changed")  # D175 addendum: the board is told
         if key == "requests.household_staff_see_private" and actor is not SYSTEM:
@@ -3207,6 +3208,10 @@ AUTO_POST_STAYS = (
 )
 
 
+# In the change history of automatic posting: the date switched it on, nobody chose it.
+WITH_FIRST_CHARGE = "With the first charge date"
+
+
 def _auto_post_with_first_charge(*, citation: str, actor, request) -> bool:
     """Turn on automatic monthly posting with the first charge date, under the same
     resolution. A yes or no the board has recorded stays. True when it was turned on."""
@@ -3216,22 +3221,31 @@ def _auto_post_with_first_charge(*, citation: str, actor, request) -> bool:
     row, _new = GoverningRule.objects.select_for_update().get_or_create(key="dues.auto_post")
     if row.value != "":
         return False
-    set_rule(key="dues.auto_post", value="true", citation=citation, actor=actor, request=request)
+    set_rule(
+        key="dues.auto_post",
+        value="true",
+        citation=citation,
+        actor=actor,
+        request=request,
+        _reason=WITH_FIRST_CHARGE,
+    )
     return True
 
 
-def _auto_post_without_first_charge(*, citation: str, actor, request) -> str:
+def _auto_post_without_first_charge(*, actor, request) -> str:
     """The first charge date was cleared: only the date held the posting back, so the
-    yes that came with it (the same resolution, before any charge) goes back to not
-    decided. A yes of the board's own stays, and the words to show say so ("" when
-    automatic posting is off)."""
+    yes that came with it goes back to not decided, before any charge. A yes the board
+    recorded itself stays (before or since, under the same resolution or another), and
+    the words to show say so ("" when automatic posting is off)."""
     from community.models import GoverningRule
     from ledger.services import charges_began
 
     row = GoverningRule.objects.select_for_update().filter(key="dues.auto_post").first()
     if row is None or row.value != "true":
         return ""
-    if not citation or row.citation != citation or charges_began() is not None:
+    last = row.history.first()
+    came_with_it = last is not None and last.history_change_reason == WITH_FIRST_CHARGE
+    if not came_with_it or charges_began() is not None:
         return AUTO_POST_STAYS
     set_rule(key="dues.auto_post", value="", actor=actor, request=request)
     return AUTO_POST_OFF
@@ -5374,9 +5388,10 @@ def owners_all_left(lot_id: int, at: datetime.datetime) -> datetime.date | None:
         if start <= day and ((then := ends.get(pk, end)) is None or then >= day)
     }
     theirs = [r for r in rows if (r[1] or r[0]) in people]
-    if not theirs or any(r[3] is None or r[3] > now for r in theirs):
+    # A start still ahead (they buy the home back next month) owns nothing yet.
+    if any(r[2] <= now and (r[3] is None or r[3] > now) for r in theirs):
         return None
-    return max(r[3] for r in theirs)
+    return max((r[3] for r in theirs if r[3] is not None and r[3] <= now), default=None)
 
 
 def lot_letter_recipient(

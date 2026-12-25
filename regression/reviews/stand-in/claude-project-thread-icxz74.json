@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-icxz74",
- "reviewed_commit": "2d50275fb1c6a927224abf672a5a623a70848da5",
- "reviewed_at": "2026-12-25 17:10 UTC",
+ "reviewed_commit": "732e9b45c80a1a7388ae1d3088d2349e22ce5156",
+ "reviewed_at": "2026-12-25 18:20 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 6,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -248,6 +248,80 @@
    "file": "community/register_import.py",
    "line": 1122,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "After one co-owner is emailed instead, the printed letter's code goes straight into the other owner's sign-up",
+   "file": "accounts/views.py",
+   "line": 66,
+   "outcome": "catch-up",
+   "history": [
+    "catch-up:"
+   ],
+   "issue": "#755"
+  },
+  {
+   "id": "BUG-101",
+   "severity": "low",
+   "title": "An owner on record under another email who gets a second home: the file's email stopped the import, the portal's made a second record",
+   "file": "community/register_import.py",
+   "line": 1002,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-101",
+   "severity": "info",
+   "title": "CLM-005 and CLM-033 leave out two documented exceptions (the console sign-in link, the configuration import)",
+   "file": "accounts/console_link.py",
+   "line": 139,
+   "outcome": "catch-up",
+   "issue": "#755"
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "medium",
+   "title": "A board member's own second home, listed under another email, now makes the whole import fail",
+   "file": "community/register_import.py",
+   "line": 926,
+   "outcome": "fixed",
+   "note": "47742f3ad"
+  },
+  {
+   "id": "SIR-1002",
+   "severity": "low",
+   "title": "The sole board member's own second home fails when a co-owner is listed first and the file has another email",
+   "file": "community/register_import.py",
+   "line": 1781,
+   "outcome": "fixed",
+   "note": "47742f3ad"
+  },
+  {
+   "id": "SIR-1003",
+   "severity": "low",
+   "title": "A new owner loses their email because an owner on record was listed with it, and the check says it belongs to someone in the portal",
+   "file": "community/register_import.py",
+   "line": 926,
+   "outcome": "fixed",
+   "note": "47742f3ad"
+  },
+  {
+   "id": "SIR-1004",
+   "severity": "low",
+   "title": "A letter waiting in Paper mail for someone with an email says 'Choose them to print or mail it again', but there is no box to choose them",
+   "file": "templates/accounts/rollout/page.html",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "47742f3ad"
+  },
+  {
+   "id": "SIR-1005",
+   "severity": "low",
+   "title": "The new same-day alert tells the board the charge should have been posted 'on the 1st'",
+   "file": "ledger/autopost.py",
+   "line": 60,
+   "outcome": "fixed",
+   "note": "47742f3ad"
   }
  ]
 }

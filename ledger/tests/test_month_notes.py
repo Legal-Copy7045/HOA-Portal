@@ -64,7 +64,7 @@ def test_a_reversed_charge_is_named_until_the_home_is_charged_again(w):
     row = _month(today, f"{today:%Y-%m}")
     assert row["reversed_homes"] == 1
     (note,) = row["notes"]
-    assert f"{today:%B %Y}" in note and "reversed on 1 home " in note
+    assert f"{today:%B %Y}" in note and "reversed on 1 home." in note
     assert "Charge back a cost" in note
 
 

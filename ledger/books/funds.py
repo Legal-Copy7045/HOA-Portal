@@ -214,11 +214,18 @@ def first_month() -> datetime.date | None:
 
 def accounts():
     """The association's bank accounts in the books (connected or not)."""
-    return list(BankAccountSetup.objects.select_related("connection"))
+    from core import request_cache
+
+    # Read once per page, like the books' start.
+    return list(
+        request_cache.remember(
+            "bank_accounts", lambda: tuple(BankAccountSetup.objects.select_related("connection"))
+        )
+    )
 
 
 def primary():
-    return BankAccountSetup.objects.filter(is_primary=True).select_related("connection").first()
+    return next((s for s in accounts() if s.is_primary), None)
 
 
 def setup_for(connection_id) -> BankAccountSetup | None:

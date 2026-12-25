@@ -1147,7 +1147,9 @@ def test_the_booking_form_offers_only_the_members_upcoming_events(client, w):
             "event": gails_event.pk,
         },
     )
-    assert response.status_code in (302, 404)
+    # Refused with the form again (#719): nothing of that event on it.
+    assert response.status_code == 200 and response.context["form"].errors["event"]
+    assert "Garden walk" not in html.unescape(response.content.decode())
     from community.models import Reservation
 
     assert not Reservation.objects.unscoped("t").filter(event=gails_event).exists()
