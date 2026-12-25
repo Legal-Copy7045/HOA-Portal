@@ -11,6 +11,38 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.189.6 — 2026-12-25
+
+An owner's first day, part two: setting up, paying and the first letter. Owners who already live in the community get a letter of their own instead of a welcome to the neighborhood, and no document uploaded for an architectural request counts until a person has looked at it.
+
+- Action needed: After installing, open Letters and certificates, read "First letter for owners already here" and save it. If the board saved its own welcome letter, owners already here keep getting that one until then.
+- Action needed: After installing, check in Settings, Community settings that "Request is deemed approved if not decided in time" is off, because the Declaration (§ 6.1(a)) asks for approval in writing. It is off unless the board turned it on.
+
+### Added
+
+- "First letter for owners already here" on Letters and certificates, with its own wording and preview. Invitations to owners who lived here before the portal opened use it.
+- A photo chosen but not added to an architectural request stops the sending once and asks whether to add it or send without it.
+- "Find a document" is among the tasks on an owner's dashboard.
+
+### Changed
+
+- When the review time of an architectural request runs out and a township permit was uploaded, the request waits at Check the permit until one committee member has looked at it. The owner is told not to start yet and that nothing has to be uploaded again.
+- The setup steps count on from the three steps of activating the account. Afterwards the list is called "More to set up" and shows the same count on every page.
+- Urgent texts need no second code when the owner confirmed the same number by text for signing in within the last hour.
+- The step about statements and notices is one form, so Continue also takes the code from a text message. It says so when neither email nor mail was picked.
+- Before the first portal charge the step about paying no longer says that checks are not accepted.
+- A bank payment on its way is named first on the dashboard, ahead of the balance.
+- A printed invitation has one QR code, the one that activates the account.
+
+### Removed
+
+- The setting "Accept neighbor acknowledgments read from scanned forms without a person checking". A person now confirms every signature read from a form.
+
+### Fixed
+
+- A refused payment amount opens the page at the reason.
+- Owners asked to acknowledge an approval that still waits for the permit check are no longer told that they may start the work.
+
 ## 0.189.5 — 2026-12-25
 
 Go-live steps that could fail without a word now say so, the first portal charge posts by itself, the owner import keeps every phone number and mailing address, and the owners' pages are easier to use on a phone, with large text, by keyboard and with a screen reader.
