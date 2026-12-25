@@ -772,9 +772,12 @@ def _result_from(row) -> dict:
 
 
 def _still_approved(send: ServiceSend) -> bool:
+    from comms import statement_autosend
     from operations import standing
 
-    return standing.still(send.standing_id)
+    if not standing.still(send.standing_id):
+        return False
+    return not statement_autosend.interested(standing.state(send.standing))
 
 
 def run(send_id: int, *, attempt: int = 0) -> dict:
@@ -811,7 +814,10 @@ def run(send_id: int, *, attempt: int = 0) -> dict:
             )
         if send.standing_id and not _still_approved(send):
             return _fail(
-                send, "The board turned off or changed the automatic mailing of statements.", job
+                send,
+                "The board turned off or changed the automatic mailing of statements, or somebody "
+                "who approved it has a conflict of interest with PostGrid now.",
+                job,
             )
         if job.forgotten():
             name = print_mail.provider_name(send.provider)

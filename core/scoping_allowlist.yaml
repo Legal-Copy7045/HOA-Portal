@@ -1651,6 +1651,8 @@
   "_charge_reversal": {uses: 1, reason: "batch decision: charge reversal"}
   "_disbursement": {uses: 1, reason: "batch decision: disbursement"}
   "_payment_plan": {uses: 1, reason: "batch decision: payment plan"}
+"ledger/books/adjustments.py":
+  "_from_a_page": {uses: 1, reason: "yes or no: whether PostGrid's bill prepared a journal entry"}
 "ledger/books/audit_export.py":
   "_StaffWho.__init__": {uses: 1, reason: "audit export: staff names"}
   "_adjustments": {uses: 2, reason: "audit export: adjustments; audit export: voided checks"}
@@ -2145,7 +2147,7 @@
   "action": {uses: 1, reason: "vendor conflict link"}
 "operations/one_approver.py":
   "_alone": {uses: 1, reason: "the board's Automations page: number and amount of what one board member finished, never a name or home"}
-  "_to_own": {uses: 1, reason: "yes or no: whether a letter's address is a home of the writer's"}
+  "_to_own": {uses: 1, reason: "yes or no: whether a letter's address or name is the writer's home or household"}
   "chargeback": {uses: 1, reason: "yes or no: whether one more charge stays within the board's 30-day total for that home"}
   "standard_plan": {uses: 1, reason: "yes or no: whether an earlier plan on the same account was missed"}
 "operations/register.py":

@@ -202,8 +202,16 @@ def case(plans):
     return _arrears(plans)
 
 
-def test_a_standard_plan_takes_effect_when_it_is_prepared(plans, case):
-    plan = prepare(plans, case, monthly(300_00, 3))
+def test_a_standard_plan_takes_effect_when_it_is_prepared(
+    plans, case, client, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        plan = prepare(plans, case, monthly(300_00, 3))
+    told = [m for m in mail.outbox if "standard payment plan" in m.subject]
+    assert told and "$300.00 in 3 payments" in told[0].body
+    client.force_login(plans["board"])
+    page = client.get(reverse("payment_plans")).content.decode()
+    assert "takes effect as soon as it is prepared" in page
     assert payment_plans.status(plan) == "active"
     with system_access("t"):
         event = PaymentPlanEvent.objects.get(plan=plan, kind="approved")
@@ -292,6 +300,43 @@ def test_an_entry_another_page_prepared_waits_for_a_second_member(books):
     assert adjustments.status(adjustments.enter(**fields, typed=True)) == "approved"
 
 
+@pytest.mark.parametrize("page", ["allowance", "postgrid"])
+def test_nobody_finishes_alone_later_what_a_page_prepared(books_day, books, client, page):
+    from comms.models import PostGridTrueUp
+    from ledger.books import adjustments, allowance
+
+    w = books
+    allow(ONE_JOURNAL, w)
+    reason = f"{allowance._reason_start(2026)} $50.00" if page == "allowance" else "PostGrid bill"
+    entry = adjustments.enter(
+        entry_on=NOV10, reason=reason, lines=_lines(50_00), actor=w.board, request=fresh(w.board)
+    )
+    if page == "postgrid":
+        with system_access("t"):
+            PostGridTrueUp.objects.create(
+                month=NOV10.replace(day=1),
+                bill_cents=1_00,
+                estimated_cents=51_00,
+                difference_cents=-50_00,
+                journal_entry=entry,
+                entered_by=w.board,
+            )
+    with pytest.raises(adjustments.JournalError, match="different board member"):
+        adjustments.approve(entry, actor=w.board, request=fresh(w.board))
+    client.force_login(w.board)
+    shown = client.get(reverse("journal_entry", args=[entry.pk])).content.decode()
+    assert 'value="approve"' not in shown
+    adjustments.approve(entry, actor=w.board2, request=fresh(w.board2))
+    assert adjustments.status(entry) == "approved"
+    entry = type(entry).objects.get(pk=entry.pk)
+    undo = adjustments.reverse(
+        entry, entry_on=NOV10, reason="Wrong", actor=w.board, request=fresh(w.board)
+    )
+    assert adjustments.status(undo) == "waiting"  # two approved it, so two undo it
+    with pytest.raises(adjustments.JournalError, match="different board member"):
+        adjustments.approve(undo, actor=w.board, request=fresh(w.board))
+
+
 def test_a_letter_to_oneself_or_ones_home_needs_another_member(homes):
     w = homes
     allow(ONE_LETTER, w, {})
@@ -304,3 +349,47 @@ def test_a_letter_to_oneself_or_ones_home_needs_another_member(homes):
     assert one_approver.letter(v, w.board)
     v.recipient_address = f"{w.board_home.street_address}\nLakeview, PA 19000"
     assert not one_approver.letter(v, w.board) and one_approver.letter(v, w.board2)
+
+
+@pytest.mark.parametrize(
+    "to,name,same",
+    [
+        ("Mr. Casey Ng", "Casey A. Ng", True),
+        ("Mrs. Casey Reed", "Casey Ann Reed", True),
+        ("Casey and Morgan Reed", "Casey Reed", True),
+        ("Morgan Reed", "Casey Reed", False),
+        ("", "Casey Reed", False),
+    ],
+)
+def test_names_written_a_little_differently(to, name, same):
+    assert one_approver._names(to, name) is same
+
+
+def test_a_letter_to_ones_own_written_differently_needs_another_member(homes, monkeypatch):
+    from community.models import Lot, Person
+    from core import conflicts
+    from operations.models import Vendor
+
+    w = homes
+    allow(ONE_LETTER, w, {})
+
+    class Version:
+        recipient_name = "Someone Else"
+        recipient_address = "12 Hillcrest Ln., Lakeview, PA 19000"
+
+    v = Version()
+    assert one_approver.letter(v, w.board)
+    Lot.objects.unscoped("t").filter(pk=w.board_home.pk).update(street_address="12 Hillcrest Lane")
+    assert not one_approver.letter(v, w.board)
+    v.recipient_address = "PO Box 9, Lakeview, PA 19000"
+    assert one_approver.letter(v, w.board)
+    Person.objects.unscoped("t").filter(user=w.owner_a).update(display_name="Casey A. Reed")
+    v.recipient_name = "Ms. Casey Reed"
+    assert one_approver.letter(v, w.board)
+    monkeypatch.setattr(conflicts, "shares_a_home", lambda a, p, **k: p.user_id == w.owner_a.pk)
+    assert not one_approver.letter(v, w.board)
+    mine = Vendor.objects.create(name="Tanglefoot Paving, LLC")
+    v.recipient_name = "Tanglefoot Paving"
+    assert one_approver.letter(v, w.board)
+    monkeypatch.setattr(conflicts, "is_own", lambda a, obj, **k: obj == mine)
+    assert not one_approver.letter(v, w.board)

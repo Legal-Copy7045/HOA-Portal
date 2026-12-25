@@ -45,6 +45,7 @@ LONGEST_DAYS = 400  # a policy runs for a year, from the end of the one before
 MAX_DOLLARS = 100_000_000
 
 UNREAD = "the portal couldn't read it"
+W9_WORDS = re.compile(r"\bform\s+w-?9\b|request\s+for\s+taxpayer\s+identification", re.IGNORECASE)
 
 
 def not_ready() -> str:
@@ -151,6 +152,7 @@ def _read(submission) -> tuple[list[str], str]:
     from core import ai
     from documents.models import ScanResult
     from operations import vendor_crypto
+    from operations.pdf_text import pdf_text
 
     rnd = submission.round
     vendor = rnd.vendor
@@ -161,6 +163,8 @@ def _read(submission) -> tuple[list[str], str]:
         return ["the form has other documents with it"], ""
     if not vo.is_active(vendor):
         return ["the vendor isn't in use"], ""
+    if vo._redirected_by(rnd):  # the form may have gone to an address of theirs
+        return ["somebody changed the vendor's name, address or email lately"], ""
     vf = vo.current_files(rnd).get(ITEM)
     if vf is None or vf.pk != submission.files[0].get("id"):
         return ["the file changed since the vendor sent it"], ""
@@ -174,6 +178,11 @@ def _read(submission) -> tuple[list[str], str]:
     except Exception as exc:  # the store or the key: the board looks, whatever it was
         logger.warning("operations.certificate_unopened", extra={"exc_type": type(exc).__name__})
         return [UNREAD], ""
+    text, whole = pdf_text(data)
+    if not whole:  # what the rest holds isn't known: never sent to the reading service
+        return [UNREAD], ""
+    if W9_WORDS.search(text):  # with its tax number. A scan has no text to look at.
+        return ["the file also holds a W-9"], ""
     try:
         raw = ai.read_certificate(data)
     except ai.AIError:

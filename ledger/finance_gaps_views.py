@@ -292,10 +292,14 @@ def _finance(request):
 
 @login_required
 def payment_plans_page(request):
+    from operations import standing
+    from operations.standing_specs import PLANS
+
     _finance(request)
     plans = list(PaymentPlan.objects.for_user(request.user).select_related("lot", "case"))
     rows = [payment_plans.overview(p) for p in plans]
-    return render(request, "ledger/payment_plans.html", {"rows": rows})
+    ctx = {"rows": rows, "starts_at_once": standing.in_force(PLANS) is not None}
+    return render(request, "ledger/payment_plans.html", ctx)
 
 
 @login_required

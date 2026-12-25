@@ -200,7 +200,7 @@ def journal_entry(request, pk):
                 user,
                 entry.entered_by_id,
                 started_at=entry.entered_at,
-                within_limit=adjustments.small(entry.total_cents, lines),
+                within_limit=adjustments.small_entry(entry),
             ),
             "can_withdraw": waiting
             and entry.entered_by_id == user.pk

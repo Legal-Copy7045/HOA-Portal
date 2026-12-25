@@ -31,6 +31,7 @@ from operations.standing_specs import ONE_CHARGEBACK, ONE_JOURNAL, ONE_LETTER, P
 DAYS = 30  # what the total is counted over
 FIRST_DUE_DAYS = 31  # a standard plan starts within about a month
 MOST_MONTHS = 24
+TITLES = frozenset({"mr", "mrs", "ms", "miss", "mx", "dr", "jr", "sr", "and"})
 
 
 def check_limits(limits: dict) -> None:
@@ -87,9 +88,9 @@ def chargeback(cents: int, lot_id: int) -> bool:
 
 
 def letter(version, actor) -> bool:
-    """Whether the writer may agree this wording alone: never a letter to themself, to a
-    home of theirs or to a vendor they disclosed an interest in, as far as the name and
-    address say so."""
+    """Whether the writer may agree this wording alone: never a letter to themself, to their
+    household or a home of theirs, or to a vendor they disclosed an interest in, as far as
+    the name and address say so, also written a little differently."""
     return standing.in_force(ONE_LETTER) is not None and not _to_own(version, actor)
 
 
@@ -98,22 +99,42 @@ def _plain(text: str) -> str:
 
 
 def _to_own(version, actor) -> bool:
-    from community.models import Lot
+    from community.models import Lot, Person
     from core import conflicts
     from core.people import display_name
+    from operations import bills
     from operations.models import Vendor
 
-    to, where = _plain(version.recipient_name), _plain(version.recipient_address)
-    me = _plain(display_name(actor))
-    if me and (me in to or to in me):
+    name = version.recipient_name
+    where = " ".join(bills._address_key(version.recipient_address))
+    if _names(name, display_name(actor)):
         return True
     with system_access("one approver: a letter to one's own home"):
         for lot in Lot.objects.all():
-            street = _plain(lot.street_address)
+            street = " ".join(bills._address_key(lot.street_address))
             if street and street in where and conflicts.party_to_lots(actor, {lot.pk}):
                 return True
-    names = ((v, _plain(v.name)) for v in Vendor.objects.all())
-    return any(name and name in to and conflicts.is_own(actor, v) for v, name in names)
+        for person in Person.objects.all():
+            theirs = _names(name, person.display_name) or _names(name, person.legal_name)
+            if theirs and conflicts.shares_a_home(actor, person, override=False):
+                return True
+    return any(
+        any(_names(name, n) for n in bills._vendor_names(v)) and conflicts.is_own(actor, v)
+        for v in Vendor.objects.all()
+    )
+
+
+def _names(to: str, name: str) -> bool:
+    """Whether ``to`` may mean ``name``: one holds the other, or its words."""
+    from operations import bills
+
+    x, y = _plain(to), _plain(name)
+    if not x or not y:
+        return False
+    # Without initials and titles: "Ms. Casey Reed" is Casey A. Reed.
+    long_x, long_y = ({w for w in t.split() if len(w) > 1 and w not in TITLES} for t in (x, y))
+    same = min(len(long_x), len(long_y)) >= 2 and (long_x <= long_y or long_y <= long_x)
+    return y in x or x in y or same or bills.similar_name(to, name)
 
 
 def still_within(kind: str, fits, error) -> None:

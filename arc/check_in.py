@@ -32,6 +32,8 @@ from core.workflow import WorkflowError
 from operations import standing, standing_acts
 from operations.standing_specs import ARC_CHECK_IN
 
+OTHER = "Other"  # arc migration 0006: says nothing about what is planned
+
 
 def _files(req) -> tuple[list, list]:
     """(the plans and photos, every file still on the request)."""
@@ -87,6 +89,8 @@ def missing(req) -> list[str]:
         names = req.type_names
         if not names or any(n not in kinds for n in names):
             out.append("its type of project isn't on the list")
+        if OTHER in names:
+            out.append("its type is Other, so a person looks at it")
         for value, words in (
             (req.description, "what is planned"),
             (req.location_codes, "where on the property"),

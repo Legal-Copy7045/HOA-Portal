@@ -88,6 +88,7 @@ def test_a_complete_request_goes_to_review_once_the_board_turned_it_on(w):
         ({"materials": ""}, "materials"),
         ({"planned_start": None}, "planned start"),
         ({"types": ()}, "type of project"),
+        ({"types": ("Other",)}, "its type is Other"),
     ],
 )
 def test_a_request_with_something_missing_waits_and_says_what(w, change, words):
