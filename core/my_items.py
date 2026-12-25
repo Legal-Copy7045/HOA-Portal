@@ -1376,7 +1376,10 @@ def items_for(user) -> list[Item]:
                     nav="ledger_home",
                 )
             )
-    # Automatic monthly posting missed a month (D48): stays until it is posted.
+    from ledger.go_live import board_items as first_charge_items
+
+    out.extend(first_charge_items(user))
+    # The monthly charge missed a month (D48): stays until it is posted.
     if can(user, "ledger.manage"):
         from ledger import autopost
 

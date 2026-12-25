@@ -485,7 +485,7 @@ REGISTRY: dict[str, str] = {
     "file's\" chosen for someone's email, phone or mailing address",
     # 0.83.0 review R-1: filling in missing emails from the register.
     "community.register_import:_require_fresh_for_emails": "Import the register when it "
-    "fills in a missing email for someone not yet signed up",
+    "fills in a missing email, or a phone or mailing address for someone already on record",
     "community.services:_refuse_staff_change_without_fresh": "Add or remove someone else's "
     "email or phone (the person is told), or set the email on record of someone not yet "
     "signed up",

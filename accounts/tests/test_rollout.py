@@ -114,7 +114,7 @@ def test_owner_status_is_derived_from_login_invitation_and_bounces():
     # An emailed invitation to a bouncing address never arrived.
     assert s(has_login=False, has_email=True, bouncing=True, invitation=inv()) == "bounced"
     # A live printed letter counts for an owner with no email.
-    paper = inv(channel=InvitationChannel.PAPER)
+    paper = inv(channel=InvitationChannel.PAPER, mailed_at=now)
     assert s(has_login=False, has_email=False, bouncing=False, invitation=paper) == "invited"
     revoked = inv(revoked_at=now)
     assert s(has_login=False, has_email=True, bouncing=False, invitation=revoked) == "not_invited"

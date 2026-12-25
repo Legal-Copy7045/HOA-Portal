@@ -346,6 +346,7 @@ _SPECS = [
         "login_off",
         "not_invited",
         "skipped",
+        "closed",
         "welcome_failed",
     ),
     _spec(
@@ -830,6 +831,8 @@ _SPECS = [
         # D54 addendum (owner 2026-12-07): missing emails filled in, conflicts
         # found, and conflicts where the board chose the file's value.
         "emails",
+        # Phones and mailing addresses added for people already on record.
+        "contacts",
         "conflicts",
         "changed",
     ),

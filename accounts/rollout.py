@@ -58,6 +58,7 @@ STATUS_LABELS = {
     "backup_set": "Signed up, with a backup way in",
     "bounced": "Email does not arrive",
     "no_email": "No email on record",
+    "letter_ready": "Letter not mailed yet",
     "login_off": "Sign-in switched off",
 }
 STATUS_TONES = {
@@ -70,6 +71,7 @@ STATUS_TONES = {
     "backup_set": "success",
     "bounced": "danger",
     "no_email": "warning",
+    "letter_ready": "warning",
     "login_off": "neutral",
 }
 SIGNED_UP = frozenset({"signed_up", "backup_set"})
@@ -79,6 +81,7 @@ WAITING = frozenset({"invited", "opened", "expired"})
 FILTERS = (
     ("needs", "Not invited yet", frozenset({"not_invited", "expired"})),
     ("waiting", "Invited, waiting", frozenset({"invited", "opened"})),
+    ("letters", "Letter not mailed yet", frozenset({"letter_ready"})),
     ("paper", "No email or bouncing", frozenset({"no_email", "bounced"})),
     ("started", "No passkey or app yet", frozenset({"no_authenticator"})),
     ("signed", "Signed up", SIGNED_UP),
@@ -117,9 +120,10 @@ def owner_status(
     A login decides first (switched off, no passkey or app yet, signed up
     (a passkey or app, or working codes by phone), or signed up with a second
     strong way in). Without one: a live printed
-    letter is "invited"/"opened"; an emailed invitation to a bouncing address
-    is "bounced" (it never arrived); otherwise no email, a bouncing address,
-    a live invitation (opened or not), an expired one, or none."""
+    letter is "letter_ready" until it is mailed, then "invited"/"opened"; an
+    emailed invitation to a bouncing address is "bounced" (it never arrived);
+    otherwise no email, a bouncing address, a live invitation (opened or not),
+    an expired one, or none."""
     now = now or timezone.now()
     if has_login:
         if not login_active:
@@ -132,6 +136,10 @@ def owner_status(
     inv = invitation if invitation is not None and not invitation.revoked_at else None
     live = inv is not None and not inv.accepted_at and inv.expires_at > now
     paper = inv is not None and inv.channel == InvitationChannel.PAPER
+    if live and paper and not inv.opened_at and not inv.mailed_at:
+        # Printed, waiting in Paper mail, or refused by the mail service: nobody has
+        # been invited until it is mailed (D-GOLIVE-FIXES).
+        return "letter_ready"
     if live and (paper or not bouncing) and (paper or has_email):
         return "opened" if inv.opened_at else "invited"
     if not has_email:
@@ -389,6 +397,13 @@ def sent_today(now=None) -> int:
     return events.count() - events.filter(metadata__channel=InvitationChannel.PAPER).count()
 
 
+def signups_closed() -> bool:
+    """Invitations to owners are held here until the board opens sign-ups."""
+    from comms import mailhold
+
+    return mailhold.active() and not mailhold.signups_open()
+
+
 def remaining_today(now=None) -> int:
     return max(0, daily_cap() - sent_today(now))
 
@@ -398,11 +413,14 @@ class BatchResult:
     sent: int = 0
     skipped: int = 0
     capped: int = 0
+    # Not sent because sign-ups are closed (the pre-launch message hold).
+    closed: int = 0
     # Who was sent, skipped or held back for another day (person ids), for
     # callers that report per person (Transfer to new owner).
     sent_ids: list = field(default_factory=list)
     skipped_ids: list = field(default_factory=list)
     capped_ids: list = field(default_factory=list)
+    closed_ids: list = field(default_factory=list)
 
 
 def send_capped(items, *, actor, request=None, reminder: bool = False) -> BatchResult:
@@ -431,6 +449,10 @@ def send_capped(items, *, actor, request=None, reminder: bool = False) -> BatchR
                     services.resend_invitation(item, actor=actor, request=request, reminder=True)
                 else:
                     services.create_invitation(person=item, actor=actor, request=request)
+            except services.SignupsClosed:
+                result.closed += 1
+                result.closed_ids.append(pid)
+                continue
             except services.InvitationError:
                 result.skipped += 1
                 result.skipped_ids.append(pid)
@@ -547,6 +569,10 @@ def stale_person_ids(days: int | None = None, now=None) -> list[int]:
         signed = Person.objects.filter(user__isnull=False, user_id__in=enrolled).values("pk")
         first = (
             Invitation.objects.filter(person_id__in=owners, revoked_at__isnull=True)
+            # A letter nobody mailed or opened invited nobody yet.
+            .exclude(
+                channel=InvitationChannel.PAPER, mailed_at__isnull=True, opened_at__isnull=True
+            )
             .exclude(person_id__in=signed)
             .values("person_id")
             .annotate(first=Min("created_at"))
@@ -1123,7 +1149,8 @@ def _mail_letters(person_ids, *, mail_class: str, actor, request, to_home=(), se
         post = result["post"]
         if post in ("service", "service_queued"):
             out["sent"] += 1
-            record_mailed([i.pk for i in invs], actor=actor, request=request)
+            if post == "service":  # DocuPost's is marked once it says it was mailed
+                record_mailed([i.pk for i in invs], actor=actor, request=request)
         elif post == "service_test":
             out["test"] += 1
         elif post == "service_failed":

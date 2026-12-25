@@ -69,6 +69,8 @@ HOW_BUYER = {
     "not_invited": "Not invited now (you can invite them later from Invitations)",
     "skipped": "Not invited: their email already belongs to another login, or they were "
     "invited already",
+    "closed": "Not invited: owner sign-ups are still closed. Open sign-ups on Pre-launch "
+    "message hold, then invite them from Invitations",
     "welcome_failed": "The welcome letter email could not be sent; it is on their Welcome page",
 }
 # How a previous owner was told (the finish page; ``{service}`` is the
@@ -291,7 +293,9 @@ def buyer_how(person: Person | None, email: str = "") -> str:
     email = person.email if person is not None else email
     usable = bool(email) and not (person is not None and _bouncing(person))
     if usable:
-        return "email"
+        from comms import mailhold
+
+        return "closed" if mailhold.invitation_held(email) else "email"
     return "letter" if _paper_on() else "none"
 
 
@@ -799,6 +803,8 @@ def _invite(lot, buyers, *, invite: bool, actor, request) -> list[dict]:
                 rows[pid]["how"] = "queued"
             for pid in result.skipped_ids:
                 rows[pid]["how"] = "skipped"
+            for pid in result.closed_ids:
+                rows[pid]["how"] = "closed"
             if result.capped_ids:
                 _queue(lot.pk, result.capped_ids, actor.pk, attempt=1)
     out = list(rows.values())
@@ -1449,8 +1455,9 @@ def send_queued(lot_id: int, person_ids, actor_id: int, attempt: int = 1) -> int
             if p.pk in owners and p.pk not in waiting
         ]
     result = rollout.send_capped(people, actor=actor)
-    if result.capped_ids and attempt < QUEUE_DAYS:
-        _queue(lot_id, result.capped_ids, actor_id, attempt=attempt + 1)
+    later = result.capped_ids + result.closed_ids  # sign-ups may open again
+    if later and attempt < QUEUE_DAYS:
+        _queue(lot_id, later, actor_id, attempt=attempt + 1)
     record_event(
         "transfer_flow.queued_sent",
         actor=actor,
@@ -1458,7 +1465,7 @@ def send_queued(lot_id: int, person_ids, actor_id: int, attempt: int = 1) -> int
             "lot_id": lot_id,
             "sent": result.sent,
             "capped": result.capped,
-            "skipped": result.skipped,
+            "skipped": result.skipped + result.closed,
             "attempt": attempt,
         },
     )

@@ -6,6 +6,11 @@ never in the weekly digest, with a link to the signed-in page only), as a
 My items entry until the month is posted, and as a health check so the
 sysadmins get the usual health email and System status shows it. Everything
 clears itself once the month is posted. Nothing here holds personal data.
+
+With automatic posting off, a community that recorded its first charge date
+(``golive.first_charge_on``) is told the same way when a month is on no home from
+the ``MANUAL_FROM_DAY`` on: nothing else would say that nobody was charged
+(D-GOLIVE-FIXES).
 """
 
 from __future__ import annotations
@@ -20,6 +25,8 @@ from community.rules import rule
 from community.terms import charge_term, term_text
 
 POST_ANCHOR = "#post-monthly"
+# A board that posts by hand gets the 1st to do it before it is reminded.
+MANUAL_FROM_DAY = 2
 
 
 def _now(now=None) -> datetime.datetime:
@@ -36,15 +43,13 @@ def record_failure(period: str, reason: str, now=None) -> None:
 
 
 def missed(now=None) -> dict | None:
-    """This month's automatic posting, if it looks missed; else None."""
-    if not rule("dues.auto_post"):
-        return None
-    from ledger import services
+    """This month's posting, if it looks missed; else None."""
+    from ledger import go_live, services
     from ledger.models import AssessmentPostingCheck, PostingFailure
 
+    if not rule("dues.auto_post"):
+        return _missed_by_hand(now)
     status = services.auto_post_status(now)
-    from ledger import go_live
-
     if go_live.period_before_first_charge(status["month"].year, status["month"].month):
         return None  # G3: nothing is posted before the portal's first charge
     row = AssessmentPostingCheck.objects.filter(period=status["period"]).first()
@@ -64,6 +69,33 @@ def missed(now=None) -> dict | None:
         "reason": reason,
         "reason_text": PostingFailure(reason).label,
         "title": term_text(f"{status['month']:%B} {{term}} wasn't posted automatically", term),
+    }
+
+
+def _missed_by_hand(now=None) -> dict | None:
+    """Automatic posting is off and this month is on no home, once the first charge
+    date the board recorded has come."""
+    from ledger import go_live, services
+
+    first = go_live.first_charge_on()
+    today = _now(now).date()
+    if first is None or today <= first or today.day < MANUAL_FROM_DAY:
+        return None
+    if go_live.period_before_first_charge(today.year, today.month):
+        return None
+    status = services.auto_post_status(now)
+    if status["homes"] or not status["missed"]:
+        return None
+    from ledger.dues import amount_for
+
+    if not amount_for(today.year, today.month):
+        return None  # no monthly charge to post: the Setup guide asks for the amount
+    return {
+        **status,
+        "reason": "",
+        "reason_text": "Automatic posting is off",
+        "by_hand": True,
+        "title": term_text(f"{status['month']:%B} {{term}} isn't posted yet", charge_term()),
     }
 
 
@@ -151,9 +183,21 @@ def check_and_alert(now=None) -> bool:
         return False
     link = settings.PORTAL_BASE_URL + reverse("ledger_home") + POST_ANCHOR
     term = charge_term()
+    if m.get("by_hand"):
+        settings_link = settings.PORTAL_BASE_URL + reverse("community_settings")
+        why = (
+            f"The monthly {{term}} for {m['month']:%B %Y} isn't on any home yet, so nobody has "
+            "been charged. Automatic posting is off. To have it post itself on the 1st, "
+            f"change that here:\n{settings_link}#rule-dues.auto_post\n\n"
+        )
+    else:
+        why = (
+            f"The monthly {{term}} for {m['month']:%B %Y} should have been posted automatically "
+            "on the 1st, but it isn't on every home yet. Reason: "
+            f"{m['reason_text'].lower()}.\n\n"
+        )
     body = term_text(
-        f"The monthly {{term}} for {m['month']:%B %Y} should have been posted automatically "
-        f"on the 1st, but it isn't on every home yet. Reason: {m['reason_text'].lower()}.\n\n"
+        f"{why}"
         f"Please post it now on Finance, Owner accounts:\n{link}\n\n"
         "Homes already charged for the month are skipped, so posting is safe to repeat. "
         "This email is sent once a month; the item stays in My items until the month is posted.",

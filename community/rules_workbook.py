@@ -627,8 +627,10 @@ def _apply(sheet: str, rows: list[dict], *, actor, request=None, preview: str = 
             )
         )
     saved = waiting = 0
+    auto_post_on = False
     with transaction.atomic():
-        for row in result.to_save:
+        # The first charge date last: it may turn on automatic posting, a row of its own here.
+        for row in sorted(result.to_save, key=lambda r: r.key == "golive.first_charge_on"):
             try:
                 out = set_rule(
                     key=row.key,
@@ -646,6 +648,7 @@ def _apply(sheet: str, rows: list[dict], *, actor, request=None, preview: str = 
                 raise WorkbookError(f"{row.label}: {exc}") from exc
             if isinstance(out, GoverningRule):
                 saved += 1
+                auto_post_on = auto_post_on or getattr(out, "auto_post_on", False)
             else:
                 waiting += 1
         record_event(
@@ -666,4 +669,5 @@ def _apply(sheet: str, rows: list[dict], *, actor, request=None, preview: str = 
         "waiting": waiting,
         "left_out": result.left_out,
         "unchanged": result.unchanged,
+        "auto_post_on": auto_post_on,
     }
