@@ -142,7 +142,11 @@ def send_statement_emails(year: int, month: int) -> int:
         return 0
     from ledger.statement_email import send_monthly_statements
 
-    return send_monthly_statements(year=year, month=month)["emails"]
+    result = send_monthly_statements(year=year, month=month)
+    if result["failed"]:
+        # Ends as failed, so it is run again and sends only what is missing (D-FAILED-WORK).
+        raise RuntimeError(f"{result['failed']} part(s) of the month's statements failed")
+    return result["emails"]
 
 
 @schedule.local("37 6 * * *")  # daily, 06:37 community time

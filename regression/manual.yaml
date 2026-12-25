@@ -2747,3 +2747,7 @@
   check: "With Send the standard budget and board meeting notices on: put a board meeting on the calendar about three weeks ahead. Its page says when the notice goes, to how many and about what it costs. On that day owners who chose email get it by email and the others' letters are with PostGrid, with the same words. For another meeting draft the notice yourself: the portal leaves it alone (MAN-1632)."
   steps: "Two board logins and an owner on email; over two weeks, or on the test site by running Standard budget and board meeting notices sent by the portal."
   last: "not done yet"
+- key: "Failed work after a real restart"
+  check: "On the test site, as sysadmin, choose Restart the portal a minute before a scheduled job of the morning, so that the server is off at its time. Within half an hour the job has run late: Failed work lists it under The last two weeks as ran late, and nobody got an email about it. Then enter a wrong password for the outgoing email service, and run Weekly digest emails from Paused jobs on Server tasks: after about two and a half hours in the daytime My items shows one thing that did not finish. Enter the right password, press Run it again on Failed work: it is off My items within ten minutes and each person has one digest (MAN-1660)."
+  steps: "Test site; a sysadmin login and a board login."
+  last: "not done yet"

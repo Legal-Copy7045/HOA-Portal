@@ -1672,6 +1672,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "error": TEXT,
         "result_url": K,
     },
+    "core.FailedWork": {"source": K, "key": K, "name": K, "state": K, "how": K},
     "governance.ConsentSignature": SIGN,
     "governance.FrozenVoteDocument": {"sha256": K, "title": TEXT},
     # 0.95.0 (D-STATUTE-0.95): a recording's link may name a private host.

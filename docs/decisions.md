@@ -5384,3 +5384,23 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Never**, at any amount and also as the only board member: a bill whose vendor's disclosure names them, that pays their own expense claim, or whose vendor has their own name (its legal and trade names too) or email address. Such a bill waits for somebody else. A contract approved by somebody with an interest in its vendor doesn't pre-approve its bills with that approval.
 
 **Trade-off**: below the amount one person can enter and approve a bill. The mark, the email to the board and the Treasurer's monthly register show it. A bill split in two isn't caught by the amount.
+
+## D-FAILED-WORK. What fails is tried again, and otherwise told to the board (owner, 2026-12-25)
+
+**Asked**: "Any failed process should report to the board that it failed, and have the ability to cleanly recover", and the same morning "I want to err more on automation and simplicity, ease of use, over absolute security".
+
+**Before**: a background job that failed was shown to the sysadmins only. A job cut off by a restart stayed "running" for ever and could block later ones. A daily or monthly run the server slept through was simply missed.
+
+**Decision**: one list, `core/failed_work_kinds.py`, says for each background job, page run, server task and health check what its failure means and how it recovers, and a test fails for a new one without an entry. `core/failed_work.py` follows it every five minutes:
+
+- Where running again is safe, because the job marks each thing it finishes, the portal runs it again after 10, 30 and 90 minutes. Anything that writes to people waits for the daytime.
+- A job a restart cut off is freed and run again. A daily, weekly or monthly run that never started starts late, once.
+- Only then is the board told: an item in My items and one email for everything new, at most one an hour. The Failed work page has the button or the steps. What recovered by itself is listed there and nowhere else.
+- What people could get twice (an announcement's emails, an urgent text) is never run again by itself or by the button. The page says who to check and where.
+- When no worker runs, the server's health timer still tells the board. When email is what failed, My items has it.
+
+**One person presses.** Running again repeats what was already allowed, with the same amounts and people, so there is no second approval and no passkey check. This includes a backup, which a board member can otherwise not start.
+
+**After a restore** nothing runs again by itself for a day: the portal's marks of what it sent and charged are then those of the backup. The board presses, after a look.
+
+**Trade-off**: a failure is told up to two and a half hours after it happened, or later when it waits for the morning, in exchange for silence when it repairs itself. The words are for the job, not the cause; the cause stays in Error reports, for the sysadmin.

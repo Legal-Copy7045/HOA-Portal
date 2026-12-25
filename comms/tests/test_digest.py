@@ -185,3 +185,26 @@ def test_every_routine_update_link_has_a_visibility_check():
         "event_detail",
     }
     assert linked <= set(VISIBILITY)
+
+
+def test_one_refused_address_never_stops_the_other_summaries(monkeypatch):
+    """D-FAILED-WORK: the others get theirs, and the run ends as failed so it is run again."""
+    from comms import notify
+
+    people = [make_member(lots=[LotFactory()]) for _ in range(3)]
+    for user in people:
+        DigestItem.objects.create(user=user, subject="Update", link=reverse("home"))
+    refused, real = [people[1].email], notify.send_mail
+
+    def send(subject, body, sender, to, **kw):
+        if to == refused:
+            raise OSError("refused")
+        return real(subject, body, sender, to, **kw)
+
+    monkeypatch.setattr(notify, "send_mail", send)
+    with pytest.raises(RuntimeError, match="1 weekly"):
+        send_digests()
+    assert len(mail.outbox) == 2
+    assert [i.user for i in DigestItem.objects.all()] == [people[1]]
+    refused.clear()
+    assert send_digests() == 1 and len(mail.outbox) == 3

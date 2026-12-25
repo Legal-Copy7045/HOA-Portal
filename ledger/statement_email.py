@@ -422,7 +422,7 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
     from ledger.models_auto import HoldReason
 
     term = charge_term()
-    accounts = emails = 0
+    accounts = emails = failed = 0
     with system_access("statement emails"):
         rows = list(Account.objects.active().select_related("lot").order_by("lot__number"))
     # A bill is never emailed by itself to an owner in bankruptcy; My account still has
@@ -436,6 +436,7 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
             n = send_for_account(account, year=year, month=month, term=term)
         except Exception:
             logger.warning("ledger.statement_email_account_failed", extra={"count": 1})
+            failed += 1
             continue
         if n:
             accounts += 1
@@ -449,6 +450,7 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
         emails += former_owners.email_statements(year=year, month=month)
     except Exception:
         logger.warning("ledger.former_statement_emails_failed", extra={"count": 1})
+        failed += 1
     # Owner 2026-12-07: the homes that get statements on paper, and former
     # owners who still owe and chose paper, are mailed from the same run
     # (an owner communication, queued on Paper mail; no approval).
@@ -458,5 +460,6 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
         comms_services.mail_paper_statements(year=year, month=month)
     except Exception:
         logger.warning("ledger.paper_statements_failed", extra={"count": 1})
+        failed += 1
     logger.info("ledger.statement_emails", extra={"accounts": accounts, "emails": emails})
-    return {"accounts": accounts, "emails": emails}
+    return {"accounts": accounts, "emails": emails, "failed": failed}

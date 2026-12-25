@@ -664,6 +664,8 @@ PROTECTED = {
     "emergency_sheet": ("POST", None),
     "emergency_sheet_print": ("POST", None),
     "emergency_sheet_lines": ("POST", None),
+    # D-FAILED-WORK: the board and sysadmins.
+    "failed_work": ("POST", None),
     "recovery_kit": ("POST", None),
     "recovery_kit_download": ("POST", None),
     "recovery_kit_restore": ("POST", None),
