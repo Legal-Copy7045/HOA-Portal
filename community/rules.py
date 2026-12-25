@@ -2354,7 +2354,8 @@ REGISTRY.update(
                 "nothing is due yet, with the first month the portal collects; they pay earlier "
                 "months the way they do today. Owners can still "
                 "activate their accounts and save a payment method or set up automatic payments. "
-                "Blank: the portal takes payments as soon as a charge is posted.",
+                "Blank: the portal takes payments as soon as a charge is posted. Setting the day "
+                "also turns on automatic monthly posting, unless you already chose there.",
                 citation_required=True,
                 optional=True,
             ),

@@ -3045,11 +3045,35 @@ def set_rule(
             target=row,
             metadata={"key": key, "has_citation": bool(row.citation)},
         )
+        if key == "golive.first_charge_on" and value:
+            # The first charge posts itself, unless the board chose otherwise
+            # (D-GOLIVE-FIXES): nobody has to remember a second setting.
+            row.auto_post_on = _auto_post_with_first_charge(
+                citation=row.citation, actor=actor, request=request
+            )
         if key == "dues.prorate_first_month" and actor is not SYSTEM:
             _board_notice("prorate_changed")  # D175 addendum: the board is told
         if key == "requests.household_staff_see_private" and actor is not SYSTEM:
             _board_notice("household_private_changed")  # D184 follow-up
     return row
+
+
+# Said when the first charge date turned automatic posting on (D-GOLIVE-FIXES).
+AUTO_POST_ON = (
+    "Automatic monthly posting is on too, so the charge goes onto every home on the 1st. "
+    "You can turn it off in Community settings."
+)
+
+
+def _auto_post_with_first_charge(*, citation: str, actor, request) -> bool:
+    """Turn on automatic monthly posting with the first charge date, under the same
+    resolution. A yes or no the board has recorded stays. True when it was turned on."""
+    from community.models import GoverningRule
+
+    if GoverningRule.objects.filter(key="dues.auto_post").exclude(value="").exists():
+        return False
+    set_rule(key="dues.auto_post", value="true", citation=citation, actor=actor, request=request)
+    return True
 
 
 EMAIL_LIMIT_KEYS = ("email.daily_limit", "email.monthly_limit")

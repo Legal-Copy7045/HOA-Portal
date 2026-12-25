@@ -34,7 +34,7 @@ import datetime
 
 from django.utils import timezone
 
-from community.rules import rule, rule_with_citation
+from community.rules import rule, rule_origin, rule_with_citation
 from core.money import format_cents
 from ledger.accounts import ALL
 
@@ -389,3 +389,61 @@ def owner_banner(user) -> str:
         f"{first:%B %Y} payment. Pay earlier months the way you do today. You can save a "
         "payment method or set up automatic payments now: nothing is charged before then."
     )
+
+
+# --- What the board still has to do around the first charge (D-GOLIVE-FIXES) ----------------
+
+BOARD_ITEM_DAYS = 14
+
+
+def board_items(user, today: datetime.date | None = None) -> list:
+    """My items for the board from two weeks before the first charge: mail to the
+    community is still held (owners would be charged without a statement), and
+    automatic posting was never decided (a date recorded before it came with it)."""
+    from django.urls import reverse
+
+    from comms import mailhold
+    from core.my_items import Item
+    from core.policy import can
+
+    first = first_charge_on()
+    today = today or timezone.localdate()
+    if first is None or today < first - datetime.timedelta(days=BOARD_ITEM_DAYS):
+        return []
+    out = []
+    if mailhold.active() and can(user, mailhold.OPEN):
+        out.append(
+            Item(
+                "Finance overview",
+                "Open mail to the community: owners get no statements yet",
+                f"The first portal charge is {_day(first)}. The pre-launch message hold keeps "
+                "every statement and notice back, but automatic payments are still taken.",
+                reverse("mail_hold"),
+                "danger" if today >= first else "warning",
+                first,
+                nav="ledger_home",
+                action_label="Open mail",
+                action_url=reverse("mail_hold_open"),
+            )
+        )
+    if (
+        today < first
+        and can(user, "community.manage_rules")
+        and rule_origin("dues.auto_post") != "recorded"
+    ):
+        link = reverse("community_settings") + "#rule-dues.auto_post"
+        out.append(
+            Item(
+                "Finance overview",
+                "Choose whether the first monthly charge posts itself",
+                f"Automatic posting is off, so nobody is charged on {_day(first)} unless a "
+                "board member posts the month.",
+                link,
+                "warning",
+                first,
+                nav="ledger_home",
+                action_label="Choose",
+                action_url=link,
+            )
+        )
+    return out

@@ -5114,3 +5114,15 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Choices**: any owner of the requesting home is the requester. Someone on the association's records who owns no home (a tenant, a household member, the manager, a board member) is called what they are, not unknown. A From address the mail server did not confirm is matched to nobody, since anyone can write one. The note is worked out from today's records while the form waits and is not kept; the email itself keeps the address. A vendor's address reads as unknown: vendor records are not opened to ARC reviewers for this. An ARC reviewer checking the form does see the sender's name, home and tie to the community, even when the home has nothing to do with the request: they need it to judge the form, and the Inbox already shows them the sender's name.
 
 **Not chosen**: refusing or accepting a form by its sender. A person checks every form.
+
+## D-GOLIVE-FIXES. What the go-live rehearsal found (2026-12-25)
+
+A rehearsal of the whole go-live on made-up data found six places where the portal let a step fail without saying so. The owner wants automation over extra steps, and any failed process reported to the board with a clean way to recover.
+
+- **The first charge posts itself**: recording `golive.first_charge_on` also records `dues.auto_post` = yes, with the same citation. A yes or no already recorded stays. If the date was recorded before this change, My items asks from two weeks before the day.
+- **A month nobody posted is told even with automatic posting off**, once a first charge date is on record: My items and one email a month from the 2nd. The 1st is left for posting by hand. It is no health fault: posting by hand is the board's choice.
+- **Post to every home offers this month when it is on no home**, never next month in its place, once the portal has begun the monthly charge. A portal that never posted, and a month on some homes only, are offered as before.
+- **An owner's invitation is refused while sign-ups are closed.** The message hold never keeps sign-in mail, so an invitation "sent" then was lost while the page said Invited. Board members and sysadmins, whose mail passes the hold, are still invited. Printing letters is not refused: paper on a desk is no message.
+- **A printed invitation is "Letter not mailed yet" until it is mailed**, whether it waits, was only printed, was a test, or the service refused it.
+- **Automatic payments are not stopped while mail is held.** Owners agreed to them; the board is told in My items that no statement goes out.
+- **The first import keeps the phone and mailing address of people already in the portal** when they have none on record, after a fresh passkey or app check and only when the name matches too. It never replaces a choice; what differs is listed on the check.

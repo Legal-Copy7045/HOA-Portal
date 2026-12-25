@@ -538,3 +538,21 @@ def test_the_preview_value_is_checked_again_under_the_rules_lock(board):
         expected=["12", "Bylaws § 2.11"],
         actor=board,
     )
+
+
+@pytest.mark.parametrize("auto", ["true", "false"])
+def test_a_first_charge_date_and_its_posting_choice_save_together(board, auto):
+    """The date turns on automatic posting (D-GOLIVE-FIXES): in one workbook the
+    board's own row for it is saved first and stands, whichever row comes first."""
+    result = rw.check(
+        _book(
+            [
+                ("golive.first_charge_on", "2027-04-01", "Board resolution 2027-02", ""),
+                ("dues.auto_post", auto, "", ""),
+            ]
+        ),
+        actor=board,
+    )
+    out = rw.apply(rw.sign(result, actor=board), actor=board)
+    assert out["saved"] == 2 and not out["left_out"]
+    assert GoverningRule.objects.get(key="dues.auto_post").value == auto

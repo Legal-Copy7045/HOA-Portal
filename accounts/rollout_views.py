@@ -63,6 +63,8 @@ def rollout_page(request):
         "invite_all_count": sum(1 for e in ov.owners if e["can_email"]),
         "no_email_count": ov.counts["no_email"],
         "ov": ov,
+        # D-GOLIVE-FIXES: the hold would stop an owner's invitation, so none is sent.
+        "signups_closed": rollout.signups_closed(),
         "phone_note": [phone_signin.BOARD_REASONS[r] for r in phone_signin.community_reasons()],
         "phone_elevated_words": phone_signin.BOARD_REASONS["elevated"],
         "homes": rollout.filter_homes(ov, show),
@@ -120,6 +122,10 @@ def rollout_send(request):
         result = rollout.send_batch(
             [e["person"].pk for e in chosen], actor=request.user, request=request
         )
+        if result.closed:
+            messages.warning(request, f"{result.closed} not sent. {services.SIGNUPS_CLOSED_WHY}")
+            if not result.sent:
+                return redirect("rollout")
         text = f"{result.sent} invitation{'' if result.sent == 1 else 's'} on the way."
         if result.capped:
             text += (
@@ -136,6 +142,7 @@ def rollout_send(request):
         "accounts/rollout/send.html",
         {
             "chosen": chosen,
+            "signups_closed": rollout.signups_closed(),
             "preview": rollout.preview(),
             "cap": rollout.daily_cap(),
             "remaining": remaining,
@@ -151,6 +158,10 @@ def rollout_send(request):
 def rollout_remind(request):
     policy.require(request.user, "invite.send")
     result = rollout.send_reminders(actor=request.user, request=request)
+    if result.closed:
+        messages.warning(request, f"{result.closed} not sent. {services.SIGNUPS_CLOSED_WHY}")
+        if not result.sent:
+            return redirect("rollout")
     text = f"{result.sent} reminder{'' if result.sent == 1 else 's'} on the way."
     if result.capped:
         text += f" {result.capped} wait for tomorrow: today's limit is reached."

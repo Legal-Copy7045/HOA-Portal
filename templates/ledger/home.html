@@ -29,6 +29,7 @@
       {% if dues_cents and auto_post %}
       <div data-testid="auto-post">
       <p>Posted automatically on the 1st of each month{% if can_change_settings %} (<a href="{% url 'community_settings' %}#rule-dues.auto_post">Community settings → change</a>){% else %} (Community settings){% endif %}.</p>
+      {% if first_charge_on %}<p data-testid="first-charge-later">The first portal charge is for {{ first_charge_on|date:"F Y" }}. Nothing is posted before it.</p>{% endif %}
       {% if auto.homes %}<p class="small">{{ auto.month|date:"F Y" }} was posted{% if auto.posted_on %} on {{ auto.posted_on|date:"M j, Y" }}{% endif %} to {{ auto.homes }} home{{ auto.homes|pluralize }}.</p>{% endif %}
       <p class="small">Next: {{ auto.next|date:"F Y" }} on {{ auto.next|date:"M j, Y" }}.</p>
       {% if auto.missed %}<div class="alert warning" data-testid="auto-post-missed">{% icon "alert" %}<span>{{ auto.month|date:"F" }} hasn't been posted yet{% if auto.homes %} to every home{% endif %}; the automatic posting may have failed.{% if auto.reason_text %} ({{ auto.reason_text }}.){% endif %}</span></div>

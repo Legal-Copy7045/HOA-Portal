@@ -484,6 +484,25 @@ def assessment_months(today: datetime.date, *, back: int = 3, ahead: int = 3) ->
     return out
 
 
+def this_month_missed(months: list[dict], today: datetime.date) -> bool:
+    """Is this month among ``months`` (``assessment_months``) on no home at all, although
+    the portal has begun the monthly charge (a first charge date that has come, or an
+    earlier month posted)? Then it is the one to post, never next month's in its place.
+    A month on some homes only is not chosen: the list says so."""
+    from ledger import go_live
+
+    period = _period(today.year, today.month)
+    row = next((m for m in months if m["value"] == period), None)
+    if row is None or row["posted"] or row["partly"]:
+        return False
+    if go_live.period_before_first_charge(today.year, today.month):
+        return False
+    if go_live.first_charge_on() is not None:
+        return True
+    began = charges_began()
+    return began is not None and began < today.replace(day=1)
+
+
 # The automatic posting (ledger.tasks.monthly_assessments) runs early on the
 # 1st; after this hour, site time, a month still not posted is flagged.
 AUTO_POST_DEADLINE_HOUR = 6
@@ -504,6 +523,11 @@ def auto_post_status(now: datetime.datetime | None = None) -> dict:
         homes = rows.values("lot_id").distinct().count()
         first_created = rows.order_by("created_at").values_list("created_at", flat=True).first()
     next_first = (first + datetime.timedelta(days=32)).replace(day=1)
+    from ledger.go_live import first_charge_on
+
+    began = first_charge_on()
+    if began is not None:  # nothing posts before the portal's first charge
+        next_first = max(next_first, began.replace(day=1))
     past_run = now.date() > first or now.hour >= AUTO_POST_DEADLINE_HOUR
     return {
         "month": first,

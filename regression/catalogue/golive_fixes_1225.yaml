@@ -1,0 +1,29 @@
+# What the go-live rehearsal found (D-GOLIVE-FIXES, 2026-12-25).
+- feature: "Post to every home offers this month when it is on no home, never next month in its place; a portal that never posted is offered next month as before"
+  since: "0.183.2"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_first_charge_posting\\.py::test_(the_missed_first_month|a_missed_month_after|a_portal_that_never|before_the_first_charge)"]
+- feature: "Recording the first portal charge turns on automatic monthly posting under the same citation and says so; a recorded yes or no stays"
+  since: "0.183.2"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_first_charge_posting\\.py::test_(the_first_charge_date|a_recorded_no|clearing_the_date|saving_the_date)", "^unit:community/tests/test_rules_workbook\\.py::test_a_first_charge_date"]
+- feature: "With automatic posting off, a month on no home is told to the board from the 2nd (My items, one email a month), once a first charge date is on record"
+  since: "0.183.2"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_first_charge_posting\\.py::test_(a_month_nobody_posted|nothing_is_told)", "^scenarios:scenarios: area_people_setup::test_the_board_hears"]
+- feature: "From two weeks before the first charge the board's My items say that mail to the community is still held, or that automatic posting was never decided"
+  since: "0.183.2"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_first_charge_posting\\.py::test_(the_board_is_told|mail_is_not_held|a_date_recorded)"]
+- feature: "While owner sign-ups are closed an owner's invitation, setup link or reminder is refused with the way to open them, and never recorded or counted as sent; board members and sysadmins are still invited"
+  since: "0.183.2"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_closed_signups\\.py::test_(an_owner_is|a_board_member|a_batch|no_reminder|the_page_says|nothing_changes|a_buyer)", "^scenarios:scenarios: area_people_setup::test_an_owner_is_never_shown"]
+- feature: "A printed invitation letter reads Letter not mailed yet until it is recorded as mailed or the print-and-mail service takes it"
+  since: "0.183.2"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_closed_signups\\.py::test_(a_letter_counts|an_opened_or_expired)"]
+- feature: "Register import: owners already in the portal get the file's phone and mailing address when they have none (a fresh check first, same name only); a different address is listed and the record kept"
+  since: "0.183.2"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_register_matched_contacts\\.py::"]

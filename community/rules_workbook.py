@@ -628,7 +628,8 @@ def _apply(sheet: str, rows: list[dict], *, actor, request=None, preview: str = 
         )
     saved = waiting = 0
     with transaction.atomic():
-        for row in result.to_save:
+        # The first charge date last: it may turn on automatic posting, a row of its own here.
+        for row in sorted(result.to_save, key=lambda r: r.key == "golive.first_charge_on"):
             try:
                 out = set_rule(
                     key=row.key,

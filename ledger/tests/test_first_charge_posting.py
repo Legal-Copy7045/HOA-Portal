@@ -1,0 +1,202 @@
+"""The first monthly charge goes out, and the board hears when it doesn't
+(D-GOLIVE-FIXES, go-live rehearsal 2026-12-25): the month offered on Owner
+accounts, automatic posting with the first charge date, a missed month with
+automatic posting off, and what the board still has to do before the day."""
+
+from __future__ import annotations
+
+import datetime
+
+import pytest
+import time_machine
+from django.core import mail
+from django.urls import reverse
+from django.utils import timezone
+
+from community import services as community
+from community.models import GoverningRule, Role
+from community.rules import rule
+from community.tests.factories import LotFactory, make_member
+from core import my_items
+from core.policy import SYSTEM
+from ledger import autopost, go_live, services
+from ledger import tasks as ledger_tasks
+from ledger.models import LedgerEntry
+
+pytestmark = pytest.mark.django_db
+CITE = "Board resolution 2027-02 (test)"
+
+
+def _rule(key, value, actor=SYSTEM, citation=CITE):
+    return community.set_rule(key=key, value=value, citation=citation, actor=actor)
+
+
+def _on(year, month, day, hour=9):
+    zone = timezone.get_current_timezone()
+    return time_machine.travel(datetime.datetime(year, month, day, hour, tzinfo=zone), tick=True)
+
+
+@pytest.fixture
+def w():
+    board = make_member(board=True, email="board.a@example.com")
+    for n in (1, 2):
+        make_member(lots=[LotFactory(number=n)], since=datetime.date(2025, 1, 1))
+    _rule("dues.monthly_cents", "4000")
+    return {"board": board, "manager": make_member(roles=[Role.MANAGER])}
+
+
+@pytest.fixture
+def production(settings):
+    settings.DEPLOYMENT_STAGE = "production"
+    settings.ENVIRONMENT = "production"
+    settings.SEED_DEMO_ALLOWED = False
+    settings.EMAIL_REDIRECT_ALL_TO = ""
+
+
+def _offered(client, user):
+    client.force_login(user)
+    return client.get(reverse("ledger_home")).context["default_period"]
+
+
+def _items(user, words):
+    return [i for i in my_items.items_for(user) if words in i.title]
+
+
+# --- 1. The month offered ------------------------------------------------------------------
+
+
+def test_the_missed_first_month_is_offered_never_the_next(client, w):
+    _rule("dues.auto_post", "false")
+    _rule("golive.first_charge_on", "2027-04-01")
+    with _on(2027, 4, 3):
+        assert _offered(client, w["board"]) == "2027-04"
+        services.post_monthly_assessments(year=2027, month=4, actor=w["board"])
+        assert _offered(client, w["board"]) == "2027-05"
+
+
+def test_a_missed_month_after_earlier_ones_is_offered_without_a_first_charge_date(client, w):
+    with _on(2027, 4, 20):
+        services.post_monthly_assessments(year=2027, month=4, actor=w["board"])
+    with _on(2027, 5, 20):
+        assert _offered(client, w["board"]) == "2027-05"
+
+
+def test_a_portal_that_never_posted_is_offered_next_month_as_before(client, w):
+    with _on(2027, 5, 20):
+        assert _offered(client, w["board"]) == "2027-06"
+
+
+def test_before_the_first_charge_its_own_month_is_offered(client, w):
+    _rule("dues.auto_post", "false")
+    _rule("golive.first_charge_on", "2027-04-01")
+    with _on(2027, 3, 10):
+        assert _offered(client, w["board"]) == "2027-04"
+
+
+# --- 2. Automatic posting comes on with the date -------------------------------------------
+
+
+def test_the_first_charge_date_turns_automatic_posting_on(w):
+    row = _rule("golive.first_charge_on", "2027-04-01", actor=w["board"])
+    assert row.auto_post_on is True and rule("dues.auto_post") is True
+    assert GoverningRule.objects.get(key="dues.auto_post").citation == CITE
+    with _on(2027, 4, 1, 6):
+        assert ledger_tasks.monthly_assessments(timestamp=0) == 2
+        assert autopost.missed() is None
+
+
+def test_the_first_charge_date_is_the_next_automatic_posting(client, w):
+    _rule("golive.first_charge_on", "2027-04-01")
+    client.force_login(w["board"])
+    with _on(2027, 1, 20):
+        page = client.get(reverse("ledger_home")).content.decode()
+        assert "Next: April 2027 on Apr 1, 2027." in page and "Next: February" not in page
+
+
+def test_a_recorded_no_stays_no(w):
+    _rule("dues.auto_post", "false")
+    row = _rule("golive.first_charge_on", "2027-04-01", actor=w["board"])
+    assert row.auto_post_on is False and rule("dues.auto_post") is False
+
+
+def test_clearing_the_date_turns_nothing_on(w):
+    _rule("golive.first_charge_on", "")
+    assert not GoverningRule.objects.filter(key="dues.auto_post").exists()
+
+
+def test_saving_the_date_says_that_posting_is_on(client, w):
+    client.force_login(w["board"])
+    data = {"key": "golive.first_charge_on", "value": "2027-04-01", "citation": CITE, "notes": ""}
+    page = client.post(reverse("community_rule_save"), data, follow=True).content.decode()
+    assert "Automatic monthly posting is on too" in page
+    page = client.post(reverse("community_rule_save"), data, follow=True).content.decode()
+    assert "Automatic monthly posting is on too" not in page
+
+
+# --- 2. A missed month with automatic posting off ------------------------------------------
+
+
+def test_a_month_nobody_posted_is_told_with_automatic_posting_off(
+    client, w, django_capture_on_commit_callbacks
+):
+    _rule("dues.auto_post", "false")
+    _rule("golive.first_charge_on", "2027-04-01")
+    with _on(2027, 4, 1):
+        assert autopost.missed() is None  # the board has the 1st to post by hand
+    with _on(2027, 4, 2):
+        with django_capture_on_commit_callbacks(execute=True):
+            assert autopost.check_and_alert() is True
+        assert autopost.check_and_alert() is False  # once a month
+        (message,) = mail.outbox
+        assert "isn't posted yet" in message.subject
+        assert "Automatic posting is off" in message.body
+        (item,) = _items(w["board"], "isn't posted yet")
+        assert item.action_url.endswith(autopost.POST_ANCHOR)
+        assert autopost.health() is None  # a board's own choice is no fault of the server
+        services.post_monthly_assessments(year=2027, month=4, actor=w["board"])
+        assert autopost.missed() is None and not _items(w["board"], "isn't posted yet")
+
+
+def test_nothing_is_told_without_a_first_charge_date_or_before_it(w):
+    with _on(2027, 4, 5):
+        assert autopost.missed() is None
+        _rule("dues.auto_post", "false")
+        _rule("golive.first_charge_on", "2027-05-01")
+        assert autopost.missed() is None and autopost.check_and_alert() is False
+    assert not mail.outbox and not LedgerEntry.objects.unscoped("t").exists()
+
+
+# --- 4. Before the day: mail still held, posting never decided -----------------------------
+
+
+def test_the_board_is_told_that_mail_is_still_held(production, w):
+    _rule("golive.first_charge_on", "2027-04-01")
+    words = "owners get no statements yet"
+    with _on(2027, 3, 17):
+        assert not _items(w["board"], words)
+    with _on(2027, 3, 18):
+        (item,) = _items(w["board"], words)
+        assert item.action_url == reverse("mail_hold_open") and "April 1, 2027" in item.detail
+        assert not _items(w["manager"], words)
+    with _on(2027, 4, 5):
+        assert _items(w["board"], words)
+        from comms.models import MailHold
+
+        MailHold.objects.update(on=False)
+        assert not _items(w["board"], words)
+
+
+def test_mail_is_not_held_away_from_the_live_portal(w):
+    _rule("golive.first_charge_on", "2027-04-01")
+    with _on(2027, 3, 25):
+        assert go_live.board_items(w["board"]) == []
+
+
+def test_a_date_recorded_before_the_change_asks_about_posting(w):
+    _rule("golive.first_charge_on", "2027-04-01")
+    GoverningRule.objects.filter(key="dues.auto_post").delete()
+    words = "first monthly charge posts itself"
+    with _on(2027, 3, 25):
+        assert _items(w["board"], words) and not _items(w["manager"], words)
+        _rule("dues.auto_post", "false")
+        assert not _items(w["board"], words)

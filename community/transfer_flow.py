@@ -69,6 +69,8 @@ HOW_BUYER = {
     "not_invited": "Not invited now (you can invite them later from Invitations)",
     "skipped": "Not invited: their email already belongs to another login, or they were "
     "invited already",
+    "closed": "Not invited: owner sign-ups are still closed. Open sign-ups on Pre-launch "
+    "message hold, then invite them from Invitations",
     "welcome_failed": "The welcome letter email could not be sent; it is on their Welcome page",
 }
 # How a previous owner was told (the finish page; ``{service}`` is the
@@ -799,6 +801,8 @@ def _invite(lot, buyers, *, invite: bool, actor, request) -> list[dict]:
                 rows[pid]["how"] = "queued"
             for pid in result.skipped_ids:
                 rows[pid]["how"] = "skipped"
+            for pid in result.closed_ids:
+                rows[pid]["how"] = "closed"
             if result.capped_ids:
                 _queue(lot.pk, result.capped_ids, actor.pk, attempt=1)
     out = list(rows.values())
@@ -1458,7 +1462,7 @@ def send_queued(lot_id: int, person_ids, actor_id: int, attempt: int = 1) -> int
             "lot_id": lot_id,
             "sent": result.sent,
             "capped": result.capped,
-            "skipped": result.skipped,
+            "skipped": result.skipped + result.closed,
             "attempt": attempt,
         },
     )

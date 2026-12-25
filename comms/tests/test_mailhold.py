@@ -166,7 +166,7 @@ def test_sign_in_mail_to_a_board_member_goes_out(production, people):
 def test_the_first_invitation_reaches_a_board_member_without_a_login(production, people):
     """The coordinator's report, 2026-12-22: the first invitation to a seat
     holder with no login yet goes out while sign-ups are closed; an owner's is
-    held, and so is everything else for them."""
+    refused, and so is everything else for them."""
     from accounts import services as accounts
     from accounts.tasks import send_invitation
     from community import services as community
@@ -186,8 +186,9 @@ def test_the_first_invitation_reaches_a_board_member_without_a_login(production,
     invitation = accounts.create_invitation(person=seat, actor=people["board"])
     send_invitation(invitation_id=invitation.pk)
     assert [a.lower() for a in _sent_to()] == ["board.two@example.com"]
-    invitation = accounts.create_invitation(person=owner, actor=people["board"])
-    send_invitation(invitation_id=invitation.pk)
+    # An owner's is refused, so it is never recorded as sent (D-GOLIVE-FIXES).
+    with pytest.raises(accounts.SignupsClosed):
+        accounts.create_invitation(person=owner, actor=people["board"])
     _send("board.two@example.com")
     assert len(mail.outbox) == 1
 

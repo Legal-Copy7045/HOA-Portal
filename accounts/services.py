@@ -143,6 +143,24 @@ def _enqueue_send(invitation: Invitation, *, reminder: bool = False) -> None:
         transaction.on_commit(lambda: send_invitation.defer(invitation_id=invitation_id))
 
 
+SIGNUPS_CLOSED_WHY = (
+    "Owner sign-ups are still closed, so invitations to owners can't go out. Open sign-ups "
+    "first (Settings, Pre-launch message hold), then send them."
+)
+SIGNUPS_CLOSED = f"Nothing was sent. {SIGNUPS_CLOSED_WHY}"
+
+
+class SignupsClosed(InvitationError):
+    """The pre-launch message hold would stop this invitation's email."""
+
+
+def _refuse_while_closed(email: str) -> None:
+    from comms import mailhold
+
+    if mailhold.invitation_held(email):
+        raise SignupsClosed(SIGNUPS_CLOSED)
+
+
 PENDING_KEPT = "An invitation is already waiting for you. Use it, or ask the board for a new one."
 
 
@@ -193,6 +211,8 @@ def create_invitation(
             raise InvitationError(refusal)
     elif User.objects.filter(email=email).exists():
         raise InvitationError("That email address already belongs to a login.")
+    if send_email and not paper:
+        _refuse_while_closed(email)
     now = timezone.now()
     with transaction.atomic(), system_access("create_invitation"):
         from core.locks import lock
@@ -249,6 +269,7 @@ def resend_invitation(
                 "This invitation is not for the address on the person's record. "
                 "Revoke it and invite again."
             )
+        _refuse_while_closed(invitation.email)
         invitation.expires_at = timezone.now() + timedelta(hours=settings.INVITE_TTL_HOURS)
         # The old link stops working now, not when the worker sends the new one.
         invitation.token_hash = ""  # nosec B105

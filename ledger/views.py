@@ -674,7 +674,7 @@ def ledger_home(request):
         auto["missed"] = missed is not None
         auto["reason_text"] = missed["reason_text"] if missed else ""
     # Months in words, not the browser's month grid (D48): the next month not
-    # yet posted is chosen, starting from next month.
+    # yet posted is chosen, starting from next month, or this month when it was missed.
     default_period = f"{next_month:%Y-%m}"
     from ledger import go_live
 
@@ -691,6 +691,8 @@ def ledger_home(request):
         if not m["posted"]
         and not go_live.period_before_first_charge(*map(int, m["value"].split("-")))
     ]
+    if services.this_month_missed(month_options, today):
+        default_period = f"{today:%Y-%m}"  # D-GOLIVE-FIXES
     if default_period not in open_months:
         later = [v for v in open_months if v > default_period]
         default_period = later[0] if later else (open_months[-1] if open_months else "")
