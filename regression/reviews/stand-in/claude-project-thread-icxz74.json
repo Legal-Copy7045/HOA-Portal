@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-icxz74",
  "reviewed_commit": "2d50275fb1c6a927224abf672a5a623a70848da5",
- "reviewed_at": "2026-12-25 17:10 UTC",
+ "reviewed_at": "2026-12-25 17:25 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 6,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -248,6 +248,15 @@
    "file": "community/register_import.py",
    "line": 1122,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "After one co-owner is emailed instead, the printed letter's code goes straight into the other owner's sign-up",
+   "file": "accounts/views.py",
+   "line": 66,
+   "outcome": "catch-up",
+   "issue": "#755"
   }
  ]
 }

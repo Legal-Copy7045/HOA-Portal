@@ -1,8 +1,8 @@
 # Review of 0.189.5 (2026-12-25)
 
-Diff-scoped security review (bugs, claims, exposure) and the line-level logic pass of the go-live fixes (PR 726) and the easier owner pages (PR 732), on 0.189.4's branch. Two more rounds read the fixes.
+Diff-scoped security review (bugs, claims, exposure) and the line-level logic pass of the go-live fixes (PR 726) and the easier owner pages (PR 732), on 0.189.4's branch. Three more rounds read the fixes and the join with 0.189.4.
 
-**Counts, all rounds:** critical 0, high 0, medium 7, low 21, info 1, one not real. All 24 claims held. bandit found nothing; pip-audit nothing but the one accepted advisory.
+**Counts, all rounds:** critical 0, high 0, medium 7, low 22, info 1, one not real. All 24 claims held. bandit found nothing; pip-audit nothing but the one accepted advisory.
 
 ## Fixed in this release
 
@@ -16,7 +16,7 @@ Diff-scoped security review (bugs, claims, exposure) and the line-level logic pa
 
 ## Left for the catch-up releases (#755)
 
-SIR-506 (a turn swap's deadline) and SIR-508 (a configuration import doesn't say that automatic posting came on), both low.
+SIR-801 (a letter two owners share, when one is then invited by email), SIR-506 (a turn swap's deadline) and SIR-508 (a configuration import doesn't say that automatic posting came on), all low.
 
 ## Tried on made-up data
 
