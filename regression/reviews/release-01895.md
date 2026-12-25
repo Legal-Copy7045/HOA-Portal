@@ -1,8 +1,8 @@
 # Review of 0.189.5 (2026-12-25)
 
-Diff-scoped security review (bugs, claims, exposure) and the line-level logic pass of the go-live fixes (PR 726) and the easier owner pages (PR 732), on 0.189.4's branch. Four more rounds read the fixes and the join with 0.189.4.
+Diff-scoped security review (bugs, claims, exposure) and the line-level logic pass of the go-live fixes (PR 726) and the easier owner pages (PR 732), on 0.189.4's branch. Five more rounds read the fixes and the join with 0.189.4.
 
-**Counts, all rounds:** critical 0, high 0, medium 7, low 23, info 2, one not real. All 33 claims checked held. bandit found nothing; pip-audit nothing but the one accepted advisory.
+**Counts, all rounds:** critical 0, high 0, medium 7, low 28, info 2, one not real. All 33 claims checked held. bandit found nothing; pip-audit nothing but the one accepted advisory.
 
 ## Fixed in this release
 
@@ -12,11 +12,11 @@ Diff-scoped security review (bugs, claims, exposure) and the line-level logic pa
 - **SIR-502 (medium):** clearing the first charge date left the automatic posting it had switched on.
 - **SIR-601, SIR-701 (medium, found in the fixes):** a first charge date saved after the 1st of its own month posted too early, or not at all.
 - **EXP-001, SEC-001 (low):** someone without a login wasn't told when the import added a phone or mailing address.
-- The other low points: BUG-005 to BUG-009, SIR-503 to SIR-505, SIR-507, SIR-509, SIR-602 to SIR-606, SIR-702, SIR-703, and BUG-101 (an owner of two homes whose email on record differs from the file's).
+- The other low points: BUG-005 to BUG-009, SIR-503 to SIR-505, SIR-507, SIR-509, SIR-602 to SIR-606, SIR-702, SIR-703, BUG-101 (an owner of two homes whose email on record differs from the file's), SIR-1101 (the same when their email waits for another board member), SIR-1102 and SIR-1201 (one point: "Invite everyone" counted an owner it didn't invite) and SIR-1202 (buyers held by closed sign-ups come back on My items).
 
 ## Left for the catch-up releases (#755)
 
-SIR-801 (a letter two owners share, when one is then invited by email), SIR-506 (a turn swap's deadline) and SIR-508 (a configuration import doesn't say that automatic posting came on), all low; SEC-101 (info, the wording of two claims).
+SIR-801 (a letter two owners share, when one is then invited by email), SIR-506 (a turn swap's deadline) and SIR-508 (a configuration import doesn't say that automatic posting came on), SIR-1203 (the ARC report's older wording), all low; SEC-101 (info, the wording of two claims).
 
 ## Tried on made-up data
 
