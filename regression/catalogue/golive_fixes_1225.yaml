@@ -6,7 +6,7 @@
 - feature: "Recording the first portal charge turns on automatic monthly posting under the same citation and says so; a recorded yes or no stays; clearing the date before any charge takes it back"
   since: "0.189.5"
   docs: docs/decisions.md
-  match: ["^unit:ledger/tests/test_first_charge_posting\\.py::test_(the_first_charge_date|a_recorded_no|clearing_the_date|saving_the_date|a_date_saved_after|a_date_moved|a_run_that_failed)", "^unit:community/tests/test_rules_workbook\\.py::test_a_first_charge_date"]
+  match: ["^unit:ledger/tests/test_first_charge_posting\\.py::test_(the_first_charge_date|a_recorded_no|clearing_the_date|saving_the_date|a_date_saved_after|a_date_moved|a_first_charge_on|a_run_that_failed)", "^unit:community/tests/test_rules_workbook\\.py::test_a_first_charge_date"]
 - feature: "With automatic posting off, a month on no home is told to the board from the 2nd (My items, one email a month), once a first charge date is on record"
   since: "0.189.5"
   docs: docs/decisions.md

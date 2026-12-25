@@ -27433,3 +27433,5 @@ UNIT-54075: "community/tests/test_first_day_setup.py::test_while_a_code_waits_th
 UNIT-60147: "arc/tests/test_permit_required.py::test_a_permit_nobody_looked_at_waits_when_the_review_time_runs_out"
 UNIT-60148: "arc/tests/test_permit_required.py::test_a_permit_that_does_not_match_goes_back_after_the_time_ran_out"
 UNIT-60149: "arc/tests/test_permit_required.py::test_the_owner_is_told_to_wait_for_the_check_not_to_upload_again"
+UNIT-55152: "ledger/tests/test_first_charge_posting.py::test_a_first_charge_on_the_1st_saved_days_later_posts_at_the_next_check"
+UNIT-55153: "community/tests/test_register_matched_contacts.py::test_a_phone_already_on_record_is_not_noted_again"

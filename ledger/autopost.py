@@ -108,7 +108,11 @@ def next_run(status: dict) -> datetime.date:
     from ledger import go_live
 
     late = None if status["homes"] else go_live.late_first_day(status["month"])
-    return late or status["next"]
+    if late is None:
+        return status["next"]
+    today = _now().date()
+    # A day already past: the next daily check posts it.
+    return late if late >= today else today + datetime.timedelta(days=1)
 
 
 def health():
