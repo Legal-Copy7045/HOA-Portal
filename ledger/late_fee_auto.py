@@ -192,7 +192,7 @@ def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int
     automatic = since is not None
     since = min(since or this, this)
     firsts = first_months(this, automatic=automatic)
-    typed = _typed(firsts[0])
+    typed = list(_typed(firsts[0]))
 
     def by_hand(r, first) -> bool:
         home = (r["lot"].pk, r["account_id"])
