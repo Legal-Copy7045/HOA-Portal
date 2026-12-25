@@ -100,11 +100,26 @@ LEGAL_AREAS = frozenset(
 )
 
 
+DECIDE_WITHIN_DAYS = 7
+
+
+def decide_now(item: Item, today: datetime.date | None = None) -> bool:
+    """A decision only this person's vote can settle, due within a week (or
+    late): a written consent about to lapse goes ahead of a renewal that has
+    been overdue for a year (issue 693)."""
+    if not item.decision or not item.due:
+        return False
+    today = today or timezone.localdate()
+    return item.due <= today + datetime.timedelta(days=DECIDE_WITHIN_DAYS)
+
+
 def priority(item: Item) -> tuple:
-    """Sort key for a shortened list: overdue first, then items with a legal
-    deadline, then anything else with a due date, soonest first; the rest
-    keep their order (sorted() is stable)."""
-    if item.overdue:
+    """Sort key for a shortened list: decisions due within a week, then
+    overdue, then items with a legal deadline, then anything else with a due
+    date, soonest first; the rest keep their order (sorted() is stable)."""
+    if decide_now(item):
+        rank = -1
+    elif item.overdue:
         rank = 0
     elif item.area in LEGAL_AREAS:
         rank = 1
@@ -1990,6 +2005,8 @@ def _minutes_to_approve_items(user) -> list[Item]:
             else "In the next packet: approve them at the next meeting",
             reverse("live_minutes", args=[minutes.meeting_id]),
             "warning",
+            # Left for the next meeting, they are not a decision to take now.
+            decision=("live_minutes", minutes.pk) if minutes.mode == "now" else (),
         )
         for minutes in live_minutes.waiting_for(user)
     ]

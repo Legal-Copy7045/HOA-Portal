@@ -97,7 +97,8 @@ def pages(user, q):
         base = name.partition("?")[0]
         if not features.url_name_enabled(base):
             continue
-        if not contains(q, label, KEYWORDS.get(base, "")):
+        # Each word on its own: "budget 2027" finds nothing here, "keys api" finds its page.
+        if not all(contains(word, label, KEYWORDS.get(base, "")) for word in q.split()):
             continue
         try:
             url = reverse(base)

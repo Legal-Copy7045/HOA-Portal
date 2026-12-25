@@ -126,7 +126,8 @@ def test_start_opens_decisions_waiting_for_the_decidable_first_item(w, monkeypat
     assert week.start_batch and week.start_url == reverse("decisions")
     # First item not decidable: it opens that item.
     undec = Item("Owner requests", "Reply", "x", "/r/", due=day(-3))
-    week = zones.this_week(w["board"], [first, undec], today=TODAY)
+    later = Item("Invoices", "Approve", "x", "/i/1/", due=day(30), decision=("invoice", 1))
+    week = zones.this_week(w["board"], [later, undec], today=TODAY)
     assert not week.start_batch and week.start_url == "/r/"
 
 

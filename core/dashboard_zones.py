@@ -175,7 +175,7 @@ def this_week(
     only). ``limit=None`` lists them all. ``group_ballots`` draws every open
     vote, election and survey waiting for the person as one row ("Votes and
     surveys: N waiting for you", D-MENUS, b067); the totals still count each of them."""
-    from core import batch_decisions
+    from core import batch_decisions, my_items
 
     today = today or timezone.localdate()
     mine = [i for i in items if side is None or i.side == side]
@@ -185,11 +185,17 @@ def this_week(
         if len(ballots) > 1:
             listed = [i for i in mine if i.kind != BALLOT] + [ballot_group(ballots)]
             grouped = len(ballots)
-    # Overdue first (D-MENUS: "overdue first"), then money owed on one's own
+    # A decision due within a week first (issue 693: a consent closing in days was
+    # hidden under old renewals), then overdue (D-MENUS), then money owed on one's own
     # home (its Pay button is the list's solid one), then by urgency.
     ranked = sorted(
         listed,
-        key=lambda i: (not (i.due and i.due < today), i.kind != "owe", urgency(i, today)),
+        key=lambda i: (
+            not my_items.decide_now(i, today),
+            not (i.due and i.due < today),
+            i.kind != "owe",
+            urgency(i, today),
+        ),
     )
     # "Waiting" is the side's count from my_items.side_stats when the page has one
     # (the same number as the mode switch, the phone chip and My items, WD-003).

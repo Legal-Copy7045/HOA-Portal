@@ -86,7 +86,7 @@ def test_the_code_and_the_minutes_fit_on_a_phone_and_a_desktop(tmp_path):
 
 
 def test_the_decisions_form_leaves_room_for_its_sticky_bar():
-    """0.91.0 walk fix: "Submit my decisions" never covers the card after
+    """0.91.0 walk fix: "Check my decisions" never covers the card after
     the form (the Sysadmin nominations card on a desktop)."""
     css = CSS.read_text(encoding="utf-8")
     assert re.search(r"\.has-save-bar\s*\{[^}]*padding-bottom:\s*var\(--save-bar-h", css)

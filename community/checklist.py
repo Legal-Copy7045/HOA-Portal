@@ -821,6 +821,12 @@ def my_items(user, request=None) -> list:
     ]
 
 
+def _may_see(key: str) -> bool:
+    from community import first_month
+
+    return key in SEEN or key in first_month.MARKS
+
+
 def act(user, action: str, request=None) -> str | None:
     """A button on the Getting started page. Returns the page to open next
     (or None to stay). Only this login's own marks change."""
@@ -839,13 +845,18 @@ def act(user, action: str, request=None) -> str | None:
         mark(user, K.CONFIRMED, "notifications")
     elif action == "confirm_home":
         mark(user, K.CONFIRMED, "home")
-    elif action.startswith("seen_") and action[len("seen_") :] in SEEN:
+    elif action.startswith("seen_") and _may_see(action[len("seen_") :]):
         mark(user, K.OPENED, action[len("seen_") :])
     elif action == "open_board":
         mark(user, K.OPENED, "board")
         return reverse(OPENABLE["board"])
     elif action.startswith("dismiss_") and action[len("dismiss_") :] in DISMISSIBLE:
         mark(user, K.DISMISSED, action[len("dismiss_") :])
+    elif action == "hide_first_month":
+        from community import first_month
+
+        mark(user, K.DISMISSED, f"{first_month.HIDDEN}:{policy.roles_for(user).volunteer_since}")
+        return reverse("home")
     elif action == "hide_all":
         mark(user, K.DISMISSED, ALL)
         return reverse("home")

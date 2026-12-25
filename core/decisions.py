@@ -62,6 +62,8 @@ ORDER = (
     "board_consent",
     "resolution_consent",
     "agenda_reply",
+    "owner_notice",
+    "live_minutes",
     "seat_nomination",
     "sysadmin_nomination",
     "mfa_reset",

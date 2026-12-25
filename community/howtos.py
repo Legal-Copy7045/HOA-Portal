@@ -271,6 +271,7 @@ TITLE_WEIGHT, NAME_WEIGHT, TEXT_WEIGHT, EXTRA_WEIGHT = 3.0, 1.0, 1.0, 0.3
 COVERS = 0.45
 # Words of the asking, not of the task (owner's question 2026-12-23: "How do I process an invoice
 # from a vendor that isn't in the portal?" found nothing).
+_YEAR = re.compile(r"20\d\d")
 FILLER = frozenset(
     """process processing handle handling deal dealing go going get getting got make making do
     put start finish step steps guide walk page system website site app thing things way
@@ -357,7 +358,7 @@ def _asked(words: list[str]) -> list[frozenset[str]]:
     """Each word of the task asked about, as the roots that stand for it."""
     out = []
     for word in words:
-        if word in FILLER:
+        if word in FILLER or _YEAR.fullmatch(word):  # "budget 2027": the year says no task
             continue
         word = _spelled(word)
         roots = frozenset({_root(word), *(_root(w) for w in SAME.get(word, "").split())})
@@ -382,6 +383,8 @@ def search(words: list[str], keys: list[str], *, extra: list[str] = (), limit: i
         return []
     said = frozenset().union(*asked)
     also = {_root(w) for w in extra} - said
+    if any(_YEAR.fullmatch(w) for w in words):  # "budget 2027" is next year's before any other
+        also |= {_root("next"), _root("year")} - said
     unknown = max(telling.values(), default=1.0)  # a word no how-to uses
 
     def worth(roots) -> float:
@@ -498,6 +501,8 @@ PAGE_NAMES = {
     "emergency_sheet": "Emergency sheet",
     "error_reports": "Error reports",
     "failed_work": "Failed work",
+    "decisions": "Decisions waiting for you",
+    "getting_started": "Getting started",
     "helper_insights": "Helper insights",
     "incidents": "Incidents",
     "interfund_loans": "Loans between funds",

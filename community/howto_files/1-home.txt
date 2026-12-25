@@ -258,6 +258,14 @@ words: paperless email mail paper statements notices letters delivery stop mail 
 1. Open [[My profile]] at the bottom of the menu.
 2. Under [[Notices, statements and letters]], choose email or mail. One choice covers everything.
 
+### Get fewer emails from the portal
+for: help.view
+page: my_profile
+words: fewer less emails digest weekly daily too many stop notifications summary board emails
+1. Open [[My profile]] at the bottom of the menu.
+2. Under [[Email updates]], choose the weekly digest. Board members can also choose a daily or weekly digest for [[Board emails]].
+3. Save it. Urgent and security emails always come at once.
+
 ### Update your phone, email or mailing address
 for: help.view
 page: my_profile
