@@ -473,11 +473,11 @@ def month_paid(
     before_now = {e.id for e in paid} - ids
     if pays(month, now, [r for r in applied if r[0] in before_now]):
         return True
-    # Nobody ticked anything, but the amount says what it was for: all there was to pay, or
+    # Where nobody ticked anything, the amount can say what it was for: all there was to pay, or
     # an installment. Any other payment is for the dues first, wherever the law put it.
     for e in paid:
-        if e.kind == "payment" and not chosen[e.id]:
-            chosen[e.id] = _meant_for(rows[e.id], charges, fees, days)
+        if e.kind == "payment":
+            chosen[e.id] = _meant_for(rows[e.id], charges, fees, days, chosen[e.id])
     money = [e for e in paid if not (e.kind != "payment" and fees & set(chosen[e.id]))] + fakes
     wanted = {c for e in money for c in chosen[e.id]}
     return pays(
@@ -490,18 +490,29 @@ def month_paid(
     )
 
 
-def _meant_for(payment: _Entry, charges: list[_Entry], fees: set[int], days: list) -> list[int]:
+def _meant_for(
+    payment: _Entry, charges: list[_Entry], fees: set[int], days: list, chosen: list[int]
+) -> list[int]:
     """The installments and fees whose exact amount ``payment`` was, with or without the
-    fees and dues open that day; none when it was another amount. ``days``: the
-    applications, as (day, source, target, cents)."""
+    fees and dues open that day; none when it was another amount. An installment due within
+    ``PAID_AHEAD_DAYS`` counts too. What the payer ticked stands, with the fees when the
+    amount had them on top. ``days``: the applications, as (day, source, target, cents)."""
     day, cents = payment.posted_on, -payment.amount
-    left = {e.id: e.amount for e in charges if e.posted_on <= day}
+    soon = day + datetime.timedelta(days=PAID_AHEAD_DAYS)
+    left = {
+        e.id: e.amount
+        for e in charges
+        if e.posted_on <= (soon if e.kind == "special_assess" else day)
+    }
     for on, source, target, paid in days:
         if target in left and on <= day and source != payment.id:
             left[target] -= paid
     parts = [e.id for e in charges if e.kind == "special_assess" and left.get(e.id, 0) > 0]
     late = [pk for pk in fees if left.get(pk, 0) > 0]
     fee = sum(left[pk] for pk in late)
+    if chosen:
+        exact = cents == sum(left.get(pk, 0) for pk in chosen if pk not in late) + fee
+        return chosen + [pk for pk in late if exact and pk not in chosen]
     dues = sum(max(left.get(e.id, 0), 0) for e in charges if e.kind == "assessment")
     for some in [parts, *([pk] for pk in parts)] if parts else [[]]:
         rest = cents - sum(left[pk] for pk in some)

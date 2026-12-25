@@ -299,6 +299,26 @@ def test_an_old_fee_that_took_part_of_a_payment_ahead_brings_no_late_fee(w):
     assert _late(w["lot"], 2028, 4) == [4100]
 
 
+def test_an_old_fee_beside_two_payments_ahead_brings_no_late_fee(w):
+    """SIR-802: as above, the money sent in two checks."""
+    _late_rules()
+    with system_access("t"):
+        LedgerEntry.objects.create(
+            lot=w["lot"],
+            account_id=w["account"].pk,
+            kind="late_fee",
+            amount_cents=2500,
+            posted_on=D(2027, 12, 5),
+            description="Late fee",
+        )
+    _pay_ahead(w, 8000)
+    _pay_ahead(w, 4000)
+    _amount(4100, D(2028, 2, 1))
+    _post((2028, 1), (2028, 2), (2028, 3), (2028, 4))
+    assert _late(w["lot"], 2028, 3) == []
+    assert _late(w["lot"], 2028, 4) == [4100]
+
+
 def test_paying_part_of_the_difference_brings_no_late_fee(w):
     _late_rules()
     _pay_ahead(w, 8000)

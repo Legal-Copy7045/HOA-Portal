@@ -385,3 +385,23 @@ def test_a_year_of_dues_paid_ahead_is_not_an_open_installments_money(lot, board)
     assert not _late(lot, 11, D(2027, 11, 25))
     _dues(lot, 12)
     assert _late(lot, 12, D(2027, 12, 25))
+
+
+def test_an_installments_check_that_came_early_is_no_dues_paid_ahead(lot, board):
+    """SIR-801: recorded two days before the installment was posted."""
+    may = _dues(lot, 5)
+    _pay(lot, 45_00, D(2027, 5, 1), board)
+    _pay(lot, 300_00, D(2027, 5, 18), board)
+    _add(lot, EntryKind.SPECIAL_ASSESSMENT, 300_00, D(2027, 5, 20), may)
+    _dues(lot, 6)
+    assert _late(lot, 6, D(2027, 6, 25))
+
+
+def test_a_fee_paid_on_top_of_the_ticked_dues_is_no_dues_paid_ahead(lot, board):
+    """SIR-803: 70.00 for dues of 45.00 and a fee of 25.00, only the dues ticked."""
+    for month in (5, 6):
+        dues = _dues(lot, month)
+        _add(lot, EntryKind.LATE_FEE, 25_00, D(2027, month, 17), dues)
+        _pay(lot, 70_00, D(2027, month, 18), board, to=[dues])
+    _dues(lot, 7)
+    assert _late(lot, 7, D(2027, 7, 25))
