@@ -4,7 +4,6 @@
 #   sudo bash /opt/hoa-portal/infra/poc/backup.sh             # back up now
 #   sudo bash /opt/hoa-portal/infra/poc/backup.sh --install   # also install the nightly timer
 #   sudo bash /opt/hoa-portal/infra/poc/backup.sh --keep      # a kept safety backup (D98)
-#   sudo bash /opt/hoa-portal/infra/poc/backup.sh --before-update   # whole here is enough
 #
 # Writes to /var/backups/hoa-portal/<date>/, encrypted with the key in
 # /root/hoa-backup.key (created on first run - COPY IT SOMEWHERE SAFE AND
@@ -32,24 +31,12 @@ COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f 
 
 env_value() { grep -E "^$1=" .env | tail -1 | cut -d= -f2-; }
 
-# With web or the worker stopped (an update cut off by a power failure), what needs them
-# runs in a container of its own, so a backup never waits for a portal that is down.
-service_command() {
-  if [ -n "$("${COMPOSE[@]}" ps -q --status running "$1" </dev/null 2>/dev/null)" ]; then
-    echo "exec -T $1"
-  else
-    echo "run --rm -T --no-deps $1"
-  fi
-}
-
 INSTALL=0
 KEEP_MARK=0
-HERE_IS_ENOUGH=0  # a failed off-site copy is only a warning
 for arg in "$@"; do
   case "$arg" in
     --install) INSTALL=1 ;;
-    --keep) KEEP_MARK=1; HERE_IS_ENOUGH=1 ;;
-    --before-update) HERE_IS_ENOUGH=1 ;;
+    --keep) KEEP_MARK=1 ;;
     *) echo "Unknown option $arg." >&2; exit 1 ;;
   esac
 done
@@ -115,13 +102,6 @@ for _ in $(seq 1 30); do
 done
 [ -n "$DEST" ] || { echo "Another backup keeps this minute's folder; nothing was written." >&2; exit 1; }
 chmod 700 "$BACKUP_ROOT" "$DEST"
-# HMAC-SHA256 is written last: without it this backup was cut off and is of no use.
-MADE="$DEST"
-# shellcheck disable=SC2329 # run by the trap
-remove_unfinished() { [ -f "$MADE/HMAC-SHA256" ] || rm -rf -- "$MADE"; }
-trap remove_unfinished EXIT
-read -ra WEB <<<"$(service_command web)"
-read -ra WORKER <<<"$(service_command worker)"
 encrypt() { openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$KEY_FILE"; }
 
 DB_NAME="$(env_value HOA_DB_NAME)"; DB_NAME="${DB_NAME:-hoa}"
@@ -132,7 +112,7 @@ echo "==> Database"
 # D137: the key tables' row counts just before and just after the dump (the
 # dump's own counts lie between), for the disaster recovery test's manifest.
 # Counts and table names only.
-BEFORE="$("${COMPOSE[@]}" "${WEB[@]}" python manage.py backup_manifest 2>/dev/null)" || BEFORE=""
+BEFORE="$("${COMPOSE[@]}" exec -T web python manage.py backup_manifest 2>/dev/null)" || BEFORE=""
 # The secret-choice mixing pool (governance_pendingsecretchoice, D56) stays
 # in the dump on purpose. Excluding it (--exclude-table-data) would make a
 # restore taken during an open vote lose the choices still waiting there
@@ -151,14 +131,14 @@ PGPASSWORD="$OWNER_PW" "${COMPOSE[@]}" exec -T -e PGPASSWORD postgres \
   | encrypt > "$DEST/db.dump.enc"
 
 if [ -n "$BEFORE" ]; then
-  printf '%s' "$BEFORE" | "${COMPOSE[@]}" "${WEB[@]}" python manage.py backup_manifest --merge \
+  printf '%s' "$BEFORE" | "${COMPOSE[@]}" exec -T web python manage.py backup_manifest --merge \
     > "$DEST/MANIFEST.json" 2>/dev/null || rm -f "$DEST/MANIFEST.json"
   [ -s "$DEST/MANIFEST.json" ] || rm -f "$DEST/MANIFEST.json"
 fi
 [ -f "$DEST/MANIFEST.json" ] || echo "    (no row-count manifest: the disaster recovery test will say so)"
 
 echo "==> Uploaded files"
-"${COMPOSE[@]}" "${WEB[@]}" python manage.py export_files --out - 2>/dev/null \
+"${COMPOSE[@]}" exec -T web python manage.py export_files --out - 2>/dev/null \
   | encrypt > "$DEST/files.tar.enc"
 
 ( cd "$DEST" && sha256sum db.dump.enc files.tar.enc > SHA256SUMS )
@@ -175,7 +155,7 @@ python3 -I "$APP_DIR/infra/poc/backup_mac.py" sign "$DEST" "$KEY_FILE" "$STAMP"
 echo "$(tr -cd '0-9.' < "$APP_DIR/VERSION" 2>/dev/null | cut -c1-20)-$(git -c safe.directory="$APP_DIR" -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)" > "$DEST/APP_VERSION"
 du -sh "$DEST" | awk '{print "    size: "$1}'
 # System status and the health alerts read these (core/health.py "Backups").
-"${COMPOSE[@]}" "${WEB[@]}" python manage.py backup_heartbeat --kind local
+"${COMPOSE[@]}" exec -T web python manage.py backup_heartbeat --kind local
 
 # KEEP goes first: a safety backup is never there without its mark.
 # APP_VERSION is a label only (which code made the backup), not covered
@@ -185,10 +165,10 @@ copy_offsite() {
   local f
   for f in KEEP APP_VERSION MANIFEST.json db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do
     [ -f "$DEST/$f" ] || continue
-    "${COMPOSE[@]}" "${WORKER[@]}" python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f" || return 1
+    "${COMPOSE[@]}" exec -T worker python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f" || return 1
   done
 }
-offsite_is() { "${COMPOSE[@]}" "${WORKER[@]}" python manage.py offsite_configured "$@" >/dev/null 2>&1; }
+offsite_is() { "${COMPOSE[@]}" exec -T worker python manage.py offsite_configured "$@" >/dev/null 2>&1; }
 
 # Off-site backups are set up on Keys and connections (D136; the keys are
 # read inside the worker, D-KEYS) or, as before, with BACKUP_S3_ in .env.
@@ -199,15 +179,15 @@ offsite_is --for-upload || WRITE_KEY=$?
 if [ "$WRITE_KEY" -eq 0 ] || { [ "$WRITE_KEY" -ne 1 ] && offsite_is; }; then
   echo "==> Copying off-site"
   if copy_offsite; then
-    if ! "${COMPOSE[@]}" "${WEB[@]}" python manage.py backup_heartbeat --kind offsite; then
+    if ! "${COMPOSE[@]}" exec -T web python manage.py backup_heartbeat --kind offsite; then
       echo "WARNING: the backup is off-site, but the portal could not record it." >&2
-      [ "$HERE_IS_ENOUGH" -eq 1 ] || exit 1
+      [ "$KEEP_MARK" -eq 1 ] || exit 1
     fi
   else
-    # A backup before a restore or an update is for going back on this server: whole here is
-    # enough, or neither could be done while the bucket does not answer.
-    [ "$HERE_IS_ENOUGH" -eq 1 ] || { echo "ERROR: the off-site copy failed; the copy on this server is complete." >&2; exit 1; }
-    echo "WARNING: the off-site copy failed; this backup is on this server only."
+    # A safety backup is for going back on this server: whole here is enough, or
+    # nothing could be restored while the bucket does not answer.
+    [ "$KEEP_MARK" -eq 1 ] || { echo "ERROR: the off-site copy failed; the copy on this server is complete." >&2; exit 1; }
+    echo "WARNING: the off-site copy failed; this safety backup is on this server only."
   fi
 elif offsite_is; then
   # A new server with the recovery kit's read-only key.

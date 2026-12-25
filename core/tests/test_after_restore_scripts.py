@@ -87,6 +87,10 @@ def test_an_update_that_changes_the_database_backs_up_before_the_code_moves():
     block = text[text.index("# A release that changes the database") : moved]
     assert "'*/migrations/*.py'" in block  # only when a migration came or changed
     assert 'stop 18 backup-failed "The backup before the update failed' in block
+    # A complete copy on the server is enough: the words backup.sh ends with then.
+    enough = re.search(r"grep -qE '([^']+)'", block)[1]
+    backup_words = (POC / "backup.sh").read_text()
+    assert all(part in backup_words for part in enough.split("|"))
     assert "--keep" not in block  # an ordinary backup: the schedule cleans it up
 
 

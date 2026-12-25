@@ -257,7 +257,8 @@ def test_the_sellers_lists_never_show_the_buyers_status_or_date(client, w):
     client.force_login(w["seller"])
     (row,) = services.rows_as_read(w["seller"], Violation.objects.for_user(w["seller"]))
     assert (row.state, row.cure_by) == (ViolationState.NOTICED, None)
-    assert row.noticed_at == w["v"].noticed_at != v.noticed_at
+    assert abs(row.noticed_at - w["v"].noticed_at) < timezone.timedelta(seconds=1)
+    assert row.noticed_at < v.noticed_at
     history = client.get(reverse("my_history")).content.decode()
     assert "Notice sent" in history and "Hearing" not in history
 

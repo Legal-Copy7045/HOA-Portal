@@ -290,9 +290,15 @@ if [ -z "${PREVIEW:-}" ] && [ "$AHEAD" -eq 0 ] && [ "${HOA_UPDATE_BACKUP:-1}" !=
     echo "This release changes the database, but the portal is not all running, so no backup can be taken first; going on (the nightly backup is the way back)."
   elif [ -n "$MIGRATIONS" ]; then
     echo "==> This release changes the database: taking a backup of the portal as it is first"
-    PRE_OUT="$(bash "$APP_DIR/infra/poc/backup.sh" --before-update 2>&1)" || {
-      printf '%s\n' "$PRE_OUT" | tail -5 >&2
-      stop 18 backup-failed "The backup before the update failed, so nothing was installed."
+    PRE_OUT="$(bash "$APP_DIR/infra/poc/backup.sh" 2>&1)" || {
+      # Only the off-site copy failed: this backup is for going back on this server, and an
+      # update must not wait for the bucket to answer.
+      if grep -qE 'off-site copy failed; the copy on this server is complete|the backup is off-site, but' <<<"$PRE_OUT"; then
+        echo "WARNING: the backup before the update is complete on this server, but its off-site copy failed or could not be recorded."
+      else
+        printf '%s\n' "$PRE_OUT" | tail -5 >&2
+        stop 18 backup-failed "The backup before the update failed, so nothing was installed."
+      fi
     }
     PRE_STAMP="$(sed -n 's|^Backup done: .*/||p' <<<"$PRE_OUT" | tail -1)"
     echo "    Backup before the update: ${PRE_STAMP:-taken} (Restore from a backup lists it)."
