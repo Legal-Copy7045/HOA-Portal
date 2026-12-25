@@ -4,7 +4,7 @@
   match: ["^unit:operations/tests/test_catch_up_part39\\.py::test_(an_approval|a_page)"]
 - feature: "The record of a private decision closes at once to the member it is about, opens for a sole board member, and no packet names a record withheld from a member"
   since: "0.183.1"
-  match: ["^unit:governance/tests/test_catch_up_part39\\.py::test_(a_packet|nor_one|a_coming|the_vote_record|the_nightly|what_was)"]
+  match: ["^unit:governance/tests/test_catch_up_part39\\.py::test_(a_packet|nor_one|a_coming|the_vote_record|no_packet|what_)"]
 - feature: "The earlier certified copy of the minutes stays available while the corrected one is scanned"
   since: "0.183.1"
   match: ["^unit:governance/tests/test_catch_up_part39\\.py::test_the_earlier"]
