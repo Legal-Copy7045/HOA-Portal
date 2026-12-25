@@ -254,3 +254,23 @@ def pays(obj, lot_id: int, account_id) -> bool:
         .filter(resale_id=obj.pk, payoff_cents__isnull=False)
         .exists()
     )
+
+
+def keep_payment(obj, entry) -> None:
+    """Remember the payment that paid this request's payoff page."""
+    from ledger.models import ResaleRequest
+
+    ResaleRequest.objects.unscoped("payoff: the closing's payment").filter(pk=obj.pk).update(
+        closing_payment=entry
+    )
+
+
+def certificate_issued(lot_id: int, account_id) -> bool:
+    """Has a resale certificate been issued for this seller's account?"""
+    from ledger.models import ResaleRequest
+
+    return (
+        ResaleRequest.objects.unscoped("payoff: the sale's certificate")
+        .filter(lot_id=lot_id, account_id=account_id, purpose=ResaleRequest.SALE, state="issued")
+        .exists()
+    )

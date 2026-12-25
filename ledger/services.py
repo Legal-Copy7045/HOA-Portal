@@ -947,9 +947,7 @@ def record_payment(
 
         pays_page = payoffs.pays(closing, lot.pk, account_id)
         if pays_page:
-            ResaleRequest.objects.unscoped("payoff: the closing's payment").filter(
-                pk=closing.pk
-            ).update(closing_payment=entry)
+            payoffs.keep_payment(closing, entry)
         if (method or "").strip().lower() == "check" and actor is not SYSTEM:
             _charge_check_fee(entry, closing=pays_page, actor=actor, request=request)
     return entry
@@ -3197,12 +3195,7 @@ def request_resale(
 
     payoff_only = purpose != ResaleRequest.SALE
     account_id = current_account_id(lot.pk)
-    if (
-        purpose == ResaleRequest.PAYOFF_SALE
-        and not ResaleRequest.objects.unscoped("payoff: the sale's certificate")
-        .filter(lot=lot, account_id=account_id, purpose=ResaleRequest.SALE, state="issued")
-        .exists()
-    ):
+    if purpose == ResaleRequest.PAYOFF_SALE and not payoffs.certificate_issued(lot.pk, account_id):
         raise LedgerError(
             "No resale certificate has been issued for this sale yet. Ask for the resale "
             "certificate: its payoff page comes with it."

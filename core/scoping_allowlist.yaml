@@ -1919,9 +1919,16 @@
 "ledger/payment_slips.py":
   "homes": {uses: 1, reason: "payment slips: every home"}
   "slips": {uses: 1, reason: "payment slips: the home's installments"}
+"ledger/payoff.py":
+  "certificate_issued": {uses: 1, reason: "yes or no only: was a certificate issued for the account the caller asks for (request_resale checked the home)"}
+  "closing_payment_ids": {uses: 1, reason: "ids only, of one home's closing payments, for the move of entries when its sale is recorded"}
+  "figures": {uses: 1, reason: "internal: the caller holds a request already scoped to the reader"}
+  "keep_payment": {uses: 1, reason: "writes the link on the one request record_payment checked with pays()"}
+  "pays": {uses: 1, reason: "yes or no only, for a request the caller already holds"}
 "ledger/period_statements.py":
   "download": {uses: 1, reason: "period statement account"}
 "ledger/resale.py":
+  "_account_number": {uses: 1, reason: "the pinned account of a request already scoped to the reader"}
   "_prefill": {uses: 3, reason: "resale certificate prefill for the board member preparing it: the last certificate and settings"}
   "current_insurance": {uses: 1, reason: "resale certificate insurance"}
   "facts": {uses: 2, reason: "resale certificate; resale certificate facts"}
@@ -1946,6 +1953,7 @@
   "take_back_check_fee": {uses: 1, reason: "reversing a payment: its own fee, found by the payment the caller was authorized for"}
 "ledger/services.py":
   "_actual_for": {uses: 1, reason: "ledger service"}
+  "_contribution_payments": {uses: 1, reason: "ids only, of one home's contribution payments, for the duplicate check of a recorded payment"}
   "_correct": {uses: 1, reason: "ledger service: corrected resale certificate (workflow step)"}
   "_duplicate_reference": {uses: 1, reason: "duplicate check"}
   "_issue": {uses: 1, reason: "ledger service"}
@@ -2002,6 +2010,7 @@
   "set_case_follow_up": {uses: 1, reason: "follow-up"}
   "special_installments_not_posted": {uses: 1, reason: "installments of one home, for its autopay charge (callers check the payer)"}
   "statement_pdf": {uses: 1, reason: "ledger service"}
+  "tell_resale_requested": {uses: 1, reason: "internal: emails those who issue it about a request just made"}
   "uncharged_since_owner": {uses: 2, reason: "charges since the owner"}
   "upcoming_charges": {uses: 1, reason: "ledger service"}
   "upcoming_within": {uses: 1, reason: "ledger service"}
