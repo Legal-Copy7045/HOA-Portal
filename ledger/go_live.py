@@ -406,12 +406,16 @@ def board_items(user, today: datetime.date | None = None) -> list:
     from core.my_items import Item
     from core.policy import can
 
+    # Who may act first: nothing is read for anyone else, on any page's menu.
+    can_open, can_set = can(user, mailhold.OPEN), can(user, "community.manage_rules")
+    if not (can_open or can_set):
+        return []
     first = first_charge_on()
     today = today or timezone.localdate()
     if first is None or today < first - datetime.timedelta(days=BOARD_ITEM_DAYS):
         return []
     out = []
-    if mailhold.active() and can(user, mailhold.OPEN):
+    if can_open and mailhold.active():
         out.append(
             Item(
                 "Finance overview",
@@ -426,11 +430,7 @@ def board_items(user, today: datetime.date | None = None) -> list:
                 action_url=reverse("mail_hold_open"),
             )
         )
-    if (
-        today < first
-        and can(user, "community.manage_rules")
-        and rule_origin("dues.auto_post") != "recorded"
-    ):
+    if can_set and today < first and rule_origin("dues.auto_post") != "recorded":
         link = reverse("community_settings") + "#rule-dues.auto_post"
         out.append(
             Item(
