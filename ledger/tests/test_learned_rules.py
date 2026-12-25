@@ -142,3 +142,52 @@ def test_the_months_list_goes_out_on_a_later_morning_and_once(w, monkeypatch):
     assert learned_rules.send_summary(later) == 1
     assert learned_rules.send_summary(later + datetime.timedelta(days=1)) == 0
     assert len(told) == 1 and len(learned_rules.recent()) == 1
+
+
+@pytest.mark.parametrize("state", ["draft", "pending_approval", "approved"])
+@pytest.mark.parametrize("cents", [2200, 2350])
+def test_a_line_naming_a_vendor_with_an_open_bill_is_left_to_a_person(w, state, cents):
+    """Booked by a rule, the cost would be there twice once the bill is approved."""
+    from operations.models import ExpenseCategory, Invoice, Vendor
+
+    allow(w)
+    coded(w)
+    assert learned_rules.learn() == 1
+    bill = Invoice.objects.create(
+        vendor=Vendor.objects.create(name="Brightwater Electric"),
+        number="E-1",
+        invoice_date=datetime.date(2026, 10, 20),
+        amount_cents=cents,
+        category=ExpenseCategory.objects.create(code="5300", name="Electricity"),
+        state=state,
+        entered_by=w["manager"],
+    )
+    line = _line(w["op"], datetime.date(2026, 10, 24), -2200, NAME)
+    coding.apply_rules()
+    assert line in coding.unhandled_lines()
+    Invoice.objects.filter(pk=bill.pk).update(state="void")
+    coding.apply_rules()
+    assert GLEntry.objects.filter(transaction=line, rule__isnull=False).exists()
+
+
+def test_an_upload_not_entered_yet_keeps_its_vendors_line_from_the_rules(w):
+    from operations.bill_models import BillReading
+
+    allow(w)
+    coded(w)
+    learned_rules.learn()
+    upload = BillReading.objects.create(
+        state="read", proposal={"vendor_name": "Brightwater Electric"}, created_by=w["manager"]
+    )
+    line = _line(w["op"], datetime.date(2026, 10, 24), -2200, NAME)
+    other = _line(w["op"], datetime.date(2026, 10, 25), -2200, "QUILLFEATHER PONDS")
+    assert coding._vendor_bill_open([line, other]) == {line.pk}
+    BillReading.objects.filter(pk=upload.pk).update(set_aside_at=timezone.now())
+    assert coding._vendor_bill_open([line, other]) == set()
+
+
+def test_money_in_teaches_nothing(w):
+    """Owner payments booked by mistake: a rule would hide the next ones."""
+    allow(w)
+    coded(w, cents=(2000, 2200, 2400), key="other_income")
+    assert learned_rules.learn() == 0
