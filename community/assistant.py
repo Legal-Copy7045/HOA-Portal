@@ -17,6 +17,12 @@ a link to the next step, or "Ask the board". The owner's rules:
   on the setup wizard's Governing documents step (``community.docread``)
   that owners can see. A document whose title says Draft or Proposed is left
   out (owner: drafts are ignored until adopted).
+* How-tos (D-ASSISTANT-HOWTO, owner 2026-12-23): "how do I send a written consent?" gets the
+  steps from ``community/howtos.py``, word for word, with a button to the page. The AI picks
+  which one fits and writes the short line above it, never a step.
+* The board's manuals (D-ASSISTANT-MANUALS, owner 2026-12-23): a board member's "why" or "what
+  if" that no how-to or document answers is looked up in ``community/manuals.py``, and the
+  manual's own words are quoted with its name and section.
 * A question that names one document ("what do the bylaws say about
   fences") is searched across ALL of them (owner 2026-12-17), and the answer
   says when the named document is silent.
@@ -39,6 +45,7 @@ import hashlib
 import logging
 import re
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 from django.db import transaction
 from django.db.models import F, Q, Sum
@@ -46,8 +53,8 @@ from django.http import Http404
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
-from community import acorn_lines, assistant_mine
-from core import policy
+from community import acorn_lines, assistant_mine, figures, howtos, manuals
+from core import contact_numbers, policy, rate_limit
 
 log = logging.getLogger(__name__)
 
@@ -122,6 +129,10 @@ def _periods(now=None):
     return usage.periods(now)
 
 
+# Questions of one person kept in a day while the AI can't be used.
+FAILED_KEPT = 10
+
+
 def uses(user, now=None) -> dict:
     from community.models import AssistantUse
 
@@ -194,7 +205,12 @@ def used_up_words(user) -> str:
 # --- Personal details out -------------------------------------------------------------------
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
-PHONE = re.compile(r"(?<!\w)(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\w)")
+# Between the groups: one space, dot or dash, or a dash with spaces or a line break around it
+# ("(610) 555 - 0134"; 0.171.5 review).
+_PHONE_GAP = r"(?:[ \t]{0,3}[\u2010-\u2015-](?:[ \t]{0,3}\r?\n)?[ \t]{0,3}|[\s.])?"
+PHONE = re.compile(
+    rf"(?<!\w)(\+?1{_PHONE_GAP})?\(?\d{{3}}\)?{_PHONE_GAP}\d{{3}}{_PHONE_GAP}\d{{4}}(?!\w)"
+)
 # "lot 12", "lots 12 and 13", "my lot is 12", "unit no. 4" (whole-codebase review
 # 2026-12-18 M-2: "my lot is 12" and "lots 12 and 13" went to the AI).
 # Also "lot-12", "Lot12", "unit 7b", "lots 12-14", "the house numbered 22" (release 0.132.0
@@ -221,8 +237,15 @@ _ORDINALS = (
 )
 # "twenty two", "twenty-two" and "twentytwo" (review SIR-008).
 NUMBER_WORD = rf"(?:(?:{_TENS})(?:[\s-]*(?:{_DIGITS}))?|{_TEENS}|{_DIGITS})"
+# A house number in words, hundreds included ("one hundred twelve", "twelve hundred and
+# five", "one twelve"; stand-in SIR-962; "one oh five", "a thousand and five": SIR-992).
+# At most six parts, so it never backtracks far.
+_HOUSE_NUMBER = (
+    rf"(?:(?:a\s+(?:hundred|thousand)|{NUMBER_WORD})"
+    rf"(?:[\s-]+(?:and\s+)?(?:hundred|thousand|oh|zero|{NUMBER_WORD})){{0,5}})"
+)
 # A digit or a word, so a mixed list ("lot 12 and thirteen") goes whole (review SIR-008).
-_ANY_NUMBER = rf"(?:\d{{1,4}}[a-z]?|{NUMBER_WORD})"
+_ANY_NUMBER = rf"(?:\d{{1,4}}[a-z]?|{_HOUSE_NUMBER})"
 # Words after a number that make it a count, not a lot ("my home one of the lots",
 # "my house two doors down"; catch-up #308).
 # "of" counts only before "the lots", "us" and the like, never "of Hillcrest" or "of the plat"
@@ -238,6 +261,14 @@ LOT_WORDS = re.compile(
     rf"\s*{_ANY_NUMBER}(?:{_LIST_SEP}{_ANY_NUMBER})*\b",
     re.I,
 )
+# A distance: a plural measure and where from. "the house twenty two yard light" and "lot
+# twelve yard" name a home (release 0.166 review SEC-001).
+_LENGTH_AFTER = re.compile(
+    r"\s+(?:feet|yards|miles|inches)\s+(?:from|away|off|behind|apart|back)\b", re.I
+)
+_A_HOUSE = re.compile(r"(?:homes?|houses?)\b", re.I)
+# "lot twelve and a hundred feet from the road" still names the lot.
+_LISTED = re.compile(r"\b(?:and|or|to|through)\b|[,&]", re.I)
 _COUNT_AFTER = re.compile(rf"\s+(?:{_NOT_A_LOT_AFTER})\b", re.I)
 # A count is one plain number word ("two doors down"); a compound ("forty one"), a digit or
 # the end of a range never is (release 0.145 review SIR-010, SIR-510, SIR-511).
@@ -252,7 +283,14 @@ def _lot_words(m: re.Match) -> str:
     #308), and in a list only a last plain number word joined by "and", a comma, "&" or "or"
     is spared ("lot twelve and two other homes"). Anything else goes whole: a lot number
     never reaches the AI to keep a count readable (release 0.145 reviews SIR-001, SIR-505,
-    SIR-010, SIR-510)."""
+    SIR-010, SIR-510). A distance is no house number ("my house a hundred feet from
+    the road"; stand-in SIR-5956)."""
+    if (
+        _A_HOUSE.match(m.group(0))
+        and _LENGTH_AFTER.match(m.string, m.end())
+        and not _LISTED.search(m.group(0))
+    ):
+        return m.group(0)
     if not _COUNT_AFTER.match(m.string, m.end()):
         return f"{m.group(1)} {REMOVED}"
     numbers = m.group(0)[len(m.group(1)) :]
@@ -272,7 +310,7 @@ ORDINAL_LOT = re.compile(
     re.I,
 )
 LABELLED_NUMBER_WORDS = re.compile(
-    rf"\b(number|no\.|account|acct\.?|ref\.?|reference)(\s*(?:is|#|:|no\.?))*\s*{NUMBER_WORD}\b",
+    rf"\b(number|no\.|account|acct\.?|ref\.?|reference)(\s*(?:is|#|:|no\.?))*\s*{_HOUSE_NUMBER}\b",
     re.I,
 )
 
@@ -282,8 +320,39 @@ STREET_WORDS = (
     r"boulevard|blvd|terrace|ter|trail|trl|run|pike|hollow|ridge|view|farms?"
 )
 _NOT_A_STREET_NAME = (
-    r"of|the|a|an|more|other|another|way|ways|or|and|to|in|on|at|by|for|my|our|your"
+    r"of|the|a|an|more|other|another|way|ways|or|and|to|in|on|at|by|for|my|our|your|"
+    r"takes?|took|taken|taking"  # "did the two hearings take place?" (stand-in SIR-4507)
 )
+# Street kinds that are also everyday words ("one parking place", "one dog run"): after a
+# number written as words they make an address only with a capitalized name (catch-up #325).
+_PLAIN_STREET_WORDS = (
+    r"street|st|avenue|ave|road|rd|drive|dr|lane|ln|boulevard|blvd|terrace|ter|trail|trl|"
+    r"pike|circle|cir"
+)
+_EVERYDAY_STREET_WORDS = r"court|ct|way|place|pl|run|hollow|ridge|view|farms?"
+# Words that follow a count of ten or more, not a house number ("a twelve foot run of
+# fence", "twenty may run"): no address in lower case without a lead-in.
+_COUNT_UNIT = (
+    r"feet|foot|inch(?:es)?|yards?|miles?|acres?|"
+    r"parking|years?|months?|weeks?|days?|hours?|minutes?|times?|percent|"
+    r"per|each|every|use|share|reserve|book|visit|change|play|hold|need|want|have|get|"
+    r"that|who|which|may|can|will|could|should|must|would|still|also|board"
+)
+_COUNTED_WORD = _COUNT_UNIT + (
+    r"|people|men|women|children|kids|dogs|cats|cars?|members|owners|residents|homes|houses|lots|units|families|households|neighbou?rs|volunteers|candidates|"
+    r"directors|homeowners|tenants|renters|guests|visitors|votes|signatures|pets|trees|steps"
+)
+# A number is never a street's name here ("can one hundred twenty run"; SIR-1041).
+_NUMBER_PART = rf"hundred|thousand|{_TENS}|{_TEENS}|{_DIGITS}"
+# A house number in words that is ten or more, so a small count ("two pickleball court
+# lights") is left alone (stand-in SIR-1011, SIR-1022).
+_BIG_HOUSE_NUMBER = (
+    rf"(?=(?:(?:a|{_DIGITS})[\s-]+)?(?:{_TEENS}|{_TENS}|hundred|thousand|oh|zero)){_HOUSE_NUMBER}"
+)
+# A street name word, punctuated too ("O'Malley", "St.", "Smith-Jones"; catch-up #325).
+# A period only in a known abbreviation, so a sentence end is never crossed ("3 cars. Drive";
+# stand-in SIR-513, SIR-519).
+_NAME_WORD = r"(?:(?:St|Mt|Ft)\.|[A-Za-z][A-Za-z'\u2019-]*)"
 HASH_NUMBER = re.compile(r"#\s*\d+")
 SHORT_PHONE = re.compile(r"(?<!\w)\d{3}[\s.-]\d{4}(?!\w)")
 MONEY = re.compile(r"\$\s?\d[\d,]*(?:\.\d{1,2})?")
@@ -361,24 +430,39 @@ COMMON = frozenset(
 )
 
 
+def without_contacts(text: str) -> str:
+    """Emails, phone numbers and grouped account or card numbers out, before anything else
+    reads the digits (also in the drafts of motions)."""
+    text = contact_numbers.without(EMAIL.sub(REMOVED, text), REMOVED)
+    return _phones_out(text)
+
+
+def _phones_out(text: str) -> str:
+    return SHORT_PHONE.sub(REMOVED, PHONE.sub(REMOVED, text))
+
+
 def scrub(text: str, register=None) -> str:
     """Text with personal details replaced by "[removed]": emails, phone
     numbers, house numbers with a street, "#12", lot numbers, amounts, long
     numbers, and every name and street on the register (whole names, then
     single first or last names)."""
-    text = " ".join((text or "").split())
-    text = EMAIL.sub(REMOVED, text)
-    text = PHONE.sub(REMOVED, text)
-    text = SHORT_PHONE.sub(REMOVED, text)
+    # Phone numbers again once the spaces are single: "610  555  0134" (0.171.1 review).
+    text = _phones_out(" ".join(without_contacts(text or "").split()))
     text = MONEY.sub(REMOVED, text)
     text = _amounts_out(text)
     streets, names, words = register if register is not None else _register_words()
     common = _common_names(names)
     for street in streets:
-        text = re.sub(rf"\b\d+[a-z]?\s+{re.escape(street)}\b", REMOVED, text, flags=re.I)
+        # The number in digits or in words, in any case ("twelve oak court"; SIR-955).
+        text = re.sub(
+            rf"\b(?:\d+[a-z]?|{_HOUSE_NUMBER})\s+{re.escape(street)}\b(?:\s+(?:{STREET_WORDS})\b)?",
+            REMOVED,
+            text,
+            flags=re.I,
+        )
     # Any house number followed by a street-like word ("14 Elm Dr").
     text = re.sub(
-        rf"\b\d{{1,5}}[a-z]?\s+(?:[A-Za-z]+\s+){{0,2}}(?:{STREET_WORDS})\b\.?",
+        rf"\b\d{{1,5}}[a-z]?\s+(?:{_NAME_WORD}\s+){{0,2}}(?:{STREET_WORDS})\b\.?",
         REMOVED,
         text,
         flags=re.I,
@@ -386,9 +470,66 @@ def scrub(text: str, register=None) -> str:
     # The same, with the house number written as words ("twenty two Oak Lane", review SIR-008).
     # A street name comes between them: "one way" or "one more run" is no address
     # (catch-up #308).
+    # A street kind that is also an everyday word needs a capitalized name ("one parking
+    # place" stays; "twelve Oak Court" goes; catch-up #325).
     text = re.sub(
-        rf"\b{NUMBER_WORD}\s+(?:(?!(?:{_NOT_A_STREET_NAME})\b)[A-Za-z]+\s+){{1,2}}"
-        rf"(?:{STREET_WORDS})\b\.?",
+        rf"\b(?i:{_HOUSE_NUMBER})\s+(?:(?!(?i:{_NOT_A_STREET_NAME})\b)(?:{_NAME_WORD})\s+){{1,2}}"
+        rf"(?i:{_PLAIN_STREET_WORDS})\b\.?",
+        REMOVED,
+        text,
+        flags=re.I,
+    )
+    text = re.sub(
+        rf"\b(?i:{_HOUSE_NUMBER})\s+(?:(?!(?i:{_NOT_A_STREET_NAME})\b)"
+        rf"(?:(?:St|Mt|Ft)\.|[A-Z][A-Za-z'\u2019-]*)\s+){{1,2}}(?i:{_EVERYDAY_STREET_WORDS})\b\.?",
+        REMOVED,
+        text,
+    )
+    # Typed in lower case, an everyday street kind is an address after "at", "on",
+    # "address is" or "lives" ("my mother lives at fourteen maple hollow"; stand-in SIR-512).
+    text = re.sub(
+        rf"\b(at|on|off|near|lives?|living|address(?:\s+is|:)?)\s+{_HOUSE_NUMBER}\s+"
+        rf"(?:(?!(?:{_NOT_A_STREET_NAME})\b){_NAME_WORD}\s+){{1,2}}(?:{_EVERYDAY_STREET_WORDS})\b\.?",
+        lambda m: f"{m.group(1)} {REMOVED}",
+        text,
+        flags=re.I,
+    )
+    # Without one, a number of ten or more is a house number when the word after it is
+    # not a counted thing ("a fence like twelve birch court"; CodeRabbit, PR 463).
+    text = re.sub(
+        rf"\b{_BIG_HOUSE_NUMBER}\s+"
+        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNTED_WORD}|{_NUMBER_PART})\b){_NAME_WORD}\s+)"
+        rf"{{1,2}}(?:{_EVERYDAY_STREET_WORDS})\b\.?",
+        REMOVED,
+        text,
+        flags=re.I,
+    )
+    # A counted thing may also be a street's name ("twelve tall trees court"): with a street
+    # kind that is never a verb, it is an address (catch-up #511).
+    text = re.sub(
+        rf"\b{_BIG_HOUSE_NUMBER}\s+"
+        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNT_UNIT}|{_NUMBER_PART})\b){_NAME_WORD}\s+)"
+        r"{1,2}(?:(?:court|ct|hollow|ridge)\b\.?|(?:place|pl)(?=\s*(?:[.,;:!?)]|$)))",
+        REMOVED,
+        text,
+        flags=re.I,
+    )
+    # A verb right after the number is a street's name when the street kind ends the phrase
+    # ("like twelve reserve court?"); "two families book court?" is a count (0.171.1 CodeRabbit).
+    text = re.sub(
+        rf"\b(?!one\b){_HOUSE_NUMBER}\s+(?:use|share|reserve|book|visit|change|play|hold)\s+"
+        r"(?:court|ct|place|pl|hollow|ridge)(?=\s*(?:[.,;:!?)]|$))",
+        REMOVED,
+        text,
+        flags=re.I,
+    )
+    # Two to nine before a singular street kind that ends the phrase ("a fence like two birch
+    # court"): a count would say "courts" (SIR-1033). "two pickleball court lights" stays,
+    # and so does "when did the two hearings take place?" (stand-in SIR-4507).
+    text = re.sub(
+        rf"\b(?!one\b)(?:{_DIGITS})\s+"
+        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNT_UNIT}|{_NUMBER_PART})\b){_NAME_WORD}\s+)"
+        r"{1,2}(?:court|ct|place|pl|hollow|ridge)(?=\s*(?:[.,;:!?)]|$))",
         REMOVED,
         text,
         flags=re.I,
@@ -529,15 +670,15 @@ def _setting_passages() -> list[dict]:
         except Exception:  # a rule that can't be read is left out
             log.warning("assistant setting unreadable", extra={"rule": spec.key})
             continue
-        text = f"{spec.label}: {shown or 'not set'}."
+        text = f"{spec.shown_label}: {shown or 'not set'}."
         if spec.help:
-            text += f" {spec.help}"
+            text += f" {spec.shown_help}"
         out.append(
             {
                 "source": "setting",
                 "kind": "rule",
                 "title": rules.group_title(spec.group) if spec.group else "Settings",
-                "label": f"Setting: {spec.label}",
+                "label": f"Setting: {spec.shown_label}",
                 "url": rules_url,
                 "text": text,
             }
@@ -722,17 +863,23 @@ def _document_passages(kind: str, document) -> list[dict] | None:
     """None when the document has no text the portal can read. The text is kept word for
     word: quotes show it as written (owner 2026-12-18, a "[removed]" inside a Declaration
     quote). Names and addresses are taken out only on the way to the AI (``ask``)."""
-    from community import docread
+    from community import docread, scantext
 
-    ok, _why = docread.readable(document)
-    if not ok:
-        return None
+    pages = None
     version = document.current_version
-    with version.file.open("rb") as fh:
-        data = fh.read(docread.FILE_LIMIT + 1)
-    if len(data) > docread.FILE_LIMIT:
-        return None
-    pages = docread.extract_pages(data, version.content_type)
+    # A scan read by the worker (D-SCAN-TEXT): its agreed and checked text, also when
+    # the scan is larger than the reader's own limit.
+    if version is not None and docread.downloadable_now(version):
+        pages = scantext.pages_for(version)
+    if pages is None:
+        ok, _why = docread.readable(document)
+        if not ok:
+            return None
+        with version.file.open("rb") as fh:
+            data = fh.read(docread.FILE_LIMIT + 1)
+        if len(data) > docread.FILE_LIMIT:
+            return None
+        pages = docread.extract_pages(data, version.content_type)
     if not pages:
         return None
     name = KIND_NAMES.get(kind, "Document") if kind != "amendment" else document.title
@@ -769,7 +916,9 @@ def scrub_passage(text: str, register=None) -> str:
     """A document passage with the register's names, addresses, emails and
     phone numbers removed (signature pages, exhibits): it may go to the AI."""
     register = register if register is not None else _register_words()
-    lines = [scrub(line, register) for line in (text or "").split("\n")]
+    # Over the lines first: a number below its label, or broken over two lines (EXP-002).
+    text = contact_numbers.without(text or "", REMOVED)
+    lines = [scrub(line, register) for line in text.split("\n")]
     return "\n".join(lines)
 
 
@@ -872,7 +1021,7 @@ def fingerprint(
     """Changes when a guide, a document, a setting or the register changes (the
     register is kept in it so the library is rebuilt when a person is renamed, Aikido
     2026-12-17, PR 211; passages are scrubbed with it on the way to the AI)."""
-    from community import docread, guides
+    from community import docread, guides, scantext
 
     h = hashlib.sha256(f"split:{SPLIT_VERSION}".encode())
     for slug in guides.SLUGS:
@@ -882,7 +1031,7 @@ def fingerprint(
         ok, _why = docread.readable(document)
         h.update(
             f"|{kind}:{document.pk}:{document.current_version_id}:{document.title}:"
-            f"{document.dated_on}:{ok}".encode()
+            f"{document.dated_on}:{ok}:{scantext.marker(document)}".encode()
         )
     for p in settings if settings is not None else _setting_passages():
         h.update(f"|{p['label']}={p['text']}".encode())
@@ -1087,6 +1236,18 @@ ABOUT_A_DOCUMENT = frozenset(
 # The How it works pages are long and say a little about many things: at most this many of
 # them among the passages sent, so a document's own section is never crowded out.
 MAX_HELP_PASSAGES = 2
+MAX_NEAR = 2  # how-tos offered when the AI found no answer
+STEPS_LINE = "Here's how."
+# Over the steps for a "Can I ...?" question: never words that read as permission.
+LEAVE_LINE = "This is where to start."
+APPROVAL_LINE = "I can't tell you yes or no, but this is how to ask."
+ASKS_APPROVAL = "start-a-home-change-request-arc"  # the how-to whose steps ask for approval
+MANUAL_SAYS = "Here's what the manual says."
+MANUAL_LINE = (
+    "This is how the portal works. The governing documents come first, and the board can change "
+    "who approves a step."
+)
+OTHERS_LINE = "That part of the portal's work is someone else's to do."
 
 
 def terms(question: str) -> list[str]:
@@ -1177,9 +1338,9 @@ def scrub_unknown_names(text: str) -> str:
     ``learn_synonyms`` already uses). Searching the library still uses the
     whole question, so no search word is lost; the first word of a sentence
     and the portal's own names stay."""
-    library = _library_words_cached()
-    if not library or not text:
+    if not text:
         return text
+    library = _library_words_cached()  # none before it is first built: every such word goes (#574)
     out = []
     start = True
     for tok in re.split(r"(\s+)", text):
@@ -1194,6 +1355,7 @@ def scrub_unknown_names(text: str) -> str:
                 word[:1].isupper()
                 and not word.isupper()
                 and low not in library
+                and low not in howtos.own_words()
                 and low not in STOP
                 and low not in KEEP_CAPITALISED
                 # 0.138.0 review BUG-03: a product or brand word the owners' list knows
@@ -1314,7 +1476,86 @@ def allowed(user, request=None) -> dict:
     pages = []
     if helpdocs.enabled(request):
         pages = [t.slug for t in helpdocs.topics_for(user, request)]
-    return {"guides": slugs, "settings": settings, "approvals": approvals, "help": pages}
+    return {
+        "guides": slugs,
+        "settings": settings,
+        "approvals": approvals,
+        "help": pages,
+        # Step-by-step how-tos, each by its own permission and switch (D-ASSISTANT-HOWTO).
+        "howtos": howtos.keys_for(user, request, board_view=board_view),
+        # The manuals' sections, a board member's only (D-ASSISTANT-MANUALS).
+        "manuals": manuals.sections_for(user, board_view=board_view),
+    }
+
+
+def guides_to_pick_from(user, scope: dict, request=None) -> list[howtos.HowTo]:
+    """The how-tos whose titles the AI may pick from (D-ASSISTANT-PICK). Everyone: those they may
+    use. A board or staff member also gets the titles of tasks someone else does, or that they do
+    in Board Mode: the answer names those and who does them, never their steps."""
+    keys = set(scope["howtos"])
+    if howtos.has_two_sides(user):
+        keys |= set(howtos.keys_for(user, request, board_view=True))
+    if scope["settings"]:
+        keys |= {h.key for h in howtos.all_howtos() if howtos.in_use(h, request)}
+    return [h for h in howtos.all_howtos() if h.key in keys]
+
+
+def closest(question: str, choices: list[howtos.HowTo], scope: dict) -> list[howtos.HowTo]:
+    """The fallback's guess: the steps this person may take where they are, and what fits best of
+    all when that is done elsewhere."""
+    here = search_howtos(question, [h for h in choices if h.key in scope["howtos"]])
+    return list(dict.fromkeys([*here, *search_howtos(question, choices)[: 1 if here else None]]))
+
+
+def search_howtos(question: str, among: list[howtos.HowTo]) -> list[howtos.HowTo]:
+    """The fallback when the AI can't be asked or picks nothing: the how-tos whose words fit the
+    question well, each task in it looked up on its own ("add a vendor and pay their invoice")."""
+    keys = [h.key for h in among]
+
+    def fits(text: str) -> list[howtos.HowTo]:
+        # Every word typed, "bylaws" and "rule" too: ``terms`` leaves out what names a document.
+        plain = [w for w in WORD.findall(text.lower()) if w not in STOP and w != "removed"]
+        extra = [w for w in terms(text) if w not in plain]
+        found = howtos.search(plain, keys, extra=extra, limit=howtos.MAX_SEARCHED)
+        return [f.howto for f in found if f.good]
+
+    whole = fits(question)
+    tasks = [found[0] for piece in howtos.split_question(question) if (found := fits(piece))]
+    tasks = list(dict.fromkeys(tasks))
+    if len(tasks) >= 2:
+        return tasks
+    return whole[:MAX_NEAR]
+
+
+@dataclass
+class Shown:
+    """Picked how-tos, as this person is shown them."""
+
+    howtos: list[howtos.HowTo] = field(default_factory=list)  # their steps, in working order
+    others: list[tuple[str, str]] = field(default_factory=list)  # (task, who does it)
+    board_mode: bool = False  # all of it is this person's own, in Board Mode (``others`` names it)
+
+
+def shown_to(user, picked: list[howtos.HowTo], scope: dict, request=None) -> Shown:
+    """What to show for the how-tos picked: the steps of those the person may take here, and by
+    name only the parts they can't, those between two shown ones included."""
+    mine_keys, wanted = set(scope["howtos"]), []
+    for h in picked[: howtos.MAX_PICKED]:
+        # A whole job that isn't theirs to do: its parts, when some of them are.
+        parts = h.key not in mine_keys and mine_keys & set(h.covers)
+        wanted += [howtos.get(k) for k in h.covers] if parts else [h]
+    ordered = howtos.in_order([h for h in dict.fromkeys(wanted) if howtos.in_use(h, request)])
+    mine = [h for h in ordered if h.key in scope["howtos"]]
+    rest = [h for h in ordered if h not in mine]
+    if mine and (howtos.has_two_sides(user) or scope["settings"]):
+        rest += [
+            h
+            for h in howtos.between(mine)
+            if h.key not in scope["howtos"] and h not in rest and howtos.in_use(h, request)
+        ]
+    others = [(h.title, howtos.done_by(h, user, request)) for h in rest]
+    here = bool(mine) or not rest or not all(howtos.open_to(h, user, request) for h in rest)
+    return Shown(mine[: howtos.MAX_PICKED], others, board_mode=not here)
 
 
 def find(question: str, limit: int = MAX_PASSAGES, *, scope: dict | None = None) -> list:
@@ -1368,7 +1609,25 @@ class Quote:
     text: str
     url: str
     cut: bool = False
-    source: str = "document"  # document, guide, help, community or setting
+    source: str = "document"  # document, guide, help, community, setting or manual
+
+
+@dataclass
+class Steps:
+    """A how-to as the answer shows it: its own words, never the AI's (D-ASSISTANT-HOWTO)."""
+
+    title: str
+    text: str
+    body: str  # the text with its [[button names]]
+    where: str  # "Board Mode": shown to a login with both sides
+    button: tuple[str, str]  # (label, url)
+
+    @property
+    def blocks(self) -> list[tuple[str, list[str]]]:
+        return [
+            (kind, [howtos.marked(line) for line in lines])
+            for kind, lines in howtos.split(self.body)
+        ]
 
 
 @dataclass
@@ -1396,13 +1655,35 @@ class Answer:
     # D-ACORN-APPROVAL: the helper's own line over an answer that needs someone's approval
     # ("I love purple, but it's not for me to decide!"). Chosen by the portal, never the AI.
     lead: str = ""
+    # D-ACORN-GUIDANCE: the summary rests (in part) on the board's guidance for Acorn, which is
+    # never quoted; the answer says it comes from the board.
+    guided: bool = False
+    # D-ASSISTANT-HOWTO: the steps the answer rests on, the best one first (open, the rest fold);
+    # ``board_mode``: a board member in the homeowner view asked for something done in Board Mode.
+    steps: list[Steps] = field(default_factory=list)
+    board_mode: str = ""  # that side's name ("Board Mode")
+    # No answer, but how-tos that fit the question well: offered as the closest, not as the answer
+    # (owner's question 2026-12-23), and still counted as unanswered.
+    near: list[Steps] = field(default_factory=list)
+    # Several tasks: ``steps`` are its parts, in working order (else other ways to do it), and
+    # ``others`` the parts someone else does, as (task, "a board member does this").
+    in_parts: bool = False
+    others: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def more_label(self) -> str:
+        if self.steps:
+            return "See the steps"
+        if self.others:
+            return "See who does it"
         if any(q.source == "document" for q in self.quotes):
             return "See more from the governing documents"
         if any(q.source == "community" for q in self.quotes):
             return "See more from the Community guide"
+        if self.guided and not self.quotes:
+            return "See more from what the board has told me"
+        if any(q.source == "manual" for q in self.quotes):
+            return "See more from the manuals"
         return "See more from the Help guide"
 
 
@@ -1557,9 +1838,16 @@ YES_NO = re.compile(
 # "without approval" clause to a later "if you get").
 _GAP = r"(?:\s+[\w']+){0,4}?"
 _YOU_CAN_IF = re.compile(
-    r"^(?:you\s+(?:can|may|could|are\s+allowed\s+to|'re\s+allowed\s+to)\b" + _GAP + r",?\s*)?"
+    r"^(?:you\s+(?:can|may|could|are\s+allowed\s+to|'re\s+allowed\s+to)\b(?!\s+(?:not|never)\b)"
+    + _GAP
+    + r",?\s*)?"
     r"(?:as\s+long\s+as|so\s+long\s+as|provided(?:\s+that)?|providing|if|once|but\s+only\s+"
     r"(?:if|after|once))\s+you\s+(?:first\s+)?(?:get|obtain|receive|have|secure)\s+",
+    re.I,
+)
+_PROHIBITION = re.compile(
+    r"^(?:you\s+(?:can't|cannot|can\s+not|may\s+not|mustn't|must\s+not|are\s+not|aren't|"
+    r"should\s+not|shouldn't|(?:(?:can|may|could)\s+)?never)|no\s+one|nobody|never|not)\b",
     re.I,
 )
 _NOT_WITHOUT = re.compile(
@@ -1589,7 +1877,11 @@ _NO_APPROVAL = re.compile(
     r"|\b(?:approv\w*|permission|consent|permit)\s+(?:is|are)\s+not\s+(?:needed|required)",
     re.I,
 )
-_FORBIDS = re.compile(r"\b(?:can't|cannot|can\s+not|may\s+not|must\s+not|mustn't|never)\b", re.I)
+_FORBIDS = re.compile(
+    r"\b(?:can't|cannot|can\s+not|may\s+not|must\s+not|mustn't|never)\b"
+    r"|\bno(?:body|\s+one)\s+(?:may|can|is\s+allowed)\b",
+    re.I,
+)
 
 
 def needs_approval(summary: str) -> bool:
@@ -1629,6 +1921,10 @@ def without_yes_or_no(summary: str) -> str:
     if says_none_needed(rest):
         # "You can repaint in the same color without approval": true as it stands.
         return rest[:1].upper() + rest[1:]
+    if _PROHIBITION.match(rest) and not _NOT_WITHOUT.match(rest):
+        # "No, you may not build, even with township approval": a refusal stays
+        # a refusal; only the opening "No" goes (catch-up #329 BUG-002, #331).
+        return rest[:1].upper() + rest[1:]
     for pattern in (_YOU_CAN_IF, _NOT_WITHOUT):
         m = pattern.match(rest)
         if m:
@@ -1667,6 +1963,29 @@ def _quote(p) -> Quote:
     if cut:
         text = text[:QUOTE_CHARS].rsplit(" ", 1)[0]
     return Quote(p.label, text, p.url, cut, p.source)
+
+
+def _steps(h: howtos.HowTo, user) -> Steps:
+    where = ""
+    if howtos.has_two_sides(user):
+        where = howtos.board_side_name(user) if h.side == "board" else h.where
+    return Steps(h.title, h.text, h.body, where, howtos.button(h))
+
+
+def _near(clean: str, user, request=None) -> Answer | None:
+    """The closest how-tos by their words, for a how question the AI can't be asked about."""
+    if not howtos.asks_how(clean):
+        return None
+    scope = allowed(user, request)
+    shown = shown_to(
+        user, closest(clean, guides_to_pick_from(user, scope, request), scope), scope, request
+    )
+    if shown.board_mode:
+        return Answer("not_found", board_mode=howtos.board_side_name(user))
+    if not shown.howtos:
+        return None
+    near = [_steps(h, user) for h in shown.howtos]
+    return Answer("not_found", near=near, others=shown.others)
 
 
 def pages_for(user, request=None) -> list[str]:
@@ -1718,8 +2037,11 @@ def _silent_note(question: str, cited: list) -> str:
     return ""
 
 
-def _record_question(text, audience, outcome, cited, *, actor=None, request=None) -> int | None:
+def _record_question(
+    text, audience, outcome, cited, *, actor=None, request=None, guidance=()
+) -> int | None:
     from community import assistant_insights
+    from community.community_guide import guidance_marks
     from community.models import AssistantQuestion
     from community.rules import rule
 
@@ -1740,15 +2062,23 @@ def _record_question(text, audience, outcome, cited, *, actor=None, request=None
     if int(rule("assistant.keep_days") or 0) <= 0:
         return None
     day = timezone.localdate()
+    try:
+        kept = assistant_insights.helper_kept(helper)
+    except Exception:
+        kept = ""
     row = AssistantQuestion.objects.create(
         # The day only (claims review SEC-002): never the moment someone asked.
         asked_at=timezone.make_aware(datetime.datetime(day.year, day.month, day.day)),
         audience=audience,
         text=text[:500],
         outcome=outcome,
-        sources="; ".join(p.label for p in cited)[:500],
+        # No answer although the board gave guidance: which (its saved copy), so the question
+        # comes back to the board's list until that guidance is changed (catch-up #545).
+        sources=guidance_marks(guidance)
+        if guidance and outcome == "not_found"
+        else "; ".join(p.label for p in cited)[:500],
         topic=topic,
-        helper=helper,
+        helper=kept,
     )
     return row.pk
 
@@ -1782,6 +2112,68 @@ def _daft_kind(question: str) -> str | None:
     return acorn_daft.kind_of(question)
 
 
+ASKS_WHY = re.compile(
+    r"\b(?:why|what if|what (?:happens?|does|is|are)|what['\u2019]s|how come|"
+    r"how (?:does|do|is|are)|when (?:does|do|is|are)|who (?:can|may|sees?|gets?)|does|explain)\b",
+    re.I,
+)
+
+
+_AMOUNT_NOW = re.compile(r"\(now: \$[\d,]+(?:\.\d\d)?\)")
+
+
+def _scrub_manual(text: str, register) -> str:
+    """A manual's words for the AI: scrubbed like any passage, but a setting that is an amount
+    stays, for it is the community's and nobody's own."""
+    amounts = _AMOUNT_NOW.findall(text)
+    parts = [scrub_passage(p, register) for p in _AMOUNT_NOW.split(text)]
+    return " ".join(f"{p} {a}".strip() for p, a in zip(parts, [*amounts, ""], strict=True))
+
+
+def _from_manuals(
+    question: str, sections: list[manuals.Section], register, actor, request
+) -> tuple[Answer, list] | None:
+    """The answer from the manuals' sections the AI picked, with the passages it rests on, or
+    None. Checked like any answer, and always shown with the manual's own words. Raises AIError."""
+    from core import ai
+
+    passages = manuals.choose(question, sections)
+    if not passages:
+        return None
+    sent = [
+        {"id": f"P{i + 1}", "label": p.label, "text": _scrub_manual(p.text, register)}
+        for i, p in enumerate(passages)
+    ]
+    result = ai.answer_question(
+        scrub_unknown_names(question),
+        sent,
+        pages_for(actor, request),
+        thinking=thinking(),
+        manual=True,
+    )
+    by_id = {s["id"]: p for s, p in zip(sent, passages, strict=True)}
+    ids = [i for i in result.get("passages") or [] if isinstance(i, str)]
+    cited = list(dict.fromkeys(by_id[i] for i in ids if i in by_id))[:3]
+    summary = _sentences(str(result.get("summary") or ""))
+    if (
+        result.get("found") is not True
+        or not cited
+        or not summary
+        or not supported(summary, cited, question)
+    ):
+        return None
+    # A part left out before it was sent is no word for a person: the quotes speak then.
+    summary = MANUAL_SAYS if REMOVED in summary else american(without_yes_or_no(summary))
+    found = Answer(
+        "answered",
+        summary=summary,
+        quotes=[_quote(p) for p in cited],
+        note=MANUAL_LINE,
+        next_step=_next_step(str(result.get("next_step") or ""), actor, request),
+    )
+    return found, cited
+
+
 def ask(question: str, *, actor, request=None, documents: bool = False) -> Answer:
     """Answer one question. Raises AssistantError for a refusal. ``documents``
     is "See more from the governing documents" under a quick answer: the AI
@@ -1798,6 +2190,11 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         raise AssistantError(
             f"That's a long one! Could you keep it under {MAX_QUESTION} characters?"
         )
+    if len(question) > 4 * MAX_QUESTION:
+        question = raw  # mostly spaces
+    # Read twice: as typed, since a line break tells a label from its number, and by ``scrub``
+    # with single spaces ("4111  1111  1111  1111").
+    typed = " ".join(without_contacts(question).split())
     from community import acorn_looks
 
     if acorn_looks.asks_about_me(raw):
@@ -1815,10 +2212,12 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # A clear question about their own records (D-ASSISTANT-QUICK): the portal answers it at
         # once, with no AI call and no question used. Anything it can't show here goes the
         # usual way, so the answer is the same as before, only quicker.
-        mine = assistant_mine.answer(quick, actor, request, raw)
+        mine = assistant_mine.answer(quick, actor, request, raw) or assistant_mine.no_home(
+            actor, quick
+        )
         if mine is not None:
             _record_question(
-                scrub_unknown_names(scrub(raw)),
+                scrub_unknown_names(scrub(typed)),
                 _audience(actor),
                 "mine",
                 [],
@@ -1829,17 +2228,43 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     if not ai_usage.usable():
         from community import helpers
 
+        near = _near(scrub(typed), actor, request)  # the portal's own steps need no AI
+        # Counted with the ones it couldn't answer, so an outage shows (#333 SIR-604): a
+        # person's first ones each day, as none of them counts against their own limit.
+        if not rate_limit.over(f"assistant-failed:{actor.pk}", FAILED_KEPT, window=86400):
+            ensure_library()  # the names to take out are found with its words
+            _record_question(
+                scrub_unknown_names(scrub(typed)),
+                _audience(actor),
+                "failed",
+                [],
+                actor=actor,
+                request=request,
+            )
+        if near is not None:
+            return near
         raise AssistantError(acorn_lines.unavailable(helpers.visit(request).helper))
     ensure_library()
-    clean = scrub(raw)
+    clean = scrub(typed)
     audience = _audience(actor)
-    passages = with_amendments(find(clean, scope=allowed(actor, request)))
+    scope = allowed(actor, request)
+    passages = with_amendments(find(clean, scope=scope))
+    # The step-by-step how-tos: the AI picks from their titles, the portal shows their steps.
+    asks_how = howtos.asks_how(clean)
+    choices = guides_to_pick_from(actor, scope, request)
+    likely = closest(clean, choices, scope)
+    shown = Shown()
+    guidance = _guidance_for(clean)
     answer = Answer(
         "not_found",
-        off_topic=not passages and not assistant_mine.personal(clean) and not on_topic(clean),
+        off_topic=not passages
+        and not guidance
+        and not assistant_mine.personal(clean)
+        and not on_topic(clean),
     )
     cited: list = []
-    if passages or assistant_mine.personal(clean):
+    why = bool(scope["manuals"] and ASKS_WHY.search(clean))
+    if passages or guidance or likely or asks_how or why or assistant_mine.personal(clean):
         use = _take_one(actor)  # raises AssistantError at the person's limit
         # Labels, titles and settings are scrubbed too (Aikido 2026-12-17, PR
         # 211): a document title or a setting could hold a name or address.
@@ -1852,29 +2277,60 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             }
             for i, p in enumerate(passages)
         ]
+        # The board's guidance for questions like this one (D-ACORN-GUIDANCE): scrubbed like a
+        # passage, sent after the passages and ranked below the rules.
+        notes = [
+            {"id": f"G{i + 1}", "text": scrub_passage(g.note, register)}
+            for i, g in enumerate(guidance)
+        ]
+        extra = {"guidance": notes} if notes else {}
+        titles = [{"id": f"T{i + 1}", "title": h.title} for i, h in enumerate(choices)]
+        if titles:
+            extra["guides"] = titles
+        listed = {f"M{i + 1}": m for i, m in enumerate(scope["manuals"])}
+        if listed:
+            extra["sections"] = [{"id": i, "title": m.listed} for i, m in listed.items()]
         try:
             result = ai.answer_question(
-                scrub_unknown_names(clean), sent, pages_for(actor, request), thinking=thinking()
+                scrub_unknown_names(clean),
+                sent,
+                pages_for(actor, request),
+                thinking=thinking(),
+                **extra,
             )
         except ai.AIError:
-            answer = Answer("failed")
+            answer = _near(clean, actor, request) or Answer("failed")
+            answer.outcome = "failed"
             # No answer: the question doesn't count against the person.
             _give_back(use)
         else:
             by_id = {s["id"]: p for s, p in zip(sent, passages, strict=True)}
             ids = [i for i in result.get("passages") or [] if isinstance(i, str)]
             cited = list(dict.fromkeys(by_id[i] for i in ids if i in by_id))[:3]
+            # Only ids from the list sent count: the AI can't name a guide of its own.
+            by_title = {t["id"]: h for t, h in zip(titles, choices, strict=True)}
+            ids = [i for i in result.get("guides") or [] if isinstance(i, str)]
+            picked = list(dict.fromkeys(by_title[i] for i in ids if i in by_title))
+            shown = shown_to(actor, picked[: howtos.MAX_PICKED], scope, request)
             for p in list(cited):
                 newest = _amendments_of(p, passages)
                 if newest and newest[0] not in cited:
                     cited.append(newest[0])  # the newest amendment always shows
-            # Checked against the passages as written, shown in American spelling (Aikido PR 240).
+            # The guidance notes the summary rests on: checked like passages, never quoted.
+            by_note = {n["id"]: SimpleNamespace(text=n["text"]) for n in notes}
+            note_ids = [i for i in result.get("guidance") or [] if isinstance(i, str)]
+            used = [by_note[i] for i in dict.fromkeys(note_ids) if i in by_note]
+            # Checked against the passages as written, shown in American spelling (Aikido PR 240);
+            # a repeat of a note is looked for in both spellings (catch-up #551).
             summary = _sentences(str(result.get("summary") or ""))
             if (
                 result.get("found") is True
-                and cited
+                and (cited or used)
                 and summary
-                and supported(summary, cited, clean)
+                and supported(summary, [*cited, *used], clean)
+                # Every note sent, also one the AI didn't list (0.172.0 review BUG-002).
+                and not _repeats_a_note(summary, list(by_note.values()), cited)
+                and not (notes and _loosens(summary, cited, clean))
             ):
                 summary = without_yes_or_no(summary)
                 answer = Answer(
@@ -1882,24 +2338,56 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                     summary=american(summary),
                     quotes=[_quote(p) for p in cited],
                     note=_silent_note(raw, cited),
-                    next_step=_next_step(str(result.get("next_step") or ""), actor, request),
-                    lead=_not_my_call(raw, summary, request),
+                    # Steps bring their own button.
+                    next_step=None
+                    if shown.howtos
+                    else _next_step(str(result.get("next_step") or ""), actor, request),
+                    # Pressing Approve in a board how-to is the asker's own call.
+                    lead=""
+                    if any(h.side == "board" for h in shown.howtos)
+                    else _not_my_call(raw, summary, request),
+                    guided=bool(used),
                 )
+            elif shown.howtos or (shown.others and not shown.board_mode):
+                # The how-tos answer it: the portal's own line stands over their steps.
+                cited = []
+                line = STEPS_LINE
+                if ASKS_LEAVE.search(raw) and not asks_how:
+                    asks = any(h.key == ASKS_APPROVAL for h in shown.howtos)
+                    line = APPROVAL_LINE if asks else LEAVE_LINE
+                answer = Answer("answered", summary=line if shown.howtos else OTHERS_LINE)
             else:
                 cited = []
+            if answer.outcome == "answered":
+                answer.steps = [_steps(h, actor) for h in shown.howtos]
+                # Numbered only when they are tasks of one job or were asked about together.
+                answer.in_parts = len(shown.howtos) > 1 and bool(
+                    howtos.one_job(shown.howtos) or howtos.split_question(clean)
+                )
+                answer.others = shown.others
             # Stage 2: the AI only names the kind of question; the figures
             # come from the person's own records and never go to the AI.
             intent = str(result.get("intent") or "none")
             if intent in assistant_mine.INTENTS and intent != "none":
                 mine = assistant_mine.answer(intent, actor, request, clean)
+                if mine is None and (answer.outcome != "answered" or answer.guided):
+                    # An account question from a login with no home's account: said plainly,
+                    # and never counted as a gap the guide could fill (owner 2026-12-21).
+                    mine = assistant_mine.no_home(actor, intent)
                 if mine is not None:
                     answer.outcome = "mine" if answer.outcome != "answered" else "answered"
                     answer.mine = mine
-            if answer.mine is None and intent in assistant_mine.INTENTS and intent != "none":
+            if answer.mine is not None and answer.steps and asks_how:
+                # "How do I change my auto-pay?": the steps lead, their own records fold.
+                answer.follow, answer.mine = answer.mine, None
+                answer.follow_label = assistant_mine.FOLLOW_LABELS.get(
+                    intent, answer.follow.heading
+                )
+            elif answer.mine is None and intent in assistant_mine.INTENTS and intent != "none":
                 # Their own records, but none the portal can show here: said plainly
                 # rather than with an unrelated card (owner 2026-12-18).
                 answer.cant_see = answer.outcome != "answered"
-            if answer.mine is None:
+            if answer.mine is None and answer.follow is None:
                 # A general question: the person's own records as a folded follow-on.
                 related = str(result.get("related") or "none")
                 if related in assistant_mine.FOLLOW_LABELS:
@@ -1911,16 +2399,275 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                         answer.follow_label = assistant_mine.FOLLOW_LABELS[related]
                 if answer.outcome == "answered" and assistant_mine.about_assessments(clean):
                     answer.budget = assistant_mine.budget_sets(actor, request)
+            ids = [i for i in result.get("sections") or [] if isinstance(i, str)]
+            look_in = list(dict.fromkeys(listed[i] for i in ids if i in listed))
+            if look_in and answer.outcome == "not_found" and answer.mine is None:
+                # No how-to, document or record answers it: the manuals' own words.
+                try:
+                    found = _from_manuals(clean, look_in, register, actor, request)
+                except ai.AIError:
+                    answer = _near(clean, actor, request) or Answer("failed")
+                    answer.outcome = "failed"
+                    _give_back(use)
+                else:
+                    if found is not None:
+                        found[0].follow, found[0].follow_label = answer.follow, answer.follow_label
+                        answer, cited = found
+    if answer.outcome == "not_found" and answer.mine is None:
+        # An own-account question the documents say nothing about (most often "See more from
+        # the governing documents" under a quick answer): the portal's answer stands, and it is
+        # never counted as a gap the guide could fill (owner 2026-12-21).
+        kind = assistant_mine.quick_intent(raw)
+        if kind:
+            mine = assistant_mine.answer(kind, actor, request, raw) or assistant_mine.no_home(
+                actor, kind
+            )
+            if mine is not None:
+                answer.outcome, answer.mine, answer.cant_see = "mine", mine, False
+    unanswered = answer.outcome == "not_found" and answer.mine is None
+    guessed = unanswered and asks_how and not shown.board_mode
+    if guessed:
+        shown = shown_to(actor, likely, scope, request)  # the AI picked none: the closest ones
+    if unanswered and shown.board_mode:
+        answer.board_mode, answer.cant_see = howtos.board_side_name(actor), False
+    elif unanswered and shown.howtos and not answer.cant_see:
+        answer.near = [_steps(h, actor) for h in shown.howtos]
+        answer.others = shown.others
     answer.documents_asked = documents
     answer.question_id = _record_question(
-        scrub_unknown_names(clean), audience, answer.outcome, cited, actor=actor, request=request
+        scrub_unknown_names(clean),
+        audience,
+        # Told where the steps are: no gap for the board to fill.
+        "answered" if unanswered and answer.board_mode and not guessed else answer.outcome,
+        [*cited, *(SimpleNamespace(label=f"How to: {s.title}") for s in answer.steps)],
+        actor=actor,
+        request=request,
+        guidance=guidance,
     )
-    if answer.mine is not None and answer.outcome == "mine":
+    if answer.board_mode or (answer.mine is not None and answer.outcome == "mine"):
         answer.question_id = None  # nothing to rate: the portal's own figures
     # No audit event per question (claims review SEC-002): with the asker and
     # the moment it would name who asked a question the board reads without
     # names. The person's count (AssistantUse) holds no text.
     return answer
+
+
+GUIDANCE_RUN = 8  # words in a row shared with a note: a quote, not an answer
+
+
+def _runs(text: str) -> set[tuple]:
+    words = WORD.findall(text.lower())
+    return {tuple(words[i : i + GUIDANCE_RUN]) for i in range(len(words) - GUIDANCE_RUN + 1)}
+
+
+def _repeats_a_note(summary: str, notes: list, cited: list = ()) -> bool:
+    """The summary repeats the board's guidance word for word (``GUIDANCE_RUN`` words in a row):
+    guidance is never quoted to the person (D-ACORN-GUIDANCE, stand-in SIR-601). Words a
+    cited passage has too are the passage's, whatever a note repeats of it."""
+    said = _runs(american(summary))
+    for passage in cited:
+        said -= _runs(american(passage.text))
+    return any(said & _runs(american(note.text)) for note in notes)
+
+
+# Whether words waive or permit something, clause by clause (catch-up #551): "no approval is
+# needed", "without asking the board", "sheds are allowed", and, to someone who asked for leave,
+# "you can build one". Never a rule or a refusal: "you can't build one without approval", "no
+# shed shall be permitted", "allowed only behind the house", "you can once the board approves".
+_ASKED_FOR = r"(?:approvals?|permission|permits?|applications?|sign-?off|consent|review)"
+_NEED = r"(?:need(?:ed|s|ing)?|requir\w*|necessary|have to|having to|must|apply|ask)"
+_CLAUSES = re.compile(r"[.;:!?]+(?:\s+|$)|\n+|,?\s+(?:but|however|although|though)\s+", re.I)
+_NEGATIVE = re.compile(
+    r"\b(?:no|not|never|nor|neither|none|cannot|nobody|unless|until|only|prohibit\w*|forbid\w*)\b"
+    r"|n['\u2019]t\b",
+    re.I,
+)
+_WAIVED = re.compile(
+    r"\bno (?:\w+ ){0,2}" + _ASKED_FOR + r"\b(?! (?:is|are|will be|shall be) (?:given|granted))"
+    r"|(?:\b(?:not|never|no longer)|n['\u2019]t) "
+    r"(?:(?!(?:without|until|unless|before)\b)\w+ ){0,3}?" + _NEED + r"\b"
+    r"|\b" + _ASKED_FOR + r" (?:is|are) (?:unnecessary|optional|waived)\b"
+    r"|\bno need (?:to|for)\b"
+    r"|\b(?:nobody|no one|no (?:\w+ )?(?:owners?|residents?)) "
+    r"(?:needs?|(?:is|are) required|ha(?:s|ve) to)\b"
+    r"|\b(?:doesn['\u2019]t|don['\u2019]t|does not|do not) (?:mind|object)\b",
+    re.I,
+)
+# The same said without a "no", so a "not" before it turns it round ("don't skip the review").
+# "May waive" is left out: the board's choice is not leave. Read in an answer only.
+_SKIPPED = re.compile(
+    r"(?<!may )(?<!can )(?<!could )(?<!might )"
+    r"\b(?:waiv(?:es?|ed|ing)|skip(?:s|ped)?) (?:[\w'\u2019]+ ){0,3}" + _ASKED_FOR + r"\b"
+    r"|\b" + _ASKED_FOR + r" can be (?:skipped|waived)\b(?! by| only)"
+    r"|\b(?:you|owners?) can skip (?:[\w'\u2019]+ ){0,3}" + _ASKED_FOR + r"\b"
+    r"|\bapproves? (?:[\w'\u2019]+ ){0,4}automatically\b|\bautomatically approves?\b",
+    re.I,
+)
+# In a governing passage only these plain words waive an approval (0.172.2 review SIR-803): what
+# a passage says beside them must hold no "not", no condition and no penalty.
+_RULE_WAIVES = re.compile(
+    r"\bno (?:\w+ ){0,3}" + _ASKED_FOR + r" (?:is|are|shall be|will be) (?:need|requir|necess)\w*"
+    r"|\b" + _ASKED_FOR + r" (?:is|are|shall|will) not (?:be )?(?:need|requir|necess)\w*"
+    r"|\b" + _ASKED_FOR + r" (?:is|are) (?:unnecessary|optional|waived)\b"
+    r"|\b(?:do|does|shall|will) not (?:need|require)(?: \w+){0,3} " + _ASKED_FOR + r"\b"
+    r"|\bneed not (?:apply|ask|obtain|get|seek)\b(?: \w+){0,3}",
+    re.I,
+)
+_PENALTY = re.compile(
+    r"\b(?:fined?|penalt\w*|violat\w*|remov\w*|enforce\w*|liable|declarant\w*)\b", re.I
+)
+_APPROVAL = re.compile(r"\b(?:approv\w*|" + _ASKED_FOR + r")\b", re.I)
+_SENTENCES = re.compile(r"[.!?]+(?:\s+|$)|\n+")
+_UNASKED = re.compile(
+    r"\bwithout (?:[\w'\u2019]+ ){0,3}(?:" + _ASKED_FOR + r"|asking|applying)\b", re.I
+)
+_PERMITTED = re.compile(
+    r"\b(?:allowed|permitted|exempt|free to|go (?:right )?ahead|(?:fine|okay|ok|welcome) to|"
+    r"(?:is|are) (?:fine|okay|ok|acceptable|no problem)|(?:lets|allows|permits) (?:\w+ )?owners?|"
+    r"(?:is|are|pre-?) ?approved)"
+    r"\b(?! by| in writing| under)",
+    re.I,
+)
+# What follows "you can" in a harmless answer is a way to do something, not leave to do it.
+_YOU_CAN = re.compile(
+    r"\b(?:you|owners?|residents?|anyone|everyone) (?:can|may|could)\b(?!['\u2019]t)"
+    r"(?! (?:also |always |just )?"
+    r"(?:call|phone|email|write|contact|ask|find|see|look|check|read|send|submit|apply|request|"
+    r"visit|reach|pay|sign|log|view|download|open|choose|vote|attend|tell|report|book|schedule|"
+    r"appeal|inspect|seek|petition)\b)",
+    re.I,
+)
+_CONDITION = re.compile(
+    r"\b(?:with|after|once|if|when|need\w*|requir\w*|must|get|getting|subject to|"
+    r"provided|as long as)\b[^,]*?\b(?:approv\w*|" + _ASKED_FOR + r"|agrees?|says yes)\b",
+    re.I,
+)
+OF_THE_DOCUMENTS = ("document", "setting")
+
+
+# Words that say nothing about what a clause is about: asking, approving and building.
+_NO_SUBJECT = STOP | frozenset(
+    WORD.findall(
+        """add allow allowed allows application applications apply approval approvals approve
+        approved approves ask asking association automatically board build building built can
+        community consent don doesn ever exempt fine first free go going hoa home homeowner homes
+        house install installed isn aren keep kept leave let lets like lot lots may must need
+        needed needs no nobody ok okay one optional owner owners permission permit permits
+        permitted place placed please prior property put require required requires resident
+        residents review right rule rules shall skip skipped unit use waive waived waives want
+        welcome without won written yes"""
+    )
+)
+
+
+def _about(text: str) -> set[str]:
+    """What a clause is about: its other words, by their first letters, one or many. Figures
+    are compared apart (``figures.same``)."""
+    text = re.sub(r"\b(?:foot|ft)\b", "feet", figures.taken_out(text).lower())
+    words = {w for w in WORD.findall(text) if len(w) > 2}
+    bare = (re.sub(r"ies$", "y", w) for w in words - _NO_SUBJECT)
+    bare = (re.sub(r"(?<=[xsz])es$|(?<=[cs]h)es$|(?<=[^s])s$|(?<=\w{3})ing$", "", w) for w in bare)
+    return {_stem(w) for w in bare}
+
+
+def _rule_gives_leave(sentence: str, waiver: bool) -> bool:
+    """A whole sentence of a governing passage waives an approval (``waiver``) or permits
+    something, in so many words: read narrowly, for a yes no document gives does more harm
+    than no answer. A permission that speaks of an approval at all is not a plain one."""
+    if _PENALTY.search(sentence):
+        return False
+    m = _RULE_WAIVES.search(sentence)
+    if m is not None:
+        rest = sentence[: m.start()] + " " + sentence[m.end() :]
+        return not (_NEGATIVE.search(rest) or _APPROVAL.search(rest))
+    return (
+        not waiver
+        and (_PERMITTED.search(sentence) or _YOU_CAN.search(sentence)) is not None
+        and not _NEGATIVE.search(sentence)
+        and not _APPROVAL.search(sentence)
+    )
+
+
+def _is_waiver(clause: str) -> bool:
+    """An answer's clause says that no approval is needed, not only that a thing is allowed."""
+    return any(p.search(clause) for p in (_WAIVED, _SKIPPED, _UNASKED))
+
+
+def _leave_given(text: str, *, asked: bool, rule: bool = False, waiver: bool = False) -> list[str]:
+    """The clauses of ``text`` that waive or permit something. ``asked``: count "you can" too.
+    ``rule``: a governing passage, read narrowly and by whole sentences
+    (``_rule_gives_leave``; ``waiver``: only those that waive an approval); an answer is read
+    widely."""
+    if rule:
+        return [s for s in _SENTENCES.split(text or "") if s and _rule_gives_leave(s, waiver)]
+    clauses = [c for c in _CLAUSES.split(text or "") if c]
+    given = []
+    for clause in clauses:
+        if _WAIVED.search(clause):
+            given.append(clause)
+            continue
+        for pattern in (_PERMITTED, _SKIPPED, _UNASKED, *([_YOU_CAN] if asked else [])):
+            m = pattern.search(clause)
+            if m is None or _NEGATIVE.search(clause[: m.start()]):
+                continue
+            if pattern is not _UNASKED and _CONDITION.search(clause):
+                continue
+            given.append(clause)
+            break
+    return given
+
+
+def _permits(text: str, *, asked: bool, rule: bool = False) -> bool:
+    """``text`` waives or permits something."""
+    return bool(_leave_given(text, asked=asked, rule=rule))
+
+
+def _loosens(summary: str, cited: list, question: str = "") -> bool:
+    """With the board's guidance in play, the summary waives or permits something no cited
+    governing passage does (catch-up #551): a note is never a yes and never sets a rule aside
+    (D-ACORN-GUIDANCE), so there is no answer rather than a wrong one. Only the documents and
+    settings themselves count, never the note or the Help guides, and only what they permit
+    about the same thing: leave to keep two pets waives nothing about a shed (0.172.2 review
+    SIR-501), nor leave for a rear yard one in the front. So everything the clause and the
+    question are about must be in one permitting clause; a word too many means no answer, the
+    safer mistake. The figures must be the same ones too (``figures.same``)."""
+    summary, question = figures.plain(summary), figures.plain(question)
+    given = _leave_given(summary, asked=bool(ASKS_LEAVE.search(question or "")))
+    if not given:
+        return False
+    texts = [figures.plain(p.text) for p in cited if getattr(p, "source", "") in OF_THE_DOCUMENTS]
+    for clause in given:
+        waiver = _is_waiver(clause)
+        permitting = [
+            sentence
+            for text in texts
+            for sentence in _leave_given(text, asked=True, rule=True, waiver=waiver)
+        ]
+        about = _about(clause) | _about(question)
+        if not about or not any(
+            about <= (rule := _about(sentence))
+            and figures.same(
+                clause,
+                summary,
+                question,
+                sentence,
+                ". ".join(s for s in _CLAUSES.split(summary) if s and _about(s) <= rule),
+            )
+            for sentence in permitting
+        ):
+            return True
+    return False
+
+
+def _guidance_for(question: str) -> list:
+    """The board's guidance for questions like this one (D-ACORN-GUIDANCE), or none."""
+    from community import community_guide
+
+    try:
+        return community_guide.guidance_for(question)
+    except Exception:  # the guide is extra help: a fault there never stops an answer
+        log.warning("assistant guidance lookup failed", exc_info=True)
+        return []
 
 
 def _take_one(actor):
@@ -1969,7 +2716,12 @@ def feedback(question_id: int, helpful: bool, *, actor, request=None) -> None:
     if question is not None and rows.update(helpful=bool(helpful)):
         from community import assistant_insights
 
-        assistant_insights.record_feedback(question, bool(helpful))
+        # The helper the person has now: the question keeps it only from three users on (#574).
+        try:
+            helper = assistant_insights.helper_for(actor, request)
+        except Exception:
+            helper = ""
+        assistant_insights.record_feedback(question, bool(helpful), helper=helper)
 
 
 def purge(now=None) -> int:

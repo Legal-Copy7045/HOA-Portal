@@ -1,0 +1,3 @@
+{# A how-to's own steps, word for word (D-ASSISTANT-HOWTO). #}<div class="assistant-steps" data-testid="assistant-steps"><p class="small"><strong>{{ number }}{{ s.title }}</strong>{% if s.where %} <span class="muted">In {{ s.where }}</span>{% endif %}</p>
+  {% for kind, lines in s.blocks %}{% if kind == "ol" %}<ol>{% for line in lines %}<li>{{ line }}</li>{% endfor %}</ol>{% else %}<p class="small">{{ lines.0 }}</p>{% endif %}{% endfor %}
+  <p><a class="btn secondary small" href="{{ s.button.1 }}" data-testid="assistant-steps-open">{{ s.button.0 }}</a></p></div>

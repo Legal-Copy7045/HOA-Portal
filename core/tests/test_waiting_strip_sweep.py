@@ -30,21 +30,21 @@ pytestmark = pytest.mark.django_db
 def _seeded(django_db_setup, django_db_blocker):
     # The run's one seed, copied for this module (core/tests/seeded_copy.py), rolled back
     # at its end: the same seed_demo with SEED_DEMO_ALLOWED and no vendor key.
-    with django_db_blocker.unblock(), seeded_copy.demo_module() as began:
+    with django_db_blocker.unblock(), seeded_copy.demo_module() as ready:
         from community.tests.test_demo_coverage import _persona_users
 
         with system_access("waiting strip sweep"):
             users = _persona_users()
         for user in users.values():
             enroll_totp(user)
-        yield users, began
+        yield users, ready
 
 
 @pytest.fixture
 def seeded(_seeded):
     # After midnight, each test runs on the seed's day (core/tests/clock.py).
-    users, began = _seeded
-    with clock.at(began):
+    users, ready = _seeded
+    with clock.at(ready):
         yield users
 
 
@@ -68,6 +68,7 @@ SWEEP = [
 ]
 
 
+@pytest.mark.page_sweep  # sampled on a builder's pull request (D-CI-HALF, core/tests/ci_select.py)
 @pytest.mark.parametrize("key, mode", SWEEP)
 def test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number(
     client, seeded, key, mode

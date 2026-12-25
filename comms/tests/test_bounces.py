@@ -158,6 +158,18 @@ def test_old_tokens_no_longer_count():
     assert bounces.read_ref(old) is None
 
 
+def test_two_emails_in_one_second_have_their_own_tokens():
+    """#523: one's subject could show on the other's row."""
+    now = timezone.now()
+    refs = {_ref(now=now) for _ in range(5)}
+    assert len(refs) == 5 and all(len(ref) <= 64 for ref in refs)
+    assert {bounces.read_ref(ref).sent_at for ref in refs} == {now.replace(microsecond=0)}
+    # One sent before that, with the time alone, is still read.
+    payload = f"n{bounces._b36(int(now.timestamp()))}.{bounces.address_hash(OWNER_EMAIL)[:16]}"
+    older = bounces.read_ref(f"{payload}.{bounces._sign(payload)}")
+    assert older.sent_at == now.replace(microsecond=0)
+
+
 def test_several_recipients_carry_no_address():
     ref = bounces.make_ref("other", ["a@example.com", "b@example.com"])
     assert bounces.read_ref(ref).addr16 == bounces.NO_ADDRESS
@@ -615,3 +627,22 @@ def test_set_up_status_for_the_wizard(settings):
     settings.BOUNCE_IMAP_HOST = ""
     assert bounces.setup_status()["state"] == "not_set_up"
     assert "Keys and connections" in bounces.setup_status()["text"]
+
+
+def test_addresses_are_found_in_linear_time_on_hostile_headers():
+    """CodeRabbit sweep (mail): a long header with no "@" no longer takes
+    quadratic time, and every address in a header is still found."""
+    import time
+
+    from comms import bounces
+
+    started = time.monotonic()
+    assert bounces.addresses_in("x" * 2_000_000) == []
+    assert bounces._address_of("rfc822; " + "y" * 2_000_000) == ""
+    assert time.monotonic() - started < 2
+    assert bounces.addresses_in("<a@example.org>, b@example.net; 'c@example.com'") == [
+        "a@example.org",
+        "b@example.net",
+        "c@example.com",
+    ]
+    assert bounces._address_of("rfc822; <Pat@Example.org>") == "pat@example.org"

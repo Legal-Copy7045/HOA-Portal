@@ -9,7 +9,7 @@
   {% if pending is not None %}<section class="card" id="review" data-testid="batch-review"><h2>Check your decisions</h2>
     <p data-testid="batch-summary"><strong>{{ summary.text }}</strong></p>
     <ul class="list">{% for p in pending %}<li><span class="grow">{{ p.title }}</span><span class="badge {% if p.choice == 'approve' %}tone-success{% else %}tone-danger{% endif %}">{% if p.choice == "approve" %}Approve{% else %}{{ p.word }}{% endif %}</span>{% if p.note %}<span class="small muted">{{ p.note }}</span>{% endif %}</li>{% endfor %}</ul>
-    <form method="post" action="{{ here }}" class="form-actions">{% csrf_token %}<input type="hidden" name="action" value="confirm"><button type="submit">{% if fresh or not pending_sensitive %}{% for_board "Record my decisions" %}{% else %}Confirm with your {{ confirm_with }} and record{% endif %}</button><a class="btn secondary" href="{{ here }}">Change</a></form>
+    <form method="post" action="{{ here }}" class="form-actions">{% csrf_token %}<input type="hidden" name="action" value="confirm"><input type="hidden" name="{{ list_field }}" value="{{ list_id }}"><button type="submit">{% if fresh or not pending_sensitive %}{% for_board "Record my decisions" %}{% else %}Confirm with your {{ confirm_with }} and record{% endif %}</button><a class="btn secondary" href="{{ here }}">Change</a></form>
   </section>{% endif %}
   {% if single %}<section class="card" data-testid="decisions-single"><h2>Decided one at a time</h2>
     <p class="small muted">These are never part of a batch: approving a sign-in reset shows a one-time code to you only, and the others are confirmed on their own page.</p>
@@ -21,7 +21,7 @@
   {% if rows or others %}<form method="post" action="{{ here }}" class="stack has-save-bar" data-testid="batch-form">{% csrf_token %}<input type="hidden" name="action" value="review">
     {% if rows %}<h2 class="section-head">Written consents (board agenda)</h2>{% endif %}
     {% for r in rows %}<section class="card decision-row" data-testid="batch-consent"><div class="decision-facts"><h3>{{ r.item.title }}</h3>
-      <p class="small muted">Closes {{ r.decision.closes_at|date:"M j, Y g:i A" }} · {{ r.tally.approvals }} approved, {{ r.tally.objections }} objected · <a href="{% url 'agenda_item' r.item.pk %}">Open the item</a></p></div>
+      <p class="small muted">Closes {{ r.decision.closes_at|date:"M j, Y g:i A" }} · <strong data-testid="decision-consent-count">{{ r.tally.approvals }} of {{ r.tally.eligible }} approved</strong>{% if r.tally.objections %}, {{ r.tally.objections }} objected{% endif %} · <a href="{% url 'agenda_item' r.item.pk %}">Open the item</a></p></div>
       <details><summary class="small">Read the text{% if r.documents %} and {{ r.documents|length }} document{{ r.documents|length|pluralize }}{% endif %}</summary>
         <div class="prose small">{{ r.decision.text|linebreaks }}</div>
         {% if r.documents %}<ul class="list small">{% for d in r.documents %}<li><a href="{% url 'document_detail' d.pk %}">{% icon "file" %} {{ d.title }}</a></li>{% endfor %}</ul>{% endif %}</details>
@@ -32,7 +32,7 @@
       </fieldset>
       <div class="decision-note"><label for="note-{{ r.decision.pk }}" class="small">Reason for an objection (board only)</label><input id="note-{{ r.decision.pk }}" name="note_{{ r.decision.pk }}" maxlength="500"></div>
     </section>{% endfor %}
-    {% for o in others %}{% ifchanged o.label %}<h2 class="section-head">{{ o.label }}</h2>{% endifchanged %}<section class="card decision-row" data-testid="batch-other">
+    {% for o in others %}{% ifchanged o.label %}<h2 class="section-head">{{ o.label }}</h2>{% endifchanged %}<section class="card decision-row" data-testid="batch-other">{% if o.seen %}<input type="hidden" name="seen_{{ o.key }}" value="{{ o.seen }}">{% endif %}
       <div class="decision-facts"><h3>{{ o.title }}</h3>
         <p class="small" data-testid="decision-facts">{{ o.detail }}{% if o.due %} · <span class="{% if o.overdue %}tone-danger{% endif %}" data-testid="decision-due">{% if o.overdue %}Overdue: was due {% else %}Due {% endif %}{{ o.due|date:"M j" }}</span>{% endif %}{% if o.sensitive %} · asks you to confirm it's you{% endif %}{% if o.url %} · <a href="{{ o.url }}">Open it</a>{% endif %}</p></div>
       <fieldset class="decision-choice"><legend class="sr-only">Your decision on {{ o.title }}</legend>
@@ -49,6 +49,6 @@
     <ul class="list">{% for r in recused %}<li data-testid="recused-{{ r.kind }}"><div class="grow"><div class="title">{{ r.title }}</div><div class="small muted">{{ r.label }} · {{ r.reason }}</div></div><span class="badge">Recused</span></li>{% endfor %}</ul>
   </section>{% endif %}
   {% if mine %}<section class="card" data-testid="decisions-mine"><h2>Your proposals waiting for another board member</h2>
-    <ul class="list">{% for m in mine %}<li><span class="grow">{{ m.title }}</span><form method="post" action="{{ m.url }}" class="inline" data-confirm="{% if m.confirm %}{{ m.confirm }}{% else %}{{ m.button }} this? Nothing else is changed.{% endif %}">{% csrf_token %}<button type="submit" class="secondary small">{{ m.button }}</button></form></li>{% endfor %}</ul>
+    <ul class="list">{% for m in mine %}<li><span class="grow">{{ m.title }}</span>{% if m.finish_url %}<form method="post" action="{{ m.finish_url }}" class="inline" data-confirm="Finish this alone? It is recorded as approved alone and the board is told.">{% csrf_token %}<button type="submit" class="small" data-testid="own-proposal-finish">{{ m.finish }}</button></form>{% endif %}<form method="post" action="{{ m.url }}" class="inline" data-confirm="{% if m.confirm %}{{ m.confirm }}{% else %}{{ m.button }} this? Nothing else is changed.{% endif %}">{% csrf_token %}<button type="submit" class="secondary small">{{ m.button }}</button></form></li>{% endfor %}</ul>
   </section>{% endif %}
 {% endblock %}

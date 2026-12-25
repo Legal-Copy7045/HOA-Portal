@@ -94,7 +94,7 @@ def _contribution(account) -> CapitalContribution:
 
 def test_no_rule_no_contribution(w):
     community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
-    assert cc.terms() is None
+    assert cc.terms(TODAY) is None
     _old, new, _buyer = _sell(w)
     assert _entries(new) == []
     with system_access("t"):
@@ -105,14 +105,14 @@ def test_months_of_assessments_and_fund(w):
     community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
     _rule("dues.monthly_cents", "15000", "Budget 2026")
     _rule("resale.capital_contribution_months", "2")
-    t = cc.terms()
+    t = cc.terms(TODAY)
     assert t.amount_cents == 30000 and t.fund == "reserve"
     assert "2 months of the $150.00" in t.basis
     assert t.citation == "Declaration §8.12 (test)"
 
 
 def test_the_fund_defaults_to_the_reserve_and_the_exemptions_to_the_declarations_list(w):
-    t = cc.terms()
+    t = cc.terms(TODAY)
     assert t.fund == "reserve"
     assert [k for k, _ in t.exemptions] == ["spouse", "trust", "estate"]
 
@@ -507,4 +507,120 @@ def test_capital_contributions_always_go_to_the_reserve_fund(w):
     GoverningRule.objects.update_or_create(
         key="resale.capital_contribution_fund", defaults={"value": "operating"}
     )
-    assert cc.terms().fund == "reserve"
+    assert cc.terms(TODAY).fund == "reserve"
+
+
+def test_months_of_assessments_use_the_amount_in_effect_today(w):
+    """CodeRabbit sweep (ledger-money-1): an adopted budget changes the
+    schedule, not the starting rule; the contribution follows the schedule."""
+    import datetime
+
+    from django.utils import timezone
+
+    from ledger.models_dues import AssessmentRate, RateSource
+
+    community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
+    _rule("dues.monthly_cents", "15000", "Budget 2026")
+    _rule("resale.capital_contribution_months", "2")
+    today = timezone.localdate()
+    AssessmentRate.objects.create(
+        amount_cents=18000,
+        effective_month=datetime.date(today.year, today.month, 1),
+        source=RateSource.RULE,
+        citation="Resolution 2026-9 (test)",
+        created_by=w["board"],
+    )
+    t = cc.terms(TODAY)
+    assert t.amount_cents == 36000
+    assert "$180.00" in t.basis
+
+
+def test_the_certificate_states_the_amount_for_the_expected_settlement(w, client):
+    """Stand-in SIR-921: the buyer is charged the transfer date's amount, so the
+    certificate and the resale page say which date theirs is for."""
+    import datetime
+
+    from ledger.models_dues import AssessmentRate, RateSource
+
+    community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
+    _rule("dues.monthly_cents", "15000", "Budget 2026")
+    _rule("resale.capital_contribution_months", "2")
+    ahead = (TODAY.replace(day=1) + datetime.timedelta(days=40)).replace(day=5)
+    AssessmentRate.objects.create(
+        amount_cents=18000,
+        effective_month=ahead.replace(day=1),
+        source=RateSource.RULE,
+        citation="Resolution 2026-9 (test)",
+        created_by=w["board"],
+    )
+
+    def said(lot, owner, settles):
+        req = services.request_resale(
+            lot=w[lot], requester_name="Seller", expected_settlement=settles, actor=w[owner]
+        )
+        client.force_login(w["manager"])
+        page = client.get(reverse("resale_detail", args=[req.pk])).content.decode()
+        text = " ".join(pdf_text(services.resale_certificate(req)).split())
+        return text, " ".join(page.split())
+
+    for text in said("lot", "seller", ahead):
+        assert "capital contribution of $360.00" in text and "transfer on" in text
+        assert "$300.00" not in text
+    for text in said("other_lot", "other_owner", None):  # not known: today's, and the change ahead
+        assert "capital contribution of $300.00" in text and "it is $360.00" in text
+
+
+def test_a_sale_dated_before_the_first_monthly_amount_still_carries_one(w):
+    """Stand-in SIR-903: the first budget's amount, not silently none."""
+    import datetime
+
+    from ledger.models_dues import AssessmentRate, RateSource
+
+    community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
+    _rule("resale.capital_contribution_months", "2")
+    AssessmentRate.objects.create(
+        amount_cents=18000,
+        effective_month=TODAY.replace(day=1),
+        source=RateSource.RULE,
+        citation="Budget (test)",
+        created_by=w["board"],
+    )
+    before = TODAY.replace(day=1) - datetime.timedelta(days=3)
+    assert cc.terms(before).amount_cents == 36000
+
+
+def test_a_month_the_schedule_sets_to_nothing_charges_nothing(w):
+    """CodeRabbit on PR 463: today's amount stands in only before the first scheduled one,
+    never for a month whose row is $0."""
+    import datetime
+
+    from ledger.models_dues import AssessmentRate, RateSource
+
+    community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
+    _rule("resale.capital_contribution_months", "2")
+    this_month = TODAY.replace(day=1)
+    later = (this_month + datetime.timedelta(days=70)).replace(day=1)
+    for cents, month in ((18000, this_month), (0, later)):
+        AssessmentRate.objects.create(
+            amount_cents=cents,
+            effective_month=month,
+            source=RateSource.RULE,
+            citation="Budget (test)",
+            created_by=w["board"],
+        )
+    assert cc.terms(TODAY).amount_cents == 36000
+    assert "it is nothing." in cc.date_words(cc.terms(TODAY))  # the certificate says so
+    assert cc.terms(later) is None
+    # A closing in the $0 month, and a later amount that brings it back (catch-up #464).
+    assert cc.certificate_text(later) == ""
+    back = (later + datetime.timedelta(days=40)).replace(day=1)
+    AssessmentRate.objects.create(
+        amount_cents=20000,
+        effective_month=back,
+        source=RateSource.RULE,
+        citation="Budget (test)",
+        created_by=w["board"],
+    )
+    words = cc.certificate_text(later)
+    assert "No capital contribution is due" in words
+    assert "$400.00 to the reserve fund" in words and f"{back:%B} 1, {back:%Y}" in words

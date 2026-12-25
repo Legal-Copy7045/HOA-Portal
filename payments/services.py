@@ -6,8 +6,13 @@ Integer cents throughout."""
 
 from __future__ import annotations
 
+import datetime
+
+from django.utils import timezone
+
 from community.rules import rule, rule_with_citation
 from core.money import format_cents
+from core.scoping import internal
 
 BANK, DEBIT, CREDIT = "bank", "debit", "credit"
 SURCHARGE_RULE = "payments.credit_card_surcharge_bp"
@@ -196,6 +201,15 @@ def fee_summary() -> str:
     )
 
 
+def fees_short() -> str:
+    """The ways to pay and the same rule, in as few words as a printed
+    statement needs (owner 2026-12-23); the page where the owner pays states
+    the rest and each total before paying."""
+    if not surcharge_applies():
+        return "Bank transfer, debit card or credit card. No fee for any online payment."
+    return f"Bank transfer or debit card: no fee. Credit card: surcharge {surcharge_words()}."
+
+
 # --- How to pay, in one place (owner 2026-12-04) ----------------------------------------
 # "I want to push people towards online payments": every statement, slip,
 # letter, email and page leads with paying online (the portal and the QR
@@ -278,21 +292,30 @@ def email_pay_lines(
     check_where: str = "Your statement says who to make it out to and where to send it.",
     online: bool | None = None,
     request=None,
+    has_autopay: bool = False,
 ) -> list[str]:
     """How to pay in a plain-text email, online first (owner 2026-12-04): the
     link on its own line (the HTML part makes it a button), the ways to pay,
     autopay; then "Paying by check?" only while checks are accepted. Empty
     when neither applies (the email then says nothing about paying)."""
+    from ledger import go_live
+
     if online is None:
         online = online_payments_enabled(request)
     lines: list[str] = []
+    first = go_live.before_first_charge() if online else None
+    if first is not None:
+        # The portal takes nothing yet (G3; 0.161 review SIR-3501).
+        lines += [f"You can pay online from {first:%B} {first.day}, {first.year}:", pay_link]
+        online = False
     if online:
         lines += [
             "The quickest way to pay is online:",
             pay_link,
             f"You can pay {ONLINE_METHODS}.",
         ]
-        if autopay_on(request):
+        # Only to a home without autopay (owner 2026-12-21: fewer nudges).
+        if autopay_on(request) and not has_autopay:
             lines.append(AUTOPAY_LINE)
     if checks_accepted(request):
         lines.append(f"{check_lead(online)}{check_where}")
@@ -370,10 +393,15 @@ def owner_payment_text(entries) -> dict[int, str]:
 
 def online_entry_ids() -> set[int]:
     """Ledger payment entries that came from Stripe (they reach the bank in
-    Stripe payouts, not in deposit batches)."""
+    Stripe payouts, not in deposit batches), and the copies of those moved to
+    another account: a refund or return of the copy leaves Stripe too, so the
+    copy is never cash to deposit (release 0.159 review BUG-001)."""
+    from ledger.services import with_moved_copies
     from payments.models import StripePayment
 
-    return set(StripePayment.objects.unscoped("accounting").values_list("entry_id", flat=True))
+    return with_moved_copies(
+        StripePayment.objects.unscoped("accounting").values_list("entry_id", flat=True)
+    )
 
 
 def journal_items(start, end) -> dict[str, list[tuple]]:
@@ -396,10 +424,20 @@ def journal_items(start, end) -> dict[str, list[tuple]]:
         day = timezone.localdate(p.recorded_at)
         if p.surcharge_cents and start <= day <= end:
             out["surcharges"].append((day, f"S{p.pk}", p.surcharge_cents, p.lot))
-    for ev, surcharge_part, _base in refund_portions():
+    for ev, surcharge_part, _base, failed in _all_portions():
+        if not surcharge_part:
+            continue
         day = timezone.localdate(ev.seen_at)
-        if surcharge_part and start <= day <= end:
+        if start <= day <= end:
             out["surcharge_refunds"].append((day, f"E{ev.pk}", surcharge_part, ev.payment.lot))
+        if failed is not None:
+            # The money never went back: put back the day Stripe said so, never by
+            # changing the day it was first seen (its month may be closed).
+            day = timezone.localdate(failed.seen_at)
+            if start <= day <= end:
+                out["surcharge_refunds"].append(
+                    (day, f"E{ev.pk}F", -surcharge_part, ev.payment.lot)
+                )
     for bt in StripeBalanceTransaction.objects.exclude(fee_cents=0):
         day = timezone.localdate(bt.created)
         if start <= day <= end:
@@ -426,8 +464,24 @@ def refund_portions(payment=None) -> list[tuple]:
     surcharge has been refunded, and all of it once R reaches T. Each refund
     takes the difference, so the parts always add up and never exceed S. The
     one exception is the debit-card safety net: a refund of exactly the
-    surcharge, owed because a non-credit card paid one, is all surcharge."""
-    from payments.models import AlertKind, EventKind, PaymentAlert, StripeEvent
+    surcharge, owed because a non-credit card paid one, is all surcharge.
+
+    A refund that failed or was canceled is left out: nothing went back. A
+    pending one counts."""
+    return [(ev, part, base) for ev, part, base, failed in _all_portions(payment) if not failed]
+
+
+def _all_portions(payment=None) -> list[tuple]:
+    """``refund_portions`` with the refunds that failed: (event, surcharge
+    part, payment part, the status row that says it failed or None)."""
+    from payments.models import (
+        AlertKind,
+        EventKind,
+        PaymentAlert,
+        StripeEvent,
+        StripeRefundStatus,
+    )
+    from payments.refund_receipts import NOT_SENT
 
     surcharge_due = set(
         PaymentAlert.objects.unscoped("refunds")
@@ -442,11 +496,29 @@ def refund_portions(payment=None) -> list[tuple]:
     )
     if payment is not None:
         events = events.filter(payment=payment)
+    # The row that first said a refund failed (failed and canceled are final).
+    failures: dict = {}
+    for row in (
+        StripeRefundStatus.objects.unscoped("refunds")
+        .filter(event__in=events.order_by(), status__in=NOT_SENT)
+        .order_by("seen_at", "id")
+    ):
+        failures.setdefault(row.event_id, row)
     out = []
-    totals: dict[int, list[int]] = {}
+    earlier: dict[int, list[tuple]] = {}
     for ev in events:
         p = ev.payment
-        refunded, surcharge_refunded = totals.setdefault(p.pk, [0, 0])
+        before = earlier.setdefault(p.pk, [])
+        # Split once and for all: a refund counts for the ones after it unless it
+        # had already failed when they were made. A later failure never changes
+        # a part that is in the books.
+        stood = [
+            (amount, part)
+            for amount, part, failure in before
+            if failure is None or failure.seen_at > ev.seen_at
+        ]
+        refunded = sum(amount for amount, _part in stood)
+        surcharge_refunded = sum(part for _amount, part in stood)
         amount = ev.amount_cents
         if (
             p.payment_intent_id in surcharge_due
@@ -456,8 +528,9 @@ def refund_portions(payment=None) -> list[tuple]:
             part = amount
         else:
             part = surcharge_share(p, refunded, surcharge_refunded, amount)
-        totals[p.pk] = [refunded + amount, surcharge_refunded + part]
-        out.append((ev, part, amount - part))
+        failed = failures.get(ev.pk)
+        before.append((amount, part, failed))
+        out.append((ev, part, amount - part, failed))
     return out
 
 
@@ -593,6 +666,27 @@ def ownership_changed(lot_id: int) -> int:
     return cancel_closed(lot_id) + end_saved_banks(lot_id)
 
 
+def revoke_pay_codes(account_id, *, reason: str, actor=None, request=None) -> int:
+    """Someone left the account: the statement pay codes they may have seen
+    stop working (``payments.pay_codes.revoke``)."""
+    from payments import pay_codes
+
+    return pay_codes.revoke(account_id, reason=reason, actor=actor, request=request)
+
+
+@internal("payments daily")
+def end_sold_accounts() -> int:
+    """Daily: a sale recorded ahead whose day has come ends the seller's
+    automatic payments and saved bank (#457 BUG-009)."""
+    from community.models import Account
+
+    today = timezone.localdate()
+    lots = Account.objects.filter(
+        closed_on__lte=today, closed_on__gte=today - datetime.timedelta(days=60)
+    ).values_list("lot_id", flat=True)
+    return sum(ownership_changed(lot_id) for lot_id in sorted(set(lots)))
+
+
 # --- The help assistant's "how do I pay" answer (D-ASSISTANT-CONTEXT, owner 2026-12-18) --------
 
 
@@ -600,7 +694,7 @@ def _kind_and_last4(method_type: str, brand: str, funding: str, last4: str) -> s
     """ "Visa card ending 4242", "bank account ending 6789": the kind of method and its last
     four digits only, never a bank's or the payment supplier's name."""
     tail = f" ending {last4}" if last4 else ""
-    if method_type == "bank":
+    if method_type in ("bank", "us_bank_account"):  # one-time and automatic payments
         return "bank account" + tail
     name = (brand or "").replace("_", " ").title()
     if name.lower() in ("amex", "american express"):

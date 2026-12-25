@@ -10,13 +10,13 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.models import CommonArea
-from core import conflicts, phones, policy
+from core import approval_rules, conflicts, phones, policy
 from core.money import MoneyField
 from core.workflow import WorkflowError
-from documents import attachments
+from documents import add_document, add_places, attachments
 from documents.services import DocumentError
 from governance import record_sources
-from operations import services, spending, vendor_crypto
+from operations import bill_views, bills, services, spending, vendor_crypto
 from operations import vendor_onboarding as vo
 from operations.models import (
     Contract,
@@ -29,7 +29,14 @@ from operations.models import (
     Vendor,
     WorkOrder,
 )
-from operations.onboarding_models import OPEN_ROUND_STATES, VendorType
+from operations.onboarding_models import (
+    OPEN_ROUND_STATES,
+    VENDOR_EDITABLE_STATES,
+    ProfileStatus,
+    RoundStatus,
+    VendorProfile,
+    VendorType,
+)
 
 
 def _date(**kw):
@@ -46,6 +53,22 @@ class VendorForm(forms.Form):
     w9_on_file = forms.BooleanField(required=False)
 
 
+def _address_field():
+    return forms.CharField(
+        label="Mailing address (for checks)",
+        max_length=500,
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+
+
+class DirectVendorForm(VendorForm):
+    """A vendor approved without the onboarding form: nothing else can add or
+    correct the address its checks go to (D-VENDOR-NO-FORM)."""
+
+    address = _address_field()
+
+
 class AddVendorForm(VendorForm):
     """Add vendor (item 4): by default also sends the onboarding form (D79)."""
 
@@ -55,8 +78,8 @@ class AddVendorForm(VendorForm):
         initial=True,
         help_text=(
             "Emails the vendor a link to the vendor information form (type of work, W-9, "
-            "insurance certificate). The vendor stays inactive until two board members "
-            "approve it. Needs the vendor's email address above."
+            "insurance certificate). Needs the vendor's email address above. Sent or not, "
+            "the vendor stays inactive until the board approves it."
         ),
     )
     vendor_type = forms.ChoiceField(
@@ -65,10 +88,17 @@ class AddVendorForm(VendorForm):
         choices=[("", "Choose..."), *VendorType.choices],
         help_text="Decides which documents the form asks for. Needed to send the form.",
     )
+    address = _address_field()
 
     def __init__(self, *args, offer_onboarding: bool = True, key_ready: bool = True, **kwargs):
         super().__init__(*args, **kwargs)
         self.key_ready = key_ready
+        if offer_onboarding and (easy := vo.no_form_types()):
+            self.fields["vendor_type"].help_text += (
+                " No form is sent, and no insurance or W-9 is needed, for: "
+                + "; ".join(label for _value, label in easy)
+                + ". The board approves these directly."
+            )
         if not offer_onboarding:
             del self.fields["send_onboarding_form"]
             del self.fields["vendor_type"]
@@ -82,6 +112,8 @@ class AddVendorForm(VendorForm):
 
     def clean(self):
         data = super().clean()
+        if vo.needs_no_documents(data.get("vendor_type") or ""):
+            data["send_onboarding_form"] = False  # nothing to ask for: to the board directly
         if data.get("send_onboarding_form"):
             if not data.get("email"):
                 self.add_error("email", "Add the vendor's email so the form can be sent.")
@@ -191,6 +223,8 @@ class EstimateForm(forms.Form):
         required=False,
         label="Quote number or reference (printed on the work order)",
     )
+    # The vendor the page showed: the quote is never put on another's name.
+    vendor_id = forms.IntegerField(required=False, widget=forms.HiddenInput)
 
 
 class PaymentForm(forms.Form):
@@ -222,7 +256,11 @@ def _offers_onboarding(request) -> bool:
 
 @login_required
 def vendors(request):
+    from core import features
+
     _view_finance(request)
+    # D-ADD-DOC: a vendor the added document names, before its own form.
+    added = add_places.naming_vendor(request)
     form = AddVendorForm(
         request.POST or None,
         offer_onboarding=_offers_onboarding(request),
@@ -233,6 +271,7 @@ def vendors(request):
         send = data.pop("send_onboarding_form", False)
         vendor_type = data.pop("vendor_type", "")
         try:
+            vo.check_vendor_words(data)
             if send:
                 vendor = vo.add_vendor_and_invite(
                     fields=data, vendor_type=vendor_type, actor=request.user, request=request
@@ -241,19 +280,57 @@ def vendors(request):
                     request,
                     f"Vendor added and the onboarding form is on its way to {vendor.email}.",
                 )
+            elif vo.needs_no_documents(vendor_type) and _offers_onboarding(request):
+                vendor = vo.add_vendor_without_form(
+                    fields=data, vendor_type=vendor_type, actor=request.user, request=request
+                )
+                messages.success(
+                    request, "Vendor added. It needs no documents, only the board's approval."
+                )
+                if added is None:
+                    review = vendor.onboarding_rounds.get()
+                    return redirect("vendor_onboarding_review", pk=review.pk)
+            elif features.enabled(vo.FEATURE, request):
+                vendor = vo.add_vendor_unapproved(
+                    fields=data, vendor_type=vendor_type, actor=request.user, request=request
+                )
+                messages.success(
+                    request,
+                    "Vendor added. It can't be paid until the board approves it: send it the "
+                    "form, or continue without it if no documents are needed.",
+                )
             else:
                 vendor = services.save_vendor(actor=request.user, request=request, **data)
+            if added is not None:
+                if vendor.active:
+                    messages.success(request, "Vendor added. Now finish the document.")
+                else:
+                    until = add_document.expires_at(added)
+                    messages.warning(
+                        request,
+                        "Vendor added, but forms can't choose it until the vendor is approved. The "
+                        f"document waits here until {until:%B} {until.day}; after that, add it "
+                        "again.",
+                    )
+                return redirect("added_document", pk=added.pk)
             return redirect("vendor_detail", pk=vendor.pk)
         except (vo.OnboardingError, services.OperationsError) as exc:
             form.add_error(None, str(exc))
     # Invalid: the page is shown again with what was typed and the errors.
+    if added is not None and not form.is_bound:
+        add_places.fill(form, added, "vendor")
     soon = timezone.localdate() + timezone.timedelta(days=30)
+    rows = list(Vendor.objects.all())
+    spared = vo.not_needed(VendorProfile.objects.all())
+    for v in rows:
+        v.not_needed = spared.get(v.pk, ())
     return render(
         request,
         "operations/vendors.html",
         {
-            "vendors": Vendor.objects.all(),
+            "vendors": rows,
             "form": form,
+            "added": added,
             "soon": soon,
             "today": timezone.localdate(),
             "can_manage": policy.can(request.user, "vendor.manage"),
@@ -264,27 +341,51 @@ def vendors(request):
 def _onboarding_card(request, vendor) -> dict:
     """The vendor page's onboarding status with resend, expire and "send the
     form" (item 4); only for those who may review onboarding while the
-    feature is on."""
+    feature is on. While it is off, whoever may see it reads why an unapproved
+    vendor can't be paid (0.172.2 review SIR-505)."""
     from core import features
 
-    if not (
-        features.enabled("vendor_onboarding", request)
-        and policy.can(request.user, "vendor.onboarding_review")
-    ):
+    if not policy.can(request.user, "vendor.onboarding_review"):
         return {"onboarding": None}
     profile = vo.profile_of(vendor)
+    if not features.enabled("vendor_onboarding", request):
+        stranded = profile is not None and profile.approved_at is None and not vendor.active
+        # Declined and invited again before 0.173: its form is out, so it waits too.
+        waits = stranded and (
+            profile.status != ProfileStatus.DECLINED
+            or vendor.onboarding_rounds.filter(status__in=OPEN_ROUND_STATES).exists()
+        )
+        return {
+            "onboarding": None,
+            "onboarding_off": waits,
+            "may_switch_on": policy.can(request.user, "features.manage"),
+        }
     open_round = vendor.onboarding_rounds.filter(status__in=OPEN_ROUND_STATES).first()
     return {
         "onboarding": {
             "status": vo.status_text(vendor),
             "round": open_round,
-            "link": vo.link_state(open_round),
+            "link": None
+            if open_round
+            and open_round.status == RoundStatus.SUBMITTED
+            and vo.without_form(vo.latest_submission(open_round))
+            else vo.link_state(open_round),
             "can_invite": policy.can(request.user, "vendor.onboarding_invite"),
             "key_ready": vendor_crypto.configured(),
+            "may_drop": vo.not_sent_yet(vendor),
             "may_send": open_round is None and not (profile and profile.approved_at),
             "vendor_types": VendorType.choices,
             "current_type": profile.vendor_type if profile else "",
-            "needs_w9": vo.needs_w9(vendor),
+            "no_form_type": profile.vendor_type
+            if profile and vo.needs_no_documents(profile.vendor_type)
+            else VendorType.ONLINE,
+            "no_form_types": vo.no_form_types()
+            if not (profile and profile.approved_at)
+            and (open_round is None or open_round.status in VENDOR_EDITABLE_STATES)
+            else [],
+            # Not before approval: its page takes a W-9 only from then on.
+            "needs_w9": (profile is None or profile.approved_at is not None)
+            and vo.needs_w9(vendor),
         }
     }
 
@@ -293,15 +394,27 @@ def _onboarding_card(request, vendor) -> dict:
 def vendor_detail(request, pk):
     _view_finance(request)
     vendor = get_object_or_404(Vendor, pk=pk)
-    form = VendorForm(
-        request.POST or None, initial={f: getattr(vendor, f) for f in VendorForm.base_fields}
+    form_class = DirectVendorForm if vo.approved_without_form(vendor) else VendorForm
+    typed = request.POST.copy() if request.method == "POST" else None
+    if typed is not None and "address" not in typed:  # page opened before the approval
+        typed["address"] = vendor.address
+    form = form_class(
+        typed or None, initial={f: getattr(vendor, f) for f in form_class.base_fields}
     )
     if request.method == "POST" and form.is_valid():
-        services.save_vendor(
-            vendor=vendor, actor=request.user, request=request, **form.cleaned_data
-        )
-        messages.success(request, "Vendor saved.")
-        return redirect("vendor_detail", pk=vendor.pk)
+        data = dict(form.cleaned_data)
+        try:
+            if "address" in data and data["address"] != vendor.address:
+                vo.check_address_change(
+                    vendor, data["address"], actor=request.user, request=request
+                )
+            vo.check_vendor_words(data, vendor)
+            services.save_vendor(vendor=vendor, actor=request.user, request=request, **data)
+        except (vo.OnboardingError, services.OperationsError) as exc:
+            form.add_error(None, str(exc))
+        else:
+            messages.success(request, "Vendor saved.")
+            return redirect("vendor_detail", pk=vendor.pk)
     return render(
         request,
         "operations/vendor_detail.html",
@@ -321,10 +434,19 @@ def vendor_detail(request, pk):
 @login_required
 def work_orders(request):
     _view_finance(request)
+    added = add_document.from_request(request, "quote")
     form = WorkOrderForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         wo = services.create_work_order(actor=request.user, request=request, **form.cleaned_data)
+        if added is not None:  # next, the quote itself as its estimate
+            messages.success(request, "Work order made. Now check the quote's amount.")
+            return redirect(
+                add_places.with_added(reverse("work_order_detail", args=[wo.pk]), added)
+                + "#estimate"
+            )
         return redirect("work_order_detail", pk=wo.pk)
+    if added is not None and not form.is_bound:
+        add_places.fill(form, added, "work_order")
     from core.lists import csv_response, filter_list, paginate, wants_csv
 
     rows, tools = filter_list(
@@ -364,6 +486,8 @@ def work_orders(request):
             "tools": tools,
             "can_export": True,
             "form": form,
+            "added": added,
+            "vendor_note": add_places.vendor_note(added) if added is not None else None,
             "can_manage": policy.can(request.user, "workorder.manage"),
         },
     )
@@ -375,12 +499,21 @@ def work_order_detail(request, pk):
     wo = get_object_or_404(WorkOrder, pk=pk)
     if request.method == "POST":
         vendor = get_object_or_404(Vendor, pk=request.POST.get("vendor"))
-        services.set_work_order_vendor(wo, vendor, actor=request.user, request=request)
+        page = reverse("work_order_detail", args=[wo.pk])
+        # D-ADD-DOC: a quote opened with the page is still there afterwards.
+        added = add_document.for_user(request.POST.get("added") or "", request.user)
+        if added is not None and added.place == "quote":
+            page += f"?added={added.pk}"
+        try:
+            services.set_work_order_vendor(wo, vendor, actor=request.user, request=request)
+        except services.OperationsError as exc:
+            messages.error(request, str(exc))
+            return redirect(page)
         # "Assign and send to vendor" (owner 2026-11-30): the send's own form
         # opens next, ready to send.
         if request.POST.get("then") == "send":
-            return redirect(reverse("work_order_detail", args=[wo.pk]) + "#send")
-        return redirect("work_order_detail", pk=wo.pk)
+            return redirect(page + "#send")
+        return redirect(page + ("#estimate" if added is not None else ""))
     from operations import work_order_send as wos
 
     sends = wos.history(wo)
@@ -417,6 +550,10 @@ def _estimate_context(request, wo) -> dict:
     latest = spending.latest_estimate(wo)
     unapproved = latest if latest is not None and latest != view["estimate"] else None
     block = spending.estimate_block_reason(unapproved, request.user) if unapproved else None
+    added = add_document.from_request(request, "quote")
+    form = EstimateForm(initial={"vendor_id": wo.vendor_id})
+    if added is not None:
+        add_places.fill(form, added, "estimate")
     return {
         "estimate": view,
         "estimate_pending": unapproved,
@@ -429,7 +566,8 @@ def _estimate_context(request, wo) -> dict:
         "estimate_block": block
         if unapproved is not None and policy.can(request.user, "invoice.approve")
         else "",
-        "estimate_form": EstimateForm(),
+        "estimate_form": form,
+        "added": added,
     }
 
 
@@ -441,12 +579,20 @@ def work_order_action(request, pk, action):
         _view_finance(request)
         try:
             if action == "estimate":
+                added = add_document.from_request(request, "quote")
                 form = EstimateForm(request.POST, request.FILES)
+                if added is not None:
+                    form.fields["quote"].required = False
                 if not form.is_valid():
                     raise spending.SpendingError("Enter the quoted amount and attach the quote.")
-                spending.record_estimate(
-                    wo, actor=request.user, request=request, **form.cleaned_data
-                )
+                values = dict(form.cleaned_data)
+                if "vendor_id" not in request.POST:  # the page always says it, also as none
+                    del values["vendor_id"]
+                with add_document.filing(added, actor=request.user, request=request) as step:
+                    values["quote"] = values["quote"] or step.file
+                    step.done(
+                        spending.record_estimate(wo, actor=request.user, request=request, **values)
+                    )
                 messages.success(request, "Estimate recorded. A board member approves it.")
             else:
                 estimate = spending.latest_estimate(wo)
@@ -457,8 +603,13 @@ def work_order_action(request, pk, action):
                     request=request,
                 )  # fmt: skip
                 messages.success(request, "Estimate approved.")
-        except spending.SpendingError as exc:
+        except (spending.SpendingError, add_document.AddError) as exc:
             messages.error(request, str(exc))
+            if action == "estimate" and added is not None:  # still waiting: the form again
+                return redirect(
+                    add_places.with_added(reverse("work_order_detail", args=[wo.pk]), added)
+                    + "#estimate"
+                )
         return redirect("work_order_detail", pk=wo.pk)
     try:
         if action not in services.WORK_ORDER.transitions:
@@ -492,9 +643,20 @@ def work_order_send(request, pk):
         messages.error(request, str(exc))
     else:
         note = " The email is saved on the vendor's record." if sent.saved_to_vendor else ""
+        if sent.save_refused:
+            note = f" The email was not saved on the vendor's record: {sent.save_refused}"
         what = "Authorized work order" if sent.mode == wos.AUTHORIZED else "Request for quote"
-        messages.success(request, f"{what} WO-{wo.pk} sent to {sent.vendor.name}.{note}")
-    return redirect(reverse("work_order_detail", args=[wo.pk]) + "#send")
+        if sent.held:
+            messages.warning(
+                request,
+                f"{what} WO-{wo.pk} is waiting: the portal holds messages until launch, so "
+                f"{sent.vendor.name} has not got it. Call them if the work can't wait.{note}",
+            )
+        else:
+            messages.success(request, f"{what} WO-{wo.pk} sent to {sent.vendor.name}.{note}")
+    added = add_document.for_user(request.POST.get("added") or "", request.user)
+    query = f"?added={added.pk}" if added is not None and added.place == "quote" else ""
+    return redirect(reverse("work_order_detail", args=[wo.pk]) + query + "#send")
 
 
 @login_required
@@ -520,11 +682,21 @@ def work_order_pdf(request, pk):
 def invoices(request):
     _view_finance(request)
     form = InvoiceForm(request.POST or None)
+    cautions = []
     if request.method == "POST" and form.is_valid():
         try:
-            inv = services.create_invoice(actor=request.user, request=request, **form.cleaned_data)
-        except services.OperationsError as exc:
+            inv = bills.enter_by_hand(
+                confirmed=bill_views.ticked(request),
+                actor=request.user,
+                request=request,
+                **form.cleaned_data,
+            )
+        except (bills.BillError, services.OperationsError) as exc:
             form.add_error(None, str(exc))
+            keys = ("vendor", "number", "amount_cents", "invoice_date")
+            values = {k: form.cleaned_data[k] for k in keys}
+            found = bills.typed_warnings(user=request.user, **values)
+            cautions = bills.grouped(found, bill_views.ticked(request))
         else:
             messages.success(
                 request,
@@ -570,11 +742,14 @@ def invoices(request):
             "tools": tools,
             "can_export": True,
             "form": form,
+            "cautions": cautions,
             "state": state,
             "states": ["draft", "pending_approval", "approved", "paid", "rejected", "void"],
             "can_enter": policy.can(request.user, "invoice.enter"),
-            "has_categories": ExpenseCategory.objects.exists(),
+            "has_categories": ExpenseCategory.objects.filter(active=True).exists(),
             "reserve_categories": _reserve_categories(),
+            # D-BILL-READ: upload a bill; the bills not entered yet.
+            **bill_views.list_context(request.user),
         },
     )
 
@@ -606,6 +781,7 @@ def invoice_detail(request, pk):
             "accrual": _accrual_view(inv),
             # 0.55: budget line, contract and work order estimate before approval.
             "check": spending.approval_view(inv),
+            "bill_view": bills.bill_view(inv),
             "w9_warning": vo.invoice_w9_warning(inv),
             "fund_hint": _fund_hint(inv) if inv.state in ("draft", "pending_approval") else "",
             "can_books": policy.can(user, "invoice.enter")
@@ -622,10 +798,19 @@ def invoice_detail(request, pk):
             "action_url_name": "invoice_action",
             # 0.91.0 (D204): put it on the board agenda, where the board decides it.
             "put_agenda": record_sources.put_offer(user, "invoice", inv),
+            # The one who entered it voids it instead, unless the rule lets one person decide.
+            "can_reject": inv.entered_by_id != user.pk
+            or approval_rules.starter_may_approve(services.INVOICE_RULE, inv.amount_cents),
             "can_approve": (
                 inv.state == "pending_approval"
                 and policy.can(user, "invoice.approve")
-                and inv.entered_by_id != user.pk
+                and approval_rules.decide_offered(
+                    services.INVOICE_RULE,
+                    user,
+                    inv.entered_by_id,
+                    started_at=inv.created_at,
+                    amount_cents=inv.amount_cents,
+                )
                 and not already
             ),
             "can_pay": (
@@ -750,16 +935,55 @@ def invoice_file(request, pk, file_id):
 
 @login_required
 def contracts(request):
+    from core import features
+    from documents import renewals
+    from documents import services as documents
+    from documents.models import Category, Visibility
+    from documents.renewal_views import TermsForm
+    from documents.services import DocumentError
+
     _view_finance(request)
+    added = add_document.from_request(request, "contract")
     form = ContractForm(request.POST or None)
+    # D-ADD-DOC: with the signed contract at hand, its renewal terms and the
+    # file are saved in the same step (Renewals keeps both).
+    # With Renewals off, the signed file goes to the library, board only.
+    renewals_on = features.url_name_enabled("renewal_contract", request)
+    terms = (
+        TermsForm(request.POST or None, request.FILES or None)
+        if added is not None and renewals_on
+        else None
+    )
+    if added is not None:
+        add_places.fill(form, added, "contract")
+        if terms is not None:
+            add_places.fill(terms, added, "contract")
     if request.method == "POST":
         policy.require(request.user, "contract.manage")
-        if form.is_valid():
+        if form.is_valid() and (terms is None or terms.is_valid()):
             try:
-                contract = services.create_contract(
-                    actor=request.user, request=request, **form.cleaned_data
-                )
-            except services.OperationsError as exc:
+                with add_document.filing(added, actor=request.user, request=request) as step:
+                    contract = services.create_contract(
+                        actor=request.user, request=request, **form.cleaned_data
+                    )
+                    if terms is not None:
+                        data = terms.cleaned_data
+                        data["file"] = data["file"] or step.file
+                        renewals.save_contract_terms(
+                            contract, actor=request.user, request=request, **data
+                        )
+                    elif added is not None:
+                        documents.create_document(
+                            title=f"Contract: {contract.vendor.name}, {contract.title}"[:200],
+                            category=Category.CONTRACTS,
+                            visibility=Visibility.BOARD,
+                            dated_on=contract.starts_on,
+                            file=step.file,
+                            actor=request.user,
+                            request=request,
+                        )
+                    step.done(contract)
+            except (services.OperationsError, renewals.RenewalError, DocumentError) as exc:
                 form.add_error(None, str(exc))
             else:
                 messages.success(request, "Contract entered. Another board member approves it.")
@@ -771,7 +995,14 @@ def contracts(request):
     return render(
         request,
         "operations/contracts.html",
-        {"rows": rows, "form": form, "can_manage": policy.can(request.user, "contract.manage")},
+        {
+            "rows": rows,
+            "form": form,
+            "terms": terms,
+            "added": added,
+            "vendor_note": add_places.vendor_note(added) if added is not None else None,
+            "can_manage": policy.can(request.user, "contract.manage"),
+        },
     )
 
 
@@ -786,10 +1017,10 @@ def contract_detail(request, pk):
         try:
             ends_on = datetime.date.fromisoformat(request.POST.get("ends_on", ""))
             services.end_contract(contract, ends_on=ends_on, actor=request.user, request=request)
+        except services.OperationsError as exc:  # a ValueError too: named first
+            messages.error(request, str(exc))
         except ValueError:
             messages.error(request, "Enter a date.")
-        except services.OperationsError as exc:
-            messages.error(request, str(exc))
         return redirect("contract_detail", pk=contract.pk)
     return render(
         request,

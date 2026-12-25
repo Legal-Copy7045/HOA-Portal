@@ -119,7 +119,9 @@ def world(tmp_path) -> dict:
     )
     _script(
         bin_dir / "docker",
-        f'case "$*" in\n  *"printenv APP_VERSION"*) cat "{running}" ;;\nesac\nexit 0\n',
+        f'case "$*" in\n  *"printenv APP_VERSION"*) cat "{running}" ;;\n'
+        '  *" ps -a --format "*) for s in postgres web worker; do echo "$s|running|"; done ;;\n'
+        "esac\nexit 0\n",
     )
     return {
         "work": work,
@@ -444,7 +446,8 @@ def test_the_agent_tracks_main_while_a_preview_runs():
     assert 'TRACK="$(update_track "$BRANCH" "$(env_value ALLOW_BRANCH)")"' in AGENT
     assert 'g fetch --tags origin "$TRACK"' in AGENT  # not --quiet (0.118 EXP-001)
     assert 'branch_allowed "$TRACK"' in AGENT
-    assert '[ "${TRACK:-$BRANCH}" = "main" ] || UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")' in AGENT
+    assert 'UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")' in AGENT
+    assert 'UPDATE_ARGS=(--release-commit "$INSTALL_COMMIT")' in AGENT
     assert 'elif [ "$STATE" = "requested" ] && [ "$TRACK" = "main" ]' in AGENT
     # On a preview the release is offered even when it is an ancestor.
     assert '[ "$BRANCH" != "$TRACK" ] && [ "${behind:-0}" -eq 0 ]' in AGENT
@@ -658,6 +661,7 @@ def test_the_release_notes_helper_reads_the_unreleased_section(tmp_path):
     got = json.loads(done.stdout)
     assert got == {
         "tag": "preview/0.90.0-3",
+        "short": False,
         "version": "0.90.0",
         "number": 3,
         "commit": sha,
@@ -688,11 +692,21 @@ CLEAR = CLEAR[: CLEAR.index("\n}\n") + 3]
 
 
 def _clear(
-    head: str, target: str, run_base: str, current: bool, target_ref: str = "v0.91.2"
+    head: str,
+    target: str,
+    run_base: str,
+    current: bool,
+    target_ref: str = "v0.91.2",
+    state: str = "failed",
+    down: str = "",
 ) -> str:
     script = f"""
 set -euo pipefail
-psql_run() {{ {{ printf 'ARGS:'; printf ' [%s]' "$@"; printf '\\nSQL: '; cat; }} >&3; }}
+psql_run() {{
+  case "${{2:-}}" in SELECT*) echo " {state}"; return ;; esac
+  {{ printf 'ARGS:'; printf ' [%s]' "$@"; printf '\\nSQL: '; cat; }} >&3
+}}
+portal_services_down() {{ echo "{down}"; }}
 running_is_current() {{ {"return 0" if current else "return 1"}; }}
 running_label() {{ echo "v0.91.2 (e0841d9fc00e)"; }}
 g() {{ case "$2" in HEAD^{{commit}}) echo {head} ;; *) echo {target} ;; esac; }}
@@ -708,7 +722,7 @@ clear_failed_when_current 3>&1
 
 
 def test_a_failed_update_clears_once_the_newest_release_runs():
-    """Steve's VM, 0.91.2: updated by hand to the newest release, the card
+    """The owner's VM, 0.91.2: updated by hand to the newest release, the card
     still said the last update failed. Now it records the release running,
     as succeeded, only over a failed state; a failure already emailed is not
     emailed again, one not yet emailed sends the result."""
@@ -717,6 +731,9 @@ def test_a_failed_update_clears_once_the_newest_release_runs():
     assert "SET state = 'succeeded'" in out
     assert "CASE WHEN result_notified_at >= state_changed_at THEN now()" in out
     assert "WHERE id = 1 AND state = 'failed';" in out
+    # Nothing to clear, or a service of the release that does not run.
+    assert _clear("a" * 40, "a" * 40, "HEAD", current=True, state="succeeded") == ""
+    assert _clear("a" * 40, "a" * 40, "HEAD", current=True, down="worker") == ""
 
 
 @pytest.mark.parametrize(

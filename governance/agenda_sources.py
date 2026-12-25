@@ -570,6 +570,8 @@ def _arc_adopted(req, resolution, actor, request) -> str:
         actor=actor,
         request=request,
     )
+    if not result and getattr(result, "applied", False):
+        return f"ARC request #{req.pk} sent back to the owner"
     if not result:
         raise ValueError(
             f"Recorded on the ARC request; it needs {result.need} matching votes "
@@ -578,12 +580,37 @@ def _arc_adopted(req, resolution, actor, request) -> str:
     return f"ARC decision recorded on request #{req.pk}"
 
 
+def _arc_not_waiting(req) -> str:
+    """Why the board can't decide this request at a meeting now, or ""."""
+    from arc.services import vote_stage
+
+    stage = vote_stage(req)
+    if stage is not None and req.referred_stage == stage:
+        return ""
+    return "This request no longer waits for a board meeting: see its own page."
+
+
 def _arc_outcomes(req) -> list:
     from arc.models import ArcState
-    from arc.services import APPEAL_OUTCOMES, OUTCOME_ACTIONS
+    from arc.services import (
+        APPEAL_OUTCOMES,
+        FULL_APPROVALS,
+        OUTCOME_ACTIONS,
+        VoteStage,
+        permit_gap,
+        vote_stage,
+    )
 
+    if _arc_not_waiting(req):
+        return []  # each would be refused when it is recorded (#568)
     labels = dict(ArcState.choices)
-    keys = list(dict.fromkeys([*OUTCOME_ACTIONS, *APPEAL_OUTCOMES]))
+    # An appeal is approved or denied; anything else is refused when recorded.
+    keys = list(APPEAL_OUTCOMES if vote_stage(req) == VoteStage.APPEAL else OUTCOME_ACTIONS)
+    if permit_gap(req):
+        # Refused when it is recorded, after the vote: never offered (#411 SIR-508).
+        keys = [k for k in keys if k not in FULL_APPROVALS]
+    else:  # no permit to wait for: a motion can't name another one, so this is refused too
+        keys = [k for k in keys if k != ArcState.APPROVED_PENDING_PERMIT]
     return [(k, labels.get(k, k.replace("_", " ").capitalize())) for k in keys]
 
 
@@ -600,6 +627,7 @@ register(
         on_adopted=_arc_adopted,
         private_topic="personnel",
         synced=False,
+        blocked=_arc_not_waiting,
         outcomes=_arc_outcomes,
     )
 )

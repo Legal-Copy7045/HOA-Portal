@@ -48,9 +48,12 @@ HOUSE_STYLE = {
     "comms/papermail.py": "Paper mail letters (placed: letterhead, window, footer)",
     # Documents: letterhead and footer.
     "arc/form_pdf.py": "alteration request form",
+    "core/emergency_sheet.py": "the emergency access sheet (D-EMERGENCY-SHEET)",
     "core/report_pdf.py": "report PDFs (cover letterhead, own page header and footer, D122)",
     "documents/esign.py": "certificate of completion (signing footer of its own)",
     "governance/agenda.py": "agenda and minutes",
+    "governance/vote_record.py": "board vote record (its code in the footer)",
+    "governance/certified_minutes.py": "certified minutes (their code in the footer)",
     "governance/packets.py": "meeting packets",
     "governance/presidents_letter.py": "Annual Board Letter",
     "governance/live_minutes.py": "minutes from the live meeting",
@@ -84,8 +87,11 @@ EXEMPT = {
     "operations/vendor_checks.py": "checks on pre-printed check stock (D52, Check printing)",
     "ledger/disbursements.py#checks": "the same check stock and its alignment test",
     "documents/esign_pdf.py": "stamps the signing footer on the original's own pages",
+    "arc/form_files.py": "the line above each plan or photo printed behind arc/form_pdf.py's form",
     "documents/esign_seal.py": "a one-line seal test, never printed",
+    "comms/inbox_documents.py": "an email's own words kept as a file (D-EMAIL-DOC), not a letter",
     "reports/pdf.py": "builds core/report_pdf.ReportDoc",
+    "operations/service_invoices.py": "builds core/report_pdf.ReportDoc (what a service reported)",
     "comms/paper_statements.py": "each statement is ledger/letters.py's, with its letterhead",
     "governance/amendment_paper.py": "the booklet and coded ballot printed after the cover letter "
     "(governance/paper_voting.py), which carries the letterhead (D-AMEND-PAPER)",
@@ -300,9 +306,13 @@ def test_the_invitation_letter_is_in_the_house_style(_defer, house):
     # Page 2: the shaded code box with the code and QR, sign-up steps, paying.
     assert "Getting started with the owner portal" in second
     assert "0.95 g" in second and re.search(r"\((?:[A-Z0-9]{2,4}-){2,3}[A-Z0-9]{2,4}\) Tj", second)
-    assert "Scan to sign up" in text and "expires on" in text and "Signing up" in text
+    assert (
+        "Scan to activate your account" in text
+        and "expires on" in text
+        and "Activating your account" in text
+    )
     assert "Paying your" in text
-    assert "0.95 g" not in first and "Scan to sign up" not in first
+    assert "0.95 g" not in first and "Scan to activate your account" not in first
     assert CONTACT in text  # the footer
 
 

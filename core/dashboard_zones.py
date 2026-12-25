@@ -75,6 +75,10 @@ class WeekRow:
     label: str = "Open"
     url: str = ""
     tick: str = ""
+    # The version the row's words came from (``Item.seen``), sent back beside the tick, and
+    # the field it goes in.
+    seen: str = ""
+    seen_field: str = ""
     # The approved dashboard (owner, 2026-12-02): a small tag before the
     # title (its due words, else its kind: "Decision", "Approve", "ARC",
     # "Setup 8 of 14") and whether its button is the list's one solid
@@ -595,9 +599,11 @@ def _as_step(row: WeekRow, today: datetime.date, ticks) -> None:
     row.words = due_words(item.due, today)
     row.label, row.url = step_action(item)
     row.tick = tick_field(item, ticks)
+    if row.tick and item.seen:
+        row.seen, row.seen_field = item.seen, row.tick.replace("choice_", "seen_", 1)
     if item.kind == "checklist":
-        row.title, row.detail = item.title.removeprefix("Next: "), "Getting started"
-        row.tag, row.tag_tone = item.detail, "success"
+        # Owner 2026-12-21: "Finish setting up · N left" with what is left under it.
+        row.tag, row.tag_tone = "Setup", "success"
         return
     _tag(row)
 
@@ -1229,7 +1235,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
         if short:
             warn = (
                 f"Autopay won't clear the {format_cents(short['left_cents'])} you owe now"
-                + (" (it's past due)" if due is not None and due.due and due.due < today else "")
+                + (" (it's past due)" if short["late"] else "")
                 + ". Pay it with Pay now."
             )
         # The Your home card under More is gone (owner 2026-12-03); its open
@@ -1378,7 +1384,8 @@ def owner_banner(steps: Week, *, today: datetime.date | None = None) -> dict | N
     return {
         "title": r.title,
         # Money owed names its home (an owner of two homes sees which).
-        "detail": r.detail if item.kind == "owe" else "",
+        # Finish setting up names what is left (owner 2026-12-21).
+        "detail": r.detail if item.kind in ("owe", "checklist") else "",
         "when": when,
         "takes": takes,
         "minutes": "" if offline else minutes,
@@ -1445,7 +1452,7 @@ def owner_tasks(user, *, request=None) -> list[dict]:
             "title": "Update my phone and email",
             "sub": "How the association reaches you",
             "sub_short": "How we reach you",
-            "url": reverse("my_profile") + "#reach",
+            "url": reverse("my_profile") + "#contact",
             "icon": "user",
         }
     )

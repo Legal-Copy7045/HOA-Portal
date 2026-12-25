@@ -308,6 +308,65 @@ def _recovery_kit_download(request, pk):
     return response
 
 
+# --- The printed emergency access sheet (D-EMERGENCY-SHEET) -----------------------------
+
+
+@login_required
+def emergency_sheet(request):
+    """Is the paper in the envelope still right? A sysadmin prints a new one;
+    a sysadmin or a board member confirms it is there, or still right."""
+    from core import emergency_sheet as sheets
+
+    policy.require(request.user, "system.view_tasks")
+    if request.method == "POST":
+        try:
+            sheets.confirm(
+                request.user,
+                request.POST.get("sheet", ""),
+                request.POST.get("kind", ""),
+                request=request,
+            )
+        except sheets.SheetError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "Recorded. Thank you.")
+        return redirect("emergency_sheet")
+    return render(
+        request,
+        "core/emergency_sheet.html",
+        {
+            "st": sheets.status(ask_restored=True),
+            "can_print": policy.can(request.user, "system.run_task"),
+            "can_confirm": policy.can(request.user, "system.confirm_emergency_sheet"),
+            "kit": kits.status(),
+            "check_months": sheets.CHECK_DAYS // 30,
+            "events": sheets.EmergencySheetEvent.objects.exclude(
+                kind=sheets.Kind.REMINDED
+            ).select_related("sheet", "by")[:10],
+        },
+    )
+
+
+@login_required
+def emergency_sheet_print(request):
+    """POST only: a new numbered sheet as a PDF. Nothing on it is a secret,
+    and the file is not kept."""
+    from core import emergency_sheet as sheets
+
+    policy.require(request.user, "system.run_task")
+    if request.method != "POST":
+        return redirect("emergency_sheet")
+    try:
+        sheet, data = sheets.print_sheet(request.user, request=request)
+    except sheets.SheetError as exc:
+        messages.error(request, str(exc))
+        return redirect("emergency_sheet")
+    response = HttpResponse(data, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="emergency-sheet-{sheet.number}.pdf"'
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
 class KitRestoreForm(forms.Form):
     kit = forms.FileField(label="Recovery kit file")
     passphrase = forms.CharField(
@@ -439,6 +498,7 @@ def server_reboot(request):
 
 
 def _server_reboot(request):
+    from core import busy
     from core.views import next_update_window
 
     spec = browser_ops.GUARDED[Kind.REBOOT_SERVER]
@@ -457,6 +517,8 @@ def _server_reboot(request):
                 when = request.POST.get("when", "now")
                 if when not in ("now", "tonight"):
                     raise Http404
+                if when == "now" and (why := busy.refusal(request, "The server was not restarted")):
+                    raise host_tasks.HostTaskRefused(why)
                 task = browser_ops.request(
                     request.user,
                     Kind.REBOOT_SERVER,
@@ -482,6 +544,7 @@ def _server_reboot(request):
         {
             "spec": spec,
             "st": browser_ops.reboot_status(),
+            "busy_now": busy.current(request),
             "tonight": next_update_window(),
             "history": _rows(Kind.REBOOT_SERVER),
             "agent_warning": _agent_warning(),

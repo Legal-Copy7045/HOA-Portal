@@ -1,0 +1,41 @@
+# Meetings and amendment voting fixes (owner 2026-12-20). `match` runs over "<stage>:<check>".
+- feature: "Vote form: no separate \"This vote amends the Bylaws\" box; the type Amend the Bylaws carries the § 5306(a)(6)(ii) rules"
+  since: "0.153.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_the_vote_form_has_no_bylaws_box"]
+- feature: "Guided amendment form: the type of change first, then only the boxes it uses; a move goes to the other document and may be reworded in the same amendment; today's text filled in when the portal can read it"
+  since: "0.153.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_(the_amendment_form|a_move_needs|boxes_a_change)", "^manual:meeting fixes 1220: guided amendment form"]
+- feature: "Amendment ballot: why the portal has no sections of a document (not listed in Governing documents, board-only, titled draft, not scanned yet, a scan with no text, no numbered sections), with a link to fix it; the documents library is rebuilt by the page itself"
+  since: "0.153.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_(the_page_(says|builds)|a_scan_)"]
+- feature: "Amendment ballot: the meeting's notice not yet sent (with time left) is a step to do with its send-by date and a Send the notice link, shown as information, not an error; too late stays an error"
+  since: "0.153.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_(opening_before_the_notice|the_open_steps)"]
+- feature: "Join the online meeting: the video link (Teams, Zoom) opens in a new window from the click and the join is logged in the background (no redirect after a form post, which the form-action policy blocked); without JavaScript the join page offers the link once the join is logged"
+  since: "0.153.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_meeting_join\\.py::test_(joining_|someone_in_the_room|someone_logged_by_phone)", "^manual:meeting fixes 1220: join a Teams"]
+- feature: "Bring forward several items at once: the chair checks every item; all in one transaction, one refusal brings none forward; at most 20"
+  since: "0.153.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_live_bring_forward\\.py::test_(the_chair_brings_several|one_refused_choice)"]
+- feature: "Any meeting runs live: owners' (annual, special) and committee meetings start on the live page; their typed agenda becomes items; agenda, notes, attendance, owners' quorum of homes and the meeting's votes, elections and amendment ballots; no board motions, owner-vote requests, bring-forward or executive session there"
+  since: "0.153.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_(an_owners_or_committee|an_owners_meeting_tables|a_committee_meetings_minutes|the_board_votes_on_no_motion|owners_and_the_manager_still|an_owners_meetings_minutes)", "^manual:meeting fixes 1220: run an annual meeting live"]
+- feature: "Word it as a motion: the AI phrases a typed topic as a formal motion (\"Resolved, that the Board of Directors ...\") in the box for the board to edit; board only (agenda.send), only while the AI can be used; names and addresses out, amounts and dates kept by placeholders; audited by length only"
+  since: "0.153.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_(a_topic_comes_back|word_motion_is|the_button_shows|kept_values|a_house_number|a_phone_number)", "^unit:core/tests/test_url_matrix\\.py::test_.*word_motion", "^manual:meeting fixes 1220: word it as a motion"]
+- feature: "Moved and reworded shown plainly to owners (page, booklet, paper ballot, cover letter, signed copy); marked changes keep the spaces between words"
+  since: "0.153.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_(a_moved_and_reworded|a_move_word_for_word|marked_changes_keep)"]
+- feature: "Changes booklet easier to read: cover with At a glance, one amendment per page, one-line summaries; color for email and Download the booklet, black and white for the print-and-mail service; the voting page in the same layout with large For and Against buttons"
+  since: "0.153.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_the_(booklet_has|booklet_download|voting_page_reads|booklet_keeps)", "^unit:governance/tests/test_amendment_paper\\.py::test_the_cover_letter_carries", "^unit:core/tests/test_url_matrix\\.py::test_.*amendment_booklet", "^manual:meeting fixes 1220: the changes booklet"]

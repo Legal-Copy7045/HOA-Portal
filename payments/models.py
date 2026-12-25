@@ -12,7 +12,7 @@ from django.db import models
 from django.utils import timezone
 
 from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
-from core.scoping import ScopedModel, ScopedQuerySet
+from core.scoping import ScopedModel, ScopedQuerySet, system_access
 
 
 class Method(models.TextChoices):
@@ -34,12 +34,13 @@ class CheckoutState(models.TextChoices):
 
 
 class StatementPayCode(ScopedModel):
-    """A pay code printed on a paper statement (D-PAY-CODE, owner 2026-12-19):
+    """A pay code on a mailed or emailed statement (D-PAY-CODE, owner 2026-12-19):
     16 characters from the letters' alphabet (about 79 bits), only its SHA-256
     kept. It lets anyone holding the statement pay that home's amount due
-    online without signing in, nothing else: no names, no history, no
-    autopay, no saved bank. A new code for every statement printed; each
-    works until ``expires_at`` (``statements.pay_code_days``)."""
+    online without signing in, nothing else: no history, no autopay, no saved
+    bank ("Activate my account" names the home's owners without a login only by
+    first name and last initial). A new code for every statement; each works
+    until ``expires_at`` (``statements.pay_code_days``) or ``revoked_at``."""
 
     scope_lot_path = "lot"
     objects = ScopedQuerySet.as_manager()
@@ -162,6 +163,8 @@ class StripePayment(ScopedAppendOnlyModel):
     unique PaymentIntent id makes recording idempotent."""
 
     scope_lot_path = "lot"
+    conflict_user_fields = ("checkout__user",)  # whoever paid it: an own matter (D65)
+    conflict_noun = "payment"
 
     checkout = models.OneToOneField(
         PendingCheckout, on_delete=models.PROTECT, related_name="payment"
@@ -194,6 +197,16 @@ class StripePayment(ScopedAppendOnlyModel):
         """The short number owners see on a receipt ("OP-00012"), in place
         of Stripe's long PaymentIntent id (which stays on board pages)."""
         return f"OP-{self.pk:05d}"
+
+    def every_account_id(self) -> set[int]:
+        """Every ownership account the payment is or was on: the one it was paid on, and
+        each one it moved to (release 0.166 review SEC-003)."""
+        from ledger.models import LedgerEntry
+        from ledger.services import with_moved_copies
+
+        with system_access("payment: the accounts it is or was on"):
+            found = LedgerEntry.objects.filter(pk__in=with_moved_copies({self.entry_id}))
+            return set(found.values_list("account_id", flat=True)) - {None}
 
 
 class EventKind(models.TextChoices):
@@ -315,21 +328,32 @@ class PaymentAlert(ScopedModel):
 
     def account_ids(self) -> set[int]:
         """The ownership accounts of the payment this alert concerns (its
-        Stripe reference: the payment, refund or checkout)."""
+        Stripe reference: the payment, refund or checkout), the account a moved
+        payment lives on now included (release 0.159 review BUG-004)."""
+        from ledger.models import LedgerEntry
+        from ledger.services import with_moved_copies
+
         ids: set[int] = set()
         refs = {r for r in (self.stripe_ref, self.key) if r}
         if not refs:
             return ids
-        ids.update(
+        entries = set(
             StripePayment.objects.unscoped("alert: payment's account")
             .filter(payment_intent_id__in=refs)
-            .values_list("entry__account_id", flat=True)
+            .values_list("entry_id", flat=True)
         )
-        ids.update(
+        entries.update(
             StripeEvent.objects.unscoped("alert: refund's account")
             .filter(stripe_id__in=refs)
-            .values_list("payment__entry__account_id", flat=True)
+            .values_list("payment__entry_id", flat=True)
         )
+        entries.discard(None)
+        if entries:
+            ids.update(
+                LedgerEntry.objects.unscoped("alert: the payment's accounts, moves included")
+                .filter(pk__in=with_moved_copies(entries))
+                .values_list("account_id", flat=True)
+            )
         ids.update(
             PendingCheckout.objects.unscoped("alert: checkout's account")
             .filter(models.Q(session_id__in=refs) | models.Q(payment_intent_id__in=refs))
@@ -573,13 +597,20 @@ class RefundRequest(ScopedAppendOnlyModel):
         return f"Refund request #{self.pk}"
 
     def conflict_of_interest(self, user) -> bool:
-        """Own matters (D65, D87): the payment's home, or an account the user
-        is or was on the deed of."""
+        """Own matters (D65, D87): the payment's home, an account the user is or
+        was on the deed of (the one refunded, and every one the payment was on
+        before it moved: SIR-4001, SEC-003), or their own payment."""
         from core.conflicts import deed_account_ids, party_to_lots
 
         if party_to_lots(user, {self.lot_id}):
             return True
-        return bool(self.account_id and self.account_id in deed_account_ids(user))
+        with system_access("refund request: whose payment"):
+            payment = StripePayment.objects.select_related("checkout").get(pk=self.payment_id)
+            payer, accounts = payment.checkout.user_id, payment.every_account_id()
+        if payer is not None and payer == user.pk:
+            return True
+        accounts = (accounts | {self.account_id}) - {None}
+        return bool(accounts & set(deed_account_ids(user))) if accounts else False
 
 
 class RefundStepKind(models.TextChoices):
@@ -976,3 +1007,29 @@ class SavedBankEvent(ScopedAppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Saved bank {self.kind}"
+
+
+class AutopayPauseAll(models.Model):
+    """Every automatic payment paused at once (G6, go-live plan, owner
+    2026-12-21: "the April 1 rollback needs a single stop button"). One row,
+    a setting (``payments/autopay_pause.py``): while ``paused``, the hourly
+    run charges nothing new (payments already sent are still followed).
+    Each change is audited and the board is emailed."""
+
+    paused = models.BooleanField(default=False)
+    reason = models.CharField(max_length=200, blank=True)
+    changed_at = models.DateTimeField(null=True, blank=True)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+
+    def __str__(self) -> str:
+        return "Pause every automatic payment"
+
+    @classmethod
+    def get(cls) -> AutopayPauseAll:
+        found, _ = cls.objects.get_or_create(pk=1, defaults={"paused": False})
+        return found
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("The pause setting is kept.")

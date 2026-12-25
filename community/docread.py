@@ -33,6 +33,10 @@ import re
 import unicodedata
 import zipfile
 from dataclasses import dataclass, field
+from xml.sax.handler import (  # nosec B406 - names only; defusedxml parses
+    ContentHandler,
+    feature_namespaces,
+)
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -202,7 +206,17 @@ def add_source(kind: str, document, *, actor, request=None):
             target=document,
             metadata={"kind": kind},
         )
+        _read_if_scanned(document, actor, request)
     return row
+
+
+def _read_if_scanned(document, actor, request) -> None:
+    """A listed PDF is read in the background when it turns out to be a scan
+    (D-SCAN-TEXT): queued now when its malware scan has passed, otherwise by
+    the sweep once it has."""
+    from community import scantext
+
+    scantext.queue(document, actor=actor, request=request)
 
 
 def remove_source(kind: str, document, *, actor, request=None):
@@ -246,6 +260,13 @@ def upload(kind: str, file, *, title: str = "", board_only: bool = False, actor,
     try:
         with transaction.atomic():
             if current is not None:
+                if board_only and current.visibility != Visibility.BOARD:
+                    # A new version keeps the document's visibility: owners
+                    # would see a file chosen as board only (CodeRabbit sweep).
+                    raise DocReadError(
+                        "The listed document is open to owners, so a new version would be "
+                        "too. Upload it without Board only, or remove the listed one first."
+                    )
                 documents.add_version(
                     current,
                     file=file,
@@ -253,6 +274,8 @@ def upload(kind: str, file, *, title: str = "", board_only: bool = False, actor,
                     actor=actor,
                     request=request,
                 )
+                current.refresh_from_db(fields=["current_version"])
+                _read_if_scanned(current, actor, request)
                 return current
             folder = None if board_only else governing_folder(actor=actor)
             document = documents.create_document(
@@ -285,13 +308,20 @@ def readable(document) -> tuple[bool, str]:
     return True, ""
 
 
+def downloadable_now(version) -> bool:
+    """Passed its malware scan and not disposed of (no size limit)."""
+    from documents.services import downloadable
+
+    return downloadable(version)
+
+
 # --- Readings ----------------------------------------------------------------------------
 
 
 def ai_ready() -> bool:
     from core import ai
 
-    return bool(ai.api_key())
+    return ai.papers_ready()
 
 
 def latest_reading():
@@ -320,6 +350,10 @@ def _in_progress():
 def request_reading(*, actor, request=None):
     """Queue a reading of every listed document that may be read."""
     _require(actor)
+    from core import ai
+
+    if ai.papers_stopped():
+        raise DocReadError(ai.NOT_CONFIRMED)
     if not ai_ready():
         raise DocReadError(
             "Reading the documents needs the Gemini key: a sysadmin enters it on System "
@@ -371,6 +405,15 @@ def extract_pages(data: bytes, content_type: str) -> list[str] | None:
     return None
 
 
+def version_pages(version, data: bytes) -> list[str] | None:
+    """A version's text page by page: the checked reading of a scan when it
+    has one (D-SCAN-TEXT: agreed and checked lines only), else the file's own
+    text."""
+    from community import scantext
+
+    return scantext.pages_for(version) or extract_pages(data, version.content_type)
+
+
 def _pdf_pages(data: bytes) -> list[str] | None:
     import pypdf
 
@@ -388,17 +431,51 @@ def _pdf_pages(data: bytes) -> list[str] | None:
     return pages if any(p.strip() for p in pages) else None
 
 
-def _docx_pages(data: bytes) -> list[str] | None:
-    from defusedxml import ElementTree
+class _WordText(ContentHandler):
+    """The words of a Word file's paragraphs, a line for each."""
 
+    NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+
+    def __init__(self):
+        super().__init__()
+        self.out: list[str] = []
+        self.in_text = 0
+        self.started = False
+
+    def startElementNS(self, name, qname, attrs):
+        if name == (self.NS, "t"):
+            self.in_text += 1
+        elif name == (self.NS, "p"):
+            if self.started:
+                self.out.append("\n")
+            self.started = True
+
+    def endElementNS(self, name, qname):
+        if name == (self.NS, "t"):
+            self.in_text -= 1
+
+    def characters(self, content):
+        if self.in_text:
+            self.out.append(content)
+
+
+def _docx_pages(data: bytes) -> list[str] | None:
+    from defusedxml import sax
+
+    handler = _WordText()
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         info = archive.getinfo("word/document.xml")
         if info.file_size > 20 * 1024 * 1024:
             return None
-        root = ElementTree.fromstring(archive.read(info))
-    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-    paragraphs = ["".join(t.text or "" for t in p.iter(f"{ns}t")) for p in root.iter(f"{ns}p")]
-    text = "\n".join(paragraphs)
+        # Read as a stream, each letter once: a small file can hold millions of
+        # parts, or paragraphs inside paragraphs, and an emailed one is read by
+        # itself (D-EMAIL-DOC).
+        parser = sax.make_parser()
+        parser.setFeature(feature_namespaces, True)
+        parser.setContentHandler(handler)
+        with archive.open(info) as part:
+            parser.parse(part)
+    text = "".join(handler.out)
     return [text] if text.strip() else None
 
 
@@ -758,7 +835,7 @@ def _read(reading, reader=None) -> int:
         if len(data) > FILE_LIMIT:
             meta.append({**entry, "skipped": "Too large to read (15 MB at most)."})
             continue
-        pages = extract_pages(data, version.content_type)
+        pages = version_pages(version, data)
         ref = f"D{len(prepared) + 1}"
         prepared.append(Prepared(ref, kind, document, version, data, version.content_type, pages))
         meta.append({**entry, "ref": ref, "pages": len(pages) if pages else 0, "text": bool(pages)})

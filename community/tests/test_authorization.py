@@ -432,6 +432,11 @@ MEMBER_READS = {
                 "community_guide.view",
                 # Helper insights (D-HELPER-INSIGHTS): counts only, sysadmins only.
                 "system.helper_insights",
+                # D-SERVICE-COSTS: what the outside services cost (amounts only).
+                "system.service_costs",
+                # D-SIGNIN-EASY: failed sign-in counts, and removing passwords.
+                "system.signin_insights",
+                "system.password_purge",
                 # Bank connections and their keys (D148), on Keys and connections.
                 "bank_feed.manage_connections",
                 "invite.resend",
@@ -446,6 +451,8 @@ MEMBER_READS = {
                 # Server tasks (D35)
                 "system.run_task",
                 "system.view_tasks",
+                # The emergency sheet is in its envelope (D-EMERGENCY-SHEET), with the board
+                "system.confirm_emergency_sheet",
                 # Keys and connections (D93)
                 "system.manage_keys",
                 # Configuration export, with service keys only for the sysadmin (D-CONFIG)

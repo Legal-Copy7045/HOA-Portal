@@ -1,0 +1,1 @@
+{# The key of a weather chart: only the types it draws (D-WEATHER-PAGE, owner 2026-12-23). Each has its own pattern as well as its color. #}{% for t in types %}<svg class="wp-swatch" viewBox="0 0 16 10" aria-hidden="true" focusable="false"><rect class="wp-k-{{ t.kind }}" x=".5" y=".5" width="15" height="9" rx="2"/></svg> {{ t.name }} &nbsp; {% endfor %}

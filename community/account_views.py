@@ -185,7 +185,7 @@ def pending_changes_for_lot(user, lot):
 
     for change in changes:
         # Shown before any button (D64); the service still refuses it.
-        change.own_note = own_change_refusal(change, user)
+        change.own_note = own_change_refusal(change, user, page=True)
     return changes
 
 
@@ -244,8 +244,11 @@ def _home_documents_at_a_sale(user, lot) -> dict:
 
 def my_account_people(user, lot_id) -> dict:
     """What an owner or contact sees about their own account."""
+    from ledger.accounts import current_account_id
+
     with system_access("my account people"):
-        account = Account.objects.filter(lot_id=lot_id, closed_on__isnull=True).first()
+        # The account open today, never a planned sale's next one (#456).
+        account = Account.objects.filter(pk=current_account_id(lot_id)).first()
         if account is None:
             return {}
         owners = [o.person for o in account.ownerships.select_related("person") if o.is_active()]
@@ -620,7 +623,14 @@ def _former_period(roles, lot_id, start, end) -> dict:
     # Their own ownership account only (D33-acctfix-1). Once it is
     # dormant nobody else is on it, so later entries on it (a refund of
     # their credit) are theirs too; the credit still owed is shown.
-    dormant = account is not None and not account.is_active
+    # Only for someone on it when it closed (CodeRabbit sweep): a co-owner
+    # removed earlier keeps their own end date after the others sell.
+    dormant = (
+        account is not None
+        and not account.is_active
+        and account.closed_on is not None
+        and (end is None or end >= account.closed_on)
+    )
     statement = period_statement(
         lot_id,
         start,
@@ -641,6 +651,7 @@ def _former_period(roles, lot_id, start, end) -> dict:
         "statement": statement,
         "sold_balance": sold.balance,
         "credit_owed": -statement.balance if dormant and statement.balance < 0 else 0,
+        "dormant": dormant,
     }
 
 
@@ -674,7 +685,7 @@ def my_history_statement_pdf(request, index):
 
         from ledger import period_statements
 
-        dormant = not period["account"].is_active
+        dormant = period["dormant"]
         hi = None if dormant or end is None else end - datetime.timedelta(days=1)
         return period_statements.download(
             request,
@@ -754,7 +765,7 @@ def my_history(request):
     from ledger.services import statement_rows
 
     def dormant_of(period) -> bool:
-        return period["account"] is not None and not period["account"].is_active
+        return period["dormant"]
 
     roles = policy.roles_for(request.user)
     periods = []
@@ -771,7 +782,7 @@ def my_history(request):
         # that stays open (a co-owner removed by a deed change) shows only
         # checks from before they left, like its statement (D87).
         account = period["account"]
-        dormant = account is not None and not account.is_active
+        dormant = period["dormant"]
         period["checks"] = checks_for_account(
             account.pk if account else None, before=None if dormant else end
         )
@@ -782,14 +793,12 @@ def my_history(request):
         period["later_cents"] = period["balance_now"] - period["sold_balance"]
         period["later_lines"] = _later_lines(period["statement"], end) if dormant else []
         periods.append(period)
-    from django.db.models import Q
-
+    from core.scoping import former_era_q
     from operations.models import OwnerRequest
 
-    # Requests from their time only (not a home they own or follow now).
-    era = Q(pk__in=[])
-    for lot_id, start, end in roles.former_periods:
-        era |= Q(lot_id=lot_id, created_at__date__gte=start, created_at__date__lt=end)
+    # Requests from their time only (not a home they own or follow now), the morning of
+    # the sale included.
+    era = former_era_q(roles)
     return render(
         request,
         "community/my_history.html",

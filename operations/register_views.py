@@ -36,7 +36,13 @@ def disbursement_register(request):
     month = _month(request)
     if request.method == "POST":
         try:
-            reg.sign(month, actor=request.user, note=request.POST.get("note", ""), request=request)
+            reg.sign(
+                month,
+                actor=request.user,
+                note=request.POST.get("note", ""),
+                shown=request.POST.get("shown", ""),
+                request=request,
+            )
         except reg.RegisterError as exc:
             messages.error(request, str(exc))
         else:
@@ -57,6 +63,6 @@ def disbursement_register(request):
             "month": month,
             "months": months,
             "can_sign": policy.can(request.user, reg.SIGN)
-            and reg.capacity_of(request.user, treasurer_paid=True) is not None,
+            and reg.may_sign(request.user, month, data["payments"]),
         },
     )

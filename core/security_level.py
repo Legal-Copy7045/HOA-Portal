@@ -278,6 +278,7 @@ def change(*, level: str, actor, request=None):
             fresh_mfa.refusal(
                 request,
                 "Lowering the security level n" + fresh_mfa.confirm_words(request)[len("This n") :],
+                seconds=approval_rules.fresh_seconds(LOWER_RULE),
             )
         )
     if pending_lowering() is not None:

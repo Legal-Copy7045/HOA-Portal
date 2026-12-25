@@ -1,0 +1,191 @@
+{
+ "branch": "part38",
+ "reviewed_commit": "d7348fb501134170a5f7566620d84caaf13e3540",
+ "reviewed_at": "2026-12-24 06:05 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "SIR-4601",
+   "severity": "medium",
+   "title": "Publishing the agenda again can put the older approved minutes over a correction",
+   "file": "governance/agenda.py",
+   "line": 3389,
+   "outcome": "fixed",
+   "note": "Only a version the portal itself republished is replaced; a correction the board adds stays, whatever its name."
+  },
+  {
+   "id": "SIR-4602",
+   "severity": "low",
+   "title": "The approved minutes that are put back show as a draft and can't be certified",
+   "file": "governance/agenda.py",
+   "line": 3399,
+   "outcome": "fixed",
+   "note": "The approved file put back by the portal counts as approved."
+  },
+  {
+   "id": "SIR-4603",
+   "severity": "low",
+   "title": "The button for an unconfirmed statement letter says 'Seen' but marks the whole statement mailing mailed",
+   "file": "comms/print_mail.py",
+   "line": 2024,
+   "outcome": "fixed",
+   "note": "The button, its question, My items and the message speak of looking the letter up in DocuPost."
+  },
+  {
+   "id": "SIR-4604",
+   "severity": "low",
+   "title": "My items still asks a board member to confirm a disposal they are now barred from confirming",
+   "file": "documents/retention.py",
+   "line": 934,
+   "outcome": "fixed",
+   "note": "My items leaves out a disposal this member can't confirm."
+  },
+  {
+   "id": "SIR-4631",
+   "severity": "medium",
+   "title": "Publishing the agenda twice after a correction puts the old approved minutes over the board's correction",
+   "file": "governance/agenda.py",
+   "line": 3389,
+   "outcome": "fixed",
+   "note": "As SIR-4601."
+  },
+  {
+   "id": "SIR-4632",
+   "severity": "medium",
+   "title": "The page calls the uncertain-statement button 'Seen', but it now marks the whole mailing as mailed",
+   "file": "comms/print_mail.py",
+   "line": 2051,
+   "outcome": "fixed",
+   "note": "As SIR-4603."
+  },
+  {
+   "id": "SIR-4633",
+   "severity": "low",
+   "title": "My items still asks the withheld member to confirm a disposal the service refuses",
+   "file": "documents/retention.py",
+   "line": 944,
+   "outcome": "fixed",
+   "note": "As SIR-4604; the count was fixed with SIR-4693."
+  },
+  {
+   "id": "SIR-4634",
+   "severity": "low",
+   "title": "The approved file that is put back counts as an unapproved draft",
+   "file": "governance/agenda.py",
+   "line": 3399,
+   "outcome": "fixed",
+   "note": "As SIR-4602."
+  },
+  {
+   "id": "SIR-4635",
+   "severity": "low",
+   "title": "The approved file is not put back where minutes had been uploaded before the live minutes were published",
+   "file": "governance/agenda.py",
+   "line": 3378,
+   "outcome": "fixed",
+   "note": "The approval is also looked for on the live minutes' own document."
+  },
+  {
+   "id": "SIR-4636",
+   "severity": "low",
+   "title": "A renamed place takes over later inspections of the new place that has its old name",
+   "file": "operations/inspections.py",
+   "line": 1513,
+   "outcome": "fixed",
+   "note": "Only the names a place had while the inspection was made count."
+  },
+  {
+   "id": "SIR-4637",
+   "severity": "low",
+   "title": "The 'your code has ended' mark stays in the session and later hides the code form for another code",
+   "file": "payments/pay_codes.py",
+   "line": 442,
+   "outcome": "fixed",
+   "note": "The return page leaves no mark, and a new code clears it."
+  },
+  {
+   "id": "SIR-4638",
+   "severity": "low",
+   "title": "A note finished alone is answered with 'A second board member must agree before it counts'",
+   "file": "ledger/books/views.py",
+   "line": 278,
+   "outcome": "fixed",
+   "note": "The message follows whether the note waits for agreement."
+  },
+  {
+   "id": "SIR-4691",
+   "severity": "medium",
+   "title": "'I looked it up' promises the mailing is marked mailed, but where DocuPost mailed no other letter it is not, and the page then says to print it",
+   "file": "templates/comms/_paper_service.html",
+   "line": 20,
+   "outcome": "fixed",
+   "note": "Looking up the last unconfirmed letter marks the mailing mailed, also when no other letter went."
+  },
+  {
+   "id": "SIR-4692",
+   "severity": "low",
+   "title": "For a notice, My items says to look the unconfirmed letter up, but the page says to print and mail it",
+   "file": "comms/print_mail.py",
+   "line": 2054,
+   "outcome": "fixed",
+   "note": "Notices ask the same question and record the same thing."
+  },
+  {
+   "id": "SIR-4693",
+   "severity": "low",
+   "title": "SIR-4633 is only half fixed: the past-retention count still includes files this member may not propose",
+   "file": "documents/retention.py",
+   "line": 918,
+   "outcome": "fixed",
+   "note": "The count leaves out files withheld from this member."
+  },
+  {
+   "id": "SIR-4720",
+   "severity": "medium",
+   "title": "The automatic packet rebuild for a new recusal now fails when the packet's builder is the recused member, so the full packet stays open to them",
+   "file": "governance/packets.py",
+   "line": 746,
+   "outcome": "fixed",
+   "note": "The rebuild keeps the first build's choices, also what its builder may no longer open; tested."
+  },
+  {
+   "id": "SIR-4721",
+   "severity": "medium",
+   "title": "A board member loses the documents of their own home, and their committee's, once one is attached to a private item about them",
+   "file": "governance/minutes_withheld.py",
+   "line": 87,
+   "outcome": "fixed",
+   "note": "Only documents for the board are closed; tested with one of the member's own home."
+  },
+  {
+   "id": "SIR-4722",
+   "severity": "medium",
+   "title": "A paper also attached to another private item, which the member may read and vote on, disappears from that item without a word",
+   "file": "governance/minutes_withheld.py",
+   "line": 95,
+   "outcome": "fixed",
+   "note": "A paper also on an item the member reads stays readable; tested."
+  },
+  {
+   "id": "SIR-4723",
+   "severity": "low",
+   "title": "A packet made by the withheld member leaves the record out of the board's retention list",
+   "file": "governance/packet_sections.py",
+   "line": 371,
+   "outcome": "catch-up",
+   "note": "The packet made by that member holds the record now. A record's title in the recused member's copy goes to the next part (#606).",
+   "issue": "#606"
+  },
+  {
+   "id": "SIR-4724",
+   "severity": "low",
+   "title": "Proposing a disposal works out every member's own items again for every other member, with no cache",
+   "file": "documents/retention.py",
+   "line": 505,
+   "outcome": "fixed",
+   "note": "Each member's withheld papers are read once per proposal."
+  }
+ ]
+}

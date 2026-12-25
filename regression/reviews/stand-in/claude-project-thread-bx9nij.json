@@ -1,0 +1,117 @@
+{
+ "branch": "claude/project-thread-bx9nij",
+ "reviewed_commit": "0074b4cc6978c1b2158046304604e245cb06952c",
+ "reviewed_at": "2026-12-21 15:32 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Internal-notes patterns flag legitimate release-note text (check numbers, catch-up payment plans, role lists, D1-style codes)",
+   "file": "core/tests/test_changelog_format.py",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "fixed in the follow-up commit"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Layout check only verifies that the last group heading has bullets; an empty middle group passes",
+   "file": "core/tests/test_changelog_format.py",
+   "line": 79,
+   "outcome": "fixed",
+   "note": "fixed in the follow-up commit"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Some security fixes were filed under Fixed, Changed, Added or Maintenance instead of the new Security group",
+   "file": "CHANGELOG.md",
+   "line": 683,
+   "outcome": "fixed",
+   "note": "fixed in the follow-up commit"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "'a group heading has its bullets' only checks the last group, so an empty group heading in the middle passes",
+   "file": "core/tests/test_changelog_format.py",
+   "line": 79,
+   "outcome": "fixed",
+   "note": "fixed in the follow-up commit"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The internal-notes patterns miss common forms the clean-up was meant to keep out",
+   "file": "core/tests/test_changelog_format.py",
+   "line": 19,
+   "outcome": "fixed",
+   "note": "fixed in the follow-up commit"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The layout check accepts a heading with no date, Action needed lines inside groups, and an Action needed paragraph standing in for the summary",
+   "file": "core/tests/test_changelog_format.py",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "fixed in the follow-up commit"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "0.139.0 now says the go-live period is a fixed 60 days, which the setting does not do",
+   "file": "CHANGELOG.md",
+   "line": 197,
+   "outcome": "fixed",
+   "note": "fixed in the follow-up commit"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Facts dropped in the clean-up: a Declaration citation, an account number, agenda sources and a reserve resolution rule",
+   "file": "CHANGELOG.md",
+   "line": 2712,
+   "outcome": "fixed",
+   "note": "fixed in the follow-up commit"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Whitespace before '.' was collapsed everywhere, which breaks '.env' and changes quoted page text",
+   "file": "CHANGELOG.md",
+   "line": 2871,
+   "outcome": "fixed",
+   "note": "fixed in the follow-up commit"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Bullets under the wrong heading, and leftover bold-style sub-labels",
+   "file": "CHANGELOG.md",
+   "line": 300,
+   "outcome": "fixed",
+   "note": "fixed in the follow-up commit"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Notes about work queued for later remain, against the new rule",
+   "file": "CHANGELOG.md",
+   "line": 141,
+   "outcome": "fixed",
+   "note": "fixed in the follow-up commit"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "info",
+   "title": "The new layout rules contradict the existing sentence and some of the rewritten sections",
+   "file": "docs/claude/development.md",
+   "line": 44,
+   "outcome": "fixed",
+   "note": "fixed in the follow-up commit"
+  }
+ ]
+}

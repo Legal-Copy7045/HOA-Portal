@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.rules import rule, rule_with_citation
-from core import conflicts, policy
+from core import approval_rules, conflicts, policy
 from core.money import MoneyField, format_cents
 from core.scoping import system_access
 from core.workflow import WorkflowError
@@ -187,6 +187,8 @@ def special_assessment_detail(request, pk):
             **info,
             "shares": special_assessments.shares(sa),
             "can_levy": policy.can(request.user, "special_assessment.levy"),
+            "can_cancel": policy.can(request.user, "special_assessment.levy")
+            and not special_assessments.on_own_home(sa, request.user),
             "can_post": policy.can(request.user, "ledger.manage"),
             "can_late_fee": sa.late_fees and policy.can(request.user, "late_fee.post"),
             "can_print": policy.can(request.user, "mail.print"),
@@ -345,6 +347,7 @@ def payment_plan_detail(request, pk):
     info = payment_plans.overview(plan)
     own = conflicts.page_context(request.user, plan)
     user = request.user
+    barred = conflicts.bars_decision(user, plan)
     return render(
         request,
         "ledger/payment_plan_detail.html",
@@ -353,12 +356,14 @@ def payment_plan_detail(request, pk):
             **own,
             "can_decide": info["status"] == "proposed"
             and policy.can(user, "payment_plan.approve")
-            and plan.prepared_by_id != user.pk
-            and not own["own_matter"],
+            and approval_rules.decide_offered(
+                payment_plans.RULE, user, plan.prepared_by_id, started_at=plan.created_at
+            )
+            and not barred,
             "preparer": plan.prepared_by_id == user.pk,
             "can_cancel": info["status"] in ("proposed", "active")
             and policy.can(user, "payment_plan.approve")
-            and not own["own_matter"],
+            and not barred,
             "state_labels": payment_plans.STATE_LABELS,
         },
     )

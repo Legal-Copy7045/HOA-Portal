@@ -143,6 +143,9 @@ def _enqueue_send(invitation: Invitation, *, reminder: bool = False) -> None:
         transaction.on_commit(lambda: send_invitation.defer(invitation_id=invitation_id))
 
 
+PENDING_KEPT = "An invitation is already waiting for you. Use it, or ask the board for a new one."
+
+
 def create_invitation(
     *,
     person: Person,
@@ -150,7 +153,12 @@ def create_invitation(
     request: HttpRequest | None = None,
     send_email: bool = True,
     channel: str = InvitationChannel.EMAIL,
+    keep_pending: bool = False,
 ) -> Invitation:
+    """A new invitation for ``person``; it cancels their pending ones, unless
+    ``keep_pending``: then a pending one refuses the new one (checked under the
+    person's lock, which every invitation made here takes, so one made a moment ago by
+    the board is never cancelled; catch-up #331)."""
     if actor is not SYSTEM:
         require(actor, "invite.send")
     if channel not in InvitationChannel.values:
@@ -187,6 +195,11 @@ def create_invitation(
         raise InvitationError("That email address already belongs to a login.")
     now = timezone.now()
     with transaction.atomic(), system_access("create_invitation"):
+        from core.locks import lock
+
+        lock(Person, person.pk)
+        if keep_pending and Invitation.objects.filter(person=person).pending().exists():
+            raise InvitationError(PENDING_KEPT)
         for old in Invitation.objects.select_for_update().filter(person=person).pending():
             old.revoked_at = now
             old.revoked_by = _actor_user(actor)
@@ -342,7 +355,7 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
         # The invitation (owner 2026-12-08, B084, D157 amended): the welcome
         # letter for an owner, the household letter for someone at a home, a
         # short invitation for anyone else; the reminder is short too. Each
-        # with a "Create your account" button and a "why you got this"
+        # with an "Activate your account" button and a "why you got this"
         # line (accounts.invite_email).
         from accounts import invite_email
         from core.email import signin_mail
@@ -463,6 +476,11 @@ def accept_invitation(
         ):
             raise InvitationError("This invitation is no longer valid.")
         person = Person.objects.select_for_update().get(pk=invitation.person_id)
+        # Checked again on the locked row (CodeRabbit sweep): a board email
+        # correction committed between the first check and this lock must
+        # still refuse the invitation.
+        if not _matches_record(invitation):
+            raise InvitationError("This invitation is no longer valid.")
         setup_again = person.user_id is not None
         paper = invitation.channel == InvitationChannel.PAPER
         coowner = invitation.channel == InvitationChannel.COOWNER
@@ -560,7 +578,7 @@ def accept_invitation(
         if coowner:
             _tell_board_coowner_signup(invitation)
         if not setup_again:
-            # "Your account was set up", with "This wasn't me" (D-OWNER-SETUP);
+            # "Your account was activated", with "This wasn't me" (D-OWNER-SETUP);
             # also to an older address on the record that this sign-up replaced.
             # The login's own copy is a queued, retried job (ids only); the copy
             # to the replaced address is sent once, at commit.
@@ -640,9 +658,9 @@ def issue_invitation_link(invitation: Invitation) -> str:
 # --- Bulk onboarding (Milestone 4) ---------------------------------------------------
 
 
-def onboarding_rows() -> list[dict]:
-    """Every current owner with their sign-up status. Board only (the view
-    checks invite.send). Invitations still go only to the email on record."""
+def onboarding_rows(person_id: int | None = None) -> list[dict]:
+    """Every current owner (or the one asked for) with their sign-up status. Board only
+    (the view checks invite.send). Invitations still go only to the email on record."""
     from community.models import Ownership
 
     now = timezone.now()
@@ -652,8 +670,12 @@ def onboarding_rows() -> list[dict]:
             .select_related("person", "lot")
             .order_by("lot__number", "person__display_name")
         )
+        invitations = Invitation.objects.order_by("created_at")
+        if person_id is not None:
+            owners = owners.filter(person_id=person_id)
+            invitations = invitations.filter(person_id=person_id)
         latest = {}
-        for inv in Invitation.objects.order_by("created_at"):
+        for inv in invitations:
             latest[inv.person_id] = inv
         from allauth.mfa.models import Authenticator
 
@@ -742,10 +764,7 @@ def email_request_row(person_id: int | None) -> dict | None:
     login (the letter asking for an email goes only to them), or None."""
     if not person_id:
         return None
-    for row in onboarding_rows():
-        if row["person"].pk == person_id and row["status"] == "no_email":
-            return row
-    return None
+    return next((r for r in onboarding_rows(person_id) if r["status"] == "no_email"), None)
 
 
 EMAIL_REQUEST_REMAIL_DAYS = 30

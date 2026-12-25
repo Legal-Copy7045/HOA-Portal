@@ -341,10 +341,22 @@ def own_proposals(user) -> list[dict]:
     its withdraw or cancel button (the old Second approvals page had them)."""
     from django.urls import reverse
 
+    from accounts.mfa_reset import CONTACT_RULE, changed_contact_recently
+    from accounts.mfa_reset import RULE as RESET_RULE
+    from community.services import SEAT_RULE, SYSADMIN_RULE
+    from core import approval_rules, delayed
     from core.scoping import system_access
 
     can = policy.can
     out: list[dict] = []
+
+    def finish(key, starter_at, name, pk):
+        """The button to finish it alone, where the approval rule lets them
+        (the check is asked on the click, D-CHECK-ASKED)."""
+        if not approval_rules.starter_could_finish(key, user, started_at=starter_at):
+            return {}
+        return {"finish_url": reverse(name, args=[pk, "approve"]), "finish": "Approve"}
+
     if can(user, "seat.manage"):
         from community.models import BoardSeatNomination
 
@@ -361,6 +373,7 @@ def own_proposals(user) -> list[dict]:
                     "url": reverse("seat_nomination_decide", args=[n.pk, "decline"]),
                     "button": "Withdraw",
                     "confirm": "Withdraw this board seat proposal?",
+                    **finish(SEAT_RULE, n.nominated_at, "seat_nomination_decide", n.pk),
                 }
             )
     if can(user, "role.sysadmin.approve"):
@@ -378,6 +391,7 @@ def own_proposals(user) -> list[dict]:
                         "url": reverse("nomination_decide", args=[n.pk, "decline"]),
                         "button": "Withdraw",
                         "confirm": "Withdraw this sysadmin nomination?",
+                        **finish(SYSADMIN_RULE, n.nominated_at, "nomination_decide", n.pk),
                     }
                 )
     if can(user, "mfa_reset.approve"):
@@ -398,6 +412,29 @@ def own_proposals(user) -> list[dict]:
                     "url": reverse("reset_decide", args=[r.pk, "cancel"]),
                     "button": "Cancel",
                     "confirm": "Cancel this sign-in reset? Nothing is changed.",
+                    **(
+                        finish(RESET_RULE, r.started_at, "reset_decide", r.pk)
+                        if not changed_contact_recently(user, r.subject)
+                        or finish(CONTACT_RULE, r.started_at, "reset_decide", r.pk)
+                        else {}
+                    ),
                 }
             )
+    if can(user, "delayed.cancel"):
+        for action in delayed.open_actions():
+            if (
+                action.proposed_by_id == user.pk
+                and delayed.state(action).state == delayed.WAITING_AGREEMENT
+                and delayed.may_agree(action, user)
+            ):
+                out.append(
+                    {
+                        "title": action.summary,
+                        "url": reverse("delayed_action", args=[action.pk, "cancel"]),
+                        "button": "Cancel",
+                        "confirm": "Cancel this? Nothing is changed.",
+                        "finish_url": reverse("delayed_action", args=[action.pk, "agree"]),
+                        "finish": "Agree",
+                    }
+                )
     return out

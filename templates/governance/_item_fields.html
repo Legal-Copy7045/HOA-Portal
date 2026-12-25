@@ -1,0 +1,6 @@
+{# The agenda item form's fields: short fields two in a row, the description, the motion box with its draft buttons under it (D-MOTION-DRAFT) and the topic tags the form's full width. Every field of ItemForm is placed here (test_every_field_of_the_item_form_is_on_the_page). Expects: form; item when it is saved. #}{{ form.non_field_errors }}
+{{ form.title.as_field_group }}{{ form.kind.as_field_group }}
+<div class="span-row">{{ form.description.as_field_group }}{{ form.needs_decision.as_field_group }}{{ form.motion_text.as_field_group }}{% include "governance/_draft_motion.html" with target=form.motion_text.auto_id %}{{ form.private.as_field_group }}
+  <p class="help">Private items are discussed in executive session. Owners never see their title or details: published agendas and minutes say only "Executive session: confidential matters".</p></div>
+{{ form.private_topic.as_field_group }}{{ form.private_reason.as_field_group }}
+<div class="span-row check-columns">{{ form.tags.as_field_group }}</div>

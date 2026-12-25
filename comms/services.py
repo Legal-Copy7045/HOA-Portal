@@ -95,8 +95,9 @@ def mail_paper_statements(*, year: int, month: int) -> int | None:
         locks.lock("comms_mailing_statement_run", key)
         comm = owner_comms.latest(STATEMENT_KIND, None, key)
         if comm is None:
-            batch = None
-            if paper_statements.batch_for(key) is None and paper_statements.recipients(period):
+            # The batch staff already prepared for this period, else a new one.
+            batch = paper_statements.batch_for(key)
+            if batch is None and paper_statements.recipients(period):
                 batch = paper_statements.prepare(actor=SYSTEM, on=on)
             comm = owner_comms.draft(
                 kind=STATEMENT_KIND,
@@ -135,10 +136,21 @@ def mail_paper_statements(*, year: int, month: int) -> int | None:
                             "reason": DeliveryReason.ONE_OWNER,
                         }
                     )
-            owner_comms.release_routine(comm, mailing=batch, plan=plan)
+            # ``paper=False``: without a batch there is no letter to send, and
+            # a covering letter alone would promise a statement it lacks.
+            owner_comms.release_routine(comm, mailing=batch, paper=False, plan=plan)
         # Former owners who still owe and chose paper: their own letters,
         # once a month each (ledger.former_owners keeps that record).
-        for lot_id, people, mailing_id in former_owners.mail_statements(year=year, month=month):
+        # With those made just before for an email that failed, or by a run that
+        # stopped before it recorded them.
+        former_owners.mail_statements(year=year, month=month)
+        for lot_id, people, mailing_id in former_owners.statement_letters(
+            f"{year:04d}-{month:02d}"
+        ):
+            # Another month's run in the same calendar month recorded it already
+            # (0.170.0 review SIR-504).
+            if owner_comms.recorded_elsewhere(comm, mailing_id):
+                continue
             owner_comms.add_delivery(
                 comm,
                 lot_id=lot_id,
@@ -166,6 +178,52 @@ def _register_statements() -> None:
 ANNOUNCEMENT_KIND = "announcement"  # comms CommunicationKind
 
 
+def _mailed_announcement_text(
+    *, title: str, body: str, audience: str, prelaunch: bool, actor
+) -> tuple[str, str]:
+    """(subject, body) of an announcement that is also mailed, checked: the
+    draft and its preview refuse the same things and carry the same words."""
+    from comms import mailhold
+
+    require(actor, "announcement.publish")
+    if prelaunch and not mailhold.active():
+        raise CommsError(
+            "A pre-launch send is only for while the pre-launch message hold is on; "
+            "send it as a usual announcement."
+        )
+    if audience != Audience.MEMBERS:
+        raise CommsError("Only an announcement to members is mailed.")
+    if not single_line(title) or not body.strip():
+        raise CommsError("An announcement needs a title and a message.")
+    return single_line(title)[:200], body.strip()
+
+
+def preview_mailed_announcement(
+    *,
+    title: str,
+    body: str,
+    audience: str = Audience.MEMBERS,
+    expires_at=None,
+    prelaunch: bool = False,
+    actor,
+) -> bytes:
+    """The PDF of the letters :func:`draft_mailed_announcement` would mail
+    once approved, to read before submitting (owner 2026-12-22). Nothing is
+    drafted, published, sent or recorded."""
+    from comms import owner_comms
+
+    subject, body = _mailed_announcement_text(
+        title=title, body=body, audience=audience, prelaunch=prelaunch, actor=actor
+    )
+    _expiry(expires_at)  # refused here too, not first on Publish
+    try:
+        return owner_comms.preview_letters(
+            actor=actor, subject=subject, body=body, prelaunch=prelaunch
+        )
+    except owner_comms.CommunicationError as exc:
+        raise CommsError(str(exc)) from exc
+
+
 def draft_mailed_announcement(
     *,
     title: str,
@@ -189,24 +247,17 @@ def draft_mailed_announcement(
     message hold is on; two board members other than the writer approve it,
     each with a fresh check, and it then goes past the hold by email to every
     owner with an address on file and on paper to the rest."""
-    from comms import mailhold, owner_comms
+    from comms import owner_comms
 
-    require(actor, "announcement.publish")
-    if prelaunch and not mailhold.active():
-        raise CommsError(
-            "A pre-launch send is only for while the pre-launch message hold is on; "
-            "send it as a usual announcement."
-        )
-    if audience != Audience.MEMBERS:
-        raise CommsError("Only an announcement to members is mailed.")
-    if not single_line(title) or not body.strip():
-        raise CommsError("An announcement needs a title and a message.")
+    subject, body = _mailed_announcement_text(
+        title=title, body=body, audience=audience, prelaunch=prelaunch, actor=actor
+    )
     expires = _expiry(expires_at)
     try:
         return owner_comms.draft(
             kind=ANNOUNCEMENT_KIND,
-            subject=single_line(title)[:200],
-            body=body.strip(),
+            subject=subject,
+            body=body,
             options={
                 "urgent": bool(urgent),
                 "expires_at": expires.isoformat() if expires else "",
@@ -514,6 +565,9 @@ def cancel_event(event: Event, *, actor, request=None) -> Event:
     event.cancelled = True
     event.save(update_fields=["cancelled"])
     record_event("event.cancelled", actor=actor, request=request, target=event)
+    from operations.volunteer_shifts import event_canceled
+
+    event_canceled(event)  # the runners of its volunteer shifts are told (D-VOLUNTEER-KINDS)
     return event
 
 
@@ -764,7 +818,10 @@ def print_mail_outlook(letters: int, pages: int) -> dict:
     if ready:
         out["test_mode"] = bool(print_mail.test_mode())
         out["cost_cents"] = letters * print_mail.price(
-            max(pages, 1), ProviderPiece.REGULAR, receipt=False
+            max(pages, 1),
+            ProviderPiece.REGULAR,
+            receipt=False,
+            address_page=print_mail.adds_page(),
         )
     return out
 
@@ -859,7 +916,7 @@ def send_if_service_ready(
     "service_sending" with ``send_id``; the mailing's page follows it."""
     import logging
 
-    from comms import papermail, print_mail
+    from comms import papermail, print_mail, service_send
     from comms.models import Mailing
     from core.scoping import system_access
 
@@ -878,8 +935,6 @@ def send_if_service_ready(
         if which == print_mail.DOCUPOST:
             quoted = print_mail.quote(mailing).total_cents
         if background:
-            from comms import service_send
-
             send, _created = service_send.queue(
                 mailing,
                 actor=actor,
@@ -890,7 +945,7 @@ def send_if_service_ready(
             )
             info["send_id"] = send.pk
             return "service_sending", info
-        result = print_mail.send(
+        result = service_send.send_through(
             mailing,
             actor=actor,
             category=print_mail.default_category(),
@@ -909,10 +964,10 @@ def send_if_service_ready(
         return "service_failed", info
     # Letters the service could not take went no further (owner 2026-12-04):
     # the caller says so; they print from the mailing's page.
-    info["skipped"] = len(result.skipped)
-    if result.live is None:
+    info["skipped"] = result["skipped"]
+    if result["live"] is None:
         return "service_queued", info
-    return ("service" if result.live else "service_test"), info
+    return ("service" if result["live"] else "service_test"), info
 
 
 def paper_fee_entry_ids(end=None) -> set[int]:

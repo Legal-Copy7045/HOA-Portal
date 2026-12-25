@@ -1,0 +1,178 @@
+{
+ "branch": "claude/project-thread-g2stnq",
+ "reviewed_commit": "b71ffde91302fbd69bb6ca55fc56285a54fd9d32",
+ "reviewed_at": "2026-12-24 17:55 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "An emailed HEIC that fails for a passing reason is permanently marked not kept, and a 48 megapixel one always fails in the worker",
+   "file": "comms/inbox_receive.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "Passing failures have their own reason and words (ask the sender to send it again); emailed photos are limited to 25 megapixels, which fits the worker's 512 MB; one conversion at a time in the container."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A malware-flagged HEIC sent to the document library leaves no audit record, and the new test for it cannot pass",
+   "file": "documents/services.py",
+   "line": 59,
+   "outcome": "fixed",
+   "note": "create_document records it again after the undone transaction"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "HEIC conversion, and the wait for its lock, run while the ballot-wide lock is held, reachable from the page without sign-in",
+   "file": "governance/amendment_paper.py",
+   "line": 569,
+   "outcome": "fixed",
+   "note": "Converted before the ballot is locked"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "info",
+   "title": "The new test file fails the lint stage",
+   "file": "documents/tests/test_heic_uploads.py",
+   "line": 188,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The audit entry for an infected HEIC is rolled back with a new library document, and the branch's own test for it fails",
+   "file": "documents/services.py",
+   "line": 59,
+   "outcome": "fixed",
+   "note": "create_document records it again after the undone transaction"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "An emailed HEIC that failed to convert for a passing reason is lost for good and called unreadable",
+   "file": "comms/inbox_receive.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "Passing failures have their own reason and words (ask the sender to send it again); emailed photos are limited to 25 megapixels, which fits the worker's 512 MB; one conversion at a time in the container."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A 48 megapixel HEIC may not fit in the worker's 512 MB container",
+   "file": "documents/heic.py",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "Passing failures have their own reason and words (ask the sender to send it again); emailed photos are limited to 25 megapixels, which fits the worker's 512 MB; one conversion at a time in the container."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The one-minute converting budget also counts other files' scans, and is not a maximum",
+   "file": "comms/inbox_receive.py",
+   "line": 263,
+   "outcome": "fixed",
+   "note": "Only HEIC time counts; skipped ones have their own reason"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "'One at a time' holds only inside one process, so two large conversions can run in the web container",
+   "file": "documents/heic.py",
+   "line": 34,
+   "outcome": "fixed",
+   "note": "A file lock shared by the container's processes"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Details larger than 64 KB are dropped whole, so the photo's date and place are lost without a word",
+   "file": "documents/heic.py",
+   "line": 111,
+   "outcome": "fixed",
+   "note": "Oversized tags are dropped, date and place stay"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A converter that runs out of memory inside its own limit tells the person the photo is unreadable",
+   "file": "documents/heic.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "Said to be too large"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The conversion runs while the amendment ballot's lock is held",
+   "file": "governance/amendment_paper.py",
+   "line": 569,
+   "outcome": "fixed",
+   "note": "Converted before the ballot is locked"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Two reference texts no longer match the code",
+   "file": "docs/claude/security.md",
+   "line": 34,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "info",
+   "title": "The catalogue names 0.182.0, but VERSION is 0.181.0 and the changelog has no section for it",
+   "file": "regression/catalogue/heic_photos_1224.yaml",
+   "line": 4,
+   "outcome": "not-real",
+   "note": "VERSION and CHANGELOG are the release's own step: this folds into a later release"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The write-a-review photo picker does not offer WebP",
+   "file": "community/vendor_review_views.py",
+   "line": 92,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A HEIC in vendor reviews, volunteer turns and inspections is still opened in the web process",
+   "file": "community/vendor_review_photos.py",
+   "line": 101,
+   "outcome": "queued",
+   "note": "as before this change; the comment is corrected"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A WebP over about 100 megapixels is refused as unreadable, not as too large",
+   "file": "documents/heic.py",
+   "line": 1,
+   "outcome": "queued",
+   "note": "refused safely either way"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "An emailed file over the size limit is shown as a type not taken",
+   "file": "documents/validation.py",
+   "line": 1,
+   "outcome": "queued",
+   "note": "as before this change"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "info",
+   "title": "Only the reasons of votes that match the outcome reach the owner",
+   "file": "arc/views.py",
+   "line": 255,
+   "outcome": "not-real",
+   "note": "the help errs on the cautious side on purpose"
+  }
+ ]
+}

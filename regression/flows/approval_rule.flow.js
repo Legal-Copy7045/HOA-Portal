@@ -2,7 +2,7 @@
 // "Grant the sysadmin role": a different board member approves). The president nominates a
 // person with no role as sysadmin from the person's page; the president cannot approve their
 // own nomination; the secretary approves it on Decisions waiting for you; the new sysadmin then
-// opens System status. An owner reaches neither the person page nor the second approvals.
+// opens System administration. An owner reaches neither the person page nor the second approvals.
 module.exports = {
   key: 'approval_rule',
   title: 'Approval rule: one board member nominates a sysadmin, a second approves',
@@ -14,7 +14,7 @@ module.exports = {
 
     await t.step('nominee', 'has no sysadmin pages before the grant', async () => {
       const nominee = await t.as('nominee');
-      await nominee.refused('/ops/status/');
+      await nominee.refused('/ops/');
     });
 
     await t.step('president', 'nominates the person as sysadmin from their page', async () => {
@@ -77,10 +77,11 @@ module.exports = {
       await secretary.notSee(`Sysadmin nomination: ${facts.name}`);
     });
 
-    await t.step('nominee', 'opens System status as the new sysadmin', async () => {
+    // 0.148 folded System status into System administration (D-SYSADMIN); /ops/status/ only redirects.
+    await t.step('nominee', 'opens System administration as the new sysadmin', async () => {
       const nominee = await t.as('nominee');
-      await nominee.go('/ops/status/');
-      await nominee.see('System status');
+      await nominee.go('/ops/');
+      await nominee.see('System administration');
     });
 
     await t.step('president', 'sees the person listed as sysadmin', async () => {

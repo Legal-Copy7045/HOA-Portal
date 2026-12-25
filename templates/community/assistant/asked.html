@@ -7,6 +7,7 @@
   <section class="card" data-testid="assistant-asked">
     <div class="subnav-row"><nav class="subnav" aria-label="Show">
       <a href="{% url 'assistant_asked' %}"{% if not outcome %} aria-current="page"{% endif %}>All</a>
+      <a href="?outcome=unanswered"{% if outcome == "unanswered" %} aria-current="page"{% endif %} data-testid="asked-filter-unanswered">Couldn't answer</a>
       {% for value, label in outcomes %}<a href="?outcome={{ value }}"{% if outcome == value %} aria-current="page"{% endif %} data-testid="asked-filter-{{ value }}">{{ label }} ({{ totals|get_item:value|default:0 }})</a>{% endfor %}
     </nav></div>
     {% if topic_label %}<p class="small" data-testid="asked-topic">Only questions about {{ topic_label|lower }}. <a href="{% url 'assistant_asked' %}">Show every question</a></p>{% endif %}

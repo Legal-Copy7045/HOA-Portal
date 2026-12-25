@@ -193,10 +193,11 @@ def test_board_decision_settles_the_term(board):
     assert RenewalDecision.objects.count() == 1
 
 
-def test_reminder_emails_once_per_threshold(board, monkeypatch):
+def test_reminder_emails_once_per_threshold(board, monkeypatch, django_capture_on_commit_callbacks):
     p = policy(board, days(60))
     mail.outbox.clear()
-    assert renewals.send_reminders(TODAY) == 1  # 60-day threshold
+    with django_capture_on_commit_callbacks(execute=True):  # sent once the record is kept
+        assert renewals.send_reminders(TODAY) == 1  # 60-day threshold
     assert len(mail.outbox) == 1
     assert mail.outbox[0].subject.startswith("[Board]")
     assert "general liability" in mail.outbox[0].body.lower()

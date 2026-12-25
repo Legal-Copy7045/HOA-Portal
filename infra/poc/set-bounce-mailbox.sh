@@ -37,6 +37,7 @@ APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
 source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 
 PROVIDER="$(env_get .env EMAIL_PROVIDER || true)"
 PROVIDER="${PROVIDER//[\"\']/}"
@@ -105,14 +106,15 @@ env_update .env \
 unset PASSWORD
 
 undo() {
-  env_restore_keys .env "$BACKUP" "${KEYS[@]}"
-  echo "$1 The previous bounce settings are back in .env (nothing else in it was changed); restarting." >&2
+  echo "$1" >&2
+  env_undo .env "$BACKUP" "bounce settings" "${KEYS[@]}" || true
+  echo "Restarting." >&2
   bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null || true
   exit 1
 }
 
 echo "==> Restarting the portal"
-bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null
+bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null || undo "The portal did not start with the new settings (above)."
 echo "==> Signing in to the mailbox (no message is read)"
 # Only the worker container has the password (EXP-003): check from there.
 if ! "${COMPOSE[@]}" exec -T worker python manage.py check_bounce_mailbox --server; then
@@ -121,7 +123,10 @@ fi
 echo "==> Sending a test email (outgoing mail must still work)"
 if ! bash "$APP_DIR/infra/poc/test-email.sh" ${TEST_TO:+"$TEST_TO"}; then
   if [ -n "$RETURN_PATH" ]; then
-    env_restore_keys .env "$BACKUP" BOUNCE_RETURN_PATH
+    if ! env_undo .env "$BACKUP" "return address (BOUNCE_RETURN_PATH)" BOUNCE_RETURN_PATH; then
+      echo "Outgoing email failed with the envelope sender $RETURN_PATH: once that line of .env is right, run start-portal.sh." >&2
+      exit 1
+    fi
     bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null || true
     echo "Outgoing email failed with the envelope sender $RETURN_PATH, so it was switched off again" >&2
     echo "(BOUNCE_RETURN_PATH restored; the mailbox login is kept). Bounces then reach the From" >&2

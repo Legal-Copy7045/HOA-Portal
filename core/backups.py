@@ -73,8 +73,10 @@ def export_files(fileobj, storage=None) -> int:
     return count
 
 
-def import_files(fileobj, storage=None, *, overwrite: bool = False) -> int:
-    """Restore objects from a tar stream made by export_files."""
+def import_files(fileobj, storage=None, *, overwrite: bool = False, on_file=None) -> int:
+    """Restore objects from a tar stream made by export_files. ``on_file``:
+    called with the count after each stored object, so a caller knows how far
+    a run that stops part way got."""
     storage = storage or default_storage
     count = 0
     with tarfile.open(fileobj=fileobj, mode="r|") as tar:
@@ -85,14 +87,20 @@ def import_files(fileobj, storage=None, *, overwrite: bool = False) -> int:
             # Never trust paths from an archive (no absolute paths, no "..").
             if name.startswith("/") or ".." in name.split("/"):
                 continue
+            if storage.exists(name) and not overwrite:
+                continue
+            # The whole member is read before the stored object is replaced
+            # (CodeRabbit sweep): a cut-off archive leaves the original.
+            data = tar.extractfile(member).read()
             if storage.exists(name):
-                if not overwrite:
+                if not overwrite:  # stored by someone else while this was read
                     continue
                 storage.delete(name)
-            data = tar.extractfile(member).read()
             saved = storage.save(name, ContentFile(data))
             if saved != name:  # the backend renamed it: keep keys exact
                 storage.delete(saved)
                 raise RuntimeError("The file store renamed a restored object.")
             count += 1
+            if on_file is not None:
+                on_file(count)
     return count

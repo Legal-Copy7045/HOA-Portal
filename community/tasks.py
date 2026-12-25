@@ -1,4 +1,5 @@
 from django.conf import settings
+from procrastinate import RetryStrategy
 from procrastinate.contrib.django import app
 
 from community.services import board_emails
@@ -45,6 +46,13 @@ NOTICES = {
     "mail_hold_on": "The pre-launch message hold was switched back on: only the "
     "board and the sysadmins get email, texts and push until a board member opens mail "
     "again. Open Pre-launch message hold under Settings to see it.",
+    "signups_opened": "Sign-ups were opened while the pre-launch message hold is on: owners "
+    "now get their sign-in codes, invitations and account emails, and home invitation letters may "
+    "go through the print-and-mail service. Statements, notices and everything else stay held. "
+    "Open Pre-launch message hold under Settings to see it.",
+    "signups_closed": "Sign-ups were closed: account emails and home invitation letters to owners "
+    "are held again with everything else while the pre-launch message hold is on. Open "
+    "Pre-launch message hold under Settings to see it.",
     "prelaunch_sent": "A pre-launch send went out while the pre-launch message hold is on: "
     "two board members approved one announcement, which is now emailed to the owners with an "
     "email address on file and queued on paper for the rest. Everything else stays held. Open "
@@ -61,6 +69,18 @@ NOTICES = {
     "Someone other than the owner may have been trying it. Contact the owner directly; "
     "start a new reset once you are sure who you are speaking to.",
 }
+
+
+PHOTO_RETRY = RetryStrategy(max_attempts=10, exponential_wait=4)  # over two weeks
+
+
+@app.task(queue="maintenance", retry=PHOTO_RETRY)
+def delete_photo_file(name: str) -> None:
+    """The file of a photo already taken off its profile, when the file store didn't answer
+    the first time: tried until the store confirms (#481). The name is random."""
+    from django.core.files.storage import default_storage
+
+    default_storage.delete(name)
 
 
 @app.task(queue="email", retry=3)
@@ -128,6 +148,11 @@ NEXT = {
         "nothing, if you expected it; if not, switch the hold back on and talk to the board.",
     ),
     "mail_hold_on": ("mail_hold", "nothing, if you expected it."),
+    "signups_opened": (
+        "mail_hold",
+        "nothing, if you expected it; if not, close sign-ups and talk to the board.",
+    ),
+    "signups_closed": ("mail_hold", "nothing, if you expected it."),
     "prelaunch_sent": (
         "owner_communications",
         "nothing, if you expected it; if not, talk to the board right away.",
@@ -157,6 +182,9 @@ URGENT_KINDS = frozenset(
         "mail_hold_on",
         # D-PRELAUNCH: an announcement went past the hold.
         "prelaunch_sent",
+        # G1: account mail passes the hold, or is held again.
+        "signups_opened",
+        "signups_closed",
     }
 )
 
@@ -183,6 +211,8 @@ SUBJECTS = {
     "mail_hold_off": "Mail to the community opened (pre-launch message hold off)",
     "mail_hold_on": "Pre-launch message hold switched back on",
     "prelaunch_sent": "Pre-launch announcement sent to owners",
+    "signups_opened": "Owner sign-ups opened",
+    "signups_closed": "Owner sign-ups closed",
 }
 
 
@@ -217,6 +247,38 @@ def read_governing_documents(reading_id: int) -> int:
     from community.docread import run_reading
 
     return run_reading(reading_id)
+
+
+@app.task(queue="maintenance")
+def read_scanned_document(reading_id: int) -> int:
+    """Read a scanned governing document twice (Tesseract through OCRmyPDF,
+    then Gemini), compare the readings and file the searchable copy
+    (D-SCAN-TEXT). Claimed once (queued to running), so a second run of the
+    same job does nothing."""
+    from community.scantext import run
+
+    return run(reading_id)
+
+
+@app.task(queue="maintenance", queueing_lock="refresh_assistant_library")
+def refresh_assistant_library() -> None:
+    """Rebuild the help assistant's library after a scanned document was read
+    or a line checked (D-SCAN-TEXT), so search and the amendment tools see it
+    without waiting for someone to ask the assistant. Cheap when unchanged."""
+    from community.assistant import ensure_library
+
+    ensure_library()
+
+
+@app.periodic(cron="7,22,37,52 * * * *")  # every 15 minutes
+@app.task(queue="maintenance", queueing_lock="scan_text_sweep")
+def scan_text_sweep(timestamp: int) -> int:
+    """Queue a reading of each listed governing document that is a scan and
+    has none yet (its malware scan just passed), or is due a retry
+    (D-SCAN-TEXT). Nothing to do is a few quick reads."""
+    from community.scantext import sweep
+
+    return sweep()
 
 
 @app.task(queue="email", retry=0)
@@ -268,9 +330,25 @@ def assistant_learn_synonyms(timestamp: int) -> int:
 def helper_weather(timestamp: int) -> bool:
     """The weather right now (D-ACORN-WEATHER, D-WEATHER-WIDGET): read the community's current
     weather every ``weather.read_minutes`` and keep it for the helper's welcome and the
-    dashboard. Nothing is read while neither shows it, or without the community's location."""
+    dashboard, and the weather page's radar loop. Nothing is read while neither shows it, or
+    without the community's location."""
     from community import weather_now
 
-    if not weather_now.wanted() or not weather_now.due():
+    if not weather_now.wanted():
         return False
-    return weather_now.refresh() is not None
+    # The weather first: a slow radar never delays it (stand-in SIR-003/506).
+    read = weather_now.due() and weather_now.refresh() is not None
+    if weather_now.dashboard_on():
+        # The weather page's radar loop (D-WEATHER-RADAR): only while the page can show it, on
+        # every tick (no key, no quota), within its own time limit; a radar failure never
+        # fails the weather's read.
+        from community import weather_radar
+
+        if weather_radar.due():
+            try:
+                weather_radar.refresh()
+            except Exception:  # logged; the weather above is already read
+                import logging
+
+                logging.getLogger(__name__).warning("weather radar read failed")
+    return read

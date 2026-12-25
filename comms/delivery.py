@@ -71,7 +71,7 @@ def record_sent(messages, *, all_sent: bool, provider: str, now=None) -> int:
     """One OutgoingEmail per message the relay accepted. A message carries
     ``portal_ref`` etc. from core.email.tag; SMTP2Go's backend adds
     ``provider_message_id``. Returns how many were recorded."""
-    from comms import bounces, email_api
+    from comms import bounces, email_api, sent_detail
     from comms.models import EmailProviderState, OutgoingEmail
 
     now = now or timezone.now()
@@ -118,6 +118,7 @@ def record_sent(messages, *, all_sent: bool, provider: str, now=None) -> int:
                 )
         except IntegrityError:  # the same message recorded already
             continue
+        sent_detail.record(message, intended, now=now, known=known)
         recorded += 1
     if recorded:
         with transaction.atomic():
@@ -131,7 +132,7 @@ def record_sent(messages, *, all_sent: bool, provider: str, now=None) -> int:
 def record_failed(messages, *, provider: str, reason: str, now=None) -> int:
     """One EmailSendFailure per message the relay did not take (0.109.0,
     D-SENDS). Never the address, subject or text. Never fails the caller."""
-    from comms import bounces
+    from comms import bounces, sent_detail
     from comms.models import EmailSendFailure
 
     now = now or timezone.now()
@@ -161,6 +162,7 @@ def record_failed(messages, *, provider: str, reason: str, now=None) -> int:
             sent_by=sender,
             failed_at=now,
         )
+        sent_detail.record(message, intended, now=now, known=known)
         written += 1
     return written
 
@@ -359,9 +361,47 @@ def pull(*, now=None) -> dict:
     return result
 
 
+def _tail_key(provider: str) -> str:
+    return f"email:reports_failed:{provider}"
+
+
+def _note_tail(provider: str, *, code: str, now) -> None:
+    """How the last read of the reports of a service that is not the chosen one went, for
+    the Email card's Backup line (#545 SIR-504). In the shared cache: read again every few
+    minutes, so a lost note is back with the next read."""
+    from django.core.cache import cache
+
+    try:
+        if not code:
+            cache.delete(_tail_key(provider))
+            return
+        before = cache.get(_tail_key(provider))
+        since = before["since"] if isinstance(before, dict) else now
+        cache.set(_tail_key(provider), {"since": since, "code": code[:20]}, 24 * 3600)
+    except Exception as exc:  # never the read's own failure
+        logger.warning("delivery.tail_not_noted", extra={"exc_type": type(exc).__name__})
+
+
+def backup_reports_problem() -> dict | None:
+    """{"since", "words"} while the backup's (SMTP2Go) delivery reports can't be read."""
+    from django.core.cache import cache
+
+    from comms import smtp2go
+
+    try:
+        found = cache.get(_tail_key(smtp2go.PROVIDER))
+    except Exception:
+        return None
+    if not isinstance(found, dict):
+        return None
+    words = smtp2go.FAILURE_WORDS.get(found["code"], "the request to SMTP2Go failed")
+    return {"since": found["since"], "words": words}
+
+
 def _pull_one(provider: str, *, main: bool, now) -> dict:
     """One provider's read. ``main``: the chosen provider, whose outcome the
-    health check and System status show; a tail read's failure is logged."""
+    health check and System status show; a tail read's failure is logged and
+    shown on the Email card's Backup line."""
     from comms import email_api
     from comms.models import EmailProviderState
 
@@ -383,6 +423,8 @@ def _pull_one(provider: str, *, main: bool, now) -> dict:
             state.last_pull_failure_at = now
             state.last_pull_failure = exc.code[:20]
             state.save(update_fields=["last_pull_failure_at", "last_pull_failure"])
+        else:
+            _note_tail(provider, code=exc.code, now=now)
         logger.warning(
             "delivery.pull_failed", extra={"code": exc.code, "provider": provider, "main": main}
         )
@@ -393,6 +435,9 @@ def _pull_one(provider: str, *, main: bool, now) -> dict:
         state.last_pull_failure = ""
         state.last_pulled = events
         state.save(update_fields=["last_pull_success_at", "last_pull_failure", "last_pulled"])
+    # Also when it is the main service now: a failure noted while it was the backup is over
+    # (#553).
+    _note_tail(provider, code="", now=now)
     if counts["hard"] >= BURST:
         from core import ops_timeline
 
@@ -624,7 +669,7 @@ def bounce_counts(now=None) -> dict:
 def overview(now=None) -> dict:
     """System status's Email card: provider, last successful send, last
     successful activity read, bounces in the last 7 days. No addresses."""
-    from comms import email_api, smtp2go
+    from comms import email_api, email_backup, smtp2go
     from comms.models import EmailProviderState
 
     now = now or timezone.now()
@@ -638,10 +683,10 @@ def overview(now=None) -> dict:
         and state.last_send_failure
         and (state.last_send_at is None or state.last_send_failure_at >= state.last_send_at)
     ):
-        send_problem = words.get(
-            state.last_send_failure,
-            f"the mail server refused or did not answer ({state.last_send_failure}): check "
-            "the EMAIL_ settings",
+        send_problem = email_api.failure_words(state.last_send_failure) or (
+            words.get(state.last_send_failure)
+            or f"the mail server refused or did not answer ({state.last_send_failure}): check "
+            "the EMAIL_ settings"
         )
     pull_problem = ""
     if state and state.last_pull_failure:
@@ -662,6 +707,8 @@ def overview(now=None) -> dict:
         # Amazon SES (0.87.0): sandbox or production and SES's own 24-hour
         # quota, as GetAccount last reported them.
         "ses": _ses_account(state) if api is not None and api.PROVIDER == "ses" else None,
+        # Amazon SES's backup (D-EMAIL-BACKUP): None with another method.
+        "backup": email_backup.overview(now),
         # The usage counter (0.87.0, every provider): today and this month
         # against the limits. Counts only.
         "usage": _usage(now),
@@ -669,10 +716,14 @@ def overview(now=None) -> dict:
 
 
 def _ses_account(state) -> dict:
+    from comms import ses
+
+    tracking = ses.tracking_refused()
     if state is None or state.ses_account_at is None:
-        return {"known": False}
+        return {"known": False, "tracking_refused": tracking}
     return {
         "known": True,
+        "tracking_refused": tracking,
         "production": bool(state.ses_production),
         "sending": state.ses_sending is not False,
         "daily_quota": state.ses_daily_quota,
@@ -733,7 +784,7 @@ def health():
 
 def setup_status() -> dict:
     """For the set-up wizard's server step: never the key."""
-    from comms import email_api
+    from comms import email_api, email_backup
 
     api = email_api.selected()
     if api is None:
@@ -760,6 +811,8 @@ def setup_status() -> dict:
             "text": f"Check failed ({type(exc).__name__})",
         }
     ok, detail = result if result else (True, "Set up")
+    if email_backup.ready():
+        detail += ". SMTP2Go is the backup when Amazon SES cannot take an email"
     return {
         "state": "set_up" if ok else "failing",
         "provider": api.PROVIDER,

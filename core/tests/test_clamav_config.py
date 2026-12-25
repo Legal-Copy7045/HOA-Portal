@@ -12,7 +12,6 @@ import re
 import shutil
 import stat
 import subprocess  # nosec B404 - runs the repository's own check script
-import time
 from pathlib import Path
 
 import pytest
@@ -111,7 +110,12 @@ def run_check(tmp_path):
         for name, version in (files or {}).items():
             path = db / name
             path.write_bytes(_header(version))
-            stamp = time.time() - age
+            # The script reads the machine's clock, which core/tests/clock.py does
+            # not put back in the day's last half hour: read the same one (#527).
+            clock = subprocess.run(  # noqa: S603  # nosec B603
+                [shell, "-c", "date +%s"], capture_output=True, text=True, timeout=600, check=True
+            )
+            stamp = int(clock.stdout) - age
             os.utime(path, (stamp, stamp))
         env = {
             **os.environ,

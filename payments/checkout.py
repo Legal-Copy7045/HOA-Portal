@@ -162,6 +162,13 @@ def quote(user, lot, *, charge_ids=None, amount_cents=None) -> Quote:
 
     require_can_pay(user, lot)
     due = payable_cents(lot.pk)
+    # G3 (owner 2026-12-21): before the portal's first charge it takes no
+    # money at all: owners keep paying the previous way until then (release
+    # stand-in SIR-002: not even a charge that is open).
+    from ledger import go_live
+
+    if go_live.before_first_charge():
+        raise PaymentError(go_live.nothing_due_words())
     if amount_cents:
         year = year_ahead_cents()
         credit = credit_cents(lot.pk)
@@ -257,10 +264,13 @@ def refuse_if_too_many(attempts, limit: int, *, failed: str, error=None, now=Non
 
 def _person_and_account(user, lot):
     from community.models import Account, Person
+    from ledger.accounts import current_account_id
 
     with system_access("checkout owner"):
         person = Person.objects.filter(user=user).first()
-        account = Account.objects.filter(lot=lot, closed_on__isnull=True).first()
+        # The account open today, never a future-dated sale's next one (catch-up #331,
+        # stand-in SIR-523).
+        account = Account.objects.filter(pk=current_account_id(lot.pk)).first()
     if person is None:
         raise PermissionDenied("payments.pay")
     return person, account
@@ -312,6 +322,10 @@ def session_params(checkout: PendingCheckout, home: str) -> dict:
     params: dict = {
         "mode": "payment",
         "submit_type": "pay",
+        # Always US dollars: with Adaptive Pricing on in the Stripe account, a
+        # payer abroad is offered their own currency at a rate with Stripe's
+        # 2 to 4% fee in it, which our pages never show (D-USD-ONLY).
+        "adaptive_pricing": {"enabled": False},
         "client_reference_id": checkout.client_reference,
         "metadata": _metadata(checkout),
         "payment_intent_data": {
@@ -396,6 +410,10 @@ def start(
     now = timezone.now()
     customer_id = ""
     save_bank = bool(save_bank) and method == Method.BANK
+    if save_bank and account is not None and account.closed_on is not None:
+        # A sale is recorded for a later day: the payment goes ahead and the bank is not
+        # kept (a page opened before the sale was recorded still asks; #462 SIR-958).
+        save_bank = False
     if save_bank:
         from payments import saved_bank
 
@@ -468,10 +486,19 @@ def start(
 
 
 def _set_state(checkout: PendingCheckout, state: str, **extra) -> None:
-    PendingCheckout.objects.unscoped("checkout state").filter(pk=checkout.pk).update(
-        state=state, state_changed_at=timezone.now(), **extra
-    )
-    checkout.state = state
+    """Never over a final state: another check may have recorded the payment
+    since this one read it from Stripe (catch-up #399)."""
+    rows = PendingCheckout.objects.unscoped("checkout state").filter(pk=checkout.pk)
+    final = [CheckoutState.PAID, CheckoutState.MISMATCH, CheckoutState.FAILED]
+    if state == CheckoutState.PROCESSING:
+        rows = rows.exclude(state__in=final)
+    elif state == CheckoutState.EXPIRED:
+        # A bank payment under way was completed: nobody would ask about it again.
+        rows = rows.exclude(state__in=[*final, CheckoutState.PROCESSING])
+    if rows.update(state=state, state_changed_at=timezone.now(), **extra):
+        checkout.state = state
+    else:
+        checkout.refresh_from_db(fields=["state"])
 
 
 # --- Checking with Stripe -------------------------------------------------------------------
@@ -606,6 +633,7 @@ def check(checkout: PendingCheckout, now=None) -> str:
     except stripe_api.StripeError as exc:
         # Stripe says there is no such session (another key or account):
         # the poller stops asking after telling the board (fixres BUG-005).
+        checkout.not_answered = True  # the state is as it was, not confirmed
         checkout.stripe_not_found = exc.status == 404 or exc.code == "bad_id"
         return checkout.state  # try again later
     try:
@@ -655,9 +683,12 @@ def _from_payment_intent(checkout: PendingCheckout, pi: dict) -> str:
         first = (
             PendingCheckout.objects.unscoped("checkout state")
             .filter(pk=checkout.pk)
-            .exclude(state=CheckoutState.FAILED)
+            .exclude(state__in=[CheckoutState.FAILED, CheckoutState.PAID])
             .update(state=CheckoutState.FAILED, state_changed_at=timezone.now())
         )
+        if not first:  # failed already, or paid since this was read
+            checkout.refresh_from_db(fields=["state"])
+            return checkout.state
         checkout.state = CheckoutState.FAILED
         if first:
             record_event(
@@ -691,6 +722,7 @@ def _from_payment_intent(checkout: PendingCheckout, pi: dict) -> str:
         _mismatch(checkout, exc.code)
         return checkout.state
     except stripe_api.StripeError:
+        checkout.not_answered = True
         return checkout.state
     _record(checkout, pi, charge)
     if checkout.save_bank and checkout.state == CheckoutState.PAID:
@@ -749,6 +781,16 @@ def _record(checkout: PendingCheckout, pi: dict, charge: dict) -> StripePayment 
         locked = PendingCheckout.objects.select_for_update().get(pk=checkout.pk)
         existing = StripePayment.objects.filter(payment_intent_id=pi["id"]).first()
         if existing is not None or locked.state == CheckoutState.PAID:
+            if (
+                existing is not None
+                and existing.checkout_id == locked.pk
+                and locked.state != CheckoutState.PAID
+            ):
+                # Its payment is recorded: the checkout says so too (catch-up #399).
+                PendingCheckout.objects.filter(pk=locked.pk).update(
+                    state=CheckoutState.PAID, state_changed_at=timezone.now()
+                )
+                checkout.state = CheckoutState.PAID
             return existing
         if locked.state in (CheckoutState.MISMATCH, CheckoutState.FAILED):
             return None

@@ -73,17 +73,24 @@ def one_time_processing(lot_id: int) -> list[tuple[int, list]]:
     )
 
 
+def all_on_the_way(lot_id: int) -> list[tuple[int, list]]:
+    """The same with the automatic ones: what each payment on its way pays, for what is
+    late once they arrive (catch-up #321). Never shown per payer."""
+    rows = _on_current_account(PendingCheckout.objects.unscoped("autopay shortfall"), lot_id)
+    return list(rows.order_by("created_at", "id").values_list("base_cents", "charge_ids"))
+
+
 def processing(user, lot_id: int, since=None) -> list[dict]:
     """Bank payments still processing on this home's current account, for a
     person who sees the account (the caller checks that, as My account does:
     ``roles.account_lot_ids``). Only payments started on today's ownership
     account, in the viewer's own time, like the receipts beside them
     (SEC-001): a buyer never sees the seller's payment, nor the seller the
-    buyer's. Automatic bank payments are included."""
+    buyer's. All of them: ``covers_balance`` adds them up. Automatic bank payments are included."""
     rows = _on_current_account(PendingCheckout.objects.for_user(user), lot_id)
     if since:
         rows = rows.filter(created_at__date__gte=since)
-    rows = list(rows.order_by("created_at", "id")[:12])
+    rows = list(rows.order_by("created_at", "id"))
     automatic = set(
         AutopayAttempt.objects.for_user(user)
         .filter(checkout_id__in=[r.pk for r in rows])
@@ -128,6 +135,38 @@ def _payer(checkout: PendingCheckout):
     return user if user is not None and user.is_active and user.email else None
 
 
+def _to(checkout: PendingCheckout) -> list[str]:
+    """Who hears about a bank payment that failed or came back: the payer, or
+    for a statement pay-code payment (nobody signed in, D-PAY-CODE) the home's
+    owners who chose email, as the receipt does, and only while the payment's
+    account is still the home's (catch-up #328, SIR-503)."""
+    user = _payer(checkout)
+    if user is not None:
+        return [user.email]
+    if not checkout.pay_code_id:
+        return []
+    from ledger.accounts import current_account_id
+    from ledger.notice_email import current_owner_recipients
+
+    if checkout.account_id != current_account_id(checkout.lot_id):
+        return []
+    return current_owner_recipients(checkout.lot_id, checkout.account_id)
+
+
+def _text(checkout: PendingCheckout, about: str, *, key: str) -> None:
+    """The same news as a text, to whoever chose payment messages: the payer,
+    or for a pay-code payment the home's owners while the account is theirs."""
+    from comms import texts
+    from ledger.accounts import current_account_id
+
+    user_ids = set()
+    if checkout.user_id is not None:
+        user_ids = {checkout.user_id}
+    elif checkout.pay_code_id and checkout.account_id == current_account_id(checkout.lot_id):
+        user_ids = texts.owner_logins(checkout.lot_id, checkout.account_id)
+    texts.payment_event(about, user_ids=user_ids, key=key)
+
+
 @internal("bank payment emails")
 def email_failed(checkout: PendingCheckout) -> bool:
     """The bank payment did not go through (before it cleared): nothing was
@@ -137,14 +176,28 @@ def email_failed(checkout: PendingCheckout) -> bool:
         return False
     if AutopayAttempt.objects.filter(checkout_id=checkout.pk).exists():
         return False  # automatic payments email their payers themselves
-    user = _payer(checkout)
-    if user is None:
+    _text(checkout, "bank_failed", key=f"checkout:{checkout.pk}:failed")
+    to = _to(checkout)
+    if not to:
         return False
     from comms.notify import send_now
 
     lot = checkout.lot
-    body = "\n".join(
-        [
+    if _by_code(checkout):
+        # Sent to the home's owners, who may not be the one who paid (stand-in SIR-530).
+        lines = [
+            f"A bank payment of {format_cents(checkout.total_cents)} for {lot.label}, "
+            f"started {_date_text(checkout.created_at)} with the pay code on a statement, "
+            "didn't go through.",
+            "",
+            "The bank did not send the money, so nothing was taken and nothing changed on "
+            "the home's account. The amount is still due.",
+            "",
+            *_code_pay_lines(lot.pk),
+        ]
+        subject = f"[{short_name()}] A bank payment for your home didn't go through"
+    else:
+        lines = [
             f"Your bank payment of {format_cents(checkout.total_cents)} for {lot.label}, "
             f"started {_date_text(checkout.created_at)}, didn't go through.",
             "",
@@ -154,16 +207,33 @@ def email_failed(checkout: PendingCheckout) -> bool:
             *_saved_bank_lines(checkout),
             _another_way(),
             _pay_url(lot.pk),
-            "",
-            f"-- \n{settings.SITE_NAME}",
         ]
-    )
-    send_now(
-        [user.email],
-        subject=f"[{short_name()}] Your bank payment didn't go through",
-        body=body,
-    )
+        subject = f"[{short_name()}] Your bank payment didn't go through"
+    body = "\n".join([*lines, "", f"-- \n{settings.SITE_NAME}"])
+    send_now(to, subject=subject, body=body)
     return True
+
+
+def _by_code(checkout: PendingCheckout) -> bool:
+    return checkout.user_id is None and bool(checkout.pay_code_id)
+
+
+def _code_pay_lines(lot_id: int) -> list[str]:
+    """How to pay again after a pay-code payment: with the code on a statement, or signed in."""
+    from payments import pay_codes
+
+    if not pay_codes.enabled():  # the pay page is gone while switched off (SIR-506)
+        return [
+            "To pay, sign in to your account:",
+            _pay_url(lot_id),
+            "No sign-in yet? Ask the board how to pay.",
+        ]
+    return [
+        "To pay, scan or type the pay code on your latest statement:",
+        pay_codes.entry_url(),
+        "Signed in, you can also pay from your account:",
+        _pay_url(lot_id),
+    ]
 
 
 def _saved_bank_lines(checkout: PendingCheckout) -> list[str]:
@@ -207,19 +277,36 @@ def email_returned(payment, *, reversed_: bool) -> bool:
     checkout = payment.checkout
     if AutopayAttempt.objects.filter(checkout_id=checkout.pk).exists():
         return False  # autopay._returned_payments tells its payers
-    user = _payer(checkout)
-    if user is None:
+    _text(checkout, "bank_returned", key=f"payment:{payment.pk}:returned")
+    to = _to(checkout)
+    if not to:
         return False
     from comms.notify import send_now
 
     lot = payment.lot
-    what = (
-        "The payment was reversed on your account, so the amount it paid is due again."
-        if reversed_
-        else "The board will correct your account and let you know what is due."
-    )
-    body = "\n".join(
-        [
+    if _by_code(checkout):
+        what = (
+            "The payment was reversed on the home's account, so the amount it paid is due again."
+            if reversed_
+            else "The board will correct the home's account and let you know what is due."
+        )
+        lines = [
+            f"The bank returned a payment of {format_cents(payment.base_cents)} for "
+            f"{lot.label}, made {_date_text(checkout.created_at)} with the pay code on a "
+            "statement. The money went back to the bank account it came from.",
+            "",
+            what,
+            "",
+            *_code_pay_lines(lot.pk),
+        ]
+        subject = f"[{short_name()}] A bank payment for your home was returned"
+    else:
+        what = (
+            "The payment was reversed on your account, so the amount it paid is due again."
+            if reversed_
+            else "The board will correct your account and let you know what is due."
+        )
+        lines = [
             f"Your bank returned your payment of {format_cents(payment.base_cents)} for "
             f"{lot.label}, made {_date_text(checkout.created_at)}. The money went back to "
             "your bank account.",
@@ -229,13 +316,8 @@ def email_returned(payment, *, reversed_: bool) -> bool:
             *_saved_bank_lines(checkout),
             _another_way(),
             _pay_url(lot.pk),
-            "",
-            f"-- \n{settings.SITE_NAME}",
         ]
-    )
-    send_now(
-        [user.email],
-        subject=f"[{short_name()}] Your bank payment was returned",
-        body=body,
-    )
+        subject = f"[{short_name()}] Your bank payment was returned"
+    body = "\n".join([*lines, "", f"-- \n{settings.SITE_NAME}"])
+    send_now(to, subject=subject, body=body)
     return True

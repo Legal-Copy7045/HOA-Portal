@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import datetime
 import zipfile
+from dataclasses import replace
 
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -95,12 +96,13 @@ def _packet_folders():
     )
 
 
-def attachment_choices(user, variant: str):
+def attachment_choices(user, variant: str, *, own_matters: bool = False):
     """Library documents the builder may attach: current, not archived,
     owner-wide (owner packet) or owner-wide and board-only (board packet).
-    Never lot or committee documents, and never other packets."""
+    Never lot or committee documents, and never other packets. ``own_matters``: a rebuild
+    keeps the first build's choices, also what is withheld from its builder since (#606)."""
     return (
-        Document.objects.for_user(user)
+        Document.objects.for_user(user, own_matters=own_matters)
         .filter(
             archived=False,
             current_version__isnull=False,
@@ -113,7 +115,18 @@ def attachment_choices(user, variant: str):
 
 
 def minutes_choices(user):
-    return attachment_choices(user, PacketVariant.BOARD).filter(category=Category.MINUTES)
+    """Minutes the builder may offer for approval. Also a draft withheld from the builder as
+    their own matter: the others approve it, and the builder's own copy leaves it out."""
+    from governance.certified_minutes import document_ids
+    from governance.vote_record import record_document_ids
+
+    return (
+        attachment_choices(user, PacketVariant.BOARD, own_matters=True)
+        .filter(category=Category.MINUTES)
+        # Neither a vote record nor a certified copy is a meeting's minutes.
+        .exclude(pk__in=record_document_ids())
+        .exclude(pk__in=document_ids())
+    )
 
 
 def previous_meeting(meeting: Meeting) -> Meeting | None:
@@ -717,12 +730,14 @@ def build_packet(
     owner_copy: bool | None = None,
     actor,
     request=None,
+    rebuild: bool = False,
 ) -> MeetingPacket:
     """Build the PDF, save it as a new document version and record the build.
     ``meeting`` must have been fetched through ``Meeting.objects.for_user``.
     ``owner_copy`` (board packet, open meetings): publish an owner-safe copy
     with it now and with every rebuild (saved on the meeting, D197); None
-    keeps the meeting's choice."""
+    keeps the meeting's choice. ``rebuild``: the portal repeats an earlier build with its
+    choices, which its builder may not all open any more."""
 
     require(actor, "meeting.packet_build")
     if variant not in BUILT_BY_HAND:
@@ -734,7 +749,7 @@ def build_packet(
     ids = {int(i) for i in attachment_ids}
     if len(ids) > MAX_ATTACHMENTS:
         raise PacketError(f"Attach at most {MAX_ATTACHMENTS} documents.")
-    chosen = list(attachment_choices(actor, variant).filter(pk__in=ids))
+    chosen = list(attachment_choices(actor, variant, own_matters=rebuild).filter(pk__in=ids))
     if len(chosen) != len(ids):
         raise PacketError("One of the chosen documents can't go in this packet.")
     if variant == PacketVariant.BOARD:
@@ -833,13 +848,17 @@ def build_packet(
     return packet
 
 
+OWN_MINUTES = "The draft minutes for approval are withheld from you: they cover your own matter."
+
+
 def _recused_copies(
     meeting, sections, items, *, actor, request, minutes_note, finance, counts
 ) -> int:
     """D197 (coordinator's decision): the board packet carries every item's
     details; each serving member recused from an item (their own matter,
     D65) gets their own copy without that item's details, documents or
-    files, and the library then serves them that copy instead of the full
+    files, and without any other paper the library withholds from them
+    (``_closed_to``), and the library then serves them that copy instead of the full
     packet (documents.models.packets_with_recused_copy_document_ids). A
     member who had a copy of this meeting's packet keeps getting one on
     every rebuild. Returns how many copies were built."""
@@ -853,19 +872,38 @@ def _recused_copies(
     )
     for old in earlier:
         recused.setdefault(old.member, set())
+    closed = _closed_to({i["document"].pk for i in items if i.get("document")}, also=actor)
+    for member in closed:
+        recused.setdefault(member, set())
     built = 0
     for member, own in sorted(recused.items(), key=lambda kv: kv[0].pk):
+        shut = closed.get(member, set())
+        # The minutes offered for approval may be the ones withheld.
+        no_minutes = any(i["role"] == "minutes" and i["document"].pk in shut for i in items)
         mine = tuple(
-            [packet_sections.withheld(x) if x.item.pk in own else x for x in part]
+            [
+                packet_sections.withheld(x)
+                if x.item.pk in own
+                else replace(
+                    x,
+                    documents=[d for d in x.documents if d.pk not in shut],
+                    paragraphs=[("normal", OWN_MINUTES)]
+                    if no_minutes and x.item.source_key == "minutes"
+                    else x.paragraphs,
+                )
+                for x in part
+            ]
             for part in sections
         )
         hidden = {
             d.pk for part in sections for x in part if x.item.pk in own for d in x.documents
         } - {d.pk for part in mine for x in part for d in x.documents}
+        hidden |= shut
         kept = [
             {**item, "position": position}
             for position, item in enumerate(
-                (i for i in items if i["role"] != "item" or i["document"].pk not in hidden),
+                # Every role, the agenda's own documents too (CodeRabbit sweep).
+                (i for i in items if i.get("document") is None or i["document"].pk not in hidden),
                 start=1,
             )
         ]
@@ -873,7 +911,7 @@ def _recused_copies(
             meeting,
             PacketVariant.RECUSED,
             kept,
-            minutes_note=minutes_note,
+            minutes_note=OWN_MINUTES if no_minutes else minutes_note,
             finance=finance,
             counts=counts,
             sections=mine,
@@ -893,12 +931,25 @@ def _recused_copies(
     return built
 
 
-def rebuild_for_new_recusals(meeting_id) -> bool:
+def _closed_to(ids: set[int], *, also=None) -> dict:
+    """{user: {document ids}} of the packet's papers that the library withholds from a
+    reader of the board packet as their own matter (#606): executive minutes, a vote record,
+    or a paper of another meeting's private item."""
+    from documents.own_matters import withheld_as_own_matter
+    from governance import packet_sections
+
+    people = packet_sections.readers(also) if ids else ()
+    found = {user: ids & withheld_as_own_matter(user) for user in people}
+    return {user: shut for user, shut in found.items() if shut}
+
+
+def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
     """0.90.0 review C-9: a member recused (D65) from an item after the board
     packet was built has no copy of their own yet, so the full packet would
     still reach them: rebuild it now with the earlier build's choices (its
     builder, attachments and minutes), which makes their copy and hides the
-    full packet from them. Whether it rebuilt."""
+    full packet from them. ``made_private``: an item was just made private, so a copy
+    someone already has can still hold it. Whether it rebuilt."""
     import logging
 
     from governance import packet_sections
@@ -912,14 +963,22 @@ def rebuild_for_new_recusals(meeting_id) -> bool:
     if meeting.status == MeetingStatus.CANCELLED:
         return False
     recused = packet_sections.recused_members(meeting)
-    have = set(
-        MeetingPacket.objects.filter(
-            meeting=meeting, variant=PacketVariant.RECUSED, built_at__gte=latest.built_at
-        ).values_list("member_id", flat=True)
+    copies = MeetingPacket.objects.filter(
+        meeting=meeting, variant=PacketVariant.RECUSED, built_at__gte=latest.built_at
     )
-    if all(user.pk in have for user in recused):
-        return False
+    have = set(copies.values_list("member_id", flat=True))
+    held = {
+        (member, doc)
+        for member, doc in copies.values_list("member_id", "items__document_id")
+        if doc is not None
+    }
     rows = list(latest.items.all())
+    closed = _closed_to({r.document_id for r in rows}, also=latest.built_by)
+    # A copy that still lists a paper withheld since is made again too.
+    stale = any((user.pk, doc) in held for user, docs in closed.items() for doc in docs)
+    stale = stale or bool(made_private and recused)
+    if not stale and all(user.pk in have for user in [*recused, *closed]):
+        return False
     minutes = next((r.document_id for r in rows if r.role == "minutes"), None)
     try:
         build_packet(
@@ -928,6 +987,7 @@ def rebuild_for_new_recusals(meeting_id) -> bool:
             attachment_ids=[r.document_id for r in rows if r.role == "attachment"],
             minutes_id=minutes,
             actor=latest.built_by,
+            rebuild=True,
         )
     except (PacketError, PermissionDenied):
         logging.getLogger(__name__).warning(

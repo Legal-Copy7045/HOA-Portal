@@ -80,10 +80,8 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.DelayedActionEvent", "security_and_setup_mode"),
     ("core.SecurityLevelChange", "security_and_setup_mode"),
     ("core.ApprovalRuleChange", "security_and_setup_mode"),
-    ("core.ApprovalRuleUse", "security_and_setup_mode"),
     ("core.BoardPermissionMatrix", "security_and_setup_mode"),
     ("core.SetupModeEvent", "security_and_setup_mode"),
-    ("core.SoloApproval", "security_and_setup_mode"),
     ("core.SoleBoardAcknowledgement", "security_and_setup_mode"),
     ("core.FeatureSetting", "features"),
     ("core.BackupSchedule", "server_settings"),
@@ -92,6 +90,7 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.FileStoreSwitch", "server_settings"),
     ("core.TestCopyState", "server_settings"),
     ("core.RecoveryKitDeferral", "server_settings"),
+    ("core.ServicePrice", "server_settings"),  # D-SERVICE-COSTS: prices a person typed
     ("comms.Tester", "testers"),
     ("comms.TestPhone", "testers"),
     # The association inbox's lists (0.70.0): topic addresses and blocked senders.
@@ -138,6 +137,9 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("ledger.ReportingBasisDecision", "books_structure"),
     ("ledger.HistoricCategoryMap", "books_structure"),
     ("ledger.InsightAccountFlag", "books_structure"),
+    # Last: each is about a row of any table above, and is kept only with it.
+    ("core.ApprovalRuleUse", "security_and_setup_mode"),
+    ("core.SoloApproval", "security_and_setup_mode"),
 )
 # Fields of kept rows that belong to the old data's history: opening
 # balances and the books' start date (the opening balance date) go with the
@@ -188,7 +190,10 @@ _RESET = {
     "core": """
         WorkflowEvent ErrorTally ErrorSignature IssueRecord AlertState DemoSeed DemoPersona OpsEvent
         OpsTally ProviderCheck GrowthSnapshot ServerSample Incident IncidentEntry IncidentClosure
-        DashboardVisit HostTaskDecision DrTest BackgroundRun AIUsage AIUsageNotice
+        AIPlanWarning
+        AIKeyPlan DashboardVisit PortalPresence HostTaskDecision DrTest EmergencySheet
+        EmergencySheetEvent
+        BackgroundRun AIUsage AIUsageNotice ServiceBill ServiceBillRead
         ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification
     """,
     "accounts": """
@@ -206,6 +211,7 @@ _RESET = {
         OwnerSetupProgress
         SetupStepRecord RegisterImport RegisterImportScan HelpMark GoverningSource
         DocumentReading RuleProposal RuleProposalDecision VendorTrade CommunityVendor
+        ScanReading ScanPage ScanLine ScanLineCheck
         VendorReview ReviewRevision ReviewDecision ReviewWithdrawal ReviewPhoto PhotoDecision
         ReviewReport ReportDecision VendorMerge VendorMergeMember PersonMerge
         PersonMergeProposal DeliveryRequest DeliveryRequestDecision
@@ -213,18 +219,21 @@ _RESET = {
     "comms": """
         Announcement AnnouncementRead AnnouncementDismissal Event ThreadMessage FaqEntry
         DigestItem BoardDigestItem SmsVerification UrgentNotice EventRsvp EventRsvpHousehold
+        TextMessage
         VolunteerSlot
         VolunteerSignup Mailing MailingEvent CombinedPart PaperMailFee MailPiece MailPieceScan
         MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
-        EmailDelivery EmailProviderState EmailUsageNotice ProviderMailing ProviderPiece
-        ProviderPieceEvent EmailSendFailure AfterCommitSend AfterCommitSendAttempt BoardNotice
-        ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
+        SentEmailDetail EmailDelivery EmailProviderState EmailUsageNotice ProviderMailing
+        ProviderPiece ProviderPieceEvent HeldStatement HeldStatementMark EmailSendFailure
+        AfterCommitSend AfterCommitSendAttempt BoardNotice ProviderSettlement CaseLetterCopy
+        PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
         InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant
         ThreadParticipantEnd
         ThreadOutsideCode ThreadOutsideCodeRevoke ThreadDelivery ThreadAnonymity
         ThreadMessageDiscard InboxDigestChoice InboxPhishingCheck MailHold HeldMessage
+        InboundReading
         HeldPayload HeldRelease HeldOutcome
         OwnerCommunication CommunicationDecision CommunicationRelease CommunicationDelivery
         CommunicationReminder
@@ -238,11 +247,14 @@ _RESET = {
         ReimbursementDecision ReimbursementInvoice VendorCheck VendorCheckEvent VendorProfile
         OnboardingRound OnboardingLink VendorFile VendorFileScan OnboardingSubmission
         OnboardingDecision VendorConflict VendorRequirement VendorTerms VendorFileDisposal
-        WorkOrderSend DeclarationsReading DisbursementRegisterSignature
+        WorkOrderSend DeclarationsReading BillReading DisbursementRegisterSignature
+        ServiceInvoiceRule ServiceInvoice
         VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
         VolunteerBackup VolunteerTermsAcceptance VolunteerNotice
+        VolunteerShift VolunteerShiftPlace VolunteerCall VolunteerCallAnswer
+        VolunteerWorkRecord VolunteerWorkHelper
         InspectionPlan Inspection InspectionRecord InspectionNote InspectionPhoto Finding
-        RainReading
+        RainReading InspectionReminderMark
     """,
     "documents": """
         Folder Document DocumentVersion VersionScan Attachment AttachmentScan SignatureEnvelope
@@ -252,6 +264,9 @@ _RESET = {
         RecordsRequestDocument
         LegalHoldRelease DisposalRequest DisposalRequestItem DisposalDecision DocumentDisposal
         RetentionScan DisposalCertificate
+        SigningDraft SigningDraftPage
+        AdoptedSignature BoardLetter BoardLetterVersion BoardLetterEvent
+        AddedDocument
     """,
     "governance": """
         Meeting Attendance Resolution ResolutionRead DailySummaryLine DailySummaryPaper
@@ -261,13 +276,14 @@ _RESET = {
         MeetingPacket MeetingPacketItem MinutesApproval Survey SurveyQuestion SurveyChoice
         SurveyParticipation SurveyResponse SurveyAnswer PendingSecretChoice VoteDocument
         VoteDocumentFreeze FrozenVoteDocument AgendaItem BoardDecision BoardDecisionReminder
-        BoardVote BoardDecisionResult MeetingMinutesNotes MeetingPublication TopicRequest
+        BoardVote BoardDecisionResult BoardDecisionRecord MeetingMinutesNotes
+        MeetingPublication TopicRequest
         AgendaComment AgendaReply AgendaReplyAgreement GovernanceTopicCycle PresidentsLetter
         PresidentsLetterApproval PublishedLetter PublishedLetterDelivery LetterSkip
         LiveMeeting MeetingCheckIn LiveBallot PhoneVoteAnswer PhoneVoteDisputeResolution
         LivePhase LiveItemWork MeetingQR MeetingArrival MeetingArrivalReversal AttendanceEvent
         AttendancePing MeetingPlace
-        LiveMinutes LiveMinutesApproval MinutesWithheld ActionItem
+        LiveMinutes LiveMinutesApproval CertifiedMinutes MinutesWithheld ActionItem
         CommitteeSenderProposal CommitteeConversation BaseCalendarEntry
         CandidateSessionRequest CandidateSession MeetingRecording AmendmentReviewer
         AmendmentBallot Amendment AmendmentPaperCode AmendmentPaperScan AmendmentPaperCheck
@@ -295,6 +311,7 @@ _RESET = {
         DisbursementLine DisbursementDecision DisbursementEntry DisbursementCheck
         DisbursementCheckEvent BankFeedFetch StatementImport
         StatementImportLine ImportBatch ImportReversalRequest ImportReversal
+        ImportReversalDecision
         BankLineVoid OpeningBalance OpeningCorrection
         OpeningCorrectionAgreement GLEntry PeriodClose ClosedFigures GLMappingChange
         PeriodReopenRequest
@@ -327,6 +344,7 @@ _RESET = {
         AutopayAttempt AutopayEvent AutopayReview AutopayReviewDecision
         StripeDifferenceClosure StripeDifferenceClosureDecision StripeTestReset
         SavedBankEvent RefundRequest RefundStep StatementPayCode StripeRefundStatus
+        AutopayPauseAll
     """,
 }
 RESET_MODELS = frozenset(f"{app}.{name}" for app, names in _RESET.items() for name in names.split())
@@ -354,6 +372,10 @@ DATA_DELAYED_KINDS = frozenset(
         "inbox_save_address",
         "inbox_purge",
         "thread_anonymous_off",
+        # D-GOLIVE-SIGNUP: about this community's mail, money and homes.
+        "mail_hold.signups_open",
+        "payments.autopay_resume",
+        "ledger.opening_import",
     }
 )
 
@@ -507,7 +529,9 @@ def _rows(model, kept_users: set[int], exported: dict[str, set], keep: dict) -> 
         return rows
     elif label == "core.DelayedActionEvent":
         qs = qs.filter(action_id__in=exported["core.DelayedAction"])
-    elif label == "core.SoloApproval":
+    elif label in ("core.SoloApproval", "core.ApprovalRuleUse"):
+        # One about something that is not kept would count for a new record that
+        # happens to get the same number.
         rows = []
         for row in qs:
             ids = exported.get(_label_from_lower(row.target_type), set())
@@ -612,7 +636,7 @@ def import_data(data: dict) -> dict:
     from accounts.models import User
     from audit.models import Channel
     from audit.services import record_event
-    from community.models import ContactProfile, Person
+    from community.models import ContactProfile, GoverningRule, Person
     from core.append_only import AppendOnlyModel
     from core.scoping import system_access
 
@@ -660,7 +684,14 @@ def import_data(data: dict) -> dict:
             for obj in serializers.deserialize("python", table["rows"]):
                 if obj.object.pk in seeded:
                     continue
+                since = getattr(obj.object, "updated_at", None)
                 obj.save(force_insert=True)
+                if isinstance(obj.object, GoverningRule):
+                    # Loading writes no history: the value counts from its last change
+                    # (``rules.rule_at``, #468 SIR-5405).
+                    GoverningRule.history.bulk_history_create(
+                        [obj.object], default_date=since, default_change_reason="kept"
+                    )
                 rows += 1
             imported.append(model)
             if table["rows"] and group not in groups:

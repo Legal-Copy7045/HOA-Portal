@@ -177,6 +177,15 @@ def turn_off(kind: str, obj, *, actor, request=None):
             metadata={"kind": kind, "object_id": obj.pk, "delayed_id": proposal.pk},
         )
         return proposal
+    # One board member by the rule's own value: always with a check, and recorded (#589).
+    alone = alone or approval_rules.starter_alone(
+        RULE,
+        actor,
+        request,
+        is_starter=True,
+        error=ThreadError,
+        words="Another board member must turn Anonymous mode off.",
+    )
     if alone:
         approval_rules.record_alone(RULE, actor, request, "thread.anonymous_off", obj, basis=alone)
     return _off(kind, obj, actor, alone=bool(alone), request=request)

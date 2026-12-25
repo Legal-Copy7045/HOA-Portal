@@ -70,6 +70,7 @@ LIST = re.compile(r"\{% for (\w+) in ([\w.]*(?:needs|problems|blockers|missing))
 # integrity, a vendor's own form): plain text is right there.
 NOT_SETTINGS = {
     "templates/ledger/historic/upload.html": "rows of an uploaded file that could not be read",
+    "templates/ledger/opening_import.html": "problems with the opening balances file, not settings",
     "templates/ledger/bank_import_review.html": "lines of a bank statement, not settings",
     "templates/core/ops/_status_record_chain.html": "the audit chain's integrity findings",
     "templates/community/config_import.html": "what the portal already holds, not settings",

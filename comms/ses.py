@@ -10,6 +10,14 @@ comms/email_api.py.
   headers), with every recipient in ``Destination`` (so Bcc works), the
   configuration set (which publishes the delivery events) and a ``kind``
   tag. SES's ``MessageId`` is kept on the append-only ``OutgoingEmail``.
+* Tracking off on every send (``ConfigurationOverrides``, owner's live portal
+  2026-12-22): an AWS account with Virtual Deliverability Manager's engagement
+  tracking on rewrites every link to an ``awstrack.me`` address and adds an
+  opening pixel, sign-in links included. AWS wants a permission of its own for
+  that (``ses:ApplyTrackingConfigurationOverrides``) and refuses the whole send
+  without it, so a refusal is sent again without the override, the override
+  rests for a day, and System administration names the missing permission.
+  https://docs.aws.amazon.com/ses/latest/dg/configuration-overrides.html
 * Delivery reports, pull only (no webhook, no anonymous page): the
   configuration set's event destination is an SNS topic subscribed by one
   SQS queue; the worker polls the queue (``ReceiveMessage``), stores each
@@ -22,6 +30,7 @@ comms/email_api.py.
 
 Least privilege (docs/manual/sysadmin-setup.md): ``ses:SendRawEmail`` /
 ``ses:SendEmail`` on the verified identity and the configuration set,
+``ses:ApplyTrackingConfigurationOverrides`` (to switch tracking off, below),
 ``ses:GetAccount``, and ``sqs:ReceiveMessage``, ``sqs:DeleteMessage``,
 ``sqs:GetQueueAttributes`` on the one queue. Nothing else is called.
 
@@ -43,9 +52,11 @@ from __future__ import annotations
 import base64
 import contextlib
 import datetime
+import http.client
 import json
 import logging
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -53,12 +64,22 @@ from dataclasses import dataclass
 
 from django.conf import settings
 from django.core.mail.backends.base import BaseEmailBackend
+from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.debug import sensitive_variables
 
 from comms import aws_sigv4
-from comms.email_api import DELIVERED, HARD, REJECTED, SOFT, SPAM, EmailApiError, Event
+from comms.email_api import (
+    DELIVERED,
+    HARD,
+    REJECTED,
+    SOFT,
+    SPAM,
+    EmailApiError,
+    Event,
+    never_sent,
+)
 from core.outbound import http_request
 
 logger = logging.getLogger("comms.ses")
@@ -262,6 +283,10 @@ def _code_for(status: int, headers: dict, answer) -> str:
         else ""
     )
     text = message.lower()
+    # AWS reports the used-up daily quota as throttling too; only its words differ.
+    # https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas-errors.html
+    if "daily message quota" in text:
+        return "quota"
     if status == 429 or "throttl" in kind or "toomanyrequests" in kind:
         return "rate_limited"
     if status >= 500:
@@ -322,12 +347,12 @@ def call(method: str, url: str, *, service: str, payload=None, target: str = "",
     timeout = float(getattr(settings, "SES_TIMEOUT", 15) or 15)
     try:
         status, got, raw = transport(method, url, body, signed, timeout)
-    except (OSError, urllib.error.URLError, TimeoutError) as exc:
+    except (OSError, http.client.HTTPException) as exc:
         logger.warning(
             "ses.request_failed",
             extra={"what": what, "status": 0, "code": "network", "exc_type": type(exc).__name__},
         )
-        raise SesError("network") from exc
+        raise SesError("network", unsent=never_sent(exc)) from exc
     answer: object = {}
     if raw and raw.strip():
         try:
@@ -364,6 +389,31 @@ def _tag_value(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]", "_", value or "other")[:64] or "other"
 
 
+# Links and opens are never tracked, whatever the AWS account is set to.
+NO_TRACKING = {"Tracking": {"ClickTrackingEnabled": "DISABLED", "OpenTrackingEnabled": "DISABLED"}}
+TRACKING_REFUSED_KEY = "ses_tracking_override_refused"
+TRACKING_REFUSED_SECONDS = 24 * 3600
+
+
+def tracking_refused() -> bool:
+    """AWS refused to switch tracking off in the last day: the IAM user lacks
+    the permission (the setup guide's policy names it)."""
+    from django.core.cache import cache
+
+    # The end is kept in the value: reading an expired row of the database cache deletes
+    # it, which locks it for every other sender until this transaction ends (BUG-001).
+    return (cache.get(TRACKING_REFUSED_KEY) or 0) > time.time()
+
+
+def _note_tracking_refused(refused: bool) -> None:
+    from django.core.cache import cache
+
+    if refused:
+        cache.set(TRACKING_REFUSED_KEY, time.time() + TRACKING_REFUSED_SECONDS, timeout=None)
+    else:
+        cache.delete(TRACKING_REFUSED_KEY)
+
+
 def payload_for(message, cfg: Config) -> dict:
     """The SendEmail body for one Django EmailMessage: its own MIME, unchanged."""
     raw = message.message().as_bytes(linesep="\r\n")
@@ -396,9 +446,28 @@ def send(message) -> str:
     cfg = config()
     if not cfg.configured:
         raise SesError(cfg.code or "not_configured")
-    answer = call("POST", _ses_url(cfg, "outbound-emails"), service="ses",
-                  payload=payload_for(message, cfg), what="send")  # fmt: skip
-    return message_id(answer.get("MessageId"))
+    payload = payload_for(message, cfg)
+
+    def post(body: dict) -> str:
+        answer = call("POST", _ses_url(cfg, "outbound-emails"), service="ses",
+                      payload=body, what="send")  # fmt: skip
+        return message_id(answer.get("MessageId"))
+
+    if tracking_refused():
+        return post(payload)
+    try:
+        return post(payload | {"ConfigurationOverrides": NO_TRACKING})
+    except SesError as exc:
+        # AWS refuses before sending anything, so the second try is never a
+        # second email. Any other refusal is the send's own.
+        if exc.code != "auth":
+            raise
+    sent = post(payload)  # wrong keys fail here too, and are reported as before
+    logger.warning("ses.tracking_override_refused")
+    # After the caller's transaction, and never the send's own failure: Amazon has
+    # the email already, so an error here would only have it sent again (SIR-5201).
+    transaction.on_commit(lambda: _note_tracking_refused(True), robust=True)
+    return sent
 
 
 def account() -> dict:
@@ -435,6 +504,13 @@ def check_key() -> dict:
     state = account()
     state["waiting"] = queue_waiting()
     return state
+
+
+def ask_tracking_again() -> None:
+    """A person tested the keys: the policy may have been changed, so the next email asks
+    Amazon again. The hourly check never does, or the note that the permission is missing
+    would go away by itself (#515)."""
+    _note_tracking_refused(False)
 
 
 class SesBackend(BaseEmailBackend):

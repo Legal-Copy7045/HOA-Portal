@@ -46,11 +46,18 @@ def test_bootstrap_creates_officer_sysadmin_and_a_working_link(client):
         assert RoleAssignment.objects.get(person=person).role == Role.SYSADMIN
     path = link.split("localhost:8000", 1)[1]
     client.get(path)
+    # Passwordless for everyone, the first sysadmin too (owner 2026-12-21,
+    # D-SIGNIN-EASY): no password box, and a posted password creates nothing.
+    page = client.get(reverse("invite_accept")).content.decode()
+    assert 'data-testid="board-password"' not in page and 'name="password1"' not in page
+    secret = "A long fresh passphrase 7!"  # nosec B105 - test-only
     client.post(
-        reverse("invite_accept"),
-        {"password1": "a long fresh passphrase", "password2": "a long fresh passphrase"},
+        reverse("invite_accept"), {"step": "password", "password1": secret, "password2": secret}
     )
+    assert not User.objects.filter(email="first@example.com").exists()
+    client.post(reverse("invite_accept"), {"step": "passwordless"})
     user = User.objects.get(email="first@example.com")
+    assert not user.has_usable_password()
     assert policy.can(user, "seat.manage") and policy.is_sysadmin(user)
     assert AuditEvent.objects.filter(action="system.bootstrap").exists()
 
@@ -167,6 +174,8 @@ def test_seed_demo_refuses_unless_allowed(settings):
 # community/tests/test_demo_coverage.py, on its one seed per module (0.86.0).
 
 
+# Re-runs the whole demo seed (D-CI-HALF): on a pull request only when demo code changes.
+@pytest.mark.demo_rebuild
 def test_seed_demo_after_bootstrap_fills_only_free_offices(settings):
     settings.SEED_DEMO_ALLOWED = True
     run("bootstrap_first_officer", name="First Officer", email="first@example.com")
@@ -274,3 +283,22 @@ def test_data_status_prints_counts_without_personal_data(settings):
     text = out.getvalue()
     assert "Lots" in text and "1" in text
     assert "private-owner" not in text
+
+
+def test_check_db_role_also_refuses_owned_schemas_server_programs_and_set_role(
+    settings, app_role_connection
+):
+    """CodeRabbit sweep (core): a runtime role that owns a schema, may run
+    server programs or read/write server files, or was reached with SET ROLE
+    from another login, is refused; the shipped runtime role is none."""
+    from core.management.commands import check_db_role
+
+    for name in ("pg_execute_server_program", "pg_read_server_files", "pg_write_server_files"):
+        assert name in check_db_role.MEMBERSHIP_SQL
+    with app_role_connection.cursor() as cursor:
+        cursor.execute(check_db_role.OWNED_SCHEMAS_SQL)
+        assert cursor.fetchall() == []
+        cursor.execute("SELECT current_user = session_user")
+        assert cursor.fetchone()[0] is True
+        cursor.execute(check_db_role.MEMBERSHIP_SQL)
+        assert cursor.fetchall() == []

@@ -4,7 +4,7 @@
 {% block title %}New sign-in method · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'mfa_index' %}">Sign-in and security</a> / New sign-in method</div>
-  <div class="page-head"><div><h1>New sign-in method</h1><p class="subtitle">For your safety, a passkey or authenticator app added after signing in with a code by phone works only after 24 hours.</p></div></div>
+  <div class="page-head"><div><h1>New sign-in method</h1><p class="subtitle">For your safety, a passkey or authenticator app added after signing in with a code by phone {% if wait %}works only after {{ wait }}{% else %}is told to every email we have for you{% endif %}.</p></div></div>
   {% if rows %}
   <section class="card">
     <p>If you didn't add it, cancel it now and contact the board. Until it works, sign in the way you do now.</p>
@@ -18,6 +18,6 @@
     </ul>
   </section>
   {% else %}
-  <p class="muted">Nothing is waiting. New passkeys and apps you add after signing in with a code by phone appear here for 24 hours.</p>
+  <p class="muted">Nothing is waiting.{% if wait %} New passkeys and apps you add after signing in with a code by phone appear here for {{ wait }}.{% endif %}</p>
   {% endif %}
 {% endblock content %}

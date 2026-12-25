@@ -66,6 +66,7 @@ from dataclasses import dataclass
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
+from django.db.models import F, Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -81,12 +82,15 @@ from payments.models import (
     AutopayAttempt,
     AutopayEvent,
     AutopayEventKind,
+    AutopayReview,
     AutopaySchedule,
     AutopaySetup,
     AutopayType,
     CheckoutState,
     Method,
+    PaymentAlert,
     PendingCheckout,
+    ReviewOutcome,
     SetupState,
     StripeCustomer,
 )
@@ -123,6 +127,8 @@ SOFT_DECLINES = frozenset(
         "reenter_transaction",
         "do_not_honor",
         "call_issuer",
+        # Never reached the provider, and the payer has a new method since.
+        "not_sent",
     }
 )
 
@@ -165,6 +171,7 @@ class State:
     method: AutopayEvent | None = None  # the enrolled/replaced row in use
     since: datetime.datetime | None = None  # when this enrolment began
     last_failure: AutopayEvent | None = None  # a failure since the method was set
+    earlier_failure: AutopayEvent | None = None  # one before it: tried again on the new method
     schedule: str = MONTHLY  # D47: monthly or annual
     annual_month: int | None = None  # annual: the month of the charge (1-12)
     schedule_since: datetime.datetime | None = None  # when this schedule took effect
@@ -247,6 +254,7 @@ def state(account_id) -> State:
                 # the monthly charge only, so installments are asked again
                 # (0.92.0 review M1).
                 installments=False,
+                earlier_failure=previous.last_failure or previous.earlier_failure,
             )
             _apply_schedule(current, event)
         elif event.kind == AutopayEventKind.SCHEDULE and current.status != OFF:
@@ -268,9 +276,11 @@ def state(account_id) -> State:
 
 def _current_account(lot_id):
     from community.models import Account
+    from ledger.accounts import current_account_id
 
+    # The account open today, never a future-dated sale's next one (catch-up #331, SIR-523).
     with system_access("autopay account"):
-        return Account.objects.filter(lot_id=lot_id, closed_on__isnull=True).first()
+        return Account.objects.filter(pk=current_account_id(lot_id)).first()
 
 
 def _surcharge_method(event: AutopayEvent) -> str:
@@ -462,6 +472,15 @@ def clean_schedule(schedule: str, annual_month) -> tuple[str, int | None]:
     return ANNUAL, month
 
 
+def _refuse_yearly_before_sale(account, schedule: str) -> None:
+    """Until a sale on record the seller pays month by month (#457 BUG-009)."""
+    if schedule == ANNUAL and account.closed_on is not None:
+        raise AutopayError(
+            "A sale of this home is on record, so a yearly payment can't be set up. "
+            "Choose monthly: it ends by itself on the day of the sale."
+        )
+
+
 def start_setup(
     user,
     lot,
@@ -514,6 +533,7 @@ def start_setup_with_id(
     person, account = flow._person_and_account(user, lot)
     if account is None:
         raise AutopayError("This home has no account yet. Ask the board.")
+    _refuse_yearly_before_sale(account, schedule)  # before any bank or card details
     cfg = config()
     try:
         customer_id = _customer(account, cfg.livemode)
@@ -625,6 +645,7 @@ def check_setup(setup: AutopaySetup, now=None) -> str:
             )
         session = stripe_api.retrieve_setup_session(setup.session_id)
     except stripe_api.StripeError:
+        setup.not_answered = True
         return setup.state  # ask again later
     try:
         _verify_setup_session(setup, session)
@@ -739,6 +760,30 @@ def _method_details(setup: AutopaySetup, seti: dict, pm: dict) -> dict:
     }
 
 
+def _email_yearly_refused(setup: AutopaySetup) -> None:
+    """A bank verified days later finishes with nobody on the page: the
+    person who set it up is told why nothing started (SIR-1707)."""
+    from comms.notify import send_now
+
+    with system_access("autopay emails"):
+        lot, email = setup.lot, setup.user.email
+    send_now(
+        {email},
+        subject=f"[{short_name()}] Your yearly automatic payments were not set up",
+        body="\n".join(
+            [
+                f"A sale of {lot.label} is on record, so automatic payments once a year "
+                "can't be set up. Nothing was saved and nothing was charged.",
+                "",
+                "You can set up monthly automatic payments until the sale, or pay from My account:",
+                settings.PORTAL_BASE_URL + reverse("my_account"),
+                "",
+                f"-- \n{settings.SITE_NAME}",
+            ]
+        ),
+    )
+
+
 @internal("autopay enrol")
 def _enrol(setup: AutopaySetup, details: dict) -> AutopayEvent | None:
     from community.models import Account
@@ -749,9 +794,22 @@ def _enrol(setup: AutopaySetup, details: dict) -> AutopayEvent | None:
             setup.state = locked.state
             return None
         account = Account.objects.get(pk=locked.account_id)
-        if account.closed_on is not None:
+        if not account.is_active or (locked.schedule == ANNUAL and account.closed_on):
             # Sold while the payer was on Stripe's page: nothing carries over.
             _setup_mismatch(setup, "account_closed")
+            transaction.on_commit(lambda: _detach(details["payment_method_id"]))
+            if (
+                account.is_active
+                and locked.user is not None
+                and locked.user.is_active
+                and account.lot_id in flow.payable_lot_ids(locked.user)
+            ):
+                _email_yearly_refused(locked)
+            return None
+        if locked.user is None or account.lot_id not in flow.payable_lot_ids(locked.user):
+            # The payer lost access to this home while on Stripe's page
+            # (CodeRabbit sweep): the home's autopay stays as it was.
+            _setup_mismatch(setup, "payer_left")
             transaction.on_commit(lambda: _detach(details["payment_method_id"]))
             return None
         before = state(account.pk)
@@ -803,8 +861,13 @@ def _enrol(setup: AutopaySetup, details: dict) -> AutopayEvent | None:
 def _detach(pm_id: str) -> None:
     """Remove the payment method from the Stripe Customer (needs the key's
     PaymentMethods write permission). Best effort: a failure is logged by
-    code and audited; nothing is charged to a cancelled enrolment anyway."""
-    if not pm_id or not config().available:
+    code and audited, also when no key can be used; nothing is charged to a
+    cancelled enrolment anyway."""
+    if not pm_id:
+        return
+    cfg = config()
+    if not (cfg.available or cfg.held):
+        record_event("payments.autopay_detach_failed", actor=None, metadata={"code": "no_key"})
         return
     try:
         stripe_api.detach_payment_method(pm_id)
@@ -819,9 +882,15 @@ def _detach(pm_id: str) -> None:
 
 
 @internal("autopay cancel")
-def _cancel(account, *, code: str, user=None, request=None) -> AutopayEvent | None:
+def _cancel(account, *, code: str, user=None, request=None, only=None) -> AutopayEvent | None:
+    """End the account's automatic payments. ``only``: the enrolment a check
+    was made on; one set up since is left alone (catch-up #399)."""
+    if only is not None:
+        _lock_account(account)
     before = state(account.pk)
     if before.status == OFF:
+        return None
+    if only is not None and (before.method is None or before.method.pk != only.pk):
         return None
     person_id = None
     if user is not None:
@@ -882,6 +951,7 @@ def change_schedule(user, lot, *, schedule: str, annual_month=None, request=None
     account = _current_account(lot.pk)
     if account is None:
         raise AutopayError("Automatic payments are not set up for this home.")
+    _refuse_yearly_before_sale(account, schedule)
     with transaction.atomic(), system_access("autopay schedule"):
         _lock_account(account)
         before = state(account.pk)
@@ -1034,13 +1104,20 @@ def _close_reviews_for_schedule(account, *, code: str) -> None:
 @internal("autopay ownership ended")
 def ownership_changed(lot_id: int) -> int:
     """Called when a lot's account periods change (a sale, an ownership
-    ended): automatic payments of every account that is now closed are
-    cancelled. Accounts are per ownership period, so a buyer never inherits
-    the seller's."""
+    ended), and daily: automatic payments of every account that is now closed
+    are cancelled. Accounts are per ownership period, so a buyer never inherits
+    the seller's. A sale recorded ahead cancels nothing until its day: the
+    seller's months go on being paid (#457 BUG-009)."""
     from community.models import Account
+    from payments import autopay_review
 
     count = 0
     for account in Account.objects.filter(lot_id=lot_id, closed_on__isnull=False):
+        # A yearly payment waiting for the board, or approved and not made yet,
+        # is not made once a sale is on record: its payer is told, before the
+        # enrolment that names them ends (SIR-1503, SIR-1601, SIR-1603).
+        autopay_review.close_for_sale(account)
+    for account in Account.objects.filter(lot_id=lot_id, closed_on__lte=timezone.localdate()):
         if _cancel(account, code="ownership_ended") is not None:
             count += 1
     return count
@@ -1049,10 +1126,12 @@ def ownership_changed(lot_id: int) -> int:
 # --- Charging ------------------------------------------------------------------------------
 
 
-def _due_day() -> int:
-    from community.rules import rule
+def _due_day(at=None) -> int:
+    """The day of the month dues are due: now, or as it stood at the moment ``at``."""
+    from community.rules import rule, rule_at
 
-    return min(rule("dues.due_day") or 1, 28)
+    day = rule("dues.due_day") if at is None else rule_at("dues.due_day", at)
+    return min(day or 1, 28)
 
 
 def _period(day: datetime.date) -> str:
@@ -1093,19 +1172,351 @@ def annual_periods(first: str) -> list[str]:
     return periods_between(first, _add(first, ANNUAL_MONTHS - 1))
 
 
-_FAILED_STATES = (CheckoutState.FAILED, CheckoutState.MISMATCH)
+_FAILED_STATES = (CheckoutState.FAILED, CheckoutState.MISMATCH, CheckoutState.EXPIRED)
 
 
-def _annual_attempts(account_id, *, since=None):
+def _returned(account_id):
+    """Attempts whose bank payment came back after it was recorded: the money
+    was taken off the account again, so they pay for no month (0.161 review
+    BUG-002). Their checkout still says paid. Counted from the return itself,
+    also before the next poll writes the failure (SIR-6251)."""
+    from payments.models import EventKind, StripeEvent
+
+    told = AutopayEvent.objects.filter(
+        account_id=account_id, kind=AutopayEventKind.FAILED, code="returned"
+    )
+    returned = StripeEvent.objects.filter(
+        kind=EventKind.RETURNED, payment__checkout__account_id=account_id
+    )
+    return (
+        AutopayAttempt.objects.filter(account_id=account_id)
+        .filter(
+            Q(pk__in=told.values("attempt_id"))
+            | Q(checkout_id__in=returned.values("payment__checkout_id"))
+        )
+        .values("pk")
+    )
+
+
+def _annual_attempts(account_id, *, since=None, on_since=None):
     """Annual attempts that hold their months (D47): not failed, or failed
     with the payment method in use now (a retry is pending, or automatic
-    payments paused: either way nothing else is charged for those months)."""
-    from django.db.models import Q
-
+    payments paused: either way nothing else is charged for those months).
+    ``since``: when that method was set; ``on_since``: when automatic payments
+    were turned on."""
     q = ~Q(checkout__state__in=_FAILED_STATES)
     if since is not None:
-        q |= Q(created_at__gte=since)
-    return AutopayAttempt.objects.filter(account_id=account_id, schedule=ANNUAL).filter(q)
+        # One closed without being sent (``_not_sent``) holds nothing, nor does
+        # the failed first try it was to make good (SIR-1652): its months are
+        # charged monthly until the next yearly payment.
+        closed = AutopayAttempt.objects.filter(
+            account_id=account_id, schedule=ANNUAL, checkout__state=CheckoutState.EXPIRED
+        )
+        # A first try declined for now, or closed because the payer changed the
+        # method first ("not_sent"): the year is tried again on the new one within
+        # days (#457 BUG-002, #468 SIR-651), unless that try was made already or
+        # automatic payments were turned off and on again since.
+        retried = AutopayEvent.objects.filter(
+            account_id=account_id,
+            kind=AutopayEventKind.FAILED,
+            code__in=SOFT_DECLINES,
+            attempt__try_number=1,
+            created_at__gte=timezone.now()
+            - datetime.timedelta(days=RETRY_DAYS + CHARGE_WINDOW_DAYS),
+        ).exclude(
+            attempt__period__in=AutopayAttempt.objects.filter(
+                account_id=account_id, schedule=ANNUAL, try_number=2
+            ).values("period")
+        )
+        if on_since is not None:
+            retried = retried.filter(attempt__created_at__gte=on_since)
+        q |= (Q(created_at__gte=since) | Q(pk__in=retried.values("attempt_id"))) & ~Q(
+            period__in=closed.values("period")
+        )
+    held = (
+        AutopayAttempt.objects.filter(account_id=account_id, schedule=ANNUAL)
+        .filter(q)
+        .exclude(checkout__state=CheckoutState.EXPIRED)
+        # Whatever method it was made with, money the bank took back pays no month.
+        .exclude(pk__in=_returned(account_id))
+    )
+    if since is not None:
+        held = held.exclude(checkout__state__in=_FAILED_STATES, period__in=_lapsed(account_id))
+    return held
+
+
+def _second_try_open(failure: AutopayEvent, now=None) -> bool:
+    """Whether the second try of this first soft decline can still be made: for a week
+    from three days after it, or for a week after the board approved that amount
+    (#468 SIR-5302)."""
+    now = now or timezone.now()
+    if failure.created_at >= now - datetime.timedelta(days=RETRY_DAYS + CHARGE_WINDOW_DAYS):
+        return True
+    review = (
+        AutopayReview.objects.filter(
+            account_id=failure.account_id,
+            period=failure.attempt.period,
+            created_at__gt=failure.created_at,
+        )
+        .select_related("decision")
+        .first()
+    )
+    if review is None:
+        return False
+    decision = getattr(review, "decision", None)
+    return decision is None or (
+        decision.outcome == ReviewOutcome.APPROVED
+        and decision.created_at >= now - datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+    )
+
+
+def _lapsed_failures(account_id=None, now=None, since=None) -> list[AutopayEvent]:
+    """First soft declines of a yearly payment whose second try was never made and can't
+    be any more (the board's pause outlasted it, or it cost more than the board had
+    approved): the year holds none of its months (#468 SIR-5302, SIR-5303).
+    ``since``: only those declined after it."""
+    now = now or timezone.now()
+    found = AutopayEvent.objects.filter(
+        kind=AutopayEventKind.FAILED,
+        code__in=SOFT_DECLINES,
+        attempt__schedule=ANNUAL,
+        attempt__try_number=1,
+        created_at__lt=now - datetime.timedelta(days=RETRY_DAYS + CHARGE_WINDOW_DAYS),
+    ).select_related("attempt__checkout", "attempt__lot", "attempt__account", "account__lot")
+    if account_id is not None:
+        found = found.filter(account_id=account_id)
+    if since is not None:
+        found = found.filter(created_at__gte=since)
+    return [f for f in found if not _tried_twice(f) and not _second_try_open(f, now)]
+
+
+def _lapsed(account_id) -> list[str]:
+    return [f.attempt.period for f in _lapsed_failures(account_id)]
+
+
+def _tried_twice(failure: AutopayEvent) -> bool:
+    return AutopayAttempt.objects.filter(
+        account_id=failure.account_id, period=failure.attempt.period, try_number=2
+    ).exists()
+
+
+def _approval_holds(review: AutopayReview, now=None) -> bool:
+    """Whether a yearly payment the board approved still holds its months by itself:
+    while it can be charged, for the first time (``approved_uncharged``) or again after
+    a soft decline. Once sent, the attempt holds them; one closed unsent, declined for
+    good or never charged in time leaves them to the monthly charges (#468 SIR-5303,
+    SIR-5401, SIR-5452)."""
+    from payments import autopay_review
+
+    now = now or timezone.now()
+    attempts = AutopayAttempt.objects.filter(
+        account_id=review.account_id, schedule=ANNUAL, period=review.period
+    )
+    if not attempts.exists():
+        return review.decision.created_at >= now - datetime.timedelta(
+            days=autopay_review.APPROVED_CHARGE_DAYS
+        )
+    failure = (
+        AutopayEvent.objects.filter(
+            kind=AutopayEventKind.FAILED,
+            code__in=SOFT_DECLINES,
+            attempt__in=attempts,
+            attempt__try_number=1,
+        )
+        .exclude(attempt__checkout__state=CheckoutState.EXPIRED)
+        .select_related("attempt")
+        .first()
+    )
+    return failure is not None and not _tried_twice(failure) and _second_try_open(failure, now)
+
+
+def _still_owed(lot_id: int, account_id: int, first: str, through: str) -> bool:
+    return annual_amount(lot_id, account_id, first, through)[1] >= flow.MIN_CENTS
+
+
+@internal("autopay year not made")
+def _tell_lapsed(now) -> None:
+    """The payers and the board hear once that a yearly payment is not made any more:
+    not tried again after a decline, or approved but never charged. Up to a year back,
+    so a long pause of every automatic payment hides none (SIR-5404)."""
+    from payments import autopay_review
+
+    recent = now - datetime.timedelta(days=365)
+    told = set(
+        PaymentAlert.objects.filter(
+            kind=AlertKind.AUTOPAY, key__startswith="year-not-", created_at__gte=recent
+        ).values_list("key", flat=True)
+    )
+    for failure in _lapsed_failures(now=now, since=recent):
+        attempt = failure.attempt
+        key = f"year-not-retried-{attempt.pk}"
+        if not _tried_again(attempt, state(failure.account_id)):
+            continue
+        declined = AutopayReview.objects.filter(
+            account_id=failure.account_id,
+            period=attempt.period,
+            decision__outcome__in=[ReviewOutcome.DECLINED, ReviewOutcome.EXPIRED],
+        )
+        if declined.exists():
+            continue  # they were told by the review, and the year stays with them
+        if key in told:
+            _owners_again(key, attempt, RETRIED_WHY)
+        else:
+            _year_not_made(attempt, key, attempt.checkout.base_cents, RETRIED_WHY)
+    for review in AutopayReview.objects.filter(
+        schedule=ANNUAL,
+        decision__outcome=ReviewOutcome.APPROVED,
+        decision__created_at__gte=recent,
+        decision__created_at__lt=now - datetime.timedelta(days=autopay_review.APPROVED_CHARGE_DAYS),
+    ).select_related("decision", "lot"):
+        key = f"year-not-charged-{review.pk}"
+        st = state(review.account_id)
+        if (
+            st.status != ON
+            or st.method is None
+            or st.schedule != ANNUAL
+            # Approved for the month chosen before: it still pays the year when
+            # the new month comes, as ``charge_approved`` has it (SIR-6252).
+            or (st.schedule_since is not None and review.created_at < st.schedule_since)
+            or not _still_owns(st, review)
+            or _sale_ahead(review.account_id)
+            or review.pk in autopay_review.stopped_by_sale(review.account_id)
+            or AutopayAttempt.objects.filter(
+                account_id=review.account_id, period=review.period
+            ).exists()
+        ):
+            continue
+        if key in told:
+            _owners_again(key, review, CHARGED_WHY)
+        else:
+            _year_not_made(review, key, review.base_cents, CHARGED_WHY)
+
+
+RETRIED_WHY = "was declined and could not be tried again"
+CHARGED_WHY = "was approved by the board but could not be charged"
+LAPSED_ABOUT, LAPSED_EMAIL_DAYS = "autopay_lapsed", 7
+
+
+def _year_not_made(row, key: str, base: int, why: str) -> None:
+    """``row``: the attempt or the board review of the year."""
+    if not _still_owed(row.lot_id, row.account_id, row.covers_from, row.covers_through):
+        return  # paid by hand since (SIR-5402)
+    with transaction.atomic():
+        alert = flow._alert(
+            AlertKind.AUTOPAY,
+            key,
+            lot_id=row.lot_id,
+            amount=base,
+            detail=f"The yearly automatic payment for {row.lot.label} ({row.period}) {why} in "
+            "time. Each month is charged on its own from now on: check for months already past "
+            "due.",
+        )
+        if alert is not None:
+            _email_lapsed(row, why, alert, payer_emails(row.account_id, still_pays=True))
+
+
+def _owners_again(key: str, row, why: str) -> None:
+    """The board's alert is no proof that the owners were emailed: an address whose email
+    failed, and that got none since, is tried again a day later, for a week (#510). So is
+    a payer whose email was never even tried: the server stopped first (#535)."""
+    from comms import bounces
+    from comms.models import EmailSendFailure, OutgoingEmail
+    from community.models import Ownership, Person
+
+    now = timezone.now()
+    alert = PaymentAlert.objects.filter(
+        kind=AlertKind.AUTOPAY,
+        key=key,
+        created_at__gte=now - datetime.timedelta(days=LAPSED_EMAIL_DAYS),
+    ).first()
+    if alert is None or not _still_owed(
+        row.lot_id, row.account_id, row.covers_from, row.covers_through
+    ):
+        return
+    about = f"{LAPSED_ABOUT}:{alert.pk}"
+    sent = list(
+        OutgoingEmail.objects.filter(about=about).values_list("address_hashes", "person_id")
+    )
+    went, told = " ".join(hashes for hashes, _person in sent), {person for _hashes, person in sent}
+    failed, whose = {}, {}
+    for hashes, at, person_id in (
+        EmailSendFailure.objects.filter(about=about)
+        .order_by("failed_at")
+        .values_list("address_hashes", "failed_at", "person_id")
+    ):
+        for hashed in hashes.split():
+            failed[hashed], whose[hashed] = at, person_id
+    payers = {
+        bounces.address_hash(email): email
+        for email in payer_emails(row.account_id, still_pays=True)
+    }
+    # An address corrected since then takes the failed one's place: the same person's, so a
+    # co-owner who joined later gets no notice that was never theirs (#535).
+    people = dict(
+        Person.objects.filter(user__email__in=payers.values()).values_list("user__email", "pk")
+    )
+    gone = [(at, whose[hashed]) for hashed, at in failed.items() if hashed not in payers]
+    # Nothing says that a payer's email was sent, refused or held: the server stopped before
+    # it. Only for those who were payers with a login when the board was told.
+    held = _held_for(about, alert.created_at)
+    before = set(
+        Ownership.objects.filter(
+            account_id=row.account_id,
+            created_at__lte=alert.created_at,
+            # A sale recorded ahead: not an owner before the day it starts (#547).
+            start_date__lte=timezone.localdate(alert.created_at),
+            person__user__date_joined__lte=alert.created_at,
+        ).values_list("person_id", flat=True)
+    )
+    method = state(row.account_id).method
+    if method is not None and method.created_at <= alert.created_at:
+        before |= set(Person.objects.filter(user=method.user).values_list("pk", flat=True))
+    again = set()
+    for hashed, email in payers.items():
+        person = people.get(email)
+        theirs = [at for at, whom in gone if whom is None or whom == person]
+        last = failed.get(hashed) or max(theirs, default=None)
+        if last is None and person in before - told and not (held is None or person in held):
+            last = alert.created_at
+        if last and hashed not in went and last <= now - datetime.timedelta(days=1):
+            again.add(email)
+    _email_lapsed(row, why, alert, again)
+
+
+def _held_for(about: str, since) -> set | None:
+    """Who the message hold kept this notice back for, or None when a held one no longer
+    says whose it was (the board has decided on it): then nobody is tried again (#547)."""
+    from comms.models import HeldMessage, HeldPayload
+
+    held = HeldMessage.objects.filter(area=LAPSED_ABOUT, held_at__gte=since)
+    people = set(
+        HeldPayload.objects.filter(held__in=held, source=about).values_list("person_id", flat=True)
+    )
+    if None in people or held.filter(payload__isnull=True).exists():
+        return None
+    return people
+
+
+def _email_lapsed(row, why: str, alert, emails) -> None:
+    from comms.notify import send_now
+
+    send_now(
+        emails,
+        about=(LAPSED_ABOUT, alert.pk),
+        subject=f"[{short_name()}] Your yearly automatic payment was not made",
+        body="\n".join(
+            [
+                f"Your yearly automatic payment for {row.lot.label} {why} in time.",
+                "",
+                "Each month is now charged on its own instead. Please check My account for any "
+                "month that is already past due and pay it there.",
+                "",
+                settings.PORTAL_BASE_URL + reverse("my_account"),
+                "",
+                f"-- \n{settings.SITE_NAME}",
+            ]
+        ),
+    )
 
 
 @internal("autopay coverage")
@@ -1113,23 +1524,92 @@ def covered_by_annual(account_id, period: str, st: State | None = None) -> bool:
     """Whether ``period`` belongs to an annual charge (made, in flight, or
     for an annual payer also held for, declined or expired at review), so
     it is never charged monthly as well (D47)."""
-    from payments.models import AutopayReview, ReviewOutcome
+    return bool(_annual_holding(account_id, period, st))
+
+
+@internal("autopay will pay a month")
+def will_pay(account_id, period: str) -> bool:
+    """Whether automatic payments, on now, take care of ``period``: charged
+    monthly, or part of a yearly payment made or still to come. Not a month of
+    a yearly payment the board declined or let expire, or approved too long ago
+    to be charged: its owner pays that by hand (0.162 review BUG-001, SIR-508).
+    The month of the next yearly payment is paid by that one (SIR-509)."""
+    from community.models import Account
+    from payments import autopay_review
+
+    st = state(account_id)
+    if not autopay_enabled() or st.status != ON:
+        return False
+    held = _annual_holding(account_id, period, st)
+    if held in ("", PAID_YEARLY):
+        return True
+    if autopay_review.may_be_charged(held) and not _still_grown(account_id, held, st):
+        return True  # not one held because it grew past what the board approved (#475)
+    due = _next_annual_due(Account.objects.get(pk=account_id), st)
+    return due is not None and _period(due) == period and held.period != f"{due.year:04d}"
+
+
+PAID_YEARLY = "paid yearly"
+
+
+def _still_grown(account_id, review, st: State) -> bool:
+    """A yearly charge was held because it grew past what the board approved, and it is
+    still more than that and than today's limit (#583): not for an older alert alone."""
+    if not PaymentAlert.objects.filter(key=_grown_key(review)).exists():
+        return False
+    _views, base = annual_amount(
+        review.lot_id, account_id, review.covers_from, review.covers_through
+    )
+    total = base + fees.surcharge(base, _surcharge_method(st.method))
+    return total > max(review.total_cents, review_cents())
+
+
+def _annual_holding(account_id, period: str, st: State | None = None):
+    """What holds ``period`` as part of a yearly payment: ``PAID_YEARLY`` (made
+    or in flight), the board's review of one, or "" (charged monthly)."""
+    from payments import autopay_review
 
     st = st or state(account_id)
-    since = st.method.created_at if st.method else None
-    for a in _annual_attempts(account_id, since=since).values_list("covers_from", "covers_through"):
+    leaving = st.schedule == ANNUAL and _sale_ahead(account_id)
+    # Only a yearly payer's failed try is tried again. After a switch to monthly,
+    # or with a sale ahead, only one that went through holds its months (SIR-1602).
+    again = st.schedule == ANNUAL and not leaving
+    since = st.method.created_at if st.method and again else None
+    held = _annual_attempts(account_id, since=since, on_since=st.since)
+    for a in held.values_list("covers_from", "covers_through"):
         if a[0] and a[0] <= period <= (a[1] or _add(a[0], ANNUAL_MONTHS - 1)):
-            return True
-    if st.schedule != ANNUAL:
-        return False
+            return PAID_YEARLY
+    if st.schedule != ANNUAL or leaving:
+        return ""
     for r in (
         AutopayReview.objects.filter(account_id=account_id, schedule=ANNUAL)
         .exclude(decision__outcome=ReviewOutcome.CLOSED)
-        .values_list("covers_from", "covers_through")
+        # Approved, but its payer was told a sale stopped it (SIR-1703).
+        .exclude(pk__in=autopay_review.stopped_by_sale(account_id))
+        .select_related("decision")
     ):
-        if r[0] and r[0] <= period <= (r[1] or _add(r[0], ANNUAL_MONTHS - 1)):
-            return True
-    return False
+        if not _still_owns(st, r):
+            continue  # from a set-up since cancelled: never charged, so holds nothing (SIR-1254)
+        if st.schedule_since is not None and r.created_at < st.schedule_since:
+            continue  # asked for the yearly month chosen before: until the new one, monthly
+        # One waiting, declined or expired at the board holds its months, whatever
+        # became of the first try (#468 SIR-652).
+        decision = getattr(r, "decision", None)
+        approved = decision is not None and decision.outcome == ReviewOutcome.APPROVED
+        if approved and not _approval_holds(r):
+            continue
+        through = r.covers_through or (r.covers_from and _add(r.covers_from, ANNUAL_MONTHS - 1))
+        if r.covers_from and r.covers_from <= period <= through:
+            return r
+    return ""
+
+
+def _sale_ahead(account_id) -> bool:
+    """A sale is on record for the account: its owner pays month by month
+    until then, never a year ahead (#457 BUG-009)."""
+    from community.models import Account
+
+    return Account.objects.filter(pk=account_id, closed_on__isnull=False).exists()
 
 
 @internal("autopay coverage")
@@ -1159,6 +1639,7 @@ def _monthly_held(account_id) -> set[str]:
     return set(
         AutopayAttempt.objects.filter(account_id=account_id, schedule=MONTHLY)
         .exclude(checkout__state__in=_FAILED_STATES)
+        .exclude(pk__in=_returned(account_id))
         .values_list("period", flat=True)
     )
 
@@ -1191,6 +1672,14 @@ def annual_amount(lot_id: int, account_id: int, first: str, through: str = "") -
     return views, max(need - credit, 0)
 
 
+def _is_current(lot_id: int, account_id: int) -> bool:
+    """Bank payments on their way are the current account's: after a sale
+    they are the buyer's, never the seller's."""
+    from ledger import accounts
+
+    return accounts.current_account_id(lot_id) == account_id
+
+
 def _credit_and_on_the_way(lot_id: int, account_id: int, targets=()) -> int:
     """Credit not yet applied plus what one-time bank payments still
     processing will pay of the charges ``targets`` (the ones this charge
@@ -1202,7 +1691,7 @@ def _credit_and_on_the_way(lot_id: int, account_id: int, targets=()) -> int:
     from payments import bank_status
 
     credit = max(allocation.unapplied_credit(lot_id, account=account_id), 0)
-    pending = bank_status.one_time_processing(lot_id)
+    pending = bank_status.one_time_processing(lot_id) if _is_current(lot_id, account_id) else []
     if not pending:
         return credit
     on_the_way = allocation.on_the_way_to(
@@ -1238,23 +1727,31 @@ def _month_end(period: str) -> datetime.date:
     return datetime.date(nxt_year, nxt_month, 1) - datetime.timedelta(days=1)
 
 
+@internal("autopay installments: the account's closing day")
 def installment_amount(lot_id: int, account_id: int, period: str) -> tuple[list, int]:
     """Special assessment installments a monthly charge for ``period`` pays
     when the payer included them (owner 2026-12-10): (the open installment
     charges on the account posted by the end of the month, as open-charge
     views; the cents of installments not posted yet that fall due by then,
     paid early and drawn down as a credit when they post)."""
+    from community.models import Account
     from ledger import allocation
     from ledger.services import special_installments_not_posted
 
-    end = _month_end(period)
+    end = ahead_end = _month_end(period)
     today = _today()
+    # With a sale ahead, one due from its day on is the buyers' (0.161 review BUG-001).
+    closes = Account.objects.filter(pk=account_id).values_list("closed_on", flat=True).first()
+    if closes is not None:
+        ahead_end = min(end, closes - datetime.timedelta(days=1))
     views = [
         v
         for v in allocation.open_charges(lot_id, account=account_id)
         if v.entry.kind == "special_assess" and not v.reversed and v.entry.posted_on <= end
     ]
-    return views, special_installments_not_posted(lot_id, account_id, end, since=today)
+    if ahead_end < today:
+        return views, 0
+    return views, special_installments_not_posted(lot_id, account_id, ahead_end, since=today)
 
 
 def includes_installments(lot_id: int, account_id: int, period: str) -> bool:
@@ -1284,12 +1781,16 @@ def month_amount(
     return views, max(need - _credit_and_on_the_way(lot_id, account_id, views), 0)
 
 
+def _grown_key(review) -> str:
+    return f"autopay-review-{review.pk}"
+
+
 def _grown(account, review, total: int) -> None:
     """An approved amount grew before it was charged (the assessment amount
     changed): nothing is charged, the board checks."""
     alert = flow._alert(
         AlertKind.AUTOPAY,
-        f"autopay-review-{review.pk}",
+        _grown_key(review),
         lot_id=account.lot_id,
         amount=total,
         detail=f"Automatic payment for {account.lot.label} was not charged: it is now "
@@ -1326,21 +1827,23 @@ def _charge(
     at ``covers_from``). Returns the attempt (or None when there was nothing
     to do, or the amount waits for the board's review)."""
     from community.models import Lot
-    from payments import autopay_review
+    from payments import autopay_pause, autopay_review
 
     if AutopayAttempt.objects.filter(
         account=account, period=period, try_number=try_number
     ).exists():
         return None
-    if account.closed_on is not None:
+    if not account.is_active:
         with transaction.atomic():
             _cancel(account, code="ownership_ended")
         return None
+    if schedule == ANNUAL and account.closed_on is not None:
+        return None  # a sale is on record: month by month until then
     enroller = st.method.user
     if enroller is None or account.lot_id not in flow.payable_lot_ids(enroller):
         # The person who set it up can no longer pay for this home.
         with transaction.atomic():
-            _cancel(account, code="payer_left")
+            _cancel(account, code="payer_left", only=st.method)
         return None
     if schedule == ANNUAL:
         views, base = annual_amount(account.lot_id, account.pk, covers_from, covers_through)
@@ -1364,12 +1867,19 @@ def _charge(
         if view is None or base < flow.MIN_CENTS:
             return None  # not posted yet, already paid, or covered by credit
         charge, charge_ids = view.entry, [view.entry.pk]
+    if schedule == ANNUAL and period in autopay_review.stopped_years(account.pk):
+        # The payer was told a sale stopped it, or moved the month while the board
+        # looked: not made, whatever it costs now (SIR-1754, SIR-6253).
+        return None
     method = _surcharge_method(st.method)
     surcharge = fees.surcharge(base, method)
     total = base + surcharge
     limit = review_cents()
-    if total > limit:
-        review = autopay_review.hold(
+    # A review already asked for stands, also when a part payment or a new limit
+    # brings the amount under it: the board said, or has yet to say, whether to charge.
+    asked = autopay_review.standing(account, period)
+    if total > limit or asked is not None:
+        review = asked or autopay_review.hold(
             account,
             schedule=schedule,
             period=period,
@@ -1382,7 +1892,9 @@ def _charge(
         )
         if autopay_review.status(review) != autopay_review.APPROVED:
             return None  # waiting for the board, declined or expired
-        if total > review.total_cents:
+        # The board looks at amounts over its limit: one it approved is refused
+        # only when it grew past that amount and the limit of today (SIR-6254).
+        if total > max(review.total_cents, limit):
             _grown(account, review, total)
             return None
     cfg = config()
@@ -1397,6 +1909,8 @@ def _charge(
             setup_mode.refuse_real_money("autopay_charge", livemode=cfg.livemode)
         except setup_mode.SetupModeError:
             return None
+    if autopay_pause.paused_now():
+        return None  # paused while this run was under way: nothing is recorded
     lot = Lot.objects.get(pk=account.lot_id)
     if schedule == ANNUAL:
         key = f"autopay-{account.pk}-annual-{period}-{try_number}"
@@ -1496,7 +2010,11 @@ def intent_params(attempt: AutopayAttempt, event: AutopayEvent, lot_number: str)
 @internal("autopay submit")
 def _submit(attempt: AutopayAttempt, *, late: bool = False) -> None:
     """Send the off-session PaymentIntent (same idempotency key on every
-    resend), then read it back from Stripe and act on what it says."""
+    resend), then read it back from Stripe and act on what it says. Nothing
+    is sent while the board has paused every automatic payment (G6): the
+    attempt stays open and is sent on a later run."""
+    from payments import autopay_pause
+
     event = _method_event(attempt)
     checkout = attempt.checkout
     if event is None:
@@ -1504,14 +2022,31 @@ def _submit(attempt: AutopayAttempt, *, late: bool = False) -> None:
         return
     key = attempt.idempotency_key + ("-late" if late else "")
     try:
-        created = stripe_api.create_payment_intent(
-            intent_params(attempt, event, attempt.lot.label), idempotency_key=key
-        )
+        with autopay_pause.sending() as allowed:
+            if not allowed:
+                return
+            created = stripe_api.create_payment_intent(
+                intent_params(attempt, event, attempt.lot.label), idempotency_key=key
+            )
     except stripe_api.StripeError as exc:
         if exc.status == 0 or exc.status >= 500 or exc.status == 429:
             return  # no answer: asked again on the next run (same key)
         if exc.object_id and _bind(checkout, exc.object_id):
             _read_back(attempt, fallback=exc.decline_code or exc.code)
+            return
+        if exc.status in (401, 403, 409) or exc.code == "idempotency_error":
+            # The key's rights or Stripe's own state, not the payer's bank or card
+            # (as saved_bank.submit): automatic payments stay on and the payer is not
+            # told it failed. The next run looks for the payment, then sends it again.
+            flow._alert(
+                AlertKind.MISMATCH,
+                f"refused-{checkout.pk}",
+                lot_id=checkout.lot_id,
+                amount=checkout.total_cents,
+                detail=f"Stripe refused automatic payment #{checkout.pk} ({attempt.period}): "
+                f"{exc.code or 'http_' + str(exc.status)}. It is tried again by itself. If it "
+                "keeps failing, check that the portal's Stripe key still works.",
+            )
             return
         _failed(attempt, exc.decline_code or exc.code or f"http_{exc.status}")
         return
@@ -1594,6 +2129,28 @@ def handle(attempt: AutopayAttempt, pi: dict, *, fallback: str = "") -> str:
     return checkout.state
 
 
+def _year_goes_on(attempt: AutopayAttempt, st: State) -> bool:
+    """False for a yearly payment whose payer now pays monthly, or whose home
+    has a sale on record: that year is never tried again (SIR-1102)."""
+    return attempt.schedule != ANNUAL or (
+        st.schedule == ANNUAL and not _sale_ahead(attempt.account_id)
+    )
+
+
+def _tried_again(attempt: AutopayAttempt, st: State) -> bool:
+    """Whether a first soft decline gets its second try (as ``retry_due``): not a month
+    a yearly payment has by now either (SIR-502, SIR-511)."""
+    return (
+        st.status == ON
+        and _still_owns(st, attempt)
+        and _year_goes_on(attempt, st)
+        and not (
+            attempt.schedule == MONTHLY
+            and covered_by_annual(attempt.account_id, attempt.period, st)
+        )
+    )
+
+
 def _is_soft(code: str) -> bool:
     return code in SOFT_DECLINES
 
@@ -1631,9 +2188,14 @@ def _failed(attempt: AutopayAttempt, code: str) -> None:
                 "code": code,
             },
         )
-        retry = _is_soft(code) and attempt.try_number == 1 and code != "returned"
+        soft = _is_soft(code) and attempt.try_number == 1 and code != "returned"
+        # Nothing is promised that ``retry_due`` won't do: not after automatic
+        # payments ended (a sale, turned off), nor a year after a switch to
+        # monthly or with a sale on record (SIR-1706, SIR-1751).
+        retry = soft and _tried_again(attempt, st)
         paused = False
-        if not retry and st.status == ON:
+        # "not_sent": the method on file now was never tried, so it stays on.
+        if not soft and code != "not_sent" and st.status == ON:
             AutopayEvent.objects.create(
                 lot_id=attempt.lot_id,
                 account_id=attempt.account_id,
@@ -1656,28 +2218,51 @@ def _failed(attempt: AutopayAttempt, code: str) -> None:
         _email_failure(attempt, checkout, retry=retry, paused=paused)
 
 
-def payer_emails(lot_id: int, user=None, account_id=None) -> set[str]:
-    """The home's owners on the deed with a sign-in, plus ``user`` (or the
-    person who set up the account's automatic payments)."""
-    from community.models import Ownership
+def payer_emails(
+    account_id, user=None, *, still_pays: bool = False, logins: bool = False
+) -> set[str] | set[int]:
+    """The emails (``logins``: the login ids, for texts) of the owners of one
+    ownership account with a sign-in, plus ``user`` (or the person who set up
+    its automatic payments). After a sale these are the
+    sellers, never the buyers of the home (SIR-1601, SIR-1704); a co-owner who
+    left the deed earlier is not one of them (SIR-1702). ``still_pays``: that
+    person only while they may pay for the home, or could until its sale."""
+    from community.models import Account, AccountContact, ContactKind, Ownership
 
     with system_access("autopay emails"):
-        emails = set(
-            Ownership.objects.active()
-            .filter(lot_id=lot_id, person__user__isnull=False, person__user__is_active=True)
-            .values_list("person__user__email", flat=True)
+        found = dict(
+            Ownership.objects.filter(
+                Q(end_date__isnull=True)
+                | Q(end_date__gt=timezone.localdate())
+                | Q(end_date__gte=F("account__closed_on")),
+                account_id=account_id,
+                start_date__lte=timezone.localdate(),
+                person__user__is_active=True,
+            )
+            .exclude(end_date=F("start_date"))
+            .values_list("person__user_id", "person__user__email")
         )
-        if user is None and account_id is not None:
+        if user is None:
             st = state(account_id)
             user = st.method.user if st.method else None
+        if user is not None and user.is_active and still_pays:
+            lot_id = Account.objects.values_list("lot_id", flat=True).get(pk=account_id)
+            until_the_sale = AccountContact.objects.filter(
+                account_id=account_id,
+                person__user=user,
+                kind=ContactKind.AUTHORIZED,
+                end_date__gte=F("account__closed_on"),
+            )
+            if lot_id not in flow.payable_lot_ids(user) and not until_the_sale.exists():
+                user = None
         if user is not None and user.is_active:
-            emails.add(user.email)
-    return emails
+            found[user.pk] = user.email
+    return set(found) if logins else set(found.values())
 
 
 def _payer_emails(attempt: AutopayAttempt) -> set[str]:
     with system_access("autopay emails"):
-        return payer_emails(attempt.lot_id, attempt.checkout.user)
+        return payer_emails(attempt.account_id, attempt.checkout.user)
 
 
 def _email_failure(attempt, checkout, *, retry: bool, paused: bool) -> None:
@@ -1688,12 +2273,30 @@ def _email_failure(attempt, checkout, *, retry: bool, paused: bool) -> None:
     if retry:
         next_step = (
             f"We will try once more on {_date_text(when)}. To avoid that, pay now from My "
-            "account, or update your payment method."
+            "account. If you update your payment method before then, the new one is used "
+            "(a higher total may need the board's approval first)."
         )
     elif paused:
         next_step = (
             "Automatic payments are paused for your home until you set up a payment method "
             "again. Please pay now from My account."
+        )
+    elif not attempt.account.is_active:
+        next_step = "The home has been sold since. Please ask the board how to pay what you owe."
+        flow._alert(
+            AlertKind.AUTOPAY,
+            f"failed-after-sale-{attempt.pk}",
+            lot_id=attempt.lot_id,
+            amount=checkout.base_cents,
+            detail=f"An automatic payment for {lot.label} ({attempt.period}) failed after the "
+            "home was sold and is not tried again: ask the former owner for what is owed.",
+        )
+    elif (st := state(attempt.account_id)).status == ON and not _year_goes_on(attempt, st):
+        # The year itself is no longer asked for: its months are (SIR-1753). Only
+        # while automatic payments are on: turned off, nothing is paid (BUG-004).
+        next_step = (
+            "This yearly payment is not tried again: each month is paid on its own instead. "
+            "Please check My account for any month that is already past due."
         )
     else:
         next_step = "Please pay now from My account, or update your payment method."
@@ -1715,11 +2318,23 @@ def _email_failure(attempt, checkout, *, retry: bool, paused: bool) -> None:
             f"-- \n{settings.SITE_NAME}",
         ]
     )
+    text_payers(attempt.account_id, attempt.checkout.user, key=f"attempt:{attempt.pk}:failed")
     send_now(
         _payer_emails(attempt),
         subject=f"[{short_name()}] Your automatic payment didn't go through",
         body=body,
     )
+
+
+def text_payers(
+    account_id, user=None, *, key: str, about: str = "autopay_failed", still_pays: bool = False
+) -> None:
+    """The same people as ``payer_emails``, by text, if they chose payment
+    texts (D-TEXT-CHOICES)."""
+    from comms import texts
+
+    to = payer_emails(account_id, user, still_pays=still_pays, logins=True)
+    texts.payment_event(about, user_ids=to, key=key)
 
 
 def _attempt_what(attempt: AutopayAttempt) -> str:
@@ -1757,19 +2372,22 @@ def charge_due(today: datetime.date | None = None) -> int:
       the credit covers costs nothing. Each month is charged once, whatever
       the schedule (monthly attempts per "YYYY-MM", annual per "YYYY")."""
     today = today or _today()
-    due_day = _due_day()
-    window = datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+    from ledger import go_live
+
+    if go_live.before_first_charge(today):
+        return 0  # G3 (owner 2026-12-21): nothing is charged before the first portal charge
+    dues_days = _open_due_days(today)
     count = 0
     for account in _enrolled_accounts():
         st = state(account.pk)
         if st.status != ON or st.method is None:
             continue
-        if st.schedule == ANNUAL and st.annual_month:
-            due_on = datetime.date(today.year, st.annual_month, due_day)
+        if st.schedule == ANNUAL and st.annual_month and account.closed_on is None:
             since = st.schedule_since or st.since
-            if due_on <= today <= due_on + window and not (
-                since and timezone.localdate(since) > due_on
-            ):
+            for due_on in [d for d in dues_days if d.month == st.annual_month]:
+                # SIR-601: the first month's window opens on the first charge day.
+                if since and timezone.localdate(since) > _window_opens(due_on):
+                    continue
                 first, through = annual_window(account.pk, _period(due_on))
                 if (
                     _charge(
@@ -1784,9 +2402,9 @@ def charge_due(today: datetime.date | None = None) -> int:
                     is not None
                 ):
                     count += 1
-                st = state(account.pk)
-                if st.status != ON or st.method is None:
-                    continue
+            st = state(account.pk)
+            if st.status != ON or st.method is None:
+                continue
         # 0.96.0 review BUG-002: a one-time bank payment autopay counted for
         # a month failed after the month's window; charge that month within
         # a week of the failure instead of leaving it unpaid.
@@ -1797,19 +2415,42 @@ def charge_due(today: datetime.date | None = None) -> int:
             st = state(account.pk)
             if st.status != ON or st.method is None:
                 continue
-        due_on = datetime.date(today.year, today.month, due_day)
-        if not (due_on <= today <= due_on + window):
-            continue
-        # Set up after this month's due date: it starts next month (the
-        # payer pays what is already due themselves).
-        if st.since and timezone.localdate(st.since) > due_on:
-            continue
-        period = _period(due_on)
-        if covered_by_annual(account.pk, period, st):
-            continue
-        if _charge(account, st, period, try_number=1) is not None:
-            count += 1
+        for due_on in dues_days:
+            if st.status != ON or st.method is None:
+                break  # the month before's charge paused or canceled it
+            # Set up after this month's due date: it starts next month (the
+            # payer pays what is already due themselves).
+            if st.since and timezone.localdate(st.since) > _window_opens(due_on):
+                continue
+            period = _period(due_on)
+            if covered_by_annual(account.pk, period, st):
+                continue
+            if _charge(account, st, period, try_number=1) is not None:
+                count += 1
+                st = state(account.pk)
     return count
+
+
+def _window_closes(due_on: datetime.date) -> datetime.date:
+    """The last day the month due on ``due_on`` is charged automatically."""
+    return _window_opens(due_on) + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+
+
+def _open_due_days(today: datetime.date) -> list[datetime.date]:
+    """The due days whose charge window is open on ``today``, oldest first:
+    this month's, and last month's when its window runs past the month's end
+    (a first charge day or a due day late in the month; #452)."""
+    from ledger import go_live
+
+    out = []
+    for months_back in (1, 0):
+        year, month = _shift(today.year, today.month, -months_back)
+        if go_live.period_before_first_charge(year, month):
+            continue  # paid as before the portal, never here
+        due_on = datetime.date(year, month, _due_day())
+        if due_on <= today <= _window_closes(due_on):
+            out.append(due_on)
+    return out
 
 
 def _failed_after_window(
@@ -1821,7 +2462,7 @@ def _failed_after_window(
     Only a payment for the month's own charges (``charge_ids``), or a typed
     amount with none chosen, counts: one the owner chose for a fine or
     another month never left this month to it (0.99.0 review BUG-002)."""
-    window_end = due_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+    window_end = _window_opens(due_on) + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
     rows = PendingCheckout.objects.unscoped("autopay late bank failure").filter(
         account=account, method="bank", state=CheckoutState.FAILED
     )
@@ -1849,9 +2490,12 @@ def _late_bank_failure(account, st: State, today: datetime.date) -> AutopayAttem
     for months_back in (0, 1):
         year, month = _shift(today.year, today.month, -months_back)
         due_on = datetime.date(year, month, due_day)
-        if today <= due_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS):
+        # The first portal charge month's window opens on its first charge
+        # day (G3; #426 SIR-702), as in the normal run.
+        opens = _window_opens(due_on)
+        if today <= opens + datetime.timedelta(days=CHARGE_WINDOW_DAYS):
             continue  # still in the window (or not due yet): the normal run
-        if st.since and timezone.localdate(st.since) > due_on:
+        if st.since and timezone.localdate(st.since) > opens:
             continue  # set up after that month's due date
         period = _period(due_on)
         if covered_by_annual(account.pk, period, st):
@@ -1869,24 +2513,63 @@ def _late_bank_failure(account, st: State, today: datetime.date) -> AutopayAttem
     return None
 
 
+def _still_owns(st: State, row) -> bool:
+    """Whether the enrolment on now is the one ``row`` (an attempt or a board
+    review) was made under. Set up again after the month's due date, automatic
+    payments start with the next one, as ``charge_due`` has it (stand-in
+    SIR-516, SIR-519). What counts is the moment the row was made, never
+    today's due day or the payer's month now: moving either later or earlier
+    never drops a row they were told about, nor hands one to a set-up made
+    since (SIR-520, catch-up #461)."""
+    if not st.since or st.since <= row.created_at:
+        return True
+    if row.schedule == ANNUAL:
+        return False
+    # Cancelled and set up again on the same day, by the month's due day: the
+    # new set-up pays this month too, so the row is its own (SIR-519).
+    since = timezone.localdate(st.since)
+    year, month = (int(x) for x in row.period.split("-"))
+    # The first portal charge month opens on its first charge day (SIR-523).
+    # The due day of that moment, not today's: moving it earlier since then dropped
+    # the second try (catch-up #468 SIR-3507).
+    opens = _window_opens(datetime.date(year, month, _due_day(row.created_at)))
+    return since == timezone.localdate(row.created_at) and since <= opens
+
+
+def _before_first_charge(now) -> bool:
+    """G3: no automatic payment is sent before the first portal charge, not a
+    retry, an approved one or a resend either."""
+    from ledger import go_live
+
+    return go_live.before_first_charge(timezone.localdate(now)) is not None
+
+
 @internal("autopay retries")
 def retry_due(now=None) -> int:
     """One more try, three days after a soft decline, while automatic
     payments are still on (on the same schedule) and something is still
     owed."""
+    from payments import autopay_review
+
     now = now or timezone.now()
+    if _before_first_charge(now):
+        return 0
     count = 0
     for failure in AutopayEvent.objects.filter(
         kind=AutopayEventKind.FAILED,
         attempt__try_number=1,
         created_at__lte=now - datetime.timedelta(days=RETRY_DAYS),
-        created_at__gte=now - datetime.timedelta(days=RETRY_DAYS + CHARGE_WINDOW_DAYS),
+        # Or longer ago, when the board took its time over the amount (SIR-5302).
+        created_at__gte=now
+        - datetime.timedelta(days=RETRY_DAYS + CHARGE_WINDOW_DAYS * 2 + autopay_review.REVIEW_DAYS),
     ).select_related("attempt", "account__lot"):
-        if not _is_soft(failure.code):
+        if not _is_soft(failure.code) or not _second_try_open(failure, now):
             continue
         attempt = failure.attempt
         st = state(failure.account_id)
         if st.status != ON or st.method is None:
+            continue
+        if not _still_owns(st, attempt):
             continue
         if attempt.schedule == ANNUAL and st.schedule != ANNUAL:
             continue
@@ -1917,13 +2600,23 @@ def charge_approved(now=None) -> int:
     automatic payments are still on with the same schedule."""
     from payments import autopay_review
 
+    now = now or timezone.now()
+    if _before_first_charge(now):
+        return 0
     count = 0
     for review in autopay_review.approved_uncharged(now):
         account = review.account
         st = state(account.pk)
         if st.status != ON or st.method is None:
             continue
-        if review.schedule == ANNUAL and st.schedule != ANNUAL:
+        if not _still_owns(st, review):
+            continue  # approved for an enrolment since cancelled (SIR-521)
+        if review.schedule == ANNUAL and (
+            st.schedule != ANNUAL
+            # Approved for the month chosen before: nothing is charged now. The
+            # approval of the year's amount still stands when the new month comes.
+            or (st.schedule_since is not None and review.created_at < st.schedule_since)
+        ):
             continue
         if review.schedule == MONTHLY and covered_by_annual(account.pk, review.period, st):
             continue
@@ -1949,12 +2642,13 @@ def poll_attempts(now=None) -> int:
     processing (asked every few hours), and charges Stripe did not answer
     about (asked again with the same idempotency key, after looking for the
     PaymentIntent first, so nothing is ever charged twice). Also: a bank
-    payment returned after it was recorded pauses automatic payments."""
+    payment returned after it was recorded pauses automatic payments.
+    However old: one that could not be looked at for a month (a refused key) still gets its
+    end once that works again, and the board is told meanwhile (#516 BUG-003)."""
     now = now or timezone.now()
     count = 0
     for attempt in AutopayAttempt.objects.filter(
         checkout__state__in=[CheckoutState.OPEN, CheckoutState.PROCESSING],
-        created_at__gte=now - datetime.timedelta(days=30),
     ).select_related("checkout", "lot"):
         checkout = attempt.checkout
         last = checkout.last_checked_at
@@ -1975,8 +2669,8 @@ def poll_attempts(now=None) -> int:
                 "payments.autopay_poll_failed",
                 extra={"attempt": attempt.pk, "error": type(exc).__name__},
             )
-            continue
-        count += 1
+        else:
+            count += 1
         _stuck(attempt, now)
     _returned_payments()
     return count
@@ -2004,29 +2698,216 @@ def _stuck(attempt: AutopayAttempt, now) -> None:
     )
 
 
+SEARCH_PAGES = 20  # pages of 100 payments read when looking for an unanswered charge
+
+
 def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
     """Stripe did not answer when the charge was sent. Look for the
     PaymentIntent it may have made; if there is none, send it again (the
     same idempotency key while Stripe still keeps it)."""
+    from payments import autopay_pause
+
     checkout = attempt.checkout
     event = _method_event(attempt)
     if event is None:
         _failed(attempt, "no_payment_method")
         return
     since = int(checkout.created_at.timestamp()) - 300
-    page = stripe_api.list_payment_intents(
-        {"customer": event.customer_id, "created": {"gte": since}, "limit": 100}
-    )
-    for pi in page.get("data") or []:
-        if not isinstance(pi, dict):
-            continue
-        meta = pi.get("metadata") or {}
-        if meta.get("pending_checkout") == str(checkout.pk) and meta.get("nonce") == checkout.nonce:
-            if _bind(checkout, _id_of(pi)):
-                _read_back(attempt)
-            return
+    params = {"customer": event.customer_id, "created": {"gte": since}, "limit": 100}
+    for _ in range(SEARCH_PAGES):
+        page = stripe_api.list_payment_intents(params)
+        found = [pi for pi in page.get("data") or [] if isinstance(pi, dict)]
+        for pi in found:
+            meta = pi.get("metadata") or {}
+            if (
+                meta.get("pending_checkout") == str(checkout.pk)
+                and meta.get("nonce") == checkout.nonce
+            ):
+                if _bind(checkout, _id_of(pi)):
+                    _read_back(attempt)
+                return
+        if not page.get("has_more"):
+            break
+        if not found:
+            return  # an answer that can't be followed: nothing is sent again on it
+        params = {**params, "starting_after": _id_of(found[-1])}
+    else:
+        return  # not every payment was read: never sent twice on half a search
+    still_due, owed = _still_due(attempt, now)
+    if not still_due:
+        _not_sent(attempt, owed, timezone.localdate(now))
+        return
+    if _before_first_charge(now):
+        return  # G3: looked for above, but nothing new is sent before the day
+    if autopay_pause.paused_now():
+        return  # nor while the board paused them; no retry is promised either (#457 BUG-003)
+    if state(attempt.account_id).method.payment_method_id != attempt.payment_method_id:
+        # The payer changed the method since. The month is still owed: a failed
+        # try, so they are told and the retry charges the new method (stand-in
+        # SIR-501).
+        _failed(attempt, "not_sent")
+        return
     late = checkout.created_at < now - datetime.timedelta(hours=REPOST_HOURS)
     _submit(attempt, late=late)
+
+
+def _still_due(attempt: AutopayAttempt, now) -> tuple[bool, int]:
+    """(whether a charge Stripe never received may still be sent, what its
+    months still owe). A pause or
+    the first charge day can hold it for days, and by then the owner may have
+    paid it themselves, stopped automatic payments (set up again since counts
+    as stopped, ``_still_owns``) or sold; after the charge window they are
+    told to pay it (stand-in SIR-1401). A changed method is still due: the
+    caller charges the new one."""
+    st = state(attempt.account_id)
+    account = attempt.account
+    if attempt.schedule == ANNUAL:
+        _views, owed = annual_amount(
+            attempt.lot_id, attempt.account_id, attempt.covers_from, attempt.covers_through
+        )
+    else:
+        _views, owed = month_amount(
+            attempt.lot_id,
+            attempt.account_id,
+            attempt.period,
+            installments=st.pays_installments,
+        )
+    due = (
+        _may_still_send(attempt, now)
+        and st.status == ON
+        and st.method is not None
+        and _still_owns(st, attempt)
+        and not (attempt.schedule == ANNUAL and st.schedule != ANNUAL)
+        and st.method.user is not None
+        and attempt.lot_id in flow.payable_lot_ids(st.method.user)
+        and (account.closed_on is None or (account.is_active and attempt.schedule != ANNUAL))
+        and owed >= attempt.checkout.base_cents
+    )
+    return due, owed
+
+
+def _may_still_send(attempt: AutopayAttempt, now) -> bool:
+    """A week from the due day, as owners are told, for a charge made in that
+    week (SIR-1555); a week from its own day for a later one (a second try,
+    one the board approved, a bank payment that failed after the week)."""
+    first = attempt.covers_from if attempt.schedule == ANNUAL else attempt.period
+    year, month = (int(x) for x in first.split("-"))
+    closes = _window_closes(datetime.date(year, month, _due_day()))
+    if attempt.created_at < now - datetime.timedelta(days=CHARGE_WINDOW_DAYS):
+        return False
+    in_its_week = attempt.try_number == 1 and timezone.localdate(attempt.created_at) <= closes
+    return not in_its_week or timezone.localdate(now) <= closes
+
+
+def _on_its_way(attempt: AutopayAttempt) -> int:
+    """What one-time bank payments still processing will pay of the months of
+    an automatic payment closed unsent (SIR-1654)."""
+    from ledger import allocation
+    from payments import bank_status
+
+    if not _is_current(attempt.lot_id, attempt.account_id):
+        return 0
+    pending = bank_status.one_time_processing(attempt.lot_id)
+    if not pending:
+        return 0
+    months = {attempt.period}
+    if attempt.schedule == ANNUAL:
+        months = set(
+            periods_between(
+                attempt.covers_from,
+                attempt.covers_through or _add(attempt.covers_from, ANNUAL_MONTHS - 1),
+            )
+        )
+    views = [
+        v
+        for v in allocation.open_charges(attempt.lot_id, account=attempt.account_id)
+        if v.entry.kind == "assessment" and v.entry.period in months and not v.reversed
+    ]
+    on_the_way = allocation.on_the_way_to(
+        attempt.lot_id, pending, [v.entry.pk for v in views], account=attempt.account_id
+    )
+    return min(max(on_the_way, 0), sum(v.open_cents for v in views))
+
+
+def _owed_now(attempt: AutopayAttempt, owed: int, today: datetime.date) -> int:
+    """What the owner has to pay themselves after an automatic payment was
+    closed unsent: the month, or of a yearly one only its months due so far
+    (SIR-1651). Its later months, and one whose week is still open, are
+    charged monthly again while automatic payments are on."""
+    if attempt.schedule != ANNUAL:
+        return owed
+    through = min(
+        attempt.covers_through or _add(attempt.covers_from, ANNUAL_MONTHS - 1), _period(today)
+    )
+    st = state(attempt.account_id)
+    if st.status == ON and st.method is not None:
+        for due_on in _open_due_days(today):
+            if not (st.since and timezone.localdate(st.since) > _window_opens(due_on)):
+                through = min(through, _add(_period(due_on), -1))
+    if today < datetime.date(today.year, today.month, _due_day()):
+        through = min(through, _add(_period(today), -1))  # this month isn't due yet
+    if through < attempt.covers_from:
+        return 0
+    return annual_amount(attempt.lot_id, attempt.account_id, attempt.covers_from, through)[1]
+
+
+def _not_sent_words(attempt: AutopayAttempt, owed: int, on_its_way: int) -> str:
+    """The board's alert. After a sale it is the seller who owes it, not the
+    owner now (SIR-1653)."""
+    from community.models import Account
+
+    account = Account.objects.get(pk=attempt.account_id)
+    yearly = attempt.schedule == ANNUAL
+    words = (
+        f"{'A yearly' if yearly else 'An'} automatic payment for {attempt.lot.label} "
+        f"({attempt.period}) never reached Stripe and is no longer sent."
+    )
+    if account.is_active:
+        who, how = "the owner", "on My account"
+        if yearly and state(attempt.account_id).status == ON:
+            words += " Its coming months are charged monthly instead."
+    else:
+        who, how = "the former owner", "(the home has been sold since)"
+    if owed >= flow.MIN_CENTS:
+        due = " for its months due so far" if yearly else ""
+        words += f" {format_cents(owed)} is still owed{due}: ask {who} to pay it {how}."
+    if on_its_way:
+        words += (
+            f" A bank payment of {format_cents(on_its_way)} for it is still processing: if that "
+            f"fails, ask {who} to pay it {how}."
+        )
+    return words
+
+
+def _not_sent(attempt: AutopayAttempt, owed: int, today: datetime.date | None = None) -> None:
+    """Close a charge Stripe never received and that is no longer sent: not a
+    decline, so no failure email and the home's automatic payments go on. Its
+    month gets no second automatic try, so the board is told when some of it
+    is still owed."""
+    checkout = attempt.checkout
+    flow._set_state(checkout, CheckoutState.EXPIRED)
+    owed = _owed_now(attempt, owed, today or _today())
+    on_its_way = _on_its_way(attempt)
+    if owed >= flow.MIN_CENTS or on_its_way:
+        flow._alert(
+            AlertKind.AUTOPAY,
+            f"not-sent-{checkout.pk}",
+            lot_id=attempt.lot_id,
+            amount=owed or on_its_way,
+            detail=_not_sent_words(attempt, owed, on_its_way),
+        )
+    record_event(
+        "payments.autopay_not_sent",
+        actor=None,
+        target=checkout,
+        metadata={
+            "lot_id": attempt.lot_id,
+            "account_id": attempt.account_id,
+            "checkout_id": checkout.pk,
+            "period": attempt.period,
+            "amount_cents": checkout.total_cents,
+        },
+    )
 
 
 def _returned_payments() -> None:
@@ -2063,13 +2944,19 @@ def run(now=None) -> int:
         return 0
     today = timezone.localdate(now) if now else _today()
     now = now or timezone.now()
+    from payments import autopay_pause as pause
     from payments import autopay_review
 
     count = poll_attempts(now)
     autopay_review.expire_due(now)
+    if pause.paused():
+        # G6: the board paused every automatic payment; payments already
+        # sent are still followed (poll_attempts), nothing new is charged.
+        return count
     count += charge_due(today)
     count += charge_approved(now)
     count += retry_due(now)
+    _tell_lapsed(now)
     return count
 
 
@@ -2088,35 +2975,53 @@ def next_charge(account) -> tuple[datetime.date, int, int] | None:
 @internal("autopay next date")
 def next_charge_kind(account) -> tuple[str, datetime.date, int, int] | None:
     """(MONTHLY or ANNUAL, date, amount, surcharge) of the next charge."""
+    nxt = _next_with_due_day(account)
+    return nxt[:4] if nxt else None
+
+
+def _next_with_due_day(account) -> tuple[str, datetime.date, int, int, datetime.date] | None:
+    """``next_charge_kind`` and the due day it is for: a charge of last month
+    whose week is still open is made today, for last month (SIR-1605)."""
     st = state(account.pk)
     if st.status != ON or st.method is None:
         return None
     monthly = _next_monthly(account, st)
+    if monthly and account.closed_on is not None and monthly[0] >= account.closed_on:
+        monthly = None  # sold by then: automatic payments end with the sale
     if st.schedule != ANNUAL:
         return (MONTHLY, *monthly) if monthly else None
     annual = _next_annual(account, st)
     if monthly and (
-        annual is None or (_period(monthly[0]) < _period(annual[0]) and monthly[1] > 0)
+        annual is None or (_period(monthly[3]) < _period(annual[3]) and monthly[1] > 0)
     ):
         return (MONTHLY, *monthly)
     return (ANNUAL, *annual) if annual else None
 
 
-def _next_monthly(account, st: State) -> tuple[datetime.date, int, int] | None:
-    """The next month's assessment that is charged monthly (not held by an
-    annual charge): this month's while it can still be charged, else the
-    first such month after."""
-    today = _today()
+def _next_monthly(account, st: State) -> tuple[datetime.date, int, int, datetime.date] | None:
+    """(date, amount, surcharge, due day) of the next month's assessment that
+    is charged monthly (not held by an annual charge): this month's while it
+    can still be charged and the board did not decline it, else the first such
+    month after."""
+    from payments import autopay_review
+
+    today = _from_day()
     due_day = _due_day()
     due_on = datetime.date(today.year, today.month, due_day)
-    period = _period(due_on)
-    this_month = (
-        today <= due_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
-        and not (st.since and timezone.localdate(st.since) > due_on)
-        and not AutopayAttempt.objects.filter(account=account, period=period).exists()
-        and not covered_by_annual(account.pk, period, st)
-    )
-    if this_month:
+    # Last month's first while its week is still open (SIR-1508).
+    for due in [d for d in _open_due_days(today) if d < due_on.replace(day=1)] + [due_on]:
+        opens = _window_opens(due)
+        period = _period(due)
+        chargeable = (
+            today <= opens + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+            and not (st.since and timezone.localdate(st.since) > opens)
+            and not AutopayAttempt.objects.filter(account=account, period=period).exists()
+            and not covered_by_annual(account.pk, period, st)
+            and autopay_review.status(autopay_review.standing(account, period))
+            not in (autopay_review.DECLINED, autopay_review.EXPIRED)
+        )
+        if not chargeable:
+            continue
         view, base = amount_for(account.lot_id, account.pk, period)
         posted = (
             view is not None or _posted(account, period)  # posted and already paid or covered
@@ -2126,8 +3031,10 @@ def _next_monthly(account, st: State) -> tuple[datetime.date, int, int] | None:
         if st.pays_installments:
             base = _with_installments(account, period, 0 if posted else _monthly_cents(period))
         if view is not None or not posted or (st.pays_installments and base > 0):
-            when = max(due_on, today)
-            return when, base, fees.surcharge(base, _surcharge_method(st.method))
+            if due < due_on and base <= 0:
+                continue  # already paid: the next one is this month's
+            when = max(due, today)
+            return when, base, fees.surcharge(base, _surcharge_method(st.method)), due
     for months in range(1, 25):
         year, month = _shift(due_on.year, due_on.month, months)
         when = datetime.date(year, month, due_day)
@@ -2137,7 +3044,7 @@ def _next_monthly(account, st: State) -> tuple[datetime.date, int, int] | None:
             base = _with_installments(account, _period(when), _monthly_cents(_period(when)))
         else:
             base = _monthly_after_credit(account, _monthly_cents(_period(when)))
-        return when, base, fees.surcharge(base, _surcharge_method(st.method))
+        return when, base, fees.surcharge(base, _surcharge_method(st.method)), when
     return None
 
 
@@ -2154,32 +3061,75 @@ def _with_installments(account, period: str, unposted_dues: int) -> int:
     return max(dues + sum(v.open_cents for v in views) + ahead - credit, 0)
 
 
+def _window_opens(due_on: datetime.date) -> datetime.date:
+    """When the month's charge window opens: its due day, or the portal's
+    first charge day when that falls later in the same month (G3; release
+    stand-in SIR-502: otherwise the first month's window could close before
+    the portal took any money, and it would never be charged)."""
+    from ledger import go_live
+
+    first = go_live.first_charge_on()
+    if first is not None and (first.year, first.month) == (due_on.year, due_on.month):
+        return max(due_on, first)
+    return due_on
+
+
+def _from_day() -> datetime.date:
+    """Today, or the portal's first charge day while it is still ahead (G3):
+    the next automatic payment is never shown before it."""
+    from ledger import go_live
+
+    return go_live.before_first_charge(_today()) or _today()
+
+
 def next_annual_date(account, st: State) -> datetime.date | None:
+    """The day of the next yearly payment: its due day, or today while the
+    week after it is open."""
+    due_on = _next_annual_due(account, st)
+    return max(due_on, _from_day()) if due_on else None
+
+
+def _next_annual_due(account, st: State) -> datetime.date | None:
     """The due day of the payer's month: this year's while it can still be
-    charged (not charged yet, schedule chosen before it), else next year's."""
-    if not st.annual_month:
-        return None
-    today = _today()
+    charged (not charged yet, schedule chosen before it, not declined, expired
+    or closed at the board's review), else next year's. The board's answer is for
+    the year's payment: another month chosen afterwards does not ask again, and
+    the months until next year's payment are charged monthly."""
+    if not st.annual_month or account.closed_on is not None:
+        return None  # none is made once a sale is on record
+    from payments import autopay_review
+
+    today = _from_day()
     due_day = _due_day()
-    due_on = datetime.date(today.year, st.annual_month, due_day)
     since = st.schedule_since or st.since
-    usable = (
-        today <= due_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
-        and not (since and timezone.localdate(since) > due_on)
-        and not AutopayAttempt.objects.filter(account=account, period=f"{due_on.year:04d}").exists()
-    )
-    if usable:
-        return max(due_on, today)
+    stopped = autopay_review.stopped_years(account.pk)
+    # Last December's while its week is still open in January (SIR-1508).
+    last = [d for d in _open_due_days(today) if d.year < today.year and d.month == st.annual_month]
+    for due_on in [*last, datetime.date(today.year, st.annual_month, due_day)]:
+        opens = _window_opens(due_on)
+        usable = (
+            today <= opens + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+            and not (since and timezone.localdate(since) > opens)
+            and f"{due_on.year:04d}" not in stopped
+            and not AutopayAttempt.objects.filter(
+                account=account, period=f"{due_on.year:04d}"
+            ).exists()
+            and autopay_review.status(autopay_review.standing(account, f"{due_on.year:04d}"))
+            not in (autopay_review.DECLINED, autopay_review.EXPIRED)
+        )
+        if usable:
+            return due_on
     return datetime.date(today.year + 1, st.annual_month, due_day)
 
 
-def _next_annual(account, st: State) -> tuple[datetime.date, int, int] | None:
-    when = next_annual_date(account, st)
-    if when is None:
+def _next_annual(account, st: State) -> tuple[datetime.date, int, int, datetime.date] | None:
+    due_on = _next_annual_due(account, st)
+    if due_on is None:
         return None
-    first, through = annual_window(account.pk, _period(when))
+    when = max(due_on, _from_day())
+    first, through = annual_window(account.pk, _period(due_on))
     _views, base = annual_amount(account.lot_id, account.pk, first, through)
-    return when, base, fees.surcharge(base, _surcharge_method(st.method))
+    return when, base, fees.surcharge(base, _surcharge_method(st.method)), due_on
 
 
 @internal("autopay prepaid")
@@ -2231,21 +3181,50 @@ def _monthly_after_credit(account, monthly: int) -> int:
     return max(monthly - _credit_and_on_the_way(account.lot_id, account.pk), 0)
 
 
+def _still_to_pay(attempt: AutopayAttempt, st: State) -> int:
+    """What a second try of this attempt would charge, before any fee (as ``_charge``)."""
+    lot_id, account_id = attempt.lot_id, attempt.account_id
+    if attempt.schedule == ANNUAL:
+        return annual_amount(lot_id, account_id, attempt.covers_from, attempt.covers_through)[1]
+    if st.pays_installments:
+        return month_amount(lot_id, account_id, attempt.period, installments=True)[1]
+    return amount_for(lot_id, account_id, attempt.period)[1]
+
+
 def _retry_on(st: State) -> datetime.date | None:
-    failure = st.last_failure
+    failure = st.last_failure or st.earlier_failure
     if failure is None or failure.attempt is None or failure.attempt.try_number != 1:
         return None
     if not _is_soft(failure.code):
         return None
-    if failure.created_at < timezone.now() - datetime.timedelta(
-        days=RETRY_DAYS + CHARGE_WINDOW_DAYS
-    ):
+    if not _tried_again(failure.attempt, st):
+        return None
+    if not _second_try_open(failure):
         return None  # past the retry window (retry_due's)
     if AutopayAttempt.objects.filter(
         account_id=failure.account_id, period=failure.attempt.period, try_number=2
     ).exists():
         return None
-    return timezone.localdate(failure.created_at) + datetime.timedelta(days=RETRY_DAYS)
+    base = _still_to_pay(failure.attempt, st)
+    if base < flow.MIN_CENTS:
+        return None  # paid by hand since: nothing is tried again (SIR-5953)
+    from payments import autopay_review
+
+    review = AutopayReview.objects.filter(
+        account_id=failure.account_id, period=failure.attempt.period
+    ).first()
+    since = review is not None and review.created_at > failure.created_at
+    if since and autopay_review.status(review) != autopay_review.APPROVED:
+        return None  # the board's review says what happens next (SIR-5403)
+    # As ``_charge``: more than the board approved, or than needs no review, goes to it
+    # first, so no day is promised (SIR-5954, SIR-503). A review declined, closed or
+    # still waiting approves nothing (SIR-512).
+    approved = autopay_review.status(review) == autopay_review.APPROVED
+    most = max(review_cents(), review.total_cents if approved else 0)
+    if st.method and base + fees.surcharge(base, _surcharge_method(st.method)) > most:
+        return None
+    due = timezone.localdate(failure.created_at) + datetime.timedelta(days=RETRY_DAYS)
+    return max(due, _today())
 
 
 def _account(account):
@@ -2482,7 +3461,7 @@ def status_line(lot_id: int) -> dict | None:
 @internal("autopay shortfall")
 def shortfall(lot_id: int) -> dict | None:
     """What the home's current account owes now that the next automatic
-    payment will not pay (Steve 2026-12-18, D-AUTOPAY-SHORT): autopay pays
+    payment will not pay (owner 2026-12-18, D-AUTOPAY-SHORT): autopay pays
     each month's {term}, and special assessment installments only when the
     payer included them; never an open balance (back {terms}, fees, fines).
     None when autopay is not on, nothing is owed, or the next payment pays
@@ -2497,7 +3476,7 @@ def shortfall(lot_id: int) -> dict | None:
     if account is None:
         return None
     st = state(account.pk)
-    nxt = next_charge_kind(account) if st.status == ON else None
+    nxt = _next_with_due_day(account) if st.status == ON else None
     if nxt is None:
         return None
     from payments import bank_status
@@ -2507,23 +3486,38 @@ def shortfall(lot_id: int) -> dict | None:
     owed = checkout.payable_cents(lot_id) - bank_status.all_processing_cents(lot_id)
     if owed <= 0:
         return None
-    kind, when, base, surcharge = nxt
+    kind, when, base, surcharge, due_on = nxt
     open_now = [v for v in allocation.open_charges(lot_id, account=account.pk) if not v.reversed]
     installments = [v for v in open_now if v.entry.kind == "special_assess"]
+    one_time = bank_status.one_time_processing(lot_id)
+    every = bank_status.all_on_the_way(lot_id)
+
+    def still_open(views, pending=one_time) -> int:
+        """Open on ``views`` once the bank payments on their way are applied: what one of
+        them pays, the next automatic payment does not (catch-up #321)."""
+        total = sum(v.open_cents for v in views)
+        if not pending or not total:
+            return total
+        entries = [v.entry.pk for v in views]
+        # "or stay as credit" is in on_the_way_to: with no targets it is that credit alone.
+        credit = allocation.on_the_way_to(lot_id, pending, [], account=account.pk)
+        paid = allocation.on_the_way_to(lot_id, pending, entries, account=account.pk) - credit
+        return max(total - max(paid, 0), 0)
+
     if kind == ANNUAL:
-        first, through = annual_window(account.pk, _period(when))
+        first, through = annual_window(account.pk, _period(due_on))
         views, _cost = annual_amount(lot_id, account.pk, first, through)
-        covered = sum(v.open_cents for v in views)
+        collected = list(views)
     else:
-        period = _period(when)
+        period = _period(due_on)
         view = _assessment(lot_id, account.pk, period)
-        covered = view.open_cents if view is not None else 0
+        collected = [view] if view is not None else []
         if st.pays_installments:
             end = _month_end(period)
-            covered += sum(v.open_cents for v in installments if v.entry.posted_on <= end)
+            collected += [v for v in installments if v.entry.posted_on <= end]
     # Credit or a bank payment on its way already lowers the next charge
     # (Aikido PR 264): it pays only what it charges.
-    covered = min(covered, base)
+    covered = min(still_open(collected), base)
     left = owed - covered
     if left <= 0:
         return None
@@ -2532,8 +3526,13 @@ def shortfall(lot_id: int) -> dict | None:
         "when": when,
         "next_cents": base + surcharge,
         "left_cents": left,
-        "installments_cents": (
-            0 if pays_them else min(sum(v.open_cents for v in installments), left)
+        "installments_cents": (0 if pays_them else min(still_open(installments), left)),
+        # Whether any of what stays is late already: this month's charge, which the next
+        # payment collects, never makes the rest "past due" (catch-up #321).
+        "late": any(
+            v.due_on < _today() and still_open([v], every) > 0
+            for v in open_now
+            if v.entry.pk not in {c.entry.pk for c in collected}
         ),
         "annual": kind == ANNUAL,
         "with_installments": pays_them,
@@ -2603,7 +3602,7 @@ def bridge_text(account, st: State) -> list[str]:
     are paid, and what the next yearly payment covers (D47)."""
     if st.schedule != ANNUAL:
         return []
-    when = next_annual_date(account, st)
+    when = _next_annual_due(account, st)
     if when is None:
         return []
     charge_period = _period(when)

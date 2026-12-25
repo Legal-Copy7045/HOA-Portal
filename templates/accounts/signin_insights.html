@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Sign-in insights · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# D-SIGNIN-EASY (owner 2026-12-21): "insights into failed logins to see if it's friction or attacks", and who still has a password. Counts only: never a name of a homeowner, an email address or a whole IP address. #}
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'sysadmin_home' %}">System administration</a> / </nav>
+  <div class="page-head"><div><h1>Sign-in insights</h1><p class="subtitle">Failed sign-ins, and whether they look like people struggling or someone trying to get in.</p></div>
+    <div class="actions"><nav class="subnav" aria-label="Period" data-testid="si-periods">{% for d in periods %}<a href="?days={{ d }}"{% if d == days %} aria-current="page"{% endif %}>{% if d == 1 %}24 hours{% else %}{{ d }} days{% endif %}</a>{% endfor %}</nav></div></div>
+
+  <section class="card tone-{{ tone }}" data-testid="si-verdict"><h2>{{ verdict }}</h2>
+    {% if signals %}<ul class="small" data-testid="si-signals">{% for s in signals %}<li>{{ s }}</li>{% endfor %}</ul>
+    <p class="small muted">Lockouts already stop repeated guessing. If this keeps up, check the networks below and ask whoever runs the server to block them at Cloudflare.</p>
+    {% elif total %}<p class="small" data-testid="si-friction">{{ accounts }} account{{ accounts|pluralize }} had a failed step: <strong>{{ friction }}</strong> signed in within an hour (friction){% if stuck %}, <strong>{{ stuck }}</strong> didn't get in yet{% endif %}.</p>
+    {% else %}<p class="small muted">Nobody failed a sign-in step in this period.</p>{% endif %}
+  </section>
+
+  <div class="grid grid-2">
+    <section class="card" data-testid="si-reasons"><h2>Why sign-ins failed</h2>
+      {% if reasons %}<ul class="list">{% for r in reasons %}<li data-testid="si-reason-{{ r.key }}"><span class="grow">{{ r.label }}</span><strong>{{ r.count }}</strong></li>{% endfor %}</ul>
+      <p class="small muted">{{ unknown_addresses }} different address{{ unknown_addresses|pluralize:"es" }} with no account. A passkey prompt closed on the device counts as canceled.</p>
+      {% else %}{% include "partials/empty.html" with icon="check" title="No failed sign-ins" %}{% endif %}</section>
+    <section class="card" data-testid="si-trend"><h2>Per {% if hourly %}hour{% else %}day{% endif %}</h2>
+      {{ chart }}
+      <p class="small muted"><span class="hi-key hi-gap"></span> Failed steps · <span class="hi-key hi-c1"></span> Sign-ins</p></section>
+  </div>
+
+  <div class="grid grid-2">
+    <section class="card" data-testid="si-networks"><h2>Where failures come from</h2>
+      {% if networks %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Network</th><th>Country</th><th class="num">Failures</th><th class="num">Accounts</th></tr></thead>
+        <tbody>{% for n in networks %}<tr data-testid="si-network"><td class="cell-title"><code>{{ n.network }}</code>{% if n.spread %} <span class="badge tone-danger">many accounts</span>{% endif %}</td><td data-label="Country">{{ n.country|default:"–" }}</td><td class="num" data-label="Failures">{{ n.failures }}</td><td class="num" data-label="Accounts">{{ n.accounts }}</td></tr>{% endfor %}</tbody></table></div>
+      <p class="small muted">Networks, not whole addresses. Addresses are kept only for the audit log's retention period.</p>
+      {% else %}<p class="small muted">No addresses recorded for this period.</p>{% endif %}</section>
+    <section class="card" data-testid="si-countries"><h2>Countries</h2>
+      {% if countries %}<ul class="list">{% for c, n in countries %}<li><span class="grow">{{ c }}</span><strong>{{ n }}</strong></li>{% endfor %}</ul>
+      {% else %}<p class="small muted">No country recorded (it comes from Cloudflare).</p>{% endif %}</section>
+  </div>
+
+  {% if passwords %}{% with p=passwords %}<section class="card" id="passwords" data-testid="si-passwords"><h2>Who still has a password</h2>
+    <p class="small muted">Nobody is offered a password any more. These people set one earlier; it still works until you remove it. Only whether a password is set is shown, never the password.</p>
+    {% if p.total %}
+      {% if p.staff %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Board and staff</th><th>Other ways in</th><th></th></tr></thead>
+        <tbody>{% for r in p.staff %}<tr data-testid="si-password-row"><td class="cell-title">{{ r.name }}</td><td data-label="Other ways in">{{ r.methods.text }}</td>
+          <td>{% if r.removable %}<form method="post" action="{% url 'password_purge' %}">{% csrf_token %}<input type="hidden" name="who" value="{{ r.pk }}"><button type="submit" class="secondary small" data-busy="Removing…" data-testid="si-password-remove">Remove password</button></form>{% else %}<span class="small muted" data-testid="si-password-kept">Kept: no other way in yet</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+      {% if p.owners %}<p class="small" data-testid="si-password-owners"><strong>{{ p.owners }}</strong> homeowner{{ p.owners|pluralize }} {{ p.owners|pluralize:"has,have" }} a password; {{ p.owners_removable }} can sign in another way.</p>{% endif %}
+      {% if p.removable %}<form method="post" action="{% url 'password_purge' %}" class="stack">{% csrf_token %}<input type="hidden" name="who" value="all">
+        <p class="small muted">Removes {{ p.removable }} password{{ p.removable|pluralize }}. {% if codes_held %}While the message hold keeps emailed codes back, anyone without a passkey keeps theirs, except board members and sysadmins, who keep theirs only without a passkey, authenticator app or text codes, so{% else %}Anyone without a passkey, authenticator app or text codes keeps theirs, so{% endif %} nobody is locked out. Each person is emailed. You'll confirm it's you first (the check lasts {{ fresh_words }}).</p>
+        <div><button type="submit" class="danger" data-busy="Removing…" data-testid="si-password-remove-all">Remove all passwords</button></div></form>{% endif %}
+    {% else %}<p class="small" data-testid="si-password-none">Nobody has a password.</p>{% endif %}
+  </section>{% endwith %}{% endif %}
+{% endblock %}

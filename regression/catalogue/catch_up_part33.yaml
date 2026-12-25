@@ -1,0 +1,42 @@
+- feature: "A neighbor reminder goes only to owners who can open the review page; a home sold since is asked on paper"
+  since: "0.179.2"
+  match: ["^unit:arc/tests/test_catch_up_part19\\.py::test_a_new_owner_is_not"]
+- feature: "A finished move of the files is never reported as failed, and the nightly records scan deletes files only while no move is finishing"
+  since: "0.179.2"
+  match: ["^unit:core/tests/test_file_store_move\\.py::test_a_note_that_fails", "^unit:documents/tests/test_catch_up_part19_documents\\.py::test_the_nightly_scan_deletes_only"]
+- feature: "Verify never calls a very long signed copy out of order for the pages it does not read"
+  since: "0.179.2"
+  match: ["^unit:documents/tests/test_esign\\.py::test_a_copy_longer"]
+- feature: "A vote, election or survey that was refused while opening never shows as open"
+  since: "0.179.2"
+  match: ["^unit:governance/tests/test_catch_up_part19_governance\\.py::(test_a_vote_or_survey_refused|test_voting_never_opens_when)"]
+- feature: "Published minutes reach an owner who moved to paper after their email failed, any member who may send letters can send them, and the audit log says how many emails went"
+  since: "0.179.2"
+  match: ["^unit:governance/tests/test_catch_up_part19_governance\\.py::(test_another_member_sends|test_minutes_by_email_that_failed|test_minutes_emails_kept)"]
+- feature: "Acorn reads \"12x9 feet\" as 12 feet by 9 feet"
+  since: "0.179.2"
+  match: ["^unit:community/tests/test_acorn_guidance\\.py::(test_the_unit_after|test_a_size_written)"]
+- feature: "Off-site copies follow Backup schedule wherever the storage was set up, a removal that stopped half way is finished, and a server task's result is told once, also after a stop"
+  since: "0.179.2"
+  match: ["^unit:core/tests/test_catch_up_part34_core\\.py::test_(a_removal|a_hold|a_safety|every_version|the_nightly|no_off_site|a_lock|a_sender|a_result|an_update)"]
+- feature: "The masked test copy keeps no lower-case word that people typed"
+  since: "0.179.2"
+  match: ["^unit:core/tests/test_catch_up_part34_core\\.py::test_(a_lower_case|what_the_portal|every_code)"]
+- feature: "Vendor reviews are decided only on the text and the reports the member read; merging people leaves no gap in a seat, role or contact"
+  since: "0.179.2"
+  match: ["^unit:community/tests/test_catch_up_part34\\.py::"]
+- feature: "Suspending the other board members doesn't let whoever added a vendor approve it alone"
+  since: "0.179.2"
+  match: ["^unit:operations/tests/test_vendor_not_added\\.py::test_a_member_only_the_adder"]
+- feature: "Records retention never names a document the member may not open"
+  since: "0.179.2"
+  match: ["^unit:documents/tests/test_catch_up_part20_documents\\.py::test_the_retention_page"]
+- feature: "A signed copy of the minutes says before signing that the file can't be used, and reads \"everyone except\" a member as absent"
+  since: "0.179.2"
+  match: ["^unit:governance/tests/test_certified_minutes\\.py::(test_a_file_no_copy|test_everyone_except)"]
+- feature: "Publishing an agenda again keeps the minutes the board approved; Compare portals says which sections the saved file leaves out"
+  since: "0.179.2"
+  match: ["^unit:governance/tests/test_certified_minutes\\.py::test_publishing_the_agenda_again", "^unit:community/tests/test_settings_compare\\.py::test_a_section_that_cannot"]
+- feature: "A refused Back or Forward with unsaved words returns to the same page without adding to the history"
+  since: "0.179.2"
+  match: ["^unit:core/tests/test_forms_browser\\.py::"]

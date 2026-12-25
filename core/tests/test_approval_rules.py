@@ -196,6 +196,12 @@ def test_the_registry_covers_every_inventory_action():
         "payments.refund_request",
         # D-PRELAUNCH (owner 2026-12-18): an announcement past the message hold.
         "owner_comms.prelaunch",
+        # Go-live plan (owner 2026-12-21): G1 sign-ups, G4 opening balances, G6 resume.
+        "mail_hold.signups_open",
+        "ledger.opening_import",
+        "payments.autopay_resume",
+        # D-LETTERS (owner 2026-12-21): another board member agrees a letter's wording.
+        "board_letters.agree",
     }
 
 
@@ -284,6 +290,8 @@ STARTER = re.compile(
 NOT_ELEVATIONS = {
     "community/reservations.py": "who may see their own booking request",
     "comms/threads.py": "a tenant reads their own request's thread",
+    "comms/inbox_documents.py": "says who else has an email's form open",
+    "documents/add_document.py": "a person goes on with their own open copy of an email's file",
     "core/recovery_kit.py": "only the sysadmin who asked downloads the kit",
     "core/background.py": "a person sees their own background run",
     "core/decisions.py": "Decisions waiting lists items (the services decide)",
@@ -291,6 +299,8 @@ NOT_ELEVATIONS = {
     # 0.90.0 review E-3: "Not present" (a reversing record of a QR check-in)
     # and walk-ins are the meeting chair's ordinary duty, no second person.
     "governance/checkin.py": "the chair marks a check-in not present or adds a walk-in",
+    # Taking a request back is the asker's own; reversing is any board member's.
+    "ledger/bankfeeds/reversal.py": "who asked for a reversal may take the request back",
 }
 
 
@@ -443,6 +453,12 @@ OLD = {
     # D-PRELAUNCH (owner 2026-12-18): two board members, no fallbacks; the
     # fresh check is always asked (not a setting).
     "owner_comms.prelaunch": [(TWO, None, None, None, None)] * 3,
+    # Go-live plan (owner 2026-12-21), new: a different board member, fresh check.
+    "mail_hold.signups_open": [(OTHER, None, None, True, True)] * 3,
+    "ledger.opening_import": [(OTHER, None, None, True, True)] * 3,
+    "payments.autopay_resume": [(OTHER, None, None, True, True)] * 3,
+    # D-LETTERS (owner 2026-12-21): new; a different board member, setup mode alone.
+    "board_letters.agree": [(OTHER, None, None, True, False)] * 3,
     ar.LOOSEN_KEY: [(OTHER, None, 168, True, True)] * 3,  # today's lowering path
     # 0.86.0 (D184 follow-up): one board member with a fresh check, the board told.
     "requests.household_private": [(ONE, None, 0, True, True)] * 3,
@@ -1010,6 +1026,27 @@ def test_a_sysadmin_loosening_always_needs_a_board_member(admin, b1, b2):
     assert ar.wait_hours("keys.pin_move") == 24
 
 
+def test_a_sysadmins_amount_change_applies_without_a_rules_permission(admin, b1, b2):
+    """CodeRabbit sweep (signin-security): an amount row a sysadmin changes
+    (tightened at once, or loosened once a board member agrees) is written
+    to the governing rule as the system, and the change still names them."""
+    set_now(ar.LOOSEN_KEY, ar.APPROVERS, ONE)
+    set_now(ar.LOOSEN_KEY, ar.WAIT, 0)
+    ar.change(
+        changes=[("invoice.approve", ar.THRESHOLD, 50_000)], actor=admin, request=fresh(admin)
+    )
+    assert rule("invoice.dual_approval_cents") == 50_000
+    _, proposal = ar.change(
+        changes=[("invoice.approve", ar.THRESHOLD, 400_000)], actor=admin, request=fresh(admin)
+    )
+    delayed.agree(proposal, actor=b1, request=fresh(b1))
+    delayed.apply_due(timezone.now() + datetime.timedelta(hours=1))
+    ar.forget()
+    assert rule("invoice.dual_approval_cents") == 400_000
+    rows = ApprovalRuleChange.objects.filter(key="invoice.approve", setting=ar.THRESHOLD)
+    assert {r.by_id for r in rows} == {admin.pk}
+
+
 def test_the_loosening_row_governs_itself(b1):
     """Set to one board member and no wait: a board member's loosening takes
     effect at once."""
@@ -1188,3 +1225,32 @@ def test_starter_could_finish_follows_the_rule_and_its_fallbacks(monkeypatch):
     monkeypatch.setattr(sole_board, "applies", lambda actor: False)
     monkeypatch.setattr(ar, "starter_may_approve", lambda k, amount_cents=None: True)
     assert ar.starter_could_finish(key, board, started_at=now)
+
+
+def test_switching_the_assistant_on_alone_still_asks_for_the_rules_fresh_check(b1):
+    """CodeRabbit sweep (core): with "assistant.turn_on" at one board member
+    and a fresh check, switching it on alone needs that check too."""
+    from core import features
+
+    set_now("assistant.turn_on", ar.APPROVERS, ONE)
+    set_now("assistant.turn_on", ar.FRESH, True)
+    with pytest.raises(features.FreshCheckNeeded):
+        features.set_feature("help_assistant", True, actor=b1, request=stale(b1))
+    assert not features.enabled("help_assistant")
+    features.set_feature("help_assistant", True, actor=b1, request=fresh(b1))
+    assert features.enabled("help_assistant")
+
+
+def test_the_features_address_asks_for_the_fresh_check_instead_of_failing(client, b1):
+    """Stand-in review SIR-502: a switch posted to the Features address
+    prompts for the rule's fresh check; nothing changes and no error page."""
+    from core import features
+
+    set_now("assistant.turn_on", ar.APPROVERS, ONE)
+    set_now("assistant.turn_on", ar.FRESH, True)
+    client.force_login(b1)
+    response = client.post(
+        reverse("feature_settings"), {"feature": "help_assistant", "enabled": "on"}
+    )
+    assert response.status_code == 302
+    assert not features.enabled("help_assistant")

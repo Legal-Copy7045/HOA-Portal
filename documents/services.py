@@ -19,11 +19,25 @@ from documents.models import (
     Visibility,
 )
 from documents.scanning import detail_of, scan
-from documents.validation import UploadRejected, check_upload, safe_filename
+from documents.validation import UploadInfected, UploadRejected, safe_filename, take_upload
 
 
 class DocumentError(ValueError):
     pass
+
+
+class InfectedUpload(DocumentError):
+    """The malware scanner flagged the file: nothing is stored, and it is audited."""
+
+
+def record_infected(document, *, actor, request=None) -> None:
+    record_event(
+        "document.upload_blocked",
+        actor=actor,
+        request=request,
+        target=document,
+        metadata={"reason": "malware"},
+    )
 
 
 def _safe_name(name: str, ext: str) -> str:
@@ -40,7 +54,10 @@ def _store_version(
     allowed: set[str] | None = None,
 ) -> DocumentVersion:
     try:
-        kind = check_upload(uploaded, allowed=allowed)
+        uploaded, kind = take_upload(uploaded, allowed=allowed)
+    except UploadInfected as exc:
+        record_infected(document, actor=actor, request=request)
+        raise InfectedUpload(str(exc)) from exc
     except UploadRejected as exc:
         raise DocumentError(str(exc)) from exc
     digest = hashlib.sha256()
@@ -50,14 +67,8 @@ def _store_version(
     outcome = scan(uploaded)
     result, scanner = outcome
     if result == ScanResult.INFECTED:
-        record_event(
-            "document.upload_blocked",
-            actor=actor,
-            request=request,
-            target=document,
-            metadata={"reason": "malware"},
-        )
-        raise DocumentError("The file was flagged by the malware scanner and was not stored.")
+        record_infected(document, actor=actor, request=request)
+        raise InfectedUpload("The file was flagged by the malware scanner and was not stored.")
     with transaction.atomic(), system_access("store document version"):
         number = (
             DocumentVersion.objects.filter(document=document).aggregate(n=Max("number"))["n"] or 0
@@ -124,26 +135,31 @@ def create_document(
         lot = None
     if not title.strip():
         raise DocumentError("A document needs a title.")
-    with transaction.atomic():
-        document = Document.objects.create(
-            title=title.strip()[:200],
-            category=category,
-            visibility=visibility,
-            lot=lot,
-            folder=folder,
-            committee=committee,
-            description=description,
-            dated_on=dated_on,
-            created_by=None if _is_system(actor) else actor,
-        )
-        _store_version(document, file, actor=actor, request=request)
-        record_event(
-            "document.created",
-            actor=None if _is_system(actor) else actor,
-            request=request,
-            target=document,
-            metadata={"visibility": visibility, "category": category},
-        )
+    try:
+        with transaction.atomic():
+            document = Document.objects.create(
+                title=title.strip()[:200],
+                category=category,
+                visibility=visibility,
+                lot=lot,
+                folder=folder,
+                committee=committee,
+                description=description,
+                dated_on=dated_on,
+                created_by=None if _is_system(actor) else actor,
+            )
+            _store_version(document, file, actor=actor, request=request)
+            record_event(
+                "document.created",
+                actor=None if _is_system(actor) else actor,
+                request=request,
+                target=document,
+                metadata={"visibility": visibility, "category": category},
+            )
+    except InfectedUpload:
+        # Its audit record went with the document that was undone.
+        record_infected(None, actor=actor, request=request)
+        raise
     document.refresh_from_db()
     return document
 
@@ -461,6 +477,14 @@ def move_document(document: Document, folder: Folder | None, *, actor, request=N
     require(actor, "document.manage")
     if document.visibility == Visibility.LOT:
         raise DocumentError("Documents for one home are not filed in folders.")
+    if folder is not None and folder.visibility != Visibility.BOARD:
+        from governance.models import CertifiedMinutes
+
+        if CertifiedMinutes.objects.filter(document=document).exists():
+            raise DocumentError(
+                "A certified copy of minutes stays board only: file it in a board folder. The "
+                "board gives a copy to whoever needs one."
+            )
     fields = {"folder": folder}
     if folder is not None:
         fields.update(visibility=folder.visibility, committee=folder.committee)

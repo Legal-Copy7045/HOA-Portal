@@ -947,8 +947,13 @@ def decide(correction: HistoricCorrection, *, accept: bool, reason: str, actor, 
             .order_by("-version")
             .first()
         )
+        # The corrected row's own month: a correction can move a figure to another
+        # month (a budget row has none; its fiscal year is in its values).
+        proposed = (
+            pk.parse_month(locked.values.get("month") or "") if newest.month is not None else None
+        )
         label = (
-            closed_label(locked.file, newest.month, locked.values)
+            closed_label(locked.file, proposed, locked.values)
             or closed_label(newest.file, newest.month, newest.values)
             if accept
             else ""
@@ -971,7 +976,7 @@ def decide(correction: HistoricCorrection, *, accept: bool, reason: str, actor, 
                 batch=locked.batch,
                 correction=locked,
                 values=locked.values,
-                month=newest.month,
+                month=proposed,
             )
             record_event(
                 "historic.correction_accepted",

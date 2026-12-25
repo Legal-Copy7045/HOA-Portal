@@ -17,6 +17,7 @@ import datetime
 import hashlib
 import html
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 
 from ledger.bankfeeds.base import (
@@ -132,6 +133,7 @@ def parse(data: bytes) -> Statement:
         raise BankFeedError("This is not an OFX or QFX bank statement.")
     statement = Statement()
     stack: list[str] = []
+    open_names: Counter[str] = Counter()  # how often each name is on the stack
     account: StatementAccount | None = None
     txn: dict[str, str] | None = None
     balance: dict[str, str] | None = None
@@ -145,9 +147,12 @@ def parse(data: bytes) -> Statement:
         closing, name, value = match.group(1) == "/", match.group(2).upper(), match.group(3)
         value = _decode_entities(value.strip())[:MAX_VALUE]
         if closing:
-            if name in stack:
-                while stack and stack.pop() != name:
-                    pass
+            if open_names[name]:
+                while stack:
+                    popped = stack.pop()
+                    open_names[popped] -= 1
+                    if popped == name:
+                        break
             if name == "STMTTRN" and txn is not None and account is not None:
                 try:
                     info = _transaction(txn)
@@ -183,9 +188,11 @@ def parse(data: bytes) -> Statement:
                 account.last_four = last_four(value)  # the rest of the number is dropped
             continue
         stack.append(name)
+        open_names[name] += 1
         if name in _STATEMENTS:
             account = StatementAccount(kind=_STATEMENTS[name])
             occurrences = {}
+            seen_ids = set()  # a bank's ids are its own per account
         elif name == "STMTTRN":
             txn = {}
         elif name == "LEDGERBAL":

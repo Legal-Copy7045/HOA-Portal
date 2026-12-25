@@ -157,6 +157,19 @@ details.nav-group:not(.panel) { margin: 1.1rem 0 0; }
 /* What each way of paying costs the HOA stands out a little (owner 2026-12-15): its own line under a rule, the amount in bold, in the ink colour. */
 .pay-method .hoa-cost { align-self: stretch; color: var(--ink-2); border-top: 1px solid var(--line-2); padding-top: .4rem; margin-top: .6rem; }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* An odd last block takes the whole row, so nothing is blank beside it (My profile, Contact details). */
+.grid-fill > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (max-width: 960px) { .grid-fill { grid-template-columns: minmax(0, 1fr); } }
+/* On/off switches (D-TEXT-CHOICES): a checkbox drawn as a switch, its words on the left, each in its own box. */
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; padding: .65rem .8rem; margin: 0; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-weight: 400; }
+.switch-words { display: grid; gap: .15rem; min-width: 0; }
+input[type="checkbox"].switch { appearance: none; flex: none; position: relative; width: 46px; height: 26px; min-height: 0; margin: 0; padding: 0; border: 2px solid var(--ink-2); border-radius: 99px; background: transparent; cursor: pointer; transition: background .15s, border-color .15s; }
+input[type="checkbox"].switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink-2); transition: transform .15s; }
+input[type="checkbox"].switch:checked { background: var(--green-700); border-color: var(--green-700); }
+input[type="checkbox"].switch:checked::after { background: var(--surface); transform: translateX(20px); }
+input[type="checkbox"].switch:focus-visible { outline: 3px solid var(--green-700); outline-offset: 2px; }
+@media (forced-colors: active) { input[type="checkbox"].switch { appearance: auto; width: 24px; } input[type="checkbox"].switch::after { content: none; } }
+@media (prefers-reduced-motion: reduce) { input[type="checkbox"].switch, input[type="checkbox"].switch::after { transition: none; } }
 .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 /* .split-flow (owner 2026-12-11, empty gaps): what follows the main card (.split-after: a draft
    form, history, emails) continues the wide column under it, beside a tall side panel, instead
@@ -178,6 +191,9 @@ a.stat:hover { border-color: var(--accent-line); }
 .list { list-style: none; margin: 0; padding: 0; }
 .list > li { display: flex; align-items: center; gap: .75rem; padding: .7rem 0; border-top: 1px solid var(--line-2); }
 .list > li:first-child { border-top: 0; }
+/* Long words in the badge go under the name, never squeeze it into a narrow column. */
+.list.wrap-badges > li { flex-wrap: wrap; row-gap: .25rem; }
+.list.wrap-badges > li > .grow { flex: 1 1 10rem; }
 .list .grow { flex: 1; min-width: 0; }
 /* Who's here (live meeting aside): the name keeps a readable width and the
    "how" wraps under it in a narrow column, never one letter per line. */
@@ -297,6 +313,15 @@ form.inline, form.inline-block { display: inline-flex; align-items: center; gap:
 .message.warning, .warning, .alert.warning { border-color: var(--warning-line); background: var(--warning-bg); }
 .alert.info { border-color: var(--info-line); background: var(--info-bg); }
 .alert .icon, .message .icon { margin-top: 2px; }
+/* Goes by its own width, not the window's: beside an open sidebar it is narrow on a wide screen too (catch-up #416). */
+.passkey-ask-box { container: passkey-ask / inline-size; }
+.alert.passkey-ask { display: grid; grid-template-columns: auto 1fr auto; align-items: center; }
+.alert.passkey-ask[hidden] { display: none; }
+.alert.passkey-ask > .icon { align-self: start; margin-top: 3px; }
+.passkey-ask-title, .passkey-ask-sub { display: block; }
+.passkey-ask .narrow-only { display: none; }
+.passkey-ask-actions { display: flex; align-items: center; gap: .75rem; }
+@container passkey-ask (max-width: 33rem) { .alert.passkey-ask { grid-template-columns: auto 1fr; } .passkey-ask-actions { grid-column: 2; justify-content: flex-end; } .passkey-ask .wide-only { display: none; } .passkey-ask .narrow-only { display: inline; } }
 
 /* ---------- Tables ---------- */
 .table-wrap, .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -356,7 +381,7 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
 .form-grid > .form-actions { grid-column: 1 / -1; align-self: start; }
 /* An action row followed by stat tiles or a grid never touches them (the
    dashboard's Record payments received sat on the tiles, D88). */
-.form-actions + .grid, .form-actions + .stat, .quick-row + .grid, .card > .form-actions + * { margin-top: 1rem; }
+.form-actions + .grid, .form-actions + .stat, .form-actions + .card, .quick-row + .grid, .card > .form-actions + * { margin-top: 1rem; }
 .form-actions + p { margin-top: .6rem; }
 /* A form's buttons never sit on the next section (owner 2026-12-12: the ARC vote form's
    "Record decision" sat on the "Give a private opinion first" panel below it). A block form whose
@@ -424,6 +449,13 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
 }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
 .form-grid .field.wide { grid-column: 1 / -1; }
+/* Fields that take the form's whole row, their writing boxes as wide as the row (a motion or a
+   resolution, 2026-12-22), and a list of checkboxes laid out in columns instead of one tall strip. */
+.form-grid > .span-row { grid-column: 1 / -1; min-width: 0; }
+.form-grid > .span-row > .field > textarea { max-width: none; }
+.actions-row + [role=status]:not(:empty) { margin-top: .5rem; }
+.check-columns > .field > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); gap: 0 1rem; }
+.check-columns > .field > div label { display: flex; align-items: center; gap: .5rem; min-height: 44px; margin: 0; }
 /* A note under a two-column form takes the whole row (Backup schedule, owner 0.52.0). */
 .form-grid > .form-note, .form-grid > .errorlist, .form-grid > .alert { grid-column: 1 / -1; }
 /* A group of fields in a two-column form: one column, its legend like a section's; the
@@ -478,7 +510,7 @@ details[open]:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, 
 
 /* ---------- Misc ---------- */
 .prose { max-width: 46rem; }
-/* A card is never narrower than its column (D-WIDTH, Steve 2026-12-15): a .prose card fills it and its
+/* A card is never narrower than its column (D-WIDTH, owner 2026-12-15): a .prose card fills it and its
    paragraphs stop at 90ch by the rule below; tables in it use the width. */
 .card.prose { max-width: none; }
 /* Long running text keeps a readable line on the wide page (owner 2026-12-12): paragraphs straight
@@ -523,9 +555,10 @@ details[open]:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, 
 .auth-card h1 { font-size: 1.35rem; }
 /* Vendor onboarding (item 5): a comfortable desktop card, two columns where fields pair, full width on phones. */
 .vendor-form .auth-card { max-width: 820px; }
+.auth-card.wide-card { max-width: 820px; }
 .vf-grid { display: grid; grid-template-columns: 1fr; gap: 0 1.25rem; }
 @media (min-width: 760px) { .vf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vf-grid .vf-wide { grid-column: 1 / -1; } }
-@media (max-width: 700px) { .vendor-form .auth-card { max-width: none; } }
+@media (max-width: 700px) { .vendor-form .auth-card { max-width: none; } .auth-card.wide-card { max-width: none; } }
 .auth-card input:not([type=checkbox]):not([type=radio]) { max-width: none; }
 .auth-card button[type=submit] { width: 100%; margin-top: .25rem; }
 .auth-foot { text-align: center; color: var(--muted); font-size: .82rem; margin-top: 1.25rem; }
@@ -537,6 +570,16 @@ details[open]:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, 
 details.signin-password, details.setup-password { margin: 1rem 0 .5rem; }
 details.signin-password > summary, details.setup-password > summary { cursor: pointer; text-align: center; color: var(--green-700); text-decoration: underline; padding: .3rem 0; }
 details.signin-password[open] > summary, details.setup-password[open] > summary { margin-bottom: .6rem; }
+/* "Other sign-in options" (owner 2026-12-20, his mockup): a quiet fold under a rule, three centred lines. */
+details.signin-password { border-top: 1px solid var(--line); padding-top: 1rem; }
+details.signin-password > summary { display: flex; flex-direction: column; align-items: center; gap: .15rem; list-style: none; color: var(--ink); text-decoration: none; }
+details.signin-password > summary::-webkit-details-marker { display: none; }
+details.signin-password > summary::before { content: none; }
+details.signin-password > summary strong { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; }
+details.signin-password > summary strong::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform .15s ease; }
+details.signin-password[open] > summary strong::after { transform: translateY(2px) rotate(-135deg); }
+.signin-more { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; background: var(--surface-2); }
+.signin-more-title { display: flex; align-items: center; gap: .4rem; font-size: 1.05rem; margin: 0 0 .25rem; }
 /* The owner setup wizard (D-OWNER-SETUP, owner 2026-12-19): one card, full screen, no sidebar. */
 .auth-card.wizard-card { max-width: 620px; }
 .wizard-progress { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
@@ -666,13 +709,26 @@ button.assistant-fab { position: fixed; right: 24px; bottom: calc(24px + var(--f
    whole welcome shows without scrolling. */
 /* Acorn's welcome card for someone new to the portal (D-ACORN-NEWCOMER). */
 .acorn-hello-card { display: flex; gap: 1rem; align-items: flex-start; background: linear-gradient(135deg, var(--green-50), var(--surface) 70%); border: 1px solid var(--line); border-left: 5px solid var(--green-700, #1f5e45); border-radius: 14px; padding: 1.1rem 1.2rem; margin-bottom: 1rem; box-shadow: var(--shadow); }
-.acorn-hello-card .acorn-port-hello { width: 64px; height: 64px; }
+.acorn-hello-card .acorn-port-hello { width: 64px; height: 64px; flex: none; align-self: center; }
+.acorn-hello-card > .grow { flex: 1; min-width: 0; }
 .acorn-hello-card h2 { margin: 0 0 .3rem; font-size: 1.3rem; }
 .acorn-hello-card p { margin: 0 0 .6rem; }
 .acorn-hello-links { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .8rem; padding: 0; list-style: none; }
-.acorn-hello-links a { display: inline-flex; align-items: center; min-height: 40px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: .3rem .8rem; font-weight: 600; text-decoration: none; font-size: .95rem; }
-.acorn-hello-actions { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
-.acorn-hello-actions button { width: auto; }
+.acorn-hello-links a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: .3rem .8rem; font-weight: 600; text-decoration: none; font-size: .95rem; }
+/* Hide me in the top-right corner; Ask me anything on the chips' line; Set up payments leads (owner 2026-12-20). */
+.acorn-hello-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: 0 0 .3rem; }
+.acorn-hello-card .acorn-hello-head h2 { margin: 0; }
+.acorn-hello-hide { flex: none; margin: 0; }
+.acorn-hello-hide button, .acorn-hello-ask button { display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; }
+.acorn-hello-hide button { width: auto; min-height: 34px; padding: 0 .75rem; font-size: .88rem; }
+.acorn-hello-row { display: flex; gap: .6rem; align-items: center; }
+.acorn-hello-row .acorn-hello-links { flex: 1; min-width: 0; align-items: center; margin: 0; }
+.acorn-hello-ask { flex: none; }
+@media (max-width: 760px) { .acorn-hello-row { flex-direction: column; align-items: flex-start; gap: .4rem; } }
+.acorn-hello-ask button { width: auto; min-height: 40px; border-radius: 999px; padding: 0 1rem; font-size: .9rem; white-space: nowrap; }
+/* One line on a desktop, the payment chip included: tighter chips that never break inside. */
+@media (min-width: 761px) { .acorn-hello-links a { padding: 0 .6rem; font-size: .88rem; white-space: nowrap; } .acorn-hello-links { gap: .3rem; } .acorn-hello-row { gap: .4rem; } }
+.acorn-hello-links a.acorn-hello-pay { gap: .35rem; background: var(--green-50); border-color: var(--green-700, #1f5e45); }
 @media (max-width: 760px) { .acorn-hello-card { flex-direction: column; gap: .5rem; } .acorn-hello-card .acorn-port-hello { width: 52px; height: 52px; } }
 .assistant-panel.has-tips { height: min(calc(100vh - 48px), 780px); }
 .acorn-tips { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .6rem; }
@@ -696,6 +752,9 @@ button.assistant-fab { position: fixed; right: 24px; bottom: calc(24px + var(--f
 .assistant-more-ask button.link { font-weight: 600; min-height: 44px; }
 .assistant-more[open] > summary { margin-bottom: .5rem; }
 .assistant-quote { border-left: 3px solid var(--green-600); background: var(--green-50); padding: .55rem .75rem; border-radius: 0 8px 8px 0; margin: .2rem 0 .7rem; }
+.assistant-steps { border: 1px solid var(--line); border-radius: 8px; padding: .55rem .75rem; margin: .2rem 0 .7rem; }
+.assistant-steps ol { margin: .2rem 0 .6rem; padding-left: 1.4rem; }
+.assistant-steps li { margin: 0 0 .35rem; }
 .assistant-mine { border: 1px solid var(--line); border-radius: 8px; padding: .55rem .75rem; margin: .2rem 0 .7rem; }
 .assistant-mine ul { margin: .2rem 0 .4rem; padding-left: 1.1rem; }
 .assistant-quote p { font-style: italic; color: var(--ink-2); white-space: pre-line; }
@@ -842,15 +901,61 @@ div.form-section h2 { margin-bottom: .15rem; }
 .amend-doc { font-weight: 700; }
 .redline { line-height: 1.7; white-space: pre-line; }
 .redline del.rl-del { text-decoration: line-through; color: var(--danger, #9b1c1c); }
-.redline ins.rl-ins { text-decoration: underline; text-decoration-thickness: 2px; font-weight: 700; color: var(--green-800, #14532d); }
+.redline ins.rl-ins { text-decoration: underline; text-decoration-thickness: 2px; font-weight: 700; color: var(--success, #1e7a4a); }
 .paper-ballot-photo { max-width: 100%; height: auto; border: 1px solid var(--line, #d0d7de); border-radius: 6px; }
 .amend-side { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .amend-side > div { border: 1px solid var(--line-2); border-radius: 6px; padding: .6rem .8rem; }
 .amend-struck { text-decoration: line-through; }
+.amend-struck p:first-child::before { content: "["; }
+.amend-struck p:last-child::after { content: "]"; }
+.amend-added { border-left: 3px solid var(--success); padding-left: .6rem; }
 .amend-legend { font-size: .85rem; }
-.amend-question { border-top: 1px solid var(--line-2); padding-top: .8rem; margin-top: .8rem; }
 @media (max-width: 720px) { .amend-side { grid-template-columns: 1fr; } }
+.amend-kind-note { display: block; font-weight: 400; margin-top: .15rem; }
+.amend-guided .amend-kind-choice { align-items: flex-start; }
+.amend-guided .amend-kind-choice input { margin-top: .2rem; }
 @media print { .redline del.rl-del, .redline ins.rl-ins { color: #000; } }
+/* Amendment ballots, easier to read (owner 2026-12-21): the same layout as the booklet. */
+.amend-head { display: flex; gap: .75rem; align-items: flex-start; border-bottom: 2px solid var(--green-700); padding-bottom: .4rem; margin-bottom: .5rem; }
+.amend-head h3 { margin: 0; font-size: 1.15rem; }
+.amend-num { font-size: 1.9rem; font-weight: 800; line-height: 1; color: var(--green-700); min-width: 1.4rem; }
+.amend-tag { display: inline-block; border-radius: 999px; padding: .05rem .6rem; font-size: .78rem; font-weight: 700; white-space: nowrap; border: 1px solid currentColor; }
+.amend-tag-change { background: var(--info-bg); color: var(--info); }
+.amend-tag-rewrite { background: var(--warning-bg); color: var(--warning); }
+.amend-tag-strike { background: var(--danger-bg); color: var(--danger); }
+.amend-tag-add { background: var(--success-bg); color: var(--success); }
+.amend-tag-move { background: var(--type-executive-bg); color: var(--type-executive-ink); }
+.amend-brief { font-size: 1.08rem; font-weight: 600; margin: .3rem 0 .7rem; }
+.amend-panel, .amend-why, .amend-means { border-radius: var(--radius-sm); padding: .6rem .85rem; margin: .55rem 0; }
+.amend-panel { border: 1px solid var(--line); background: var(--surface-2); }
+.amend-why { background: var(--green-50); border-left: 4px solid var(--green-700); }
+.amend-means { background: var(--warning-bg); border-left: 4px solid var(--warning-line); }
+.amend-panel .prose p:last-child, .amend-why .prose p:last-child, .amend-means .prose p:last-child { margin-bottom: 0; }
+.amend-label { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: .2rem; }
+.amend-move { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; background: var(--type-executive-bg); border-radius: var(--radius-sm); padding: .6rem .85rem; margin: .55rem 0; }
+.amend-arrow { color: var(--type-executive-ink); display: inline-flex; }
+.amend-move-note { flex-basis: 100%; font-size: .9rem; }
+.amend-full { margin: .55rem 0; }
+.amend-full > summary { cursor: pointer; font-weight: 600; color: var(--green-700); }
+.amend-full .amend-side { margin-top: .5rem; font-size: .95rem; }
+.amend-question { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; margin-top: 1rem; }
+.amend-glance { list-style: none; margin: 0; padding: 0; }
+.amend-glance li + li { border-top: 1px solid var(--line-2); }
+.amend-glance a { display: flex; align-items: center; gap: .75rem; padding: .55rem .2rem; color: inherit; text-decoration: none; }
+.amend-glance a:hover .amend-glance-brief { text-decoration: underline; }
+.amend-glance .grow { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.amend-glance .amend-num { font-size: 1.3rem; }
+.amend-glance-brief { font-weight: 600; }
+.amend-vote { display: flex; gap: .6rem; border: 0; padding: 0; margin: .8rem 0 0; flex-wrap: wrap; }
+.amend-vote legend { font-weight: 700; margin-bottom: .4rem; padding: 0; }
+.amend-vote label { flex: 1 1 0; min-width: 7rem; display: block; margin: 0; }
+.amend-vote input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.amend-vote span { width: 100%; display: flex; justify-content: center; align-items: center; gap: .35rem; min-height: 48px; border: 2px solid var(--control-line); border-radius: var(--radius-sm); font-weight: 700; cursor: pointer; background: var(--surface); }
+.amend-vote input:focus-visible + span { outline: 3px solid var(--info); outline-offset: 2px; }
+.amend-vote-for input:checked + span { background: var(--success-bg); border-color: var(--success); color: var(--success); }
+.amend-vote-against input:checked + span { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+.amend-vote input:checked + span::after { content: " (chosen)"; font-weight: 400; font-size: .85rem; }
+@media (max-width: 600px) { .amend-glance .amend-tag { display: none; } .amend-question { padding: .75rem; } }
 /* Amendment voting release 3: a document as amended, one block per section. */
 .as-amended-section + .as-amended-section { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
 
@@ -873,6 +978,27 @@ div.form-section h2 { margin-bottom: .15rem; }
 .wx-link::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
 .wx-link:hover .wx-c, .wx-link:focus-visible .wx-c { text-decoration: underline; }
 .wx-help { z-index: 1; }
+/* D-WEATHER-RADAR: a weather service alert is a warning sign beside the card's ? (the card turns amber); the radar loop on the weather page. */
+.wx-warn { position: absolute; top: .4rem; right: 1.85rem; z-index: 1; width: 1.35rem; height: 1.35rem; display: grid; place-items: center; color: var(--warning); }
+.wx-warn .icon { width: 18px; height: 18px; vertical-align: middle; }
+.wx-warn:hover, .wx-warn:focus-visible { color: var(--ink); }
+.wx-more { position: absolute; top: .45rem; right: .5rem; color: var(--muted); }
+.wx-more .icon { width: 17px; height: 17px; vertical-align: middle; }
+.wx-link:hover .wx-more, .wx-link:focus-visible .wx-more { color: var(--ink); }
+.wx { flex-wrap: nowrap; }
+/* The ? moved from the card to the weather page's heading (owner 2026-12-21). */
+.wx-help.wp-help { position: static; display: inline-block; vertical-align: middle; font-size: .8rem; }
+.wp-radar-box { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); }
+.wp-radar { display: block; width: 100%; height: auto; }
+.wp-radar-dark { display: none; }
+html[data-theme="dark"] .wp-radar-light { display: none; }
+html[data-theme="dark"] .wp-radar-dark { display: block; }
+@media (prefers-color-scheme: dark) { html:not([data-theme="light"]) .wp-radar-light { display: none; } html:not([data-theme="light"]) .wp-radar-dark { display: block; } }
+.wp-radar-key { align-items: center; margin-top: .6rem; }
+.wp-radar-scale { width: 7.5rem; height: .5rem; }
+/* The radar's own colors (NOAA's reflectivity scale), the same in both themes. */
+.wp-rg0 { stop-color: #9ab0d8; } .wp-rg1 { stop-color: #3fbf8f; } .wp-rg2 { stop-color: #2e9e2e; }
+.wp-rg3 { stop-color: #f2d43a; } .wp-rg4 { stop-color: #e8762c; } .wp-rg5 { stop-color: #d62f2f; }
 /* Volunteering: the season strip (D-VOLUNTEER-STRIP). One block per turn; each look differs by
    its border as well as its color (dashed = open, outlined = offered, red fill = missed). */
 .season-strip { list-style: none; margin: .25rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 3px; }
@@ -890,6 +1016,66 @@ div.form-section h2 { margin-bottom: .15rem; }
 .season-key li { display: flex; align-items: center; gap: .35rem; }
 .season-key .block { width: .95rem; height: .95rem; }
 @media print { .block.done { background: #000; } .block.taken { background: #ccc; } }
+
+/* The eye at the end of a password field (owner 2026-12-20): a 44 px tap target inside the box. */
+.password-box { position: relative; max-width: 32rem; }
+.auth-card .password-box { max-width: none; }
+.password-box input { padding-right: 3rem; }
+.password-box button.reveal-password { position: absolute; top: 0; right: 0; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; box-shadow: none; color: var(--muted); cursor: pointer; }
+.password-box button.reveal-password[hidden] { display: none; }
+@media (hover: hover) { .password-box button.reveal-password:hover { color: var(--ink); } }
+.password-box button.reveal-password:focus-visible { color: var(--ink); }
+.password-box button.reveal-password .icon { width: 1.25rem; height: 1.25rem; margin: 0; }
+.reveal-password .when-shown, .reveal-password[aria-pressed="true"] .when-hidden { display: none; }
+.reveal-password[aria-pressed="true"] .when-shown { display: inline; }
+
+/* Signature pictures (D-ESIGN-ART): the choice on the signing page and My signature.
+   The pictures are dark ink, so they sit on white paper in both color modes. */
+.signature-pick { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; margin: 12px 0; }
+.signature-pick legend { font-weight: 600; padding: 0 4px; }
+.signature-options { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.signature-option { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; cursor: pointer; }
+.signature-option:has(input:checked) { border-color: var(--green-700); box-shadow: 0 0 0 1px var(--green-700); }
+/* The picture wraps under its label on a phone, never past the box. */
+.signature-option .signature-img { flex: 0 1 auto; min-width: 0; }
+.signature-option .small { flex: 1 1 12em; }
+.signature-img, .signature-saved { background: var(--paper, #fff); border-radius: 4px; padding: 2px 4px; max-width: 100%; }
+.signature-img { max-height: 54px; height: auto; object-fit: contain; object-position: left center; justify-self: start; }
+/* A long fingerprint or code wraps on a phone rather than widening the page. */
+p code { overflow-wrap: anywhere; }
+.signature-saved { max-height: 80px; padding: 6px 10px; }
+.signature-pad { margin-top: 10px; }
+.signature-pad canvas { width: 100%; max-width: 600px; aspect-ratio: 3 / 1; background: var(--paper, #fff); color: var(--paper-ink, #111827); border: 1px dashed var(--control-line); border-radius: var(--radius-sm); touch-action: none; display: block; }
+
+/* Placing signatures on a PDF's pages (D-ESIGN-PLACE): the signers beside the page
+   (above it on a phone). The page is a picture of paper, white in both color modes. */
+.place-layout { display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.place-side { position: sticky; top: 1rem; min-width: 0; }
+.place-signers { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .5rem; }
+.place-signer { border: 1px solid var(--line); border-radius: var(--radius-sm); display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .5rem; }
+.place-signer.is-chosen { border-color: var(--green-700); box-shadow: 0 0 0 1px var(--green-700); }
+.place-pick { flex: 1 1 10rem; min-width: 0; display: flex; align-items: center; gap: .6rem; padding: .25rem; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; white-space: normal; }
+.place-pick > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.place-number { flex: none; width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; background: var(--green-100); color: var(--ink); font-weight: 650; font-size: .9rem; }
+.place-pick .small { display: block; }
+.place-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+.place-bar input { width: 4.5rem; }
+.place-bar label { margin: 0; }
+.place-nudge { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .75rem; }
+.place-stage { position: relative; background: #fff; color: #111827; border: 1px solid var(--control-line); cursor: crosshair; container-type: inline-size; }
+.place-stage img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+.place-wait { margin: 0; padding: 4rem 1rem; text-align: center; color: #3c4842; cursor: default; }
+.place-box { position: absolute; margin: 0; padding: 0 .4cqw; min-width: 0; min-height: 0; display: flex; align-items: flex-end; gap: .6cqw; overflow: visible; border: 0; border-bottom: 2px solid #1f5a43; border-radius: 2px 2px 0 0; background: rgba(31, 90, 67, .16); color: #12392b; font-size: 1.9cqw; font-weight: 600; line-height: 1.3; white-space: nowrap; cursor: grab; touch-action: none; }
+/* Easy to catch with a finger: the box is a signature's real size, small on a phone. */
+.place-box::after { content: ""; position: absolute; inset: -14px -6px; }
+.place-box > span { overflow: hidden; text-overflow: ellipsis; }
+.place-box.is-chosen { background: rgba(31, 90, 67, .3); outline: 2px solid #1f5a43; }
+.place-box.is-clash { border-color: #b42318; background: rgba(180, 35, 24, .2); outline: 2px solid #b42318; }
+.place-ghost { opacity: .6; pointer-events: none; }
+@media (max-width: 900px) {
+  .place-layout { grid-template-columns: minmax(0, 1fr); }
+  .place-side { position: static; }
+}
 
 /* ========== Page-specific styles ==========
    Everything above is the shared design system: page frame, cards, grids, lists, buttons and
@@ -955,6 +1141,7 @@ tbody th[scope=row] { text-align: left; font-weight: 600; }
 .stack { display: grid; gap: .5rem; margin-bottom: .75rem; }
 .stack form { margin: 0; }
 .stack button { width: 100%; justify-content: center; }
+.stack .word-motion button { width: auto; }
 .choices { display: grid; gap: .5rem; margin-bottom: 1rem; }
 .choice { display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-weight: 500; margin: 0; }
 @media (hover: hover) { .choice:hover { border-color: var(--green-600, var(--green-700)); background: var(--green-50); } }
@@ -1020,6 +1207,8 @@ details.coverage ul { columns: 2; column-gap: 2rem; }
 .auth-bg img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .auth.has-bg::before { content: ""; position: fixed; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(10, 20, 15, .25), rgba(10, 20, 15, .55)); }
 .auth.has-bg .auth-foot { color: #f1f4f2; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.auth.has-bg .auth-foot a, .auth.has-bg .auth-foot a:visited, .auth.has-bg .auth-foot a:hover { color: inherit; }
+.auth.has-bg .auth-foot a:focus-visible { outline-color: currentColor; }
 .logo-preview { max-width: 240px; max-height: 96px; border: 1px solid var(--line); border-radius: 10px; padding: .5rem; background: #fff; color: #1b2420; }
 .logo-preview.on-dark { background: var(--green-900); }
 .branding-preview { width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); margin-bottom: .5rem; }
@@ -1122,17 +1311,6 @@ input.narrow { width: 5.5rem; }
 p.center { text-align: center; }
 .or-divider { display: flex; align-items: center; gap: .6rem; color: var(--muted); font-size: .85rem; margin: 1.1rem 0; }
 .or-divider::before, .or-divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-/* The eye at the end of a password field (owner 2026-12-20): a 44 px tap target inside the box. */
-.password-box { position: relative; max-width: 32rem; }
-.auth-card .password-box { max-width: none; }
-.password-box input { padding-right: 3rem; }
-.password-box button.reveal-password { position: absolute; top: 0; right: 0; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; box-shadow: none; color: var(--muted); cursor: pointer; }
-.password-box button.reveal-password[hidden] { display: none; }
-.password-box button.reveal-password:hover, .password-box button.reveal-password:focus-visible { color: var(--ink); }
-.password-box button.reveal-password .icon { width: 1.25rem; height: 1.25rem; margin: 0; }
-.reveal-password .when-shown, .reveal-password[aria-pressed="true"] .when-hidden { display: none; }
-.reveal-password[aria-pressed="true"] .when-shown { display: inline; }
-.signin-pay-link { margin-top: 1.25rem; }
 .setup-list { padding-left: 1.2rem; }
 .setup-list > li { margin-bottom: .9rem; }
 .totp-qr { display: block; margin: .6rem 0; width: 200px; height: 200px; background: #fff; padding: .4rem; border: 1px solid var(--line); border-radius: 8px; }
@@ -1224,6 +1402,8 @@ fieldset.choices legend { padding: 0; margin-bottom: .4rem; }
 .checklist-step.is-done .title { color: var(--muted); }
 .checklist-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .checklist-actions form.inline { margin: 0; }
+/* How many have approved a written consent: the first thing to read (owner 2026-12-22). */
+.consent-count { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
 .checklist-progress { width: 100%; height: .6rem; margin-bottom: .75rem; accent-color: var(--green-700); }
 @media (max-width: 640px) { .checklist-actions { width: 100%; } .checklist-actions .btn, .checklist-actions button { min-height: 44px; } }
 .search-results mark { background: var(--warning-bg); color: inherit; padding: 0 .1em; border-radius: 3px; }
@@ -1290,6 +1470,8 @@ tr.below-zero th, tr.below-zero td { background: var(--danger-bg); }
 .appearance-strip { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: flex-start; }
 .appearance-strip > div { flex: 1 1 16rem; }
 .appearance-strip > form { flex: 2 1 26rem; min-width: 0; }
+/* The weather units share the Appearance card (owner 2026-12-20), on a row of their own. */
+.appearance-strip > .appearance-units { flex: 1 1 100%; border-top: 1px solid var(--line); }
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; padding: 0; margin: 0 0 .75rem; }
 .segmented label { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; padding: 0 1rem; cursor: pointer; }
 .segmented label + label { border-left: 1px solid var(--line); }
@@ -1911,8 +2093,6 @@ body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-on
 .dash-zone .dash-more > summary { margin: 0; padding: .7rem 0; min-height: 44px; box-sizing: border-box; }
 .dash-zone .dash-more[open] > summary { margin-bottom: .8rem; }
 .zone-band { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; padding: .55rem .9rem; margin-bottom: .9rem; color: #fff; font-weight: 650; }
-.zone-title { display: inline-flex; align-items: center; gap: .45rem; font-size: 1.05rem; }
-.zone-title svg { width: 1.1rem; height: 1.1rem; }
 .zone-band form { margin: 0; }
 .zone-band .zone-switch { min-height: 44px; color: #fff; font-weight: 600; }
 .dash-zone-board { border-color: var(--board-line); }
@@ -2061,6 +2241,8 @@ svg.chart { display: block; width: 100%; height: auto; margin: .25rem 0 .75rem; 
 @media (max-width: 640px) {
   .mail-compose .form-actions button { width: 100%; justify-content: center; }
 }
+/* Announcements: the letter preview shows only while a box that mails it is checked. */
+.announce-form:not(:has(:is([name="also_mail"], [name="prelaunch"]):checked)) .letter-preview-button { display: none; }
 /* Budget grid (owner, 2026-11-29: "can we get rid of the scroll bars"; ledger/budget_grid.py).
    One row per line: a month cell is its plan, with the actual under it. The grid's box is a
    container: twelve months show where they fit (the bg-need-N class is the width they need,
@@ -2843,12 +3025,6 @@ details.status-fold > summary::after { content: ""; margin-left: auto; width: 7p
 details.status-fold[open] > summary::after { transform: rotate(45deg); }
 details.status-fold[open] > summary { margin-bottom: .5rem; }
 details.status-fold:not([open]) { padding-top: .35rem; padding-bottom: .35rem; }
-.task-group { border-top: 1px solid var(--line-2); padding-top: .25rem; }
-.task-group > summary { list-style: none; }
-.task-group > summary::-webkit-details-marker { display: none; }
-.task-group > summary h3 { margin: 0; font-size: 1rem; }
-.task-group > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; color: var(--green-700); }
-.task-group[open] > summary::after { transform: rotate(45deg); }
 details.task-about { margin: 0; padding: 0; border: 0; }
 details.task-about > summary { cursor: pointer; font-size: .85rem; color: var(--green-700); min-height: 28px; display: inline-flex; align-items: center; padding: 0; }
 details.task-about > p { margin: .2rem 0 .4rem; }
@@ -3474,7 +3650,7 @@ table.bring .acts details.bring-change[open] > .change-body { position: absolute
 @media (max-width: 820px) {
   table.bring colgroup { display: none; }
   table.bring tr.item-head td.left { order: 0; width: auto; text-align: left; }
-  /* Steve 2026-12-15 ("image 4 ... only the cellphone version"): on a phone an item is two lines, the name, then what is still needed with I'll bring and Change item beside it; each person's line has the name left and the quantity right. */
+  /* Owner 2026-12-15 ("image 4 ... only the cellphone version"): on a phone an item is two lines, the name, then what is still needed with I'll bring and Change item beside it; each person's line has the name left and the quantity right. */
   table.bring tr.item-head { align-items: center; }
   table.bring tr.item-head > td.who { order: 1; flex: 0 1 auto; }
   table.bring tr.item-head > td.acts { order: 2; flex: 0 0 auto; margin-left: auto; text-align: right; }
@@ -3556,33 +3732,57 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .hi-spark polyline { fill: none; stroke: var(--info); stroke-width: 1.6; }
 .hi-low { color: var(--warning-text, var(--warning)); font-weight: 600; }
 .hi-example { font-style: italic; }
+/* Questions it couldn't answer, first, each answered in one step (owner 2026-12-20). */
+.hi-gap { fill: var(--warning); background: var(--warning); }
+.hi-type-bar { min-width: 6rem; }
+.hi-gaps > li { align-items: flex-start; }
+.hi-answer > summary { list-style: none; cursor: pointer; justify-self: start; }
+.hi-answer > summary::-webkit-details-marker { display: none; }
+/* Open, the toggle reads Close and steps back, so it never looks like a second action above the box (owner 2026-12-21). */
+.hi-answer .hi-opened, .hi-answer[open] .hi-closed { display: none; }
+.hi-answer[open] .hi-opened { display: inline; }
+.hi-answer[open] > summary.btn { background: var(--surface); color: var(--ink); border-color: var(--control-line); }
+.hi-answer form { max-width: 40rem; }
+.hi-answer textarea { width: 100%; max-width: none; }
+.hi-answer form button { width: auto; justify-self: start; }
 .hi-heat { display: block; width: 100%; max-width: 40rem; height: auto; }
 .hi-heat rect { fill: var(--info); }
 .hi-heat .hi-l0 { fill: var(--line-2); }
 .hi-heat .hi-l1 { opacity: .2; } .hi-heat .hi-l2 { opacity: .35; } .hi-heat .hi-l3 { opacity: .55; }
 .hi-heat .hi-l4 { opacity: .75; } .hi-heat .hi-l5 { opacity: 1; }
 /* D-WEATHER-PAGE: the weather page (desktop; owner 2026-12-19 "Maybe build a weather page if it's clicked on"). Charts are svg, their text drawn at an even scale. */
-.wp-now { justify-content: space-between; }
-.wp-now > .grid { flex: 1; min-width: 30rem; }
+.wp-now > .actions-row { flex: 0 0 14rem; }
+.wp-now > .grid { flex: 1; min-width: min(100%, 30rem); align-items: start; }
+.wp-now .facts-list { width: 92%; }
+.wp-now .facts-list > li > span:last-child { white-space: normal; text-align: right; }
 .wp-bigi { width: 84px; height: 84px; flex: none; }
 .wp-t { font-size: 3rem; font-weight: 700; line-height: 1; color: var(--ink); }
 .wp-c { font-size: 1.15rem; font-weight: 600; color: var(--ink); }
 .wp-fact b { display: block; color: var(--ink); }
 .wp-fact .small { color: var(--ink-2); }
-.wp-min { width: 100%; height: 72px; display: block; }
-.wp-minbars rect, .wp-pop rect { fill: var(--info); opacity: .7; }
-.wp-axis { justify-content: space-between; }
+.wp-defs { position: absolute; }
+.wp-swatch { width: 16px; height: 10px; vertical-align: middle; }
+.wp-mark { fill: var(--surface); }
+.wp-k-rain { fill: var(--info); }
+.wp-k-snow { fill: url(#wp-p-snow); } .wp-f-snow { fill: var(--chart-in); }
+.wp-k-sleet { fill: url(#wp-p-sleet); } .wp-f-sleet { fill: var(--muted); }
+.wp-k-ice { fill: url(#wp-p-ice); } .wp-f-ice { fill: var(--danger); }
+.wp-k-mixed { fill: url(#wp-p-mixed); } .wp-f-mixed { fill: var(--ink-2); }
+.wp-k-other { fill: none; stroke: var(--info); }
+.wp-min-unknown { fill: var(--line); opacity: .7; }
+.wp-level { stroke: var(--line); }
 .wp-48 { width: 100%; height: auto; display: block; }
 .wp-line { fill: none; stroke: var(--warning); stroke-width: 2.5; stroke-linejoin: round; }
 .wp-night { fill: var(--line); opacity: .35; }
 .wp-tl { font-size: 11px; font-weight: 600; fill: var(--ink-2); }
 .wp-tick { font-size: 11px; fill: var(--muted); }
+@media (max-width: 640px) { .wp-hour .wp-tick { font-size: 21px; } }
 .wp-key i { display: inline-block; width: .8rem; height: .5rem; border-radius: 2px; vertical-align: middle; }
 .wp-key .k1 { background: var(--warning); }
-.wp-key .k2 { background: var(--info); opacity: .7; }
 .wp-key .k3 { background: var(--line); }
 .wp-week { width: 100%; border-collapse: collapse; }
 .wp-week th, .wp-week td { vertical-align: middle; }
+.wp-week tr:last-child th { border-bottom: 0; }
 .wp-ic { width: 40px; }
 .wp-dayi { width: 30px; height: 30px; display: block; }
 .wp-pp { color: var(--info); font-size: .85rem; width: 8rem; }
@@ -3593,3 +3793,15 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .wp-bar { display: block; width: 100%; height: 6px; }
 .wp-bar-bg { fill: var(--line); }
 .wp-bar-fg { fill: var(--warning); }
+
+/* Scanned governing documents (D-SCAN-TEXT): the board's check list. The words the two readings
+   disagree on are marked (bold and underlined as well as tinted, so it never relies on color);
+   the page picture sits beside the lines on a wide screen and above them on a phone. */
+.scan-reading { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.6; }
+.scan-reading mark { background: var(--warning-bg); color: var(--warning); font-weight: 700; text-decoration: underline; }
+.scan-picture img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+@media (min-width: 900px) { .scan-picture { position: sticky; top: 1rem; } }
+
+/* D-BILL-READ: a warning to confirm before an uploaded bill becomes a draft invoice. */
+.bill-caution { min-width: 0; }
+.bill-caution > div { min-width: 0; overflow-wrap: anywhere; }

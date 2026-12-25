@@ -1,0 +1,54 @@
+{
+ "branch": "claude/project-thread-kfbz64-typed",
+ "reviewed_commit": "92fa6a0ddceee6d3a99db506158a31694704048b",
+ "reviewed_at": "2026-12-23 01:18 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Typing in a bill that is already uploaded and waiting raises no warning, so the upload's payment warnings are lost",
+   "file": "operations/bills.py",
+   "line": 929,
+   "outcome": "fixed",
+   "note": "a waiting upload with the same number or amount is a duplicate warning that links to it"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "An invoice typed in with a mistyped year such as 0001 now crashes the page instead of being saved or refused",
+   "file": "operations/bills.py",
+   "line": 331,
+   "outcome": "fixed",
+   "note": "the claim window ignores a date it cannot reckon with"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Invoice.entry_flags is not classified for the masked test copy, so the masker refuses to run",
+   "file": "operations/models.py",
+   "line": 242,
+   "outcome": "fixed",
+   "note": "classified as kept: warning keys only"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The new catalogue file is not mapped, so the catalogue guard test fails",
+   "file": "regression/catalogue/typed_invoice_warnings_1223.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "mapped to the invoice.bill scenario"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Confirmed warning boxes come back unchecked when the save is refused for another reason",
+   "file": "templates/operations/_bill_cautions.html",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "a box confirmed for these very warnings stays checked, on both pages"
+  }
+ ]
+}

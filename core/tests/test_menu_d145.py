@@ -33,7 +33,7 @@ OLD_WORK_ENTRIES = [
     ("Calendar", "calendar?manage=1", "meeting.manage"),
     ("Documents", "documents?manage=1", "document.manage"),
     ("Review moderation", "vendor_review_moderation", "vendor_review.queue"),
-    ("Annual Board Letter", "presidents_letters", "letter.manage"),
+    ("Board letters", "board_letters", "letters.view"),
     ("Work orders", "work_orders", "finance.view"),
     ("Vendors", "vendors", "finance.view"),
     ("Contracts", "contracts", "finance.view"),
@@ -95,6 +95,8 @@ def test_the_board_sidebar_groups(client, board):
             "Board agenda",
             "Votes and surveys",
             "Announcements",
+            "Board letters",
+            "Signatures",
             "Calendar",
             "Documents",
             "Resolutions and policies",
@@ -117,6 +119,13 @@ def test_the_board_sidebar_groups(client, board):
     labels = [i["label"] for s in nav["sections"] for i in s["items"]]
     # 0.84.0: no "Manage " prefix anywhere in the menu.
     assert not [label for label in labels if label.startswith("Manage ")]
+    # Board letters and Signatures are tiles of Publish & decide, not Association.
+    moved = {"board_letters", "signatures"}
+    tiles = {
+        hub: {link["name"] for link in client.get(reverse(hub)).context["links"]}
+        for hub in ("publish_hub", "association_hub")
+    }
+    assert moved <= tiles["publish_hub"] and not moved & tiles["association_hub"]
 
 
 def test_every_page_once_in_a_menu_is_still_reachable(client, board):
@@ -193,7 +202,6 @@ def test_rare_pages_mark_their_overview_current(client, board):
     _board_mode(client, board)
     for name, hub in (
         ("paper_mail", "Association overview"),
-        ("presidents_letters", "Publish & decide overview"),
         ("renewals", "Property & vendors overview"),
     ):
         nav = client.get(reverse(name)).context["nav"]
@@ -233,7 +241,7 @@ def test_the_manager_follows_the_groups_without_decide_entries(client):
     names = {i["name"] for s in nav["sections"] for i in s["items"]}
     assert "voting_manage" not in names  # the manager reads Votes and surveys, never manages
     tiles = {link["name"] for link in client.get(reverse("publish_hub")).context["links"]}
-    assert "voting_manage" not in tiles and "presidents_letters" not in tiles
+    assert "voting_manage" not in tiles and "board_letters" not in tiles
     assert "voting_manage?type=surveys" not in tiles
 
 

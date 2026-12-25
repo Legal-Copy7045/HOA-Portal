@@ -388,7 +388,7 @@ def test_the_one_off_statement_email_has_no_signed_in_links_without_a_login(mail
     casey, morgan = by_to["casey.m@example.com"], by_to["morgan.f@example.com"]
     for path in ("/my/account", "/my/profile", "my_account", "my_profile"):
         assert path not in casey
-    assert "ask the association for an invitation" in casey
+    assert "Activate your portal account" in casey
     assert "To get them by mail again, contact the association" in casey
     assert "See your account online:" in morgan and "My profile" in morgan
 
@@ -412,7 +412,8 @@ def test_the_extension_email_reaches_owners_without_a_login_who_chose_email(
     assert member.email in by_to and "Sign in to vote" in by_to[member.email]
     casey = by_to["casey.m@example.com"]
     assert "Snow day" in casey and "now closes" in casey
-    assert "Sign in to vote" not in casey and "invitation code" in casey
+    assert "Sign in to vote" not in casey
+    assert "activate your account with the activation code" in casey
     event = AuditEvent.objects.get(action="vote.extension_emailed_without_login")
     assert event.metadata == {"kind": "vote", "recipients": 1}
 
@@ -686,3 +687,86 @@ def test_an_emailing_send_runs_outside_the_attempts_transaction(mailoutbox):
     finally:
         other.close()
     assert seen == [False] and send.attempts.count() == 1
+
+
+def test_a_held_extension_waits_for_letters_still_being_tried_without_using_its_tries(
+    mailoutbox, django_capture_on_commit_callbacks, monkeypatch
+):
+    """Catch-up #325 (CodeRabbit on 0.145): a home whose opening letters are still being
+    tried is held, not skipped; waiting uses none of the send's tries, and once the
+    letters are given up the home is emailed the extension after all."""
+    lot = _notice_owner()
+    vote, board = _vote(opened=True)
+    trying = {lot.pk}
+    monkeypatch.setattr(paper_voting, "lots_notice_pending", lambda target: set())
+    monkeypatch.setattr(paper_voting, "lots_letters_trying", lambda target: set(trying))
+    with django_capture_on_commit_callbacks(execute=True):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    (held,) = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION, lot_ids=[lot.pk])
+    mailoutbox.clear()
+    for _ in range(after_commit.MAX_TRIES + 1):
+        assert after_commit.run(held.pk) is False
+    assert not held.attempts.exists() and mailoutbox == []
+    trying.clear()  # the letters were given up: no batch, no letter
+    assert after_commit.run(held.pk) is True
+    assert "casey.m@example.com" in {m.to[0] for m in mailoutbox}
+
+
+def test_an_owner_of_two_homes_gets_one_extension_email(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """Catch-up #325: one email per address, its result counting for every home."""
+    one, two = LotFactory(), LotFactory()
+    person = _owner(one, "Casey Madeup", "casey.m@example.com", consent=True)
+    services.record_ownership(person=person, lot=two, start_date=days_ago(300), actor=SYSTEM)
+    with django_capture_on_commit_callbacks(execute=True):
+        vote, board = _vote(opened=True)
+    mailoutbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    assert [m.to[0] for m in mailoutbox].count("casey.m@example.com") == 1
+    rows = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION)
+    assert not [row.pk for row in rows if len(row.lot_ids or []) == 1]
+
+
+def test_an_extension_email_accepted_for_no_one_is_not_counted_as_sent(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """Catch-up #325: a send returning 0 without raising reached no one (the pre-launch
+    hold excepted): the home is tried again, and the audit counts no recipient."""
+    _owner(LotFactory(), "Casey Madeup", "casey.m@example.com", consent=True)
+    with django_capture_on_commit_callbacks(execute=True):
+        vote, board = _vote(opened=True)
+    with (
+        mock.patch("django.core.mail.send_mail", return_value=0),
+        mock.patch("comms.mailhold.held_on_purpose", return_value=False),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    (main,) = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION)
+    assert list(main.attempts.values_list("done", flat=True)) == [False]
+    assert not AuditEvent.objects.filter(action="vote.extension_emailed_without_login").exists()
+
+
+def test_a_hold_switched_on_after_the_send_excuses_no_extension_email(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """#482: a copy that did not go for another reason is tried again, though the message
+    hold came on before anyone looked."""
+    _owner(LotFactory(), "Casey Madeup", "casey.m@example.com", consent=True)
+    with django_capture_on_commit_callbacks(execute=True):
+        vote, board = _vote(opened=True)
+    held = []
+
+    def fails(*args, **kwargs):
+        held.append(True)
+        return 0
+
+    with (
+        mock.patch("django.core.mail.send_mail", side_effect=fails),
+        mock.patch("comms.mailhold.held_on_purpose", side_effect=lambda address: bool(held)),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    (main,) = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION)
+    assert held and list(main.attempts.values_list("done", flat=True)) == [False]

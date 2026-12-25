@@ -16,14 +16,16 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import http.client
 import json
 import logging
 import re
 import secrets
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 from django.conf import settings
@@ -34,6 +36,7 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
 from comms.models import SmsVerification, UrgentNotice
+from core.locks import lock
 from core.outbound import http_request
 
 logger = logging.getLogger(__name__)
@@ -43,6 +46,38 @@ MAX_ATTEMPTS = 5
 MAX_CODES_PER_HOUR = 3
 MESSAGE_MAX = 300
 STOP_NOTE = "Reply STOP to stop these texts."
+# After a code is handed over, how often and how long to ask whether the
+# phone company refused it (Twilio accepts first and refuses a moment later).
+DELIVERY_CHECKS = 3
+DELIVERY_WAIT_SECONDS = 1.0
+
+# Why a code did not go out, in words for the person who asked for it.
+REFUSED_WORDS = {
+    "": "We couldn't text that number, so no code was sent. Check it and try again.",
+    "no_answer": (
+        "The text service did not answer in time, so we can't tell whether a code is on its "
+        "way. If a text arrives, ignore its code and ask for a new one."
+    ),
+    "held": (
+        "The portal is not open to the community yet, so no code was sent. You can turn "
+        "on text alerts after it opens."
+    ),
+    "no_test_phone": (
+        "This is a test system, and no tester's phone is set for you, so no code was sent."
+    ),
+    "unregistered": (
+        "The phone companies blocked the text, because the association's texting number is "
+        "not registered with them yet. No code is on its way. Please tell the board."
+    ),
+    "opted_out": (
+        "That phone replied STOP to our texts, so no code was sent. Text START to our number "
+        "from that phone, then ask for a new code."
+    ),
+    "undelivered": (
+        "The phone company refused the text, so no code is on its way. Check the number, "
+        "or try another one."
+    ),
+}
 
 
 class SmsError(ValueError):
@@ -64,6 +99,9 @@ class RecipientOptedOut(SmsError):
 class SendResult:
     ok: bool
     opted_out: bool = False
+    ref: str = ""  # the provider's id for the message, to ask what became of it
+    reason: str = ""  # why it was not sent: a key of REFUSED_WORDS
+    redirected: bool = False  # it went to a test phone, not the number given
 
 
 class SmsProvider:
@@ -73,12 +111,21 @@ class SmsProvider:
     def send(self, to: str, body: str) -> SendResult:
         raise SmsNotConfigured("Text messages are not set up.")
 
+    def refusal(self, ref: str) -> str | None:
+        """What became of a message already accepted: a key of
+        ``REFUSED_WORDS`` when it was refused, "" while nothing says so,
+        None when that is settled or cannot be known (stop asking)."""
+        return None
+
 
 class TwilioProvider(SmsProvider):
     """Twilio's Messages API (or a compatible service at SMS_API_BASE)."""
 
     name = "twilio"
     OPTED_OUT_CODES = {21610}  # "Attempt to send to unsubscribed recipient"
+    # The sending number is not registered (or still pending) for US texts:
+    # https://www.twilio.com/docs/api/errors/30034, 30035 and 30032 (toll-free).
+    UNREGISTERED_CODES = {30032, 30034, 30035}
 
     def __init__(self):
         # Keys and connections (D136), else the server's .env.
@@ -114,16 +161,48 @@ class TwilioProvider(SmsProvider):
         opener = urllib.request.build_opener(_NoRedirect)
         try:
             with opener.open(request, timeout=10) as response:  # nosec B310
-                return SendResult(ok=200 <= response.status < 300)
+                ref = ""
+                with contextlib.suppress(ValueError, AttributeError):
+                    ref = str(json.loads(response.read(65536) or b"{}").get("sid") or "")
+                return SendResult(ok=200 <= response.status < 300, ref=ref)
         except urllib.error.HTTPError as exc:
             code = None
-            with contextlib.suppress(ValueError, AttributeError):
+            # Refused, whatever becomes of the reason: a body cut off is no error here.
+            with contextlib.suppress(
+                ValueError, AttributeError, OSError, http.client.HTTPException
+            ):
                 code = json.loads(exc.read(4096) or b"{}").get("code")
             logger.warning("sms.send_failed", extra={"status": exc.code, "code": code})
             return SendResult(ok=False, opted_out=code in self.OPTED_OUT_CODES)
-        except (urllib.error.URLError, TimeoutError, OSError):
+        except urllib.error.URLError:  # never connected, or the request never went out whole
             logger.warning("sms.send_failed", extra={"status": 0})
             return SendResult(ok=False)
+        except (OSError, http.client.HTTPException):
+            # The request went out and its answer stalled or was cut off: the text may
+            # still arrive (#466 BUG-007).
+            logger.warning("sms.no_answer")
+            return SendResult(ok=False, reason="no_answer")
+
+    def refusal(self, ref: str) -> str | None:
+        if not self.available or not ref:
+            return None
+        url = (
+            f"{self.base}/2010-04-01/Accounts/{urllib.parse.quote(self.sid, safe='')}"
+            f"/Messages/{urllib.parse.quote(ref, safe='')}.json"
+        )
+        credentials = base64.b64encode(f"{self.sid}:{self.token}".encode()).decode()
+        request = http_request(url, method="GET", headers={"Authorization": f"Basic {credentials}"})
+        opener = urllib.request.build_opener(_NoRedirect)
+        try:
+            with opener.open(request, timeout=3) as response:  # nosec B310
+                data = json.loads(response.read(65536) or b"{}")
+            status, code = data.get("status"), data.get("error_code")
+        except (OSError, http.client.HTTPException, ValueError, AttributeError):
+            return None
+        if status in ("failed", "undelivered"):
+            logger.warning("sms.not_delivered", extra={"status": status, "code": code})
+            return "unregistered" if code in self.UNREGISTERED_CODES else "undelivered"
+        return None if status == "delivered" else ""
 
     def check_account(self) -> bool:
         """Whether Twilio accepts the SID and token (the Keys and connections
@@ -137,7 +216,7 @@ class TwilioProvider(SmsProvider):
         try:
             with opener.open(request, timeout=10) as response:  # nosec B310
                 return 200 <= response.status < 300
-        except (urllib.error.URLError, TimeoutError, OSError):
+        except (OSError, http.client.HTTPException):
             return False
 
 
@@ -158,7 +237,11 @@ class TestBoxProvider(SmsProvider):
         self.available = inner.available
 
     def send(self, to: str, body: str) -> SendResult:
-        return self.inner.send(self.number, body)
+        # Asked for by the test phone itself: it did go to the number given (#466 SIR-507).
+        return replace(self.inner.send(self.number, body), redirected=to != self.number)
+
+    def refusal(self, ref: str) -> str | None:
+        return self.inner.refusal(ref)
 
 
 def provider() -> SmsProvider:
@@ -245,8 +328,26 @@ def _refuse_if_locked(user) -> None:
     refuse_if_locked(user, "text alerts", SmsError)
 
 
+def _refusal_after_send(out: SmsProvider, result: SendResult) -> str:
+    """Twilio accepts a text first and the phone company may refuse it a
+    moment later: ask a few times, so the page never says a code is coming
+    when it isn't. "" when nothing says it was refused."""
+    if not result.ref:
+        return ""
+    for _ in range(DELIVERY_CHECKS):
+        time.sleep(DELIVERY_WAIT_SECONDS)
+        reason = out.refusal(result.ref)
+        if reason is None:
+            return ""
+        if reason:
+            return reason
+    return ""
+
+
 def start_verification(*, user, number: str, request=None) -> SmsVerification:
-    """Text a 6-digit code to ``number`` for this login."""
+    """Text a 6-digit code to ``number`` for this login. Raises SmsError, and
+    leaves no code waiting, when the text did not go out. The result's
+    ``redirected`` says it went to a test phone instead (test systems)."""
     _require_owner(user)
     if not available(request):
         raise SmsError("Text messages are not switched on.")
@@ -254,16 +355,20 @@ def start_verification(*, user, number: str, request=None) -> SmsVerification:
     out = provider()
     if not out.available:
         raise SmsNotConfigured("Text messages are not set up yet. Please try again later.")
-    hour_ago = timezone.now() - timedelta(hours=1)
-    recent = SmsVerification.objects.unscoped("sms: rate limit")
-    if (
-        recent.filter(user=user, created_at__gte=hour_ago).count() >= MAX_CODES_PER_HOUR
-        or recent.filter(number=number, created_at__gte=hour_ago).count() >= MAX_CODES_PER_HOUR
-    ):
-        raise SmsError("Too many codes were sent in the last hour. Please try again later.")
     code = f"{secrets.randbelow(10**6):06d}"
     now = timezone.now()
+    hour_ago = now - timedelta(hours=1)
+    recent = SmsVerification.objects.unscoped("sms: rate limit")
     with transaction.atomic():
+        # Counted and noted one request at a time per login and per number, so
+        # requests at once can't all pass the limit. Released before the send.
+        lock("comms_sms_code_user", str(user.pk))
+        lock("comms_sms_code_number", number)
+        if (
+            recent.filter(user=user, created_at__gte=hour_ago).count() >= MAX_CODES_PER_HOUR
+            or recent.filter(number=number, created_at__gte=hour_ago).count() >= MAX_CODES_PER_HOUR
+        ):
+            raise SmsError("Too many codes were sent in the last hour. Please try again later.")
         # Any earlier code for this login stops working.
         SmsVerification.objects.unscoped("sms: supersede").filter(
             user=user, used_at__isnull=True
@@ -283,10 +388,31 @@ def start_verification(*, user, number: str, request=None) -> SmsVerification:
             f"{settings.SITE_NAME}: your code is {code}. It expires in 10 minutes. Never share it. "
             f"If you didn't ask for it, ignore this text. {STOP_NOTE}",
         )
-    if not result.ok:
-        raise SmsError("We couldn't text that number. Check it and try again.")
+    reason = _refusal_after_send(out, result) if result.ok else result.reason
+    if not result.ok or reason:
+        # No code is on its way, so the page must not ask for one. The row
+        # stays: it still counts toward the hourly limit.
+        SmsVerification.objects.unscoped("sms: not sent").filter(pk=verification.pk).update(
+            used_at=timezone.now()
+        )
+        if result.opted_out:
+            reason = "opted_out"
+        raise SmsError(REFUSED_WORDS.get(reason, REFUSED_WORDS[""]))
     _audit("sms.code_sent", actor=user, request=request)
+    verification.redirected = result.redirected
     return verification
+
+
+NOTE_KEY = "text_alerts_note"  # the answer shown in Text alerts on My profile
+
+
+def sent_words(verification: SmsVerification) -> str:
+    if getattr(verification, "redirected", False):
+        return (
+            "This is a test system, so the 6-digit code went to the test phone, not to the "
+            "number you entered. Enter it below."
+        )
+    return "We sent a 6-digit code by text. Enter it below when it arrives."
 
 
 def pending(user) -> SmsVerification | None:
@@ -297,8 +423,17 @@ def pending(user) -> SmsVerification | None:
     )
 
 
-def confirm(*, user, code: str, request=None) -> str:
-    """Check the code; on success the number is saved and texts are on."""
+def forget_old_codes(now=None) -> int:
+    """Codes are only for the hourly limit once used or expired: the rows,
+    which hold the number typed, go after a day."""
+    old = (now or timezone.now()) - timedelta(days=1)
+    return SmsVerification.objects.unscoped("sms: old codes").filter(created_at__lt=old).delete()[0]
+
+
+def confirm(*, user, code: str, request=None, urgent: bool = False) -> str:
+    """Check the code; on success the number is saved. Urgent texts are on for
+    a first number, or when the person asked for them here (``urgent``); a
+    changed number keeps its switches (D-TEXT-CHOICES)."""
     from community import services as community
 
     _require_owner(user)
@@ -324,8 +459,12 @@ def confirm(*, user, code: str, request=None) -> str:
             SmsVerification.objects.unscoped("sms: used").filter(pk=verification.pk).update(
                 used_at=timezone.now()
             )
-            community.set_sms_number(user=user, number=verification.number)
-            _audit("sms.opted_in", actor=user, request=request)
+            turned_on = community.set_sms_number(
+                user=user, number=verification.number, urgent=urgent
+            )
+            _audit(
+                "sms.opted_in" if turned_on else "sms.number_changed", actor=user, request=request
+            )
     if not ok:
         raise SmsError("That code doesn't match. Check the text and try again.")
     return verification.number
@@ -335,7 +474,16 @@ def stop(*, user, request=None) -> None:
     from community import services as community
 
     _refuse_if_locked(user)
-    if community.stop_sms(user=user):
+    with transaction.atomic():
+        # In turn with a code being made (``start_verification``), so one asked for
+        # before the stop never outlives it (#470).
+        lock("comms_sms_code_user", str(user.pk))
+        # A code still waiting (a changed number) must not turn texts back on.
+        SmsVerification.objects.unscoped("sms: stopped").filter(
+            user=user, used_at__isnull=True
+        ).update(used_at=timezone.now())
+        stopped = community.stop_sms(user=user)
+    if stopped:
         _audit("sms.opted_out", actor=user, request=request, metadata={"by": "owner"})
 
 
@@ -369,6 +517,11 @@ def compose(message: str, path: str) -> str:
         f"{settings.SITE_NAME} urgent: {message} "
         f"Sign in to read more: {settings.PORTAL_BASE_URL}{path} {STOP_NOTE}"
     )
+
+
+def is_urgent(body: str) -> bool:
+    """A text of an urgent notice (``notice_text``'s first words)."""
+    return body.startswith(f"{settings.SITE_NAME} urgent:")
 
 
 def check_message(message: str) -> str:

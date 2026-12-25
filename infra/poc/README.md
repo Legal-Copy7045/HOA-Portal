@@ -67,8 +67,9 @@ Replace `v0.44.0` below with the newest release on GitHub (Releases; always a
      (and, if you gave the address, that it answers from outside);
    - prints a one-time sign-in link for you on the screen (never in the log).
 
-   Open the link, choose a password, add a passkey or an authenticator app
-   and save the recovery codes. Everything else (email, payments, rules) is
+   Open the link, press Continue (no password), add a passkey (it signs you in without email; an
+   authenticator app needs email to sign in, so add it only as a second method) and save the
+   recovery codes. Everything else (email, payments, rules) is
    set up in the browser: Settings -> Setup guide, with every third-party
    key on Keys and connections. The wizard ends with "Save
    your recovery kit" (Admin -> System administration -> Recovery kit): it holds the
@@ -183,7 +184,10 @@ failure puts back only those keys. Back to plain SMTP:
 
 Every set-*.sh script (the fallback for Keys and connections) edits `.env` through `lib.sh` (`env_update`): only
 its own keys change, every other line is kept, the file stays mode 600, and
-the `.env.before-*` copy is shredded when the script ends.
+the `.env.before-*` copy is shredded when the script ends. When a failure
+could not put the old values back, the script says so and keeps that copy as
+`.env.kept-*`: once the settings are right, delete it
+(`sudo shred -u .env.kept-*`), as it holds the old keys.
 
 ## Settings
 

@@ -1,0 +1,109 @@
+{
+ "branch": "part38-paid",
+ "reviewed_commit": "ae7dedf7bf8b0aa786af9524310a017657942ec1",
+ "reviewed_at": "2026-12-24 05:20 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-4661",
+   "severity": "high",
+   "title": "A Gemini key saved on Keys and connections crashes every page and job that asks for the warning time",
+   "file": "core/ai.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "The date the key took effect is read from the credentials' state; tested with a key saved in the portal."
+  },
+  {
+   "id": "SIR-4662",
+   "severity": "medium",
+   "title": "A board member cannot answer 'not on a paid plan' before the key was ever confirmed, so papers keep going out on a key known to be free",
+   "file": "core/ai.py",
+   "line": 169,
+   "outcome": "fixed",
+   "note": "An answer of not paid is kept, and the page offers it."
+  },
+  {
+   "id": "SIR-4663",
+   "severity": "low",
+   "title": "The new-key check uses when the change was asked for, not when it took effect, and cannot see a key set on the server",
+   "file": "core/ai.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "The day the key took effect counts; a key in the server's .env can't be dated, and the decision says so."
+  },
+  {
+   "id": "SIR-4664",
+   "severity": "low",
+   "title": "After the stop, the My items row reads 'aren't read until then unless it is confirmed'",
+   "file": "core/ai.py",
+   "line": 198,
+   "outcome": "fixed",
+   "note": "Reworded, governing documents included."
+  },
+  {
+   "id": "SIR-4665",
+   "severity": "low",
+   "title": "'After January 7' and 'until January 7' are wrong for the rest of that day",
+   "file": "templates/core/_gemini_papers.html",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "The warning runs to the end of its last day."
+  },
+  {
+   "id": "SIR-4666",
+   "severity": "medium",
+   "title": "The walkthrough's insurance flow no longer passes: its site has a key but no answer and no warning time",
+   "file": "regression/flows/insurance_ai.flow.js",
+   "line": 51,
+   "outcome": "fixed",
+   "note": "The walk's treasurer confirms the plan first."
+  },
+  {
+   "id": "SIR-4667",
+   "severity": "low",
+   "title": "Pages and guides still say a saved key is enough, or give the 14 days to a new portal",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 419,
+   "outcome": "fixed",
+   "note": "Guides, runbook and manual checks updated (the rest with SIR-4694)."
+  },
+  {
+   "id": "SIR-4668",
+   "severity": "low",
+   "title": "No catalogue entry covers the new behavior",
+   "file": "core/tests/test_gemini_papers.py",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "Catalogue entry added."
+  },
+  {
+   "id": "SIR-4669",
+   "severity": "low",
+   "title": "A statement refused by the worker still says it was sent to Google Gemini",
+   "file": "templates/ledger/bank_import_review.html",
+   "line": 8,
+   "outcome": "fixed",
+   "note": "The page and the error follow whether papers are sent."
+  },
+  {
+   "id": "SIR-4694",
+   "severity": "low",
+   "title": "SIR-4667 is only partly fixed: three guides still say the Gemini key alone is enough",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 564,
+   "outcome": "fixed",
+   "note": "The four guides say the key must be confirmed as paid."
+  },
+  {
+   "id": "SIR-4695",
+   "severity": "low",
+   "title": "A PDF statement that was sent to Gemini but gave no lines no longer says that it was sent",
+   "file": "templates/ledger/bank_import_review.html",
+   "line": 8,
+   "outcome": "fixed",
+   "note": "The sentence shows unless papers were stopped."
+  }
+ ]
+}

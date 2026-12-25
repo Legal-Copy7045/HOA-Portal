@@ -226,6 +226,9 @@ def test_restart_the_server_now_and_tonight(client, admin, mailoutbox):
     client.post(url, {"when": "tonight", "confirm": "RESTART"})
     task = HostTask.objects.get()
     assert task.state == "scheduled" and task.run_after > timezone.now()
+    # A second restart is refused while one is scheduled, so the page doesn't offer it.
+    page = client.get(url).content.decode()
+    assert "reboot-cancel-first" in page and 'name="confirm"' not in page
     # Scheduled tonight: other tasks still run, and the health check is quiet.
     host_tasks.request_task(admin, "health_check")
     assert health._reboot_required()[0] is True
@@ -333,6 +336,16 @@ def test_after_the_boot_the_result_says_when_it_was_back(tmp_path):
     _, psql, _ = _agent(tmp_path, "")
     assert "The server restarted and was back at " in psql and "[id=21]" in psql
     assert not (tmp_path / "reboot-pending").exists()
+
+
+@needs_bash
+def test_a_restart_given_up_is_said_on_the_task(tmp_path):
+    (tmp_path / "reboot-pending").write_text("21 1700000000 given-up\n")
+    (tmp_path / "stat").write_text("btime 1699999999\n")
+    _, psql, _ = _agent(tmp_path, "")
+    assert "The server was not restarted" in psql and "state = 'failed'" in psql
+    assert "audited_at = NULL" in psql  # the audit log gets the failure too
+    assert "[id=21]" in psql and not (tmp_path / "reboot-pending").exists()
 
 
 @needs_bash

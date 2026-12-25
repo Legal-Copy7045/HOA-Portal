@@ -126,7 +126,14 @@ FEATURES: list[Feature] = [
         "votes",
         "Votes",
         "Formal (binding) votes of the owners. Polls are surveys.",
-        {"votes", "vote_detail", "vote_action", "vote_who_voted_csv"},
+        {
+            "votes",
+            "vote_detail",
+            "vote_action",
+            "vote_who_voted_csv",
+            "vote_documents",
+            "vote_document_file",
+        },
     ),
     _f(
         "elections",
@@ -137,6 +144,8 @@ FEATURES: list[Feature] = [
             "election_detail",
             "election_action",
             "election_who_voted_csv",
+            "election_documents",
+            "election_document_file",
             "proxy_grant",
             "proxy_revoke",
         },
@@ -154,6 +163,8 @@ FEATURES: list[Feature] = [
             "survey_question_action",
             "survey_results",
             "survey_export",
+            "survey_documents",
+            "survey_document_file",
         },
     ),
     _f(
@@ -280,7 +291,7 @@ FEATURES: list[Feature] = [
         "sms",
         "Urgent text messages",
         "Owners can opt in to texts; the board sends urgent notices (needs an SMS provider).",
-        {"sms_start", "sms_verify", "urgent_notice"},
+        {"sms_choices", "text_contact", "urgent_notice"},
         default=False,
     ),
     # --- Reserve plan (reserves) ---
@@ -304,8 +315,8 @@ FEATURES: list[Feature] = [
         "Bank feed",
         "The Bank feed page: bank lines from SimpleFIN Bridge or statement files (CSV, Excel, "
         "OFX, PDF), matched for reconciliation. Statement files can be uploaded on Reconcile a "
-        "statement whether this is on or off; a PDF statement is read by Gemini whenever its "
-        "key is set.",
+        "statement whether this is on or off; a PDF statement is read by Gemini when its "
+        "key is set and confirmed as a paid one.",
         # Statement import (bank_import, its review and file) is not gated (owner 2026-12-15):
         # Reconcile a statement offers it with no bank connection and the feature off.
         {
@@ -319,6 +330,8 @@ FEATURES: list[Feature] = [
         default=False,
     ),
     # Online payments (D32-payments): also needs Stripe keys on Keys and connections.
+    # Not saved_bank_remove here nor autopay_cancel below: a payer can always stop
+    # (D-SWEEP-0179-4; the views check who pays for the home).
     _f(
         "online_payments",
         "Online payments",
@@ -329,7 +342,8 @@ FEATURES: list[Feature] = [
             "pay_online",
             "pay_checkout",
             "pay_saved_bank",
-            "saved_bank_remove",
+            # Removing a saved bank stays possible while payments are off (D-SWEEP-LEFTOVERS),
+            # as does "autopay_cancel" below.
             "pay_return",
             "payment_receipt",
             "refund_receipt",
@@ -491,7 +505,6 @@ FEATURES: list[Feature] = [
             "autopay",
             "autopay_start",
             "autopay_return",
-            "autopay_cancel",
             "autopay_schedule",
             "autopay_review",
         },
@@ -515,7 +528,12 @@ FEATURES: list[Feature] = [
         "Paper mail can be sent through PostGrid, DocuPost or Click2Mail (the board chooses) "
         "instead of printed here: regular or certified mail, tracked, with the cost entered as "
         "the service's invoice (needs the service's key or login on Keys and connections).",
-        {"paper_mail_send", "paper_mail_send_status", "paper_mail_service_checked"},
+        {
+            "paper_mail_send",
+            "paper_mail_send_status",
+            "paper_mail_service_checked",
+            "paper_mail_held_mailed",
+        },
         default=False,
     ),
     # Bounced email (D74): also needs the bounce mailbox's login on Keys and
@@ -563,6 +581,9 @@ FEATURES: list[Feature] = [
             "inbox_settings_save",
             "inbox_topic_add",
             "inbox_topic_toggle",
+            "inbox_topic_reading",
+            "inbox_read",
+            "inbox_use",
             "inbox_unblock",
             "inbox_purge",
             "inbox_purge_decide",
@@ -586,14 +607,14 @@ FEATURES: list[Feature] = [
         },
         default=False,
     ),
-    # Roll-out (0.55): printed invitation letters with a one-time sign-up code
+    # Roll-out (0.55): printed invitation letters with a one-time activation code
     # for owners with no email or a bouncing one (accounts/rollout.py).
     _f(
         "paper_invitations",
         "Printed invitation letters",
         "For owners with no email on record or whose email bounces: the board prints one "
-        "letter per home with a one-time sign-up code and a QR code, valid for the days set "
-        'under Invitations. An owner types the code at "Have an invite code?" on the '
+        "letter per home with a one-time activation code and a QR code, valid for the days set "
+        'under Invitations. An owner types the code at "Have an activation code?" on the '
         "sign-in page, picks their name, confirms an email address of their own with an "
         "emailed code and chooses a passkey, an authenticator app or a text code, as with "
         "any invitation.",
@@ -610,14 +631,19 @@ FEATURES: list[Feature] = [
     # exception to "no anonymous page" for paying one home's amount due.
     _f(
         "statement_pay_codes",
-        "Pay codes on paper statements",
-        "Each paper statement for a home where no owner has a login carries a new "
-        "16-character pay code and a QR code. Anyone holding the statement can pay that "
+        "Pay codes on statements",
+        "Each statement mailed or emailed to a home where no owner has a login carries a new "
+        "16-character pay code, with a QR code on paper and a link in the email. Anyone "
+        "holding the statement or reading the email can pay that "
         "home's amount due online without signing in, at the pay page the statement names: "
         "the page shows the home and the amount "
-        "only, never names or history, and offers bank, debit or credit as usual. Autopay "
-        "and saved banks still need an account, and the page offers to make one. A code "
-        "works for the days set under Online payments. Needs online payments.",
+        "only, never history, and offers bank, debit or credit as usual. Autopay "
+        "and saved banks still need an account, and the page offers to activate one (it lists "
+        "the home's owners without a login by first name and last initial, with part of "
+        "the email hidden behind dots when two read the same). A code "
+        "works for the days set under Online payments, and stops when an owner signs up, "
+        "when someone leaves the home's account, or when the board cancels it on the home's "
+        "account page. Needs online payments.",
         {"pay_code", "pay_code_open", "pay_guest", "pay_guest_return", "pay_guest_account"},
         default=False,
     ),
@@ -633,12 +659,17 @@ FEATURES: list[Feature] = [
         "yet included, who find passkeys and authenticator apps hard may instead get a "
         "one-time code by text or phone call after their password (Twilio Verify, set up "
         "on Keys and connections). Board members and staff always use a passkey or an app. "
-        "On the production portal, while the pre-launch message hold is on, the option shows "
-        "as available after go-live. Trade-off: a phone number can be taken over by someone "
-        "who tricks the phone company (a SIM swap) or reused after it is given up, so it "
+        "On the production portal, while the pre-launch message hold is on and owner "
+        "sign-ups are closed, the option shows as available once the board opens "
+        "sign-ups, or after go-live. "
+        "Trade-off: a phone number can be taken over by someone who tricks "
+        "the phone company (a SIM swap) or reused after it is given up, so it "
         "is weaker than a passkey or an app; each text or call costs a few cents. The "
         "portal limits codes per person and per address, checks the number with the phone "
-        "company first, waits 24 hours before a new number works and emails the owner when "
+        "company first (internet phone numbers are always refused; the SIM swap and "
+        "reassigned number checks are skipped while Twilio has not approved them for the "
+        "account, which leaves those two risks uncaught, and used once it does), waits 24 "
+        "hours before a new number works and emails the owner when "
         "their phone, email or payment details change. Switching it off stops these "
         "sign-ins: owners who use only codes by phone then need account recovery.",
         set(),
@@ -761,19 +792,44 @@ FEATURES: list[Feature] = [
         "esign",
         "Electronic signatures",
         "The board sends documents to sign (conflict-of-interest disclosures, codes of conduct, "
-        "minutes sign-off...); signers confirm with their passkey or authenticator app, and the "
-        "signed PDF with its certificate page is filed in the library. Anyone signed in can "
-        "check a copy on Verify a signed document.",
+        "minutes sign-off...); signers type their full name while signed in, and the "
+        "signed PDF is filed in the library with a certificate page (a board letter says who "
+        "signed and when on the letter itself). Anyone signed in can "
+        "check a copy on Verify a signed document, and anyone holding a signed PDF can "
+        "check it at /verify/ without signing in. Signers add a signature picture (their name "
+        "in a handwriting style, or drawn). Board letters to outside people and companies are "
+        "written, agreed, signed and mailed here too.",
         {
             "signatures",
             "signature_new",
+            # D-ESIGN-PLACE: click where each signature goes on the pages.
+            "signature_place",
+            "signature_place_page",
+            "signature_place_picture",
             "signature_standing",
             "signature_verify",
+            # D-VERIFY-PUBLIC: the no-sign-in Verify page.
+            "public_verify",
+            "public_certificate",
             "signature_sign",
             "signature_detail",
             "signature_action",
             "signature_original",
             "signature_signed",
+            "signature_record",
+            # D-ESIGN-ART: the signer's own signature picture.
+            "my_signature",
+            "signature_style_preview",
+            "signature_picture",
+            # D-LETTERS: board letters, agreed, signed here and mailed. The list
+            # (board_letters) is not here: it also has the Annual Board Letter,
+            # which needs no signing (D-LETTER-TYPES).
+            "board_letter_new",
+            "board_letter",
+            "board_letter_edit",
+            "board_letter_action",
+            "board_letter_preview",
+            "board_letter_signed",
         },
     ),
 ]
@@ -823,10 +879,10 @@ FEATURES.append(
     _f(
         "volunteering",
         "Volunteering",
-        "Neighbors share a job by taking turns (lawn care first): a committee writes what the "
-        "job is, volunteers pick a turn, back out or swap, and mark it done with a photo; "
-        "reminders, a backup list, and the committee covers any gap. Volunteers accept the "
-        "volunteer terms first.",
+        "Neighbors share a job by taking turns (lawn care first), sign up for shifts on a set "
+        "date, or join a list to be asked when help is needed. A committee writes what the job "
+        "is and covers any gap; reminders, a backup list, and a record of the work with photos. "
+        "Volunteers accept the volunteer terms first.",
         {
             "volunteer",
             "volunteer_terms",
@@ -850,6 +906,21 @@ FEATURES.append(
             "volunteer_edit",
             "volunteer_state",
             "volunteer_assign",
+            # Shifts on a set date and help when needed (D-VOLUNTEER-KINDS)
+            "volunteer_shift_join",
+            "volunteer_shift_leave",
+            "volunteer_shift_ics",
+            "volunteer_shift_new",
+            "volunteer_shift_edit",
+            "volunteer_shift_cancel",
+            "volunteer_shift_person",
+            "volunteer_shift_record",
+            "volunteer_call",
+            "volunteer_call_answer",
+            "volunteer_call_done",
+            "volunteer_call_cancel",
+            "volunteer_ask",
+            "volunteer_work_photo",
         },
         default=False,
     )
@@ -915,6 +986,7 @@ FEATURES.append(
             "community_guide_answer",
             "community_guide_import",
             "community_guide_export",
+            "helper_insights_answer",
         },
     )
 )
@@ -1076,6 +1148,28 @@ def needs_fresh_check(key: str, request) -> bool:
     from core import fresh_mfa
 
     return request is None or not fresh_mfa.is_fresh(request)
+
+
+def needs_fresh_for_rule(rule: str, request) -> bool:
+    """Whether an approval rule's fresh check (``core.approval_rules``) is
+    not met by this request (``None``: trusted server code)."""
+    if request is None:
+        return False
+    from core import approval_rules, fresh_mfa
+
+    return not fresh_mfa.is_fresh(request, seconds=approval_rules.fresh_seconds(rule, request))
+
+
+def needs_fresh_to_turn_on(key: str, request) -> bool:
+    """Whether switching ``key`` on from this request must first ask for the
+    fresh check its two-person rule asks for (alone or as the proposer;
+    stand-in review SIR-502), so a page can prompt instead of refusing."""
+    if key not in SECOND_PERSON_ON:
+        return False
+    from core import approval_rules
+
+    rule = SECOND_PERSON_ON[key]
+    return approval_rules.fresh_on(rule) and needs_fresh_for_rule(rule, request)
 
 
 def security_switch_count(key: str) -> int:
@@ -1270,6 +1364,21 @@ def set_feature(key: str, enabled_: bool, *, actor, request=None, _agreed: bool 
         proposal = _propose_turn_on(key, actor, request)
         if proposal is not None:
             return proposal
+        # Switched on alone: the rule's own fresh check still applies
+        # (CodeRabbit sweep), as it would for the proposer.
+        from core import approval_rules
+
+        if approval_rules.fresh_on(SECOND_PERSON_ON[key]) and needs_fresh_for_rule(
+            SECOND_PERSON_ON[key], request
+        ):
+            record_event(
+                "feature.switch_refused",
+                actor=actor,
+                request=request,
+                outcome="denied",
+                metadata={"feature": key, "reason": "not_fresh"},
+            )
+            raise FreshCheckNeeded()
     security = key in SECURITY_FEATURES and actor is not SYSTEM
     if security and needs_fresh_check(key, request):
         record_event(

@@ -140,10 +140,38 @@ def phone_session(request, user) -> bool:
         if not PhoneSignIn.objects.unscoped("new method").filter(user_id=user.pk).exists():
             return False
     records = session.get(SESSION_KEY) or []
-    if not any(isinstance(r, dict) and r.get("method") == "phone" for r in records):
+    from accounts.owner_session import TRUSTED_KEY
+
+    # A remembered-device sign-in that stood in for a text code (recorded at sign-in,
+    # phone_stage._remembered) counts as a phone-code session for the whole session:
+    # never stronger, so e-signing is refused too (stand-in SIR-841/852/881/891). One
+    # that stood in for a passkey or app doesn't (SIR-861/871).
+    phone_record = any(isinstance(r, dict) and r.get("method") == "phone" for r in records)
+    remembered_phone = session.get(TRUSTED_KEY) == "phone"
+    if not (phone_record or remembered_phone):
         return False
     blocked = waiting_ids(user)
     return not any(i not in blocked for i in used_ids(session))
+
+
+def remembered_session(request, user) -> bool:
+    """D-SIGNIN-EASY (stand-in SIR-802, SIR-832, SIR-833): the session signed in on
+    an owner's remembered device (the emailed code only) and no active passkey or
+    app was used since. A passkey or app added from it waits like one added from a
+    phone-code session. :func:`phone_session` (which e-signing reads) also counts it
+    when the marker recorded at sign-in is "phone": the step the device stood in for
+    was a text code then, whatever the login has now (#416 SIR-914)."""
+    from accounts.owner_session import TRUSTED_KEY
+
+    session = getattr(request, "session", None)
+    if session is None or not session.get(TRUSTED_KEY):
+        return False
+    blocked = waiting_ids(user)
+    return not any(i not in blocked for i in used_ids(session))
+
+
+def needs_hold(request, user) -> bool:
+    return phone_session(request, user) or remembered_session(request, user)
 
 
 def vouched_by_unconfirmed(request, user, authenticator=None) -> bool:
@@ -178,7 +206,7 @@ def on_authenticator_added(sender, request, user, authenticator, **kwargs) -> No
     if authenticator.type not in STRONG_TYPES or request is None or user is None:
         return
     try:
-        if phone_session(request, user):
+        if needs_hold(request, user):
             hold(user, authenticator, request=request)
         elif vouched_by_unconfirmed(request, user, authenticator):
             inherit(user, authenticator, request=request)
@@ -198,7 +226,15 @@ def tell_added(sender, request, user, authenticator, **kwargs) -> None:
     if authenticator.type not in STRONG_TYPES or user is None or not getattr(user, "pk", None):
         return
     if request is not None and phone_session(request, user):
-        return  # held and told by ``hold``
+        return  # held and told by ``hold`` (its phone notice)
+    if request is not None and remembered_session(request, user):
+        from accounts.models import PhoneSignIn
+
+        with system_access("new sign-in method: phone notice sent"):
+            told = PhoneSignIn.objects.unscoped("new method").filter(user_id=user.pk).exists()
+        if not told:  # the hold's notice goes only to logins with phone codes (SIR-882/892)
+            _tell(user, authenticator, "added to", held=True)  # SIR-872: say it waits
+        return
     if len(strong_rows(user)) < 2:
         from core import request_cache
 
@@ -223,10 +259,17 @@ def tell_reset(sender, request, user, **kwargs) -> None:
     _tell(user, None, "made for")
 
 
-def _tell(user, authenticator, words: str) -> None:
+def hours_words(wait: datetime.timedelta) -> str:
+    """ "24 hours", "1 hour"."""
+    n = max(1, round(wait.total_seconds() / 3600))
+    return f"{n} hour{'s' if n != 1 else ''}"
+
+
+def _tell(user, authenticator, words: str, *, held: bool = False) -> None:
     from django.conf import settings
     from django.urls import reverse
 
+    from comms import mailhold
     from comms.notify import send_now
     from community.services import recovery_contacts
     from core.site_name import short_name
@@ -239,19 +282,28 @@ def _tell(user, authenticator, words: str) -> None:
     if not emails:
         return
     link = f"{settings.PORTAL_BASE_URL}{reverse('mfa_index')}"
-    send_now(
-        emails,
-        subject=f"[{short_name()}] A sign-in method changed",
-        body=(
-            f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, "
-            f"{kind[0].lower()}{kind[1:]} was {words} your sign-in"
-            f"{' (the old codes no longer work)' if authenticator is None else ''}.\n\n"
-            "If this was you, there is nothing to do.\n\n"
-            "If it wasn't you, contact the board right away, then check your sign-in "
-            f"methods here:\n{link}\n"
-        ),
-        urgent=True,
-    )
+    with mailhold.security_notice():
+        send_now(
+            emails,
+            subject=f"[{short_name()}] A sign-in method changed",
+            body=(
+                f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, "
+                f"{kind[0].lower()}{kind[1:]} was {words} your sign-in"
+                f"{' (the old codes no longer work)' if authenticator is None else ''}.\n\n"
+                + (
+                    "It was added right after a sign-in with only the emailed code, so it "
+                    f"starts working in {hours_words(wait())}. Until then, "
+                    "sign in as before. To cancel it, open: "
+                    f"{settings.PORTAL_BASE_URL}{reverse('mfa_new_method')}\n\n"
+                    if held and wait()  # no wait set: nothing to wait for or cancel (SIR-901)
+                    else ""
+                )
+                + "If this was you, there is nothing to do.\n\n"
+                "If it wasn't you, contact the board right away, then check your sign-in "
+                f"methods here:\n{link}\n"
+            ),
+            urgent=True,
+        )
 
 
 def hold(user, authenticator, *, request=None):
@@ -319,7 +371,7 @@ def inherit(user, authenticator, *, request=None):
     return row
 
 
-def _when(at) -> str:
+def when_words(at) -> str:
     return timezone.localtime(at).strftime("%B %-d at %-I:%M %p")
 
 
@@ -331,18 +383,24 @@ def notify(user, row) -> None:
     from accounts.phone_signin import notify_change
 
     kind = "an authenticator app" if row.kind == "totp" else "a passkey"
+    # The wait this method really got (the approval rule may be changed later; SIR-911).
+    held_for = max(row.active_from - row.created_at, datetime.timedelta(0))
     link = f"{settings.PORTAL_BASE_URL}{reverse('mfa_new_method')}"
     notify_change(
         user,
         "authenticator",
         extra_text=(
-            f"It can be used from {_when(row.active_from)}. Until then it does nothing.\n\n"
+            f"It can be used from {when_words(row.active_from)}. Until then it does nothing.\n\n"
             f"If it wasn't you, cancel it now: sign in the way you do now and open\n{link}\n"
             "(Sign-in and security, New sign-in method, Cancel it), then contact the board.\n\n"
+            if held_for
+            else "It works from now on.\n\nIf it wasn't you, contact the board right away.\n\n"
         ),
         what_words=(
-            f"{kind} was added to your sign-in (it works after 24 hours; if it wasn't you, "
-            "cancel it on Sign-in and security, New sign-in method)"
+            f"{kind} was added to your sign-in (it works after {hours_words(held_for)}; if it "
+            "wasn't you, cancel it on Sign-in and security, New sign-in method)"
+            if held_for
+            else f"{kind} was added to your sign-in"
         ),
     )
 
@@ -435,6 +493,7 @@ def confirm(actor, hold_id: int, *, request) -> None:
             fresh_mfa.refusal(
                 request,
                 "Confirm it's you with your passkey or authenticator app first: nothing was saved.",
+                seconds=approval_rules.fresh_seconds(RULE),
             )
         )
     row = _holds().filter(pk=hold_id).select_related("user").first()

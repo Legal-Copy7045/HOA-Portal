@@ -35,7 +35,16 @@ STRIPE_ERRORS_ALERT = 6
 DECLINE_BURST = 3
 # Autopay failure codes that are the system's, not the payer's bank.
 TECHNICAL_CODES = frozenset(
-    {"no_payment_method", "mismatch", "network", "retries", "bad_id", "bad_host", "api_error"}
+    {
+        "no_payment_method",
+        "mismatch",
+        "network",
+        "retries",
+        "bad_id",
+        "bad_host",
+        "api_error",
+        "not_sent",
+    }
 )
 
 

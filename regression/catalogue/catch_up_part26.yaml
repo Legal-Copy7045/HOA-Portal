@@ -1,0 +1,15 @@
+- feature: "A step one board member may complete alone asks for the passkey or app check and is finished after it, wherever its refusal says so (D-CHECK-OFFER)"
+  since: "0.171.2"
+  match: ["^unit:core/tests/test_fresh_resume\\.py::(test_agreeing_ones_own_letter|test_a_second_persons_step|test_a_step_a_script_sent|test_the_check_is_asked_only|test_the_words_are_never_told|test_the_sole_board_member_is_led|test_a_refusal_page_and|test_the_note_after|test_a_rule_set_to_one)", "^unit:core/tests/test_decisions[a-z_0-9]*\\.py::test_a_batch_that_recorded_nothing", "^unit:ledger/tests/test_disbursements\\.py::test_a_second_press"]
+- feature: "Forms that need an expense line say where to add the first one (D-NO-EXPENSE-LINES)"
+  since: "0.171.2"
+  match: ["^unit:documents/tests/test_board_letters\\.py::(test_without_expense_lines|test_other_forms_that_need)", "^unit:comms/tests/test_print_mail\\.py::test_without_expense_lines"]
+- feature: "Withdraw on a purchase of an investment works for the board member who recorded it"
+  since: "0.171.2"
+  match: ["^unit:ledger/tests/test_investments\\.py::test_the_recorder_may_withdraw"]
+- feature: "A letter PostGrid refuses for its address says which address, with PostGrid's name for the error and never the address (D-POSTGRID-WHY)"
+  since: "0.171.2"
+  match: ["^unit:comms/tests/test_print_mail\\.py::(test_the_refused_address_is_named|test_a_care_of_line)"]
+- feature: "Signing a Board letter leads back to it: mail it, or who is still to sign (D-LETTER-NEXT)"
+  since: "0.171.2"
+  match: ["^unit:documents/tests/test_board_letters\\.py::(test_signing_leads_back|test_only_someone_who_sees)"]

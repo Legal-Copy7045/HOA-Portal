@@ -1,4 +1,4 @@
-"""Autopay won't clear the balance (Steve 2026-12-18, D-AUTOPAY-SHORT).
+"""Autopay won't clear the balance (owner 2026-12-18, D-AUTOPAY-SHORT).
 
 Autopay pays each month's charge, and special assessment installments only
 when the payer included them; never an open balance (back charges, fees,
@@ -206,3 +206,94 @@ def test_an_automatic_bank_debit_on_its_way_is_not_asked_for_again(client, aw):
     short = autopay.shortfall(aw["lot"].pk)
     assert short["when"] > aw["due"]
     assert short["left_cents"] == OLD
+
+
+@pytest.mark.parametrize("included", [False, True])
+def test_an_installment_a_bank_payment_is_paying_is_not_the_next_payments(client, aw, included):
+    """Catch-up #321: 5,000 of installments posted, and a one-time bank payment for them on its
+    way. The next automatic payment does not pay them, and they are not offered for it."""
+    from ledger import allocation
+    from payments.tests.test_autopay_late_bank_failure import _bank_payment_for
+
+    _enrol(client, aw, "card", funding="debit")
+    _levy(aw, aw["due"], aw["due"] + datetime.timedelta(days=60))
+    sa_service.post_due(today=aw["due"])
+    if included:
+        autopay.set_installments(aw["owner"], aw["lot"], include=True)
+    (installment,) = [
+        v.entry
+        for v in allocation.open_charges(aw["lot"].pk)
+        if v.entry.kind == "special_assess" and v.open_cents
+    ]
+    _bank_payment_for(aw, installment)
+    short = autopay.shortfall(aw["lot"].pk)
+    assert short["left_cents"] == OLD and short["installments_cents"] == 0
+
+
+def test_only_what_stays_is_called_past_due(client, aw, monkeypatch):
+    """Catch-up #321: this month's charge being late says nothing about an older one that is not."""
+    _enrol(client, aw, "card", funding="debit")
+    _post_dues(aw)
+    for late, word in ((True, "past due"), (False, "owed now")):
+        real = autopay.shortfall(aw["lot"].pk)
+        monkeypatch.setattr(
+            autopay, "shortfall", lambda lot_id, real=real, late=late: {**real, "late": late}
+        )
+        page = client.get(reverse("my_account")).content.decode()
+        assert f"$150.00 {word} stays" in _note(page)
+        home = html.unescape(client.get(reverse("home")).content.decode())
+        line = home.split('data-testid="owner-autopay-short"', 1)[1].split("</span>", 1)[0]
+        assert ("it's past due" in line) is late
+        monkeypatch.undo()
+
+
+def test_a_month_an_automatic_debit_is_paying_makes_nothing_else_late(client, aw, monkeypatch):
+    """Stand-in review SIR-002/507: this month's debit is on its way past the due day, and a
+    small charge due later is all that stays."""
+    from core.policy import SYSTEM
+    from core.scoping import system_access
+    from ledger import services as ledger
+    from payments.models import AutopayAttempt
+    from payments.tests.test_autopay import _account
+    from payments.tests.test_autopay_late_bank_failure import _bank_payment_for
+
+    _enrol(client, aw, "card", funding="debit")
+    ledger.record_payment(
+        lot=aw["lot"],
+        amount_cents=OLD,
+        received_on=aw["due"],
+        reference="1001",
+        apply_to=[aw["c1"].pk, aw["c2"].pk],
+        actor=aw["board"],
+    )
+    dues = _post_dues(aw)
+    checkout = _bank_payment_for(aw, dues)
+    with system_access("t"):
+        AutopayAttempt.objects.create(
+            lot=aw["lot"],
+            account=_account(aw["lot"]),
+            charge=dues,
+            period=aw["period"],
+            checkout=checkout,
+        )
+    fee = ledger.post_charge(
+        lot=aw["lot"],
+        kind="other_charge",
+        amount_cents=2_500,
+        description="Gate key",
+        posted_on=dues.posted_on + datetime.timedelta(days=3),
+        actor=SYSTEM,
+    )
+    day = datetime.timedelta(days=1)
+    from ledger import allocation
+
+    due = {v.entry.pk: v.due_on for v in allocation.open_charges(aw["lot"].pk)}
+    assert due[dues.pk] < due[fee.pk]
+    monkeypatch.setattr(autopay, "_today", lambda: due[dues.pk] + day)
+    short = autopay.shortfall(aw["lot"].pk)
+    assert short["left_cents"] == 2_500 and short["late"] is False
+    monkeypatch.setattr(autopay, "_today", lambda: due[fee.pk] + day)
+    assert autopay.shortfall(aw["lot"].pk)["late"] is True
+    monkeypatch.setattr(autopay, "_today", lambda: max(due[fee.pk], due[dues.pk]))
+    if due[dues.pk] < due[fee.pk]:
+        assert autopay.shortfall(aw["lot"].pk)["late"] is False

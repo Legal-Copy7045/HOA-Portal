@@ -1,0 +1,16 @@
+# Leftovers of 0.170 (issue #527), built 2026-12-23.
+- feature: "A month keeps its cleared entry when the bank line goes to another one later (#527)"
+  since: "0.171.3"
+  match: ["^unit:ledger/tests/test_investments\\.py::(test_a_month_keeps_its_cleared_entry_when_the_bank_line_goes_to_another)"]
+- feature: "Each transfer to the reserve has an operating line of its own, in whatever order they are read (#527)"
+  since: "0.171.3"
+  match: ["^unit:ledger/tests/test_reserve_due\\.py::(test_a_transfer_is_not_left_out_because_an_earlier_one_could_have_had_its_line)"]
+- feature: "A former owner gets a month's statement once, by email or on paper, under its own run (#527)"
+  since: "0.171.3"
+  match: ["^unit:ledger/tests/test_former_owners\\.py::(test_no_email_follows_the_months_paper_statement|test_a_stop_before_the_paper_letter_keeps_no_email_record|test_a_letter_is_listed_under_its_own_months_run)"]
+- feature: "The buyer's yearly summary after a sale recorded late (#527)"
+  since: "0.171.3"
+  match: ["^unit:ledger/tests/test_yearly_summary_091\\.py::(test_a_sale_recorded_later_keeps_the_sale_days_documents_and_what_was_noticed_since)"]
+- feature: "The off-site lock's proof is of the bucket in use, and says when a check could not tell (#527)"
+  since: "0.171.3"
+  match: ["^unit:core/tests/test_offsite\\.py::(test_a_proof_of_another_bucket_or_a_check_that_could_not_tell_shows)"]

@@ -42,23 +42,43 @@ def _reimbursement(target_id, choice, note, actor, request) -> None:
         reimbursements.decline(claim, note=note, actor=actor, request=request)
 
 
-def _vendor(target_id, choice, note, actor, request) -> None:
+def _vendor_version(target_id: int) -> str:
+    """What an approval is of: the submission, and the vendor's record as it is now."""
+    from operations import vendor_onboarding
+    from operations.models import OnboardingRound
+
+    with system_access("the vendor's record now, compared with what the page showed"):
+        rnd = OnboardingRound.objects.filter(pk=target_id).first()
+    return vendor_onboarding.approved_version(rnd) if rnd else ""
+
+
+def _vendor(target_id, choice, note, actor, request, seen="") -> None:
     from operations import vendor_onboarding
     from operations.models import OnboardingRound
 
     rnd = _get(OnboardingRound, target_id, vendor_onboarding.OnboardingError, "vendor review")
     if choice == batch_decisions.APPROVE:
-        vendor_onboarding.approve(rnd, actor=actor, note=note, request=request)
+        vendor_onboarding.approve(rnd, actor=actor, note=note, request=request, seen=seen)
     else:
         vendor_onboarding.decline(rnd, reason=note, actor=actor, request=request)
 
 
-def _capital_project(target_id, choice, note, actor, request) -> None:
+def _project_version(target_id: int) -> str:
+    """What an approval is of: the budget and the board resolution, until approved."""
+    from operations import capital_projects
+    from operations.models_options import CapitalProject
+
+    with system_access("the budget and resolution stored now, compared with what the page showed"):
+        project = CapitalProject.objects.filter(pk=target_id).first()
+    return capital_projects.approved_version(project) if project else ""
+
+
+def _capital_project(target_id, choice, note, actor, request, seen="") -> None:
     from operations import capital_projects
     from operations.models_options import CapitalProject
 
     project = _get(CapitalProject, target_id, capital_projects.ProjectError, "capital project")
-    capital_projects.approve(project, actor=actor, request=request)
+    capital_projects.approve(project, actor=actor, request=request, seen=seen)
 
 
 batch_decisions.register("invoice", _invoice, label="Invoices", object_word="Reject")
@@ -66,8 +86,16 @@ batch_decisions.register(
     "reimbursement", _reimbursement, label="Reimbursements", object_word="Decline"
 )
 batch_decisions.register(
-    "vendor_activation", _vendor, label="Vendor activations", object_word="Decline"
+    "vendor_activation",
+    _vendor,
+    label="Vendor activations",
+    object_word="Decline",
+    version=_vendor_version,
 )
 batch_decisions.register(
-    "capital_project", _capital_project, label="Capital projects", can_object=False
+    "capital_project",
+    _capital_project,
+    label="Capital projects",
+    can_object=False,
+    version=_project_version,
 )

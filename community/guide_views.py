@@ -60,6 +60,7 @@ def community_guide_manage(request):
         context["groups"] = cg.sections_with(cg.items(include_blank=True))
     else:
         context["answers"] = [i for i in cg.items(include_blank=True) if i.is_qa]
+        context["guidance"] = cg.guidance_items()
     return render(request, "community/community_guide/manage.html", context)
 
 
@@ -146,6 +147,13 @@ def community_guide_edit(request, key):
     )
 
 
+def _kind(item, asked) -> str:
+    """ "answer" or "guidance": a saved one keeps its kind; a new one is what was chosen."""
+    if item is not None:
+        return "guidance" if item.is_guidance else "answer"
+    return "guidance" if asked == "guidance" else "answer"
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def community_guide_answer(request, key=None):
@@ -166,11 +174,17 @@ def community_guide_answer(request, key=None):
             "link": request.POST.get("link", ""),
             "check_months": request.POST.get("check_months", "12"),
             "count": request.POST.get("count", ""),
+            "kind": _kind(item, request.POST.get("kind")),
         }
         try:
             if request.POST.get("action") == "remove" and key is not None:
                 cg.remove_answer(key, actor=request.user, request=request)
-                messages.success(request, "Taken down. Acorn no longer gives that answer.")
+                messages.success(
+                    request,
+                    "Taken down. Acorn no longer follows that guidance."
+                    if item.is_guidance
+                    else "Taken down. Acorn no longer gives that answer.",
+                )
                 return redirect(_manage_url("qa"))
             cg.save_answer(
                 key,
@@ -183,13 +197,20 @@ def community_guide_answer(request, key=None):
                 check_months=form["check_months"],
                 actor=request.user,
                 request=request,
+                # A new question a live board answer already has is refused (two board
+                # members answering one Helper insights question at once).
+                refuse_answered=key is None,
+                guidance=form["kind"] == "guidance",
             )
         except cg.GuideError as exc:
             error = str(exc)
         else:
-            messages.success(request, "Saved. Acorn answers it from now on.")
-            for w in cg.warnings(form["answer"]):
-                messages.warning(request, w)
+            if form["kind"] == "guidance":
+                messages.success(request, "Saved. Acorn follows it for questions like this.")
+            else:
+                messages.success(request, "Saved. Acorn answers it from now on.")
+                for w in cg.warnings(form["answer"]):
+                    messages.warning(request, w)
             return redirect(_manage_url("qa"))
     elif item is not None:
         e = item.entry
@@ -202,6 +223,7 @@ def community_guide_answer(request, key=None):
             "link": e.link,
             "check_months": str(e.check_months),
             "count": "",
+            "kind": _kind(item, None),
         }
     else:
         # From a group of questions Acorn couldn't answer: the question and its wordings.
@@ -215,6 +237,7 @@ def community_guide_answer(request, key=None):
             "link": "",
             "check_months": "12",
             "count": (request.GET.get("n") or "")[:4],
+            "kind": _kind(None, request.GET.get("kind")),
         }
     match = None
     if item is None and form["question"]:
@@ -273,7 +296,7 @@ def community_guide_export(request):
     data = cg.export_answers(actor=request.user, request=request)
     day = timezone.localdate().isoformat()
     response = HttpResponse(
-        json.dumps(data, indent=2, ensure_ascii=False) + "\n",
+        json.dumps(data, indent=1, ensure_ascii=False) + "\n",
         content_type="application/json; charset=utf-8",
     )
     response["Content-Disposition"] = f'attachment; filename="community-guide-answers-{day}.json"'

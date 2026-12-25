@@ -225,7 +225,8 @@ EMAIL_API_COMPARISON = (
     "and bounces back, so no bounce mailbox is needed; choose one. SMTP2Go is quick to set "
     "up; Amazon SES takes more set-up in AWS (a verified domain, production access, a queue "
     "for the reports) and suits higher volumes (compare their current pricing on their own "
-    "sites)."
+    "sites). With Amazon SES chosen, a saved SMTP2Go key makes SMTP2Go the backup: it sends "
+    "what Amazon SES cannot."
 )
 
 SERVICES: tuple[Service, ...] = (
@@ -345,7 +346,8 @@ SERVICES: tuple[Service, ...] = (
                 "STRIPE_SECRET_KEY",
                 "Stripe restricted key",
                 SECRET,
-                "rk_test_... on the POC, rk_live_... in production.",
+                "rk_test_... on the POC, rk_live_... in production. A live key takes no payment "
+                "until Allow live payments is on.",
                 max_length=255,
             ),
         ),
@@ -725,8 +727,9 @@ SERVICES: tuple[Service, ...] = (
         "twilio_verify",
         "Sign-in codes by phone (Twilio Verify)",
         "Texts or calls homeowners who chose it a one-time sign-in code, and checks the line "
-        "with Twilio Lookup first. The test asks Twilio for the Verify Service: nothing is "
-        "sent. Off the live portal every code goes to the test phone only.",
+        "with Twilio Lookup first. The test asks Twilio for the Verify Service and says which "
+        "line checks answer and which are off for the account: nothing is sent. Off the "
+        "live portal every code goes to the test phone only.",
         (
             Field(
                 "TWILIO_VERIFY_ACCOUNT_SID",
@@ -807,12 +810,42 @@ SERVICES: tuple[Service, ...] = (
             ),
         ),
     ),
+    # D-SERVICE-COSTS (owner 2026-12-22): what Cloudflare charges, for Outside
+    # service costs. A read-only billing token that can change nothing and see
+    # no owner data: one sysadmin, like the weather key. The worker's only.
+    Service(
+        "cloudflare_billing",
+        "Cloudflare costs (billing token)",
+        "Lets the portal read what Cloudflare charges for use above its free allowance, once a "
+        "week, for Outside service costs. The token can only read billing: it can't change "
+        "anything. Free. Saved encrypted; only the worker can read it.",
+        (
+            Field(
+                "CLOUDFLARE_BILLING_ACCOUNT_ID",
+                "Account ID",
+                TEXT,
+                "Cloudflare dashboard -> your account -> Copy account ID (32 letters and digits).",
+                max_length=32,
+            ),
+            Field(
+                "CLOUDFLARE_BILLING_TOKEN",
+                "API token",
+                SECRET,
+                "Cloudflare dashboard -> Manage account -> Account API tokens -> Create token "
+                "-> Custom token with one permission: Account, Billing, Read.",
+                max_length=120,
+            ),
+        ),
+        endpoint=("CLOUDFLARE_BILLING_ACCOUNT_ID",),
+    ),
     Service(
         "payments_live",
         "Allow live payments",
-        "The brake on real money: live Stripe keys are refused until this is on. One "
-        "sysadmin turns it on with a fresh second factor and the board is told; production "
-        "only, never in setup mode.",
+        "The brake on real money: a live Stripe key can be saved, but no payment can be taken "
+        "until this is on. One sysadmin turns it on with a fresh second factor and the board is "
+        "told; production only, never in setup mode. Switching it off stops new payments at "
+        "once, but a Stripe payment page an owner already opened can still be paid for up to 24 "
+        "hours, and the portal records nothing from Stripe until it is on again.",
         (
             Field(
                 "PAYMENTS_LIVE_ALLOWED",
@@ -1022,6 +1055,8 @@ WORKER_ONLY = frozenset(
         # 2026-12-19: the worker reads the weather (core.weather); web shows
         # only what the worker last read (the shared cache and RainReading).
         "PIRATE_WEATHER_API_KEY",
+        # D-SERVICE-COSTS: the worker reads the bill (core.service_bills).
+        "CLOUDFLARE_BILLING_TOKEN",
     }
 )
 # Owner decision 2026-12-02 (D-KEYS): every bank connection's secret (each
@@ -1383,7 +1418,14 @@ class ChangeState:
 
     @property
     def words(self) -> str:
+        if self.state == ACTIVE and self.change.service == "stripe" and self._held():
+            return "Saved; no payment is taken with it while live payments are off"
         return STATE_WORDS[self.state]
+
+    def _held(self) -> bool:
+        """This very change saved the live key that waits; not a removal or an older key."""
+        key = state().values.get("STRIPE_SECRET_KEY")
+        return key is not None and key.change.pk == self.change.pk and live_key_held()
 
 
 @dataclass
@@ -1713,6 +1755,16 @@ def portal_names(service_key: str) -> list[str]:
     ]
 
 
+def removable_names(service_key: str) -> list[str]:
+    """The names Remove takes out: not the sender while another email method
+    is sending, because the email services share it (D-EMAIL-BACKUP)."""
+    service = BY_KEY[service_key]
+    names = portal_names(service_key)
+    if service.method and service.method != sending_method():
+        names = [n for n in names if n != "DEFAULT_FROM_EMAIL"]
+    return names
+
+
 @sensitive_variables("values")
 def server_values(service_key: str) -> dict:
     """The server's own (.env) settings for a service, as ``candidate`` takes them."""
@@ -1735,7 +1787,7 @@ def server_only(service_key: str):
 
 def override_note(service_key: str) -> str:
     """For the server scripts: say when the portal's values win over .env."""
-    names = [n for n in portal_names(service_key) if n not in IMPLIED_NAMES]
+    names = [n for n in removable_names(service_key) if n not in IMPLIED_NAMES]
     if not names:
         return ""
     return (
@@ -1773,7 +1825,10 @@ def secrets_to_retype(service_key: str, values: dict) -> list[str]:
     return [
         f.label
         for f in service.fields
-        if f.kind == SECRET and values.get(f.name) in (None, "") and get(f.name) not in (None, "")
+        # is_set, not get: a saved worker-only secret reads as empty in web
+        # but the worker would still use it (CodeRabbit sweep), so it too
+        # must be typed again for a new endpoint, without web opening it.
+        if f.kind == SECRET and values.get(f.name) in (None, "") and is_set(f.name)
     ]
 
 
@@ -1896,6 +1951,31 @@ def _require(actor, action):
     policy.require(actor, action)
 
 
+ROTATING_WORDS = (
+    "The server is replacing the key that protects saved keys. Nothing was saved: try again in "
+    "a few minutes."
+)
+_ROTATING_KEY = "credentials:kek-rotating"
+ROTATING_SECONDS = 15 * 60  # an interrupted replacement never blocks saving for longer
+
+
+def rotating() -> bool:
+    """The server is replacing CREDENTIALS_KEK: a key saved now could be sealed under a
+    key about to be retired (CodeRabbit sweep signin-security F002)."""
+    from django.core.cache import cache
+
+    return bool(cache.get(_ROTATING_KEY))
+
+
+def mark_rotating(on: bool) -> None:
+    from django.core.cache import cache
+
+    if on:
+        cache.set(_ROTATING_KEY, 1, ROTATING_SECONDS)
+    else:
+        cache.delete(_ROTATING_KEY)
+
+
 @sensitive_variables("values", "clean")
 def save(
     actor,
@@ -1921,6 +2001,8 @@ def save(
         raise CredentialError("Unknown service.")
     if not can_save():
         raise CredentialError(MISSING_KEYS_WORDS)
+    if rotating():
+        raise CredentialError(ROTATING_WORDS)
     if _rate_limited(actor):
         _audit(
             "system.credential_refused",
@@ -2173,7 +2255,8 @@ def stripe_step(values: dict | None = None) -> str:
     * ``first``: no Stripe key has been in use (none in the portal or the
       server's ``.env``, no account pinned): one sysadmin, the board told;
     * ``live_on``: the key in use is a test key (or none) and the new one is
-      live, so this switches live payments on: one sysadmin, the board told;
+      live: one sysadmin, the board told. Payments start with it, or once
+      Allow live payments is on (D-LIVE-KEY-EARLY);
     * ``change``: every other change of existing keys: one other board
       member confirms it (in person, a tick and a fresh check), and it goes
       live on that confirmation; the board is emailed at once.
@@ -2185,6 +2268,13 @@ def stripe_step(values: dict | None = None) -> str:
     if new.startswith(LIVE_PREFIXES) and not current.startswith(LIVE_PREFIXES):
         return STRIPE_LIVE_ON
     return STRIPE_CHANGE
+
+
+def live_key_held() -> bool:
+    """The Stripe key in use is live and waits for Allow live payments."""
+    from payments import providers
+
+    return providers.config().held
 
 
 # --- Association inbox (D171, owner's decision 2026-12-04) ---------------------------------
@@ -2404,9 +2494,27 @@ def make_vendor_key(actor, *, rotate: bool = False, request=None):
     """Make the vendor document key in the portal (D79, D93): 48 random bytes,
     nothing typed or shown. ``rotate`` keeps the current key (and the older
     ones) as fallbacks and re-encrypts stored documents in the background."""
+    from core.locks import lock
+    from core.models import CredentialChange
+
+    refused = None
+    with transaction.atomic():
+        # One at a time, reading the keys afresh under the lock: two rotations at once
+        # would each keep only the older key and lose the files sealed in between
+        # (BUG-007; CodeRabbit sweep signin-security F021).
+        lock(CredentialChange, "vendor_key")
+        forget()
+        try:
+            return _new_vendor_key(actor, rotate=rotate, request=request)
+        except CredentialError as exc:
+            refused = exc  # raised once this commits, so the refusal's audit row stays
+    raise refused
+
+
+@sensitive_variables("new", "current", "fallbacks")
+def _new_vendor_key(actor, *, rotate: bool, request):
     import secrets
 
-    forget()  # never a 15-second-old copy: another process may just have rotated (BUG-007)
     current = get("VENDOR_DOCUMENT_KEY") or ""
     if current and not rotate:
         raise CredentialError("A vendor document key is already set: use Rotate to replace it.")
@@ -2522,7 +2630,8 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
     if getattr(actor, "pk", None) and _rate_limited(actor):
         raise CredentialError("Too many changes in the last hour. Try again later.")
     before = snapshot()
-    names = portal_names(service_key)
+    # The operator's command takes out everything the service saved.
+    names = portal_names(service_key) if from_server else removable_names(service_key)
     named = _named_values(service, before)
     if not names:
         raise CredentialError(f"Nothing is saved in the portal for {service.label}.")
@@ -2605,6 +2714,21 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
                 f"{' on the server' if from_server else ''}. The server's own settings, if "
                 "any, apply again."
             )
+            if service.key == "payments_live":
+                # The server's settings never switch live payments on (#480 SIR-517).
+                was_on = _live_was_on(before)
+                subject = f"Live payments {'switched' if was_on else 'stay'} off: {service.label}"
+                body = (
+                    f"{_name(actor)} removed the saved Allow live payments choice"
+                    f"{' on the server' if from_server else ''}. "
+                    + (
+                        "No new online or automatic payment can start until a sysadmin "
+                        "switches live payments on again. If you did not expect this, contact "
+                        "the sysadmin and the board."
+                        if was_on
+                        else "Live payments were off already, so nothing changes for owners."
+                    )
+                )
         # The notice goes through the settings in effect before the change,
         # except the server operator's removal, which restores the server's.
         notice_state = None if from_server else before
@@ -2665,6 +2789,13 @@ def _alone_in_setup(actor, change, request) -> bool:
     as a board member with a fresh second factor (D112)."""
     from core import approval_rules
 
+    if change.service == "stripe" and settings.DEPLOYMENT_STAGE == "production":
+        from core import setup_mode
+
+        if setup_mode.reopened():
+            # As setup_mode.refuse_live_keys: never one person's, for a
+            # change saved before setup mode was reopened too.
+            return False
     return getattr(actor, "pk", None) == change.requested_by_id and bool(
         approval_rules.fallback(_change_rule(change), actor, request)
     )
@@ -2799,7 +2930,11 @@ def decide(actor, change, decision: str, *, request=None, confirmed_in_person: b
         f"{_name(change.requested_by)} on {_when(change.requested_at)}."
     )
     if after.state == ACTIVE:
-        body += " It is now in use."
+        body += (
+            " It is saved, but no payment can be taken with it while live payments are off."
+            if service.key == "stripe" and live_key_held()
+            else " It is now in use."
+        )
     elif after.state == WAITING:
         body += f" It takes effect on {_when(after.active_at)} (the waiting period)."
     elif after.state == PENDING and decision == "approve":
@@ -2861,6 +2996,8 @@ def _tell_board_saved(
     sole: bool = False,
     inbox_first: bool = False,
 ) -> None:
+    from payments import providers
+
     names = ", ".join(sorted(f.label for f in service.fields if _in_change(change, f.name)))
     chosen = bool(service.method) and _in_change(change, "EMAIL_PROVIDER")
     what = "setting" if service.audit_values else "key"
@@ -2906,6 +3043,16 @@ def _tell_board_saved(
             f"It goes live at once on that confirmation; without one it lapses in "
             f"{APPROVAL_HOURS} hours. If you did not expect this, refuse it."
         )
+        if providers.live_payments_wait():
+            body += " Live payments are off, so no payment is taken until they are switched on."
+    elif step in (STRIPE_FIRST, STRIPE_LIVE_ON) and live_key_held():
+        # D-LIVE-KEY-EARLY: saved ahead, with Allow live payments off.
+        subject = f"Live key saved, not in use yet: {service.label}"
+        body += (
+            f" It is a live Stripe key for the account ending {change.account_ref[-4:]}, which is "
+            f"now pinned. {providers.waits_words()} The board is told when live payments are "
+            "switched on. If you did not expect this, contact the sysadmin and the board."
+        )
     elif step == STRIPE_LIVE_ON:
         subject = f"Live payments switched on: {service.label}"
         body += (
@@ -2920,9 +3067,21 @@ def _tell_board_saved(
     ):
         subject = f"Live payments switched on: {service.label}"
         body += (
-            " Live Stripe keys are now accepted, so owners' payments can be real money. One "
+            " Owners' payments can now be real money: at once if a live Stripe key is "
+            "already in use, otherwise as soon as one is. One "
             "sysadmin may do this with a fresh passkey or app check; it took effect at "
             "once. If you did not expect this, contact the sysadmin and the board."
+        )
+    elif service.key == "payments_live" and not _live_was_on(before):
+        subject = f"Live payments stay off: {service.label}"
+        body += " Live payments were off already, so nothing changes for owners."
+    elif service.key == "payments_live":
+        subject = f"Live payments switched off: {service.label}"
+        body += (
+            " No new online or automatic payment can start. A Stripe payment page an owner "
+            "already opened can still be paid for up to 24 hours, and the portal records nothing "
+            "from Stripe until live payments are on again. If you did not expect this, contact "
+            "the sysadmin and the board."
         )
     elif inbox_first:
         subject = f"Connected: {service.label} (first connection)"
@@ -2935,6 +3094,10 @@ def _tell_board_saved(
             "expect this, contact the sysadmin and the board."
         )
     elif step == STRIPE_FIRST:
+        cfg = providers.config()
+        if cfg.available and cfg.livemode:
+            subject = f"Live payments switched on: {service.label}"
+            body += " It is a live key and live payments are allowed: owners' payments are real."
         body += (
             " These are the association's first Stripe keys, so one sysadmin set them up and "
             f"they are in use at once; the Stripe account ending {change.account_ref[-4:]} is "
@@ -2971,7 +3134,22 @@ def _tell_board_saved(
                 " It took effect at once because no other board member has signed in with a "
                 "second factor yet to approve it."
             )
+    if (
+        service.key == "stripe"
+        and not change.approvals_needed
+        and live_key_held()
+        and step not in (STRIPE_FIRST, STRIPE_LIVE_ON)  # said above for those
+    ):
+        body += f" {providers.waits_words()}"
     _tell_board(subject, body, change, before=before)
+
+
+def _live_was_on(before: State | None) -> bool:
+    """Whether live payments were allowed before a change of Allow live payments."""
+    from payments import providers
+
+    with as_of(before):
+        return providers.live_allowed()
 
 
 def _in_change(change, name) -> bool:
@@ -3019,7 +3197,7 @@ def overview(service: Service) -> dict:
         "configured": in_portal or on_server,
         "on_server_only": on_server,
         # Only what this service saved (the other email service's sender is not "here").
-        "any_portal": bool(portal_names(service.key)),
+        "any_portal": bool(removable_names(service.key)),
         "unreadable": any(r["unreadable"] for r in rows),
         "pending": [cs for cs in history if cs.state in (PENDING, WAITING)],
         "history": history[:10],
@@ -3104,6 +3282,15 @@ def _server_value(name: str):
 
 def _server_shown(f: Field) -> str:
     value = _server_value(f.name)
+    if f.name == "PAYMENTS_LIVE_ALLOWED":
+        # Only the portal's own choice switches live payments on (#480 SIR-510).
+        from payments import providers
+
+        return (
+            "holds live payments off, whatever is chosen here"
+            if providers.server_brake()
+            else "allows nothing by itself: live payments are off until Allowed is saved here"
+        )
     return str(value)[:200] if value not in (None, "") else ""
 
 

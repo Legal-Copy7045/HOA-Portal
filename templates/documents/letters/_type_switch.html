@@ -1,0 +1,4 @@
+{% comment %}D-LETTER-TYPES (owner 2026-12-22): the two types of board letter, at the top of each one's start page. `current` is "outside" or "annual".{% endcomment %}<nav class="subnav" aria-label="Type of letter" data-testid="letter-type">
+    <a href="{% url 'board_letter_new' %}"{% if current == "outside" %} aria-current="page"{% endif %}>To a person or company</a>
+    <a href="{% url 'presidents_letters' %}"{% if current == "annual" %} aria-current="page"{% endif %}>Annual Board Letter</a>
+  </nav>

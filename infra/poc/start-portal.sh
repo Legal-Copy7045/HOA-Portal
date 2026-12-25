@@ -36,6 +36,7 @@ if [ "$(stat -c %a .env)" != "600" ]; then
 fi
 
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 
 # Settings added since this .env was made (decision D21). Only missing keys
 # are added; anything already set is left as it is. Through env_add_missing
@@ -43,6 +44,7 @@ COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f 
 # no newline would glue the new setting onto that line (e.g. a password).
 # shellcheck source=infra/poc/lib.sh
 source "$APP_DIR/infra/poc/lib.sh"
+ensure_app_dir .env "$APP_DIR"
 add_setting() {
   local key="$1" value="$2"
   if ! grep -q "^${key}=" .env; then
@@ -79,7 +81,7 @@ if grep -q '^DEPLOYMENT_STAGE=poc' .env; then
 fi
 if grep -q '^DOCUMENT_SCANNER=none' .env; then
   echo "Switching malware scanning on (ClamAV container)"
-  sed -i 's/^DOCUMENT_SCANNER=none/DOCUMENT_SCANNER=clamd/' .env
+  env_update .env DOCUMENT_SCANNER clamd
   NEEDS_RESCAN=1
 fi
 # The local file store is used unless .env points at Cloudflare R2 (an empty
@@ -90,10 +92,10 @@ if ! grep -qE '^S3_ENDPOINT_URL=https://[^ ]*r2\.cloudflarestorage\.com' .env; t
 fi
 add_setting DOCUMENT_SCANNER clamd
 add_setting DOCUMENT_CLAMD_ADDRESS clamav:3310
-sed -i 's/^DOCUMENT_CLAMD_ADDRESS=$/DOCUMENT_CLAMD_ADDRESS=clamav:3310/' .env
-sed -i 's/^DOCUMENT_REQUIRE_CLEAN_SCAN=false/DOCUMENT_REQUIRE_CLEAN_SCAN=true/' .env
+if grep -q '^DOCUMENT_CLAMD_ADDRESS=$' .env; then env_update .env DOCUMENT_CLAMD_ADDRESS clamav:3310; fi
+if grep -q '^DOCUMENT_REQUIRE_CLEAN_SCAN=false' .env; then env_update .env DOCUMENT_REQUIRE_CLEAN_SCAN true; fi
 add_setting DOCUMENT_REQUIRE_CLEAN_SCAN true
-sed -i 's/^LEDGER_LATE_FEES_ENABLED=false/LEDGER_LATE_FEES_ENABLED=true/' .env
+if grep -q '^LEDGER_LATE_FEES_ENABLED=false' .env; then env_update .env LEDGER_LATE_FEES_ENABLED true; fi
 
 # Show the deployed commit on the sysadmin status page. The checkout belongs to
 # the app user; safe.directory lets root read it even without its own git
@@ -147,6 +149,12 @@ cloudflared_edge_only
 # The outbound firewall (D101) follows the networks compose just made; only
 # where harden-host.sh installed it.
 egress_firewall_refresh
+# D-TUNNEL-GUARD: the tunnel must connect. A new cloudflared that does not is
+# held back at once and the last version that connected is put back; the
+# agent keeps watching every minute after this.
+echo "==> Checking the tunnel connects"
+bash "$APP_DIR/infra/poc/image-guard.sh" verify \
+  || echo "WARNING: the tunnel check did not finish; the server agent checks it again within a minute." >&2
 
 # cloudflared is pinned in docker-compose.tunnel.yml and updated by a
 # Dependabot pull request plus the normal portal update (D57). Remove the old
@@ -160,6 +168,9 @@ fi
 
 echo "==> Installing the update agent (System status: update available / install)"
 install_agent_units "$APP_DIR"
+# D-UPDATES: the weekly guarded update of Docker and Falco (host-updates.sh).
+bash "$APP_DIR/infra/poc/host-updates.sh" install-timer \
+  || echo "WARNING: the weekly Docker and Falco update timer was not installed; the next start tries again." >&2
 # The health check timer also watches the agent (D136, agent-watchdog.sh):
 # installed or refreshed on every start, so an update brings it.
 bash "$APP_DIR/infra/poc/health-timer.sh" >/dev/null
@@ -188,3 +199,13 @@ echo
 echo "Tunnel log (last lines; look for 'Registered tunnel connection'):"
 "${COMPOSE[@]}" logs --tail 5 --no-log-prefix cloudflared | grep -v -i token || true
 echo
+# The web site, its worker and the database have to run; the virus scanner may
+# still be fetching its signatures and the tunnel has its own check above.
+# Exit 14 tells update-portal.sh the start did not finish.
+# The worker has no health check, so it is looked at twice (portal_services_down).
+wait_services_ready "${START_READY_SECONDS:-180}" postgres web worker || true
+DOWN="$(portal_services_down)"
+if [ -n "$DOWN" ]; then
+  echo "ERROR: not running: $DOWN. See the status above and docker compose logs." >&2
+  exit 14
+fi

@@ -37,7 +37,6 @@ AREAS: dict[str, Guide] = {
     ),
     "Board agenda": Guide(10, "the board's agenda cannot move on until this is settled."),
     "Resolutions and policies": Guide(10, "a resolution needs the board's vote, and yours counts."),
-    "Annual Board Letter": Guide(5, "a letter to owners waits for a board member to approve it."),
     "Invoices": Guide(4, "a bill cannot be paid until board members approve it."),
     "Homes and owners": Guide(5, "a home's record needs a board member to confirm a change."),
     "Common area bookings": Guide(3, "a neighbor is waiting to hear if their booking is approved."),
@@ -66,6 +65,7 @@ AREAS: dict[str, Guide] = {
     "People": Guide(5, "someone's access waits for a board member to finish it."),
     "Paper mail": Guide(5, "an official notice must still reach an owner by mail."),
     "Signatures": Guide(3, "a document waits for your signature to become the official record."),
+    "Board letters": Guide(3, "a letter in the board's name waits for its next step."),
     "Review moderation": Guide(4, "a vendor review waits for the board before owners can see it."),
     "Committees": Guide(
         2, "a committee's proposed sender name waits for a board member to accept or decline it."

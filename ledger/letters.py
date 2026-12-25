@@ -3,7 +3,8 @@
 Laid out like the association's existing paper: letterhead, date, the owners'
 names and mailing address, a "RE:" line, the letter, the signature block; and
 an account statement in plain words (D43): the amount due and the date to pay
-by, what it is made of, what is paid ahead, how to pay (with a "Pay online"
+by, what it is made of (unless that only repeats the activity, catch-up #343),
+what is paid ahead, how to pay (with a "Pay online"
 QR code when online payments are on), the dated running-balance activity and
 a tear-off remittance slip.
 
@@ -15,8 +16,10 @@ prints and mails; each generation is audited.
 
 from __future__ import annotations
 
+import calendar
 import datetime
 import re
+from dataclasses import dataclass
 
 from django.utils import timezone
 
@@ -117,9 +120,13 @@ def _days_text(days: int) -> str:
     return f"{word} ({days})" if word else str(days)
 
 
-def _recipients(lot: Lot):
+def _recipients(lot: Lot, account_id: int | None = None):
     """Owners' names and the mailing address (an owner's own mailing address
-    if they gave one, else the lot)."""
+    if they gave one, else the lot), and the number of the account the letter
+    is about: ``account_id``, else the one open today (with a sale recorded
+    ahead that is still the seller's)."""
+    from ledger.accounts import current_account_id
+
     with system_access("letter recipients"):
         owners = list(
             Ownership.objects.active()
@@ -131,6 +138,7 @@ def _recipients(lot: Lot):
         # D44: an owner's own postal address (structured, else one typed
         # before D44), else the home's address.
         from community.services import home_mailing_address, postal_address
+        from ledger.accounts import current_account_id
 
         mailing = ""
         for p in people:
@@ -138,7 +146,8 @@ def _recipients(lot: Lot):
             if source in ("structured", "old"):
                 mailing = address
                 break
-        account = Account.objects.filter(lot=lot, closed_on__isnull=True).first()
+        # The account open today, also once a later sale is on record (0.161 review SEC-003).
+        account = Account.objects.filter(pk=account_id or current_account_id(lot.pk)).first()
     names = " & ".join(p.display_name for p in people) or "The Owner"
     salutation = people[0].display_name if people else "Owner"
     address = mailing or home_mailing_address(lot)
@@ -159,6 +168,9 @@ STATEMENT_MARGIN = 54  # 3/4 inch, so a typical statement fits on one page (D43)
 _M = (pdf.MONEY_W, ">")
 _MADE_OF = [(11, "<"), (pdf.FLEX, "<"), (12, "<"), _M, _M]
 _ACTIVITY = [(12, "<"), (pdf.FLEX, "<"), _M, _M, _M]
+# The room for what happened, and the month a charge's title ends with.
+_WHAT_W = pdf.ROW_CHARS - 12 - 3 * pdf.MONEY_W - 4 * pdf.COL_GAP
+_LONG_MONTH = re.compile(rf"\b({'|'.join(calendar.month_name[1:])}) (\d{{4}})$")
 _SLIP = [(pdf.FLEX, "<"), (17, "<"), (16, ">")]
 _AHEAD = [(30, "<"), (16, "<"), _M, (pdf.FLEX, "<")]
 _COMING = [(11, "<"), (pdf.FLEX, "<"), (16, "<"), _M]
@@ -170,8 +182,9 @@ def _g(cols, *cells) -> str:
 
 
 def _rows(style: str, cols, *cells) -> list[tuple[str, str]]:
-    """One table row, its description wrapped onto further rows."""
-    return [(style, line) for line in pdf.grid_rows(list(cells), cols)]
+    """One table row, its description wrapped whole onto further rows (200
+    characters at most, so no word of a charge is lost)."""
+    return [(style, line) for line in pdf.grid_rows(list(cells), cols, max_lines=12)]
 
 
 def _long(d: datetime.date) -> str:
@@ -207,45 +220,52 @@ def _activity_text(entry, online: dict[int, str] | None = None) -> str:
         text = entry.description
     if entry.kind == "payment" and entry.reference:
         text = f"{text} #{entry.reference}"
-    return _one_line(text)
+    text = _one_line(text)
+    if entry.kind == "assessment" and len(text) > _WHAT_W:
+        # "... - Dec 2026" rather than a second line for the year.
+        text = _LONG_MONTH.sub(lambda m: f"{m[1][:3]} {m[2]}", text)
+    return text
+
+
+def _online_from() -> str:
+    """What a statement made before the portal takes any money adds to "Pay
+    online": the first day it does (#457 SIR-536); "" from then on."""
+    from ledger import go_live
+
+    return go_live.online_from()
 
 
 def _pay_online(lot: Lot):
     """The "Pay online" QR block, or None when online payments are not
     usable or the site address is unknown (D43)."""
     from core.qr import matrix
-    from payments.services import fee_summary, statement_pay_url
+    from payments.services import fees_short, statement_pay_url
 
     url = statement_pay_url(lot)
     if not url:
         return None
-    from payments.services import ONLINE_METHODS
 
     return pdf.QrBlock(
         matrix(url),
         caption=(
-            "**Pay online: the quickest way to pay**",
-            f"Scan the code, or sign in at {pdf.portal_address()} and open My account.",
-            f"Pay {ONLINE_METHODS}. {fee_summary()}",
-            "Card payments usually clear within a day, bank transfers within a few business days.",
+            f"**Pay online{_online_from()}: the quickest way to pay**",
+            fees_short(),
         ),
+        steps=(("Scan, or sign in at", pdf.portal_address()), ("Then open", "My account")),
     )
 
 
 def _pay_code_block(lot: Lot, account: int | None = None):
     """A mailed statement's pay code and QR code (D-PAY-CODE, feature
     ``statement_pay_codes``): a new code for every statement printed; it lets
-    whoever holds it pay this home's amount due without signing in. None while
-    the feature is off, and for a home where an owner has a sign-in (owner
-    2026-12-20: only for people without an account; they get the usual
-    "Pay online" code instead)."""
-    from payments import pay_codes
-
-    if not pay_codes.enabled() or pay_codes.home_has_login(lot.pk):
-        return None
+    whoever holds it pay this home's amount due without signing in. The
+    caller (``statement_qr``) checks the feature is on and that no owner of
+    the home has a sign-in (owner 2026-12-20: only for people without an
+    account). None when no code could be issued."""
     from accounts.rollout import format_code
     from core.qr import matrix
-    from payments.services import ONLINE_METHODS, fee_summary
+    from payments import pay_codes
+    from payments.services import fees_short
 
     raw = pay_codes.issue(lot, account=account)
     if not raw:
@@ -253,13 +273,71 @@ def _pay_code_block(lot: Lot, account: int | None = None):
     return pdf.QrBlock(
         matrix(pay_codes.open_url(raw)),
         caption=(
-            "**Pay online: no sign-in needed**",
-            f"Scan the code, or go to {pdf.plain(pay_codes.entry_url())} and type "
-            f"**{format_code(raw)}**.",
-            f"Pay {ONLINE_METHODS}. {fee_summary()}",
-            "This code only lets you pay this home's amount due. Keep it private.",
+            f"**Pay online{_online_from()}: no sign-in needed**",
+            f"{fees_short()} Keep your pay code private.",
+        ),
+        steps=(
+            ("Scan, or go to", pdf.short_address(pay_codes.entry_url())),
+            ("Your pay code", format_code(raw)),
         ),
     )
+
+
+def _pay_page_block():
+    """The /pay page's QR code, for a statement of a home without a sign-in
+    that carries no pay code of its own (an emailed copy, a preview, or a
+    copy the board prints for the home: codes are only made for the final
+    mailed print, release 0.146 review SIR-001/SIR-505). It never promises a
+    code: an owner without one is told whom to ask."""
+    from core.qr import matrix
+    from payments import pay_codes
+    from payments.services import fees_short
+
+    contact = pdf.board_contact()
+    ask = f"No code? Contact {pdf.plain(contact)}." if contact else "No code? Ask the board."
+    return pdf.QrBlock(
+        matrix(pay_codes.entry_url()),
+        caption=(
+            f"**Pay online{_online_from()}: no sign-in needed**",
+            f"Type the pay code from your latest statement or statement email. {ask}",
+            fees_short(),
+        ),
+        steps=(("Scan, or go to", pdf.short_address(pay_codes.entry_url())),),
+    )
+
+
+def statement_qr(lot: Lot, account, *, pay_code: bool):
+    """The one QR code on a statement (owner 2026-12-20: "every printed
+    statement/mailed statement should include a QR code that either takes
+    them to login to pay (if there's an active account), or to the /pay
+    page"), or None when online payments are not usable.
+
+    A statement of a home where no owner has signed up, while pay codes are
+    on, goes to the pay page (signing in would lead nowhere): with its own
+    new code when it is the final mailed print of the account open today
+    (SIR-501: a former owner's statement must never pay the buyer's
+    account), else the plain /pay page (an emailed copy, a preview, a copy
+    the board prints). Every other statement goes to sign in and pay
+    (``_pay_online``): a home with an account; while pay codes are off, as
+    /pay does not exist then; and a former owner's statement, as /pay only
+    ever pays the account open today."""
+    from ledger.accounts import current_account_id
+    from payments import pay_codes
+
+    if (
+        account == current_account_id(lot.pk)
+        and pay_codes.enabled()
+        and not pay_codes.home_has_login(lot.pk)
+    ):
+        block = _pay_code_block(lot, account) if pay_code else None
+        return block or _pay_page_block()
+    return _pay_online(lot)
+
+
+def _home_signed_up(lot: Lot) -> bool:
+    from payments import pay_codes
+
+    return pay_codes.home_has_login(lot.pk)
 
 
 def _checks_accepted() -> bool:
@@ -275,7 +353,7 @@ def _no_check_how_to_pay(profile) -> str:
 
     if online_payments_enabled():
         return (
-            f"**Pay online:** go to {pdf.portal_address()}, sign in and open "
+            f"**Pay online{_online_from()}:** go to {pdf.portal_address()}, sign in and open "
             f"My account. Pay {ONLINE_METHODS}."
         )
     contact = (profile.letter_contact or "").strip()
@@ -306,6 +384,8 @@ def statement_paragraphs(
     mode: str = OWNER_STATEMENT,
     paper_fee: tuple = (),
     pay_code: bool = False,
+    side: tuple = (),
+    certified: bool = False,
 ) -> tuple[list, int]:
     """The statement page of the current owners' account (D33-acctfix-1: a
     former owner's entries and credit are never on it); returns (paragraphs,
@@ -313,10 +393,12 @@ def statement_paragraphs(
 
     Laid out for someone who is not an accountant (D43): a box with the
     amount due and the date to pay by (or the credit), what that amount is
-    made of (each open charge and what is left on it), what is paid ahead,
+    made of (each open charge and what is left on it; left out when it would
+    only repeat the activity, catch-up #343), what is paid ahead,
     how to pay (a "Pay online" QR code when online payments are on, and by
     check), the account activity with a running balance, and the tear-off
-    slip at the foot of the last page. Amounts and entries are exactly the
+    slip at the foot of the last page. A ``certified`` one goes by mail whatever they
+    choose, so it never asks (#553). Amounts and entries are exactly the
     account's; only the wording and layout are the statement's own."""
     from ledger import allocation
     from ledger.accounts import MOVED_AWAY, account_q, current_account_id
@@ -329,14 +411,24 @@ def statement_paragraphs(
     if mode not in (OWNER_STATEMENT, FOR_RESALE_CERTIFICATE):
         raise ValueError("Unknown statement mode.")
     certificate = mode == FOR_RESALE_CERTIFICATE
-    names, _salutation, address, account_number = _recipients(lot)
+    names, _salutation, address, account_number = _recipients(lot, account)
     if recipient is not None:
         # A paper statement (0.55) names the owners on that letter and the
         # address it is mailed to.
         names, address = recipient
     # ``account``: one ownership account (a resale certificate's, pinned when
     # it was requested, review C-1); else the account open today.
-    account = account or current_account_id(lot.pk)
+    # What a closed account's statement leaves out is about today's owners: the
+    # next charge, the past-due message and the go-live line (0.169 review EXP-002).
+    current = current_account_id(lot.pk)
+    account = account or current
+    ours = account == current
+    if not ours:
+        with system_access("statement: the account's number"):
+            account_number = (
+                Account.objects.filter(pk=account).values_list("number", flat=True).first()
+                or account_number
+            )
     if certificate:
         names, address = _account_owners(account, lot)
     with system_access("statement entries"):
@@ -348,6 +440,7 @@ def statement_paragraphs(
         forward = sum(mine.filter(posted_on__lt=since).values_list("amount_cents", flat=True))
         entries = list(mine.filter(posted_on__gte=since, posted_on__lte=as_of))
     balance = forward + sum(e.amount_cents for e in entries)
+    stamped = pdf.current_layout() == pdf.STAMPED
     amount = max(balance, 0)
     street = _one_line(lot.street_address)
 
@@ -376,21 +469,35 @@ def statement_paragraphs(
     # then the owners at the envelope window.
     # Compact (D180): the account number and the home beside the window.
     title = "Opening statement" if opening is not None else "Account statement"
+    # Mailed on its own first page: a small "Go paperless" box beside the address
+    # instead of the prefer-email box (owner 2026-12-23). A former owner's
+    # statement is worded for no single home, as that box is.
+    paperless = (
+        pdf.paperless_box("statement", lot=lot, account=account_number, ask_board=not ours)
+        if stamped and mailed and not certified
+        else None
+    )
     paras: list = pdf.letter_top(
+        paperless=paperless,
         recipient=[
             pdf.plain(names),
             *[pdf.plain(x.strip()) for x in address.splitlines() if x.strip()],
         ],
         # A little more room between the title and the names (owner 2026-12-08).
-        above=[("title", f"{title} as of {_long(as_of)}"), ("space", ""), ("gap", ""), ("gap", "")],
+        above=[
+            ("title", f"{title} as of {_long(as_of)}"),
+            *([] if stamped else [("space", ""), ("gap", ""), ("gap", "")]),
+        ],
         side=(
             [f"Home **{pdf.plain(_one_line(lot.legal_label))}**"]
             if certificate
             else [
                 f"Account number **{pdf.plain(account_number)}**",
                 f"Home **{pdf.plain(_one_line(lot.legal_label))}**",
+                *side,
             ]
         ),
+        later=f"{title} as of {_long(as_of)} | {street} | Account number {account_number}",
     )
     # The opening statement (D169): what was carried over first.
     paras += list(opening or [])
@@ -411,10 +518,11 @@ def statement_paragraphs(
     elif balance < 0:
         paras.append(("big", f"You have a credit of {format_cents(-balance)}. Nothing to pay."))
         see = " (see Paid ahead below)" if dues_cents else ""
-        paras.append(("normal", f"Your credit pays your next charges automatically{see}."))
+        if ours:  # the home's next charges are never a former owner's (SIR-652)
+            paras.append(("normal", f"Your credit pays your next charges automatically{see}."))
     else:
         paras.append(("big", "Nothing to pay. Thank you."))
-    if dues_cents:
+    if dues_cents and ours:
         nxt = upcoming_charges(0, lot_id=lot.pk, months=1, on=as_of)
         text = term_text(
             f"The monthly {{term}} of {format_cents(dues_cents)} is due on the {_ordinal(due_day)}"
@@ -427,14 +535,34 @@ def statement_paragraphs(
         else:
             text += f" of each month; the next is due {_long(nxt[0].due_on)}." if nxt else "."
         paras.append(("note", text))
-    past_due_amount = _past_due(lot, as_of)
+    past_due_amount = _past_due(lot, as_of) if ours else 0
     if past_due_amount > 0:
         message = fill(template(LetterKind.STATEMENT).body, _values(lot, past_due_amount))
         paras.append(("note", pdf.plain(message)))
+    if (paperless is not None or certified) and paper_fee:
+        # What this paper copy cost (D-PAPERFEE), next to the amount due.
+        paras.append(("note", f"**{pdf.plain(' '.join(paper_fee))}**"))
     paras.append(("box_end", ""))
+    after_box = len(paras)
 
-    # 2. What the amount is made of.
-    if due_rows or before or balance > 0:
+    # 2. What the amount is made of. Left out when it would only repeat the account activity
+    # below (owner 2026-12-20, catch-up #343): nothing brought forward, no payments or credits
+    # in the period, and every open charge due is new on this statement. A resale
+    # certificate's attachment has no activity, so it always keeps it.
+    new_here = {e.pk for e in entries}
+    only_repeats = (
+        not certificate
+        and balance > 0
+        and forward == 0
+        and not before
+        and bool(entries)
+        and all(e.amount_cents > 0 for e in entries)
+        and bool(due_rows)
+        and all(getattr(c.entry, "pk", None) in new_here for c in due_rows)
+        and all(c.open_cents == c.original_cents for c in due_rows)
+        and balance == sum(c.open_cents for c in due_rows)
+    )
+    if (due_rows or before or balance > 0) and not only_repeats:
         paras += [
             ("subheading", "What this amount is made of"),
             ("rowhead", _g(_MADE_OF, "Charge", "What for", "Was due", "Charged", "Left to pay")),
@@ -470,7 +598,9 @@ def statement_paragraphs(
 
     # 3. Paid ahead (a prepayment draws down month by month, D30) and
     # charges not due yet.
-    credit_left = allocation.unapplied_credit(lot.pk, account=account) if balance < 0 else 0
+    credit_left = (
+        allocation.unapplied_credit(lot.pk, account=account) if balance < 0 and ours else 0
+    )
     covered = []
     if credit_left and dues_cents:
         months = min(12, credit_left // dues_cents + 1)
@@ -568,6 +698,7 @@ def statement_paragraphs(
     remit = [line.strip() for line in (profile.remit_to or "").splitlines() if line.strip()] or [
         profile.legal_name
     ]
+    how_to_pay = len(paras)
     paras.append(("subheading", "How to pay"))
     # D-PAY-CODE: a printed statement carries its own new pay code (pay
     # without signing in) while the feature is on.
@@ -575,11 +706,7 @@ def statement_paragraphs(
     # SIR-001/SIR-505): never a download, preview, notice or reprint, so
     # nobody can make a working code at will. Only for the account open today
     # (SIR-501: a former owner's statement must never pay the buyer's account).
-    qr = (
-        _pay_code_block(lot, account)
-        if mailed and pay_code and account == current_account_id(lot.pk)
-        else None
-    ) or _pay_online(lot)
+    qr = statement_qr(lot, account, pay_code=pay_code)
     online = qr is not None or online_payments_enabled()
     # The tear-off slip's head follows online payments (friendly wording 0.86.0);
     # kept here because `online` is reused for the activity table below.
@@ -604,12 +731,15 @@ def statement_paragraphs(
         paras.append(("note", _no_check_how_to_pay(profile)))
     from ledger import go_live
 
-    grace = go_live.owner_line(lot.pk)
+    grace = go_live.owner_line(lot.pk) if ours else ""
     if grace:
         paras.append(("note", pdf.plain(grace)))
-    if not mailed and not past_due_amount:
+    if ours and not mailed and not past_due_amount and _home_signed_up(lot):
         # The copy read on the portal or by email: no phone number (owner
         # 2026-12-03); questions go to Ask the board, a logged request.
+        # Only where an owner of the home has signed up: an emailed copy to
+        # a home without one points to the board's contact below instead
+        # (owner 2026-12-20: no nudge that leads nowhere).
         paras.append(
             (
                 "note",
@@ -617,68 +747,85 @@ def statement_paragraphs(
                 f"{pdf.portal_address()} and use Ask the board.",
             )
         )
-    elif profile.letter_contact.strip() and not past_due_amount:  # else in the box
-        paras.append(
-            (
-                "note",
-                f"Questions about this statement? Contact {pdf.plain(profile.letter_contact)}.",
-            )
-        )
+    elif not past_due_amount and (profile.letter_contact.strip() or pdf.board_contact()):
+        # else in the box
+        contact = profile.letter_contact.strip() or pdf.board_contact()
+        paras.append(("note", f"Questions about this statement? Contact {pdf.plain(contact)}."))
 
-    if mailed:
+    if mailed and paperless is None and not certified:
         # A statement printed to mail: "Prefer to get these by email?"
         # (owner 2026-12-02). Never on the emailed one.
         # D-PAPERFEE: a statement that carries the board's paper fee says so
         # in the box (``paper_fee``: comms.paper_fee.letter_words).
-        paras += pdf.prefer_email_box("statement", paper_fee)
+        # One QR code per statement (owner 2026-12-20): the box has none when
+        # the statement carries its Pay online code; worded for this home
+        # (no account: ask the board for email, no sign-in needed).
+        # A former owner's statement is worded for no single home (the
+        # current owners' sign-ins say nothing about the seller).
+        current = account == current_account_id(lot.pk)
+        paras += pdf.prefer_email_box(
+            "statement", paper_fee, lot=lot if current else None, qr=qr is None
+        )
 
     # 5. Account activity.
-    activity = [
-        ("subheading", "Account activity"),
-        (
-            "note",
-            "Charges add to what you owe; payments and credits take it down. Balance is the "
-            "total after each line (a minus sign is a credit).",
-        ),
-        ("rowhead", _g(_ACTIVITY, "Date", "What happened", "Charges", "Payments", "Balance")),
-    ]
-    start = owner_since or (entries[0].posted_on if entries else as_of)
-    activity.append(
-        (
-            "row",
-            _g(
-                _ACTIVITY,
-                "",
-                f"Balance brought forward on {_short(start)}",
-                "",
-                "",
-                format_cents(forward),
-            ),
-        )
-    )
-    running = forward
     notes = moved_notes(entries)
     online = owner_entry_text(entries)
-    for e in entries:
-        running += e.amount_cents
-        charge = format_cents(e.amount_cents) if e.amount_cents > 0 else ""
-        payment = format_cents(-e.amount_cents) if e.amount_cents < 0 else ""
-        activity += _rows(
-            "row",
-            _ACTIVITY,
-            _short(e.posted_on),
-            _activity_text(e, online),
-            charge,
-            payment,
-            format_cents(running),
+
+    def activity_from(day: datetime.date | None) -> list:
+        """The account's activity; from ``day`` on, with what came before it in
+        the balance brought forward (None: everything on this statement)."""
+        brought = forward + sum(e.amount_cents for e in entries if day and e.posted_on < day)
+        shown = [e for e in entries if not day or e.posted_on >= day]
+        rows = [
+            ("subheading", "Account activity"),
+            (
+                "note",
+                "Charges add to what you owe; payments and credits take it down. Balance is the "
+                "total after each line (a minus sign is a credit).",
+            ),
+        ]
+        if day:
+            older = f"This shows activity since {_long(day)}. Ask the board for anything older."
+            rows.append(("note", older))
+        rows.append(
+            ("rowhead", _g(_ACTIVITY, "Date", "What happened", "Charges", "Payments", "Balance"))
         )
-        if e.pk in notes:
-            note = notes[e.pk]
-            activity += _rows(
-                "row", _WHOLE, "", f"Note: this line was {note[:1].lower()}{note[1:]}."
+        start = day or owner_since or (entries[0].posted_on if entries else as_of)
+        rows.append(
+            (
+                "row",
+                _g(
+                    _ACTIVITY,
+                    "",
+                    f"Balance brought forward on {_short(start)}",
+                    "",
+                    "",
+                    format_cents(brought),
+                ),
             )
-    if not entries:
-        activity.append(("row", _g(_WHOLE, "", "No activity in this period.")))
+        )
+        running = brought
+        for e in shown:
+            running += e.amount_cents
+            charge = format_cents(e.amount_cents) if e.amount_cents > 0 else ""
+            payment = format_cents(-e.amount_cents) if e.amount_cents < 0 else ""
+            rows += _rows(
+                "row",
+                _ACTIVITY,
+                _short(e.posted_on),
+                _activity_text(e, online),
+                charge,
+                payment,
+                format_cents(running),
+            )
+            if e.pk in notes:
+                note = notes[e.pk]
+                rows += _rows(
+                    "row", _WHOLE, "", f"Note: this line was {note[:1].lower()}{note[1:]}."
+                )
+        if not shown:
+            rows.append(("row", _g(_WHOLE, "", "No activity in this period.")))
+        return rows
 
     # 6. The tear-off slip, at the foot of the last page: for mailing a
     # check, so none while checks are not accepted (owner, 2026-12-01), and
@@ -694,13 +841,58 @@ def statement_paragraphs(
     ]
     if not checks:
         slip = []
+    if stamped and mailed:
+        return _on_own_page(
+            paras[:after_box],
+            paras[after_box:how_to_pay],
+            paras[how_to_pay:],
+            activity_from,
+            slip,
+            None if only_repeats else entries,
+            as_of,
+        ), balance
     # One page when it fits; otherwise page 1 keeps the summary, how to pay
     # and the slip, and the activity follows on its own page(s).
+    activity = activity_from(None)
     whole = [*paras, *activity, *slip]
     if pdf.page_count(whole, margin=STATEMENT_MARGIN) == 1:
         return whole, balance
     note = ("note", "Your account activity is on the next page.")
     return [*paras, note, *slip, ("pagebreak", ""), *activity], balance
+
+
+def _on_own_page(summary, made_of, pay, activity_from, slip, entries, as_of) -> list:
+    """A mailed statement that starts on its own first page (D-ONE-SHEET), on as
+    few pages as it takes. Nobody looks at these before they go (owner
+    2026-12-23), so the layout decides by itself: the last twelve months of
+    activity, or fewer (never under six) when that saves a page; what is still
+    owed from before is always listed. Over one page, the amount due and how to
+    pay stay on the first and the tables follow. ``entries``: None when the
+    activity itself says what the amount is made of (it is never shortened then)."""
+    best = None
+    for months in (12, 9, 6) if entries else (0,):
+        first = as_of.replace(day=1)
+        for _ in range(max(months - 1, 0)):
+            first = (first - datetime.timedelta(days=1)).replace(day=1)
+        cut = first if months and any(e.posted_on < first for e in entries) else None
+        activity = activity_from(cut)
+        order = [*summary, *made_of, *pay, *activity, *slip]
+        pages = _pages(order)
+        if pages > 1:
+            tables = [*made_of, *activity]
+            order = [*summary, *pay, *tables]
+            if slip:
+                order = [*summary, *pay, *slip, ("pagebreak", ""), *tables]
+            pages = _pages(order)
+        if best is None or pages < best[0]:
+            best = (pages, order)
+        if pages == 1:
+            break
+    return best[1]
+
+
+def _pages(paragraphs: list) -> int:
+    return pdf.part_pages(("flow", paragraphs, STATEMENT_MARGIN))
 
 
 def _account_owners(account_id, lot: Lot) -> tuple[str, str]:
@@ -857,6 +1049,123 @@ def period_statement_pdf(**kwargs) -> bytes:
     )
 
 
+@dataclass(frozen=True)
+class Mailed:
+    """A statement that goes in the mail by itself (#538): whom it is addressed
+    to, what is due (None: it says nothing of it, a yearly summary) and the lines
+    on how to pay."""
+
+    names: str
+    address: str
+    due: int | None = None
+    due_on: datetime.date | None = None  # the day that amount is of
+    pay: tuple = ()
+    qr: pdf.QrBlock | None = None  # the statement's one code, over the ``pay`` lines
+    side: tuple = ()
+    paper_fee: tuple = ()
+    current: bool = True  # the home's owners today: their email box fits the home
+    account: str = ""  # the account number, for the email the small box starts
+    certified: bool = False  # goes by mail whatever they choose: it never asks (#553)
+
+
+def _small_box(mailed: Mailed, lot: Lot):
+    """The "Go paperless" box beside the address, as on a batch's statement
+    (owner 2026-12-23); None where it isn't drawn: then the full box goes below."""
+    if pdf.current_layout() != pdf.STAMPED or mailed.certified:
+        return None
+    return pdf.paperless_box(
+        "statement", lot=lot, account=mailed.account, ask_board=not mailed.current
+    )
+
+
+def _mailed_top(title: str, lot: Lot, mailed: Mailed, *side) -> list:
+    """The top of such a statement, in the layout in use."""
+    stamped = pdf.current_layout() == pdf.STAMPED
+    return pdf.letter_top(
+        paperless=_small_box(mailed, lot),
+        recipient=[
+            pdf.plain(mailed.names),
+            *[pdf.plain(x.strip()) for x in mailed.address.splitlines() if x.strip()],
+        ],
+        above=[
+            ("title", title),
+            *([] if stamped else [("space", ""), ("gap", ""), ("gap", "")]),
+        ],
+        side=[*side, f"Home **{pdf.plain(_one_line(lot.legal_label))}**", *mailed.side],
+        later=f"{title} | {_one_line(lot.street_address)}",
+    )
+
+
+def _mailed_box(mailed: Mailed, lot: Lot) -> list:
+    """The paper fee and, unless the small box is by the address, the full one."""
+    if mailed.certified or _small_box(mailed, lot) is not None:
+        fee = pdf.plain(" ".join(mailed.paper_fee))
+        return [("note", f"**{fee}**")] if fee else []
+    qr = mailed.current and mailed.qr is None  # one code per statement
+    return pdf.prefer_email_box(
+        "statement", mailed.paper_fee, lot=lot if mailed.current else None, qr=qr
+    )
+
+
+def _mailed_summary(mailed: Mailed, lot: Lot) -> list:
+    """The amount due and how to pay, on the first page."""
+    due = mailed.due or 0
+    if due > 0:
+        words = f"Amount due: {format_cents(due)}"
+    elif due < 0:
+        words = f"You have a credit of {format_cents(-due)}. Nothing to pay."
+    else:
+        words = "Nothing to pay. Thank you."
+    return [
+        ("gap", ""),
+        ("box_start", ""),
+        ("big", words),
+        *([("normal", f"As of **{_long(mailed.due_on)}**")] if mailed.due_on else []),
+        ("box_end", ""),
+        ("subheading", "How to pay"),
+        *([("qr", mailed.qr)] if mailed.qr is not None else []),
+        *[("note", line) for line in mailed.pay],
+        *_mailed_box(mailed, lot),
+    ]
+
+
+def pay_lines(account_number: str, *, qr: bool = False) -> tuple:
+    """How to pay a current account, for a statement mailed by itself (``qr``: its
+    code already says how to pay online)."""
+    from payments.services import check_lead, online_payments_enabled
+
+    profile = CommunityProfile.get()
+    online = online_payments_enabled()
+    say = not qr and (online or not _checks_accepted())
+    lines = [_no_check_how_to_pay(profile)] if say else []
+    if _checks_accepted():
+        ask = balance_questions(profile)
+        where = ", ".join(line.strip() for line in ask["remit_lines"]) or profile.legal_name
+        lines.append(
+            f"{check_lead(online)}Make it payable to **{pdf.plain(ask['payable_to'])}**, write "
+            f"account **{pdf.plain(account_number)}** on it and mail it to {pdf.plain(where)}."
+        )
+    contact = profile.letter_contact.strip() or pdf.board_contact()
+    ask = f" Questions about this statement? Contact {pdf.plain(contact)}." if contact else ""
+    return (*lines, f"If you have already paid, thank you.{ask}")
+
+
+def _with_last_rows(activity: list, balance: list) -> list:
+    """The activity table and the balance under it, for a statement that is posted by
+    itself: the last lines of the table stay on the balance's page, so that page is never
+    all but empty (the check before posting refuses one, #553)."""
+    if pdf.current_layout() != pdf.STAMPED:
+        return [*activity, *balance]
+    rows = [i for i, (style, _p) in enumerate(activity) if style == "row"]
+    at = next(i for i, (style, _p) in enumerate(activity) if style == "subheading")
+    if len(rows) >= 2 * KEPT_ROWS:  # else all of it: a table isn't left as a line or two
+        at = next(i for i in reversed(rows[: 1 - KEPT_ROWS]) if activity[i][1][0] != " ")
+    return [*activity[:at], ("keep", ""), *activity[at:], *balance, ("keep_end", "")]
+
+
+KEPT_ROWS = 3
+
+
 def period_statement_paragraphs(
     *,
     name: str,
@@ -869,6 +1178,7 @@ def period_statement_paragraphs(
     note: str = "",
     heading: str = "",
     portal: bool = False,
+    mailed: Mailed | None = None,
 ) -> list:
     """An account statement for a period: the balance brought forward, the
     period's entries with a running balance, the balance at its end and whom
@@ -876,21 +1186,28 @@ def period_statement_paragraphs(
     board, never a phone number). With ``totals`` (owner statements for a chosen period or year,
     0.55) a summary of the period comes first: charges by kind, payments,
     credits and reversals. ``statement`` is an ``OwnerStatement`` already
-    limited to the reader's own account and period."""
+    limited to the reader's own account and period. ``mailed``: the copy that
+    goes in the mail by itself, addressed, with the amount due and how to pay."""
     profile = CommunityProfile.get()
-    paras: list = [*_statement_letterhead(profile), ("gap", "")]
-    paras += [("title", heading or f"Account statement for {_short(start)} to {_short(end)}")]
-    if name:
-        paras.append(("normal", f"**{pdf.plain(name)}**"))
-    paras += [
-        (
-            "normal",
-            f"Account number **{pdf.plain(account_number)}**     "
-            f"Home **{pdf.plain(_one_line(lot.legal_label))}**",
-        ),
-    ]
+    title = heading or f"Account statement for {_short(start)} to {_short(end)}"
+    if mailed is not None:
+        number = f"Account number **{pdf.plain(account_number)}**"
+        paras: list = _mailed_top(title, lot, mailed, number)
+    else:
+        paras = [*_statement_letterhead(profile), ("gap", ""), ("title", title)]
+        if name:
+            paras.append(("normal", f"**{pdf.plain(name)}**"))
+        paras += [
+            (
+                "normal",
+                f"Account number **{pdf.plain(account_number)}**     "
+                f"Home **{pdf.plain(_one_line(lot.legal_label))}**",
+            ),
+        ]
     if note:
         paras.append(("note", pdf.plain(note)))
+    if mailed is not None:
+        paras += _mailed_summary(mailed, lot)
     if totals:
         paras += [
             ("gap", ""),
@@ -916,7 +1233,7 @@ def period_statement_paragraphs(
                 "recorded in the period; a returned payment shows under reversals.",
             ),
         ]
-    paras += [
+    activity: list = [
         ("gap", ""),
         ("subheading", "Account activity"),
         (
@@ -943,7 +1260,7 @@ def period_statement_paragraphs(
     running = statement.brought_forward
     for e in statement.entries:
         running += e.amount_cents
-        paras += _rows(
+        activity += _rows(
             "row",
             _ACTIVITY,
             _short(e.posted_on),
@@ -953,8 +1270,12 @@ def period_statement_paragraphs(
             format_cents(running),
         )
     if not statement.entries:
-        paras.append(("row", _g(_WHOLE, "", "No activity in this period.")))
-    paras += [("gap", ""), ("normal", f"**Balance: {format_cents(statement.balance)}**")]
+        activity.append(("row", _g(_WHOLE, "", "No activity in this period.")))
+    paras += _with_last_rows(
+        activity, [("gap", ""), ("normal", f"**Balance: {format_cents(statement.balance)}**")]
+    )
+    if mailed is not None:  # whom to ask and how to pay are on the first page
+        return paras
     from payments.services import check_lead, online_payments_enabled
 
     ask = balance_questions(profile)
@@ -1091,7 +1412,7 @@ def _summary_records(summary) -> list:
     return paras
 
 
-def yearly_summary_paragraphs(summary, *, name: str = "") -> list:
+def yearly_summary_paragraphs(summary, *, name: str = "", mailed: Mailed | None = None) -> list:
     """The yearly summary (D202) as laid-out paragraphs: the letterhead, then
     for each era its balances, totals by kind, other charges with their
     citations and payment plans; then the year's requests, violations and
@@ -1099,11 +1420,14 @@ def yearly_summary_paragraphs(summary, *, name: str = "") -> list:
     limited to what the reader may see."""
     profile = CommunityProfile.get()
     lot = summary.lot
-    paras: list = [*_statement_letterhead(profile), ("gap", "")]
-    paras.append(("title", f"Yearly summary for {summary.year}"))
-    if name:
-        paras.append(("normal", f"**{pdf.plain(name)}**"))
-    paras.append(("normal", f"Home **{pdf.plain(_one_line(lot.legal_label))}**"))
+    title = f"Yearly summary for {summary.year}"
+    if mailed is not None:  # goes in the mail by itself (#538)
+        paras: list = _mailed_top(title, lot, mailed)
+    else:
+        paras = [*_statement_letterhead(profile), ("gap", ""), ("title", title)]
+        if name:
+            paras.append(("normal", f"**{pdf.plain(name)}**"))
+        paras.append(("normal", f"Home **{pdf.plain(_one_line(lot.legal_label))}**"))
     if summary.board:
         paras.append(
             (
@@ -1134,6 +1458,8 @@ def yearly_summary_paragraphs(summary, *, name: str = "") -> list:
             f"Questions? Sign in at {pdf.portal_address()} and use Ask the board.",
         ),
     ]
+    if mailed is not None:
+        paras += _mailed_box(mailed, lot)
     return paras
 
 
@@ -1149,11 +1475,14 @@ def notice_pdf(lot: Lot, kind: str) -> bytes:
     """A delinquency notice with the account statement attached (page 2)."""
     if kind not in (LetterKind.FIRST, LetterKind.SECOND, LetterKind.FINAL):
         raise ValueError("Unknown notice.")
+    from ledger import go_live
+    from ledger.accounts import CURRENT
+
     profile = CommunityProfile.get()
     # The statement behind the letter never sits in the window: plain (D180).
     with pdf.plain_layout():
         statement, _balance = statement_paragraphs(lot)
-    values = _values(lot, _past_due(lot))
+    values = _values(lot, go_live.amount_to_ask(lot.pk, account=CURRENT))
     tpl = template(kind)
     names, salutation, address, _account = _recipients(lot)
     letter = pdf.letter_opening(
@@ -1684,9 +2013,12 @@ def _other_notice_lines(f) -> list:
 
 
 def _capital_contribution_lines(f) -> list:
+    from ledger.capital_contribution import date_words
+
     t = f.capital_contribution
     if t is None:
-        return []
+        later = f.capital_contribution_later
+        return [("form", f"Capital contribution: {later}")] if later else []
     exempt = ", ".join(label.lower() for _k, label in t.exemptions)
     return [
         (
@@ -1694,7 +2026,7 @@ def _capital_contribution_lines(f) -> list:
             "Capital contribution: on the transfer of title the buyer pays the Association a "
             f"capital contribution of {_rb(format_cents(t.amount_cents))} ({t.basis}) to the "
             f"{_rb(t.fund_words)}" + (f" ({_rb(t.citation)})" if t.citation else "") + ". It is "
-            "not an advance payment of assessments."
+            f"not an advance payment of assessments.{date_words(t)}"
             + (f" Transfers the board may exempt: {exempt}." if exempt else ""),
         )
     ]

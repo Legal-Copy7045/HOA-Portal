@@ -59,18 +59,19 @@ def _refuse_real_login(user_id) -> None:
 
 
 def open_reset_for(user: User) -> MfaReset | None:
-    """The reset blocking this user's account, if any (approved, code not used)."""
-    return (
+    """The reset blocking this user's account, if any: the newest approved one, while
+    its code is not used. A newer approved reset replaces the older ones, so once its
+    code is used an older, expired or locked code never blocks the account again
+    (CodeRabbit sweep signin-security F010)."""
+    newest = (
         MfaReset.objects.unscoped("open reset check")
-        .filter(
-            subject=user,
-            approved_at__isnull=False,
-            code_used_at__isnull=True,
-            cancelled_at__isnull=True,
-        )
-        .order_by("-approved_at")
+        .filter(subject=user, approved_at__isnull=False, cancelled_at__isnull=True)
+        .order_by("-approved_at", "-pk")
         .first()
     )
+    if newest is None or newest.code_used_at is not None:
+        return None
+    return newest
 
 
 def _require_fresh(request) -> None:

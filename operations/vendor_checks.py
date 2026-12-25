@@ -36,6 +36,8 @@ from django.utils import timezone
 import ledger.finance_gaps_audit  # noqa: F401  (registers the audit actions)
 from audit.services import record_event
 from core import pdf
+from core.locks import lock
+from core.money import format_cents
 from core.policy import SYSTEM, require
 from ledger import check_numbers
 from operations.models import (
@@ -81,9 +83,16 @@ def payee_for(invoice: Invoice) -> tuple[str, str, str, object]:
     return vendor.name, vendor.address or "", f"Invoice {invoice.number}"[:60], None
 
 
-def _refusal(actor, claim) -> str:
+OWN_VENDOR = "This vendor's conflict disclosure names you: another board member pays it."
+
+
+def _refusal(actor, invoice, claim) -> str:
     if claim is None:
-        return ""
+        # A board member the vendor's conflict disclosure names takes no
+        # step on its invoices (D65; CodeRabbit sweep: also checks).
+        from core import conflicts
+
+        return OWN_VENDOR if conflicts.own_matter(actor, invoice) else ""
     from operations.reimbursements import payment_refusal
 
     return payment_refusal(actor, claim)
@@ -103,7 +112,7 @@ def payables(actor=None) -> list[Payable]:
         if remaining <= 0:
             continue
         payee, mail_to, memo, claim = payee_for(invoice)
-        refusal = _refusal(actor, claim) if actor is not None else ""
+        refusal = _refusal(actor, invoice, claim) if actor is not None else ""
         if not refusal:
             # D79: an unapproved or inactive vendor is never paid.
             from operations.services import payment_block_reason
@@ -130,25 +139,66 @@ def _selected(invoice_ids, actor) -> list[Payable]:
         raise VendorCheckError("Choose approved invoices that still have money to pay.")
     for p in rows:
         if p.refusal:
-            if p.claim is not None:
-                from core import conflicts
+            from core import conflicts
 
+            if p.claim is not None:
                 if conflicts.own_matter(actor, p.claim):
                     conflicts.audit_refusal(actor, p.claim, area="vendor_check", action="check")
+            elif p.refusal == OWN_VENDOR:
+                conflicts.audit_refusal(actor, p.invoice, area="invoice", action="check")
             raise VendorCheckError(p.refusal)
     return rows
 
 
 # --- Print and issue ------------------------------------------------------------------------
 
+PRINTED = "vendor_check.printed"
+
+
+def _printed_cents(invoice) -> int | None:
+    """The amount on the newest check printed for this invoice since its last
+    recorded check, or None (none printed: a check written by hand)."""
+    from audit.models import AuditEvent
+
+    prints = AuditEvent.objects.filter(action=PRINTED, metadata__invoice_id=invoice.pk)
+    last = VendorCheck.objects.filter(invoice=invoice).order_by("-created_at").first()
+    if last is not None:
+        prints = prints.filter(occurred_at__gt=last.created_at)
+    newest = prints.order_by("-occurred_at", "-pk").first()
+    return int(newest.metadata["amount_cents"]) if newest is not None else None
+
+
+def _refuse_changed_since_printing(rows) -> None:
+    for p in rows:
+        printed = _printed_cents(p.invoice)
+        if printed is not None and printed != p.remaining_cents:
+            raise VendorCheckError(
+                f"The check printed for {p.memo} says {format_cents(printed)}, but "
+                f"{format_cents(p.remaining_cents)} is left to pay now. Print a new check and "
+                "destroy every one printed before it."
+            )
+
 
 def checks_pdf(invoice_ids, *, on: datetime.date, actor, request=None) -> bytes:
     """The checks for these invoices, one per page, for the check stock."""
+    require(actor, "vendor_check.issue")
+    rows = _selected(invoice_ids, actor)  # refused here, its audit record is kept
+    with transaction.atomic():
+        return _print(_held(rows, actor), on=on, actor=actor, request=request)
+
+
+def _held(rows, actor) -> list[Payable]:
+    """``rows`` read again, one person at a time for each invoice until the transaction
+    ends: printing its check with the record of what the paper says, and issuing with the
+    check of that (#522)."""
+    ids = [p.invoice.pk for p in rows]
+    lock(Invoice, *ids)
+    return _selected(ids, actor)
+
+
+def _print(rows, *, on: datetime.date, actor, request) -> bytes:
     from ledger.disbursements import check_page
     from ledger.models import CheckPrintSettings
-
-    require(actor, "vendor_check.issue")
-    rows = _selected(invoice_ids, actor)
     from ledger.signers import needs_two, two_signatures_rule
 
     settings = CheckPrintSettings.get()
@@ -166,9 +216,20 @@ def checks_pdf(invoice_ids, *, on: datetime.date, actor, request=None) -> bytes:
         )
         for p in rows
     ]
-    record_event(
-        "vendor_check.printed", actor=actor, request=request, metadata={"count": len(rows)}
-    )
+    with transaction.atomic():
+        for p in rows:
+            record_event(
+                PRINTED,
+                actor=actor,
+                request=request,
+                target=p.invoice,
+                # What the paper check says: ``issue`` records that amount or none.
+                metadata={
+                    "count": len(rows),
+                    "invoice_id": p.invoice.pk,
+                    "amount_cents": p.remaining_cents,
+                },
+            )
     return pdf.render_positioned(pages, title="Checks")
 
 
@@ -206,6 +267,11 @@ def issue(
         raise VendorCheckError(str(exc)) from exc
     out = []
     with transaction.atomic():
+        now = _held(rows, actor)
+        if [p.remaining_cents for p in now] != [p.remaining_cents for p in rows]:
+            raise VendorCheckError("What is left to pay changed just now. Open the page again.")
+        rows = now
+        _refuse_changed_since_printing(rows)
         check_numbers.lock()
         taken = check_numbers.taken(numbers)
         if taken:
@@ -271,19 +337,64 @@ def issue(
 
 
 def status(check: VendorCheck) -> str:
+    """issued | cleared | voided. A check whose payment is on a reconciled bank
+    statement is cleared even without its own cleared record."""
     event = VendorCheckEvent.objects.filter(check_record=check).first()
-    return event.kind if event else "issued"
+    if event is not None:
+        return event.kind
+    return VendorCheckEventKind.CLEARED if _reconciled([check]) else "issued"
+
+
+def _reconciled(checks) -> set[int]:
+    """The payments of ``checks`` that are on a reconciled bank statement."""
+    from ledger.models import ReconciledItem
+
+    return set(
+        ReconciledItem.objects.filter(
+            kind="payment", object_id__in=[c.payment_id for c in checks]
+        ).values_list("object_id", flat=True)
+    )
+
+
+NOT_CLEARABLE = "Only an issued check can be marked cleared."
+LINE_USED = "That bank line already cleared another check."
+NOT_VOIDABLE = "Only an issued check that has not cleared can be voided."
 
 
 def _claim_refusal(actor, check: VendorCheck, action: str, request=None) -> None:
     from operations.reimbursements import claim_for_invoice, refuse_payment
 
     claim = claim_for_invoice(check.invoice)
-    if claim is not None:
+    if claim is None:
+        from core import conflicts
+
+        conflicts.refuse(
+            actor,
+            check.invoice,
+            area="invoice",
+            action=action,
+            request=request,
+            error=VendorCheckError,
+            message=OWN_VENDOR,
+        )
+    else:
         try:
             refuse_payment(actor, claim, action, request)
         except ValueError as exc:
             raise VendorCheckError(str(exc)) from exc
+
+
+def _refused_own(actor, check: VendorCheck, action: str, request=None) -> None:
+    """A step on a check that is no longer open: refused as an own matter first, so the
+    attempt is in the audit log (#514). The sole board member's step is not taken, and so
+    not recorded as approved alone."""
+    from core import conflicts, sole_board
+    from operations.reimbursements import claim_for_invoice
+
+    if sole_board.applies(actor):
+        return
+    if conflicts.own_matter(actor, claim_for_invoice(check.invoice) or check.invoice):
+        _claim_refusal(actor, check, action, request)
 
 
 def _event_date(on, check: VendorCheck, what: str) -> datetime.date:
@@ -297,14 +408,31 @@ def _event_date(on, check: VendorCheck, what: str) -> datetime.date:
 
 def mark_cleared(check: VendorCheck, *, on=None, bank_transaction=None, actor, request=None):
     require(actor, "vendor_check.issue")
-    _claim_refusal(actor, check, "clear", request)
     on = _event_date(on, check, "cleared")
     if bank_transaction is not None and bank_transaction.amount_cents != -check.amount_cents:
         raise VendorCheckError("That bank line is not this check's amount.")
+    if bank_transaction is not None:
+        # The same rules as an owner's refund check (ledger.disbursements).
+        from ledger.bankfeeds import services as bank_services
+
+        if bank_services.is_voided(bank_transaction.pk):
+            raise VendorCheckError(bank_services.VOIDED_LINE)
+        if bank_transaction.posted_on < check.issued_on:
+            raise VendorCheckError("That bank line is from before the check was issued.")
+        if check_numbers.bank_line_used(bank_transaction):
+            raise VendorCheckError(LINE_USED)
+    if status(check) != "issued":
+        _refused_own(actor, check, "clear", request)
+        raise VendorCheckError(NOT_CLEARABLE)
+    # Last: a sole board member's step on their own matter is recorded here,
+    # so a step refused above leaves no record (#456).
+    _claim_refusal(actor, check, "clear", request)
     with transaction.atomic():
         check_numbers.lock()
         if status(check) != "issued":
-            raise VendorCheckError("Only an issued check can be marked cleared.")
+            raise VendorCheckError(NOT_CLEARABLE)
+        if bank_transaction is not None and check_numbers.bank_line_used(bank_transaction):
+            raise VendorCheckError(LINE_USED)
         event = VendorCheckEvent.objects.create(
             check_record=check,
             kind=VendorCheckEventKind.CLEARED,
@@ -332,15 +460,18 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
     from operations.services import INVOICE
 
     require(actor, "vendor_check.void")
-    _claim_refusal(actor, check, "void", request)
     reason = _clean(reason, 150)
     if not reason:
         raise VendorCheckError("Give the reason for voiding the check.")
+    if status(check) != "issued":
+        _refused_own(actor, check, "void", request)
+        raise VendorCheckError(NOT_VOIDABLE)
+    _claim_refusal(actor, check, "void", request)  # last, as above
     today = timezone.localdate()
     with transaction.atomic():
         check_numbers.lock()
         if status(check) != "issued":
-            raise VendorCheckError("Only an issued check that has not cleared can be voided.")
+            raise VendorCheckError(NOT_VOIDABLE)
         reversal = InvoicePayment.objects.create(
             invoice=check.invoice,
             paid_on=today,
@@ -383,12 +514,17 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
 def register(limit: int = 300) -> list[dict]:
     events = {e.check_record_id: e for e in VendorCheckEvent.objects.all()}
     out = []
-    for check in VendorCheck.objects.select_related("invoice__vendor", "invoice__category")[:limit]:
+    checks = list(
+        VendorCheck.objects.select_related("invoice__vendor", "invoice__category")[:limit]
+    )
+    reconciled = _reconciled(checks)
+    for check in checks:
         event = events.get(check.pk)
+        settled = VendorCheckEventKind.CLEARED if check.payment_id in reconciled else "issued"
         out.append(
             {
                 "check": check,
-                "status": event.kind if event else "issued",
+                "status": event.kind if event else settled,
                 "event": event,
                 "refusal": "",
             }

@@ -32,6 +32,7 @@ from community.models import (
     Reservation,
     ReservationSettings,
     ReservationState,
+    open_account_q,
 )
 from core import policy
 from core.money import format_cents
@@ -156,9 +157,9 @@ def bookable_lot_ids(actor, rules: ReservationSettings) -> set[int]:
         with system_access("reservations: household member lots"):
             lots |= set(
                 AccountContact.objects.filter(
+                    open_account_q(),
                     person_id=roles.person_id,
                     kind=ContactKind.AUTHORIZED,
-                    account__closed_on__isnull=True,
                 )
                 .active()
                 .values_list("account__lot_id", flat=True)

@@ -1,0 +1,9 @@
+# The certified PDF of approved minutes for a bank (D-MINUTES-COPY), owner 2026-12-23. `match` runs over "<stage>:<check>".
+- feature: "Certified minutes: a PDF of approved minutes with each board member's office and attendance on the day, how the board approved them and the Secretary's certificate; live minutes in full, uploaded ones behind a cover page; corrections as a new copy"
+  since: "0.175.1"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_certified_minutes\\.py::test_(?!who_signs|verify_|executive|an_executive)", "^manual:certified minutes made and checked"]
+- feature: "Certified minutes access and Verify: signed by the Secretary only, downloaded by the board and the manager only; matched by file or code on Verify; never an executive session's business"
+  since: "0.175.1"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_certified_minutes\\.py::test_(who_signs|verify_|executive|an_executive)", "^scenarios:scenarios: area_governance::test_b_only_the_secretary_signs_certified_minutes"]

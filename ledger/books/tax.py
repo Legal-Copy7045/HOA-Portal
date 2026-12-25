@@ -25,7 +25,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from community.rules import rule, rule_with_citation
-from core import pdf
+from core import needs, pdf
 from core.lists import safe_cell
 from core.money import format_cents
 from core.policy import SYSTEM, require
@@ -570,38 +570,48 @@ def needs_1099(vendor) -> bool:
 @internal("books: vendor_1099s")
 def vendor_1099s(year: int) -> list[dict]:
     """Vendors paid at or over the threshold in the calendar year, split into
-    1099-NEC (services) and 1099-MISC (rents and other, by the expense
-    category codes in ``tax.1099_misc_categories``)."""
+    1099-NEC (services) and 1099-MISC, each amount in its own box: rents
+    (box 1, the expense category codes in ``tax.1099_rent_categories``) and
+    other income (box 3, those in ``tax.1099_misc_categories``). A code on
+    both lists is rent."""
     from django.db.models import Sum
 
     from ledger.accounting import vendor_1099_totals
     from operations import vendor_onboarding
     from operations.models import InvoicePayment, PaymentMethod
 
-    misc_codes = set(_prefixes(rule("tax.1099_misc_categories") or ""))
-    out = []
-    for row in vendor_1099_totals(year):
-        if not row["listed"]:
-            continue
-        misc = (
+    rent_codes = set(_prefixes(rule("tax.1099_rent_categories") or ""))
+    other_codes = set(_prefixes(rule("tax.1099_misc_categories") or "")) - rent_codes
+
+    def paid(vendor, codes) -> int:
+        return (
             InvoicePayment.objects.filter(
                 paid_on__year=year,
-                invoice__vendor=row["vendor"],
-                invoice__category__code__in=list(misc_codes),
+                invoice__vendor=vendor,
+                invoice__category__code__in=list(codes),
                 invoice__reimbursement__isnull=True,
             )
             .exclude(method=PaymentMethod.CARD)
             .aggregate(s=Sum("amount_cents"))["s"]
             or 0
         )
+
+    out = []
+    for row in vendor_1099_totals(year):
+        if not row["listed"]:
+            continue
+        rent = paid(row["vendor"], rent_codes)
+        other = paid(row["vendor"], other_codes)
         profile = vendor_onboarding.profile_of(row["vendor"])
         out.append(
             {
                 "vendor": row["vendor"],
                 "total_cents": row["total_cents"],
                 "card_cents": row["card_cents"],
-                "nec_cents": row["total_cents"] - misc,
-                "misc_cents": misc,
+                "nec_cents": row["total_cents"] - rent - other,
+                "misc_cents": rent + other,
+                "rent_cents": rent,  # 1099-MISC box 1
+                "other_cents": other,  # 1099-MISC box 3
                 "w9": row["w9"],
                 "w9_received_on": vendor_onboarding.w9_received_on(row["vendor"]),
                 "entity_known": vendor_onboarding.eligible_for_1099(row["vendor"]) is not None,
@@ -630,6 +640,7 @@ IRIS_HEADER = [
     "Recipient Address",
     "Account Number",
     "Box 1 Amount",
+    "Box 3 Amount",
     "Box 4 Federal Income Tax Withheld",
 ]
 
@@ -675,6 +686,7 @@ FILING_HEADER = [
     "State",
     "ZIP",
     "1099-NEC Box 1 Nonemployee Compensation",
+    "1099-MISC Box 1 Rents",
     "1099-MISC Box 3 Other Income",
     "Account Number",
     "W-9 On File",
@@ -702,7 +714,8 @@ def filing_rows(year: int, *, show_last4: bool) -> list[list[str]]:
                 state,
                 zip_code,
                 _c(r["nec_cents"]) if r["nec_cents"] else "",
-                _c(r["misc_cents"]) if r["misc_cents"] else "",
+                _c(r["rent_cents"]) if r["rent_cents"] else "",
+                _c(r["other_cents"]) if r["other_cents"] else "",
                 f"V{v.pk}",
                 "yes" if r["w9"] else "no",
                 r["w9_received_on"].isoformat() if r["w9_received_on"] else "",
@@ -722,7 +735,7 @@ def filing_csv(year: int, *, actor, request=None) -> bytes:
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(FILING_HEADER)
-    money = {10, 11, 15}
+    money = {10, 11, 12, 16}
     for row in rows:
         w.writerow([c if i in money else safe_cell(c) for i, c in enumerate(row)])
     _audit("1099_csv", year, len(rows), actor, request)
@@ -748,6 +761,22 @@ def checklist_1099(year: int, *, today: datetime.date | None = None) -> list[dic
         metadata__format__in=["1099_csv", "iris_csv"],
     ).exists()
     due = datetime.date(year + 1, 1, 31)
+    boxes = []
+    if (rule("tax.1099_misc_categories") or "").strip() and not (
+        rule("tax.1099_rent_categories") or ""
+    ).strip():
+        # Until rents had a list of their own, this list's help named rent.
+        boxes = [
+            {
+                "label": "Rents are on their own list (Form 1099-MISC, box 1)",
+                "done": None,
+                "detail": needs.rule(
+                    "The 1099-MISC categories are filed as other income (box 3). If one is "
+                    "rent, move it to the rents list.",
+                    "tax.1099_rent_categories",
+                ),
+            }
+        ]
     return [
         {
             "label": "A W-9 on file for every vendor on the list",
@@ -776,6 +805,7 @@ def checklist_1099(year: int, *, today: datetime.date | None = None) -> list[dic
             "done": None,
             "detail": "Overdue" if today > due else "Confirm with your tax preparer",
         },
+        *boxes,
     ]
 
 
@@ -824,8 +854,13 @@ def iris_rows(year: int) -> list[list[str]]:
     out = []
     for r in vendor_1099s(year):
         v = r["vendor"]
-        for form, cents in (("1099-NEC", r["nec_cents"]), ("1099-MISC", r["misc_cents"])):
-            if cents > 0:
+        for form, box1, box3 in (
+            ("1099-NEC", r["nec_cents"], 0),
+            ("1099-MISC", r["rent_cents"], r["other_cents"]),
+        ):
+            # A box below zero (a check of an earlier year voided this year) stays empty, as
+            # on the recipient's copy; the worksheet still shows it (#524).
+            if box1 > 0 or box3 > 0:
                 out.append(
                     [
                         form,
@@ -837,7 +872,8 @@ def iris_rows(year: int) -> list[list[str]]:
                         r["name"],
                         _address(v),
                         f"V{v.pk}",
-                        _c(cents),
+                        _c(box1) if box1 > 0 else "",
+                        _c(box3) if box3 > 0 else "",
                         "",
                     ]
                 )
@@ -851,7 +887,7 @@ def iris_csv(year: int, *, actor, request=None) -> bytes:
     w = csv.writer(buf)
     w.writerow(IRIS_HEADER)
     for row in rows:
-        w.writerow([c if i == 9 else safe_cell(c) for i, c in enumerate(row)])
+        w.writerow([c if i in (9, 10) else safe_cell(c) for i, c in enumerate(row)])
     _audit("iris_csv", year, len(rows), actor, request)
     return buf.getvalue().encode()
 
@@ -873,7 +909,12 @@ def recipient_paragraphs(year: int) -> list[tuple[str, str]]:
         out += pdf.address_block([pdf.plain(r["name"]), *[pdf.plain(x) for x in lines]])
         for form, box, cents in (
             ("1099-NEC", "Box 1 Nonemployee compensation", r["nec_cents"]),
-            ("1099-MISC", "Box 3 Other income (or the box your preparer names)", r["misc_cents"]),
+            ("1099-MISC", "Box 1 Rents", r["rent_cents"]),
+            (
+                "1099-MISC",
+                "Box 3 Other income (or the box your preparer names)",
+                r["other_cents"],
+            ),
         ):
             if cents <= 0:
                 continue

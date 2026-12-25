@@ -1,0 +1,16 @@
+{# What was done, on a shift or a request (operations.volunteer_work.file_record). #}
+<form method="post" action="{{ record_url }}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}
+  {% if ask_day %}<div class="field"><label for="done_on">When was it done?</label>
+  <input type="date" name="done_on" id="done_on" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required></div>{% endif %}
+  <fieldset><legend>Who helped?</legend>{% for value, name, on in choices %}<label class="check"><input type="checkbox" name="helpers" value="{{ value }}"{% if on %} checked{% endif %}> {{ name }}</label>{% endfor %}
+    {% if offer_me %}<label class="check"><input type="checkbox" name="include_me" value="1"> I did it too</label>{% endif %}</fieldset>
+  <div class="field"><label for="photos">Photos {% if activity.photo_required %}(at least one, after the job){% else %}(optional){% endif %}</label>
+  <input type="file" name="photos" id="photos" accept="image/jpeg,image/png,image/heic,image/heif,image/webp" multiple {% if activity.photo_required %}required{% endif %}>
+  <p class="small muted">Up to 4 photos, JPEG, PNG, HEIC or WebP. Location and camera details are removed.</p></div>
+  <div class="field"><label for="hours">Time spent (optional)</label>
+  <div class="inline-fields"><input type="number" name="hours" id="hours" min="0" max="24" inputmode="numeric" aria-label="Hours"> h <input type="number" name="minutes" min="0" max="59" inputmode="numeric" aria-label="Minutes"> min</div></div>
+  <div class="field"><label for="note">Anything to note? (optional)</label>
+  <textarea name="note" id="note" rows="3" maxlength="1000"></textarea></div>
+  <div class="form-actions"><button type="submit">Record what was done</button></div>
+</form>
+<p class="small muted">Kept as filed: a record can't be changed later.</p>

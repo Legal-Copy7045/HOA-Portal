@@ -109,7 +109,7 @@ def test_the_minutes_list_a_qr_member_as_present(w):
     text = LiveMinutes.objects.get(meeting=m).text
     name = b[1].person.display_name
     present = next(line for line in text.splitlines() if line.startswith("Present (board)"))
-    assert f"{name} (QR code," in present
+    assert f"{name}, Director (QR code," in present
     absent = [line for line in text.splitlines() if line.startswith("Absent (board)")]
     assert not absent or name not in absent[0]
     assert "Quorum: 2 of 3" in text
@@ -150,7 +150,7 @@ def test_the_chair_cannot_mark_a_qr_member_present_by_phone(w):
 
 
 def test_the_chair_cannot_record_or_change_the_vote_of_a_self_checked_in_member(w):
-    """Steve's case: marked present by phone (while QR check-ins did not
+    """The owner's case: marked present by phone (while QR check-ins did not
     count), then checked in on his own phone. He votes there; the chair's
     phone buttons are gone and the server refuses them."""
     from governance.models import CheckInHow, MeetingCheckIn

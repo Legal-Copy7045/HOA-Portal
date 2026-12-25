@@ -270,7 +270,7 @@ def require(request, *, error=PermissionDenied, seconds: int | None = None) -> N
 
         raise error(demo_mode.SWITCHED_MESSAGE)
     if not is_fresh(request, seconds=seconds):
-        raise error(refusal(request))
+        raise error(refusal(request, seconds=seconds))
 
 
 def ask(request, next_url: str | None = None):
@@ -314,15 +314,16 @@ def resume_prompt(request, next_url: str | None = None):
     return redirect(prompt_url(request, next_url or request.get_full_path()))
 
 
-def refusal(request, words: str | None = None) -> str:
+def refusal(request, words: str | None = None, *, seconds: int | None = None) -> str:
     """The words a service raises when the check is not fresh, noting on the
     request that the change can be kept and finished after the check (the
-    middleware asks; :mod:`core.fresh_resume`)."""
+    middleware asks; :mod:`core.fresh_resume`). ``seconds``: the approval
+    rule's own window the check missed."""
     from core import fresh_resume
 
     words = words or confirm_words(request)
     if request is not None and not _switched(request):
-        fresh_resume.mark_refused(request, words)
+        fresh_resume.mark_refused(request, words, seconds=seconds)
     return words
 
 
@@ -370,6 +371,9 @@ REGISTRY: dict[str, str] = {
     "comms.owner_comms:approve": "Approve a pre-launch send past the message hold",
     "comms.owner_comms_views:owner_communication_approve": "Approve a pre-launch send past the "
     "message hold",
+    # D-GOLIVE-SIGNUP (G6, owner 2026-12-21): one board member stops every
+    # automatic payment at once (release 0.155 review SEC-001).
+    "payments.autopay_pause:pause": "Pause every automatic payment",
     # Disposing of records.
     "documents.retention:_require_fresh": "Propose or confirm a disposal of records",
     "documents.retention_views:disposal_propose": "Propose a disposal of records",
@@ -378,6 +382,11 @@ REGISTRY: dict[str, str] = {
     "operations.onboarding_views:w9_disposal": "Propose or confirm a W-9 disposal",
     "accounts.mfa_views:_fresh_for_elevated": "Add or remove a passkey or authenticator app, "
     "or make new recovery codes (board, staff and sysadmin logins that already have one)",
+    # D-SIGNIN-EASY (owner 2026-12-21): removing passwords from System administration.
+    "accounts.insights_views:password_remove": "Remove a person's password, or every "
+    "password that can go (Sign-in insights)",
+    "accounts.password_purge:remove": "Remove a person's password, or every password that "
+    "can go (Sign-in insights)",
     "core.backup_schedule:save": "Keep fewer backups than the defaults (old ones are deleted)",
     # The security level and initial setup mode.
     "core.security_level:change": "Propose lowering the security level",
@@ -410,6 +419,8 @@ REGISTRY: dict[str, str] = {
     "core.setup_mode:may_act_alone": "Complete a two-person step alone in initial setup mode "
     "(the check stands in for the second person)",
     "core.features:needs_fresh_check": "Switch phone sign-in codes on or off",
+    "core.features:needs_fresh_for_rule": "Switch on a feature whose approval rule asks for "
+    "the check",
     # D-CONNECTOR (owner 2026-12-21): a board member's Claude connector client ID and the
     # consent page that lets Claude read the portal as them.
     "accounts.connector:make_client": "Make a Claude connector client ID",

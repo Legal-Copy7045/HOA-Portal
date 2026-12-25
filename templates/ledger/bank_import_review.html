@@ -5,7 +5,7 @@
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'accounting' %}">Accounting</a> / {% if feed_on %}<a href="{% url 'bank_feed' %}">Bank feed</a>{% else %}<a href="{% url 'reconcile' %}">Reconcile</a>{% endif %} / Statement import</div>
   <div class="page-head"><div><h1>Statement import</h1><p class="subtitle">{{ imp.get_kind_display }} for {{ imp.connection.label }}, uploaded {{ imp.uploaded_at|short_date }}. {{ imp.get_status_display }}.{% if evidence %} <a href="{% url 'bank_import_file' imp.pk %}">The file</a> is kept as evidence.{% endif %}</p></div></div>
-  {% if imp.kind == "pdf" and not scan_waiting %}<p class="small">This PDF was sent to Google Gemini to read its lines. Check every line against the statement before you import.</p>{% endif %}
+  {% gemini_papers as papers %}{% if imp.kind == "pdf" and not scan_waiting %}{% if lines or not papers.stopped %}<p class="small">This PDF was sent to Google Gemini to read its lines. Check every line against the statement before you import.</p>{% endif %}{% endif %}
 
   {% if read_run %}<div id="read-run">{% include "core/_background_panel.html" with bg=read_run %}</div>{% endif %}
   {% if read_busy %}
@@ -65,9 +65,11 @@
     {% if batch %}<section class="card"><h2>Reverse this import</h2>
       {% if reversal %}<p><strong>Reversed</strong> {{ reversal.reversed_at|short_date }}: {{ reversal.reason }} ({{ reversal.lines_voided }} line{{ reversal.lines_voided|pluralize }} voided, {{ reversal.matches_undone }} match{{ reversal.matches_undone|pluralize:"es" }} undone, {{ reversal.entries_reversed }} coding entr{{ reversal.entries_reversed|pluralize:"y,ies" }} reversed). The file stays as evidence; the right statement can be imported as usual.</p>
       {% else %}<p class="small muted">The wrong file was imported? Reversing voids every line of this import (nothing is deleted), undoes their matches and reverses their coding in the same months, which must still be open. Then import the right statement.</p>
-        {% for r in reversal_requests %}<p class="small">Requested {{ r.requested_at|short_date }}: {{ r.reason }}</p>{% endfor %}
+        {% for r in reversal_requests %}<p class="small">Requested {{ r.requested_at|short_date }}: {{ r.reason }}{% if r.decided %}<br>{{ r.decided.get_outcome_display }} {{ r.decided.decided_at|short_date }}: {{ r.decided.reason }}{% endif %}</p>
+          {% if r.can_refuse or r.can_withdraw %}<form method="post">{% csrf_token %}<input type="hidden" name="request" value="{{ r.pk }}"><div class="field"><label for="rd{{ r.pk }}">Why the import stays</label><input id="rd{{ r.pk }}" name="reason" maxlength="300" minlength="10" required placeholder="It is the right statement after all"></div>
+            <div class="form-actions"><button type="submit" name="action" value="decide_reversal" class="secondary">{% if r.can_withdraw %}Take back the request{% else %}Refuse the request{% endif %}</button></div></form>{% endif %}{% endfor %}
         {% if reverse_blockers %}<ul class="small">{% for b in reverse_blockers %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
-        {% if can_reverse or can_request_reversal %}<form method="post">{% csrf_token %}<div class="field"><label for="rr">Reason</label><input id="rr" name="reason" maxlength="300" minlength="10" required placeholder="The October statement was imported instead of November"></div>
+        {% if can_reverse or can_request_reversal %}<form method="post">{% csrf_token %}{% if open_request %}<input type="hidden" name="request" value="{{ open_request.pk }}">{% endif %}<div class="field"><label for="rr">Reason</label><input id="rr" name="reason" maxlength="300" minlength="10" required placeholder="The October statement was imported instead of November"></div>
           <div class="form-actions">{% if can_reverse %}<button type="submit" name="action" value="reverse" data-confirm="Reverse the whole import? Its lines are voided and their matches and coding reversed."{% if reverse_blockers %} disabled{% endif %}>Reverse this import</button>{% else %}<button type="submit" name="action" value="request_reversal" class="secondary">Ask the board to reverse it</button>{% endif %}</div></form>{% endif %}
       {% endif %}</section>{% endif %}
   {% endif %}

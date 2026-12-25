@@ -359,13 +359,79 @@ def notify_permit_returned(req) -> None:
 
 def notify_permit_requested(req) -> None:
     """Owner 2026-12-14: the committee needs the township permit(s) before
-    it approves. The applicant is emailed after commit (a link only)."""
-    from django.db import transaction
+    it approves. The applicant is emailed after commit (a link only), and
+    again later if the email could not go (``comms.after_commit``)."""
+    from comms import after_commit
+    from comms.models import AfterCommitSend
 
-    transaction.on_commit(lambda: send_permit_requested_email(req.pk))
+    after_commit.record(AfterCommitSend.ARC_PERMIT, target=req)
 
 
-def send_permit_requested_email(request_id: int) -> int:
+def deliver_permit_requested(send) -> None:
+    from arc.models import ArcState
+
+    if _still_wanted(send, ArcState.APPROVED_PENDING_PERMIT):
+        send_permit_requested_email(send.target_id, about_id=send.pk)
+
+
+def deliver_changes_requested(send) -> None:
+    from arc.models import ArcState
+
+    if _still_wanted(send, ArcState.CHANGES_REQUESTED):
+        send_changes_requested_email(send.target_id, about_id=send.pk)
+
+
+def _still_wanted(send, state) -> bool:
+    """The owner has not sent the request back since, and was not asked again
+    (that has its own email)."""
+    from arc.models import ArcRequest
+    from comms.models import AfterCommitSend
+
+    newer = AfterCommitSend.objects.filter(
+        kind=send.kind, target_type=send.target_type, target_id=send.target_id, pk__gt=send.pk
+    )
+    with system_access("ARC return email: still wanted"):
+        waiting = ArcRequest.objects.filter(pk=send.target_id, state=state).exists()
+    return waiting and not newer.exists()
+
+
+RETURN_ABOUT = "arc_return"
+
+
+def _send_return(subject: str, body: str, addresses, about_id) -> int:
+    """One message per address. A failure at one address does not stop the
+    others; it raises at the end, so the send is tried again, and an address
+    that already got it is skipped then."""
+    from comms import bounces
+    from comms.models import OutgoingEmail
+    from core.email import mail_about
+
+    done = set()
+    if about_id is not None:
+        with system_access("ARC return email: addresses already told"):
+            done = set(
+                OutgoingEmail.objects.filter(about=f"{RETURN_ABOUT}:{about_id}").values_list(
+                    "address_hash", flat=True
+                )
+            )
+    sent, failed = 0, None
+    for address in addresses:
+        if bounces.address_hash(address) in done:
+            continue
+        try:
+            if about_id is None:
+                sent += send_mail(subject, body, None, [address])
+                continue
+            with mail_about(RETURN_ABOUT, about_id):
+                sent += send_mail(subject, body, None, [address])
+        except Exception as exc:
+            failed = exc
+    if failed is not None:
+        raise failed
+    return sent
+
+
+def send_permit_requested_email(request_id: int, about_id: int | None = None) -> int:
     from arc.models import ArcRequest
     from core.text import single_line
 
@@ -389,10 +455,7 @@ def send_permit_requested_email(request_id: int) -> int:
         "please do not start the work.\n\nWhat to do: sign in, upload the permit(s) the "
         f"committee asked for and press Submit all Permits:\n{link}\n\n-- \n{settings.SITE_NAME}"
     )
-    sent = 0
-    for address in addresses:
-        sent += send_mail(subject, body, None, [address])
-    return sent
+    return _send_return(subject, body, addresses, about_id)
 
 
 def late_acknowledgement(req) -> None:
@@ -407,13 +470,15 @@ def late_acknowledgement(req) -> None:
 def notify_changes_requested(req) -> None:
     """Owner 2026-12-01: the committee sent the request back for changes.
     The applicant is emailed after commit (a link only; the comments are on
-    the request page), and the owner side's thread is told."""
-    from django.db import transaction
+    the request page), and again later if the email could not go; the owner
+    side's thread is told."""
+    from comms import after_commit
+    from comms.models import AfterCommitSend
 
-    transaction.on_commit(lambda: send_changes_requested_email(req.pk))
+    after_commit.record(AfterCommitSend.ARC_CHANGES, target=req)
 
 
-def send_changes_requested_email(request_id: int) -> int:
+def send_changes_requested_email(request_id: int, about_id: int | None = None) -> int:
     from arc.models import ArcRequest
     from core.text import single_line
 
@@ -434,7 +499,4 @@ def send_changes_requested_email(request_id: int) -> int:
         "you resubmit.\n\nWhat to do: sign in, read the committee's comments, update the "
         f"request and send it back:\n{link}\n\n-- \n{settings.SITE_NAME}"
     )
-    sent = 0
-    for address in addresses:
-        sent += send_mail(subject, body, None, [address])
-    return sent
+    return _send_return(subject, body, addresses, about_id)

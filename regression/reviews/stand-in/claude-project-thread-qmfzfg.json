@@ -1,0 +1,359 @@
+{
+ "branch": "claude/project-thread-qmfzfg",
+ "reviewed_commit": "caff941b639154babc9992f7ae69f738b72ba733",
+ "reviewed_at": "2026-12-24 18:04 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A passing file-store failure is remembered for 30 days, so no certified copy of those minutes can be made",
+   "file": "governance/certified_minutes.py",
+   "line": 186,
+   "outcome": "fixed",
+   "note": "Only an answer about the file itself is kept; a store that was away is asked again (test)."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Looking up one uncertain statement marks the whole mailing mailed also when DocuPost refused every other letter",
+   "file": "comms/print_mail.py",
+   "line": 2248,
+   "outcome": "fixed",
+   "note": "A mailing of which nothing went and a letter was refused stays open for a person to print and mark (test)."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "With \"0 days after\", the backup list is told a turn has ended on its last day, while the holder still has it",
+   "file": "operations/volunteering.py",
+   "line": 1736,
+   "outcome": "fixed",
+   "note": "The day after at the earliest, for both emails (test)."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Publishing the agenda again ends in a server error when the approved file can't be read",
+   "file": "governance/agenda.py",
+   "line": 3408,
+   "outcome": "fixed",
+   "note": "A store that is away gives words to try again; a file that is gone leaves the document as it is (test)."
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A momentary file-store failure blocks certified minutes for 30 days",
+   "file": "governance/certified_minutes.py",
+   "line": 175,
+   "outcome": "fixed",
+   "note": "Only an answer about the file itself is kept; a store that was away is asked again (test)."
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Looking up one unconfirmed statement marks a mailing mailed although DocuPost sent none of it",
+   "file": "comms/print_mail.py",
+   "line": 2247,
+   "outcome": "fixed",
+   "note": "A mailing of which nothing went and a letter was refused stays open for a person to print and mark (test)."
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The signed copy of a withheld record can still be proposed and confirmed for disposal by the member it is about",
+   "file": "documents/retention.py",
+   "line": 465,
+   "outcome": "fixed",
+   "note": "Signed copies count as the record they were made from (test)."
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "A packet a member builds lists to them the titles of records withheld from them",
+   "file": "governance/packet_sections.py",
+   "line": 371,
+   "outcome": "fixed",
+   "note": "The item names no record withheld from one of its readers (test)."
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "A board packet built by a member puts board-only papers withheld from that member into the packet they then read",
+   "file": "governance/packet_sections.py",
+   "line": 759,
+   "outcome": "fixed",
+   "note": "Every member's copy leaves out what the library withholds from them, whoever builds the packet (test)."
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "The packet's records-retention section now names papers withheld from the member who builds it",
+   "file": "governance/packet_sections.py",
+   "line": 371,
+   "outcome": "fixed",
+   "note": "The item names no record withheld from one of its readers (test)."
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "A disposal proposed by a member still takes effect in their name after the notice when the record is their own matter",
+   "file": "documents/retention.py",
+   "line": 715,
+   "outcome": "fixed",
+   "note": "The notice stops with a reason; another member confirms (test)."
+  },
+  {
+   "id": "SEC-004",
+   "severity": "medium",
+   "title": "A passing file-store error blocks certifying minutes for 30 days",
+   "file": "governance/certified_minutes.py",
+   "line": 186,
+   "outcome": "fixed",
+   "note": "Only an answer about the file itself is kept; a store that was away is asked again (test)."
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "A board packet still hands a member the executive minutes or vote record withheld from them, now also when they build it themselves",
+   "file": "governance/packet_sections.py",
+   "line": 759,
+   "outcome": "fixed",
+   "note": "Every member's copy leaves out what the library withholds from them, whoever builds the packet (test)."
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The new clean-up of the scan reader can be avoided by the program it is meant to stop",
+   "file": "core/pdf_reader.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "A program whose first thread ended is stopped too (test). Holding the socket open is left for the catch-up releases: it needs a working exploit of the reader first."
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "A statement a person found was mailed is offered for printing again when DocuPost refused the others",
+   "file": "comms/print_mail.py",
+   "line": 2263,
+   "outcome": "fixed",
+   "note": "The page and the question say to print only the refused letters, not those looked up."
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A manager's own-matter papers are still named in a board packet that someone else builds",
+   "file": "governance/packets.py",
+   "line": 934,
+   "outcome": "fixed",
+   "note": "One list of the packet's readers, the manager included (test)."
+  },
+  {
+   "id": "SIR-651",
+   "severity": "low",
+   "title": "A packet already built keeps naming a paper withheld from a member afterwards when they already have a copy, or when the withholding came from another meeting",
+   "file": "governance/packets.py",
+   "line": 966,
+   "outcome": "fixed",
+   "note": "A copy that lists a paper withheld since is made again (test); a packet of another meeting, built before, is left for the catch-up releases: it names the title only."
+  },
+  {
+   "id": "SIR-652",
+   "severity": "low",
+   "title": "The packet still names withheld papers to the manager when a board member builds it",
+   "file": "governance/packets.py",
+   "line": 934,
+   "outcome": "fixed",
+   "note": "One list of the packet's readers, the manager included (test)."
+  },
+  {
+   "id": "SIR-653",
+   "severity": "low",
+   "title": "A member's copy says the draft minutes are in the packet and, elsewhere, that they are withheld",
+   "file": "governance/packets.py",
+   "line": 880,
+   "outcome": "fixed",
+   "note": "The item's own line says so too in that member's copy."
+  },
+  {
+   "id": "SIR-654",
+   "severity": "low",
+   "title": "After an unconfirmed statement is looked up and found mailed, the page tells the person to print and mail the whole batch",
+   "file": "comms/print_mail.py",
+   "line": 2263,
+   "outcome": "fixed",
+   "note": "The page and the question say to print only the refused letters, not those looked up."
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "Adding a paper to a private item by editing it never remakes the board packet, so the member's packet keeps a paper the library now closes to them",
+   "file": "governance/agenda.py",
+   "line": 616,
+   "outcome": "fixed",
+   "note": "Editing an item asks whether the packet must be made again (test)."
+  },
+  {
+   "id": "SIR-705",
+   "severity": "low",
+   "title": "The manager's new packet copy leaves out the papers of their own private item but still carries the item's description, motion and workflow files",
+   "file": "governance/packets.py",
+   "line": 884,
+   "outcome": "fixed",
+   "note": "Same point as SIR-701: the manager gets a copy without their own private item (test)."
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "The manager's own private item keeps its description and motion in the packet, also in the copy made for the manager",
+   "file": "governance/packet_sections.py",
+   "line": 738,
+   "outcome": "fixed",
+   "note": "The manager's own private items leave their packet copy, the vote record and the minutes, as on the item's page (test)."
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "For a notice, the question says the mailing stays open, but marking the last letter marks it mailed for good",
+   "file": "templates/comms/_paper_service.html",
+   "line": 20,
+   "outcome": "fixed",
+   "note": "The question names refused letters only for statements, which do stay open (test)."
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "A new common area that takes a renamed one's old name shows the other's past inspections to owners",
+   "file": "operations/inspections.py",
+   "line": 1531,
+   "outcome": "fixed",
+   "history": [
+    "fixed: A place added after an inspection never counts it (test)."
+   ],
+   "note": "A place added after an inspection never counts it, whatever the names are now (test)."
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "Minutes and packets filed before this release stay open to the manager whose own private item they cover",
+   "file": "governance/minutes_withheld.py",
+   "line": 27,
+   "outcome": "catch-up",
+   "note": "Older filed minutes and packets built before this release: a nightly pass, for the catch-up.",
+   "issue": "615"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "Making an item private does not remake the packet when the manager already has a copy for another item",
+   "file": "governance/packets.py",
+   "line": 976,
+   "outcome": "fixed",
+   "note": "Making an item private makes the packet again (test)."
+  },
+  {
+   "id": "SIR-851",
+   "severity": "medium",
+   "title": "When the manager is withheld from the draft minutes, the board packet they build leaves the draft out for the whole board",
+   "file": "governance/minutes_withheld.py",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "Draft minutes withheld from the builder are still offered to the board; the builder's own copy leaves them out (test)."
+  },
+  {
+   "id": "SIR-852",
+   "severity": "low",
+   "title": "A new common area that takes a renamed one's old name shows the other's past inspections to owners: the fix does not cover a new area with any other name",
+   "file": "operations/inspections.py",
+   "line": 1531,
+   "outcome": "fixed",
+   "note": "Same point as SIR-802 (test)."
+  },
+  {
+   "id": "SIR-853",
+   "severity": "low",
+   "title": "A second item that becomes the manager's own private matter does not make their packet copy again when they already have one",
+   "file": "governance/packets.py",
+   "line": 974,
+   "outcome": "fixed",
+   "note": "Same point as SIR-803 (test)."
+  },
+  {
+   "id": "BUG-101",
+   "severity": "low",
+   "title": "Signing a certified copy ends in a server error when the file store is away, once the file's check is remembered",
+   "file": "governance/certified_minutes.py",
+   "line": 836,
+   "outcome": "fixed",
+   "note": "The error page became the usual words to try again (test)."
+  },
+  {
+   "id": "BUG-102",
+   "severity": "info",
+   "title": "The end of a secret written as a quoted part, two backslashes, then a comma or a closing brace is no longer hidden",
+   "file": "core/log_clean.py",
+   "line": 31,
+   "outcome": "catch-up",
+   "note": "One unusual form of a quoted value in the update log.",
+   "issue": "615"
+  },
+  {
+   "id": "SEC-101",
+   "severity": "low",
+   "title": "One mention of a real first name was missed when the others were taken out of the decisions",
+   "file": "docs/decisions.md",
+   "line": 4807,
+   "outcome": "fixed",
+   "note": "Reworded."
+  },
+  {
+   "id": "SEC-102",
+   "severity": "info",
+   "title": "The pay-code decision still says every bad code gets one answer",
+   "file": "docs/decisions.md",
+   "line": 4021,
+   "outcome": "fixed",
+   "note": "D-PAY-CODE names the exception."
+  },
+  {
+   "id": "SEC-103",
+   "severity": "info",
+   "title": "Where too few others can see a withheld record, its member may still advance its disposal, with nothing recorded about it",
+   "file": "documents/retention.py",
+   "line": 492,
+   "outcome": "not-real",
+   "note": "Deliberate (D-SWEEP-0179-6 item 2): where too few others may see the record it stays as it was; the owner is told of the choice."
+  },
+  {
+   "id": "EXP-101",
+   "severity": "low",
+   "title": "Putting the approved minutes back can publish a board-only file to every owner: the source document's visibility is never checked",
+   "file": "governance/agenda.py",
+   "line": 3400,
+   "outcome": "fixed",
+   "note": "Only an approval of a file owners may read is filed for them (test)."
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "Making an item private does not remake the packet when nobody is recused, so the auditor keeps the full packet with that item",
+   "file": "governance/packets.py",
+   "line": 979,
+   "outcome": "catch-up",
+   "note": "Older than this release; the packet is built again by hand.",
+   "issue": "615"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "info",
+   "title": "A rebuild that fails after an item is made private is not tried again on later changes",
+   "file": "governance/packets.py",
+   "line": 993,
+   "outcome": "catch-up",
+   "note": "Older than this release; the packet is built again by hand.",
+   "issue": "615"
+  }
+ ]
+}

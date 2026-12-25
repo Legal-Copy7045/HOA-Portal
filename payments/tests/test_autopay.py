@@ -1,9 +1,11 @@
 """Automatic payment of the monthly assessment (decision D46). A fake
 stands in for api.stripe.com: nothing here reaches the network."""
 
+import dataclasses
 import datetime
 import json
 import re
+from types import SimpleNamespace
 
 import pytest
 from django.core import mail
@@ -282,8 +284,7 @@ def test_feature_off_means_404_and_no_charges(client, aw, django_capture_on_comm
     lot = aw["lot"].pk
     for name, method in (
         ("autopay", "get"),
-        ("autopay_start", "post"),
-        ("autopay_cancel", "post"),
+        ("autopay_start", "post"),  # Turn off stays (test_catch_up_part21)
     ):
         assert getattr(client, method)(reverse(name, args=[lot])).status_code == 404
     assert client.get(reverse("autopay_return", args=[_setup().pk])).status_code == 404
@@ -665,6 +666,286 @@ def test_a_bank_debit_stuck_for_weeks_goes_to_the_board(client, aw):
     assert not _payments()
 
 
+def test_a_payment_nobody_could_look_at_is_told_and_ends_later(client, aw, monkeypatch):
+    """#516 BUG-003: with a refused key the board was never told, and after 30 days the
+    payment was not looked at again: its months counted as paid."""
+    _enrol(client, aw, "us_bank_account")
+    _post_dues(aw)
+    aw["fake"].outcomes[_events()[0].payment_method_id] = ["processing"]
+    autopay.run()
+    read_back = autopay._read_back
+
+    def refused(_attempt):
+        raise RuntimeError("key refused")
+
+    monkeypatch.setattr(autopay, "_read_back", refused)
+    assert autopay.poll_attempts(timezone.now() + datetime.timedelta(days=15)) == 0
+    with system_access("t"):
+        assert PaymentAlert.objects.filter(kind=AlertKind.MISMATCH, key__startswith="stuck-")
+    looked = []
+    monkeypatch.setattr(autopay, "_read_back", lambda a: looked.append(a.pk) or read_back(a))
+    assert autopay.poll_attempts(timezone.now() + datetime.timedelta(days=45)) == 1 and looked
+
+
 @pytest.fixture(autouse=True)
 def _at_high_security_level(high_security_level):
     """These tests describe the High security level's rules (D111)."""
+
+
+def test_a_payer_who_loses_access_mid_setup_does_not_replace_the_homes_autopay(
+    client, aw, django_capture_on_commit_callbacks
+):
+    """CodeRabbit sweep (payments): an authorized contact starts setting up
+    auto-pay, the board ends their access, then they finish on Stripe's
+    page: the owner's method stays and the new one is detached."""
+    from community.models import AccountContact
+
+    _enrol(client, aw, "card")
+    (owners,) = _events()
+    authorized = _contact(aw["lot"], "authorized")
+    setup = _start(client, aw, "card", user=authorized)
+    with system_access("t"):
+        contact = AccountContact.objects.get(person__user=authorized, end_date__isnull=True)
+    community.end_account_contact(contact, actor=SYSTEM)
+    aw["fake"].complete_setup(setup.session_id)
+    # Their return page is now out of reach, so the 15-minute check finishes it.
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay.poll_setups()
+    assert _setup(setup.pk).state == SetupState.MISMATCH
+    assert [e.pk for e in _events()] == [owners.pk]
+    assert autopay.state(owners.account_id).method.payment_method_id == owners.payment_method_id
+    new_pm = [p for p in aw["fake"].payment_methods if p != owners.payment_method_id]
+    assert new_pm and all(aw["fake"].payment_methods[p]["customer"] is None for p in new_pm)
+
+
+def test_an_unanswered_charge_is_not_sent_again_after_the_payer_cancels(client, aw):
+    """CodeRabbit sweep (payments): the first request never reached Stripe;
+    the payer then turns automatic payments off. The retry sends nothing and
+    the board is told to check."""
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    aw["fake"].refuse_posts = 3  # the first try and its two resends
+    autopay.run()
+    with system_access("t"):
+        attempt = AutopayAttempt.objects.get()
+    assert attempt.checkout.state == CheckoutState.OPEN and not aw["fake"].intents
+    _fresh(client, aw["owner"])
+    assert client.post(reverse("autopay_cancel", args=[aw["lot"].pk])).status_code == 302
+    autopay.poll_attempts(timezone.now() + datetime.timedelta(minutes=11))
+    assert not aw["fake"].intents and not _payments()
+    with system_access("t"):
+        assert PaymentAlert.objects.filter(key=f"not-sent-{attempt.checkout_id}").exists()
+
+
+def test_an_unanswered_charge_moves_to_the_payers_new_method(
+    client, aw, django_capture_on_commit_callbacks
+):
+    """Stand-in SIR-501: the first request never reached the provider and the
+    payer then changed the method. The month isn't dropped: it is a failed
+    try, the payer is told, and the retry charges the new method."""
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    aw["fake"].refuse_posts = 3  # the first try and its two resends
+    autopay.run()
+    with system_access("t"):
+        attempt = AutopayAttempt.objects.get()
+    old_method = attempt.payment_method_id
+    _enrol(client, aw, "card")
+    new_method = autopay.state(attempt.account_id).method.payment_method_id
+    assert new_method != old_method
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay.poll_attempts(timezone.now() + datetime.timedelta(minutes=11))
+    assert not aw["fake"].intents
+    assert any("didn't go through" in m.subject for m in mail.outbox)
+    assert autopay.state(attempt.account_id).status == autopay.ON
+    assert autopay.retry_due(timezone.now() + datetime.timedelta(days=4)) == 1
+    with system_access("t"):
+        second = AutopayAttempt.objects.get(try_number=2)
+    assert second.period == attempt.period and second.payment_method_id == new_method
+
+
+def test_a_second_try_never_sent_does_not_pause_the_new_method(
+    client, aw, django_capture_on_commit_callbacks
+):
+    """Stand-in SIR-512: the method on file now was never charged, so
+    automatic payments stay on and the payer is asked to pay now."""
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    aw["fake"].refuse_posts = 3  # the first try and its two resends
+    autopay.run()
+    with system_access("t"):
+        attempt = AutopayAttempt.objects.select_related("lot", "checkout").get()
+    attempt.try_number = 2  # in memory: the row itself is append-only
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay._failed(attempt, "not_sent")
+    assert autopay.state(attempt.account_id).status == autopay.ON
+    assert mail.outbox and "Please pay now from My account" in mail.outbox[0].body
+    assert "paused" not in mail.outbox[0].body
+
+
+def _since_after_the_due_date(monkeypatch):
+    """As if the enrolment on file began after the month's due date."""
+    real = autopay.state
+
+    def later(account_id):
+        st = real(account_id)
+        after = timezone.now() + datetime.timedelta(days=60)
+        return dataclasses.replace(st, since=st.since and after)
+
+    monkeypatch.setattr(autopay, "state", later)
+
+
+def test_a_charge_from_before_the_payer_cancelled_is_not_moved_to_a_new_enrolment(
+    client, aw, monkeypatch
+):
+    """Stand-in SIR-516: cancelled and set up again after the due date; the new
+    enrolment starts with its own month, and the board is told about the old one."""
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    aw["fake"].refuse_posts = 3
+    autopay.run()
+    with system_access("t"):
+        attempt = AutopayAttempt.objects.get()
+    _fresh(client, aw["owner"])
+    client.post(reverse("autopay_cancel", args=[aw["lot"].pk]))
+    _enrol(client, aw, "card")
+    _since_after_the_due_date(monkeypatch)
+    autopay.poll_attempts(timezone.now() + datetime.timedelta(minutes=11))
+    assert not aw["fake"].intents
+    assert autopay.retry_due(timezone.now() + datetime.timedelta(days=4)) == 0
+    with system_access("t"):
+        assert PaymentAlert.objects.filter(key=f"not-sent-{attempt.checkout_id}").exists()
+
+
+def test_set_up_again_on_the_due_day_still_pays_an_unanswered_month(
+    client, aw, django_capture_on_commit_callbacks
+):
+    """Stand-in SIR-519: cancelled and set up again the same day, so the new
+    enrolment owns this month: the payer is told and the new method is tried."""
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    aw["fake"].refuse_posts = 3
+    autopay.run()
+    _fresh(client, aw["owner"])
+    client.post(reverse("autopay_cancel", args=[aw["lot"].pk]))
+    _enrol(client, aw, "card")
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay.poll_attempts(timezone.now() + datetime.timedelta(minutes=11))
+    assert any("didn't go through" in m.subject for m in mail.outbox)
+    assert autopay.retry_due(timezone.now() + datetime.timedelta(days=4)) == 1
+
+
+def test_a_declined_month_is_not_retried_on_a_later_enrolment(client, aw, monkeypatch):
+    """Stand-in SIR-516: declined, cancelled, then set up again after the due
+    date: the old month is not charged to the new method."""
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    aw["fake"].outcomes[_events()[0].payment_method_id] = ["decline:insufficient_funds"]
+    autopay.run()
+    _fresh(client, aw["owner"])
+    client.post(reverse("autopay_cancel", args=[aw["lot"].pk]))
+    _enrol(client, aw, "card")
+    _since_after_the_due_date(monkeypatch)
+    assert autopay.retry_due(timezone.now() + datetime.timedelta(days=4)) == 0
+    assert not _payments()
+
+
+def test_the_enrolment_rule_for_yearly_rows_and_reviews():
+    """Stand-in SIR-520/SIR-521: a yearly row belongs to the enrolment it was made
+    under whatever month the payer pays in now; one set up later never owns it."""
+    made = timezone.now()
+    day = datetime.timedelta(days=1)
+    row = SimpleNamespace(schedule=autopay.ANNUAL, period="2026", created_at=made)
+
+    def owns(since, month):
+        st = autopay.State(autopay.ON, since=since, schedule=autopay.ANNUAL, annual_month=month)
+        return autopay._still_owns(st, row)
+
+    assert owns(made - day, 1) and owns(made - day, 12) and owns(made, 6)
+    assert not owns(made + 2 * day, 1) and not owns(made + 2 * day, 12)
+    # Stopped and set up again the same day: not the new payer's (#461).
+    assert not owns(made + datetime.timedelta(seconds=1), 1)
+
+
+def test_a_due_day_moved_earlier_keeps_the_same_days_set_up(aw):
+    """#468 SIR-3507: the due day of the moment the first try was made counts."""
+    import datetime as dt
+
+    import time_machine
+
+    from community import services as community_services
+    from community.models import GoverningRule
+
+    zone = timezone.get_current_timezone()
+    made = dt.datetime(2027, 6, 10, 9, tzinfo=zone)
+    row = SimpleNamespace(schedule=autopay.MONTHLY, period="2027-06", created_at=made)
+    st = autopay.State(autopay.ON, since=made + dt.timedelta(hours=2))
+
+    def due_day(value, at):
+        with time_machine.travel(at, tick=False):
+            community_services.set_rule(
+                key="dues.due_day", value=value, citation="Fictional 1", actor=aw["board"]
+            )
+
+    due_day("10", made - dt.timedelta(days=30))
+    assert autopay._still_owns(st, row)
+    due_day("1", made + dt.timedelta(days=1))
+    assert autopay._due_day() == 1 and autopay._due_day(made) == 10
+    assert autopay._still_owns(st, row)
+    # Before the board recorded one it was the default; a value kept without its
+    # history (a reseeded server) counts as it is now (SIR-5305).
+    long_ago = dt.datetime(2020, 1, 1, tzinfo=zone)
+    assert autopay._due_day(long_ago) == 1
+    GoverningRule.objects.filter(key="dues.due_day").update(value="7")
+    GoverningRule.history.all().delete()
+    assert autopay._due_day(made) == 7
+
+
+@pytest.mark.parametrize("due_day", [1, 10, 15, 28])
+def test_moving_the_due_day_changes_no_enrolment(monkeypatch, due_day):
+    """#461: a month's row keeps its enrolment, and never passes to a later one,
+    whatever the due-day setting becomes."""
+    import datetime as dt
+
+    zone = timezone.get_current_timezone()
+    made = dt.datetime(2027, 6, 10, 12, tzinfo=zone)
+    row = SimpleNamespace(schedule=autopay.MONTHLY, period="2027-06", created_at=made)
+    monkeypatch.setattr(autopay, "_due_day", lambda at=None: due_day)
+
+    def owns(since):
+        return autopay._still_owns(autopay.State(autopay.ON, since=since), row)
+
+    assert owns(made - dt.timedelta(days=5)) and owns(made - dt.timedelta(days=40))
+    assert not owns(made + dt.timedelta(days=1))  # declined on the 10th, set up again the 11th
+
+
+@pytest.mark.parametrize("status", [401, 403, 409])
+def test_a_refused_stripe_key_is_never_the_payers_decline(client, aw, monkeypatch, status):
+    """CodeRabbit sweep, payments F018: it paused automatic payments and emailed the payer."""
+    from payments import stripe_api
+    from payments.models import PaymentAlert
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    mail.outbox.clear()
+
+    def refused(*args, **kwargs):
+        raise stripe_api.StripeError(status)
+
+    with monkeypatch.context() as m:
+        m.setattr(stripe_api, "create_payment_intent", refused)
+        autopay.run()
+    with system_access("t"):
+        attempt = AutopayAttempt.objects.get()
+        alert = PaymentAlert.objects.get()
+    assert "Stripe refused automatic payment" in alert.detail
+    assert not _events(AutopayEventKind.FAILED) and not _events(AutopayEventKind.PAUSED)
+    assert autopay.state(attempt.account_id).status == autopay.ON
+    assert not [x for x in mail.outbox if aw["owner"].email in x.to]
+    # The key works again: the same payment is sent, once.
+    autopay.poll_attempts(timezone.now() + datetime.timedelta(minutes=11))
+    (payment,) = _payments()
+    assert payment.base_cents == MONTHLY

@@ -53,6 +53,7 @@ HOST_UPDATE_LOG="${HOA_UPDATE_LOG:-/var/log/hoa-portal-update.log}"
 host_task_command() {
   TASK_CMD=()
   TASK_MINUTES=0
+  TASK_GRACE_MINUTES=0  # after the limit, for a task that then puts things back
   TASK_NEEDS_DATASET=0
   TASK_NEEDS_BACKUP=0
   # D136: 1 = a board member's approval must be on record; sealed input
@@ -72,6 +73,7 @@ host_task_command() {
   # 0.52.1 (EXP-002): 1 = only on a new server, still in initial setup mode
   # (host_task_server_is_new); the portal refuses it too.
   TASK_NEW_SERVER=0
+  TASK_NEW_DATABASE=0  # 1: the task loads another database over the one its own row is in
   # 0.80.0: 1 = the output is the result itself (update_log: up to 200 lines
   # of 300 characters, already cleaned by the task), not the last 40 lines.
   TASK_FULL_OUTPUT=0
@@ -108,7 +110,7 @@ host_task_command() {
     restart_app)
       TASK_MINUTES=5; TASK_CMD=(bash "$APP_DIR/infra/poc/restart-portal.sh") ;;
     restore_backup)
-      TASK_MINUTES=28; TASK_NEEDS_BACKUP=1; TASK_CMD=(bash "$APP_DIR/infra/poc/restore-portal.sh") ;;
+      TASK_MINUTES=30; TASK_GRACE_MINUTES=25; TASK_NEEDS_BACKUP=1; TASK_CMD=(bash "$APP_DIR/infra/poc/restore-portal.sh") ;;
     # Server set-up from the browser (D136): fixed scripts, fixed actions. A
     # move stopped by its 28-minute limit (the agent's service allows 30) is
     # simply asked for again: files already copied and checked are kept.
@@ -169,7 +171,7 @@ host_task_command() {
     send_test_copy)
       TASK_MINUTES=28; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$APP_DIR/infra/poc/send-test-copy.sh") ;;
     refresh_test_copy)
-      TASK_MINUTES=28; TASK_CMD=(bash "$APP_DIR/infra/poc/refresh-test-copy.sh") ;;
+      TASK_MINUTES=28; TASK_NEW_DATABASE=1; TASK_CMD=(bash "$APP_DIR/infra/poc/refresh-test-copy.sh") ;;
     # D178: the one-way switch of a POC install to the production stage. A
     # fixed script, no arguments; it changes only its own .env keys and puts
     # them back when the portal does not come up healthy.
@@ -458,6 +460,21 @@ SQL
   return 0
 }
 
+# host_task_asked <id>: TASK_AT and TASK_STARTED of a task whose own row is about to be
+# replaced with the database it is in (refresh_test_copy).
+host_task_asked() {
+  local row at started
+  TASK_BACKUP=""; TASK_BY=""; TASK_AT=""; TASK_STARTED=""
+  row="$(psql_run -v id="$1" <<'SQL'
+SELECT requested_at, coalesce(started_at::text, '') FROM core_hosttask WHERE id = :'id'::bigint;
+SQL
+)" || return 1
+  IFS='|' read -r at started <<<"$row"
+  [[ "$at" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}[\ T][0-9:.+-]{5,30}$ ]] || return 1
+  [[ "$started" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2}[\ T][0-9:.+-]{5,30})?$ ]] || return 1
+  TASK_AT="$at"; TASK_STARTED="$started"
+}
+
 # host_backup_points_json: the local backup points as JSON for the restore
 # page (D98): stamp, size in KB, the release label, whether it is a kept
 # safety backup. Every value is checked or reduced to safe characters here,
@@ -512,7 +529,14 @@ host_task_clean() {
 host_task_summary() {
   local kind="$1" rc="$2" out="$3" stamp size where
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
-    echo "Stopped: it took longer than $TASK_MINUTES minutes."
+    local back=""
+    if [ "${TASK_GRACE_MINUTES:-0}" -gt 0 ]; then  # a restore: did the safety backup go back (D98)?
+      back="$(grep -E '^(NOT )?[Pp]ut back:' "$out" | tail -1 | host_task_clean || true)"
+      if [ -z "$back" ] && grep -q '^==> Stopping the portal' "$out"; then
+        back="The safety backup may not be back: restore it by hand (see the runbook)."
+      fi
+    fi
+    echo "Stopped: it took longer than $TASK_MINUTES minutes.${back:+ $back}" | cut -c1-480
     return 0
   fi
   {
@@ -577,33 +601,43 @@ UPDATE core_hosttask
 SQL
 }
 
-# host_task_finish_restore <id> <state> <summary> <tail>: after a restore
+# host_task_finish_restore <id> <state> <summary> <tail> [kind]: after a restore
 # the database is the backup's (or, after a rollback, the safety backup's),
 # which may not have this task's row or has an older copy of it: write it
 # (insert or update by id; the requester's login only if it exists there,
 # its id always, as requested_by_user_id, so the trail says who asked:
 # review BUG-003, 0.45.0), and move the id counter past it. Values only as
-# psql variables.
+# psql variables. A row of that number that is another task's (a new server numbers its
+# tasks from 1 again) is left as it is: this one takes the next free number.
 host_task_finish_restore() {
-  psql_run -v id="$1" -v state="$2" -v summary="$3" -v tail="$4" -v backup="$TASK_BACKUP" \
+  psql_run -v kind="${5:-restore_backup}" -v id="$1" -v state="$2" -v summary="$3" -v tail="$4" -v backup="$TASK_BACKUP" \
     -v by="$TASK_BY" -v at="$TASK_AT" -v started="$TASK_STARTED" >/dev/null <<'SQL' \
     || echo "Could not record the result of server task #$1 (see $HOST_TASK_LOG)." >&2
+SELECT setval(pg_get_serial_sequence('core_hosttask', 'id'),
+              greatest(:'id'::bigint, (SELECT coalesce(max(id), 0) FROM core_hosttask)));
 INSERT INTO core_hosttask (id, kind, dataset, attach_requester, backup, requested_by_id,
                            requested_by_user_id, requested_at, state, started_at, finished_at,
                            summary, output_tail)
-VALUES (:'id'::bigint, 'restore_backup', '', false, :'backup',
+VALUES (CASE WHEN EXISTS (SELECT 1 FROM core_hosttask
+                           WHERE id = :'id'::bigint
+                             AND (kind <> :'kind' OR requested_at <> :'at'::timestamptz))
+             THEN nextval(pg_get_serial_sequence('core_hosttask', 'id'))
+             ELSE :'id'::bigint END,
+        :'kind', '', false, :'backup',
         (SELECT id FROM accounts_user WHERE id = NULLIF(:'by', '')::bigint),
         NULLIF(:'by', '')::bigint,
         :'at'::timestamptz, :'state', NULLIF(:'started', '')::timestamptz, now(),
         :'summary', :'tail')
 ON CONFLICT (id) DO UPDATE
    SET kind = EXCLUDED.kind, dataset = '', attach_requester = false, backup = EXCLUDED.backup,
-       requested_by_id = EXCLUDED.requested_by_id,
-       requested_by_user_id = EXCLUDED.requested_by_user_id, requested_at = EXCLUDED.requested_at,
+       -- The row still here (nothing was replaced) keeps who asked.
+       requested_by_id = coalesce(EXCLUDED.requested_by_id, core_hosttask.requested_by_id),
+       requested_by_user_id = coalesce(EXCLUDED.requested_by_user_id,
+                                       core_hosttask.requested_by_user_id),
+       requested_at = EXCLUDED.requested_at,
        state = EXCLUDED.state, started_at = EXCLUDED.started_at, finished_at = now(),
        summary = EXCLUDED.summary, output_tail = EXCLUDED.output_tail,
        audited_at = NULL, notified_at = NULL;
-SELECT setval(pg_get_serial_sequence('core_hosttask', 'id'), (SELECT max(id) FROM core_hosttask));
 SQL
 }
 
@@ -668,6 +702,7 @@ SQL
     # A fixed flag and a checked stamp: never a path, never other text.
     TASK_CMD+=("--$TASK_BACKUP_WHERE" "$TASK_BACKUP_STAMP")
   fi
+  if [ "$TASK_NEW_DATABASE" -eq 1 ]; then host_task_asked "$id" || TASK_AT=""; fi
   if [ "$TASK_NEEDS_PREVIEW" -eq 1 ]; then
     if ! host_task_preview "$id"; then
       echo "=== $(date -u +%FT%TZ) server task #$id refused: not a preview this server takes" >>"$HOST_TASK_LOG"
@@ -724,7 +759,7 @@ SQL
   out="$(mktemp)"
   chmod 600 "$out"
   echo "=== $(date -u +%FT%TZ) server task #$id $kind" >>"$HOST_TASK_LOG"
-  HOA_TASK_WORK="$work" HOA_TASK_INPUT="$input" timeout --kill-after=30s "${HOST_TASK_LIMIT:-${TASK_MINUTES}m}" "${TASK_CMD[@]}" \
+  HOA_TASK_WORK="$work" HOA_TASK_INPUT="$input" timeout --kill-after="$((TASK_GRACE_MINUTES * 60 + 30))s" "${HOST_TASK_LIMIT:-${TASK_MINUTES}m}" "${TASK_CMD[@]}" \
     <"$input" >"$out" 2>&1 || rc=$?
   cat "$out" >>"$HOST_TASK_LOG"
   # D137: a test cut off (time limit) may have left its throwaway copy.
@@ -756,6 +791,9 @@ SQL
   fi
   if [ "$TASK_NEEDS_BACKUP" -eq 1 ]; then
     host_task_finish_restore "$id" "$state" "$summary" "$tail"
+  elif [ "$TASK_NEW_DATABASE" -eq 1 ] && [ -n "$TASK_AT" ]; then
+    # The masked copy's people are not the test box's: nobody is named as the asker.
+    host_task_finish_restore "$id" "$state" "$summary" "$tail" "$kind"
   else
     host_task_finish "$id" "$state" "$summary" "$tail"
   fi
@@ -773,13 +811,25 @@ SQL
 
 # host_task_after_reboot: reboot-server.sh left "<task id> <epoch>" in its
 # marker; once the server booted after that time, the task's result says when
-# it was back, and the marker goes.
+# it was back, and the marker goes. A third word, "given-up", is a restart that
+# waited up to three hours for a backup or another task and was not made.
 HOST_REBOOT_MARKER="${HOA_REBOOT_MARKER:-/var/lib/hoa-portal/reboot-pending}"
 host_task_after_reboot() {
-  local id at boot
+  local id at gave_up boot
   [ -f "$HOST_REBOOT_MARKER" ] || return 0
-  read -r id at <"$HOST_REBOOT_MARKER" || true
+  read -r id at gave_up <"$HOST_REBOOT_MARKER" || true
   [[ "$id" =~ ^[0-9]{1,18}$ && "$at" =~ ^[0-9]{9,11}$ ]] || { rm -f "$HOST_REBOOT_MARKER"; return 0; }
+  if [ "$gave_up" = "given-up" ]; then
+    psql_run -v id="$id" >/dev/null <<'SQL' || return 0
+UPDATE core_hosttask
+   SET state = 'failed', notified_at = NULL, audited_at = NULL,
+       summary = 'The server was not restarted: a backup, restore, update or other server task did not finish in time. Ask again once it has finished.'
+ WHERE id = :'id'::bigint AND kind = 'reboot_server';
+SQL
+    rm -f "$HOST_REBOOT_MARKER"
+    record_host_tasks
+    return 0
+  fi
   boot="$(awk '/^btime/ { print $2 }' "${HOA_PROC_STAT:-/proc/stat}" 2>/dev/null | tr -cd '0-9')"
   [ -n "$boot" ] && [ "$boot" -gt "$at" ] || return 0
   psql_run -v id="$id" -v back="$(date -u -d "@$boot" +%FT%TZ 2>/dev/null || echo "$boot")" >/dev/null <<'SQL' || return 0

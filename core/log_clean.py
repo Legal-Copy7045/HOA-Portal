@@ -20,19 +20,39 @@ _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 # scheme://user:password@host or scheme://token@host: the part before @ goes.
 _URL_CREDENTIALS = re.compile(r"\b([a-z][a-z0-9+.-]*://)[^/\s@]+@", re.I)
 _SECRET_NAME = r"(?:key|token|passw(?:or)?d|pass|pwd?|secret|credential|auth|passphrase|access)"  # noqa: S105  # nosec B105 - a pattern
+# A value: quoted to its closing quote (one escaped inside it does not end
+# it), quoted inside escaped JSON (to the quote with as many backslashes as the
+# opening one), or the next word; a quote that never closes hides the rest of the line.
+# Pieces written together are one value, as a shell reads them (ab"c d"e, 'it'\''s', #520),
+# also after a closing quote unless a list or an object goes on there.
+# Two backslashes are one written backslash: what follows them isn't escaped (#597).
+_PIECE = (
+    r"(?:(?P<esc2>\\+)\"(?:(?!(?<!\\)(?P=esc2)\").)*(?P=esc2)\""
+    r"|\\\\|\\[^\\\"]|\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$)|\S)"
+)
+_VALUE = (
+    r"((?:(?P<esc>\\+)\"(?:(?!(?<!\\)(?P=esc)\").)*(?:(?P=esc)\"|$)"
+    r"|\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$))"
+    r"(?:(?![,}\]])" + _PIECE + r")*|" + _PIECE.replace("esc2", "esc3") + r"+)"
+)
 # NAME=value / NAME: value where the name says key, token, password, pass,
 # pw, secret, credential, auth, access or passphrase (DJANGO_SECRET_KEY=...,
-# api_key: ..., SMTP_PASS=..., token=...).
+# api_key: ..., SMTP_PASS=..., token=...), quoted names too ("smtp_pass": ...,
+# CodeRabbit sweep).
 _NAMED_SECRET = re.compile(
-    r"(?<![A-Za-z0-9])([A-Za-z0-9_.-]*" + _SECRET_NAME + r"[A-Za-z0-9_.-]*\s*[=:]\s*)"
-    r"(\"[^\"]*\"|'[^']*'|\S+)",
+    r"(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]*"
+    + _SECRET_NAME
+    + r"[A-Za-z0-9_.-]*\\*[\"']?\s*[=:]\s*)"
+    + _VALUE,
     re.I,
 )
+_CAPITAL_NAME = r"(?=[A-Z0-9_]*(?:KEY|TOKEN|PASSW|PASS|PWD|PW|SECRET|CREDENTIAL|AUTH|ACCESS))"  # nosec B105
 # NAME value with only a space between, for names in capitals
 # (POSTGRES_PASSWORD hunter2, export DB_APP_PASSWORD hunter2) (0.80.0 R-2).
 _NAMED_SECRET_SPACED = re.compile(
-    r"(?<![A-Za-z0-9])([A-Z0-9_]*(?:KEY|TOKEN|PASSWORD|PASSWD|PASS|PWD|PW|SECRET|CREDENTIALS?"
-    r"|AUTH|PASSPHRASE|ACCESS)[A-Z0-9_]*\s+)(\"[^\"]*\"|'[^']*'|\S+)"
+    r"(?<![A-Za-z0-9])" + _CAPITAL_NAME + r"([A-Z0-9_]+\s+)"  # a name of any length (#527)
+    # Names in a row: which value is whose can't be told, so the rest of the line goes (#537).
+    r"(?:(?:" + _CAPITAL_NAME + r"[A-Z0-9_]+\s+)+\S.*|" + _VALUE + r")"
 )
 # Keys recognised by their prefix, whatever their body is made of.
 _KNOWN_KEY = re.compile(
@@ -62,6 +82,9 @@ _HEX_RUN = re.compile(r"\b[0-9a-fA-F]{32,}\b")
 _B64_RUN = re.compile(r"[A-Za-z0-9+/_-]{24,}={0,2}")
 
 
+LINE_READ = 4000  # what is read of a very long line; far more than is kept
+
+
 def _b64(match: re.Match) -> str:
     text = match.group(0)
     has_digit = any(c.isdigit() for c in text)
@@ -84,6 +107,10 @@ def _b64(match: re.Match) -> str:
 
 def clean_line(line: str) -> str:
     """One line as it may leave the server."""
+    if len(line) > LINE_READ:
+        # A web address at the cut can't be judged: one whose "@" was cut
+        # off would show the password before it (#527).
+        line = re.sub(r"://\S*$", "://" + HIDDEN, line[:LINE_READ])
     line = _ANSI.sub("", line)
     line = line.replace("\t", " ")
     line = _NOT_PRINTABLE.sub("", line)

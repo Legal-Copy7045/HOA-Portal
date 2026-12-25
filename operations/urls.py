@@ -1,10 +1,11 @@
 from django.urls import path, re_path
 
+from operations import bill_views, register_views, views
 from operations import finance_views as fv
 from operations import inspection_views as iv
 from operations import onboarding_views as ov
-from operations import register_views, views
 from operations import request_views as rv
+from operations import volunteer_kinds_views as kv
 from operations import volunteering_views as vv
 
 urlpatterns = [
@@ -47,6 +48,7 @@ urlpatterns = [
         name="inspection_finding_action",
     ),
     path("board/tasks/", views.tasks, name="tasks"),
+    path("board/tasks/<int:pk>/files/<int:file_id>/", views.task_file, name="task_file"),
     path("board/compliance/", views.compliance, name="compliance"),
     re_path(
         r"^board/tasks/(?P<pk>[0-9]+)/(?P<status>done|dropped)/$",
@@ -89,7 +91,7 @@ urlpatterns = [
     ),
     path("finance/vendors/<int:pk>/onboarding/", ov.vendor_page, name="vendor_onboarding_vendor"),
     re_path(
-        r"^finance/vendors/(?P<pk>[0-9]+)/onboarding/(?P<action>update|complete|request_w9)/$",
+        r"^finance/vendors/(?P<pk>[0-9]+)/onboarding/(?P<action>update|complete|request_w9|drop)/$",
         ov.vendor_action,
         name="vendor_onboarding_vendor_action",
     ),
@@ -119,6 +121,15 @@ urlpatterns = [
         name="contract_action",
     ),
     path("finance/invoices/", fv.invoices, name="invoices"),
+    # D-BILL-READ: upload a bill, check what was read, save a draft invoice.
+    path("finance/invoices/bill/", bill_views.bill_upload, name="invoice_bill_upload"),
+    path("finance/invoices/bill/<int:pk>/", bill_views.bill_check, name="invoice_bill"),
+    path("finance/invoices/bill/<int:pk>/file/", bill_views.bill_file, name="invoice_bill_file"),
+    re_path(
+        r"^finance/invoices/bill/(?P<pk>[0-9]+)/do/(?P<action>again|set_aside)/$",
+        bill_views.bill_action,
+        name="invoice_bill_action",
+    ),
     # G-11: the Treasurer's monthly disbursement register.
     path(
         "finance/disbursement-register/",
@@ -224,4 +235,51 @@ urlpatterns += [
     path("board/volunteering/<int:pk>/edit/", vv.volunteer_edit, name="volunteer_edit"),
     path("board/volunteering/<int:pk>/state/", vv.volunteer_state, name="volunteer_state"),
     path("board/volunteering/turns/<int:pk>/assign/", vv.volunteer_assign, name="volunteer_assign"),
+    # Shifts on a set date and help when needed (D-VOLUNTEER-KINDS, owner 2026-12-22).
+    path("volunteer/shifts/<int:pk>/join/", kv.volunteer_shift_join, name="volunteer_shift_join"),
+    path(
+        "volunteer/shifts/<int:pk>/leave/", kv.volunteer_shift_leave, name="volunteer_shift_leave"
+    ),
+    path(
+        "volunteer/shifts/<int:pk>/calendar.ics", kv.volunteer_shift_ics, name="volunteer_shift_ics"
+    ),
+    path("volunteer/calls/<int:pk>/", kv.volunteer_call, name="volunteer_call"),
+    path(
+        "volunteer/calls/<int:pk>/answer/", kv.volunteer_call_answer, name="volunteer_call_answer"
+    ),
+    path("volunteer/calls/<int:pk>/done/", kv.volunteer_call_done, name="volunteer_call_done"),
+    path(
+        "volunteer/work/<int:pk>/photos/<int:file_id>/",
+        kv.volunteer_work_photo,
+        name="volunteer_work_photo",
+    ),
+    path(
+        "board/volunteering/<int:pk>/shifts/new/",
+        kv.volunteer_shift_new,
+        name="volunteer_shift_new",
+    ),
+    path(
+        "board/volunteering/shifts/<int:pk>/", kv.volunteer_shift_edit, name="volunteer_shift_edit"
+    ),
+    path(
+        "board/volunteering/shifts/<int:pk>/cancel/",
+        kv.volunteer_shift_cancel,
+        name="volunteer_shift_cancel",
+    ),
+    path(
+        "board/volunteering/shifts/<int:pk>/person/",
+        kv.volunteer_shift_person,
+        name="volunteer_shift_person",
+    ),
+    path(
+        "board/volunteering/shifts/<int:pk>/record/",
+        kv.volunteer_shift_record,
+        name="volunteer_shift_record",
+    ),
+    path("board/volunteering/<int:pk>/ask/", kv.volunteer_ask, name="volunteer_ask"),
+    path(
+        "board/volunteering/calls/<int:pk>/cancel/",
+        kv.volunteer_call_cancel,
+        name="volunteer_call_cancel",
+    ),
 ]

@@ -191,7 +191,7 @@ def test_heavy_rain_today_opens_its_inspection_the_same_day(w, django_capture_on
 
 
 def test_heavy_rain_prompts_the_board_with_the_due_date(w, django_capture_on_commit_callbacks):
-    """Steve 2026-12-19: "Prompt the board if a weather event requires the
+    """Owner 2026-12-19: "Prompt the board if a weather event requires the
     inspection": an email with the due date, and My items until it is filed."""
     _set_location("40.70, -79.80")
     yesterday = FIXED_DAY - datetime.timedelta(days=1)
@@ -310,6 +310,38 @@ def test_a_day_with_a_clock_change_needs_its_own_number_of_hours():
     assert rain_watch._hours_in(datetime.date(2027, 3, 14)) == 23
     assert rain_watch._hours_in(datetime.date(2027, 11, 7)) == 25
     assert rain_watch._hours_in(datetime.date(2027, 4, 19)) == 24
+
+
+def _day_hours(day, count):
+    """``count`` hours (end, inches) ending at ``day``'s next midnight, one an hour, in UTC."""
+    from django.utils import timezone
+
+    tz = timezone.get_current_timezone()
+    end = datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time(0), tzinfo=tz)
+    end = end.astimezone(datetime.UTC)
+    return [(end - datetime.timedelta(hours=n), 0.0) for n in range(count)]
+
+
+@pytest.mark.parametrize(
+    ("day", "rows", "whole"),
+    [
+        (datetime.date(2027, 11, 7), 25, True),
+        (datetime.date(2027, 11, 7), 24, True),  # catch-up #332: the service answers 24 rows
+        (datetime.date(2027, 11, 7), 23, False),
+        (datetime.date(2027, 3, 14), 23, True),
+        (datetime.date(2027, 3, 14), 22, False),
+        (datetime.date(2027, 4, 19), 24, True),
+        (datetime.date(2027, 4, 19), 23, False),
+    ],
+    ids=["fall-25", "fall-24", "fall-23", "spring-23", "spring-22", "plain-24", "plain-23"],
+)
+def test_a_clock_change_day_is_whole_with_the_hours_that_ended_in_it(day, rows, whole):
+    assert rain_watch._whole_day(_day_hours(day, rows), day) is whole
+
+
+def test_a_day_missing_its_last_hour_is_not_whole():
+    day = datetime.date(2027, 4, 19)
+    assert not rain_watch._whole_day(_day_hours(day, 25)[1:], day)
 
 
 def test_no_location_means_no_call(w):

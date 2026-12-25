@@ -26,9 +26,18 @@ source "$APP_DIR/infra/poc/host-tasks.sh"
 cd "$APP_DIR"
 LOG=/var/log/hoa-portal-update.log
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 
 exec 9>/run/hoa-portal-agent.lock
 flock -n 9 || exit 0  # a previous run (e.g. an update) is still going
+
+# D-TUNNEL-GUARD, D-UPDATES: watch the pinned service images (the tunnel
+# connector first) before anything that needs the database, so a stuck or
+# failed cloudflared is restarted or put back to the last image that worked
+# even while the portal itself is down. One line of key=value words per
+# service, stored below once the database answers.
+GUARD_LINES="$(timeout 600 bash "$APP_DIR/infra/poc/image-guard.sh" check 2>>"$LOG" \
+  | grep -E '^service=[a-z]+ ' | head -10)" || GUARD_LINES=""
 
 env_value() { grep -E "^$1=" "$APP_DIR/.env" | tail -1 | cut -d= -f2- | tr -d '"'"'"; }
 DB_NAME="$(env_value HOA_DB_NAME)"; DB_NAME="${DB_NAME:-hoa}"
@@ -111,6 +120,76 @@ UPDATE core_updatestatus
        || jsonb_build_object('tunnel_orphans', :'orphans', 'orphans_at', :'now')
  WHERE id = 1;
 SQL
+# The service images (D-TUNNEL-GUARD, D-UPDATES): each one's health, the tag
+# running, the one this release pins, a held-back tag, what the guard last
+# did and (cloudflared) the newest release, as guard_<service>. Each value
+# reduced to safe characters (lib.sh guard_value), through psql variables.
+while IFS= read -r line; do
+  svc="$(guard_value service 'a-z' <<<"$line")"
+  guard_repo "$svc" >/dev/null 2>&1 || continue
+  psql_run -v key="guard_$svc" -v st="$(guard_value state 'a-z' <<<"$line")" \
+    -v run="$(guard_value running 'A-Za-z0-9.-' <<<"$line")" \
+    -v pin="$(guard_value pinned 'A-Za-z0-9.-' <<<"$line")" \
+    -v held="$(guard_value held 'A-Za-z0-9.-' <<<"$line")" \
+    -v held_at="$(guard_value held_at '0-9' <<<"$line")" \
+    -v bad="$(guard_value bad_since '0-9' <<<"$line")" \
+    -v ev="$(guard_value event 'a-z-' <<<"$line")" \
+    -v ev_at="$(guard_value event_at '0-9' <<<"$line")" \
+    -v ev_a="$(guard_value event_a 'A-Za-z0-9.-' <<<"$line")" \
+    -v ev_b="$(guard_value event_b 'A-Za-z0-9.-' <<<"$line")" \
+    -v lat="$(guard_value latest '0-9.' <<<"$line")" \
+    -v lat_at="$(guard_value latest_at '0-9' <<<"$line")" \
+    -v now="$RUN_AT" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET host_security = host_security || jsonb_build_object(
+         :'key', jsonb_build_object(
+           'state', :'st', 'running', :'run', 'pinned', :'pin',
+           'held', :'held', 'held_at', :'held_at', 'bad_since', :'bad',
+           'event', :'ev', 'event_at', :'ev_at', 'event_a', :'ev_a', 'event_b', :'ev_b',
+           'latest', :'lat', 'latest_at', :'lat_at'),
+         'guard_at', :'now')
+ WHERE id = 1;
+SQL
+done <<<"$GUARD_LINES"
+# The server's own software (D-UPDATES): Docker, Compose, containerd, Buildx,
+# Falco (host-updates.sh, guarded weekly) and Ubuntu's automatic security
+# updates, as hostpkg_<component>. Values reduced to safe characters.
+# The weekly timer puts itself back within a minute if it went missing
+# (start-portal.sh installs it; only where Docker comes from Docker's packages),
+# unless a person paused the updates with /etc/hoa-portal/host-updates-paused (#419 EXP-001).
+if [ -n "$(dpkg-query -W -f='${Version}' docker-ce 2>/dev/null || true)" ] \
+   && [ ! -e /etc/hoa-portal/host-updates-paused ] \
+   && ! systemctl is-enabled --quiet hoa-host-updates.timer 2>/dev/null; then
+  bash "$APP_DIR/infra/poc/host-updates.sh" install-timer >>"$LOG" 2>&1 || true
+fi
+HOSTPKG_LINES="$(timeout 60 bash "$APP_DIR/infra/poc/host-updates.sh" report 2>/dev/null \
+  | grep -E '^component=[a-z]+ ' | head -10)" || HOSTPKG_LINES=""
+while IFS= read -r line; do
+  comp="$(guard_value component 'a-z' <<<"$line")"
+  case "$comp" in engine|compose|containerd|buildx|falco|ubuntu) ;; *) continue ;; esac
+  psql_run -v key="hostpkg_$comp" \
+    -v ver="$(guard_value version 'A-Za-z0-9.:~+-' <<<"$line")" \
+    -v res="$(guard_value result 'a-z-' <<<"$line")" \
+    -v at="$(guard_value at '0-9' <<<"$line")" \
+    -v from="$(guard_value from 'A-Za-z0-9.:~+-' <<<"$line")" \
+    -v to="$(guard_value to 'A-Za-z0-9.:~+-' <<<"$line")" \
+    -v run="$(guard_value run 'a-z-' <<<"$line")" \
+    -v run_at="$(guard_value run_at '0-9' <<<"$line")" \
+    -v pending="$(guard_value pending '0-9' <<<"$line")" \
+    -v security="$(guard_value security '0-9' <<<"$line")" \
+    -v attention="$(guard_value attention 'a-z-' <<<"$line")" \
+    -v timer="$(guard_value timer 'a-z-' <<<"$line")" \
+    -v now="$RUN_AT" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET host_security = host_security || jsonb_build_object(
+         :'key', jsonb_build_object(
+           'version', :'ver', 'result', :'res', 'at', :'at', 'from', :'from', 'to', :'to',
+           'run', :'run', 'run_at', :'run_at', 'pending', :'pending', 'security', :'security',
+           'attention', :'attention', 'timer', :'timer'),
+         'hostpkg_at', :'now')
+ WHERE id = 1;
+SQL
+done <<<"$HOSTPKG_LINES"
 # The agent's public key for secrets typed in the browser (D136).
 publish_agent_key
 
@@ -267,7 +346,7 @@ check() {
      && [ "$(g rev-parse "$RUN_BASE^{commit}")" != "$(g rev-parse "$TARGET^{commit}")" ]; then
     behind=1
   fi
-  changes="$(g log --format='%s' "$RUN_BASE..$TARGET" | head -20 | cut -c1-150)"
+  changes="$(g log -n 20 --format='%s' "$RUN_BASE..$TARGET" | cut -c1-150)"
   psql_run -v branch="$TRACK" -v running="$running" -v latest="$latest" \
     -v behind="$behind" -v changes="$changes" -v version="$version" >/dev/null <<'SQL'
 UPDATE core_updatestatus
@@ -295,6 +374,9 @@ clear_failed_when_current() {
   [ "$RUN_BASE" = HEAD ] && [ "$TARGET" != HEAD ] || return 0
   [ "$(g rev-parse HEAD^{commit})" = "$(g rev-parse "$TARGET^{commit}")" ] || return 0
   running_is_current HEAD || return 0
+  # Asked first: the look at the services below takes some seconds.
+  [ "$(psql_run -c "SELECT state FROM core_updatestatus WHERE id = 1" 2>/dev/null | tr -cd 'a-z')" = failed ] || return 0
+  [ -z "$(portal_services_down)" ] || return 0
   psql_run -v message="Running $(running_label), the newest release." >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus
    SET state = 'succeeded', state_changed_at = now(), message = :'message',
@@ -441,6 +523,16 @@ UPDATE core_updatestatus
 SQL
 fi
 
+# claim_update: the request becomes running, unless it was canceled since it was read
+# (automatic installs switched off meanwhile): then nothing is installed.
+claim_update() {
+  [ -n "$(psql_run <<'SQL'
+UPDATE core_updatestatus SET state = 'running', state_changed_at = now(), message = ''
+ WHERE id = 1 AND state = 'requested' RETURNING id;
+SQL
+)" ]
+}
+
 UPDATED=0
 # "Install tonight" (D38): at the scheduled time a scheduled update becomes a
 # request, installed below. Tolerant of a database not yet migrated (the
@@ -463,7 +555,12 @@ SQL
 # D-AUTOINSTALL: the release commit this install goes for, whatever happens to
 # it below (installed, refused or failed), so an automatic install never asks
 # twice for the same release. Tolerant of a database without the column.
+TRIED_BEFORE=""
 if [ "$STATE" = "requested" ]; then
+  TRIED_BEFORE="$(psql_run 2>/dev/null <<'SQL' | tr -cd '0-9a-f' | cut -c1-40
+SELECT auto_install_commit FROM core_updatestatus WHERE id = 1;
+SQL
+)" || TRIED_BEFORE=""
   psql_run >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus SET auto_install_commit = latest_commit WHERE id = 1;
 SQL
@@ -511,11 +608,8 @@ UPDATE core_updatestatus SET state = 'failed', state_changed_at = now(), message
  WHERE id = 1;
 SQL
   record_host_tasks
-elif [ "$STATE" = "requested" ]; then
+elif [ "$STATE" = "requested" ] && claim_update; then
   UPDATED=1
-  psql_run >/dev/null <<'SQL'
-UPDATE core_updatestatus SET state = 'running', state_changed_at = now(), message = '' WHERE id = 1;
-SQL
   # For the result email's duration (D98); tolerant of an older database.
   psql_run >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus SET run_started_at = now() WHERE id = 1;
@@ -525,7 +619,15 @@ SQL
   } >>"$LOG"
   # main installs the newest release tag; the ALLOW_BRANCH branch its tip (D90).
   UPDATE_ARGS=()
-  [ "${TRACK:-$BRANCH}" = "main" ] || UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")
+  INSTALL_COMMIT=""
+  if [ "${TRACK:-$BRANCH}" = "main" ]; then
+    # The release soak_refusal and the quiet time were checked for, and no
+    # newer one the update's own fetch may bring.
+    INSTALL_COMMIT="$(g rev-parse "$(update_target)^{commit}" 2>/dev/null | head -1)" || INSTALL_COMMIT=""
+    if [[ "$INSTALL_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then UPDATE_ARGS=(--release-commit "$INSTALL_COMMIT"); else INSTALL_COMMIT=""; fi
+  else
+    UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")
+  fi
   # Every path below sets RESULT; failed until the update says otherwise
   # (0.60.1: the 0.60.0 success branch lost its RESULT line, and set -u
   # stopped the agent before it recorded the result).
@@ -534,10 +636,11 @@ SQL
   # Where this run's lines start in the log: its "REASON: <word>" line (0.80.0).
   LOG_START="$(stat -c %s "$LOG" 2>/dev/null || echo 0)"
   bash "$APP_DIR/infra/poc/update-portal.sh" "${UPDATE_ARGS[@]}" >>"$LOG" 2>&1 || UPDATE_RC=$?
-  # The release this install went for: the newest tag as update-portal.sh's own
-  # fetch left it, read before the check below fetches again (0.98.0 review
-  # BUG-006 / SEC-002: a tag made meanwhile is not marked tried unseen).
-  TRIED="$(g rev-parse --short "$(update_target)^{commit}" 2>/dev/null | head -1 | tr -cd '0-9a-f' | cut -c1-40)" || TRIED=""
+  # The release this install went for: the one passed on, or the newest tag as
+  # update-portal.sh's own fetch left it, read before the check below fetches
+  # again (0.98.0 review BUG-006 / SEC-002: a tag made meanwhile is not marked
+  # tried unseen).
+  TRIED="$(g rev-parse --short "${INSTALL_COMMIT:-$(update_target)}^{commit}" 2>/dev/null | head -1 | tr -cd '0-9a-f' | cut -c1-40)" || TRIED=""
   UPDATE_REASON="$(tail -c +$(( ${LOG_START//[^0-9]/} + 1 )) "$LOG" 2>/dev/null \
     | grep -aoE '^REASON: [a-z-]{1,40}$' | tail -1 | cut -d' ' -f2 || true)"
   # Owner 2026-12-02: the version people know, with the commit beside it.
@@ -562,11 +665,12 @@ SQL
   # The database may still be starting after the update.
   for _ in 1 2 3 4 5 6; do "${COMPOSE[@]}" exec -T postgres pg_isready -q 2>/dev/null && break; sleep 5; done
   check
-  # D-AUTOINSTALL (0.97.0 review BUG-001): update-portal.sh fetched again and
-  # went for the newest release tag at that moment, which may be newer than
-  # the one recorded when the run began: record that one (TRIED) as tried too,
-  # so a newer release that failed is not asked for again by itself.
-  if [ -n "$TRIED" ]; then
+  # D-AUTOINSTALL (0.97.0 review BUG-001): the release this run really went for
+  # is recorded as tried, so one that failed is not asked for again by itself.
+  # Not one that waited for another update: nothing was tried, so its request
+  # stands and is taken up again in the next run, and the mark made above goes back.
+  if [ "$UPDATE_RC" -eq 16 ]; then RESULT=requested; TRIED="${TRIED_BEFORE:-}"; fi
+  if [ -n "$TRIED" ] || [ "$RESULT" = requested ]; then
     psql_run -v tried="$TRIED" >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus SET auto_install_commit = :'tried' WHERE id = 1;
 SQL
@@ -578,12 +682,20 @@ SQL
   # The incident timeline (D74). Tolerant of a database without the table.
   if [ "$RESULT" = succeeded ]; then TL_STATE=info; TL_TEXT="Update installed: $MESSAGE"
   else TL_STATE=problem; TL_TEXT="Update failed. $MESSAGE"; fi
-  psql_run -v state="$TL_STATE" -v text="${TL_TEXT:0:300}" >/dev/null 2>&1 <<'SQL' || true
+  # Nothing to tell of one that only waits: it is tried again every minute.
+  if [ "$RESULT" != requested ]; then
+    psql_run -v state="$TL_STATE" -v text="${TL_TEXT:0:300}" >/dev/null 2>&1 <<'SQL' || true
 INSERT INTO core_opsevent (at, kind, key, state, message, count)
 VALUES (now(), 'updates', 'update', :'state', :'text', 0);
 SQL
+  fi
   # The requester and the sysadmins are emailed the result (D98).
   record_host_tasks
+elif [ "$STATE" = "requested" ]; then
+  # Canceled just before it was claimed: nothing was tried, so the mark goes back.
+  psql_run -v tried="$TRIED_BEFORE" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus SET auto_install_commit = :'tried' WHERE id = 1;
+SQL
 elif [ "$DUE" = "t" ]; then
   check
   auto_install_request

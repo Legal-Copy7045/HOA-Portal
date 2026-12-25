@@ -29,7 +29,7 @@ from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
 
-NEW_PASSWORD = "another long passphrase 77"  # nosec B105 - test-only
+NEW_PASSWORD = "Another long passphrase 77!"  # nosec B105 - test-only
 
 # Reviewed 2026-11-26: the pages a login without a passkey or app may open
 # while its setup window is open. None of them shows portal data: they act
@@ -57,6 +57,11 @@ REVIEWED_SETUP_PAGES |= BRANDING_PAGES
 # login's setup; it only locks the login its signed token names.
 NOT_ME = {"signup_not_me"}
 REVIEWED_SETUP_PAGES |= NOT_ME
+# Reviewed 2026-12-22 (D-TEXT-CHOICES, D-PRIVACY-POLICY): the public texting
+# terms and privacy policy. Anyone can read them without signing in, so someone
+# half-way through setup, or out of time, can too; they show no personal data.
+PUBLIC_WORDS = {"text_terms", "privacy_policy"}
+REVIEWED_SETUP_PAGES |= PUBLIC_WORDS
 # Reachable once the window has closed (the login is signed out first).
 REVIEWED_EXPIRED_PAGES = (
     {
@@ -66,6 +71,7 @@ REVIEWED_EXPIRED_PAGES = (
     }
     | BRANDING_PAGES
     | NOT_ME
+    | PUBLIC_WORDS
 )
 
 
@@ -79,7 +85,7 @@ def _invite(person, board):
 
 def _accept(client, token, password=PASSWORD):
     client.get(reverse("invite_landing", args=[token]))
-    return client.post(reverse("invite_accept"), {"password1": password, "password2": password})
+    return client.post(reverse("invite_accept"), {"step": "passwordless"})
 
 
 @pytest.fixture
@@ -291,7 +297,7 @@ def test_link_works_once_even_in_two_browsers(board):
     first.get(reverse("invite_landing", args=[token]))
     second.get(reverse("invite_landing", args=[token]))
     assert _accept(first, token)["Location"] == reverse("mfa_index")
-    response = second.post(reverse("invite_accept"), {"password1": PASSWORD, "password2": PASSWORD})
+    response = second.post(reverse("invite_accept"), {"step": "passwordless"})
     assert response.status_code == 404
     assert Client().get(reverse("invite_landing", args=[token])).status_code == 404
 
@@ -303,7 +309,7 @@ def test_accepting_cycles_the_session_key(client, board):
     before = client.session.session_key
     client.get(reverse("invite_landing", args=[token]))
     landed = client.session.session_key
-    client.post(reverse("invite_accept"), {"password1": PASSWORD, "password2": PASSWORD})
+    client.post(reverse("invite_accept"), {"step": "passwordless"})
     assert len({before, landed, client.session.session_key}) == 3
 
 
@@ -311,6 +317,9 @@ def test_accepting_cycles_the_session_key(client, board):
 
 
 def test_closing_the_browser_midway_leaves_the_login_stuck(stuck):
+    # Sign-up is passwordless now; a login from before then still has a password.
+    stuck.user.set_password(PASSWORD)
+    stuck.user.save(update_fields=["password"])
     browser = Client()
     browser.post(reverse("account_login"), {"login": stuck.email, "password": PASSWORD})
     response = browser.get(reverse("home"))
@@ -330,14 +339,15 @@ def test_board_sends_a_new_setup_link_and_it_finishes_the_setup(stuck, board):
     browser = Client()
     assert _accept(browser, token, NEW_PASSWORD)["Location"] == reverse("mfa_index")
     user = User.objects.get(pk=stuck.user_id)
-    assert user.check_password(NEW_PASSWORD)
+    # Passwordless only (owner 2026-12-20): a posted password is ignored.
+    assert not user.has_usable_password()
     assert browser.session.get(enrollment.SESSION_KEY)
     accepted = AuditEvent.objects.filter(action="invite.accepted").latest("id")
     assert accepted.metadata == {
         "person_id": stuck.pk,
         "setup_again": True,
         "channel": "email",
-        "password": True,  # nosec B105 - an audit flag, not a password
+        "password": False,  # nosec B105 - an audit flag, not a password
     }
     # Any other session of the login ended.
     assert old_session.get(reverse("mfa_index"))["Location"].startswith(reverse("account_login"))
@@ -399,14 +409,14 @@ def test_no_setup_link_where_a_reset_is_needed(stuck, board, why):
 def test_accepting_refuses_if_the_login_enrolled_meanwhile(stuck, board):
     _, token = _invite(stuck, board)
     enroll_totp(stuck.user)
+    before = User.objects.get(pk=stuck.user_id).password
     browser = Client()
     browser.get(reverse("invite_landing", args=[token]))
-    response = browser.post(
-        reverse("invite_accept"), {"password1": NEW_PASSWORD, "password2": NEW_PASSWORD}
-    )
+    response = browser.post(reverse("invite_accept"), {"step": "passwordless"})
     assert response.status_code == 200 and b"no longer valid" in response.content
     assert "_auth_user_id" not in browser.session
-    assert not User.objects.get(pk=stuck.user_id).check_password(NEW_PASSWORD)
+    # Refused before anything changed: the login's password field is as it was.
+    assert User.objects.get(pk=stuck.user_id).password == before
 
 
 def test_only_the_board_sends_a_setup_link(client, stuck):
@@ -473,3 +483,21 @@ def test_a_setup_again_accepted_without_a_password_ends_the_earlier_one(stuck, b
     user = User.objects.get(pk=stuck.user_id)
     assert not user.has_usable_password()
     assert not user.check_password(PASSWORD)
+
+
+@pytest.mark.parametrize("typed", ["Fresh-Lantern-2026-harbor", "1234"])
+def test_setting_up_again_saves_no_password_typed_on_an_older_page(stuck, board, typed):
+    """#381: "Rather use a password?" is gone from this step (D-OWNER-SETUP). A page that was
+    still open from before posts one; nothing changes, and the page shows again."""
+    user = User.objects.get(pk=stuck.user_id)
+    was, generation = user.password, user.session_generation
+    _invitation, token = _invite(stuck, board)
+    browser = Client()
+    browser.get(reverse("invite_landing", args=[token]))
+    response = browser.post(
+        reverse("invite_accept"), {"step": "password", "password1": typed, "password2": typed}
+    )
+    assert response.status_code == 200 and "_auth_user_id" not in browser.session
+    user.refresh_from_db()
+    assert user.password == was and user.session_generation == generation
+    assert not user.check_password(typed)

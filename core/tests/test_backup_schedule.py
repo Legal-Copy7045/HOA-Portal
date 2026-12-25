@@ -260,6 +260,33 @@ def test_a_backup_that_just_ran_is_not_repeated(agent):
     assert bs.run_scheduled(at(2, 35)) == ""
 
 
+def test_a_failed_backup_never_stands_in_for_todays(agent):
+    """CodeRabbit sweep (core): only a backup that succeeded counts as one
+    that just ran."""
+    HostTask.objects.create(
+        kind=HostTask.Kind.BACKUP, state="failed", finished_at=at(2, 20), requested_by=None
+    )
+    BackupSchedule.objects.update_or_create(pk=1, defaults={"run_at": datetime.time(2, 30)})
+    assert bs.run_scheduled(at(2, 35)) == "backup"
+
+
+def test_a_refused_request_leaves_today_to_try_again(agent):
+    """CodeRabbit sweep (core): today is marked only with the task made,
+    so a request refused because another task started is asked again."""
+    BackupSchedule.objects.update_or_create(pk=1, defaults={"run_at": datetime.time(2, 30)})
+    real = HostTask.objects.create
+
+    def refused(**kw):
+        raise RuntimeError("another task is active")
+
+    agent.setattr(HostTask.objects, "create", refused)
+    assert bs.run_scheduled(at(2, 35)) == ""
+    assert BackupSchedule.get().last_scheduled_on is None
+    agent.setattr(HostTask.objects, "create", real)
+    assert bs.run_scheduled(at(2, 40)) == "backup"
+    assert BackupSchedule.get().last_scheduled_on == datetime.date(2027, 7, 1)
+
+
 def test_next_run_is_tomorrow_once_today_is_done(agent):
     BackupSchedule.objects.update_or_create(pk=1, defaults={"run_at": datetime.time(2, 30)})
     first = bs.next_run(at(1, 0))
@@ -435,7 +462,7 @@ def test_the_page_says_a_lowering_waits_for_the_board(client, sysadmin):
 # --- The host's own floors in prune-backups.sh (EXP-001, SEC-004) ---------------------------
 
 
-def _host(tmp_path, stamps, plan, *, hold=False):
+def _host(tmp_path, stamps, plan, *, hold=False, offsite=True, docker_log=None):
     import shutil
     import subprocess  # nosec B404 - runs the repository's own script
     from pathlib import Path
@@ -462,7 +489,9 @@ def _host(tmp_path, stamps, plan, *, hold=False):
         # A compromised web container: names whatever PLAN says.
         (
             "docker",
-            'case "$*" in *backup_prune_plan*) cat >/dev/null; printf "%s" "$PLAN";; esac\n',
+            'echo "$*" >>"$DOCKER_LOG"; case "$*" in '
+            '*backup_prune_plan*) cat >/dev/null; printf "%s" "$PLAN";; '
+            '*offsite_configured*) exit "$NO_OFFSITE";; esac\n',
         ),
     ):
         (bin_dir / name).write_text("#!/usr/bin/env bash\n" + body)
@@ -475,6 +504,8 @@ def _host(tmp_path, stamps, plan, *, hold=False):
             "PATH": f"{bin_dir}:/usr/bin:/bin",
             "HOA_BACKUP_DIR": str(root),
             "PLAN": "\n".join(plan) + "\n",
+            "DOCKER_LOG": str(docker_log or tmp_path / "docker.log"),
+            "NO_OFFSITE": "0" if offsite else "1",
         },
         timeout=3 * 3600,
     )

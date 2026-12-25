@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from audit.models import AuditEvent
 from community import services as community
-from community.models import Role
+from community.models import Account, Role
 from community.tests.factories import LotFactory, make_member
 from core import features
 from core.my_items import items_for
@@ -151,6 +151,55 @@ def test_interest_posts_once_per_account_and_month_on_the_past_due_principal(w):
     assert event.metadata["accounts"] == 2
 
 
+def test_the_preview_picks_accounts_open_on_the_posting_day(w):
+    """#510: a home sold since the posting day was left out of that month."""
+    _interest_setup()
+    m = _last()
+    before = {c.account_id for c in interest.candidates(year=m.year, month=m.month)}
+    with system_access("t"):
+        account = Account.objects.active().get(lot=w["lot_a"])
+    assert account.pk in before
+    community.transfer_lot(
+        w["lot_a"],
+        new_owners=[make_member().person],
+        transfer_date=timezone.localdate(),
+        actor=SYSTEM,
+    )
+    after = {c.account_id for c in interest.candidates(year=m.year, month=m.month)}
+    assert account.pk in after
+
+
+def test_interest_on_a_sellers_account_is_the_sellers_own_matter(w, monkeypatch):
+    """#510: only the home was asked about, which is somebody else's after a sale."""
+    from community.models import Account
+
+    _interest_setup()
+    m = _last()
+    theirs = _interest_account(w["lot_a"], m)
+    monkeypatch.setattr(interest.conflicts, "is_own", lambda _actor, obj, **_kw: obj == theirs)
+    interest.post_interest(year=m.year, month=m.month, actor=w["board"])
+    assert not _interest_entries(w["lot_a"]).exists()
+    assert _interest_entries(w["lot_b"]).exists()
+
+    # The sole board member may post it, and the step is recorded as taken alone.
+    recorded = []
+    monkeypatch.setattr(interest.conflicts, "own_matter", lambda *_a, **_kw: False)
+    monkeypatch.setattr(
+        interest.conflicts, "record_own_step", lambda _actor, obj, **_kw: recorded.append(obj)
+    )
+    assert interest.post_interest(year=m.year, month=m.month, actor=w["board"]) == 1
+    assert recorded == [theirs] and isinstance(theirs, Account)
+
+
+def _interest_account(lot, month):
+    from community.models import Account
+    from core.scoping import system_access
+    from ledger.accounts import account_on
+
+    with system_access("t"):
+        return Account.objects.get(pk=account_on(lot.pk, month))
+
+
 def test_interest_is_an_open_charge_payments_pay(w):
     _interest_setup()
     m = _last()
@@ -177,7 +226,7 @@ def test_late_fees_and_earlier_interest_are_not_in_the_base_unless_the_rule_says
     assert rows[w["lot_a"].pk].principal_cents == 11500
 
 
-def test_minimum_balance_and_payment_plan_exclusions(w):
+def test_minimum_balance_and_payment_plan_exclusions(w, monkeypatch):
     _interest_setup()
     m = _last()
     case = ledger.open_case(lot=w["lot_b"], actor=w["board"])
@@ -195,6 +244,28 @@ def test_minimum_balance_and_payment_plan_exclusions(w):
     payment_plans.approve(plan, actor=w["board2"])
     lots = {c.lot.pk for c in interest.candidates(year=m.year, month=m.month)}
     assert lots == {w["lot_a"].pk}  # B keeps to a plan: no interest
+    # Approved since the posting day and an installment missed by today: it is read as it
+    # stands today, so the interest is charged (0.171.1 CodeRabbit).
+    read = []
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            payment_plans,
+            "schedule",
+            lambda _plan, on=None: read.append(on) or [{"status": "upcoming" if on else "missed"}],
+        )
+        lots = {c.lot.pk for c in interest.candidates(year=m.year, month=m.month)}
+    assert lots == {w["lot_a"].pk, w["lot_b"].pk} and read == [None]
+    # Paid off after the posting day: a plan approved by then still held the interest off
+    # (0.171.1 review BUG-001); one approved and ended since did not.
+    payment_plans._event(plan, payment_plans.PlanEventKind.COMPLETED, actor=SYSTEM)
+    lots = {c.lot.pk for c in interest.candidates(year=m.year, month=m.month)}
+    assert lots == {w["lot_a"].pk, w["lot_b"].pk}
+    events = payment_plans._events(plan)
+    events["approved"].created_at -= datetime.timedelta(days=70)
+    with monkeypatch.context() as patch:
+        patch.setattr(payment_plans, "_events", lambda _plan: events)
+        lots = {c.lot.pk for c in interest.candidates(year=m.year, month=m.month)}
+        assert lots == {w["lot_a"].pk}
     _rule("interest.suspend_on_payment_plan", "false")
     lots = {c.lot.pk for c in interest.candidates(year=m.year, month=m.month)}
     assert lots == {w["lot_a"].pk, w["lot_b"].pk}

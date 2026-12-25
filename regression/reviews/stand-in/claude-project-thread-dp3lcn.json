@@ -1,0 +1,318 @@
+{
+ "branch": "claude/project-thread-dp3lcn",
+ "reviewed_commit": "3a2440b7a0d8a93933b13f696136e8bc35bd73af",
+ "reviewed_at": "2026-12-23 04:34 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A charge from before the books' start that is reversed after it is taken off the year's income twice",
+   "file": "ledger/budget_prep.py",
+   "line": 218,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The letter still says the reserve fund began the year at $0 when the books started inside the year",
+   "file": "governance/letter_facts.py",
+   "line": 646,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Capital contributions charged before the books start count as nothing in the budget's actuals",
+   "file": "ledger/services.py",
+   "line": 2569,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "info",
+   "title": "The update-log cleaner misses a value after a space when the capitals name is over 60 letters before or after its secret word",
+   "file": "core/log_clean.py",
+   "line": 43,
+   "outcome": "not-real",
+   "note": "Accepted: the portal has no setting name of over 60 capitals"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "The off-site lock check reports \"Locked\" when only a key policy, not a bucket lock, refuses to delete backups",
+   "file": "core/offsite.py",
+   "line": 282,
+   "outcome": "catch-up",
+   "note": "Queued for catch-up; Cloudflare R2 is not affected",
+   "issue": "#520"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The log cleaner now shows what directly follows an escaped-quoted secret value",
+   "file": "core/log_clean.py",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "The new grouped account number check misses a number on the next line, \"accounts\" and spaced long dashes",
+   "file": "governance/letter_facts.py",
+   "line": 1230,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "54 check IDs issued a second time in unit.yaml, so the ID guard test fails",
+   "file": "regression/ids/unit.yaml",
+   "line": 22584,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Accounting setup checks the books' start before the lock and saves it after, so it can wipe a start just recorded",
+   "file": "ledger/accounting.py",
+   "line": 328,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A failed statement email does not go on paper when the month's paper letter to a co-owner already exists",
+   "file": "ledger/former_owners.py",
+   "line": 531,
+   "outcome": "catch-up",
+   "note": "Queued for catch-up",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Former owners' letters are recorded on every statement communication run in the same calendar month",
+   "file": "ledger/former_owners.py",
+   "line": 651,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The reminder's success message and audit count include addresses the mail service refused",
+   "file": "ledger/collection_policy.py",
+   "line": 485,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Saving an unchanged carried stage on a later day is refused, or stored again, while the books have no start",
+   "file": "ledger/carried_stage.py",
+   "line": 240,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The letter's reserve facts do not add up in the year the books start: the money brought in is left out",
+   "file": "governance/letter_facts.py",
+   "line": 640,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A negative assessment line that is not the first is reported as unbalanced for ever",
+   "file": "ledger/budget_versions.py",
+   "line": 431,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "Accounting setup checks the books' start before the lock and saves it after, so it can wipe a start just recorded",
+   "file": "ledger/views.py",
+   "line": 2731,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "The log cleaner still shows what is joined on to an ordinary quoted secret value",
+   "file": "core/log_clean.py",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-651",
+   "severity": "medium",
+   "title": "Accounting setup checks the books' start before the lock and saves it after, so it can wipe a start just recorded (SIR-502, fix incomplete: the page shown again after an error carries the new mark wit",
+   "file": "ledger/views.py",
+   "line": 2731,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-652",
+   "severity": "low",
+   "title": "The wider account number check now takes years and counts on the next lines for an account number",
+   "file": "governance/letter_facts.py",
+   "line": 1248,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-653",
+   "severity": "low",
+   "title": "The log cleaner now shows what directly follows an escaped-quoted secret value (EXP-002, fix incomplete: ordinary quotes still show it)",
+   "file": "core/log_clean.py",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-654",
+   "severity": "low",
+   "title": "The letter's reserve facts do not add up in the year the books start: the money brought in is left out (SIR-507, fix incomplete when the imported history begins with the year)",
+   "file": "governance/letter_facts.py",
+   "line": 708,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-655",
+   "severity": "info",
+   "title": "The letter still says the reserve fund began the year at $0 when the books started inside the year (BUG-002, remains when the reserve held nothing at the start)",
+   "file": "governance/letter_facts.py",
+   "line": 659,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "The account number check now misses a grouped number after a blank line or broken over two lines",
+   "file": "governance/letter_facts.py",
+   "line": 1254,
+   "outcome": "catch-up",
+   "note": "Blank line fixed, with a test; a number broken over two lines queued, the shared reader of a later release covers it",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "The log cleaner still shows part of a secret value when a quoted piece with a space follows an unquoted or escaped-quoted start",
+   "file": "core/log_clean.py",
+   "line": 32,
+   "outcome": "catch-up",
+   "note": "Queued for catch-up, low, mostly older than this release",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "The letter still says the reserve fund began the year at $0 when the books started inside the year (BUG-002, remains for a year that ended before the books started)",
+   "file": "governance/letter_facts.py",
+   "line": 642,
+   "outcome": "catch-up",
+   "note": "Queued for catch-up, low, mostly older than this release",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-751",
+   "severity": "low",
+   "title": "The letter still says the reserve fund began the year at $0 when the books started inside the year (BUG-002, SIR-655, remains for a year that ended before the books started, or with no start recorded)",
+   "file": "governance/letter_facts.py",
+   "line": 665,
+   "outcome": "catch-up",
+   "note": "Queued for catch-up, low, mostly older than this release",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-752",
+   "severity": "low",
+   "title": "The narrowed account number check now misses a number after a blank line, after a year on the line above, or split over two lines",
+   "file": "governance/letter_facts.py",
+   "line": 1254,
+   "outcome": "catch-up",
+   "note": "Blank line fixed, with a test; a number broken over two lines queued, the shared reader of a later release covers it",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-753",
+   "severity": "low",
+   "title": "The refused Accounting setup page says to reload, but a reload sends the old form again and is refused for ever",
+   "file": "ledger/accounting.py",
+   "line": 351,
+   "outcome": "fixed",
+   "note": "Fixed: the message points to Setup"
+  },
+  {
+   "id": "SIR-754",
+   "severity": "low",
+   "title": "The log cleaner still shows what is joined on to a quoted secret value (SIR-602, SIR-653, fix incomplete: quoted pieces after an escaped-quoted value or after plain text)",
+   "file": "core/log_clean.py",
+   "line": 31,
+   "outcome": "catch-up",
+   "note": "Queued for catch-up, low, mostly older than this release",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-755",
+   "severity": "info",
+   "title": "A quoted secret inside a quoted string now hides the readable rest of the log line",
+   "file": "core/log_clean.py",
+   "line": 29,
+   "outcome": "catch-up",
+   "note": "Queued for catch-up, low, mostly older than this release",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "The account number check now misses a grouped number on the next line when more than 30 characters lie between it and the word",
+   "file": "governance/letter_facts.py",
+   "line": 1254,
+   "outcome": "catch-up",
+   "note": "Queued: the shared reader of a later release covers it",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-851",
+   "severity": "low",
+   "title": "The account number check now misses a number on the next line when more than 30 characters stand between \"account\" and the number",
+   "file": "governance/letter_facts.py",
+   "line": 1254,
+   "outcome": "catch-up",
+   "note": "Queued: the shared reader of a later release covers it",
+   "issue": "#520"
+  },
+  {
+   "id": "SIR-951",
+   "severity": "low",
+   "title": "A payment dated ahead is put in the month the invoice is due, not the month it is paid",
+   "file": "ledger/cashflow.py",
+   "line": 386,
+   "outcome": "catch-up",
+   "note": "Queued: the amounts are right, only the month can differ",
+   "issue": "#527"
+  }
+ ]
+}

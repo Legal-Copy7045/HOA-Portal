@@ -35,6 +35,7 @@ from django.core.mail import EmailMessage, get_connection
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from audit.services import record_event
 from community.models import Account
@@ -435,8 +436,20 @@ def send(
 
 
 def fingerprint(p: Plan) -> str:
+    """The run the preview showed: its day, its counts, and a digest of which accounts
+    go to whom (never the addresses themselves). Another account or another recipient
+    is another run, so it is asked about and queued on its own."""
     c = p.counts()
-    return f"{p.day.isoformat()}-{c['accounts']}-{c['emails']}-{c['letters']}"
+    who = sorted(
+        (
+            r["account"].pk,
+            sorted(map(repr, r["to"])),
+            sorted((sorted(g["people"]), str(g["address"])) for g in r["paper"]),
+        )
+        for r in p.rows
+    )
+    digest = salted_hmac("ledger.opening_statements", repr(who)).hexdigest()[:16]
+    return f"{p.day.isoformat()}-{c['accounts']}-{c['emails']}-{c['letters']}-{digest}"
 
 
 def resend(account: Account, *, actor, request=None) -> dict[str, int]:
@@ -465,7 +478,7 @@ def resend(account: Account, *, actor, request=None) -> dict[str, int]:
             .first()
         )
         lot = account.lot
-    if account.closed_on is not None:
+    if not account.is_active:  # not while a sale is only planned (#468)
         raise OpeningStatementError("This account is closed (the home was sold).")
     if first is None:
         # "Send again" is only for an account the run already sent (BUG-003).

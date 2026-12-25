@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Letter from an owner or resident · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'add_document' %}">Add a document</a> / <a href="{% url 'added_document' added.pk %}">{{ added.original_filename }}</a> / Letter</div>
+  <div class="page-head"><div><h1>Letter from an owner or resident</h1><p class="subtitle">Makes a request in the Inbox, in the name of the person who wrote, with the letter attached. They can see it on the portal and get the replies.</p></div></div>
+  <section class="card"><form method="post" class="form-grid" data-testid="letter-form">{% csrf_token %}{% include "documents/add/_from_file.html" %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Make the request</button></div></form></section>
+{% endblock %}

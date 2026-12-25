@@ -178,7 +178,7 @@ def _balances(books, operating, reserve):
     bank.store_balance(books["rs"], BalanceInfo(datetime.date(2027, 11, 4), reserve), "entered")
 
 
-def test_stevens_first_year_moves_15000_and_credits_2000(w, books):
+def test_the_owners_first_year_moves_15000_and_credits_2000(w, books):
     # The owner's example (2026-12-14): $21,000 in operating in November, $5,000 in
     # reserve, target $20,000, operating minimum $4,000.
     _target(w, 2_000_000, 400_000)
@@ -202,7 +202,7 @@ def test_stevens_first_year_moves_15000_and_credits_2000(w, books):
     assert any("§ 8.10" in label for label in labels)
 
 
-def test_stevens_second_year_moves_nothing_and_credits_18000(w, books):
+def test_the_owners_second_year_moves_nothing_and_credits_18000(w, books):
     _target(w, 2_000_000, 400_000)
     with time_machine.travel(NOV, tick=False):
         _balances(books, 2_200_000, 2_000_000)

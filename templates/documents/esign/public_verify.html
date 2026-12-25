@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Verify a signed document · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <h1>Verify a signed document</h1>
+  {% if limited %}<div class="alert danger" role="alert">{% icon "alert" %}<span>Too many checks from here. Wait an hour and try again.</span></div>
+  {% else %}
+  {% if answer %}
+    {% if answer.genuine %}
+    {% if answer.kind == "record" %}<div class="alert success" role="status" data-testid="verify-record-genuine">{% icon "check" %}<span>{% if answer.by == "file" %}Genuine: this file is exactly the board vote record the portal made.{% else %}This code belongs to a board vote record. To check that your copy was not changed, upload the file.{% endif %}</span></div>
+    {% elif answer.kind == "minutes" %}<div class="alert success" role="status" data-testid="verify-minutes-genuine">{% icon "check" %}<span>{% if answer.by == "file" %}Genuine: this file is exactly the certified copy of the minutes the portal made.{% else %}This code belongs to a certified copy of minutes. To check that your copy was not changed, upload the file.{% endif %}</span></div>
+    {% else %}<div class="alert success" role="status" data-testid="verify-genuine">{% icon "check" %}<span>{% if answer.by == "file" %}Genuine: this file is exactly the signed document the portal recorded.{% else %}This code belongs to a completed signing. To check that your copy was not changed, upload the file.{% endif %}</span></div>{% endif %}
+    <section class="card"><dl class="facts">
+      <dt>Document</dt><dd data-testid="verify-title">{{ answer.title }}</dd>
+      <dt>{% if answer.kind == "minutes" %}Approved{% elif answer.kind == "record" %}Decided{% elif answer.signers %}Completed{% else %}Issued{% endif %}</dt><dd>{{ answer.completed_on|date:"M j, Y" }}</dd>
+      {% if answer.outcome %}<dt>{% if answer.kind == "minutes" %}Status{% else %}Outcome{% endif %}</dt><dd data-testid="verify-outcome">{{ answer.outcome }}</dd>{% endif %}
+      {% if answer.votes %}<dt>{% if answer.kind == "minutes" %}Board members{% else %}Votes{% endif %}</dt><dd><ul class="plain" data-testid="verify-votes">{% for name, office, vote in answer.votes %}<li>{{ name }} · {{ office }}: {{ vote }}</li>{% endfor %}</ul></dd>{% endif %}
+      {% if answer.signers %}<dt>Signed by</dt><dd><ul class="plain">{% for name, office in answer.signers %}<li>{{ name }}{% if office %} · {{ office }}{% endif %}</li>{% endfor %}</ul></dd>{% endif %}
+    </dl>
+      {% if answer.code %}<form method="post" action="{% url 'public_certificate' %}" data-download>{% csrf_token %}<input type="hidden" name="code" value="{{ answer.code }}"><div class="form-actions"><button type="submit" class="block" data-testid="verify-certificate">{% icon "download" %} Download certificate (PDF)</button></div></form>{% endif %}</section>
+    {% else %}
+    <div class="alert warning" role="status" data-testid="verify-no-match">{% icon "alert" %}<span>No match. {% if answer.by == "file" %}This file is not a signed document or certificate recorded here: it may have been changed, or it is a different copy.{% else %}No completed signing, board vote record or certified minutes has that code. Check it against the line at the foot of the letter, the certificate page or the record's footer.{% endif %}</span></div>
+    {% endif %}
+  {% elif error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+  {% if answer.genuine %}<h2>Check another</h2>{% endif %}
+  <p>Check a PDF signed through {{ SITE_NAME|default:"the association's portal" }}. The file is checked in memory and never kept.</p>
+  <form method="post" action="{% url 'public_verify' %}" enctype="multipart/form-data" novalidate>{% csrf_token %}
+    <div class="field"><label for="id_copy">The signed PDF (up to {{ max_mb }} MB)</label><input type="file" id="id_copy" name="copy" accept="application/pdf,.pdf"></div>
+    <div class="field"><label for="id_code">Or the code at the foot of the letter or document</label><input type="text" id="id_code" name="code" value="{{ code }}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="S-…"></div>
+    <div class="form-actions"><button type="submit" class="block{% if answer.code %} secondary{% endif %}" data-testid="verify-button">Check</button></div>
+  </form>
+  {% endif %}
+  <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Sign in</a></div>
+{% endblock %}

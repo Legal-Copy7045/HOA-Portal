@@ -18,7 +18,11 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 ## Helper insights
 
-**Where:** System administration → **Helper insights** (sysadmins). How owners and the board use the helper: which helper people use, what they ask about (topics from a fixed word list), how well it answers, when and where they ask, which AI model answered and what it costs, for the last 30 days, 90 days or 12 months. **Worth a look** at the top lists topics the helper often couldn't answer, that got "Not helpful" taps, or that people sent on to the board: add a line to the Help guide or the documents and the answers improve. The page shows totals only, never who asked what; a group of one or two people shows as "fewer than 3". Counts are kept two years; the questions themselves still go after the board's keep period.
+**Where:** System administration → **Helper insights** (sysadmins). How owners and the board use the helper: which helper people use, what they ask about (topics from a fixed word list), how well it answers, when and where they ask, which AI model answered and what it costs, for the last 30 days, 90 days or 12 months. **Questions it couldn't answer** comes first: how many questions it couldn't answer, and, if you are also on the board and the Community guide is on, those questions grouped by meaning, most asked first. Press **Answer it** and choose **Exact answer** (the helper gives your words) or **Guidance for Acorn** (you tell the helper how to handle questions like it, for example where to point people; he answers in his own words, never quotes it, and his rules on privacy, money and approvals always win), type it and **Save**: it goes into the Community guide, with each way it was asked, and the helper uses it straight away (change or take it down on the Community guide's Board questions and answers tab; owners never see guidance there, but his answers may give away what it says, so put nothing confidential in it). Guidance can't set a rule aside: when an answer would say that no approval is needed and the governing documents don't say so, he gives none. A question asked again after your guidance and still not answered comes back to the list: change the guidance, or take it down and then add an exact answer. Questions about someone's own account (when is my next payment, my balance) are answered from their records and never listed here. A question that sounds like a rule is left to the governing documents. **What people ask** lists each type of question, the ones it couldn't answer first. **Worth a look** lists topics that got "Not helpful" taps or that people sent on to the board. The page shows totals only, never who asked what; a group of one or two people shows as "fewer than 3". Counts are kept two years; the questions themselves still go after the board's keep period.
+
+## Outside service costs
+
+**Where:** System administration → **Outside service costs** (sysadmins), or Finance overview → **Outside service costs** (board). What Twilio, Amazon, Cloudflare, Stripe, the mailing services, Gemini and any price you type in cost this month and in the five months before. Each figure is marked Billed, Estimated or Typed in, with the time it was last read. A service the books already hold says so, so nobody enters it twice. The board can have Twilio's, Amazon's and Cloudflare's real monthly bills entered as invoices there ([finance.md](finance.md)). If a bill can't be read, the top of the page says why and the one step that fixes it. Setting up Amazon and Cloudflare: [sysadmin-setup.md](sysadmin-setup.md) section 5.16.
 
 ## Error reports (0.82.0)
 
@@ -56,6 +60,7 @@ The full procedure, roles, severities and the Pennsylvania breach notification d
 | Off-site lock check | System administration → Check the off-site lock | After setting up the bucket, then yearly |
 | Disaster recovery test | System administration → Backups → Disaster recovery test… | Automatic, quarterly |
 | Recovery kit | System administration → Make a recovery kit | After set-up and every rotation |
+| Emergency sheet | System administration → Backups and recovery → Emergency sheet | After each new recovery kit, whenever the portal says it is out of date, and a look at the handwritten part every 6 months |
 | Full move to a new server | [docs/disaster-recovery.md](../disaster-recovery.md) | Yearly rehearsal on a test box |
 
 **Restoring the live portal** (System administration → Backups → Restore from a backup…, D98): choose a backup point, type RESTORE, confirm with your passkey or app. A safety backup is taken first; everything entered after the chosen backup is no longer in the portal; logins and keys are the ones in the backup; the board is told before and after.
@@ -71,6 +76,8 @@ The full procedure, roles, severities and the Pennsylvania breach notification d
 ## Updates
 
 System administration → **Check now** → **Install now** or **Install tonight**, after reading the release notes and checking "I've read the release notes for these versions" (D141). Only release tags are installed (D90). Do any "Action needed" steps the notes list. The result is emailed.
+
+**The server's own software** (D-UPDATES): System administration → **Updates and restarts** → **Server software** lists each piece (the portal, the tunnel connector, the malware scanner, the database, the file store, Docker, intrusion monitoring and Ubuntu's security updates) with its version and its last change. Nothing to do by hand: Ubuntu installs security updates every day; Docker and intrusion monitoring update on Sunday nights (about a minute without the site) and go back to the earlier version by themselves if the portal does not come back healthy; the tunnel connector and the malware scanner arrive with releases and go back by themselves if a new version does not work. **Tunnel connector** shows the version running, the one in this release and Cloudflare's newest. The **Server updates** and **Tunnel software** health checks tell you when something had to go back, stopped updating, or (the tunnel) is getting close to the end of Cloudflare's one-year support.
 
 ## Demo mode and demo data (test portals only)
 
@@ -88,7 +95,7 @@ Type RESEED, then **Reseed with this dataset**. With "After reseeding, make me a
 
 ## Records retention and legal holds
 
-**Where:** Settings → **Records retention** (board, feature on). Each type of document is kept for its period (wizard: Renewals and records retention), then listed for disposal; a disposal is proposed by one board member and confirmed by another (at Medium, one board member and a 7-day notice). A **legal hold** on a document or category stops every step, backup clean-up included. **Keep every record forever** switches disposal off.
+**Where:** Settings → **Records retention** (board, feature on). Each type of document is kept for its period (wizard: Renewals and records retention), then listed for disposal; a disposal is proposed by one board member and confirmed by another (at Medium, one board member and a 7-day notice). A board member from whom a record is withheld because it is about their own matter can only decline its disposal: another member proposes it and another confirms it. A **legal hold** on a document or category stops every step, backup clean-up included. **Keep every record forever** switches disposal off.
 
 ## Contact retention
 

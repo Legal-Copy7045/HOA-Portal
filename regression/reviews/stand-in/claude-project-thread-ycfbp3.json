@@ -1,0 +1,42 @@
+{
+ "branch": "claude/project-thread-ycfbp3",
+ "reviewed_commit": "ca900b7a89c9e44cc66dbd5c8806dcb5ca7e04ef",
+ "reviewed_at": "2026-12-22 20:11 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "info",
+   "title": "Catalogue entry says since 0.171",
+   "file": "regression/catalogue/letters_menu_1222.yaml",
+   "line": 3,
+   "outcome": "not-real",
+   "note": "0.171 is the release planned for this change; the release thread sets the real number"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "New catalogue file not registered",
+   "file": "regression/catalogue/letters_menu_1222.yaml",
+   "line": 1,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Overview tiles not covered by the matched tests",
+   "file": "regression/catalogue/letters_menu_1222.yaml",
+   "line": 5,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "D145 still lists Signatures under Association",
+   "file": "docs/decisions.md",
+   "line": 2021,
+   "outcome": "fixed"
+  }
+ ]
+}

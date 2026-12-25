@@ -159,31 +159,41 @@ LOW_WORDS = (
     "no duplicate labels in the menu",
     "matches its page heading",
     "landing page has an obvious next step",
-    "no word is broken letter by letter in a squeezed column",
-    "fields side by side line up their boxes",
-    "no tinted strip runs to one edge of its box only",
-    "shows no program names",
-    "offers each button once",
-    "rows of buttons wrap into tidy lines",
-    "labels in one form go one way",
-    "headings keep a gap under the box above",
-    "no table column is squeezed into a tall strip",
-    "every icon draws",
-    "buttons side by side keep a gap",
-    "an opening section shows its + or arrow",
-    "long pick-several lists are searchable",
-    "cards stacked in one column share its width",
-    "no text is cut off inside a narrow box",
-    "no side column runs far longer than the page beside it",
-    "no drawing covers a heading",
     "flow layout: ",
     "dark phone: ",
 )
 
 
+_RULE_CHECK = re.compile(r"\[\s*'\w+'\s*,\s*'([^']+)'\s*\]")
+
+
+def rule_words(source: str | None = None) -> tuple[str, ...]:
+    """The check words of every rule in regression/layout_rules.js ``RULE_CHECKS``, read
+    from the file itself: a new layout rule is low the moment it is added, never by being
+    copied onto a list (catch-up #336, D-WALK-LOWS). An unreadable file gives none (the
+    guard test then fails, never a release)."""
+    if source is None:
+        try:
+            source = (HERE / "layout_rules.js").read_text(encoding="utf-8")
+        except OSError:
+            return ()
+    start = source.find("const RULE_CHECKS")
+    if start < 0:
+        return ()
+    block = source[start : source.find("];", start)]
+    return tuple(_RULE_CHECK.findall(block))
+
+
+_RULES: tuple[str, ...] | None = None
+
+
 def low(check: str) -> bool:
-    """A finding about how a page looks: listed, never a stop (D-WALK-LOWS)."""
-    return any(w in check for w in LOW_WORDS)
+    """A finding about how a page looks: listed, never a stop (D-WALK-LOWS). Every layout
+    rule (``rule_words``) and every check on ``LOW_WORDS``."""
+    global _RULES
+    if _RULES is None:
+        _RULES = rule_words()
+    return any(w in check for w in LOW_WORDS) or any(w in check for w in _RULES)
 
 
 def _missing(r: dict) -> bool:

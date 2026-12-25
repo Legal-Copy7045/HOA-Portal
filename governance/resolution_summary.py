@@ -337,7 +337,6 @@ def _paper_groups(emailed_people: set[int]) -> list[dict]:
 def send_paper(emailed_people: set[int], *, now=None) -> int:
     """One Paper mail batch with the day's items for owners without email;
     returns the letters prepared."""
-    from comms import papermail
     from core import features
 
     if not features.enabled("summary_paper"):
@@ -346,16 +345,44 @@ def send_paper(emailed_people: set[int], *, now=None) -> int:
     if not items:
         return 0
     groups = _paper_groups(emailed_people)
+    # A home with no address anywhere can't be mailed: it does not hold up the others.
+    unaddressed = [g for g in groups if not (g.get("address") or "").strip()]
+    if unaddressed:
+        logger.warning("daily_summary.paper_no_address", extra={"homes": len(unaddressed)})
+        groups = [g for g in groups if g not in unaddressed]
     if not groups:
         return 0
-    actor = items[-1][1]
     today = timezone.localdate(now or timezone.now())
-    lines = "\n".join(f"- {i.line}" for i, _who in items)
+    return sum(_send_paper_batch(batch, groups, today) for batch in _paper_batches(items))
+
+
+def _paper_body(items) -> str:
     # Owner wording rule: where to read them, and nothing more.
-    body = (
+    lines = "\n".join(f"- {i.line}" for i, _who in items)
+    return (
         f"The board recorded the following:\n\n{lines}\n\n"
         f"They are on the owner portal at {portal_host()}, under Resolutions and policies."
     )
+
+
+def _paper_batches(items) -> list[list]:
+    """The items split so that each letter keeps within Paper mail's length."""
+    from comms import papermail
+
+    out: list[list] = []
+    for item in items:
+        if out and len(_paper_body([*out[-1], item])) <= papermail.MAX_BODY:
+            out[-1].append(item)
+        else:
+            out.append([item])
+    return out
+
+
+def _send_paper_batch(items, groups, today) -> int:
+    from comms import papermail
+
+    actor = items[-1][1]
+    body = _paper_body(items)
     try:
         with transaction.atomic():
             mailing = papermail.create_mailing(

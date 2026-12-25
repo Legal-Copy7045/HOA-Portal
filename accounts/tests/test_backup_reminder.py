@@ -1,8 +1,9 @@
 """0.60.0 (owner: "if a homeowner has one 2FA method, they should be able to
 dismiss" it): a homeowner-side login may turn off the "Add a backup sign-in
-method" reminder for itself. It leaves My items, the dashboard, the counts
-and the getting-started checklist for that login only; board members and
-staff keep it (no control, 403), and it returns when a role is gained."""
+method" reminder for itself. Owner 2026-12-21 ("as frictionless as possible"):
+homeowners no longer get it as a to-do at all; it is an optional step of
+Finish setting up, which their dismissal marks skipped. Board members and
+staff keep the to-do (no control, 403), and it returns when a role is gained."""
 
 from __future__ import annotations
 
@@ -54,39 +55,24 @@ def _fresh(user):
     return type(user).objects.get(pk=user.pk)
 
 
-def test_homeowner_dismisses_it_everywhere_for_their_own_login_only(client, w):
+def test_homeowners_get_no_backup_to_do_only_an_optional_step(client, w):
     owner, co_owner = w["owner"], w["co_owner"]
-    item = next(i for i in my_items.items_for(owner) if i.title == TITLE)
-    assert item.dismiss_key == KEY
-    before = len(my_items.items_for(owner))
+    assert TITLE not in _titles(owner)
+    step = _signin_step(owner)
+    assert step.optional and not step.in_my_items and not step.done
     client.force_login(owner)
-    # Owner 2026-12-02 (0.61.0): "Don't remind me" is on Sign-in and security
-    # only, never on the dashboard row.
-    page = client.get(reverse("home")).content.decode()
-    assert TITLE in page and DISMISS not in page
+    assert TITLE not in client.get(reverse("home")).content.decode()
     security = client.get(reverse("mfa_index")).content.decode()
-    assert DISMISS in security
-
+    assert DISMISS in security  # Don't remind me stays on Sign-in and security
     response = client.post(DISMISS, {"next": reverse("mfa_index")})
     assert response.status_code == 302 and response["Location"] == reverse("mfa_index")
-
     owner = _fresh(owner)
-    assert TITLE not in _titles(owner)
-    assert len(my_items.items_for(owner)) == before - 1
-    page = client.get(reverse("home")).content.decode()
-    assert TITLE not in page and DISMISS not in page
-    assert my_items.nav_counts(owner)["my_items"] == before - 1
-    # The checklist step is skipped (done), so nothing waits on it.
     step = _signin_step(owner)
     assert step.done and step.skipped
     assert "signin" not in [s.key for s in checklist.for_user(owner).waiting]
     assert "Skipped" in client.get(reverse("getting_started")).content.decode()
-    # The co-owner of the same home (another login) still has theirs.
-    assert TITLE in _titles(co_owner)
+    # The co-owner of the same home (another login) still has the step waiting.
     assert not _signin_step(co_owner).done
-    other = Client()
-    other.force_login(co_owner)
-    assert TITLE in other.get(reverse("home")).content.decode()
 
 
 def test_counts_match_the_list(w):
@@ -97,7 +83,9 @@ def test_counts_match_the_list(w):
     reminders.dismiss(owner, KEY)
     owner = _fresh(owner)
     after = my_items.items_for(owner)
-    assert dashboard_zones.need_counts(None, after)["home"]["n"] == home - 1
+    assert dashboard_zones.need_counts(None, after)["home"]["n"] == sum(
+        1 for i in after if i.side == my_items.HOME
+    )
     assert sum(c["count"] for c in my_items.counts(after)) == len(after)
     found = checklist.for_user(owner)
     assert found.done == sum(1 for s in found.steps if s.done)
@@ -157,7 +145,7 @@ def test_turning_it_back_on(client, w):
     assert RESTORE in page
     client.post(RESTORE)
     owner = _fresh(owner)
-    assert TITLE in _titles(owner)
+    assert TITLE not in _titles(owner)  # owners: an optional step, never a to-do
     assert not _signin_step(owner).done
     assert not ReminderDismissal.objects.filter(user=owner).exists()
     page = client.get(reverse("mfa_index")).content.decode()

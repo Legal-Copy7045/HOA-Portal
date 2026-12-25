@@ -6,6 +6,8 @@ which steps were passed."""
 
 from __future__ import annotations
 
+import secrets
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -15,6 +17,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
+from community import clarity
 from community import owner_setup as wiz
 from core import policy
 
@@ -42,10 +45,11 @@ SCENARIOS = {
     ),
     "bare": (
         "A new owner with no other contact details",
-        "Only the email they signed up with: no phone number and no mailing address on record.",
+        "Only the email they activated their account with: no phone number and no mailing "
+        "address on record.",
     ),
     "coowner": (
-        "Two owners, the other not signed up yet",
+        "Two owners, the other's account not active yet",
         "The board has the other owner's email, so the invitation goes there.",
     ),
     "coowner_noemail": (
@@ -66,6 +70,17 @@ def _practice(request):
     if not policy.can(request.user, "invite.send"):
         return None
     return p
+
+
+def _from_another_run(request, p) -> bool:
+    """A step form carries the practice run it was drawn in ("" for the real
+    steps); one from another run is refused. A form without the field (drawn
+    before this check) goes on as before."""
+    sent = request.POST.get("practice_run")
+    now = p.get("run", "") if p is not None else ""
+    if sent is None:
+        return False
+    return sent != now
 
 
 def _save_practice(request, p) -> None:
@@ -90,7 +105,15 @@ def owner_setup_try(request):
             return redirect(reverse("owner_setup") + "?restart=1")
         if choice in SCENARIOS:
             _save_practice(
-                request, {"s": choice, "done": [], "delivery": "", "helper": "", "invited": False}
+                request,
+                {
+                    "s": choice,
+                    "run": secrets.token_hex(8),
+                    "done": [],
+                    "delivery": "",
+                    "helper": "",
+                    "invited": False,
+                },
             )
             return redirect("owner_setup_step", step=wiz.steps(request)[0])
         messages.error(request, "Pick what to try.")
@@ -133,7 +156,7 @@ def _practice_context(request, step, p) -> dict:
     if step == wiz.REACH:
         from community import notices
 
-        offered = wiz.texts_offered(request)
+        offered = wiz.texts_offered(request, practice=True)
         return {
             "chosen": p.get("delivery", ""),
             "notice_kinds": notices.NOTICE_KINDS,
@@ -170,7 +193,7 @@ def _practice_context(request, step, p) -> dict:
 
 
 _PRACTICE_SAYS = {
-    "invite": "Practice: in real use, Casey gets an email to set up their own account.",
+    "invite": "Practice: in real use, Casey gets an email to activate their own account.",
     "ask_board": "Practice: in real use, this goes to the board to check the records.",
     "set_up": "Practice: in real use, this opens the secure payment page for bank or card "
     "details, then comes back here.",
@@ -192,7 +215,7 @@ def _practice_act(request, step, action, p):
     if action == "next" and step == wiz.REACH:
         if request.POST.get("delivery") in ("email", "post"):
             p["delivery"] = request.POST["delivery"]
-        if request.POST.get("texts") == "on" and wiz.texts_offered(request):
+        if request.POST.get("texts") == "on" and wiz.texts_offered(request, practice=True):
             p["note"] = "Practice: in real use, we'd text a code to that number."
     if action == "next" and step == wiz.HELPER:
         from community import helpers
@@ -237,6 +260,19 @@ def owner_setup_step(request, step):
     if step != wiz.DONE and step not in order:
         raise Http404
     p = _practice(request)
+    if request.method == "POST" and _from_another_run(request, p):
+        # A form opened in one run (a practice or the real steps) and sent after
+        # the run changed in another tab is never acted on: a practice answer is
+        # never saved as the board member's own (catch-up #331).
+        messages.error(
+            request,
+            "That page was from a practice run that has ended, so nothing was saved. "
+            "Here is the step again."
+            if p is None
+            else "That page was from before this practice run, so nothing was saved. "
+            "Here is the step again.",
+        )
+        return redirect("owner_setup_step", step=step)
     if p is not None:
         if step == wiz.DONE:
             return _done(request, practice=p)
@@ -262,11 +298,17 @@ def owner_setup_step(request, step):
         "back": wiz.prev_step(step, request),
         "steps": order,
     }
+    context["practice_run"] = p.get("run", "") if p is not None else ""
     if p is not None:
         context.update(_practice_context(request, step, p))
         context.update(_practice_tag(request, p))
     else:
         context.update(_STEP_CONTEXT[step](request))
+        from analytics.recorder import note_setup
+
+        note_setup(request, step, passed=False)
+    if context.get("text_pending"):  # the box for the texted code shows
+        clarity.keep_off(request)
     return render(request, f"community/owner_setup/{step}.html", context)
 
 
@@ -302,7 +344,7 @@ def _act_home(request, action):
             messages.error(request, str(exc))
         else:
             messages.success(
-                request, "Invitation sent. They'll get an email to set up their account."
+                request, "Invitation sent. They'll get an email to activate their account."
             )
         return redirect("owner_setup_step", step=wiz.HOME)
     if action == "ask_board":
@@ -384,7 +426,7 @@ def _act_reach(request, action):
                 return redirect("owner_setup_step", step=wiz.REACH)
         if request.POST.get("texts") == "on" and wiz.texts_offered(request):
             try:
-                sms.start_verification(
+                verification = sms.start_verification(
                     user=request.user, number=request.POST.get("number", ""), request=request
                 )
             except ValidationError as exc:
@@ -393,17 +435,20 @@ def _act_reach(request, action):
             except sms.SmsError as exc:
                 messages.error(request, str(exc))
                 return redirect("owner_setup_step", step=wiz.REACH)
-            messages.info(request, "We texted you a 6-digit code. Type it here to turn texts on.")
-            return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#texts")
+            messages.info(request, sms.sent_words(verification))
+            return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#text-code")
         return None
     if action == "verify_text":
         try:
             number = sms.confirm(
-                user=request.user, code=request.POST.get("code", ""), request=request
+                user=request.user,
+                code=request.POST.get("code", ""),
+                request=request,
+                urgent=True,  # the button says Turn on urgent texts
             )
         except sms.SmsError as exc:
             messages.error(request, str(exc))
-            return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#texts")
+            return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#text-code")
         # Back to the step, not on: the delivery choice on the page is saved
         # by Continue (the code form carries only the code).
         messages.success(
@@ -435,6 +480,9 @@ def _pay_context(request) -> dict:
         "online": online_payments_enabled(request),
         "checks": checks_accepted(request),
         "grace": _grace_words(lot),
+        # G3 (owner 2026-12-21): the first automatic payment's date while the
+        # portal's first charge is still ahead.
+        "first_charge": _first_charge_words(autopay=can_autopay),
     }
 
 
@@ -454,6 +502,16 @@ def _grace_words(lot) -> str:
     from ledger import go_live
 
     return go_live.owner_line(lot.pk)
+
+
+def _first_charge_words(*, autopay: bool = True) -> str:
+    from ledger import go_live
+
+    if go_live.before_first_charge() is None:
+        return ""
+    if not autopay:  # no automatic payments offered here (release stand-in SIR-508)
+        return go_live.nothing_due_words()
+    return f"{go_live.autopay_words()} Pay earlier months the way you do today."
 
 
 def _act_pay(request, action):
@@ -485,7 +543,12 @@ def _act_helper(request, action):
         return None
 
     key = request.POST.get("helper", "")
-    key = "" if key == "default" else key
+    # The default is ticked to start with: keeping it is no pick of one's own, so the login
+    # goes on following the board's choice (#333 SIR-606).
+    if key == "default" or (
+        key == str(helpers.community_default().key) and not request.user.helper
+    ):
+        key = ""
     try:
         helpers.set_personal(request.user, key)
     except ValueError as exc:
@@ -502,6 +565,16 @@ def _done(request, practice=None):
         wiz.mark(request.user, wiz.DONE, request=request)
         row = wiz.progress(request.user)
         reach = _reach_context(request)
+        from community import checklist
+
+        # Skipping Paying records the step, but only payments that are set up earn the
+        # check mark (owner 2026-12-21: a skipped step showed as done; stand-in SIR-1105:
+        # a skipped getting-started step is not automatic payments either).
+        autopay = checklist.autopay_on(request.user, request)
+        pay_set = bool(row and row.pay_at) and autopay is not False
+        # Owner 2026-12-21 ("There needs to be an ability to pay"): Set up payments right here
+        # while automatic payments can be set up and aren't, whatever the Paying step said.
+        pay_url = "" if pay_set else checklist.payment_url(request.user, request)
     else:
         from types import SimpleNamespace
 
@@ -510,6 +583,8 @@ def _done(request, practice=None):
             home_at=wiz.HOME in done, reach_at=wiz.REACH in done, pay_at=wiz.PAY in done
         )
         reach = {"chosen": practice.get("delivery", ""), "texts_on": False}
+        pay_set = row.pay_at
+        pay_url = ""
     helper = None
     if wiz.helpers_ready(request):
         from django.utils.safestring import mark_safe
@@ -533,6 +608,8 @@ def _done(request, practice=None):
             "helper": helper,
             "reach": reach,
             "pay_covered": None,
+            "pay_set": pay_set,
+            "pay_url": pay_url,
             **(_practice_tag(request, practice) if practice else {}),
         },
     )

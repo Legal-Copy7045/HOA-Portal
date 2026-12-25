@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 
 from core import policy
 from core.money import MoneyField, format_cents
-from documents import renewals
+from documents import add_document, add_places, renewals
 from documents.models import (
     AuditType,
     Billing,
@@ -172,7 +172,7 @@ class DeclarationsForm(forms.Form):
 
     file = forms.FileField(
         label="Declarations page (PDF or image)",
-        widget=forms.ClearableFileInput(attrs={"accept": ".pdf,.png,.jpg,.jpeg"}),
+        widget=forms.ClearableFileInput(attrs={"accept": ".pdf,.png,.jpg,.jpeg,.heic,.heif,.webp"}),
     )
     renews = forms.IntegerField(required=False, widget=forms.HiddenInput)
     policy = forms.IntegerField(required=False, widget=forms.HiddenInput)
@@ -519,29 +519,33 @@ def policy_new(request):
         data = dict(form.cleaned_data)
         data["parts"], data["lines"] = _coverage_data(part_set, line_set)
         data.pop("reading", None)
+        from operations import declarations
+
         file, document = data.pop("file"), None
-        if file is None and reading is not None:
+        from_page = file is None and reading is not None
+        if from_page:
             if renews is None and reading.document_id:
                 # The page is already in the library: link it, no second copy.
                 document = reading.document
             else:
                 file = declarations_file_upload(reading)
+                from_page = file is not None
         try:
-            created = renewals.record_policy(
-                actor=request.user,
-                request=request,
-                renews=renews,
-                file=file,
-                document=document,
-                **data,
-            )
+            with add_document.saving(reading):
+                created = renewals.record_policy(
+                    actor=request.user,
+                    request=request,
+                    renews=renews,
+                    file=file,
+                    document=document,
+                    **data,
+                )
+                if from_page:  # another file chosen on the form is not the page read
+                    declarations.mark_filed(reading, created.document)
+                declarations.mark_saved(reading, actor=request.user, request=request)
         except (renewals.RenewalError, DocumentError) as exc:
             form.add_error(None, str(exc))
         else:
-            if reading is not None:
-                from operations import declarations
-
-                declarations.mark_filed(reading, created.document)
             messages.success(request, "Policy recorded.")
             if (
                 created.kind == PolicyKind.PACKAGE
@@ -599,18 +603,24 @@ def policy_detail(request, pk):
             data["parts"], data["lines"] = _coverage_data(part_set, line_set)
             data.pop("reading", None)
             file = data.pop("file")
+            from_page = False
             if file is None and reading is not None:
                 file = declarations_file_upload(reading)
+                from_page = file is not None
+            from operations import declarations
+
             try:
-                renewals.update_policy(obj, actor=request.user, request=request, file=file, **data)
+                with add_document.saving(reading):
+                    renewals.update_policy(
+                        obj, actor=request.user, request=request, file=file, **data
+                    )
+                    if from_page:
+                        obj.refresh_from_db()
+                        declarations.mark_filed(reading, obj.document)
+                    declarations.mark_saved(reading, actor=request.user, request=request)
             except (renewals.RenewalError, DocumentError) as exc:
                 form.add_error(None, str(exc))
             else:
-                if reading is not None:
-                    from operations import declarations
-
-                    obj.refresh_from_db()
-                    declarations.mark_filed(reading, obj.document)
                 messages.success(request, "Policy saved.")
                 return redirect("renewal_policy", pk=obj.pk)
     if can_record and part_set is None:
@@ -719,14 +729,22 @@ def vendor_detail(request, pk):
     from operations.models import Vendor
 
     vendor = get_object_or_404(Vendor, pk=pk)
+    added = add_document.from_request(request, "certificate")
     form = CertificateForm(request.POST or None, request.FILES or None)
+    if added is not None:
+        add_places.fill(form, added, "certificate")
     if request.method == "POST":
         policy.require(request.user, "renewals.record")
         if form.is_valid():
+            data = form.cleaned_data
             try:
-                renewals.record_vendor_certificate(
-                    vendor, actor=request.user, request=request, **form.cleaned_data
-                )
+                with add_document.filing(added, actor=request.user, request=request) as step:
+                    data["file"] = data["file"] or step.file
+                    step.done(
+                        renewals.record_vendor_certificate(
+                            vendor, actor=request.user, request=request, **data
+                        )
+                    )
             except (renewals.RenewalError, DocumentError) as exc:
                 form.add_error(None, str(exc))
             else:
@@ -738,6 +756,7 @@ def vendor_detail(request, pk):
         {
             "vendor": vendor,
             "form": form,
+            "added": added,
             "certificates": VendorCertificate.objects.filter(vendor=vendor).select_related(
                 "document", "recorded_by"
             ),

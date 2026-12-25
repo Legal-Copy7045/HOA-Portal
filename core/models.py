@@ -1115,6 +1115,22 @@ class DashboardVisit(models.Model):
         return f"dashboard visit #{self.pk}"
 
 
+class PortalPresence(models.Model):
+    """A signed-in browser's latest use (D-BUSY, ``core.busy``), for the warning
+    before a restart. The latest moment only: no page, address or history.
+    ``key`` is a random mark, never the session itself. Removed
+    on signing out and half an hour after the last use."""
+
+    key = models.CharField(max_length=64, primary_key=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    role = models.CharField(max_length=16)  # analytics.recorder.ROLES
+    device = models.CharField(max_length=8)  # phone or desktop
+    seen_at = models.DateTimeField(db_index=True)
+
+    def __str__(self) -> str:
+        return f"{self.role} on a {self.device}"
+
+
 # --- Server set-up from the browser (D136) ---------------------------------------------
 
 
@@ -1284,6 +1300,9 @@ class TestCopyState(models.Model):
     heartbeat_at = models.DateTimeField(null=True, blank=True)
     heartbeat_version = models.CharField(max_length=40, blank=True)
     heartbeat_since = models.DateTimeField(null=True, blank=True)
+    # Production: the test box's signed heartbeat as the worker last read it. The
+    # web server has no key to the bucket's writer, and checks the signature here.
+    box_heartbeat = models.TextField(blank=True)
 
     def __str__(self) -> str:
         return "test copy state"
@@ -1474,6 +1493,81 @@ class AIUsage(models.Model):
         return f"AI use: {self.feature} ({self.input_tokens}+{self.output_tokens} tokens)"
 
 
+class ServiceBill(models.Model):
+    """What an outside service charged in one month, as the provider itself
+    says (D-SERVICE-COSTS, ``core/service_bills.py``): the total and its parts
+    in millionths of a dollar. Read again each week until the provider no
+    longer changes it (``final``). A figure to look at, never a record of the
+    books; no key, account number or person."""
+
+    service = models.CharField(max_length=20)
+    month = models.DateField()  # the 1st of the month
+    # The billing period, when it is not the calendar month; both days are in it.
+    starts_on = models.DateField(null=True, blank=True)
+    ends_on = models.DateField(null=True, blank=True)
+    amount_micros = models.BigIntegerField()  # below zero when credits exceed the use
+    lines = models.JSONField(default=list, blank=True)  # [[the provider's name for it, micros]]
+    final = models.BooleanField(default=False)
+    read_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["-month", "service"]
+        constraints = [
+            models.UniqueConstraint(fields=["service", "month"], name="service_bill_per_month")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.service} {self.month:%Y-%m}"
+
+
+class ServiceBillRead(models.Model):
+    """The last time the worker read a service's bill (D-SERVICE-COSTS): when
+    it tried, when it last worked and a short failure code ("" = it worked)."""
+
+    service = models.CharField(max_length=20, unique=True)
+    attempted_at = models.DateTimeField()
+    ok_at = models.DateTimeField(null=True, blank=True)
+    code = models.CharField(max_length=20, blank=True)
+
+    def __str__(self) -> str:
+        return f"{self.service} {self.code or 'ok'}"
+
+
+class ServicePrice(models.Model):
+    """A service's fixed price a person typed in (D-SERVICE-COSTS), because no
+    connection gives it: a domain, the bank feed, a paid monitoring plan. It
+    counts from ``first_month`` to ``last_month`` (empty: still running);
+    ``removed_at`` takes a mistake off every month. Adding and ending are
+    audited. Never an entry in the books."""
+
+    class Per(models.TextChoices):
+        MONTH = "month", "a month"
+        YEAR = "year", "a year"
+
+    name = models.CharField(max_length=80)
+    amount_cents = models.PositiveIntegerField()
+    per = models.CharField(max_length=5, choices=Per.choices, default=Per.MONTH)
+    first_month = models.DateField()
+    last_month = models.DateField(null=True, blank=True)
+    removed_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["name", "id"]
+
+    def __str__(self) -> str:
+        return f"service price {self.pk}"
+
+    @property
+    def month_micros(self) -> int:
+        """One month's share, in millionths of a dollar."""
+        micros = self.amount_cents * 10_000
+        return micros // 12 if self.per == self.Per.YEAR else micros
+
+
 class AIUsageNotice(models.Model):
     """The board was told this month's estimated AI cost reached ``percent``
     (80 or 100) of the portal's monthly AI limit: once per month and
@@ -1492,3 +1586,86 @@ class AIUsageNotice(models.Model):
 
     def __str__(self) -> str:
         return f"AI use {self.percent}% of the monthly limit"
+
+
+class AIKeyPlan(AppendOnlyModel):
+    """A board member's answer to "is this Gemini key on a paid Google plan?"
+    (D-AI-PAID-KEY). ``fingerprint`` ties it to the key it was given for,
+    never the key itself, so a new key asks again; the newest row counts."""
+
+    fingerprint = models.CharField(max_length=64)
+    paid = models.BooleanField()
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self) -> str:
+        return f"Gemini key said to be {'paid' if self.paid else 'free'}"
+
+
+class AIPlanWarning(AppendOnlyModel):
+    """When the update that made the older readers ask for a paid Gemini key was installed
+    (D-AI-PAID-KEY-OLDER): one row, written by its migration on a portal already in use.
+    They stop ``core.ai.PAPERS_WARN_DAYS`` later unless a board member confirmed the key."""
+
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return f"Asked about the Gemini key's plan since {self.at:%Y-%m-%d}"
+
+
+class EmergencySheet(AppendOnlyModel):
+    """One printed emergency access sheet (D-EMERGENCY-SHEET, owner
+    2026-12-22). ``facts`` holds a salted
+    fingerprint of each part as printed, never the words, so a printout that
+    no longer matches the portal is noticed. The PDF is not kept."""
+
+    printed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    printed_at = models.DateTimeField(default=timezone.now)
+    release = models.CharField(max_length=20)
+    salt = models.CharField(max_length=32)
+    facts = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ["-id"]
+
+    @property
+    def number(self) -> str:
+        """The number on the paper: the id, and a random part because a
+        restored backup gives the same ids out again."""
+        return f"{self.pk}-{self.salt[:4].upper()}"
+
+    def __str__(self) -> str:
+        return f"emergency sheet no. {self.number}"
+
+
+class EmergencySheetEvent(AppendOnlyModel):
+    """What happened to a printed sheet: someone confirmed that it is in the
+    envelope, someone opened the envelope and found it still right, or the
+    reminder went out (``reason``: a hash of what it said)."""
+
+    class Kind(models.TextChoices):
+        STORED = "stored", "In the envelope"
+        CHECKED = "checked", "Checked, still right"
+        REMINDED = "reminded", "Reminder sent"
+
+    sheet = models.ForeignKey(EmergencySheet, on_delete=models.PROTECT, related_name="events")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+    reason = models.CharField(max_length=64, blank=True, default="")
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self) -> str:
+        return f"emergency sheet {self.sheet_id}: {self.kind}"

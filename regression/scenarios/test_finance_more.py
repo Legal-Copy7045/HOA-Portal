@@ -112,6 +112,99 @@ def test_the_manager_enters_and_board_members_approve_up_to_the_rule(
     assert inv.state == "approved"
 
 
+# --- Uploaded bills (D-BILL-READ) ---------------------------------------------------------------
+
+
+def _bill(world, by):
+    """An uploaded bill the AI (a stand-in) has read, with a new address on it."""
+    from operations import bills
+    from operations.bill_reader import BillRead
+    from operations.demo_files import text_pdf
+
+    def reader(data, name):
+        return BillRead(
+            vendor_name="Pond Pros (persona)",
+            invoice_number="P-77",
+            invoice_date=timezone.localdate(),
+            total_cents=10_000,
+            pay_to_address="PO Box 7781, Elsewhere, PA 19999",
+        )
+
+    file = text_pdf("bill.pdf", ["Pond Pros (persona)", "Invoice P-77", "Total due $100.00"])
+    return bills.upload(file, actor=world.user(by), reader=reader)
+
+
+def _bill_fields(iw) -> dict:
+    return {
+        "vendor": iw["vendor"],
+        "number": "P-77",
+        "invoice_date": timezone.localdate(),
+        "amount_cents": 10_000,
+        "category": iw["cat"],
+    }
+
+
+@pytest.fixture
+def bill_ai(monkeypatch):
+    from core import ai
+    from documents import attachments
+    from documents.models import ScanResult
+
+    monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
+    monkeypatch.setattr(ai, "paid_key", lambda *a: True)
+    monkeypatch.setattr(attachments, "scan", lambda f: (ScanResult.CLEAN, "test"))
+
+
+@pytest.mark.scenario("invoice.bill")
+@pytest.mark.parametrize("who", (*P.BOARD, "manager"))
+def test_a_read_bill_is_checked_into_one_draft_and_the_board_approves_it(
+    world, invoice_world, effects, bill_ai, who
+):
+    from operations import bills, services
+
+    reading = _bill(world, who)
+    assert _invoices(invoice_world) == 0, "reading a bill enters nothing"
+    fields = _bill_fields(invoice_world)
+    asked = {k: fields[k] for k in ("vendor", "number", "amount_cents", "invoice_date")}
+    found = bills.warnings(reading, user=world.user(who), **asked)
+    assert [w.key for w in found] == ["address_unknown"]
+    with pytest.raises(bills.BillError):
+        bills.confirm(reading, confirmed={}, actor=world.user(who), **fields)
+    assert _invoices(invoice_world) == 0
+    ticked = {bills.PAYMENT: bills.token(found, bills.PAYMENT)}
+    inv = bills.confirm(reading, confirmed=ticked, actor=world.user(who), **fields)
+    assert inv.state == "draft"
+    assert effects.audit("invoice.bill_confirmed")[-1].actor_id == world.user(who).pk
+    inv = services.INVOICE.apply(inv, "submit", actor=world.user(who))
+    assert inv.state == "pending_approval"
+    other = next(b for b in P.BOARD if b != who)
+    with pytest.raises(services.OperationsError):
+        services.approve(inv, note="", actor=world.user(other))  # the warning needs a note
+    services.approve(inv, note="Called the vendor", actor=world.user(other))
+    assert _invoice_state(inv) == "approved"
+
+
+@pytest.mark.scenario("invoice.bill")
+@pytest.mark.parametrize("who", ("auditor", "sysadmin", "sole_owner", "tenant", "committee_chair"))
+def test_nobody_else_uploads_checks_or_sets_aside_a_bill(
+    world, invoice_world, effects, bill_ai, who
+):
+    from operations import bills
+
+    reading = _bill(world, "manager")
+    user = world.user(who)
+    with pytest.raises(PermissionDenied):
+        _bill(world, who)
+    with pytest.raises(PermissionDenied):
+        bills.confirm(reading, confirmed={}, actor=user, **_bill_fields(invoice_world))
+    with pytest.raises(PermissionDenied):
+        bills.set_aside(reading, actor=user)
+    assert bills.for_user(reading.pk, user) is None
+    reading.refresh_from_db()
+    assert reading.invoice_id is None and reading.set_aside_at is None
+    assert _invoices(invoice_world) == 0
+
+
 def _invoice_state(inv) -> str:
     from operations.models import Invoice
 

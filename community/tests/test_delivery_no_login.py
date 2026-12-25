@@ -120,7 +120,7 @@ def test_the_statement_email_reaches_them_without_signed_in_links(mailoutbox):
     assert msg.to == ["casey.m@example.com"]
     assert reverse("my_account") not in msg.body
     assert reverse("my_profile") not in msg.body
-    assert "You have no portal login" in msg.body
+    assert "Activate your portal account" in msg.body
     assert "To get them by mail again, contact the association." in msg.body
 
 
@@ -141,7 +141,7 @@ def test_arc_notices_reach_a_consenting_owner_without_a_login():
     assert approval_notice.email_targets([casey.pk]) == {casey.pk: ["casey.m@example.com"]}
 
 
-# --- Voting notices (Steve 2026-12-17: "Email only, no paper") -----------------------------
+# --- Voting notices (owner 2026-12-17: "Email only, no paper") -----------------------------
 
 
 def test_voting_notice_goes_by_email_and_that_home_gets_no_letter(

@@ -17,11 +17,13 @@ from __future__ import annotations
 import datetime
 import hashlib
 import logging
+import time
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection, transaction
+from django.db.models import F, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from audit.models import Channel
@@ -48,6 +50,9 @@ logger = logging.getLogger(__name__)
 
 # Attachments: the same allowed types as uploads (documents.validation).
 ALLOWED_TYPES = {"pdf", "png", "jpg", "jpeg", "docx", "xlsx", "txt", "csv"}
+# A HEIC (phone) or WebP photo becomes a JPEG in a second or two. Photos made to be slow
+# never hold up everyone's mail: past this, one email's others are not kept.
+CONVERT_SECONDS = 60
 BODY_NOTE = "\n\n(Shortened: the full text is in the Inbox.)"
 # An email a staff member put on a thread as their own internal note (the
 # sender is not confirmed as the person): never shown as the owner's words.
@@ -73,31 +78,65 @@ def _body(parsed_text: str, prefix: str = "") -> str:
     return prefix + text
 
 
-def _scan_attachment(email: InboundEmail, item) -> InboundAttachment:
+class StorageDown(Exception):
+    """The portal's own file store did not take a file: nothing is wrong with
+    the email, which is read again once the store answers."""
+
+
+def _store(field, name: str, data: bytes) -> None:
+    """Keep ``data`` under ``field``. Every failure here is the store's (its
+    library has its own error types, most of them no ``OSError``)."""
+    try:
+        field.save(name, ContentFile(data), save=False)
+    except Exception as exc:
+        raise StorageDown(type(exc).__name__) from exc
+
+
+def _to_convert(item) -> bool:
+    from documents import heic
+
+    return heic.sniff(item.data[:16]) in heic.KINDS
+
+
+def _scan_attachment(email: InboundEmail, item, *, convert: bool = True) -> InboundAttachment:
+    """``convert``: a HEIC or WebP photo may still be made a JPEG (D-HEIC)."""
+    from documents import heic
     from documents.models import ScanResult
     from documents.scanning import detail_of, scan
-    from documents.validation import UploadRejected, check_upload, safe_filename
+    from documents.validation import (
+        UploadRejected,
+        safe_filename,
+        take_upload,
+    )
 
     data = item.data
     upload = SimpleUploadedFile(item.filename or "attachment", data, item.content_type)
-    sha = hashlib.sha256(data).hexdigest()
+    kind, outcome, reason = None, None, "type"
     try:
-        kind = check_upload(upload, allowed=ALLOWED_TYPES)
-    except UploadRejected:
-        kind = None
+        if _to_convert(item) and not convert:
+            reason = "not_converted"
+        else:
+            upload, kind = take_upload(
+                upload, allowed=ALLOWED_TYPES, max_pixels=heic.WORKER_MAX_PIXELS
+            )
+            data = upload.read()  # a HEIC photo is a JPEG from here on (D-HEIC)
+    except UploadRejected as exc:
+        outcome, reason = getattr(exc, "outcome", None), exc.reason
+    sha = hashlib.sha256(data).hexdigest()
     name = safe_filename(item.filename or "attachment", kind.ext if kind else "bin")[:200]
     if kind is None:
-        # Not an allowed type: held, never stored on its own (the original
-        # still holds it until it is purged).
+        # Not an allowed type, or a photo that was not converted: held,
+        # never stored on its own (the original still holds it until it is purged).
         return InboundAttachment.objects.create(
             email=email,
             original_filename=name,
             content_type="application/octet-stream",
             size=len(data),
             sha256=sha,
-            scan_result=ScanResult.UNSCANNED,
+            scan_result=outcome[0] if outcome else ScanResult.UNSCANNED,
+            scan_detail=detail_of(outcome) if outcome else "",
             quarantined=True,
-            quarantine_reason="type",
+            quarantine_reason=reason,
         )
     upload.seek(0)
     outcome = scan(upload)
@@ -123,7 +162,7 @@ def _scan_attachment(email: InboundEmail, item) -> InboundAttachment:
         scan_result=result,
         scan_detail=detail_of(outcome),
     )
-    attachment.file.save("attachment", ContentFile(data), save=False)
+    _store(attachment.file, "attachment", data)
     attachment.save()
     return attachment
 
@@ -212,16 +251,24 @@ def store(
                     original_size=len(raw),
                     mailbox_uid=mailbox_uid[:40],
                 )
-                email.original.save("original", ContentFile(raw), save=False)
+                _store(email.original, "original", raw)
                 written.append(email.original.name)
                 email.save()
                 people = inbox.people_for_address(parsed.sender_address)
-                if match.person is not None and match.person not in people:
+                # The reply code's owner is linked only when the email was
+                # accepted as theirs (CodeRabbit sweep; SIR-003): a held email
+                # (unknown sender, staff to confirm, can't post) sent from
+                # another address is never recorded as that person's.
+                if match.person is not None and match.person not in people and not match.hold:
                     people.insert(0, match.person)
                 for person in people[:10]:
                     InboundEmailPerson.objects.create(email=email, person=person)
+                converting = 0.0  # seconds spent on this email's photos
                 for item in parsed.attachments:
-                    attachment = _scan_attachment(email, item)
+                    began = time.monotonic()
+                    attachment = _scan_attachment(email, item, convert=converting < CONVERT_SECONDS)
+                    if _to_convert(item):
+                        converting += time.monotonic() - began
                     if attachment.file:
                         written.append(attachment.file.name)
                 if message is not None:
@@ -351,15 +398,23 @@ def rescan_waiting(limit: int = 20) -> int:
 
     done = 0
     with system_access("inbox rescan"):
-        waiting = InboundAttachment.objects.filter(
-            quarantined=False, scan_result__in=[ScanResult.ERROR]
-        ).order_by("pk")[: limit * 3]
+        newest = InboundAttachmentScan.objects.filter(attachment=OuterRef("pk")).order_by(
+            "-scanned_at", "-id"
+        )
+        # Only those whose newest scan still has no answer, the longest
+        # untried first, so files already answered never fill the batch.
+        waiting = (
+            InboundAttachment.objects.filter(quarantined=False, scan_result=ScanResult.ERROR)
+            .annotate(
+                newest_result=Subquery(newest.values("result")[:1]),
+                newest_at=Subquery(newest.values("scanned_at")[:1]),
+            )
+            .filter(Q(newest_result__isnull=True) | Q(newest_result=ScanResult.ERROR))
+            .order_by(F("newest_at").asc(nulls_first=True), "pk")
+        )
         for attachment in waiting:
             if done >= limit:
                 break
-            latest = attachment.scans.first()
-            if latest is not None and latest.result != ScanResult.ERROR:
-                continue
             try:
                 with attachment.file.open("rb") as handle:
                     outcome = scan(handle)
@@ -751,6 +806,7 @@ RECORD_ACTIONS = (
     InboxActionKind.CONFIRM_ADD,
     InboxActionKind.NEW_ITEM,
     InboxActionKind.LINK_PERSON,
+    InboxActionKind.FILE_UNDER,
 )
 
 
@@ -790,7 +846,7 @@ def _delete_file(name: str) -> bool:
         if default_storage.exists(name):
             default_storage.delete(name)
             return True
-    except OSError as exc:
+    except Exception as exc:  # cleaning up never replaces the first error
         logger.warning("inbox.file_delete_failed", extra={"exc_type": type(exc).__name__})
     return False
 
@@ -798,11 +854,16 @@ def _delete_file(name: str) -> bool:
 def delete_junk(email: InboundEmail, actor, *, request=None) -> InboxAction:
     """Delete junk: hidden from the portal, its stored original and files
     removed; the worker moves the message to the mailbox's Trash."""
+    from documents import add_document
+
     policy.require(actor, "inbox.junk")
-    with system_access("inbox junk"):
+    # The add and file steps take the same lock: an email that became part of a
+    # record meanwhile is never deleted.
+    with transaction.atomic(), system_access("inbox junk"):
         email = InboundEmail.objects.for_user(actor).filter(pk=email.pk).first()
         if email is None:
             raise inbox.InboxError("Not found.")
+        _lock_and_recheck(email)
         if not deletable(email):
             raise inbox.InboxError(
                 "Only junk can be deleted (Not yet sorted, or bulk mail filed automatically); "
@@ -815,7 +876,10 @@ def delete_junk(email: InboundEmail, actor, *, request=None) -> InboxAction:
             state=InboxState.JUNK_DELETED,
         )
         files = [email.original.name] + [a.file.name for a in email.attachments.all()]
-    transaction.on_commit(lambda: [_delete_file(n) for n in files])
+        transaction.on_commit(lambda: [_delete_file(n) for n in files])
+        transaction.on_commit(
+            lambda: add_document.email_deleted(email.pk, actor=actor, request=request)
+        )
     record_event(
         "inbox.junk_deleted",
         actor=actor,
@@ -934,6 +998,15 @@ def purge_originals(months, actor, *, request=None) -> InboxAction:
             metadata={"action_id": proposal.pk, "months": months, "delayed_id": pending.pk},
         )
         return proposal
+    # One board member by the rule's own value: always with a check, and recorded (#589).
+    alone = alone or approval_rules.starter_alone(
+        PURGE_RULE,
+        actor,
+        request,
+        is_starter=True,
+        error=inbox.InboxError,
+        words="Another board member must remove these originals.",
+    )
     done = _purge(months, actor, request=request, alone=bool(alone))
     if alone:
         approval_rules.record_alone(PURGE_RULE, actor, request, "inbox.purge", done, basis=alone)
@@ -967,11 +1040,11 @@ def approve_purge(proposal: InboxAction, actor, *, request=None) -> InboxAction:
         ).first()
     if proposal is None:
         raise inbox.InboxError("Not found.")
-    if proposal.actor_id == actor.pk:
-        raise inbox.InboxError("Another board member approves this purge.")
     pending = purge_pending_for(proposal)
     if pending is None:
         raise inbox.InboxError("This purge was already decided or has lapsed.")
+    if proposal.actor_id == actor.pk and not delayed.could_agree(pending, actor):
+        raise inbox.InboxError("Another board member approves this purge.")
     try:
         delayed.agree(pending, actor=actor, request=request)
     except delayed.DelayedError as exc:

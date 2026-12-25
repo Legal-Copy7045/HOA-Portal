@@ -25,10 +25,11 @@ from __future__ import annotations
 import contextlib
 import datetime
 import hashlib
+import logging
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -52,9 +53,11 @@ from community.models import Lot, Ownership
 from community.rules import rule
 from core import capacity, policy
 from core.policy import SYSTEM, can, require
-from core.scoping import system_access
+from core.scoping import own_records, system_access
 from core.site_name import short_name
 from core.text import single_line
+
+logger = logging.getLogger(__name__)
 
 OPEN_FOR_SIGNOFF = {
     ArcState.DRAFT,
@@ -305,6 +308,8 @@ def add_signoff_lot(
                     SignoffRequest.objects.filter(pk=existing.pk).update(
                         state=SignoffState.PENDING,
                         sent_at=None,
+                        last_emailed_at=None,
+                        ask_round=models.F("ask_round") + 1,
                         locked=board,
                         asked_as_affected=as_affected,
                         committee_added=not by_applicant,
@@ -449,7 +454,7 @@ def submit_if_acknowledged(req: ArcRequest) -> bool:
     if user is not None and user.is_active and user.email:
         link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
         with system_access("lapsed acknowledgements"):
-            silent = SignoffLapse.objects.filter(signoff__arc_request=req).count()
+            silent = SignoffLapse.objects.filter(THIS_ROUND, signoff__arc_request=req).count()
         if silent:
             # 0.48.0: the deadline passed without some answers.
             subject = f"[{short_name()}] Your request has gone to the committee"
@@ -471,6 +476,7 @@ def submit_if_acknowledged(req: ArcRequest) -> bool:
             subject=subject,
             body=f"{text}\n\n{link}\n\n-- \n{settings.SITE_NAME}",
             link=link,
+            about=("arc_request", req.pk),
         )
     return True
 
@@ -481,6 +487,16 @@ def submit_if_acknowledged(req: ArcRequest) -> bool:
 def _owners_of(lot_id: int):
     with system_access("signoff owners"):
         return list(Ownership.objects.active().filter(lot_id=lot_id).select_related("person__user"))
+
+
+def _can_open(user, signoff) -> bool:
+    """Whether the review page opens for this login: the same rule as the page's own. Somebody
+    who bought the home after it was first asked never sees what the seller was asked, so no
+    email sends them to a page that isn't found (#558)."""
+    if not signoff.sent_at:
+        return True  # asked for the first time now
+    own = own_records(SignoffRequest.objects.for_user(user), user)
+    return own.filter(pk=signoff.pk).exists()
 
 
 REVIEW_BUTTON = "Review the plans and respond"
@@ -558,6 +574,10 @@ def neighbor_request_email(
 
 REMINDER_COOLDOWN = datetime.timedelta(days=3)
 
+# Reminders and lapses of the round the neighbor is in now (asked again after the project
+# changed, the earlier round's stay on record).
+THIS_ROUND = models.Q(ask_round=models.F("signoff__ask_round"))
+
 
 def next_reminder_at(rows, now=None):
     """When "Send a reminder" can next email someone: None when it can now
@@ -569,9 +589,10 @@ def next_reminder_at(rows, now=None):
     for s in rows:
         if s.state != SignoffState.PENDING:
             continue
-        if not s.sent_at or s.sent_at <= now - REMINDER_COOLDOWN:
+        last = s.last_emailed_at or s.sent_at
+        if not last or last <= now - REMINDER_COOLDOWN:
             return None
-        waits.append(s.sent_at + REMINDER_COOLDOWN)
+        waits.append(last + REMINDER_COOLDOWN)
     return min(waits) if waits else None
 
 
@@ -608,20 +629,26 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
             if signoff.lot_id:
                 for o in _owners_of(signoff.lot_id):
                     user = o.person.user
-                    if user is not None and user.is_active and user.email:
+                    if user is None or not (user.is_active and user.email):
+                        continue
+                    if _can_open(user, signoff):
                         people.setdefault(user.email, o.person.display_name)
             if not people:
                 sent["no_contact"] += 1
                 if signoff.lot_id and not signoff.sent_at:
                     SignoffRequest.objects.filter(pk=signoff.pk).update(sent_at=timezone.now())
                 continue
-            if signoff.sent_at and signoff.sent_at > recent:
+            last = signoff.last_emailed_at or signoff.sent_at
+            if last and last > recent:
                 sent["recent"] += 1
                 continue
             first_ask = signoff.sent_at is None
             now = timezone.now()
-            SignoffRequest.objects.filter(pk=signoff.pk).update(sent_at=now)
+            # A reminder never gives more time: the deadline counts from the first ask.
             signoff.sent_at = signoff.sent_at or now
+            SignoffRequest.objects.filter(pk=signoff.pk).update(
+                sent_at=signoff.sent_at, last_emailed_at=now
+            )
             link = base + reverse("signoff_detail", args=[signoff.pk])
             for email, name in people.items():
                 messages.append((email, link, name, signoff, first_ask))
@@ -874,7 +901,10 @@ def summary(req: ArcRequest) -> dict:
     )
     names = owner_names([r.lot_id for r in rows if r.lot_id])
     with system_access("signoff summary: lapses"):
-        lapses = {x.signoff_id: x for x in SignoffLapse.objects.filter(signoff__arc_request=req)}
+        lapses = {
+            x.signoff_id: x
+            for x in SignoffLapse.objects.filter(THIS_ROUND, signoff__arc_request=req)
+        }
         # BUG-001: a scanned form read with an older "I object" box marked
         # stays flagged for the committee after it was confirmed.
         objection_marked = set(
@@ -890,7 +920,7 @@ def summary(req: ArcRequest) -> dict:
 
         objection_marked |= objection_marked_ids(req)
         reminders = {}
-        for sid in SignoffReminder.objects.filter(signoff__arc_request=req).values_list(
+        for sid in SignoffReminder.objects.filter(THIS_ROUND, signoff__arc_request=req).values_list(
             "signoff_id", flat=True
         ):
             reminders[sid] = reminders.get(sid, 0) + 1
@@ -951,14 +981,63 @@ DEFAULT_TYPES = ["Landscape", "Building exterior", "Satellite dish", "Other"]
 LOCATIONS = [("front", "Front"), ("side", "Side"), ("rear", "Rear"), ("other", "Other")]
 
 
-def signoff_form_pdf(req: ArcRequest, *, actor=None) -> bytes:
+def hidden_from_neighbors(req: ArcRequest) -> set[int]:
+    """Files a neighbor never sees: those the applicant took off, and the
+    township permits (Aikido #15, owner 2026-12-16: neighbors see the plans
+    only, never permit papers)."""
+    from arc.services import PERMIT_LABEL, removed_file_ids
+    from documents.attachments import attachments_for
+
+    permits = attachments_for(req).filter(label__startswith=PERMIT_LABEL)
+    return set(removed_file_ids(req)) | set(permits.values_list("pk", flat=True))
+
+
+def neighbor_files(req: ArcRequest):
+    """The plans and photos a neighbor sees: on their page, and printed
+    behind the paper form (``arc.form_files``)."""
+    from arc.signoff_views import SIGNED_FORM_LABELS
+    from documents.attachments import attachments_for
+
+    return (
+        attachments_for(req)
+        .exclude(label__in=SIGNED_FORM_LABELS)
+        .exclude(pk__in=hidden_from_neighbors(req))
+    )
+
+
+FILES_NOT_ENCLOSED = (
+    "The plans and photos uploaded with this request are not printed with this copy. To see "
+    "them, sign in to the owners' portal and open the request, or ask the association."
+)
+
+
+def _pages(n: int) -> str:
+    return "1 page" if n == 1 else f"{n} pages"
+
+
+def _form_files_words(files) -> dict:
+    """The attachments as item 9 of the form lists them."""
+    printed = []
+    for n, f in enumerate(files.printed, start=1):
+        pages = _pages(f.pages)
+        if f.total > f.pages:
+            pages = f"first {f.pages} of {f.total} pages; see the rest in the portal"
+        printed.append(f"Attachment {n}: {f.name} ({pages})")
+    return {"printed": printed, "left_out": [f"{name}: {why}" for name, why in files.left_out]}
+
+
+def signoff_form_pdf(
+    req: ArcRequest, *, actor=None, with_files: bool = False, request=None
+) -> bytes:
     """The association's alteration request form, prefilled from the request:
     owner and address, dates, contact, type, location, scope, materials, the
     left and right neighbors (and any others) with signature lines, the
-    attachments reminder, the conditions, and the owner's signature. Laid out
+    attachments, the conditions, and the owner's signature. Laid out
     by ``arc.form_pdf`` (owner 2026-12-02); a neighbor signs to acknowledge,
-    never to object on paper."""
-    from arc import form_pdf, paper
+    never to object on paper. ``with_files``: the plans and photos a neighbor
+    sees online are printed after it (``arc.form_files``); without them (the
+    copy that is mailed: five sheets fit an envelope) it says where they are."""
+    from arc import form_files, form_pdf, paper
     from arc.models import ArcProjectType
     from community.models import CommunityProfile, ContactProfile
 
@@ -1007,33 +1086,48 @@ def signoff_form_pdf(req: ArcRequest, *, actor=None) -> bytes:
             {"heading": f"{side} neighbor: name and address", "recorded": [], "reference": ""}
             for side in ("Left", "Right")
         ]
-    return form_pdf.draw_form(
-        {
-            "legal_name": profile.legal_name,
-            "reference": f"ARC-{req.pk}",
-            "return_to": profile.arc_form_return_to
-            or "Please return the completed form to the association's management office.",
-            "owner": applicant.display_name,
-            "start": form_pdf.long_date(req.planned_start),
-            "address": req.lot.legal_label,
-            "finish": form_pdf.long_date(req.planned_completion),
-            "phone": contact.phone if contact else "",
-            "email": email or "",
-            "types": [(t, t.lower() in chosen) for t in types],
-            "other_type": ", ".join(
-                n for n in req.type_names if n.lower() not in [t.lower() for t in types]
-            ),
-            "locations": [(label, v in req.location_codes) for v, label in LOCATIONS],
-            "location_detail": req.location_detail or "",
-            "scope": f"{req.title}. {req.description}"[:1800],
-            "materials": (req.materials or "")[:1200],
-            "neighbors": neighbors,
-            "conditions": profile.arc_form_conditions or DEFAULT_CONDITIONS,
-            # 0.71.0: the reference, its QR code and how to email the signed
-            # form to the association's inbox (arc.paper).
-            "paper": paper.form_paper_block(paper.reference_for_request(req, actor)),
-        }
-    )
+    reference = paper.reference_for_request(req, actor)
+    data = {
+        "legal_name": profile.legal_name,
+        "reference": f"ARC-{req.pk}",
+        "return_to": profile.arc_form_return_to
+        or "Please return the completed form to the association's management office.",
+        "owner": applicant.display_name,
+        "start": form_pdf.long_date(req.planned_start),
+        "address": req.lot.legal_label,
+        "finish": form_pdf.long_date(req.planned_completion),
+        "phone": contact.phone if contact else "",
+        "email": email or "",
+        "types": [(t, t.lower() in chosen) for t in types],
+        "other_type": ", ".join(
+            n for n in req.type_names if n.lower() not in [t.lower() for t in types]
+        ),
+        "locations": [(label, v in req.location_codes) for v, label in LOCATIONS],
+        "location_detail": req.location_detail or "",
+        "scope": f"{req.title}. {req.description}"[:1800],
+        "materials": (req.materials or "")[:1200],
+        "neighbors": neighbors,
+        "conditions": profile.arc_form_conditions or DEFAULT_CONDITIONS,
+    }
+
+    def draw(words: dict, *, attachments: bool = False) -> bytes:
+        # 0.71.0: the reference, its QR code and how to email the signed
+        # form to the association's inbox (arc.paper).
+        block = paper.form_paper_block(reference, attachments=attachments)
+        return form_pdf.draw_form({**data, "files": words, "paper": block})
+
+    if not with_files:
+        left = {"not_with_this_copy": FILES_NOT_ENCLOSED}
+        return draw(left if neighbor_files(req).exists() else {})
+    files = form_files.gather(req)
+    if files.printed:
+        form = draw(_form_files_words(files), attachments=True)
+        whole = form_files.behind(form, files, reference=reference.text)
+        if whole is not None:
+            form_files.record(req, files, actor=actor, request=request)
+            return whole
+        files = form_files.not_joined(files)
+    return draw(_form_files_words(files))
 
 
 def application_form_pdf(ref, *, owner_name: str = "", neighbor_names: bool = True) -> bytes:
@@ -1124,6 +1218,8 @@ def request_reading(req: ArcRequest, attachment_id: int, *, actor, request=None)
         raise PermissionDenied("signoff")
     from core import ai as _ai
 
+    if _ai.papers_stopped():
+        raise SignoffError(f"{_ai.NOT_CONFIRMED} Until then, enter the answers by hand.")
     if not _ai.api_key():
         raise SignoffError(
             "Automatic reading is not set up (no Gemini key). Enter the answers by hand."
@@ -1160,6 +1256,12 @@ def _is_signed_form(req: ArcRequest, attachment_id: int) -> bool:
     return attachments_for(req).filter(pk=attachment_id, label__in=SIGNED_FORM_LABELS).exists()
 
 
+def _is_removed(req: ArcRequest, attachment_id: int) -> bool:
+    from arc.services import removed_file_ids
+
+    return attachment_id in removed_file_ids(req)
+
+
 def run_reading(reading: ScanReading) -> int:
     """Read the form with Gemini and store its proposals (worker task)."""
     from core import ai
@@ -1169,6 +1271,8 @@ def run_reading(reading: ScanReading) -> int:
     attachment = attachments_for(req).filter(pk=reading.attachment_id).first()
     if attachment is not None and not _is_signed_form(req, attachment.pk):
         attachment = None  # checked again in the worker (Aikido #20)
+    if attachment is not None and _is_removed(req, attachment.pk):
+        attachment = None  # taken off the request since the reading was asked for
     if attachment is None or not scan_allows_download(current_scan(attachment)):
         ScanReading.objects.filter(pk=reading.pk).update(state="failed", error="File not available")
         return 0
@@ -1263,6 +1367,8 @@ def confirm_proposal(
     if proposal.signoff is None:
         raise SignoffError("Choose which neighbor this signature belongs to.")
     reading = proposal.reading
+    if _is_removed(reading.arc_request, reading.attachment_id):
+        raise SignoffError("The form this was read from was removed from the request.")
     response = respond(
         proposal.signoff,
         position=SignoffState.ACKNOWLEDGED,
@@ -1340,7 +1446,9 @@ def _emails_for(signoff) -> set[str]:
     if signoff.lot_id:
         for o in _owners_of(signoff.lot_id):
             user = o.person.user
-            if user is not None and user.is_active and user.email:
+            if user is None or not (user.is_active and user.email):
+                continue
+            if _can_open(user, signoff):
                 emails.add(user.email)
     return emails
 
@@ -1350,7 +1458,9 @@ def _remind(signoff, number: int, by) -> str:
     channel = "email" if emails else "paper"
     try:
         with transaction.atomic():
-            SignoffReminder.objects.create(signoff=signoff, number=number, channel=channel)
+            SignoffReminder.objects.create(
+                signoff=signoff, ask_round=signoff.ask_round, number=number, channel=channel
+            )
     except IntegrityError:
         return ""
     if emails:
@@ -1398,8 +1508,8 @@ def _lapse_all(req: ArcRequest, by) -> int:
             )
         )
         for s in waiting:
-            n = SignoffReminder.objects.filter(signoff=s).count()
-            SignoffLapse.objects.create(signoff=s, reminders=n, deadline=by)
+            n = SignoffReminder.objects.filter(signoff=s, ask_round=s.ask_round).count()
+            SignoffLapse.objects.create(signoff=s, ask_round=s.ask_round, reminders=n, deadline=by)
             SignoffRequest.objects.filter(pk=s.pk).update(state=SignoffState.NO_RESPONSE)
     record_event(
         "arc.signoffs_lapsed",
@@ -1429,6 +1539,7 @@ def _tell_neighbors_moved_on(req: ArcRequest, lapsed: list) -> None:
                     f"it decides.\n{link}\n\n-- \n" + settings.SITE_NAME
                 ),
                 link=link,
+                about=("arc_signoff_closed", s.pk),
             )
 
 
@@ -1454,36 +1565,50 @@ def run_deadlines(today=None) -> dict:
         reqs = list(ArcRequest.objects.filter(state=ArcState.NEIGHBORS).select_related("lot"))
     offsets = _reminder_offsets()
     proceed = (rule("arc.signoff_on_no_response") or "proceed") == "proceed"
+    failed = []
     for req in reqs:
-        with system_access("acknowledgement deadlines"):
-            waiting = list(
-                SignoffRequest.objects.filter(
-                    arc_request=req, state=SignoffState.PENDING, sent_at__isnull=False
-                ).select_related("lot", "arc_request__lot")
-            )
-        for s in waiting:
-            by = respond_by(s)
-            if by is None:
-                continue
-            left = (by - today).days
-            for number, before in offsets:
-                if (
-                    0 <= left <= before
-                    and not SignoffReminder.objects.filter(signoff=s, number=number).exists()
-                ):
-                    channel = _remind(s, number, by)
-                    if channel:
-                        out[channel] += 1
-                    break  # one reminder a day at most
-        by = deadline(req)
-        if proceed and by is not None and today > by:
-            out["lapsed"] += _lapse_all(req, by)
+        try:
+            _run_deadline(req, today, offsets, proceed, out)
+        except Exception as exc:  # one request's failure never stops the others
+            logger.exception("arc.signoff_deadline_failed", extra={"request_id": req.pk})
+            failed.append(exc)
+    if failed:  # the job still shows as failed on System administration
+        raise failed[0]
     return out
+
+
+def _run_deadline(req, today, offsets, proceed, out) -> None:
+    with system_access("acknowledgement deadlines"):
+        waiting = list(
+            SignoffRequest.objects.filter(
+                arc_request=req, state=SignoffState.PENDING, sent_at__isnull=False
+            ).select_related("lot", "arc_request__lot")
+        )
+    for s in waiting:
+        by = respond_by(s)
+        if by is None:
+            continue
+        left = (by - today).days
+        for number, before in offsets:
+            if (
+                0 <= left <= before
+                and not SignoffReminder.objects.filter(
+                    signoff=s, ask_round=s.ask_round, number=number
+                ).exists()
+            ):
+                channel = _remind(s, number, by)
+                if channel:
+                    out[channel] += 1
+                break  # one reminder a day at most
+    by = deadline(req)
+    if proceed and by is not None and today > by:
+        out["lapsed"] += _lapse_all(req, by)
 
 
 def paper_reminders(req: ArcRequest | None = None):
     """Paper reminders to mail (neighbors without a login), still unanswered."""
     qs = SignoffReminder.objects.filter(
+        THIS_ROUND,
         channel="paper",
         signoff__state=SignoffState.PENDING,
         signoff__arc_request__state=ArcState.NEIGHBORS,

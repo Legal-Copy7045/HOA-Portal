@@ -133,17 +133,24 @@ def _ties(stripe_id: str) -> tuple[set[int], set[int]]:
     accounts: set[int] = set()
     if not stripe_id:
         return lots, accounts
+    from django.db.models import Q
+
+    from ledger.models import LedgerEntry
+    from ledger.services import with_moved_copies
+
     with system_access("stripe difference: own matter"):
-        for lot_id, account_id in StripePayment.objects.filter(
-            payment_intent_id=stripe_id
-        ).values_list("lot_id", "entry__account_id"):
-            lots.add(lot_id)
-            accounts.add(account_id)
-        for lot_id, account_id in StripePayment.objects.filter(charge_id=stripe_id).values_list(
-            "lot_id", "entry__account_id"
-        ):
-            lots.add(lot_id)
-            accounts.add(account_id)
+        paid = set(
+            StripePayment.objects.filter(
+                Q(payment_intent_id=stripe_id) | Q(charge_id=stripe_id)
+            ).values_list("entry_id", flat=True)
+        )
+        if paid:
+            # The accounts the payment is or was on, moves included (stand-in SIR-961).
+            for lot_id, account_id in LedgerEntry.objects.filter(
+                pk__in=with_moved_copies(paid)
+            ).values_list("lot_id", "account_id"):
+                lots.add(lot_id)
+                accounts.add(account_id)
         # A charge the ledger never recorded (``stripe_without_ledger`` names
         # the ch_/py_ id): its payment intent, kept from the balance line,
         # leads to the checkout that started it (Aikido #44).
@@ -312,10 +319,17 @@ def page(user) -> dict:
     run = StripeReconciliation.objects.first()
     waiting = {(c.code, c.stripe_id): c for c in _pending().filter(livemode=livemode)}
     may_propose = can(user, PROPOSE)
+    from core import approval_rules, sole_board
+
     may_confirm = can(user, CONFIRM)
     rows = []
-    for p in open_problems(run):
-        d = describe(p.get("code", ""), p.get("id", ""), livemode)
+    still = [(p.get("code", ""), p.get("id", "")) for p in open_problems(run)]
+    # A proposal whose difference the latest check no longer finds still waits for
+    # an answer (My items links here), so it stays on the page (catch-up #399).
+    gone = [key for key in waiting if key not in still]
+    for code, stripe_id in [*still, *gone]:
+        d = describe(code, stripe_id, livemode)
+        d["gone"] = (code, stripe_id) in gone
         proposal = waiting.get((d["code"], d["id"]))
         own = tied_to_user(user, d["id"])
         d.update(
@@ -325,14 +339,19 @@ def page(user) -> dict:
             can_confirm=bool(
                 proposal is not None
                 and may_confirm
-                and not own
-                and proposal.proposed_by_id != user.pk
+                # The sole board member's press asks for the check (#556).
+                and (not own or sole_board.applies(user))
+                and approval_rules.decide_offered(
+                    RULE, user, proposal.proposed_by_id, started_at=proposal.created_at
+                )
             ),
             can_withdraw=bool(proposal is not None and proposal.proposed_by_id == user.pk),
         )
         rows.append(d)
     return {
-        "open": rows,
+        "open": [d for d in rows if not d["gone"]],
+        "gone": [d for d in rows if d["gone"]],
+        "rows": rows,
         "closed": closed_list(),
         "reason_min": REASON_MIN,
         "reason_max": REASON_MAX,
@@ -444,13 +463,17 @@ def propose(*, code: str, stripe_id: str, reason: str, actor, request=None):
     return closure
 
 
+def _refuse_decided(closure) -> None:
+    if StripeDifferenceClosureDecision.objects.filter(closure_id=closure.pk).exists():
+        raise DifferenceError("This closure is already decided.")
+
+
 def _decide(closure, outcome, note, actor, request, *, alone=""):
     from core import approval_rules
 
     with transaction.atomic():
         lock(StripeDifferenceClosure, closure.pk)
-        if StripeDifferenceClosureDecision.objects.filter(closure_id=closure.pk).exists():
-            raise DifferenceError("This closure is already decided.")
+        _refuse_decided(closure)
         decision = StripeDifferenceClosureDecision.objects.create(
             closure=closure, outcome=outcome, note=note, alone=bool(alone), decided_by=actor
         )
@@ -472,9 +495,19 @@ def _decide(closure, outcome, note, actor, request, *, alone=""):
 def confirm(closure: StripeDifferenceClosure, *, actor, request=None, note: str = ""):
     """A board member other than the proposer, never on their own home."""
     require(actor, CONFIRM)
+    from core import approval_rules
+
+    _refuse_decided(closure)  # before any check that couldn't help (#556)
+    alone = ""
     if closure.proposed_by_id == getattr(actor, "pk", None):
-        raise DifferenceError(
-            "A different board member must confirm closing a difference you proposed."
+        # As when it was proposed: its approval rule may let one person finish it.
+        alone = approval_rules.finish_alone(
+            RULE,
+            actor,
+            request,
+            words="A different board member must confirm closing a difference you proposed.",
+            error=DifferenceError,
+            started_at=closure.created_at,
         )
     conflicts.refuse(
         actor,
@@ -484,7 +517,9 @@ def confirm(closure: StripeDifferenceClosure, *, actor, request=None, note: str 
         request=request,
         error=DifferenceError,
     )
-    return _decide(closure, ClosureOutcome.CONFIRMED, _clean(note, NOTE_MAX), actor, request)
+    return _decide(
+        closure, ClosureOutcome.CONFIRMED, _clean(note, NOTE_MAX), actor, request, alone=alone
+    )
 
 
 def refuse(closure: StripeDifferenceClosure, *, note: str, actor, request=None):
@@ -495,6 +530,9 @@ def refuse(closure: StripeDifferenceClosure, *, note: str, actor, request=None):
         outcome = ClosureOutcome.WITHDRAWN
     else:
         require(actor, CONFIRM)
+        if len(note) < 3:  # before any check or record of its own (#556)
+            raise DifferenceError("Say why closing this difference is refused.")
+        _refuse_decided(closure)
         conflicts.refuse(
             actor,
             closure,
@@ -503,13 +541,13 @@ def refuse(closure: StripeDifferenceClosure, *, note: str, actor, request=None):
             request=request,
             error=DifferenceError,
         )
-        if len(note) < 3:
-            raise DifferenceError("Say why closing this difference is refused.")
         outcome = ClosureOutcome.REFUSED
     return _decide(closure, outcome, note, actor, request)
 
 
-def _settle_alerts() -> None:
+def _settle_alerts(
+    words: str = "Every difference explained and closed (see Online payments).",
+) -> None:
     """Once nothing in the latest check is left open, the day's "records do
     not match" items have nothing left to say: close them with a note (the
     item stays, with who did what on Online payments)."""
@@ -521,5 +559,5 @@ def _settle_alerts() -> None:
     with system_access("stripe difference: settle the day's items"):
         PaymentAlert.objects.filter(kind=AlertKind.RECONCILIATION, resolved_at__isnull=True).update(
             resolved_at=timezone.now(),
-            resolution="Every difference explained and closed (see Online payments).",
+            resolution=words,
         )

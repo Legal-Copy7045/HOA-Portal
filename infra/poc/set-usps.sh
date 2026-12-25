@@ -24,6 +24,7 @@ APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
 source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 
 read -r -p "USPS environment [cat] (cat = USPS test environment / production): " ENVIRONMENT
 ENVIRONMENT="${ENVIRONMENT:-cat}"
@@ -48,13 +49,14 @@ BACKUP="$(env_backup .env usps)"
 env_update .env USPS_IV_ENVIRONMENT "$ENVIRONMENT" USPS_IV_USERNAME "$USERNAME" USPS_IV_PASSWORD "'$PASSWORD'"
 unset PASSWORD
 echo "==> Restarting the portal"
-bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null
+STARTED=1
+bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null || STARTED=0
 echo "==> Signing in to USPS (no mail is looked up)"
 # Only the worker container has the password (D87): check from there.
-if ! "${COMPOSE[@]}" exec -T worker python manage.py check_usps_iv --server; then
-  env_restore_keys .env "$BACKUP" "${KEYS[@]}"
-  env_discard_backup "$BACKUP"
-  echo "The check failed (above). The previous USPS settings are back in .env (nothing else in it was changed); restarting." >&2
+if [ "$STARTED" -eq 0 ] || ! "${COMPOSE[@]}" exec -T worker python manage.py check_usps_iv --server; then
+  echo "The check failed (above)." >&2
+  if env_undo .env "$BACKUP" "USPS settings" "${KEYS[@]}"; then env_discard_backup "$BACKUP"; fi
+  echo "Restarting." >&2
   bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null || true
   exit 1
 fi

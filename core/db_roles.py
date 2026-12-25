@@ -106,34 +106,32 @@ def apply_runtime_grants(using: str = "default") -> bool:
     protected = append_only_tables()
     for table in sorted(protected):
         statements.append(
-            sql.SQL("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE {} FROM {}").format(
+            sql.SQL("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.{} FROM {}").format(
                 sql.Identifier(table), role_id
             )
         )
     staging = insert_delete_only_tables() - protected
     with connection.cursor() as cursor:
         cursor.execute(
-            "SELECT tablename FROM pg_tables WHERE schemaname = current_schema()"
-            " AND tablename = ANY(%s)",
+            "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY(%s)",
             [sorted(staging)],
         )
         existing = {row[0] for row in cursor.fetchall()}
     for table in sorted(staging & existing):
         statements.append(
-            sql.SQL("REVOKE UPDATE, TRUNCATE ON TABLE {} FROM {}").format(
+            sql.SQL("REVOKE UPDATE, TRUNCATE ON TABLE public.{} FROM {}").format(
                 sql.Identifier(table), role_id
             )
         )
     with connection.cursor() as cursor:
         cursor.execute(
-            "SELECT tablename FROM pg_tables WHERE schemaname = current_schema()"
-            " AND tablename = ANY(%s)",
+            "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY(%s)",
             [sorted(no_delete_tables() - protected)],
         )
         keep = {row[0] for row in cursor.fetchall()}
     for table in sorted(keep):
         statements.append(
-            sql.SQL("REVOKE DELETE, TRUNCATE ON TABLE {} FROM {}").format(
+            sql.SQL("REVOKE DELETE, TRUNCATE ON TABLE public.{} FROM {}").format(
                 sql.Identifier(table), role_id
             )
         )
@@ -141,7 +139,7 @@ def apply_runtime_grants(using: str = "default") -> bool:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT column_name FROM information_schema.columns"
-                " WHERE table_schema = current_schema() AND table_name = %s"
+                " WHERE table_schema = 'public' AND table_name = %s"
                 " ORDER BY ordinal_position",
                 [table],
             )
@@ -151,20 +149,24 @@ def apply_runtime_grants(using: str = "default") -> bool:
         # A table-wide REVOKE also takes back every column grant; then UPDATE
         # on each other column only.
         statements.append(
-            sql.SQL("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE {} FROM {}").format(
+            sql.SQL("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.{} FROM {}").format(
                 sql.Identifier(table), role_id
             )
         )
         others = [c for c in columns if c not in kept]
         if others:
             statements.append(
-                sql.SQL("GRANT UPDATE ({}) ON TABLE {} TO {}").format(
+                sql.SQL("GRANT UPDATE ({}) ON TABLE public.{} TO {}").format(
                     sql.SQL(", ").join(sql.Identifier(c) for c in others),
                     sql.Identifier(table),
                     role_id,
                 )
             )
-    with connection.cursor() as cursor:
+    # One transaction (CodeRabbit sweep): an interrupted run never leaves
+    # the broad GRANT in place without the append-only REVOKEs after it.
+    from django.db import transaction
+
+    with transaction.atomic(using=using), connection.cursor() as cursor:
         for statement in statements:
             cursor.execute(statement.as_string(cursor.connection))
     logger.info(

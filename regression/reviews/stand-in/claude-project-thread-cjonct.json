@@ -1,0 +1,323 @@
+{
+ "branch": "claude/project-thread-cjonct",
+ "reviewed_commit": "ea83d1be6eed713e0161fa633e3e2ad5d569cf10",
+ "reviewed_at": "2026-12-24 17:08 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "New bracket pattern in vote wording takes exponential time and can freeze a web process",
+   "file": "governance/vote_types.py",
+   "line": 104,
+   "outcome": "fixed",
+   "note": "6815d428"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "The activity log shows a recused member the votes on their own private matter",
+   "file": "audit/views.py",
+   "line": 379,
+   "outcome": "fixed",
+   "note": "6815d428"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "medium",
+   "title": "A recused member reads and can settle a disputed phone vote on their own private matter",
+   "file": "governance/live_meeting.py",
+   "line": 1442,
+   "outcome": "fixed",
+   "note": "6815d428"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "medium",
+   "title": "Documents attached to a private item stay readable in the library for the member whose matter it is",
+   "file": "documents/models.py",
+   "line": 101,
+   "outcome": "catch-up",
+   "note": "insider only: a board member's own matter; the gap is older than this release, and the notes say so",
+   "issue": "#606"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "The library copy of a vote record is withheld from board members only, not from a manager whose own matter it is",
+   "file": "governance/minutes_withheld.py",
+   "line": 38,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#606"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "A record withheld earlier stays hidden from someone who later becomes the sole board member",
+   "file": "governance/minutes_withheld.py",
+   "line": 65,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#606"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "low",
+   "title": "A first approval still counts after the vendor's record changes",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2034,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#606"
+  },
+  {
+   "id": "BUG-008",
+   "severity": "low",
+   "title": "While a corrected certified copy waits for its scan, the still valid earlier copy can't be downloaded from the page",
+   "file": "governance/live_views.py",
+   "line": 900,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#606"
+  },
+  {
+   "id": "BUG-009",
+   "severity": "low",
+   "title": "The server agent still runs tasks found in a half-restored database",
+   "file": "infra/poc/host-tasks.sh",
+   "line": 645,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#606"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "A recused board member reads and settles a disputed phone vote on their own private matter",
+   "file": "governance/live_meeting.py",
+   "line": 1442,
+   "outcome": "fixed",
+   "note": "6815d428"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "medium",
+   "title": "The Activity log shows a recused board member who voted how, and the result, on their own private item",
+   "file": "audit/views.py",
+   "line": 363,
+   "outcome": "fixed",
+   "note": "6815d428"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "medium",
+   "title": "Documents attached to a private item stay readable in the library for the member it is about",
+   "file": "documents/models.py",
+   "line": 92,
+   "outcome": "catch-up",
+   "note": "insider only: a board member's own matter; the gap is older than this release, and the notes say so",
+   "issue": "#606"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "low",
+   "title": "The new bracket pattern in vote_types backtracks exponentially",
+   "file": "governance/vote_types.py",
+   "line": 105,
+   "outcome": "fixed",
+   "note": "6815d428"
+  },
+  {
+   "id": "SEC-005",
+   "severity": "info",
+   "title": "The written-consent email still says signing asks for a passkey or authenticator app",
+   "file": "governance/agenda.py",
+   "line": 1452,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#606"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "The new 'rule for others' wording pattern backtracks exponentially: a 200-character title or motion hangs a web process",
+   "file": "governance/vote_types.py",
+   "line": 104,
+   "outcome": "fixed",
+   "note": "6815d428"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "medium",
+   "title": "Documents attached to a private item stay readable in the library by the member whose own matter it is",
+   "file": "documents/models.py",
+   "line": 105,
+   "outcome": "catch-up",
+   "note": "insider only: a board member's own matter; the gap is older than this release, and the notes say so",
+   "issue": "#606"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "The clean-up script's 'on this machine' check can be passed by an address psql reads as another server",
+   "file": "scripts/dev_cleanup.py",
+   "line": 91,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#606"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "An owner vote whose total is over the limit can now be filed as General when one phase is said to be under it",
+   "file": "governance/vote_types.py",
+   "line": 90,
+   "outcome": "fixed",
+   "note": "6815d428"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The new bracket rule backtracks exponentially: a 175-character title freezes a web process",
+   "file": "governance/vote_types.py",
+   "line": 104,
+   "outcome": "fixed",
+   "note": "6815d428"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A recused member still reads and can settle a disputed phone vote on the private item about them",
+   "file": "governance/live_meeting.py",
+   "line": 1442,
+   "outcome": "fixed",
+   "note": "6815d428"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The library copy of a private vote record is not withheld from a manager, and stays withheld from a sole board member",
+   "file": "governance/minutes_withheld.py",
+   "line": 38,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#606"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A vendor page opened before the update approves without the comparison",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2034,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#606"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "setup-offsite-backups.sh is not stopped on a half-restored database and takes the keys away again",
+   "file": "infra/poc/lib.sh",
+   "line": 1432,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#606"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "An update by hand on a server that runs a release taken back says it was deployed on purpose, and installs nothing",
+   "file": "infra/poc/update-portal.sh",
+   "line": 262,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#606"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "The new own-matter refusal also covers open items, where the member is counted as someone else who can settle it",
+   "file": "governance/live_meeting.py",
+   "line": 1483,
+   "outcome": "fixed",
+   "note": "fac19816"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A vote said to be under two limits in one phrase is now taken for one over the limit",
+   "file": "governance/vote_types.py",
+   "line": 165,
+   "outcome": "fixed",
+   "note": "8b857dca"
+  },
+  {
+   "id": "SIR-651",
+   "severity": "medium",
+   "title": "A disputed phone vote on an open item about a member is offered to that member, then refused, and can hold the minutes for good",
+   "file": "governance/live_meeting.py",
+   "line": 1484,
+   "outcome": "fixed",
+   "note": "fac19816"
+  },
+  {
+   "id": "SIR-652",
+   "severity": "low",
+   "title": "A project said to be 'not over the limit or above the cap' is now refused as a General vote",
+   "file": "governance/vote_types.py",
+   "line": 165,
+   "outcome": "fixed",
+   "note": "8b857dca"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "info",
+   "title": "An SES key tested while importing settings no longer clears the 'tracking permission missing' note",
+   "file": "community/config_transfer.py",
+   "line": 1076,
+   "outcome": "catch-up",
+   "note": "The note ends within a day or when someone presses Test; one call to change",
+   "issue": "#606"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "The rebuild put the decision D-ASSISTANT-PICK in docs/decisions.md a second time",
+   "file": "docs/decisions.md",
+   "line": 4968,
+   "outcome": "fixed",
+   "note": "Second copy removed"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "info",
+   "title": "A restore stopped in the instant between writing the marker and stopping the portal leaves a whole database marked half restored",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 273,
+   "outcome": "catch-up",
+   "note": "A window of milliseconds; the marker should go when nothing was stopped",
+   "issue": "#606"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "info",
+   "title": "The release notes say the Amazon note stays until someone tests the keys; it still ends by itself after 24 hours",
+   "file": "CHANGELOG.md",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "The release notes say a day"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "info",
+   "title": "The recused director's steps don't look for the vote's count, record number or the item's description",
+   "file": "regression/flows/board_vote.flow.js",
+   "line": 104,
+   "outcome": "not-real",
+   "note": "The withheld page has no count, tally or description, and test_catch_up_part37.py checks that"
+  }
+ ]
+}

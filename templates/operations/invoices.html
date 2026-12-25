@@ -7,6 +7,7 @@
     <div><h1>Invoices</h1><p class="subtitle">Under the threshold one board member who didn't enter the invoice approves; at or above it, two different board members.</p></div>
     <div class="actions"><a class="btn secondary" href="{% url 'payables_aging' %}" data-testid="to-payables">{% icon "receipt" %} What the association owes</a><a class="btn secondary" href="{% url 'treasurer_register' %}" data-testid="to-register">{% icon "file" %} Disbursement register</a></div>
   </div>
+  {% if can_enter and has_categories %}{% include "operations/_bill_upload.html" %}{% endif %}
   <div data-swap-region id="results" class="swap-anchor">
   <nav class="filters" aria-label="Invoice status" data-swap>
     <a href="?#results"{% if not state %} aria-current="true"{% endif %}>All</a>
@@ -23,9 +24,9 @@
   </div>
   {% if can_enter %}
     {% if has_categories %}
-      <details class="panel"{% if not rows or form.errors %} open{% endif %}><summary>Enter an invoice</summary><div class="panel-body">
-        <form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}{% if reserve_categories %}<p class="small" data-testid="fund-hint-categories">{% icon "info" %} Reserve spending ({{ reserve_categories|join:", " }}): choose {% explain "reserve_fund" "Reserve fund" %}; the {% explain "fund" "fund" %} is never changed for you.</p>{% endif %}<div class="form-actions"><button type="submit">Save as draft</button></div></form>
+      <details class="panel"{% if form.errors %} open{% endif %} id="by-hand"><summary>Enter an invoice by hand</summary><div class="panel-body">
+        <form method="post" action="#by-hand">{% csrf_token %}{% include "partials/form_errors.html" %}{% include "operations/_bill_cautions.html" %}<div class="form-grid">{{ form }}{% if reserve_categories %}<p class="small" data-testid="fund-hint-categories">{% icon "info" %} Reserve spending ({{ reserve_categories|join:", " }}): choose {% explain "reserve_fund" "Reserve fund" %}; the {% explain "fund" "fund" %} is never changed for you.</p>{% endif %}<div class="form-actions"><button type="submit">Save as draft</button></div></div></form>
       </div></details>
-    {% else %}<div class="alert warning">{% icon "alert" %}<span>Add expense categories first, on the <a href="{% url 'budgets' %}">Budgets</a> page.</span></div>{% endif %}
+    {% else %}{% no_expense_lines "an invoice" %}{% endif %}
   {% endif %}
 {% endblock %}

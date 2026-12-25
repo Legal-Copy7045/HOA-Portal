@@ -47,7 +47,7 @@ Two independent read-only reviewers (bugs; security and exposure) on the change.
 
 ## For the owner
 
-- **EXP-001 (medium):** a buyer entered with Add ownership, instead of Transfer to new owner, joins the seller's account. Under the household rule they then see, and are quoted, the seller's money. Asked Steve.
+- **EXP-001 (medium):** a buyer entered with Add ownership, instead of Transfer to new owner, joins the seller's account. Under the household rule they then see, and are quoted, the seller's money. Asked the owner.
 
 ## Auto-pay cost cards (folded in from PR 171; reviewed in the combined release)
 

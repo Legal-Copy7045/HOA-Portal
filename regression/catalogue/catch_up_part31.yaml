@@ -1,0 +1,42 @@
+- feature: "Settings are never taken out when their copy can't be read, and a guided set-up script says whether the earlier settings are back or where the copy was kept"
+  since: "0.177.2"
+  match: ["^unit:core/tests/test_env_helper\\.py::(test_settings_are_never|test_an_undo_says|test_every_set_script)"]
+- feature: "Installing a checked release refuses one taken back on GitHub and never rebuilds a newer checkout; a restored portal's worker waits for the site; a file store move says when the tunnel did not start"
+  since: "0.177.2"
+  match: ["^unit:core/tests/test_server_scripts_fail_safe\\.py::(test_a_release_taken_back|test_a_pinned_install_never|test_the_worker_starts_only|test_a_file_store_move_says)", "^unit:core/tests/test_update_reasons\\.py::test_a_pinned_install_never"]
+- feature: "Loading opening balances says which homes were left out, on the page and in the email once it takes effect, and what to do for a home with one of two entries reversed"
+  since: "0.177.2"
+  match: ["^unit:ledger/tests/test_opening_import\\.py::(test_a_home_with_one_of_two|test_the_took_effect_email)"]
+- feature: "The first upcoming charge is never shown before the portal's first charge day"
+  since: "0.177.2"
+  match: ["^unit:ledger/tests/test_first_charge\\.py::test_the_first_upcoming_charge"]
+- feature: "A box below zero is left empty in the file for the IRS"
+  since: "0.177.2"
+  match: ["^unit:ledger/tests/test_1099_list\\.py::test_a_box_below_zero"]
+- feature: "A scanned document with too many pages offers no second reading, and making its page pictures stops after its time"
+  since: "0.177.2"
+  match: ["^unit:community/tests/test_scantext\\.py::(test_a_file_with_too_many|test_page_pictures_stop)"]
+- feature: "Weather is one of the hourly provider tests: a refused key or a used-up month shows on System administration"
+  since: "0.177.2"
+  match: ["^unit:core/tests/test_provider_checks\\.py::(test_a_refused_weather|test_the_weather_is_asked)"]
+- feature: "In a masked copy of the data, a Board letter's fingerprint matches its masked words"
+  since: "0.177.2"
+  match: ["^unit:core/tests/test_maskcopy\\.py::(test_a_board_letters_fingerprint|test_board_letters_are_read)"]
+- feature: "Two workers never hand on the same home's paper voting letter twice; an email refused before the message hold came on counts as no home told"
+  since: "0.177.2"
+  match: ["^unit:governance/tests/test_voting_notices\\.py::test_two_workers_never", "^unit:community/tests/test_email_followups\\.py::test_a_hold_switched_on_after_the_send"]
+- feature: "Only the first setup hides a board seat without a home from the list; the passkey question is laid out by its own width"
+  since: "0.177.2"
+  match: ["^unit:community/tests/test_finish_setting_up\\.py::test_only_the_first_setup", "^unit:accounts/tests/test_signin_easy\\.py::test_the_passkey_question"]
+- feature: "A list of failed tests left by another run says nothing about this one, and a killed job's test database is removed a day later"
+  since: "0.177.2"
+  match: ["^unit:core/tests/test_failfast\\.py::test_a_list_another_run", "^unit:core/tests/test_ci_local_runner\\.py::test_a_killed_jobs"]
+- feature: "A vendor in use changes its type of work only with the board's approval; whoever approves reads what changed and whether another vendor carries the same name; an online service or a utility is asked for no insurance or W-9"
+  since: "0.177.2"
+  match: ["^unit:operations/tests/test_vendor_no_form\\.py::(test_the_type_of_work|test_asking_for_the_form|test_the_review_says|test_the_same_vendor|test_names_that_count|test_nothing_is_asked|test_a_w9_is_not|test_only_an_approved|test_a_work_order_asks|test_a_new_vendor_address|test_a_tax_number_in)", "^unit:ledger/tests/test_anomalies\\.py::test_a_vendor_approved_for_work"]
+- feature: "The runners take someone off a help-when-needed list; a place taken over from someone on hold is never filled twice; volunteers read that the event was canceled"
+  since: "0.177.2"
+  match: ["^unit:operations/tests/test_volunteer_kinds\\.py::(test_the_runners_take_someone|test_someone_taken_off|test_taking_someone_off|test_a_taken_place|test_a_place_on_hold|test_a_request_is_not_filled|test_the_list_is_closed|test_volunteers_read)"]
+- feature: "The longest document that can be sent for signature can also be completed; two signature pictures never touch; the signing page links to the page the signature goes on"
+  since: "0.177.2"
+  match: ["^unit:documents/tests/test_esign\\.py::test_the_longest_document", "^unit:documents/tests/test_esign_place\\.py::(test_two_pictures|test_the_signing_page)"]

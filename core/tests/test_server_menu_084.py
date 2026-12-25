@@ -78,9 +78,11 @@ def test_publish_and_decide_has_no_manage_prefix(client):
     board = make_member(board=True)
     tree = _tree(_nav(client, board))
     assert not [x for x in tree["Publish & decide"] if x.startswith("Manage ")]
-    assert tree["Publish & decide"][-5:] == [
+    assert tree["Publish & decide"][-7:] == [
         "Votes and surveys",
         "Announcements",
+        "Board letters",
+        "Signatures",
         "Calendar",
         "Documents",
         "Resolutions and policies",

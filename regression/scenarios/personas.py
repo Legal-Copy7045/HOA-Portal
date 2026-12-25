@@ -187,8 +187,8 @@ class World:
     lots: dict[str, object]
     committees: dict[str, object]
     extra: dict = field(default_factory=dict)
-    # When the build began (conftest.py: scenarios after midnight run then).
-    began: datetime.datetime | None = None
+    # When the build was done (conftest.py: scenarios after midnight run then).
+    ready: datetime.datetime | None = None
 
     def __getitem__(self, key: str) -> Persona:
         return self.personas[key]

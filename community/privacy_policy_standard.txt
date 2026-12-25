@@ -1,0 +1,69 @@
+This policy says what the association's portal keeps about you, why, who else handles it, and what you can do about it. It covers homeowners, household members, tenants, vendors and anyone who opens this website.
+
+## The short version
+- We use your information to run the association. **We never sell it, and we never use it for advertising.**
+- We never store full card or bank account numbers.
+- You choose what your neighbors see and which texts you get.
+- If we record how some pages are used, this page has a part called **Page recordings** that says what is recorded, what is hidden and what is never recorded.
+- You can download your main details at any time, and ask us what else we hold.
+
+## What we collect
+- **About you and your home**: your name, home address, mailing address, email, phone numbers, household members and tenants you tell us about, and when you owned the home.
+- **Your account with the association**: charges, payments, balances and statements.
+- **What you send us**: requests, applications, photos, documents, signatures, emails and letters.
+- **Meetings and votes**: attendance, ballots and proxies. A secret vote is kept without showing the board how you voted.
+- **Signing in**: your sign-in methods, when you signed in, and the network address you used, to protect your account.
+- **How pages are used**: daily totals of which pages are opened and which words are searched for. We also count how many owners finish or leave each step of setting up an account. Those are totals too, though the board can see which setup steps each owner has passed.
+- **Whether someone is using the portal now**: while you are signed in, when you last used it, what type of member you are, and whether on a phone or a computer. It is kept for about half an hour, so that a restart does not interrupt anyone. It never says which pages you opened.
+- **Vendors**: business contacts, insurance certificates and tax forms.
+
+We get this from you, from the association's own records and from people who write to us.
+
+## What we use it for
+- Running the association: billing, repairs, architectural reviews, meetings, votes and required notices.
+- Answering you, and sending the messages you chose.
+- Keeping accounts safe and finding problems.
+- Keeping the records the law and the governing documents require.
+
+## Who can see it
+- **You** see your own home's records.
+- **Board members, committee members and any manager** see what their work needs. The portal records important actions.
+- **Your neighbors**, after signing in, see your name and home in the neighbor directory unless you take yourself out. Your email, phone and photo show only if you choose. Tenants and household members are not listed unless they choose to be.
+- **Neighbors asked about a project** see that request and its plans.
+- **Anyone with a signed document or its code** can check on this website who signed it and when.
+- **Companies that work for us** handle only what their job needs: hosting and network security, email, texts, printing and mailing, online payments, bank records, file storage and backups. The list at the end of this page shows which are in use.
+- **The association's lawyer, accountant, insurer or collection help**, when their work needs it.
+- **Others, when the law requires it**: a court order, for example, or an owner's legal right to look at the association's records.
+
+## Payments
+Online payments are made on our payment company's own secure page. Your card or bank details go to that company, never to the portal. We receive only what we need to record the payment, such as the amount, the date and whether it went through. If you save a way to pay, we also keep the bank or card name and its last four digits.
+
+## Cookies
+We use only the cookies the portal needs: to keep you signed in, to remember a device you trust, to remember a choice such as "Not now", and to protect forms. We set no advertising cookies. If this page has a part called Page recordings, the service named there sets its own cookies when you use one of the pages it covers.
+
+## How long we keep it
+- **Papers waiting to be filed**: a paper the board or manager uploads to be sorted is deleted after 7 days if nobody files it.
+- **Permanent records**: the association's financial records, decisions, votes and security log are not edited or deleted. Mistakes are fixed with a new entry.
+- **Your contact details**: kept while you own or live in a home here. The list at the end shows what happens to them after you leave. A protected history of earlier changes stays with the association's records.
+- **Documents**: kept for the periods the board sets. Before any is removed, the board members are told and can stop it.
+- **Backups**: encrypted copies are kept for a limited time, then replaced.
+
+## How we protect it
+Nobody signs in with only a password. Connections are encrypted, files are private, each person sees only what they are allowed to, and important actions are recorded. No system is perfect. If your information is ever exposed, we will tell you as the law requires.
+
+## Your choices
+On My profile, after you sign in, you can:
+- Correct your phone, mailing address and photo.
+- Choose email or paper, and turn each type of text on or off.
+- Choose what the neighbor directory shows.
+- Download your main details.
+
+If you have sold your home, ask the board to change these for you.
+
+You can also ask us to correct something, or to delete something we don't have to keep. Some records must stay even if you ask, such as payments, votes and decisions. More about texts is in our [texting terms](/texting/).
+
+## Children
+The portal is for adults. We don't knowingly collect information from children under 13. If you think we have, tell us and we will remove it.
+
+## Changes
+When this policy changes, the new version appears here with its date. If a change matters to how we use your information, we will also tell owners.

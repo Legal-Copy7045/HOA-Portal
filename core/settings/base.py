@@ -112,6 +112,12 @@ BACKUP_S3_READ_REGION = env("BACKUP_S3_READ_REGION", default="")
 # USPS and bounce mailbox passwords); web is told only that the read-only one
 # is set, for the recovery kit's status lines.
 BACKUP_S3_READ_SECRET_SET = env.bool("BACKUP_S3_READ_SECRET_SET", default=False)
+# Services whose key is in .env and goes to the worker alone: their names, told to web
+# and the worker alike, so both list the same logins on the emergency sheet.
+WORKER_KEY_SERVICES = env.list("WORKER_KEY_SERVICES", default=[])
+# The folder the portal is installed in on the server, for the commands on the emergency
+# sheet. The server's scripts put it in .env when it isn't the installer's own (#507).
+HOST_APP_DIR = env("HOST_APP_DIR", default="") or "/opt/hoa-portal"
 # The test box (D132): public keys only, normally pasted on Keys and
 # connections. On production, the test box's public key (copies are
 # encrypted to it; its heartbeat is checked with it). On the test box,
@@ -188,6 +194,11 @@ MIDDLEWARE = [
     "core.middleware.FreshResumeMiddleware",
     "allauth.account.middleware.AccountMiddleware",
     "accounts.middleware.RequireMFAMiddleware",
+    # Owner 2026-12-21: owners stay signed in and may have a remembered device.
+    "accounts.owner_session.OwnerSessionMiddleware",
+    # D-BUSY: who is active now, noted for the person's own login (outside the
+    # demo and preview middlewares below).
+    "core.busy.PresenceMiddleware",
     # D164: whether this session used a passkey or app (the elevation guard).
     "core.elevation.ElevationSessionMiddleware",
     # Demo mode (D97, POC only): after the real user's MFA check.
@@ -279,6 +290,13 @@ ACCOUNT_LOGIN_METHODS = {"email"}
 # The sign-in page asks for the email once (owner 2026-12-20): the code request
 # reads the password sign-in's field.
 ACCOUNT_FORMS = {"request_login_code": "accounts.forms.SigninCodeForm"}
+# No email to an address with no login (owner 2026-12-20: "The email address can't do
+# anything"): a sign-in code or password reset asked for an unknown address sends
+# nothing, and the page answers the same either way (no account enumeration).
+ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS = False
+# The email to a known address goes after the answer (accounts/later_mail.py, #407); the
+# tests send it at once.
+SIGNIN_MAIL_INLINE = False
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]  # signup is closed anyway
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_UNIQUE_EMAIL = True
@@ -296,8 +314,10 @@ ACCOUNT_REAUTHENTICATION_REQUIRED = True
 ACCOUNT_REAUTHENTICATION_METHODS = ("password", "mfa")
 # Emailed sign-in code instead of a password (D5): first factor only.
 ACCOUNT_LOGIN_BY_CODE_ENABLED = True
-ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 600
-ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = 3
+# Owner 2026-12-21 ("frictionless ... not a nuclear facility"): 15 minutes and 5 tries
+# (an 8-character random code; still a first factor only).
+ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 900
+ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = 5
 ACCOUNT_RATE_LIMITS = {
     # D6: per-email ceiling regardless of IP; axes handles email+IP below.
     "login_failed": "10/m/ip,20/h/key",
@@ -308,6 +328,9 @@ ACCOUNT_RATE_LIMITS = {
     # 0.117 (Aikido scan): the passkey or app step after an emailed reset link,
     # per login and per client, so a stolen mailbox cannot guess app codes.
     "password_reset_verify": "20/h/ip,5/h/key",  # nosec B105 - a rate, not a password
+    # D-SIGNIN-EASY: the sign-in page's "passkey canceled" count, per client and for everyone
+    # together (each one is kept in the audit log; #431 EXP-001).
+    "passkey_canceled": "20/h/ip,1000/d/key",
 }
 # D58: emailed password reset links work once (the token changes with the
 # password) and only for an hour. The link still needs the passkey or app.
@@ -326,19 +349,21 @@ MFA_TOTP_TOLERANCE = 1
 MFA_WEBAUTHN_ALLOW_INSECURE_ORIGIN = False
 MFA_RECOVERY_CODE_COUNT = 10
 
-# django-axes: 5 failures for one email from one IP -> 30-minute lockout (D6).
+# django-axes: failures for one email from one IP -> a lockout (D6, eased by D-SIGNIN-EASY).
 AXES_HANDLER = "axes.handlers.cache.AxesCacheHandler"  # no per-attempt DB rows
-AXES_FAILURE_LIMIT = env.int("AXES_FAILURE_LIMIT", default=5)
-AXES_COOLOFF_TIME = env.float("AXES_COOLOFF_HOURS", default=0.5)
+# Owner 2026-12-21: 10 wrong passwords, then 15 minutes (a password never signs in alone).
+AXES_FAILURE_LIMIT = env.int("AXES_FAILURE_LIMIT", default=10)
+AXES_COOLOFF_TIME = env.float("AXES_COOLOFF_HOURS", default=0.25)
 AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
 AXES_RESET_ON_SUCCESS = True
-AXES_CLIENT_IP_CALLABLE = "core.net.client_ip"
+AXES_CLIENT_IP_CALLABLE = "core.net.client_network"  # an IPv6 /64 counts once
 AXES_USERNAME_CALLABLE = "accounts.auth.axes_username"
 AXES_LOCKOUT_TEMPLATE = "account/lockout.html"
 AXES_VERBOSE = False
 
 # --- Passwords --------------------------------------------------------------
-# NIST SP 800-63B rev 4: length over composition. 12 minimum because every
+# 12 characters minimum, and a mix of kinds: the owner's choice, stricter than NIST SP
+# 800-63B rev 4, which asks for length without composition rules. 12, not 15, because every
 # account also needs a second factor (decisions Q5/Q5b).
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -348,6 +373,8 @@ AUTH_PASSWORD_VALIDATORS = [
     },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "accounts.validators.BreachedPasswordValidator"},
+    # Owner 2026-12-20: a password, when someone chooses to set one, must be complex.
+    {"NAME": "accounts.validators.ComplexPasswordValidator"},
 ]
 # HIBP k-anonymity check (decision D3). Only a 5-character hash prefix leaves.
 PASSWORD_BREACH_CHECK = env.bool("PASSWORD_BREACH_CHECK", default=True)
@@ -408,6 +435,11 @@ DOCUMENT_MAX_BYTES = env.int("DOCUMENT_MAX_BYTES", default=25 * 1024 * 1024)
 DOCUMENT_SCANNER = env("DOCUMENT_SCANNER", default="none")
 DOCUMENT_CLAMD_ADDRESS = env("DOCUMENT_CLAMD_ADDRESS", default="")
 DOCUMENT_REQUIRE_CLEAN_SCAN = env.bool("DOCUMENT_REQUIRE_CLEAN_SCAN", default=False)
+# The scan reader's Unix socket (core/pdf_reader.py, D-SCAN-READER): the container without keys
+# or network that opens people's PDF files with OCRmyPDF and Ghostscript. Without one those
+# programs run in the process itself, which production never does (production.py).
+SCAN_READER_SOCKET = env("SCAN_READER_SOCKET", default="")
+SCAN_READER_LOCAL = True
 # Files per ARC request, violation or invoice. Attachments are permanent, so
 # this stops one account filling the bucket.
 # How long a new login (fresh invitation or assisted reset) has to enroll a
@@ -433,12 +465,13 @@ LEDGER_LATE_FEES_ENABLED = env.bool("LEDGER_LATE_FEES_ENABLED", default=True)
 # never sees card or bank numbers). The key lives only in the server's .env:
 # a Stripe restricted key (rk_...) with read-only rights except Checkout
 # Sessions. Test keys are refused in production; live keys only in
-# production with PAYMENTS_LIVE_ALLOWED=true (payments/providers.py).
+# production, and they take no payment until Allow live payments is on (Keys
+# and connections, payments/providers.py).
 PAYMENTS_PROVIDER = env("PAYMENTS_PROVIDER", default="none")
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", default="")
 PAYMENTS_LIVE_ALLOWED = env.bool("PAYMENTS_LIVE_ALLOWED", default=False)
-# D136: set in .env at all, it is a hard override of the setting on Keys and
-# connections (payments.providers.live_allowed); empty, the portal decides.
+# In .env it can only hold live payments back ("false"); "true" allows nothing
+# by itself, and empty the portal decides (payments.providers.live_allowed).
 PAYMENTS_LIVE_ALLOWED_ENV = env("PAYMENTS_LIVE_ALLOWED", default="")
 # Where this server runs: "local", "poc" or "production" (production
 # settings default to "production").
@@ -638,7 +671,11 @@ SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
 # Reverse proxy trust (decision D6). Empty = trust no proxy headers.
 TRUSTED_PROXY_CIDRS = env.list("TRUSTED_PROXY_CIDRS", default=[])
 CLIENT_IP_HEADER = env("CLIENT_IP_HEADER", default="CF-Connecting-IP")
-SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0)
+# An empty value (the tunnel overlay passes one when .env leaves it out)
+# means the default here, never a start-up error (CodeRabbit sweep);
+# production then applies its one-year default.
+_hsts_base = env("SECURE_HSTS_SECONDS", default="").strip()
+SECURE_HSTS_SECONDS = int(_hsts_base) if _hsts_base else 0
 SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False)
 SECURE_HSTS_PRELOAD = False
 
@@ -666,6 +703,8 @@ CONTENT_SECURITY_POLICY = {
 # portal; off in the test settings so other tests' query counts stay exact
 # (the site use tests switch it on).
 SITE_USE_RECORDING = True
+# Who is active now, for the warning before a restart (D-BUSY, core.busy).
+PRESENCE_RECORDING = True
 
 # --- Audit (decision D7) ------------------------------------------------------
 # Key for hashing identifiers we must not store in clear (unknown login emails).

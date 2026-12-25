@@ -21,7 +21,7 @@ from django.urls import reverse
 from audit.models import AuditEvent
 from community import config_transfer as ct
 from community import help as helpdocs
-from community import services, welcome_letter
+from community import privacy_policy, services, welcome_letter
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import credentials, features, security_level, setup_mode
@@ -109,6 +109,7 @@ def _configure(user):
     )
     welcome_letter.save(subject="Welcome", body="Welcome to Maple Run.", actor=user)
     helpdocs.save_text("paying", "Checks go to the PO box.", actor=user)
+    privacy_policy.save("Our own policy. " + "a" * 9000, actor=user)  # longer than a help page
     credentials.save(
         user,
         "smtp2go",
@@ -137,6 +138,19 @@ def _exported(user, *, include_keys=True):
 
 
 # --- What is in the file -----------------------------------------------------------------
+
+
+def test_a_policy_that_is_now_the_standard_wording_does_not_stop_an_import(officer, monkeypatch):
+    out = _exported(officer)
+    body = next(
+        e["body"] for e in out["expected"]["help_texts"] if e["topic"] == privacy_policy.TOPIC
+    )
+    monkeypatch.setattr(privacy_policy, "STANDARD", body)
+    ct.import_file(
+        actor=officer, raw=out["text"].encode(), passphrase=PASSPHRASE, request=_req(officer)
+    )
+    credentials.forget()
+    assert privacy_policy.version() == "0" and privacy_policy.body() == body
 
 
 def test_round_trip_into_a_blank_install_gives_the_same_configuration(officer):
@@ -1236,3 +1250,40 @@ def test_a_last_four_of_another_shape_is_left_blank_not_refused():
     assert books_config._export_last_four(" 4321 ") == "4321"
     for odd in ("", None, "321", "x4321", "43210", "ab12"):
         assert books_config._export_last_four(odd) == ""
+
+
+# --- The sender every email service shares (catch-up #551) -----------------------------------
+
+
+def test_the_sender_travels_when_its_keys_are_only_on_the_server(officer, settings, monkeypatch):
+    credentials.save(
+        officer,
+        "smtp2go",
+        {"SMTP2GO_API_KEY": SMTP2GO_KEY, "SMTP2GO_REGION": "us", "DEFAULT_FROM_EMAIL": SENDER},
+        request=_req(officer),
+    )
+    credentials.forget()
+    real = credentials.portal_names
+    monkeypatch.setattr(
+        credentials, "portal_names", lambda key: [] if key == "smtp2go" else real(key)
+    )
+    monkeypatch.setattr(credentials, "sending_method", lambda: credentials.BY_KEY["smtp2go"].method)
+    (entry,) = ct._keys(ct.KeysLeftOut())
+    assert entry == {
+        "service": "smtp2go",
+        "values": {"DEFAULT_FROM_EMAIL": SENDER},
+        "use_for_sending": True,
+    }
+
+
+def test_a_service_saved_for_later_never_changes_the_sender(officer, monkeypatch):
+    found = _exported(officer)
+    payload = found["expected"]
+    (entry,) = [e for e in payload["keys"] if e["service"] == "smtp2go"]
+    assert entry["values"]["DEFAULT_FROM_EMAIL"] == SENDER and not entry["use_for_sending"]
+    # This portal already sends email, with its own sender.
+    monkeypatch.setattr(credentials, "method_configured", lambda method: True)
+    ct._apply(payload, actor=officer, request=_req(officer))
+    credentials.forget()
+    values = credentials.snapshot().values
+    assert "SMTP2GO_API_KEY" in values and "DEFAULT_FROM_EMAIL" not in values

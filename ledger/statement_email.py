@@ -101,13 +101,22 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
         # D-NOLOGIN (owner 2026-12-17): the email on file, login or not; the
         # sign-in email while they have an active login.
         out: dict[str, Recipient] = {}
+        from payments.pay_codes import signed_up
+
+        # A login with no way in yet gets the wording (and the pay code) of someone
+        # without one, as on the mailed statement (#411 SIR-503).
+        signs_in = signed_up(
+            Person.objects.filter(
+                pk__in=list(people), user__isnull=False, user__is_active=True
+            ).values_list("user_id", flat=True)
+        )
         for person in Person.objects.filter(
             pk__in=[p for p in people if p in chose_email]
         ).select_related("user"):
             email = email_on_file(person)
             if not email:
                 continue
-            has_login = bool(person.user_id and person.user.is_active)
+            has_login = person.user_id in signs_in
             prior = out.get(email)
             out[email] = Recipient(
                 email,
@@ -159,7 +168,9 @@ def status_line(account: Account, *, year: int, month: int, term: Term | None = 
     return f"Please pay {format_cents(owed)} by {due_date(year, month):%B %-d, %Y}."
 
 
-def _body(account, *, year, month, term, owed, line, may_pay, pay_url, has_login=True) -> str:
+def _body(
+    account, *, year, month, term, owed, line, may_pay, pay_url, has_login=True, code_lines=()
+) -> str:
     v = term.variants()
     base = settings.PORTAL_BASE_URL
     month_name = datetime.date(year, month, 1).strftime("%B %Y")
@@ -180,10 +191,14 @@ def _body(account, *, year, month, term, owed, line, may_pay, pay_url, has_login
 
     if owed > 0:
         pay = email_pay_lines(
-            pay_link=base + pay_url, online=bool(has_login and may_pay and pay_url)
+            pay_link=base + pay_url,
+            online=bool(has_login and may_pay and pay_url),
+            has_autopay=autopay_line(account) is not None,
         )
         if pay:
             lines += ["", *pay]
+        if code_lines and may_pay and not has_login:
+            lines += ["", *code_lines]  # #419 BUG-003: a home with no sign-in
     if has_login:
         lines += [
             "",
@@ -192,7 +207,8 @@ def _body(account, *, year, month, term, owed, line, may_pay, pay_url, has_login
         ]
     else:
         # D-NOLOGIN (owner 2026-12-17): a login is the owner's choice.
-        lines += ["", *NO_LOGIN_LINES, base + "/"]
+        # The code's lines already say how to sign up.
+        lines += ["", *no_login_lines(with_code=bool(code_lines and may_pay))]
     lines += [
         "",
         "Your statement is attached (PDF).",
@@ -206,10 +222,30 @@ def _body(account, *, year, month, term, owed, line, may_pay, pay_url, has_login
 
 
 # D-NOLOGIN: an owner emailed without a login (owner 2026-12-17).
-NO_LOGIN_LINES = [
-    "You have no portal login, and you don't need one to get these emails. If you'd like "
-    "to see your account or pay online, ask the association for an invitation to sign up:",
-]
+# It encourages signing up (owner 2026-12-22), never requires it.
+NO_LOGIN_LINE = (
+    "Activate your portal account: see your statements and payments at any time{pay} and send "
+    "requests to the board. It takes about two minutes. Ask the association for your "
+    "invitation, or start here if you have one:"
+)
+NO_LOGIN_OPTIONAL = "Activating it is your choice: you get these emails either way."
+
+
+def no_login_lines(*, with_code: bool = False) -> list[str]:
+    """The sign-up lines of an email to someone without a login. ``with_code``:
+    the email carries a pay code, whose lines (``pay_codes.email_lines``) have
+    their own link to sign up (#419 BUG-003)."""
+    if with_code:
+        return [NO_LOGIN_OPTIONAL]
+    from ledger import go_live
+    from payments.services import online_payments_enabled
+
+    # Paying online only once the portal takes money (0.161 review SIR-3502).
+    pays = online_payments_enabled() and go_live.before_first_charge() is None
+    line = NO_LOGIN_LINE.format(pay=", pay online" if pays else "")
+    return [line, settings.PORTAL_BASE_URL + "/", NO_LOGIN_OPTIONAL]
+
+
 WHY_LINES_NO_LOGIN = [
     "You are getting this email because you asked for notices, statements and letters by "
     "email. To get them by mail again, contact the association.",
@@ -228,26 +264,38 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
     """Email this month's statement to the account's people, once. Returns
     how many emails were sent (0 when it was sent before or nobody wants it)."""
     from ledger import services
+    from ledger.accounts import current_account_id, no_sale_meanwhile
+    from payments import pay_codes
 
     term = term or charge_term()
     period = f"{year:04d}-{month:02d}"
-    people = recipients(account)
-    if not people:
-        return 0
-    with system_access("statement email marker"):
-        if StatementEmail.objects.filter(account=account, period=period).exists():
+    # One moment for who gets it and what it says: a sale recorded between the
+    # two would send one owner's balance to the other (CodeRabbit sweep).
+    with no_sale_meanwhile(account.lot_id):
+        with system_access("statement email account"):
+            account = Account.objects.select_related("lot").get(pk=account.pk)
+        if account.pk != current_account_id(account.lot_id):
+            return 0  # sold since the run began: former owners get their own statement
+        people = recipients(account)
+        if not people:
             return 0
-        try:
-            with transaction.atomic():
-                StatementEmail.objects.create(
-                    account=account, period=period, recipients=len(people)
-                )
-        except IntegrityError:
-            return 0  # another run got here first
-    owed = services.balance(account.lot_id, account=account.pk)
-    line = status_line(account, year=year, month=month, term=term)
-    pay_url = _pay_url(account) if owed > 0 else ""
-    pdf = services.statement_pdf(account.lot)
+        with system_access("statement email marker"):
+            if StatementEmail.objects.filter(account=account, period=period).exists():
+                return 0
+            try:
+                with transaction.atomic():
+                    StatementEmail.objects.create(
+                        account=account, period=period, recipients=len(people)
+                    )
+            except IntegrityError:
+                return 0  # another run got here first
+        owed = services.balance(account.lot_id, account=account.pk)
+        line = status_line(account, year=year, month=month, term=term)
+        pay_url = _pay_url(account) if owed > 0 else ""
+        pdf = services.statement_pdf(account.lot)
+        # Never to someone who may only view the account.
+        gets_code = any(p.may_pay and not p.has_login for p in people)
+        code_lines = _code_lines(account) if owed > 0 and gets_code else []
     v = term.variants()
     subject = f"[{short_name()}] Your {datetime.date(year, month, 1):%B} {v['term']} statement"
     sent = failed = no_login_failed = 0
@@ -265,12 +313,15 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
                 may_pay=person.may_pay,
                 pay_url=pay_url,
                 has_login=person.has_login,
+                code_lines=code_lines,
             ),
             None,
             [person.email],
             connection=connection,
             headers={KIND_HEADER: STATEMENT},  # what a bounce was (D74)
         )
+        if code_lines and person.may_pay and not person.has_login:
+            message.portal_buttons = pay_codes.email_buttons(code_lines)
         # No names or numbers in the file name.
         message.attach(f"statement-{period}.pdf", pdf, "application/pdf")
         try:
@@ -290,6 +341,13 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
     if no_login_failed:
         _mail_after_failed_email(account, year=year, month=month)
     return sent
+
+
+def _code_lines(account) -> list[str]:
+    """The send's one pay code, when the home has no sign-in (#419 BUG-003)."""
+    from payments import pay_codes
+
+    return pay_codes.email_lines(account.lot, account.pk)
 
 
 def _mail_after_failed_email(account: Account, *, year: int, month: int) -> None:
@@ -347,9 +405,11 @@ def deliver_mail_fallback(send) -> None:
 def _pay_url(account) -> str:
     """The signed-in pay page, when online payments work (no tokens)."""
     try:
+        from ledger import go_live
         from payments.services import online_payments_enabled
 
-        if not online_payments_enabled():
+        # Not before the portal's first charge: the page takes nothing yet.
+        if not online_payments_enabled() or go_live.before_first_charge() is not None:
             return ""
         return reverse("pay_online", args=[account.lot_id]) + "?all=1"
     except Exception:

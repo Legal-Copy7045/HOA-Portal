@@ -204,7 +204,7 @@ def _attach_receipts(user, lot_id, rows) -> None:
 def _attach_refund_receipts(user, lot_id, rows) -> None:
     """The same receipt icon on each line that is an online refund (owner
     2026-12-19, D-REFUND-RECEIPT), scoped exactly like payment receipts:
-    refunds of payments the viewer's scope reaches, paid on today's account;
+    refunds of payments the viewer's scope reaches, booked on today's account;
     ``refund_receipt`` checks again."""
     from django.urls import reverse
 
@@ -232,9 +232,10 @@ def _attach_refund_receipts(user, lot_id, rows) -> None:
             kind=EventKind.REFUND_SEEN,
             stripe_id__in=set(refund_ids.values()),
             payment__lot_id=lot_id,
-            payment__entry__account_id=account_id,
         )
     }
+    # The rows are the refund entries of this account, so a refund booked on the copy of a
+    # moved payment shows here and never on the account it left (stand-in SIR-952).
     for r in rows:
         event = events.get(refund_ids.get(r.entry_id, ""))
         if event is not None:
@@ -255,7 +256,7 @@ def _autopay_short(lot_id: int, short: dict | None, a: dict) -> dict | None:
     else:
         pays = term_text("each month's {term}")
     left = format_cents(short["left_cents"])
-    owed = "past due" if a["due"].past_due else "owed now"
+    owed = "past due" if short["late"] else "owed now"
     amount = left.lstrip("$").replace(",", "")
     return {
         "lead": "Autopay won't clear this.",
@@ -275,6 +276,18 @@ def _autopay_short(lot_id: int, short: dict | None, a: dict) -> dict | None:
 @login_required
 def my_account(request):
     return render_my_account(request)
+
+
+def _autopay_paused_words() -> str:
+    from payments import autopay_pause
+
+    return autopay_pause.OWNER_LINE
+
+
+def _autopay_all_paused() -> bool:
+    from payments import autopay_pause
+
+    return autopay_pause.paused()
 
 
 def render_my_account(request, *, lot_id=None, option="", **state):
@@ -357,8 +370,19 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         a["autopay"] = autopay_for_payer(request.user, lot) if online else None
         # The go-live grace period's line (owner, 2026-12-01).
         a["grace"] = go_live.owner_line(lot.pk)
+        # G3 (owner 2026-12-21): before the portal's first charge, nothing is
+        # due here; owners keep paying as they do today.
+        a["first_charge"] = go_live.nothing_due_words()
         # The one-line status, for everyone who sees the account (2026-11-29).
         a["autopay_line"] = autopay_status_line(lot.pk) if online else None
+        # G6: the board paused every automatic payment.
+        a["autopay_paused"] = (
+            bool(a["autopay_line"])
+            # only homes whose autopay is on (SIR-505, SIR-604)
+            and a["autopay_line"]["chip"]
+            not in ("Autopay: Off", "Autopay: Paused", "Autopay: Being set up")
+            and _autopay_all_paused()
+        )
         # Which upcoming charges autopay pays (B082): the dues, and special
         # assessment installments only when the payer included them in the
         # monthly payment (owner 2026-12-10); never a payment plan installment.
@@ -367,7 +391,11 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         autopay_mark_upcoming(lot.pk, a["upcoming"], on=a["autopay_paying"])
         # How to pay an installment autopay does not pay (owner 2026-12-10):
         # Pay now, or include special assessments in monthly auto-pay.
-        a["pay_now_url"] = hub.option_url(lot.pk, hub.PAY) if a["can_pay_online"] else ""
+        a["pay_now_url"] = (
+            hub.option_url(lot.pk, hub.PAY)
+            if a["can_pay_online"] and not a["first_charge"]  # SIR-603: nothing taken yet
+            else ""
+        )
         a["include_url"] = (
             hub.option_url(lot.pk, hub.MONTHLY, include=1)
             if a["can_pay_online"]
@@ -394,7 +422,11 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         # with Pay (the rest prefilled) and Include in monthly payment.
         a["autopay_short"] = (
             _autopay_short(lot.pk, autopay_shortfall(lot.pk), a)
-            if a["can_pay_online"] and a["autopay_line"] and a["autopay_line"]["tone"] == "success"
+            if a["can_pay_online"]
+            and a["autopay_line"]
+            and a["autopay_line"]["tone"] == "success"
+            # Nothing is paid here before the first portal charge (G3; #426 SIR-701).
+            and not a["first_charge"]
             else None
         )
         if a["autopay_line"] and a["autopay_line"]["fix"] and a["autopay"]:
@@ -412,6 +444,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             if a["can_pay_online"]
             else None
         )
+        a["payments_ending"] = hub.ending(request.user, lot, online=online)
         # Preview as owner (owner 2026-11-30): the preview cannot pay, so say
         # where the owner's Make a Payment panel would be instead of hiding it.
         a["preview_pay_note"] = bool(
@@ -445,6 +478,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             "remit_lines": [line for line in profile.remit_to.splitlines() if line.strip()],
             # Owner, 2026-12-01: check instructions only while checks are accepted.
             "checks_ok": checks_accepted(request),
+            "autopay_paused_words": _autopay_paused_words(),
             # D-FEES (owner 2026-12-17): the check fee, before the owner pays by check.
             "check_fee_words": check_fee_words(),
             "autopay_on": online and autopay_enabled(request),
@@ -641,14 +675,29 @@ def ledger_home(request):
         auto["reason_text"] = missed["reason_text"] if missed else ""
     # Months in words, not the browser's month grid (D48): the next month not
     # yet posted is chosen, starting from next month.
-    month_options = services.assessment_months(today)
     default_period = f"{next_month:%Y-%m}"
-    open_months = [m["value"] for m in month_options if not m["posted"]]
+    from ledger import go_live
+
+    # Months before the portal's first charge are never posted (G3): not
+    # offered (#452; posting one is refused anyway), unless already posted.
+    month_options = [
+        m
+        for m in services.assessment_months(today)
+        if m["posted"] or not go_live.period_before_first_charge(*map(int, m["value"].split("-")))
+    ]
+    open_months = [
+        m["value"]
+        for m in month_options
+        if not m["posted"]
+        and not go_live.period_before_first_charge(*map(int, m["value"].split("-")))
+    ]
     if default_period not in open_months:
         later = [v for v in open_months if v > default_period]
         default_period = later[0] if later else (open_months[-1] if open_months else "")
     # The amount in effect for the month shown (D149): each option names its own.
     shown = auto["period"] if auto is not None else default_period
+    if not default_period and go_live.before_first_charge():
+        shown = f"{go_live.first_charge_on():%Y-%m}"
     dues = services.dues_amount_for_period(shown) if shown else 0
     if not dues:
         dues = max((m["amount_cents"] for m in month_options), default=0)
@@ -670,6 +719,10 @@ def ledger_home(request):
             "total_credit": -sum(v for v in bal.values() if v < 0),
             "default_period": default_period,
             "month_options": month_options,
+            # Only while its month is not offered yet (SIR-507).
+            "first_charge_on": go_live.before_first_charge()
+            if shown not in {m["value"] for m in month_options}
+            else None,
             "auto_post": auto_post,
             "auto": auto,
             "can_change_settings": policy.can(request.user, "community.manage_rules"),
@@ -719,6 +772,7 @@ def lot_ledger(request, pk):
     page = paginate(request, entries[::-1], LEDGER_PAGE_SIZE)
     # D-REFUND-REQUEST: "Refund this payment" on an online payment, and the
     # home's refund requests (the board's; payments.manage asks).
+    from payments import pay_codes
     from payments import services as payment_services
 
     refundable = (
@@ -749,6 +803,7 @@ def lot_ledger(request, pk):
         {
             "lot": lot,
             "waiting_reversals": waiting_reversals,
+            "pay_codes_working": 0 if own else pay_codes.working_count(request.user, lot),
             "refund_requests": payment_services.refund_requests_for_lot(request.user, lot.pk),
             "waiting_reversal_entry_ids": {r.entry_id for r in waiting_reversals},
             "credit_is_proposal": not policy.can(request.user, "ledger.credit_owner"),
@@ -942,6 +997,15 @@ def lot_ledger_action(request, pk, action):
             lambda: services.check_move_notice(notice, actor=actor, request=request),
             "Moved entries marked checked.",
         )
+    elif action == "cancelpaycodes":
+        from payments import pay_codes
+
+        if pay_codes.cancel_all(actor, lot, request=request):
+            messages.success(
+                request, "Pay codes canceled. This home's next statement brings a new one."
+            )
+        else:
+            messages.info(request, "No pay code of this home works now. Nothing to cancel.")
     elif action == "collection":
         # "Open collection case": go to the lot's open case, creating it if
         # there is none yet.
@@ -1311,8 +1375,12 @@ def _next_letter(case):
     from ledger.models import LetterKind
 
     kind = acc.next_letter(case)
-    if kind is None or case.state in ("closed", "referred"):
-        return None
+    if kind is None or case.state in ("closed", "referred", "payment_plan"):
+        return None  # the service refuses it in each of these
+    from ledger.collection_policy import is_sellers_case
+
+    if is_sellers_case(case):
+        return None  # never offered after a sale: the service refuses it
     return {"label": LetterKind(kind).label, "due_on": acc.letter_due_on(case)}
 
 
@@ -1329,12 +1397,16 @@ def collection_detail(request, pk):
     ]
     # Own matters (D65): one's own home's collection case is read-only here.
     own = conflicts.page_context(request.user, case, services.COLLECTION)
+    from comms import papermail
+
+    can_collect = policy.can(request.user, "collections.manage") and not own["own_matter"]
+    sold = papermail.case_account_closed(case)
     return render(
         request,
         "ledger/collection_detail.html",
         {
             **own,
-            "can_collect": policy.can(request.user, "collections.manage") and not own["own_matter"],
+            "can_collect": can_collect,
             "obj": case,
             "balance": services.balance(case.lot_id),
             "actions": actions,
@@ -1346,7 +1418,10 @@ def collection_detail(request, pk):
             "can_paper_copy": case.state not in ("closed", "referred")
             and not own["own_matter"]
             and policy.can(request.user, "collections.manage")
-            and policy.can(request.user, "mail.print"),
+            and policy.can(request.user, "mail.print")
+            and not sold,
+            # A reprint is addressed to today's owners, so it is refused once sold (#490).
+            "can_reprint": can_collect and not sold,
             "action_url_name": "collection_action",
             # 0.55.0: the packet for counsel and the policy's next step.
             "can_packet": policy.can(request.user, "collections.refer") and not own["own_matter"],
@@ -1845,6 +1920,7 @@ def _budget_split(request, budget) -> dict:
         "split": split,
         # Owner 2026-12-15: "Propose assessment amount" (whoever drafts; the
         # board adopts), not while the draft is with the board.
+        "with_the_board": draft and _with_the_board(budget),
         "can_propose": draft
         and policy.can(request.user, "budget.draft")
         and not _with_the_board(budget),
@@ -2036,7 +2112,7 @@ def resale_detail(request, pk):
             # 0.91.0 (D204): put it on the board agenda, where the board decides it.
             "put_agenda": record_sources.put_offer(request.user, "resale", obj),
             # 0.55.0: what the certificate states the buyer pays on the transfer.
-            "capital_contribution": _capital_contribution_text(),
+            "capital_contribution": _capital_contribution_text(obj),
         },
     )
 
@@ -2052,10 +2128,10 @@ def _five_days(revision) -> dict:
     return {"from": start, "until": start + datetime.timedelta(days=5)}
 
 
-def _capital_contribution_text() -> str:
-    from ledger.capital_contribution import certificate_text
+def _capital_contribution_text(obj) -> str:
+    from ledger.capital_contribution import certificate_text, resale_date
 
-    return certificate_text()
+    return certificate_text(resale_date(obj.expected_settlement))
 
 
 @login_required
@@ -2341,6 +2417,7 @@ def _owner_annual_accounting(request) -> list:
 
 @login_required
 def letters_settings(request):
+    from comms import print_mail
     from community import services as community
     from community.models import CommunityProfile
     from ledger import letters
@@ -2402,6 +2479,8 @@ def letters_settings(request):
         "ledger/letters_settings.html",
         {
             "profile": CommunityProfile.get(),
+            # "C/O" and no name: every service refuses it (D-POSTGRID-WHY).
+            "return_problem": print_mail.return_problem() if print_mail.sender_address() else None,
             "legal_name_note": pdf.legal_name_note(),
             "reserve_snapshot": _adopted_reserves(request),
             "templates": [letters.template(k) for k in LetterKind.values],
@@ -2484,6 +2563,11 @@ def collection_notice_pdf(request, pk, kind):
     case = get_object_or_404(CollectionCase.objects.for_user(request.user), pk=pk)
     if kind not in ("statement", "first", "second", "final"):
         raise Http404
+    from comms import papermail
+
+    if papermail.case_account_closed(case):  # it would be addressed to today's owners
+        messages.error(request, papermail.CASE_ACCOUNT_CLOSED)
+        return redirect("collection_detail", pk=case.pk)
     data = services.generate_notice(case.lot, kind, actor=request.user, request=request)
     return pdf_response(data, f"{kind}-lot-{case.lot.number}.pdf")
 
@@ -2642,8 +2726,11 @@ def _accounting_setup_page(request, form, status=200):
     from ledger import accounting as acc
     from ledger.models import AccountingSetup
 
-    typed = None
+    typed, start_seen = None, acc.start_mark(AccountingSetup.get())
     if form.is_bound:
+        # Drawn again after an error with what was typed: the mark is the one that came
+        # with it, so a second press is refused too until the page is opened anew.
+        start_seen = form.data.get("start_seen", "")[:40]
         typed = {key: form.data.get(f"gl_{key}", "") for key in acc.GL_LABELS}
     return render(
         request,
@@ -2653,6 +2740,7 @@ def _accounting_setup_page(request, form, status=200):
             "groups": acc.setup_groups(AccountingSetup.get(), typed),
             "summary": acc.setup_summary(AccountingSetup.get()),
             "opening_lock": _opening_lock(),
+            "start_seen": start_seen,
             "books_on": features.enabled("books", request),
         },
         status=status,
@@ -2684,6 +2772,7 @@ def _accounting_setup_save(request):
             ),
             opening_cash_cents=data["opening_cash"] or 0,
             opening_cash_on=data["opening_cash_on"],
+            start_seen=request.POST.get("start_seen", "")[:40],
             actor=request.user,
             request=request,
         )
@@ -2808,6 +2897,7 @@ def _double_payment_count(request) -> int:
 def _mailing_costs(request, case, own_matter: bool) -> dict:
     """D155: each letter's mailing cost on the owner's account, and
     whether this person may enter the postage for a notice mailed by hand."""
+    from comms import papermail
     from ledger import collection_costs
     from ledger.models_collect import CollectionMailingCost
 
@@ -2822,7 +2912,8 @@ def _mailing_costs(request, case, own_matter: bool) -> dict:
         and not own_matter
         and case.state != "closed"
         and policy.can(request.user, "ledger.manage")
-        and policy.can(request.user, "collections.manage"),
+        and policy.can(request.user, "collections.manage")
+        and not papermail.case_costs_misplaced(case),
     }
 
 

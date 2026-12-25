@@ -85,6 +85,7 @@ def problems(out: Path = OUT) -> list[str]:
     if not out.is_dir():
         return [f"{out} does not exist"]
     rules = privacy_guard.denylist()
+    found += [f"private term #{n} can't be read" for n in privacy_guard.broken_terms()]
     for path in sorted(out.rglob("*")):
         rel = path.relative_to(out).as_posix()
         if path.is_symlink():

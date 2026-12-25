@@ -3,7 +3,7 @@
 {% block title %}{% page_label "documents" %} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% if current %}<div class="crumbs"><a href="{% url 'documents' %}">Documents</a>{% if current.parent %} / <a href="?folder={{ current.parent_id }}">{{ current.parent }}</a>{% endif %} / {{ current.name }}</div>{% endif %}
-  <div class="page-head"><div><h1>{% if current %}{{ current.name }}{% else %}{% page_label "documents" %}{% endif %}</h1><p class="subtitle">{% if current %}{{ current.get_visibility_display }}{% if current.committee %}: {{ current.committee }}{% endif %}{% else %}Governing documents, minutes, financials and forms. Every version is kept.{% endif %}</p></div></div>
+  <div class="page-head"><div><h1>{% if current %}{{ current.name }}{% else %}{% page_label "documents" %}{% endif %}</h1><p class="subtitle">{% if current %}{{ current.get_visibility_display }}{% if current.committee %}: {{ current.committee }}{% endif %}{% else %}Governing documents, minutes, financials and forms. Every version is kept.{% endif %}</p></div>{% if can_add %}<a class="btn" href="{% url 'add_document' %}">{% icon "plus" %} Add a document</a>{% endif %}</div>
   <form method="get" class="inline-form search-form" role="search">{% if current %}<input type="hidden" name="folder" value="{{ current.pk }}">{% endif %}
     <div class="grow"><label for="doc-search">Search documents</label><input id="doc-search" type="search" name="q" value="{{ q }}"></div><button type="submit" class="secondary">Search</button>{% if q %}<a class="small" href="?{% if current %}folder={{ current.pk }}{% endif %}">Clear</a>{% endif %}{% if can_manage %}<label class="choice" for="doc-home-only" data-testid="home-only-filter"><input type="checkbox" id="doc-home-only" name="home" value="1"{% if home_only %} checked{% endif %}> This home only</label>{% endif %}</form>
   {% if my_property %}<section class="card my-property" data-testid="my-property"><h2>{% icon "home" %} Documents related to my Property</h2>
@@ -30,9 +30,9 @@
         {% if not current %}<div><label for="folder-visibility">Who can see it</label><select id="folder-visibility" name="visibility">{% for v, l in folder_visibilities %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>{% endif %}
         <button type="submit" class="secondary">Create</button></form>
       <p class="small muted">There are no public folders. Committee folders are created with each committee.</p></div></details>
-    <details class="panel"{% if form.errors %} open{% endif %}><summary>Upload a document</summary><div class="panel-body">
-      <p class="muted small">PDF, Word (.docx, no macros), Excel (.xlsx), images (PNG/JPG), text or CSV. Each upload is kept forever; publish a new version rather than replacing.</p>
-      <form method="post" enctype="multipart/form-data" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Upload</button></div></form></div></details>
+    <details class="panel"{% if form.errors or added %} open{% endif %} id="new"><summary>Upload a document</summary><div class="panel-body">
+      <p class="muted small">PDF, Word (.docx, no macros), Excel (.xlsx), photos (JPG, PNG, HEIC or WebP; a HEIC photo is kept as a JPEG), text or CSV. Each upload is kept forever; publish a new version rather than replacing.</p>
+      <form method="post" enctype="multipart/form-data" class="form-grid">{% csrf_token %}{% include "documents/add/_from_file.html" %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Upload</button></div></form></div></details>
   {% endif %}
   {% if can_verify %}<p class="small muted"><a href="{% url 'signature_verify' %}">Verify a signed document</a>: check whether a copy of a document signed in the portal is exactly the signed file.</p>{% endif %}
 {% endblock %}

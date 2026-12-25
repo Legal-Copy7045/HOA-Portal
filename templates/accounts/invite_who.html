@@ -4,14 +4,15 @@
 {% block content %}
   {# D-OWNER-SETUP (owner 2026-12-19): one letter and code per home. #}
   {% if home %}<p class="muted" data-testid="who-home">{% icon "home" %} Code for <strong>{{ home }}</strong></p>{% endif %}
-  <h1>Which owner are you?</h1>
+  <h1><span{% clarity_unmask %}>Which owner are you?</span></h1>
   <p>Pick your name. You'll be able to invite the other owners next.</p>
   <form method="post" novalidate>{% csrf_token %}
     {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
     <fieldset class="choices"><legend class="sr-only">Your name</legend>
       {% for o in owners %}<label class="choice"><input type="radio" name="owner" value="{{ o.id }}"{% if forloop.first %} checked{% endif %} required> {{ o.name }}</label>{% endfor %}
     </fieldset>
-    <div class="form-actions"><button type="submit" class="block">Continue</button></div>
+    <div class="form-actions"><button type="submit" class="block"{% clarity_unmask %}>Continue</button></div>
   </form>
   <p class="small muted">Not you? Only owners on record are listed. <a href="{% url 'signin_help' %}">Ask the board</a> if your name is missing or wrong.</p>
+  {% include "partials/clarity_note.html" %}
 {% endblock %}

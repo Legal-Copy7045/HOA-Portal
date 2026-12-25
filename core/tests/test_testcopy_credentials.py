@@ -186,9 +186,9 @@ def test_the_refresh_script_sets_keys_aside_before_the_wipe_and_restores_before_
     from core.tests.test_testcopy_agent import REFRESH
 
     export = REFRESH.index("testcopy_credentials --export")
-    assert export < REFRESH.index("/empty-database.sql")
-    assert REFRESH.index("testcopy_credentials --restore") < REFRESH.index(
+    assert export < REFRESH.rindex("/empty-database.sql")
+    assert REFRESH.rindex("testcopy_credentials --restore") < REFRESH.index(
         "testcopy_finish --stamp"
     )
-    assert REFRESH.index("pg_restore -h") < REFRESH.index("testcopy_credentials --restore")
+    assert REFRESH.index("pg_restore -h") < REFRESH.rindex("testcopy_credentials --restore")
     assert 'keys.sealed"' in REFRESH and "shred -u" in REFRESH

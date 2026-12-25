@@ -761,6 +761,27 @@ def test_an_emergency_suspension_must_leave_someone_else_to_lift_it(rf):
     assert not _reload(b).is_active
 
 
+def test_a_board_member_whose_only_method_is_still_waiting_does_not_count(rf):
+    """CodeRabbit sweep (signin-security): a passkey or app in its 24-hour
+    wait can't confirm or lift a suspension, so it never keeps the floor."""
+    from allauth.mfa.models import Authenticator
+
+    from accounts.models import AuthenticatorHold
+
+    a, b, c = (make_member(board=True) for _ in range(3))
+    with system_access("t"):
+        for method in Authenticator.objects.filter(user=c):
+            AuthenticatorHold.objects.create(
+                user=c,
+                authenticator=method,
+                kind=method.type,
+                active_from=timezone.now() + timedelta(hours=20),
+            )
+    with pytest.raises(suspension.SuspensionError, match="no board member other than you"):
+        _suspend(rf, a, b)
+    assert _reload(b).is_active
+
+
 def test_the_sysadmin_can_never_suspend_the_whole_board(rf):
     board = [make_member(board=True) for _ in range(3)]
     sysadmin = make_member(roles=[Role.SYSADMIN])
@@ -949,3 +970,54 @@ def test_in_setup_mode_one_board_member_confirms_a_carried_suspension_alone(rf, 
     suspension.confirm(event, actor=w["b"], request=_req(rf, w["b"]))
     assert not suspension.state_of(w["auditor"]).waiting_confirmation
     assert SoloApproval.objects.filter(action=suspension.CONFIRM).count() == 1
+
+
+def test_a_break_glass_lock_during_a_suspension_outlives_it(rf, w):
+    """CodeRabbit sweep (signin-security F016): lifting, by a person or by the clock,
+    never turns on a login the server locked while it was suspended."""
+    from django.core.management import call_command
+
+    def lock(user):
+        call_command(
+            "breakglass_lock_user",
+            actor=w["sysadmin"].email,
+            reason="Compromised account, locked on the server",
+            user=user.pk,
+        )
+
+    event = _suspend(rf, w["a"], w["owner"])
+    lock(w["owner"])
+    suspension.lift(event, actor=w["a"], request=_req(rf, w["a"]))
+    assert not _reload(w["owner"]).is_active
+    assert suspension.switched_off_otherwise(_reload(w["owner"]))
+    _suspend(rf, w["a"], w["auditor"])
+    lock(w["auditor"])
+    assert suspension.auto_lift_expired(now=timezone.now() + timedelta(hours=25)) == 1
+    assert not _reload(w["auditor"]).is_active
+
+
+def test_the_approver_count_is_made_again_under_one_lock(rf, w, monkeypatch):
+    """CodeRabbit sweep (signin-security F017): another board member was suspended
+    between the first count and this step."""
+    answers = iter(["", "Nobody would be left."])
+    locked = []
+    monkeypatch.setattr(suspension, "emergency_refusal", lambda *a: next(answers))
+    monkeypatch.setattr(suspension, "_floor_lock", lambda: locked.append(True))
+    refused = AuditEvent.objects.filter(action="login.suspend_refused")
+    before = refused.count()
+    with pytest.raises(suspension.SuspensionError, match="Nobody would be left"):
+        _suspend(rf, w["a"], w["b"])
+    assert locked and _reload(w["b"]).is_active
+    assert refused.count() == before + 1  # audited though its step was undone (SIR-6157)
+
+
+def test_a_step_that_waited_for_its_own_actors_suspension_does_nothing(rf, w, monkeypatch):
+    """Stand-in SIR-6157."""
+    monkeypatch.setattr(
+        suspension,
+        "_floor_lock",
+        lambda: type(w["a"]).objects.filter(pk=w["a"].pk).update(is_active=False),
+    )
+    with pytest.raises(suspension.SuspensionError, match="switched off meanwhile"):
+        _suspend(rf, w["a"], w["auditor"])
+    assert _reload(w["auditor"]).is_active

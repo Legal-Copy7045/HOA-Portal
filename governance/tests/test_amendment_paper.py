@@ -16,6 +16,7 @@ import pytest
 from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import transaction
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -116,10 +117,11 @@ def test_the_cover_letter_carries_the_booklet_and_the_homes_coded_ballot(pw):
     ref = pw["ref"].text
     assert "Proposed amendments" in text and "Official paper ballot" in text
     assert ref in text
-    # Black and white: removed words in brackets, added in bold, a legend.
+    # Black and white (the print edition, owner 2026-12-21): removed words in
+    # brackets, added in bold and underlined, a key, a type tag.
     assert "[three]" in text and "five" in text
-    assert "words in [square brackets] are taken out" in text
-    assert "TYPE OF CHANGE: CHANGE THE WORDING" in text
+    assert "[Words in square brackets] are taken out" in text
+    assert "At a glance" in text and "Wording change" in text
     assert "[ ] FOR" in text and "[ ] AGAINST" in text
     assert "Signature of an owner" in text
     assert "first ballot received for your home counts" in text
@@ -435,6 +437,23 @@ def test_the_teller_adds_a_ballot_that_came_by_post(pw):
     assert scan.source == PaperSource.MAIL and scan.added_by_id == pw["teller"].pk
 
 
+def test_two_ballots_mailed_the_same_day_are_checked_in_their_order(pw):
+    """CodeRabbit no-login-pages F003: the later of two with the same arrival day could be
+    checked first, and its choices then counted."""
+    day = timezone.now()
+    first, second = (
+        paper.add_mailed(
+            pw["ballot"], reference=pw["ref"].text, uploaded=_png(), actor=pw["teller"], arrived=day
+        )
+        for _ in range(2)
+    )
+    assert first.received_at == second.received_at
+    with transaction.atomic(), pytest.raises(paper.PaperBallotError, match="earlier paper ballot"):
+        paper._lock_unchecked(second)
+    with transaction.atomic():
+        paper._lock_unchecked(first)
+
+
 # --- Closing and certifying -------------------------------------------------------------------
 
 
@@ -536,6 +555,58 @@ def test_an_emailed_scan_is_matched_by_its_qr_code(pw, inbox_on):
     deliver(raw_email(to=ARC_ADDR, subject="Ballot", files=files))
     (scan,) = _scans()
     assert scan.reference_id == pw["ref"].pk
+
+
+def test_an_email_with_two_homes_ballots_stays_in_the_inbox(pw, inbox_on):
+    """CodeRabbit no-login-pages F002: reading stopped at the first home's QR code and the
+    second home's ballot was filed on it, with no record of its own."""
+    other = LotFactory(street_address="77 Second Paper Lane")
+    with system_access("t"):
+        second = paper.reference_for(pw["ballot"], other)
+    files = [
+        ("one.png", "image/png", qr_png(paper.photo_url(pw["ref"]))),
+        ("two.png", "image/png", qr_png(paper.photo_url(second))),
+    ]
+    deliver(raw_email(to=ARC_ADDR, subject=f"Ballots {pw['ref'].text}", files=files))
+    assert _scans() == []
+    event = AuditEvent.objects.get(action="amendment.paper_unmatched")
+    assert event.metadata["reason"] == "ambiguous"
+
+
+@pytest.mark.parametrize("why", ["too_large", "long_pdf", "drawn_page", "photo_not_kept"])
+def test_an_email_with_a_file_nobody_could_read_stays_in_the_inbox(pw, inbox_on, monkeypatch, why):
+    """The unread one may be another home's ballot; a single page is filed as before."""
+    from arc import paper_qr
+
+    good = qr_png(paper.photo_url(pw["ref"]))
+    if why == "photo_not_kept":  # an iPhone photo that could not be converted
+        other = ("two.heic", "image/heic", b"\x00\x00\x00\x18ftypheic" + bytes(40))
+    elif why == "too_large":
+        import io
+
+        from PIL import Image
+
+        monkeypatch.setattr(paper_qr, "MAX_PIXELS", Image.open(io.BytesIO(good)).size[0] ** 2 + 1)
+        out = io.BytesIO()
+        Image.new("RGB", (3000, 3000), "white").save(out, "PNG")
+        other = ("two.png", "image/png", out.getvalue())
+    else:
+        import io
+
+        from pypdf import PdfWriter
+
+        writer = PdfWriter()
+        # "drawn_page": no picture on it, so a drawn code would be missed (SIR-6154).
+        for _ in range(paper_qr.MAX_PDF_PAGES + 1 if why == "long_pdf" else 1):
+            writer.add_blank_page(width=612, height=792)
+        out = io.BytesIO()
+        writer.write(out)
+        other = ("two.pdf", "application/pdf", out.getvalue())
+    files = [("one.png", "image/png", good), other]
+    deliver(raw_email(to=ARC_ADDR, subject="Ballots", files=files))
+    assert _scans() == []
+    event = AuditEvent.objects.get(action="amendment.paper_unmatched")
+    assert event.metadata["reason"] == "unread_file"
 
 
 def test_a_wrong_code_or_no_clean_file_stays_in_the_inbox(pw, inbox_on):
@@ -683,3 +754,31 @@ def test_certifying_and_adding_paper_take_the_same_ballot_lock(pw, monkeypatch):
         with pytest.raises(amendments.AmendmentError, match="still wait"):
             amendments.certify(pw["ballot"], actor=pw["teller"])
         assert taken[0] == (paper.BALLOT_LOCK, (pw["ballot"].pk,))
+
+
+@pytest.mark.parametrize(("pages", "filed"), [(1, 1), (2, 0)])
+def test_one_file_of_several_pages_not_all_read_stays_in_the_inbox(pw, inbox_on, pages, filed):
+    """#522: a page with no picture may be another home's ballot."""
+    import io
+
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    for _ in range(pages):
+        writer.add_blank_page(width=612, height=792)
+    out = io.BytesIO()
+    writer.write(out)
+    files = [("ballot.pdf", "application/pdf", out.getvalue())]
+    deliver(raw_email(to=ARC_ADDR, subject=f"My ballot {pw['ref'].text}", files=files))
+    assert len(_scans()) == filed
+
+
+def test_a_damaged_page_never_drops_the_codes_on_the_others(monkeypatch):
+    """#522: counting the pictures raised, and the file had no code at all."""
+    from arc import paper_qr
+
+    monkeypatch.setattr(paper_qr, "_pdf_pictures", lambda data: iter([qr_png("https://a.test/x")]))
+    assert paper_qr.read_texts(b"%PDF-1.4 damaged", "application/pdf") == (
+        ["https://a.test/x"],
+        False,
+    )

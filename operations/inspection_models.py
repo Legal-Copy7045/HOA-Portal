@@ -135,6 +135,11 @@ class Inspection(models.Model):
     storm_on = models.DateField(null=True, blank=True)
     rain_hundredths = models.PositiveSmallIntegerField(null=True, blank=True)
     weather = models.CharField(max_length=120, blank=True)
+    # The plan's checklist and places as they were when someone began it, so a later
+    # change to the plan never loses an answer (catch-up #321). Null: not begun yet
+    # (opened by the rain watch), so it still follows the plan.
+    checklist = models.JSONField(null=True, blank=True)
+    places = models.JSONField(null=True, blank=True)
     # {item key: {"result": ok|problem|na, "note": str, "urgent": bool}}
     answers = models.JSONField(default=dict, blank=True)
     rating = models.CharField(max_length=6, choices=Rating.choices, blank=True)
@@ -296,3 +301,46 @@ class RainReading(models.Model):
 
     def __str__(self) -> str:
         return f"{self.station} {self.day.isoformat()}"
+
+
+class InspectionReminderMark(models.Model):
+    """A reminder for one round, on one day, already handled (catch-up #265):
+    ``held`` once per board member whose copy went to their digest, ``sent``
+    once per person it was mailed to, ``done`` once everyone has it. An alert
+    sent as something happens (heavy rain, an urgent problem) also keeps ``due``
+    from the moment it is decided, so one that fails is sent again (#321). Kept in
+    the database, so a cache eviction or a worker that stops never sends or
+    holds it twice. The ids only."""
+
+    DUE = "due"
+    HELD = "held"
+    SENT = "sent"
+    DONE = "done"
+
+    plan = models.ForeignKey(InspectionPlan, on_delete=models.CASCADE, related_name="+")
+    reason = models.CharField(max_length=20)
+    due_on = models.DateField()
+    sent_on = models.DateField()
+    kind = models.CharField(max_length=10)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["plan", "reason", "due_on", "sent_on", "kind", "user"],
+                condition=models.Q(user__isnull=False),
+                name="inspection_reminder_held_once",
+            ),
+            models.UniqueConstraint(
+                fields=["plan", "reason", "due_on", "sent_on", "kind"],
+                condition=models.Q(user__isnull=True),
+                name="inspection_reminder_done_once",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"inspection reminder #{self.pk}"

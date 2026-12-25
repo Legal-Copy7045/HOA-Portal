@@ -181,14 +181,14 @@ def test_install_update_refuses_a_release_the_test_box_has_not_soaked(client, so
     from core.models import UpdateStatus
 
     UpdateStatus.objects.create(pk=1, behind=2, latest_version="1.2.0", state="idle")
-    monkeypatch.setattr(testcopy, "fetch_heartbeat", lambda: _beat(ran_hours=3))
+    monkeypatch.setattr(testcopy, "kept_heartbeat", lambda: _beat(ran_hours=3))
     client.force_login(make_member(roles=[Role.SYSADMIN]))
     response = client.post(reverse("system_status"), {"action": "install_update"}, follow=True)
     shown = [str(m) for m in response.context["messages"]]
     assert any("of the 24 hours" in m for m in shown), shown
     assert UpdateStatus.objects.get(pk=1).state == "idle"
     assert AuditEvent.objects.filter(action="system.install_refused").exists()
-    monkeypatch.setattr(testcopy, "fetch_heartbeat", lambda: _beat(ran_hours=48))
+    monkeypatch.setattr(testcopy, "kept_heartbeat", lambda: _beat(ran_hours=48))
     response = client.post(reverse("system_status"), {"action": "install_update"})
     # Soaked long enough: on to the release notes (D141), which then installs.
     assert response.status_code == 302
@@ -198,10 +198,10 @@ def test_install_update_refuses_a_release_the_test_box_has_not_soaked(client, so
 def test_the_agent_check_command(soak, monkeypatch):
     from django.core.management import CommandError, call_command
 
-    monkeypatch.setattr(testcopy, "fetch_heartbeat", lambda: _beat(ran_hours=1))
+    monkeypatch.setattr(testcopy, "kept_heartbeat", lambda: _beat(ran_hours=1))
     with pytest.raises(CommandError, match="hours"):
         call_command("release_soak_check", "--release", "1.2.0")
-    monkeypatch.setattr(testcopy, "fetch_heartbeat", lambda: _beat(ran_hours=99))
+    monkeypatch.setattr(testcopy, "kept_heartbeat", lambda: _beat(ran_hours=99))
     call_command("release_soak_check", "--release", "1.2.0")
 
 
@@ -226,6 +226,41 @@ def test_the_test_box_writes_its_heartbeat(settings, db, monkeypatch):
     state = TestCopyState.objects.get(pk=1)
     assert state.box_public_key == testcopy.box_public(BOX_SEED)
     assert BOX_SEED not in str(TestCopyState.objects.values().get(pk=1))
+
+
+def test_the_web_server_judges_the_soak_by_the_report_the_worker_read(db, monkeypatch, settings):
+    """Only the worker can read the bucket: it keeps the signed report, and the
+    web server checks that. A report changed on the way is refused."""
+    from core.models import TestCopyState
+
+    monkeypatch.setattr(testcopy, "soak_hours", lambda: 24)
+    settings.BACKUP_S3_BUCKET = "test-bucket"
+    settings.TEST_BOX_PUBLIC_KEY = testcopy.box_public(BOX_SEED)
+    assert "every 15 minutes" in testcopy.soak_refusal("1.2.0")
+
+    class Client:
+        def download_fileobj(self, bucket, key, out):
+            out.write(_beat(ran_hours=30))
+
+    monkeypatch.setattr(testcopy, "_client", lambda: Client())
+    assert testcopy.publish_keys_and_heartbeat()["read"] is True
+
+    class Huge(Client):
+        def download_fileobj(self, bucket, key, out):
+            for _ in range(3):
+                out.write(b"x" * 2000)
+
+    monkeypatch.setattr(testcopy, "_client", lambda: Huge())
+    assert testcopy.publish_keys_and_heartbeat()["read"] is False  # the last one is kept
+
+    def no_key():
+        raise AssertionError("the web server has no key to the bucket")
+
+    monkeypatch.setattr(testcopy, "_client", no_key)
+    assert testcopy.soak_refusal("1.2.0") == ""
+    kept = TestCopyState.objects.get(pk=1).box_heartbeat
+    TestCopyState.objects.update(box_heartbeat=kept.replace("1.2.0", "1.3.0"))
+    assert "not signed" in testcopy.soak_refusal("1.3.0")
 
 
 # --- Who may start the tasks ---------------------------------------------------------------
@@ -258,6 +293,8 @@ def production(settings, db):
     settings.BACKUP_S3_BUCKET = "test-bucket"
     settings.TEST_BOX_PUBLIC_KEY = testcopy.box_public(BOX_SEED)
     settings.MASKCOPY_SIGNING_SEED = PROD_SEED
+    testcopy.publish_keys_and_heartbeat()  # as the worker does every 15 minutes
+    settings.MASKCOPY_SIGNING_SEED = ""  # the web server is never given it
     sysadmin = _with_mfa(make_member(roles=[Role.SYSADMIN]))
     board = _with_mfa(make_member(board=True))
     both = _with_mfa(make_member(board=True, roles=[Role.SYSADMIN]))
@@ -362,7 +399,11 @@ def test_the_refresh_is_for_a_sysadmin_on_the_test_box_with_the_word(production,
     with pytest.raises(host_tasks.HostTaskRefused, match="Only the test box"):
         testcopy_tasks.request_refresh(admin, request=_fresh(admin), confirmation="REFRESH")
     settings.ENVIRONMENT = "test"
-    settings.TEST_COPY_SEED = BOX_SEED
+    with pytest.raises(host_tasks.HostTaskRefused, match="test box's key is not here yet"):
+        testcopy_tasks.request_refresh(admin, request=_fresh(admin), confirmation="REFRESH")
+    from core.models import TestCopyState
+
+    TestCopyState.objects.filter(pk=1).update(box_public_key=testcopy.box_public(BOX_SEED))
     settings.PRODUCTION_COPY_PUBLIC_KEY = testcopy.production_public(PROD_SEED)
     settings.TEST_EMAIL_INBOX = "operator@example.org"
     with pytest.raises(PermissionDenied):
@@ -426,6 +467,7 @@ def test_finishing_a_load_makes_one_operator_sysadmin_and_emails_the_link(settin
 
     settings.ENVIRONMENT = "test"
     settings.TEST_EMAIL_INBOX = "operator@example.org"
+    settings.TEST_COPY_SEED = BOX_SEED
     with mock.patch("accounts.services._enqueue_send") as enqueue:
         result = testcopy_tasks.finish_load(stamp=STAMP, release="1.0.0")
     from core.scoping import system_access
@@ -436,7 +478,8 @@ def test_finishing_a_load_makes_one_operator_sysadmin_and_emails_the_link(settin
         assert RoleAssignment.objects.filter(person=person, role=Role.SYSADMIN).exists()
         assert Invitation.objects.filter(person=person).exists()
     assert enqueue.called
-    assert TestCopyState.objects.get(pk=1).loaded_stamp == STAMP
+    state = TestCopyState.objects.get(pk=1)
+    assert state.loaded_stamp == STAMP and state.box_public_key  # not production's empty one
     settings.ENVIRONMENT = "production"
     with pytest.raises(testcopy_tasks.TestCopyRefused):
         testcopy_tasks.finish_load(stamp=STAMP)

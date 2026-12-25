@@ -104,3 +104,91 @@ def letter_portrait(data: bytes) -> bytes:
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()
+
+
+def _only_fields(page) -> bool:
+    notes = page.get("/Annots")
+    notes = notes.get_object() if notes is not None else []
+    return bool(notes) and all(x.get_object().get("/Subtype") == "/Widget" for x in notes)
+
+
+def _without_addresses(page) -> list:
+    """The page's operations without the text in the address zone."""
+    from core import pdf_check
+
+    found = pdf_check.operations(page)
+    drop = {run.op for run in pdf_check._read_page(page).runs if pdf_check.in_address_zone(run)}
+    if -1 in drop:
+        raise ValueError("text of a page within the page is in the address zone")
+    out, block, shows, dropped = [], [], 0, 0
+    for n, (operands, operator) in enumerate(found):
+        block.append((operands, operator))
+        if operator in (b"Tj", b"TJ", b"'", b'"'):
+            shows += 1
+            if n in drop:
+                dropped += 1
+                block.pop()
+        elif operator == b"BT":
+            out += block[:-1]
+            block, shows, dropped = block[-1:], 0, 0
+        elif operator == b"ET":
+            if shows and shows == dropped:  # nothing left to show: no empty text either
+                places = (b"BT", b"ET", b"Td", b"TD", b"Tm", b"T*")
+                block = [x for x in block if x[1] not in places]
+            out += block
+            block = []
+    return out + block
+
+
+def clear_address_zone(data: bytes) -> bytes:
+    """The PDF with nothing in the address zone of its first page (D-ONE-SHEET): the
+    portal's copy has the return address and the recipient there, and the
+    print-and-mail service prints its own. They are taken out, not covered:
+    PostGrid canceled a letter with a white box over them (owner 2026-12-23).
+    ValueError when anything is left there, or anything else on the page changed."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ContentStream, DecodedStreamObject, NameObject
+
+    from core import pdf_check
+
+    writer = PdfWriter(clone_from=io.BytesIO(data))
+    first = writer.pages[0]
+    content = ContentStream(None, writer)
+    content.operations = _without_addresses(first)
+    stream = DecodedStreamObject()
+    stream.set_data(content.get_data())
+    first[NameObject("/Contents")] = writer._add_object(stream.flate_encode())
+    # A sealed file's seal no longer holds on this copy, which is only printed:
+    # it goes without it rather than with a broken one.
+    for key in ("/Perms", "/AcroForm"):
+        if key in writer.root_object:
+            del writer.root_object[key]
+    for page in writer.pages:
+        page.annotations = None if _only_fields(page) else page.annotations
+    # The old page is not kept in the file either.
+    writer.compress_identical_objects(remove_unreferenced=True)
+    out = io.BytesIO()
+    writer.write(out)
+    sent = out.getvalue()
+    before = pdf_check._read_page(PdfReader(io.BytesIO(data)).pages[0])
+    after = pdf_check._read_page(PdfReader(io.BytesIO(sent)).pages[0])
+    kept = [run for run in before.runs if not pdf_check.in_address_zone(run)]
+    if after.runs != kept or after.shapes != before.shapes:
+        raise ValueError("the page changed outside the address zone")
+    if not pdf_check.address_zone_empty(sent) or _notes_in_zone(sent):
+        raise ValueError("something is left in the address zone")
+    return sent
+
+
+def _notes_in_zone(data: bytes) -> bool:
+    """Whether a link, note or stamp of the first page lies in the zone."""
+    from pypdf import PdfReader
+
+    from core import pdf
+
+    notes = PdfReader(io.BytesIO(data)).pages[0].annotations or []
+    rects = [[float(v) for v in x.get_object()["/Rect"]] for x in notes]
+    return any(
+        min(r[0], r[2]) < pdf.ZONE_RIGHT and max(r[1], r[3]) > pdf.PAGE_H - pdf.ZONE_BOTTOM
+        for r in rects
+    )

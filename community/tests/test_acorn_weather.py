@@ -33,6 +33,19 @@ WIND = {"code": 3, "wind_mph": 22, "gust_mph": 44}
 CALM = {"code": 2, "wind_mph": 6, "gust_mph": 12}
 
 
+PLACE = "40.70,-79.80"  # a made-up location
+
+
+@pytest.fixture(autouse=True)
+def at_a_place():
+    """Readings are kept and shown only for the community's current location (#338)."""
+    with (
+        mock.patch.object(weather_now, "_place", return_value=PLACE),
+        mock.patch("core.weather.location", return_value=(40.70, -79.80)),
+    ):
+        yield
+
+
 @pytest.fixture(autouse=True)
 def clean_cache():
     cache.delete(weather_now.CACHE_KEY)
@@ -58,7 +71,7 @@ def on():
 
 def _keep(reading, minutes_ago=5):
     when = timezone.now() - _dt.timedelta(minutes=minutes_ago)
-    cache.set(weather_now.CACHE_KEY, {**reading, "read_at": when.isoformat()}, 3600)
+    cache.set(weather_now.CACHE_KEY, {**reading, "place": PLACE, "read_at": when.isoformat()}, 3600)
 
 
 def _set(key, value):
@@ -365,3 +378,39 @@ def test_the_task_reads_nothing_while_nothing_shows_the_weather():
     with mock.patch.object(weather_now, "refresh") as read:
         assert helper_weather(0) is False
         read.assert_not_called()
+
+
+# --- Catch-up #337 and #338 -------------------------------------------------------------------
+
+
+def test_a_reading_for_another_place_is_never_shown_and_is_read_again():
+    """#338: after the board moves or clears the location, the old place's weather goes."""
+    _keep(SNOW)
+    assert weather_now.current() is not None and not weather_now.due()
+    with mock.patch.object(weather_now, "_place", return_value="41.00,-80.00"):
+        assert weather_now.current() is None
+        assert weather_now.due()
+    with mock.patch.object(weather_now, "_place", return_value=""):
+        assert weather_now.current() is None
+
+
+def test_readings_are_kept_for_the_longest_interval():
+    """#338: raising the interval never drops a reading early: the cache keeps it for the
+    longest staleness any setting allows and ``current()`` applies the board's."""
+    _set(weather_now.MINUTES_SETTING, str(weather_now.MAX_MINUTES))
+    assert weather_now.stale_minutes() * 60 <= weather_now.KEEP_SECONDS
+    found = {"weather_code": 73, "wind_mph": 8.0, "gusts_mph": 15.0, "temp_f": 27.0, "is_day": 1}
+    with (
+        mock.patch("core.weather.reading", return_value={"current": found}),
+        mock.patch.object(cache, "set", wraps=cache.set) as kept,
+    ):
+        weather_now.refresh()
+    assert {c.kwargs.get("timeout") for c in kept.call_args_list} == {weather_now.KEEP_SECONDS}
+
+
+def test_a_late_tick_never_makes_the_next_one_skip():
+    """#337 SIR-512: half a tick of slack, so a read that ended late still counts as due."""
+    _keep(CALM, minutes_ago=8)
+    assert weather_now.due()
+    _keep(CALM, minutes_ago=7)
+    assert not weather_now.due()

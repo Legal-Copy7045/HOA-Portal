@@ -360,7 +360,9 @@ def test_action_rows_never_touch_the_tiles_below():
     from django.conf import settings
 
     css = (Path(settings.BASE_DIR) / "static/css/site.css").read_text()
-    assert ".form-actions + .grid, .form-actions + .stat, .quick-row + .grid" in css
+    row = next(x for x in css.splitlines() if x.startswith(".form-actions + .grid,"))
+    for below in (".form-actions + .stat", ".form-actions + .card", ".quick-row + .grid"):
+        assert f"{below}," in row and "margin-top: 1rem" in row
     js = (Path(settings.BASE_DIR) / "regression/walkthrough.js").read_text()
     assert "buttons and boxes do not overlap or touch" in js
 

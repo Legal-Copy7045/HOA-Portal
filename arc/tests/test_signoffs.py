@@ -15,6 +15,7 @@ from arc.models import SignoffRequest, SignoffResponse
 from community import services as community
 from community.models import Person, Role
 from community.tests.factories import LotFactory, make_member
+from core import ai
 from core.append_only import AppendOnlyError
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -328,6 +329,7 @@ def test_staff_enter_a_paper_answer(w):
 
 def _reading(w, settings, found):
     settings.GEMINI_API_KEY = "test-key"
+    ai.say_paid(True, shown=ai.key_mark(), actor=w["board"])
     signoffs.prepare_signoffs(w["req"], actor=w["applicant"])
     form = attach(w["req"], pdf("signed.pdf"), actor=w["board"], label="Signed sign-off form")
     reading = signoffs.request_reading(w["req"], form.pk, actor=w["board"])
@@ -403,6 +405,7 @@ def test_only_a_signed_form_is_ever_sent_to_be_read(w, settings):
     from arc.models import ScanReading
 
     settings.GEMINI_API_KEY = "test-key"
+    ai.say_paid(True, shown=ai.key_mark(), actor=w["board"])
     plan = attach(w["req"], pdf("plan.pdf"), actor=w["board"], label="Site plan")
     with pytest.raises(signoffs.SignoffError, match="signed acknowledgment form"):
         signoffs.request_reading(w["req"], plan.pk, actor=w["board"])
@@ -873,7 +876,8 @@ def test_a_reminder_waits_three_days(client, w, django_capture_on_commit_callbac
     # Two days later: still held back.
     with system_access("t"):
         SignoffRequest.objects.filter(arc_request=w["req"]).exclude(sent_at=None).update(
-            sent_at=timezone.now() - datetime.timedelta(days=2)
+            sent_at=timezone.now() - datetime.timedelta(days=2),
+            last_emailed_at=timezone.now() - datetime.timedelta(days=2),
         )
     first = len(mail.outbox)
     with django_capture_on_commit_callbacks(execute=True):
@@ -882,7 +886,8 @@ def test_a_reminder_waits_three_days(client, w, django_capture_on_commit_callbac
     # Past three days: the reminder goes.
     with system_access("t"):
         SignoffRequest.objects.filter(arc_request=w["req"]).exclude(sent_at=None).update(
-            sent_at=timezone.now() - datetime.timedelta(days=3, minutes=1)
+            sent_at=timezone.now() - datetime.timedelta(days=3, minutes=1),
+            last_emailed_at=timezone.now() - datetime.timedelta(days=3, minutes=1),
         )
     assert signoffs.next_reminder_at(signoffs.summary(w["req"])["rows"]) is None
     with django_capture_on_commit_callbacks(execute=True):

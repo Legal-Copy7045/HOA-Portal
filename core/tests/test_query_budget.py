@@ -133,18 +133,29 @@ pytestmark = pytest.mark.django_db
 # for its Common area upkeep card (one read of the plans' latest records).
 # Measured again on top of 0.137.0 (refund requests +1 on the same pages).
 # 0.144.0: D-AMEND (0.141) and D-INSPECT each +1 on the same board pages; owner Our community +1.
+# PR 417 (D-SIGNIN-EASY, owner 2026-12-21): +1 on board and staff pages (the "add a
+# backup" check counts a board or staff login's passkeys and apps, one query; homeowners
+# pay nothing) and +1 where the getting-started item is counted (an owner's Finish
+# setting up waits for the visit after the owner setup steps: one read of when they
+# finished).
+# D-EMERGENCY-SHEET (owner 2026-12-22): +1 on board and sysadmin pages, My items reads the
+# newest printed emergency sheet (one query while none was ever printed; owners pay nothing).
+# D-BILL-READ (owner 2026-12-22): +1 on board and manager pages that draw My items:
+# uploaded bills waiting to be checked are counted once (one query).
+# D-SERVICE-INVOICES (owner 2026-12-22): +1 on board pages that draw My items: the services
+# whose bills are entered as invoices are read once (one query until one is chosen).
 BUDGETS = {
     # 0.82.0: measured 73 once the three branches met: the next payment reads
     # the home's special assessment installments (one query, B082) and My
     # items what a committee asked the home to bring (one query, b082); each
     # read once per page, not per row.
-    ("owner", "home"): 75,  # 0.56.0: 62, 0.57.0: 66 (D162); +1 weather card (one cache read)
-    ("owner", "my_items"): 54,  # 0.55.0: 50, 0.56.0: 47
-    ("owner", "my_account"): 80,  # 0.55.0: 113, 0.56.0: 73
+    ("owner", "home"): 76,  # 0.56.0: 62, 0.57.0: 66 (D162); +1 weather card (one cache read)
+    ("owner", "my_items"): 55,  # 0.55.0: 50, 0.56.0: 47
+    ("owner", "my_account"): 83,  # 0.56.0: 73; 0.176.0 +3, what can still be ended (#482)
     # 0.107.0 (D-HOME-DOCS): +6, Documents for this home reads each source once
     # (library, ARC requests, violations, owner requests, resale certificates,
     # account changes), never per row.
-    ("owner", "my_lot"): 67,  # 0.55.0: 56, 0.56.0: 53
+    ("owner", "my_lot"): 68,  # 0.55.0: 56, 0.56.0: 53
     # 0.58.0 (D166): +2 on board pages, the getting-started checklist's "Review
     # the welcome letter" step asks whether the member may edit letters and
     # whether the board saved its own wording (two real queries).
@@ -156,6 +167,8 @@ BUDGETS = {
     # history months and one read of the books), Latest news on the hub
     # (one read for every card) and the setup row: measured 199 -> 210 board,
     # 100 -> 110 manager, owner 68 unchanged.
+    # D-LETTERS +1 on every board page that draws My items: board letters waiting
+    # for agreement or mailing are read once (one query when there are none).
     # D-REFUND-REQUEST +1 on every board page below that draws My items: open refund
     # requests are read once (one query), the steps only when one is open.
     # Owner 2026-12-13: Join live meeting at the top of the Dashboard reads the
@@ -167,11 +180,11 @@ BUDGETS = {
     (
         "board",
         "my_items",
-    ): 195,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1
+    ): 201,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1
     (
         "board",
         "my_account",
-    ): 219,  # see history note above BUDGETS; 0.88.0 +3; 0.108.0 +1
+    ): 228,  # see history note above BUDGETS; 0.88.0 +3; 0.108.0 +1; D-LETTERS +1; 0.176.0 +3
     # 0.60.0 (owner 2026-12-02): How the year is going reads the same source as
     # Budget and money (insights.budget_progress: the history months, the
     # books' months and the ledger fallback), measured 204 -> 216 board,
@@ -179,48 +192,51 @@ BUDGETS = {
     (
         "board",
         "finance_overview",
-    ): 243,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1
+    ): 251,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1; 0.155.0 +2
     # 0.82.0 (owner 2026-12-07): +2, the sign-in methods column (passkeys and
     # apps in one query, phone codes in one, for the page's 25 people).
-    ("board", "people"): 207,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1
+    ("board", "people"): 213,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1
     (
         "board",
         "my_lot",
-    ): 208,  # see history note above BUDGETS; 0.88.0 +5; 0.107.0 +7 (D-HOME-DOCS)
+        # 0.179.6 +1: papers of one's own matter (#606).
+    ): 215,  # see history note above BUDGETS; 0.88.0 +5; 0.107.0 +7 (D-HOME-DOCS); D-LETTERS +1
     ("manager", "home"): 121,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110; 0.88.0 +4; live +1
-    ("manager", "my_items"): 78,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
+    ("manager", "my_items"): 80,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
     ("manager", "finance_overview"): 126,  # 0.55.0: 120, 0.56.0: 109
-    ("manager", "people"): 78,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
+    ("manager", "people"): 80,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
     # 0.87.0 +2: the Email usage health check counts the day's and the month's email.
     # D-AI-USAGE +2: the month's AI use and its limit (System status health check).
     # D-AI-RETRY +1: the last failed AI call and why (System status, once).
     # D-WEATHER-WIDGET +1: the weather card (one cache read).
-    ("sysadmin", "home"): 66,  # 0.55.0: 55, 0.56.0: 55; 0.67.0 +1 (agent check, once)
-    ("sysadmin", "my_items"): 34,  # 0.55.0: 30, 0.56.0: 30
-    ("sysadmin", "people"): 34,  # 0.55.0: 30, 0.56.0: 30
+    ("sysadmin", "home"): 71,  # 0.55.0: 55; 0.67.0 +1 (agent check); +2 D-UPDATES checks; PR 417 +2
+    ("sysadmin", "my_items"): 36,  # 0.55.0: 30, 0.56.0: 30; PR 417 +1
+    ("sysadmin", "people"): 36,  # 0.55.0: 30, 0.56.0: 30; PR 417 +1
     # Error reports (0.82.0): four grouped reads, whatever the number of rows.
     ("sysadmin", "error_reports"): 40,
     (
         "board",
         "lot_list",
-    ): 199,  # history note above BUDGETS; 0.88.0 +3; 0.89.0: 187 in any order; 0.108.0 +1
+    ): 205,  # history note above BUDGETS; 0.88.0 +3; 0.89.0: 187 in any order; 0.108.0 +1
     (
         "board",
         "paper_mail",
-    ): 211,  # 0.89.0: measured 198, lowered from 209 (see note above BUDGETS)
+    ): 217,  # 0.89.0: measured 198, lowered from 209 (see note above BUDGETS); D-LETTERS +1
     (
         "board",
         "print_mail_choice",
-    ): 195,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1
+    ): 201,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1
     # See history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; 0.121.0 +2 (F17:
     # which accounts have a job of their own, read once per page).
-    ("board", "chart_of_accounts"): 236,
+    ("board", "chart_of_accounts"): 242,  # D-LETTERS +1
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
     # 0.112.0 +1: a waiting history close in My items.
+    # 0.161 +1 (board and manager): the written consent counts, one read for the whole list.
     (
         "board",
         "board_agenda",
-    ): 232,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2
+    ): 240,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2
+    # 0.179.6 +1 (board and manager): papers of one's own private items (#606).
     # 0.123 +1 (board and manager): from Dec 17 the Forms 1099 topic (45 days before
     # Jan 31) is due and the page asks once whether it was raised this cycle.
     # D-NOLOGIN (0.131.0) +1: My items asks whether an email request waits.
@@ -231,39 +247,40 @@ BUDGETS = {
     (
         "board",
         "work_orders",
-    ): 198,  # history note above; 0.88.0 +4; 0.89.0 186 (was 187); 0.108.0 +1
-    ("manager", "lot_list"): 82,  # new budget in 0.56.0: 68; 0.88.0 +5
+    ): 204,  # history note above; 0.88.0 +4; 0.89.0 186 (was 187); 0.108.0 +1; D-LETTERS +1
+    ("manager", "lot_list"): 84,  # new budget in 0.56.0: 68; 0.88.0 +5
     ("manager", "paper_mail"): 96,  # 0.89.0: measured 92, lowered from 104
-    ("manager", "print_mail_choice"): 78,  # new budget in 0.56.0: 64; 0.88.0 +5
-    ("manager", "chart_of_accounts"): 102,  # new budget in 0.56.0: 88; 0.88.0 +5
+    ("manager", "print_mail_choice"): 80,  # new budget in 0.56.0: 64; 0.88.0 +5
+    ("manager", "chart_of_accounts"): 104,  # new budget in 0.56.0: 88; 0.88.0 +5
     (
         "manager",
         "board_agenda",
-    ): 114,  # 0.56.0: 96; 0.88.0 +5; 0.110.0 +2 (agenda sync lock); 0.123 +1 (Forms 1099)
-    ("manager", "work_orders"): 81,  # new budget in 0.56.0: 67; 0.88.0 +5
+    ): 118,  # 0.56.0: 96; 0.88.0 +5; 0.110.0 +2 (agenda sync lock); 0.123 +1 (Forms 1099)
+    ("manager", "work_orders"): 83,  # new budget in 0.56.0: 67; 0.88.0 +5
     # Go-live (D169): new budgets in 0.59.0.
     (
         "board",
         "collections",
-    ): 201,  # 0.88.0 +3; 0.89.0: 189 in any order (_fixed_start); 0.108.0 +1
+    ): 207,  # 0.88.0 +3; 0.89.0: 189 in any order (_fixed_start); 0.108.0 +1; D-LETTERS +1
     (
         "board",
         "opening_statements",
-    ): 207,  # 0.88.0 +3; 0.89.0: 195 in any order (was 199, _fixed_start); 0.90.0 +2; 0.108.0 +1
+    ): 213,  # 0.88.0 +3; 0.89.0: 195 in any order (was 199, _fixed_start); 0.90.0 +2; 0.108.0 +1
     (
         "board",
         "double_payments",
-    ): 195,  # 0.78.0 +1 (Settings, Server and Committees menus); 0.88.0 +3; 0.90.0 +2; 0.108.0 +1
-    ("manager", "opening_statements"): 78,  # refused (403), the menu still drawn; 0.88.0 +5
+    ): 201,  # 0.78.0 +1 (Settings, Server and Committees menus); 0.88.0 +3; 0.90.0 +2; 0.108.0 +1
+    ("manager", "opening_statements"): 80,  # refused (403), the menu still drawn; 0.88.0 +5
     # Our community (0.81.0): every card's rows read once, never per row.
-    ("owner", "our_community"): 65,  # 0.81.0 review: hidden announcements, bookable homes
+    # 0.177.0 +1: the names of the places, for an inspection of one renamed since (#321).
+    ("owner", "our_community"): 67,  # 0.81.0 review: hidden announcements, bookable homes
     (
         "board",
         "our_community",
-    ): 206,  # 0.81.0 review; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1; 0.141.0 +1; 0.144.0 +2
+    ): 213,  # 0.81.0 review; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1; 0.141.0 +1; 0.144.0 +2; 0.177.0 +1
     # 0.89.0: Board and committees with photos and directory-shared contacts.
     ("owner", "board_and_committees"): 60,  # 57 measured with fixed data
-    ("board", "board_and_committees"): 200,  # 187 measured with fixed data
+    ("board", "board_and_committees"): 206,  # 187 measured with fixed data; D-LETTERS +1
 }
 
 

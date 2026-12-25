@@ -31,10 +31,10 @@
           {% if not check.has_file %}<p class="alert warning small" role="status" data-testid="approve-needs-file">{% icon "alert" %}<span>Attach the invoice file first: Approve opens once a file has passed the upload checks and the malware scan.</span></p>{% endif %}
           <form method="post" class="stack" data-shared-note>{% csrf_token %}
             {% if can_books and check.has_file %}<fieldset class="form-grid" data-testid="approve-books"><legend class="field-label">In the books (saved with Approve)</legend>{{ books_form }}</fieldset>{% endif %}
-            <div class="field"><label for="approve-note" class="wf-label">{% if check.warnings %}Why you approve it anyway, or why you reject it <span class="muted">(needed either way)</span>{% else %}Note <span class="muted">(optional to approve; needed to reject)</span>{% endif %}</label><textarea id="approve-note" name="note" rows="2"{% if check.warnings %} aria-describedby="invoice-checks-h"{% endif %}></textarea></div>
+            <div class="field"><label for="approve-note" class="wf-label">{% if check.warnings %}Why you approve it anyway{% if can_reject %}, or why you reject it <span class="muted">(needed either way)</span>{% else %} <span class="muted">(needed)</span>{% endif %}{% else %}Note <span class="muted">({% if can_reject %}optional to approve; needed to reject{% else %}optional{% endif %})</span>{% endif %}</label><textarea id="approve-note" name="note" rows="2"{% if check.warnings %} aria-describedby="invoice-checks-h"{% endif %}></textarea></div>
             <div class="form-actions">
               {% if check.has_file %}<button type="submit" formaction="{% url 'invoice_action' obj.pk 'approve' %}" data-confirm="{% acting_confirm "Approve this invoice for payment?" %}">{% icon "check" %} {% for_board "Approve" %} {{ obj.amount_cents|cents }}</button>{% endif %}
-              <button type="submit" formaction="{% url 'invoice_action' obj.pk 'reject' %}" class="danger" data-confirm="{% acting_confirm "Reject this invoice? It will not be paid." %}">{% for_board "Reject" %}</button>
+              {% if can_reject %}<button type="submit" formaction="{% url 'invoice_action' obj.pk 'reject' %}" class="danger" data-confirm="{% acting_confirm "Reject this invoice? It will not be paid." %}">{% for_board "Reject" %}</button>{% endif %}
             </div>
           </form>
         </section>
@@ -47,7 +47,7 @@
       {% elif claim and obj.state == "approved" %}
         <section class="card"><p class="small">{% icon "wallet" %} This invoice pays <a href="{% url 'reimbursement_detail' claim.pk %}">expense reimbursement claim #{{ claim.pk }}</a>: pay it from the claim.</p></section>
       {% endif %}
-      {% if obj.contract %}<section class="card"><p class="small">{% icon "book" %} Under contract <a href="{% url 'contract_detail' obj.contract_id %}">{{ obj.contract.title }}</a>{% if obj.contract_period %}: pre-approved for {{ obj.contract_period }}{% elif obj.state != "draft" %}: outside the contract's cap, total or period, so it needs the usual approvals{% endif %}.</p></section>{% endif %}
+      {% if obj.contract %}<section class="card"><p class="small">{% icon "book" %} Under contract <a href="{% url 'contract_detail' obj.contract_id %}">{{ obj.contract.title }}</a>{% if obj.contract_period %}: pre-approved for {{ obj.contract_period }}{% elif obj.state != "draft" %}: outside the contract's cap, total or period, or with a spending warning, so it needs the usual approvals{% endif %}.</p></section>{% endif %}
       <details class="panel" data-testid="invoice-more"{% if not can_approve %} open{% endif %}><summary>More: in the books{% if actions %}, other steps{% endif %}</summary><div class="panel-body">
       <section data-testid="invoice-books" aria-labelledby="invoice-books-h">
         <h2 id="invoice-books-h">In the books</h2>

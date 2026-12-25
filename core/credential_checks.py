@@ -510,11 +510,11 @@ def _stripe() -> TestResult:
     from payments import providers, stripe_api
 
     cfg = providers.config()
-    if not cfg.available:
+    if not (cfg.available or cfg.held):
         return failed("not_usable", cfg.problem)
     try:
-        account = stripe_api.get("/v1/account", what="keys_account")
-        stripe_api.get("/v1/balance", what="keys_balance")
+        account = stripe_api.key_test_get("/v1/account", what="keys_account")
+        stripe_api.key_test_get("/v1/balance", what="keys_balance")
     except stripe_api.StripeError as exc:
         if exc.status == 0:
             return failed("network", "Stripe could not be reached from the server.")
@@ -528,7 +528,10 @@ def _stripe() -> TestResult:
     acct = account.get("id") if isinstance(account, dict) else ""
     if not (isinstance(acct, str) and re.match(r"^acct_[A-Za-z0-9]{6,60}$", acct)):
         return failed("no_account", "Stripe did not say which account the key belongs to.")
-    return passed(f"Stripe accepted the key ({cfg.mode_label}); account ending {acct[-4:]}.", acct)
+    words = f"Stripe accepted the key ({cfg.mode_label}); account ending {acct[-4:]}."
+    if cfg.held:
+        words += f" {providers.waits_words()}"
+    return passed(words, acct)
 
 
 def _usps() -> TestResult:
@@ -881,6 +884,14 @@ def _d136_problems(service_key: str, values: dict, merged: dict) -> list[str]:
     key = values.get("PIRATE_WEATHER_API_KEY")
     if key and not re.match(r"^[A-Za-z0-9_-]{16,64}$", key):
         problems.append("A Pirate Weather key is 16 to 64 letters, digits, dashes or underscores.")
+    account = values.get("CLOUDFLARE_BILLING_ACCOUNT_ID")
+    if account and not re.match(r"^[0-9a-f]{32}$", account):
+        problems.append("A Cloudflare account ID is 32 digits and lowercase letters a to f.")
+    token = values.get("CLOUDFLARE_BILLING_TOKEN")
+    if token and not re.match(r"^[A-Za-z0-9_-]{30,120}$", token):
+        problems.append(
+            "A Cloudflare API token is 30 or more letters, digits, dashes or underscores."
+        )
     if service_key == "payments_live" and values.get("PAYMENTS_LIVE_ALLOWED") == "true":
         from core import browser_ops
 
@@ -888,6 +899,10 @@ def _d136_problems(service_key: str, values: dict, merged: dict) -> list[str]:
             problems.append("Live payments cannot be allowed while the portal is in setup mode.")
         if settings.DEPLOYMENT_STAGE != "production":
             problems.append("Live payments are allowed only on the production portal.")
+        from payments import providers
+
+        if providers.server_brake():
+            problems.append(providers.SERVER_BRAKE_WORDS)
     return problems
 
 
@@ -1294,27 +1309,54 @@ def _twilio_verify() -> TestResult:
     if not ok:
         return failed("refused", "Twilio refused the keys or does not know that Verify Service.")
     # Aikido #1 (owner 2026-12-16): a code is refused unless every line check
-    # answers, so say which ones this Twilio account has.
+    # answers, except a SIM change or reassigned number check Twilio has not
+    # approved for this account, which codes skip (D164 addendum, owner
+    # 2026-12-22). Say which checks answer, which are off and which fail.
     checks = client.lookup_checks()
     if checks is None:
         return passed(
             "Twilio accepted the keys and found the Verify Service; nothing was sent. The "
             "line checks were not tried (no test phone is set): a code is refused whenever "
-            "one of them gives no answer."
+            "the line type check gives no answer, or another check Twilio has turned on "
+            "gives none."
         )
+    labels = {
+        twilio_verify.ANSWERS: "answers",
+        twilio_verify.OFF: "off (not approved for this Twilio account yet)",
+        twilio_verify.NO_ANSWER: "NO ANSWER",
+    }
     words = "; ".join(
-        f"{twilio_verify.PACKAGES[key]}: {'answers' if on else 'NO ANSWER'}"
-        for key, on in checks.items()
+        f"{twilio_verify.PACKAGES[key]}: {labels.get(state, 'NO ANSWER')}"
+        for key, state in checks.items()
     )
-    if all(checks.values()):
+    if all(state in (twilio_verify.ANSWERS, twilio_verify.OFF) for state in checks.values()) and (
+        checks.get("line_type_intelligence") == twilio_verify.ANSWERS
+    ):
+        uncaught = " or ".join(
+            risk
+            for key, risk in (
+                ("sim_swap", "a SIM swap"),
+                ("reassigned_number", "a number given to someone else"),
+            )
+            if checks.get(key) == twilio_verify.OFF
+        )
+        if uncaught:
+            return passed(
+                "Twilio accepted the keys and found the Verify Service; nothing was sent. Line "
+                f"checks on the test phone: {words}. Codes work without the checks that are "
+                f"off, so {uncaught} is not caught; internet "
+                "phone numbers are still refused. Once Twilio approves a check, the portal "
+                "uses it by itself."
+            )
         return passed(
             "Twilio accepted the keys and found the Verify Service; nothing was sent. Line "
             f"checks on the test phone: {words}."
         )
     return failed(
         "lookup_checks",
-        f"Line checks on the test phone: {words}. Codes are refused until every check "
-        "answers: ask Twilio to turn on Lookup's missing packages for this account.",
+        f"Line checks on the test phone: {words}. Codes are refused while the line type "
+        "check, or a check Twilio has turned on, gives no answer: try again later, or ask "
+        "Twilio about Lookup for this account.",
     )
 
 
@@ -1330,9 +1372,13 @@ def _push() -> TestResult:
 
 
 def _payments_live() -> TestResult:
+    from payments import providers
+
     allowed = str(credentials.get("PAYMENTS_LIVE_ALLOWED")).lower() == "true"
+    if allowed and providers.server_brake():
+        return failed("server_brake", providers.SERVER_BRAKE_WORDS)
     return passed(
-        "Live payments would be allowed (production, not in setup mode)."
+        "Saved as Allowed, live payments run (production, not in setup mode)."
         if allowed
         else "Live payments stay refused."
     )
@@ -1428,7 +1474,27 @@ def _weather() -> TestResult:
     return passed("Pirate Weather answered with this key." + words)
 
 
+def _cloudflare_billing() -> TestResult:
+    """One read of the billing period under way (the worker runs it: the
+    token is the worker's only)."""
+    import datetime
+
+    from django.utils import timezone
+
+    from core import service_bills, service_costs
+
+    try:
+        found = service_bills.read_cloudflare(timezone.now().astimezone(datetime.UTC))
+    except service_bills.BillError as exc:
+        return failed(exc.code, service_bills.words("cloudflare", exc.code))
+    newest = found[max(found)][0]
+    return passed(
+        f"Cloudflare showed the bill: {service_costs.dollars(newest)} so far this billing period."
+    )
+
+
 TESTERS = {
+    "cloudflare_billing": _cloudflare_billing,
     "livepatch": _livepatch,
     "heartbeat": _heartbeat,
     "weather": _weather,
@@ -1561,6 +1627,16 @@ def request_worker_test(actor, service_key: str, plain: dict, *, request=None) -
     )
 
 
+def run_for_person(service_key: str, values: dict) -> TestResult:
+    """``run`` when a person pressed Test or Save."""
+    result = run(service_key, values)
+    if service_key == "ses" and result.ok:
+        from comms import ses
+
+        ses.ask_tracking_again()
+    return result
+
+
 def run_for_worker(service_key: str, plain: dict, actor_id: int) -> TestResult:
     """The worker's side: the service's test on the saved keys and the
     settings typed (never a secret), its result kept for the person who
@@ -1573,7 +1649,7 @@ def run_for_worker(service_key: str, plain: dict, actor_id: int) -> TestResult:
 
     plain = plain_values(service_key, plain)
     credentials.forget()
-    result = run(service_key, plain)
+    result = run_for_person(service_key, plain)
     actor = get_user_model().objects.filter(pk=actor_id).first()
     record_event(
         "system.credential_tested",

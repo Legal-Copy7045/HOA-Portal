@@ -535,3 +535,12 @@ def test_charts_draw_a_negative_bar_below_zero():
     assert neg_w > 0 and abs(neg_x + neg_w - zero_x) < 0.2
     assert pos_w > 0 and abs(pos_x - zero_x) < 0.2
     assert "-$2.0k" in bars
+
+
+def test_an_import_after_the_books_start_never_hides_their_first_months(w, monkeypatch):
+    h.import_package(h.quarter(Q3), "2026-07", "2026-09", w["board"])
+    assert insights.first_month_with_data() == datetime.date(2026, 7, 1)
+    monkeypatch.setattr(insights, "go_live", lambda: datetime.date(2026, 1, 1))
+    assert insights.first_month_with_data() == datetime.date(2026, 1, 1)
+    monkeypatch.setattr(insights, "go_live", lambda: None)
+    assert insights.first_month_with_data() == datetime.date(2026, 7, 1)

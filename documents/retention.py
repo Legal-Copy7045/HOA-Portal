@@ -53,6 +53,8 @@ from community.rules import (
     RECORDS_SCHEDULE,
     rule,
 )
+from core import policy
+from core.file_store import delete_kept_copy, uploading
 from core.locks import lock
 from core.policy import require
 from core.scoping import system_access
@@ -70,6 +72,7 @@ from documents.models import (
     LegalHoldRelease,
     RenewalType,
     RetentionScan,
+    SigningDraft,
 )
 
 log = logging.getLogger(__name__)
@@ -128,6 +131,11 @@ OTHER_KINDS = [
     (
         "Contact details of people who have left",
         "Cleared after the Contact retention rule (Privacy and retention step).",
+    ),
+    (
+        "Subjects and recipients on Sends and deliveries",
+        "Removed after two years. That an email was sent, and whether it was delivered, is kept "
+        "for good without its subject.",
     ),
     (
         "Server error counts, provider test results, job history",
@@ -202,6 +210,24 @@ def active_holds():
     return LegalHold.objects.filter(release__isnull=True)
 
 
+def holds_shown(user) -> list[LegalHold]:
+    """The active holds for the Records retention page. Whoever runs retention sees
+    every hold; one on a document they may not open says so (``hidden``) in place of
+    its title, its reason and who placed it."""
+    holds = list(active_holds().select_related("document", "placed_by"))
+    wanted = {h.document_id for h in holds if h.document_id}
+    seen = set(Document.objects.for_user(user).filter(pk__in=wanted).values_list("pk", flat=True))
+    for h in holds:
+        h.hidden = bool(h.document_id) and h.document_id not in seen
+    return holds
+
+
+def openable(user, documents) -> set[int]:
+    """Which of these documents this board member may open: the page names no other."""
+    ids = {d.pk for d in documents}
+    return set(Document.objects.for_user(user).filter(pk__in=ids).values_list("pk", flat=True))
+
+
 def _held(document: Document, holds: list[LegalHold]) -> bool:
     return any(h.document_id == document.pk or h.category == document.category for h in holds)
 
@@ -210,7 +236,7 @@ def _contract_ends(today) -> dict[int, datetime.date]:
     """document id -> the day its contract ended (contracts that are over and
     did not renew by themselves). Documents of contracts still running are
     absent (and so never due)."""
-    from documents.models import RenewalDecision
+    from documents.models import RenewalChoice, RenewalDecision
     from documents.renewals import contract_term
 
     out: dict[int, datetime.date | None] = {}
@@ -226,7 +252,9 @@ def _contract_ends(today) -> dict[int, datetime.date]:
         if contract.ends_on is not None and contract.state == "active":
             term_end, _deadline, decision = contract_term(contract, terms, today, decisions)
             auto = terms.renewal == RenewalType.AUTO and decision is None
-            if term_end < today and not auto:
+            # The board renewed it by hand: it runs on, until its new end is recorded.
+            renewed = decision is not None and decision.decision == RenewalChoice.RENEW
+            if term_end < today and not auto and not renewed:
                 end = term_end
         elif contract.state == "discarded":
             end = timezone.localdate(contract.created_at)
@@ -421,6 +449,79 @@ def _require_fresh(request) -> None:
 
 RULE = "records.dispose"  # its approval rule (D181, core.approval_rules)
 
+SEPARATELY = (
+    "Propose these files separately: together, no other board member could confirm them all, "
+    "because some are about a board member's own matter."
+)
+OWN_MATTER = (
+    "One of these files is withheld from you because it is about your own matter: another board "
+    "member proposes and confirms its disposal. You may decline it."
+)
+
+
+def own_matter_ids(user, *, read: dict | None = None) -> set[int]:
+    """The documents withheld from this member as their own matter whose disposal is another
+    board member's to propose and confirm (D65, #590). Never one that would be stuck: where
+    too few other members may see it, as with a sole board member, it is theirs as before.
+    ``read`` keeps what is withheld from each member while several are asked about."""
+    from core import approval_rules, sole_board
+    from documents.models import packets_with_recused_copy_document_ids
+    from documents.own_matters import with_signed_copies, withheld_as_own_matter
+    from governance import agenda
+
+    read = {} if read is None else read
+
+    def withheld(who) -> set[int]:
+        if who.pk in read:
+            return read[who.pk]
+        packets = packets_with_recused_copy_document_ids(who).values_list("document_id", flat=True)
+        read[who.pk] = withheld_as_own_matter(who) | with_signed_copies(set(packets))
+        return read[who.pk]
+
+    if user is policy.SYSTEM or user is None:
+        return set()
+    mine = withheld(user)
+    if not mine or sole_board.applies(user):
+        return set()
+    others = [
+        withheld(p.user)
+        for p in agenda.serving_people()
+        if p.user is not None and p.user.pk != user.pk and policy.can(p.user, PERMISSION)
+    ]
+    needed = 2 if approval_rules.needs_second(RULE) else 1
+    return {pk for pk in mine if sum(pk not in theirs for theirs in others) >= needed}
+
+
+def _refuse_stuck(actor, versions) -> None:
+    """Files about different members' own matters, proposed together, could leave nobody to
+    confirm them all (#590): they are proposed one at a time then."""
+    from core import approval_rules
+    from governance import agenda
+
+    wanted = {v.document_id for v in versions}
+    if len(wanted) < 2 or not approval_rules.needs_second(RULE):
+        return
+    read: dict = {}
+    others = [
+        wanted & own_matter_ids(p.user, read=read)
+        for p in agenda.serving_people()
+        if p.user is not None and p.user.pk != actor.pk and policy.can(p.user, PERMISSION)
+    ]
+    if others and all(others):
+        raise RetentionError(SEPARATELY)
+
+
+def _refuse_own_matter(actor, versions, action: str, request) -> None:
+    from core import conflicts
+
+    mine = own_matter_ids(actor)
+    found = next((v for v in versions if v.document_id in mine), None) if mine else None
+    if found is not None:
+        conflicts.audit_refusal(
+            actor, found.document, area="records retention", action=action, request=request
+        )
+        raise RetentionError(OWN_MATTER)
+
 
 def propose(version_ids, *, reason: str, actor, request=None, today=None) -> DisposalRequest:
     require(actor, PERMISSION)
@@ -440,6 +541,9 @@ def propose(version_ids, *, reason: str, actor, request=None, today=None) -> Dis
             "Some chosen files are not due, are under a legal hold, or already wait for a "
             "second board member. Reload the page and choose again."
         )
+    chosen = [ready[pk].version for pk in sorted(wanted)]
+    _refuse_own_matter(actor, chosen, "propose", request)
+    _refuse_stuck(actor, chosen)
     with transaction.atomic():
         req = DisposalRequest.objects.create(reason=reason, proposed_by=actor)
         for pk in sorted(wanted):
@@ -477,6 +581,12 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
 
     require(actor, PERMISSION)
     if approve:
+        _refuse_own_matter(
+            actor,
+            [i.version for i in req.items.select_related("version__document")],
+            "confirm",
+            request,
+        )
         _require_fresh(request)
     note = " ".join((note or "").split())[:300]
     alone = ""
@@ -597,6 +707,10 @@ def _apply_delayed(action) -> str:
         return "The disposal had already been decided."
     if keep_forever():
         return KEPT_FOREVER
+    mine = own_matter_ids(req.proposed_by)
+    if mine and req.items.filter(version__document_id__in=mine).exists():
+        # Since the proposal: their word alone no longer disposes of it (#590).
+        return "A record became the proposer's own matter: another board member confirms it."
     DisposalDecision.objects.create(
         request=req,
         approved=True,
@@ -712,6 +826,10 @@ def _dispose(d: DueVersion, req: DisposalRequest, actor) -> None:
         proposed_by=req.proposed_by,
         confirmed_by=actor,
     )
+    # Pages drawn of it for placing signatures go with it (D-ESIGN-PLACE).
+    # Each draft is locked before its pages, as sending one does.
+    drafts = SigningDraft.objects.select_for_update().filter(version=version).order_by("pk")
+    SigningDraft.objects.filter(pk__in=[d.pk for d in drafts]).delete()
     # The file goes once the record is committed, so a file is never removed
     # without its record; if the file store refuses then, the nightly scan
     # removes it.
@@ -730,13 +848,19 @@ def _dispose(d: DueVersion, req: DisposalRequest, actor) -> None:
             )
 
 
+def hold_disposals() -> None:
+    """Until the caller's transaction ends, no disposal is carried out: what
+    it reads about a version (disposed or not) and pins stays true."""
+    lock(LegalHold, 0)
+
+
 def _remove_file(storage, name: str) -> bool:
     try:
         if storage.exists(name):
             storage.delete(name)
             return True
-    except OSError:
-        log.warning("records_retention.file_delete_failed")
+    except Exception as exc:  # the file store's own errors are not OSError
+        log.warning("records_retention.file_delete_failed", extra={"exc_type": type(exc).__name__})
     return False
 
 
@@ -752,13 +876,15 @@ def scan(today=None) -> RetentionScan:
     held = sum(1 for d in items if d.held)
     removed = 0
     with system_access("records retention: leftover files"):
-        recent = timezone.now() - datetime.timedelta(days=30)
-        for disposal in DocumentDisposal.objects.filter(disposed_at__gte=recent).select_related(
-            "version"
-        ):
+        # Every disposal, however old: a file is gone only once its deletion worked.
+        for disposal in DocumentDisposal.objects.select_related("version"):
             name = disposal.version.file.name
-            if name and _remove_file(disposal.version.file.storage, name):
-                removed += 1
+            if not name:
+                continue
+            with uploading():  # a move of the file store waits, or this waits for it (#558)
+                delete_kept_copy(name)  # the one a file move left, had its deletion failed
+                if _remove_file(disposal.version.file.storage, name):
+                    removed += 1
         last = RetentionScan.objects.first()
     with transaction.atomic():
         row = RetentionScan.objects.create(due=ready, held=held, files_removed=removed)
@@ -791,15 +917,15 @@ def scan(today=None) -> RetentionScan:
 def my_items(user, today=None) -> list:
     from django.urls import reverse
 
-    from core import policy
     from core.my_items import Item
 
     if not policy.can(user, PERMISSION):
         return []
     out = []
     p = preview(today)
-    if p["ready"]:
-        n = len(p["ready"])
+    waiting = [r for r in pending_requests() if r.proposed_by_id != user.pk]
+    own = own_matter_ids(user) if p["ready"] or waiting else set()
+    if n := sum(d.document.pk not in own for d in p["ready"]):
         out.append(
             Item(
                 "Records retention",
@@ -813,17 +939,18 @@ def my_items(user, today=None) -> list:
         )
     from core import delayed
 
-    for req in pending_requests():
-        if req.proposed_by_id == user.pk:
-            continue
+    for req in waiting:
+        if any(i.version.document_id in own for i in req.items.all()):
+            continue  # another member's to confirm (#590)
         if delayed.open_for(req, DELAYED_KIND) is not None:
             continue  # in the board's notices (core.delayed.board_items)
         n = len(req.items.all())
+        why = reason_shown(req, openable(user, [i.version.document for i in req.items.all()]))
         out.append(
             Item(
                 "Records retention",
                 f"Confirm disposal of {n} file{'s' if n != 1 else ''}",
-                f"Proposed {req.proposed_at:%b %-d}: {req.reason[:80]}",
+                f"Proposed {req.proposed_at:%b %-d}: {why[:80]}",
                 reverse("records_retention") + f"#request-{req.pk}",
                 "warning",
                 timezone.localdate(req.proposed_at),
@@ -832,6 +959,14 @@ def my_items(user, today=None) -> list:
             )
         )
     return out
+
+
+def reason_shown(req, can_open) -> str:
+    """Why these files were proposed; not told where the member may not open one of them
+    (``can_open``, from ``openable``), since the words may name it."""
+    if all(i.version.document_id in can_open for i in req.items.all()):
+        return req.reason
+    return "Not shown: it covers a document you can't open"
 
 
 def holds_for(document) -> list[LegalHold]:

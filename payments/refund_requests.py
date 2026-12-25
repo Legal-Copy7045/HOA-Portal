@@ -108,15 +108,30 @@ def stripe_amount(payment, account_cents: int) -> int:
     account: the smallest amount whose payment part (``surcharge_share``,
     the rule ``refund_portions`` records with) is ``account_cents``. Without
     a surcharge the two are the same."""
+    from payments.models import AlertKind, PaymentAlert
     from payments.services import surcharge_share
 
     if not payment.surcharge_cents:
         return account_cents
     refunded, surcharge_refunded = refunded_so_far(payment)
     left = payment.base_cents + payment.surcharge_cents - refunded
+    # A refund of exactly a surcharge that is owed back is read as that surcharge
+    # (``refund_portions``), so nothing would come off the account.
+    surcharge_only = not surcharge_refunded and (
+        PaymentAlert.objects.unscoped("refund request: surcharge owed back")
+        .filter(kind=AlertKind.SURCHARGE_REFUND, key=payment.payment_intent_id)
+        .exists()
+    )
     for amount in range(account_cents, min(left, account_cents + payment.surcharge_cents) + 1):
         part = surcharge_share(payment, refunded, surcharge_refunded, amount)
         if amount - part == account_cents:
+            if surcharge_only and amount == payment.surcharge_cents:
+                raise RefundRequestError(
+                    f"A refund of {format_cents(amount)} is the same as the card surcharge "
+                    "still to be given back on this payment, so it would be recorded as the "
+                    "surcharge. Refund the surcharge first, or refund a slightly different "
+                    "amount."
+                )
             return amount
         if amount - part > account_cents:
             break
@@ -125,13 +140,22 @@ def stripe_amount(payment, account_cents: int) -> int:
     return min(left, amount)
 
 
-def _account_credit(payment) -> int:
+def _account_now(payment) -> int | None:
+    """The account the payment is on today: the one it moved to after a sale
+    recorded with an earlier date, or the board's reassign (catch-up #462
+    SIR-954). A reversed payment's is the one it was paid on."""
     from ledger import services as ledger
 
-    if payment.entry.account_id is None:
+    return (ledger.live_copy(payment.entry) or payment.entry).account_id
+
+
+def _account_credit(lot_id, account_id) -> int:
+    from ledger import services as ledger
+
+    if account_id is None:
         return 0
     with system_access("refund request: account credit"):
-        balance = ledger.balance(payment.lot_id, account=payment.entry.account_id)
+        balance = ledger.balance(lot_id, account=account_id)
     return max(0, -balance)
 
 
@@ -179,11 +203,12 @@ def limits(payment) -> dict:
     with system_access("refund request: limits"):
         base_refunded = sum(b for _ev, _s, b in refund_portions(payment))
     left = max(0, payment.base_cents - base_refunded)
+    account_id = _account_now(payment)
     credit = max(
         0,
-        _account_credit(payment)
-        - _open_on_account(payment.entry.account_id)
-        - _check_refunds_reserved(payment.entry.account_id),
+        _account_credit(payment.lot_id, account_id)
+        - _open_on_account(account_id)
+        - _check_refunds_reserved(account_id),
     )
     why = ""
     age = timezone.now() - payment.recorded_at
@@ -213,10 +238,11 @@ def limits(payment) -> dict:
 
 
 def _reversed(payment) -> bool:
-    from ledger.models import LedgerEntry
+    """No copy of the payment stands. One moved to another account is reversed
+    only where it was: its copy still stands (catch-up #462 SIR-954)."""
+    from ledger import services as ledger
 
-    with system_access("refund request: reversed payment"):
-        return LedgerEntry.objects.filter(reverses_id=payment.entry_id).exists()
+    return ledger.live_copy(payment.entry) is None
 
 
 # --- State ----------------------------------------------------------------------------------
@@ -295,29 +321,52 @@ def _audit(action, req, actor=None, request=None, **metadata):
     )
 
 
-def _refuse_own(actor, req_or_payment, action, request):
-    """Own matters (D65, D87): the payment's home, and the account it was
-    paid on (a seller's dormant account included)."""
+def _matters(payment: StripePayment) -> list:
+    """What makes a payment's refund someone's own matter (D65, D87): the payment
+    itself (whoever paid it: the money goes back to their card or bank, SIR-4601), its
+    home, and every account it is or was on (a seller's dormant one, and one it only
+    passed through, included; release 0.166 review SEC-003)."""
     from community.models import Account
 
+    with system_access("refund request: own matter"):
+        accounts = list(Account.objects.filter(pk__in=payment.every_account_id()))
+    return [payment, payment.lot, *accounts]
+
+
+def own_payment(user, payment: StripePayment) -> bool:
+    """Whether refunding it is ``user``'s own matter (the page says so, with no form)."""
+    return any(conflicts.own_matter(user, thing) for thing in _matters(payment))
+
+
+def _own_or_passed(user, req) -> bool:
+    """As ``_approve`` reads it: also an account the payment only passed through."""
+    return _own(user, req) or own_payment(user, req.payment)
+
+
+def _refuse_own(actor, req_or_payment, action, request):
+    """Own matters: ``_matters`` of a payment, or the request itself."""
     obj = req_or_payment
-    if isinstance(obj, StripePayment):
-        with system_access("refund request: own matter"):
-            lot, account_id = obj.lot, obj.entry.account_id
-            account = Account.objects.filter(pk=account_id).first() if account_id else None
-        for thing in (lot, account):
-            if thing is not None:
-                conflicts.refuse(
-                    actor,
-                    thing,
-                    area="payments",
-                    action=action,
-                    request=request,
-                    error=RefundRequestError,
-                )
-        return
-    conflicts.refuse(
-        actor, obj, area="payments", action=action, request=request, error=RefundRequestError
+    for thing in _matters(obj) if isinstance(obj, StripePayment) else (obj,):
+        conflicts.refuse(
+            actor,
+            thing,
+            area="payments",
+            action=action,
+            request=request,
+            error=RefundRequestError,
+        )
+
+
+class _OwnNow(Exception):
+    """Inside the step's transaction it turned out to be the actor's own matter: the step is
+    undone first, so that the audit entry of the refusal stays (#511)."""
+
+
+def _refuse_own_now(actor, req_or_payment, action, request):
+    """After an ``_OwnNow``: refused, whatever the matter is by now."""
+    _refuse_own(actor, req_or_payment, action, request)
+    raise RefundRequestError(
+        "The payment was moved while you did this. Another board member must do it."
     )
 
 
@@ -332,8 +381,6 @@ def propose(payment, *, account_cents: int, reason: str, actor, request=None) ->
     """Ask to refund ``account_cents`` of ``payment`` (off the account), with
     the reason. Approved at once when one board member may complete it (the
     rule set to one board member, setup mode, the sole board member)."""
-    from core import approval_rules
-
     require(actor, PROPOSE)
     _refuse_own(actor, payment, "refund_request", request)
     reason = _clean(reason, REASON_MAX)
@@ -345,13 +392,26 @@ def propose(payment, *, account_cents: int, reason: str, actor, request=None) ->
         raise RefundRequestError("Enter the amount to refund.")
     if len(reason) < REASON_MIN:
         raise RefundRequestError("Give the reason for the refund.")
+    try:
+        return _propose(payment, account_cents, reason, actor, request)
+    except _OwnNow:
+        _refuse_own_now(actor, payment, "refund_request", request)
+
+
+def _propose(payment, account_cents: int, reason: str, actor, request) -> RefundRequest:
+    from core import approval_rules
+
     with transaction.atomic():
         # Append-only: an advisory lock on the payment, never a row lock.
         lock(StripePayment, payment.pk)
         _lock_account_credit(payment.lot_id)
+        # The payment may have moved to the actor's own account since the first check (#511).
+        if own_payment(actor, payment):
+            raise _OwnNow
         room = limits(payment)
         if room["why"]:
             raise RefundRequestError(room["why"])
+        account_id = _account_now(payment)
         if account_cents > room["left_cents"]:
             raise RefundRequestError(
                 f"That is more than is left of the payment ({format_cents(room['left_cents'])})."
@@ -364,7 +424,7 @@ def propose(payment, *, account_cents: int, reason: str, actor, request=None) ->
         req = RefundRequest.objects.create(
             payment=payment,
             lot_id=payment.lot_id,
-            account_id=payment.entry.account_id,
+            account_id=account_id,
             account_cents=account_cents,
             stripe_cents=stripe_amount(payment, account_cents),
             reason=reason,
@@ -412,6 +472,9 @@ def _approve(req, actor, request, *, note, alone=""):
         if status(req) != WAITING:
             raise RefundRequestError("This request is already decided.")
         _lock_account_credit(req.lot_id)
+        # Every account the payment was on, read now: also one it only passed through (#511).
+        if own_payment(actor, req.payment):
+            raise _OwnNow
         # Still refundable online (release 0.137.0 review BUG-006): not past
         # the online window, not reversed meanwhile.
         if timezone.now() - req.payment.recorded_at > datetime.timedelta(days=MAX_DAYS):
@@ -423,6 +486,11 @@ def _approve(req, actor, request, *, note, alone=""):
         if _reversed(req.payment):
             raise RefundRequestError(
                 "This payment was reversed on the account. Refuse this request."
+            )
+        if _account_now(req.payment) != req.account_id:
+            raise RefundRequestError(
+                "This payment moved to another account of the home after the refund was asked "
+                "for. Refuse this request, and ask again."
             )
         room = limits_for(req)
         if req.account_cents > room["credit_cents"]:
@@ -449,7 +517,7 @@ def limits_for(req) -> dict:
     requests on the account."""
     credit = max(
         0,
-        _account_credit(req.payment)
+        _account_credit(req.lot_id, req.account_id)
         - _open_on_account(req.account_id, exclude=req)
         - _check_refunds_reserved(req.account_id),
     )
@@ -462,6 +530,9 @@ def approve(req: RefundRequest, *, actor, request=None, note: str = "") -> Refun
     from core import approval_rules
 
     require(actor, APPROVE, matter=req, since=req.proposed_at, request=request)
+    # Before any check is asked for: a decided request has nothing to confirm (#589).
+    if status(req) != WAITING:
+        raise RefundRequestError("This request is already decided.")
     _refuse_own(actor, req, "refund_approve", request)
     alone = ""
     if req.proposed_by_id == actor.pk:
@@ -475,7 +546,10 @@ def approve(req: RefundRequest, *, actor, request=None, note: str = "") -> Refun
                     started_at=req.proposed_at,
                 )
             )
-    return _approve(req, actor, request, note=note, alone=alone)
+    try:
+        return _approve(req, actor, request, note=note, alone=alone)
+    except _OwnNow:
+        _refuse_own_now(actor, req.payment, "refund_approve", request)
 
 
 def refuse(req: RefundRequest, *, note: str, actor, request=None) -> RefundStep:
@@ -486,9 +560,11 @@ def refuse(req: RefundRequest, *, note: str, actor, request=None) -> RefundStep:
         kind = RefundStepKind.WITHDRAWN
     else:
         require(actor, APPROVE, matter=req, since=req.proposed_at, request=request)
-        _refuse_own(actor, req, "refund_refuse", request)
         if len(note) < 3:
             raise RefundRequestError("Say why the refund is refused.")
+        if status(req) != WAITING:
+            raise RefundRequestError("This request is already decided.")
+        _refuse_own(actor, req, "refund_refuse", request)
         kind = RefundStepKind.REFUSED
     with transaction.atomic():
         lock(RefundRequest, req.pk)
@@ -505,10 +581,12 @@ def cancel(req: RefundRequest, *, note: str, actor, request=None) -> RefundStep:
     their own home. A refund made at Stripe afterwards is recorded by hand,
     as any other."""
     require(actor, PROPOSE)
-    _refuse_own(actor, req, "refund_cancel", request)
     note = _clean(note, NOTE_MAX)
     if len(note) < 3:
         raise RefundRequestError("Say why the refund is canceled.")
+    if status(req) != APPROVED:
+        raise RefundRequestError("Only an approved refund not yet made can be canceled.")
+    _refuse_own(actor, req, "refund_cancel", request)
     with transaction.atomic():
         lock(RefundRequest, req.pk)
         if status(req) != APPROVED:
@@ -587,7 +665,12 @@ def _record(req, payment, refund_id: str, amount: int):
             raise RefundRequestError("The request is no longer approved.")
         with system_access("refund request: record"):
             event = StripeEvent.objects.get(kind=EventKind.REFUND_SEEN, stripe_id=refund_id)
-            base = next(b for ev, _s, b in refund_portions(payment) if ev.pk == event.pk)
+            # As ``note_status``: a failure stored meanwhile is seen below, and
+            # one stored later finds the entry (catch-up #399).
+            lock(StripeEvent, event.pk)
+            base = next((b for ev, _s, b in refund_portions(payment) if ev.pk == event.pk), None)
+        if base is None:
+            raise RefundRequestError("Stripe reports this refund did not go through")
         if base != req.account_cents:
             # The approved account amount, never a recomputed one (Aikido 0.137).
             raise RefundRequestError(
@@ -595,12 +678,20 @@ def _record(req, payment, refund_id: str, amount: int):
                 f"{format_cents(req.account_cents)}"
             )
         entry = None
+        live = ledger.live_copy(payment.entry)
+        if base and live is not None and live.account_id != req.account_id:
+            # The payment moved to another account since the request was approved there
+            # (stand-in SIR-515, catch-up #326): the board records it by hand.
+            raise RefundRequestError(
+                "the payment has moved to another account since the request was approved"
+            )
         if base:
             entry = ledger.record_online_refund(
                 payment=payment.entry,
                 amount_cents=base,
                 refund_id=refund_id,
                 actor=SYSTEM,
+                approved_account_id=req.account_id,
             )
         RefundStep.objects.create(
             request=req,
@@ -657,21 +748,39 @@ def tell_owners(req, payment, *, refund_cents: int) -> int:
         return 0
     home = lot.street_address or lot.label
     paid = timezone.localtime(payment.recorded_at)
-    body = "\n".join(
-        [
-            f"The association refunded {format_cents(refund_cents)} of the online payment of "
-            f"{format_cents(payment.total_cents)} made on {paid:%B %-d, %Y} for {home} "
-            f"(receipt {payment.receipt_number}).",
-            "",
-            "The money goes back to the card or bank account the payment was made with. "
-            "Most banks show it within 5 to 10 business days.",
-            "",
-            "Your account in the portal shows the refund, and so will your next statement.",
-            "",
-            f"-- \n{settings.SITE_NAME}",
-        ]
+    refunded = format_cents(refund_cents)
+    whole = (
+        f"The association refunded {refunded} of the online payment of "
+        f"{format_cents(payment.total_cents)} made on {paid:%B %-d, %Y} for {home} "
+        f"(receipt {payment.receipt_number})."
     )
-    send_now(sorted(to), subject=f"[{short_name()}] Your refund for {home}"[:200], body=body)
+    back = (
+        "The money goes back to the card or bank account the payment was made with. "
+        "Most banks show it within 5 to 10 business days."
+    )
+    shows = "Your account in the portal shows the refund, and so will your next statement."
+    if req.account_id == payment.entry.account_id:
+        letters = [(to, [whole, "", back, "", shows])]
+    else:
+        # The payment moved to another account (stand-in SIR-4004, SIR-4506): its people
+        # hear of the refund on their account, never the payer's payment or receipt; the
+        # payer isn't promised a line on an account that isn't theirs. The amount is the
+        # one on their account, without the payer's card surcharge (SIR-513).
+        mine = {payer.email.strip().lower()} if payer is not None and payer.email else set()
+        moved = (
+            f"The association refunded {format_cents(req.account_cents)} of an online payment "
+            f"on the account of {home}. "
+            "It goes back to the card or bank account that payment was made with."
+        )
+        letters = [(mine, [whole, "", back]), (to - mine, [moved, "", shows])]
+    for people, lines in letters:
+        if people:
+            send_now(
+                sorted(people),
+                subject=f"[{short_name()}] {'Refund' if lines[0] != whole else 'Your refund'} "
+                f"for {home}"[:200],
+                body="\n".join([*lines, "", f"-- \n{settings.SITE_NAME}"]),
+            )
     _audit("payments.refund_owners_told", req, emailed=len(to))
     return len(to)
 
@@ -706,6 +815,10 @@ def remind(now=None) -> int:
             continue
         with transaction.atomic():
             lock(RefundRequest, req.pk)
+            # Made, canceled or reminded about while this waited.
+            now_rows = steps(req)
+            if status(req) != APPROVED or any(s.kind == RefundStepKind.REMINDED for s in now_rows):
+                continue
             RefundStep.objects.create(request=req, kind=RefundStepKind.REMINDED)
             _audit("payments.refund_request_reminded", req)
             delayed.tell_board(
@@ -766,7 +879,7 @@ def describe(req, user=None) -> dict:
     rows = steps(req)
     state = status(req, rows)
     approved = approved_at(req, rows)
-    own = _own(user, req) if user is not None else False
+    own = user is not None and _own_or_passed(user, req)
     mine = user is not None and req.proposed_by_id == user.pk
     return {
         "req": req,
@@ -821,13 +934,27 @@ def for_lot(user, lot_id: int, limit: int = 10) -> list[dict]:
 def refundable_entry_ids(lot_id: int) -> dict[int, int]:
     """Online payments on this home that may still be refunded online:
     ledger entry id -> payment id (the page offers "Refund this payment")."""
+    from ledger.models import LedgerEntry
+
     since = timezone.now() - datetime.timedelta(days=MAX_DAYS)
     with system_access("refund request: refundable payments"):
-        return dict(
+        found = dict(
             StripePayment.objects.filter(lot_id=lot_id, recorded_at__gte=since).values_list(
                 "entry_id", "pk"
             )
         )
+        # A payment moved to another account is offered on the copy it is now, copies of
+        # copies too (stand-in SIR-4003): the page offers it on standing entries only.
+        new = dict(found)
+        while new:
+            copies = LedgerEntry.objects.filter(lot_id=lot_id, moved_from_id__in=new)
+            new = {
+                pk: new[first]
+                for pk, first in copies.values_list("pk", "moved_from_id")
+                if pk not in found
+            }
+            found.update(new)
+        return found
 
 
 def board_items(user) -> list:
@@ -843,7 +970,7 @@ def board_items(user) -> list:
     with system_access("refund request: My items"):
         rows = list(
             RefundRequest.objects.exclude(steps__kind__in=REFUND_FINAL)
-            .select_related("lot")
+            .select_related("lot", "payment__lot")
             .distinct()
         )
         if not rows:
@@ -858,7 +985,7 @@ def board_items(user) -> list:
         state = status(req, rows_)
         link = reverse("refund_request", args=[req.pk])
         if state == WAITING:
-            if not may_approve or req.proposed_by_id == user.pk or _own(user, req):
+            if not may_approve or req.proposed_by_id == user.pk or _own_or_passed(user, req):
                 continue
             if not can(user, APPROVE, matter=req, since=req.proposed_at):
                 continue

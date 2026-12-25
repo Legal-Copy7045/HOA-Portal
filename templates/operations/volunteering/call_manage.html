@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load portal volunteering_tags %}
+{% block title %}{{ activity.title }} · Volunteering · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'volunteer_board' %}">Volunteering</a></div>
+  <div class="page-head"><div><h1>{{ activity.title }}</h1><p class="subtitle">{% status activity.state activity.get_state_display %} · help when needed · run by {% if activity.committee %}the {{ activity.committee.name }}{% else %}the board{% endif %} · {{ backups|length }} on the list</p></div>
+    <div class="actions">{% if runs and is_open %}<a class="btn" href="#ask">{% icon "helping-hand" %} Ask for help</a>{% endif %}{% include "operations/volunteering/_kind_actions.html" %}</div></div>
+  {% volunteer_notice %}
+  {% if activity.state == "draft" %}<div class="alert info" role="note">{% icon "info" %}<p>A draft. Open it so neighbors can join the list; then you can ask them for help.</p></div>{% endif %}
+  {% if activity.rain_helpers and not rain_ready %}<div class="alert warning" role="note">{% icon "alert" %}<p>This is set to ask after heavy rain, but it won't yet: Inspections &amp; upkeep must be switched on, with a plan that has a rain amount and a place to measure.</p></div>{% endif %}
+
+  <div class="split">
+    <div>
+      <section class="card"><h2>Open requests</h2>{% if live %}<ul class="list">{% for v in live %}{% include "operations/volunteering/_call_row.html" %}{% endfor %}</ul>{% else %}{% include "partials/empty.html" with icon="check-circle" title="Nothing asked right now" %}{% endif %}</section>
+      {% if runs and is_open %}<section class="card" id="ask"><h2>Ask for help</h2>
+        {% if not backups %}<div class="alert info" role="note">{% icon "info" %}<p>Nobody is on the list yet. Announce the sign-up first.</p></div>{% endif %}
+        <form method="post" action="{% url 'volunteer_ask' activity.pk %}#ask" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=form %}{{ form }}<div class="form-actions"><button type="submit">Ask the list</button></div></form></section>{% endif %}
+      {% include "operations/volunteering/_work_log.html" %}
+      {% if earlier %}<section class="card"><h2>Earlier requests</h2><ul class="list">{% for c in earlier %}<li><div class="grow"><a href="{% url 'volunteer_call' c.pk %}">{{ c.what }}</a><div class="small muted">{{ c.needed_on|date:"M j, Y" }}</div></div>{% if c.state == "done" %}{% status "done" "Done" %}{% else %}{% status "closed" "Canceled" %}{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+    </div>
+    <aside>
+      <section class="card"><h2>On the list</h2>{% if backups %}<ul class="list">{% for b in backups %}<li><div class="grow">{{ b.person.display_name }}</div>{% if runs %}<form method="post" action="{% url 'volunteer_backup' activity.pk %}" class="inline">{% csrf_token %}<button type="submit" name="off" value="{{ b.person_id }}" class="link" aria-label="Take {{ b.person.display_name }} off the list">Take off</button></form>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="small muted">Nobody yet.</p>{% endif %}</section>
+      {% include "operations/volunteering/_job.html" %}
+      <p class="small muted">{% if activity.rain_helpers %}Asks for {{ activity.rain_helpers }} helper{{ activity.rain_helpers|pluralize }} after heavy rain · {% endif %}{% if activity.photo_required %}a photo to record it{% else %}no photo needed{% endif %} · {% if activity.show_names %}helpers see each other's first names{% else %}names hidden from neighbors{% endif %}.</p>
+    </aside>
+  </div>
+{% endblock %}

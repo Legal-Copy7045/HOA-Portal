@@ -8,6 +8,7 @@ accepted only for a question asked in this session.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 
 from django.contrib.auth.decorators import login_required
@@ -17,7 +18,7 @@ from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.views.decorators.http import require_POST
 
-from community import assistant, assistant_insights
+from community import assistant, assistant_insights, howtos
 from core import policy
 
 SESSION_KEY = "assistant_asked"
@@ -40,20 +41,28 @@ def _context(request, **extra) -> dict:
 # the answers shown, never stored anywhere else.
 HISTORY_KEY = "assistant_history"
 HISTORY_KEEP = 6
+LAST_KEY = "assistant_last_number"
 
 
 def _answer_text(answer) -> str:
-    if answer.outcome == "failed":
+    if answer.outcome == "failed" and not (answer.near or answer.board_mode):
         return "(The help assistant couldn't answer just then.)"
     lines = []
     if answer.summary:
         lines.append(answer.summary)
+    for steps in answer.steps:
+        lines.append(f"{steps.title}:\n{steps.text}")
+    lines += [f"{task}: {who}." for task, who in answer.others]
     for q in answer.quotes:
         lines.append(f"{q.label}: {q.text}")
     for mine in (answer.mine, answer.budget):
         if mine is not None:
             lines.append(mine.heading)
             lines += [line.text for line in mine.lines]
+    if answer.near:
+        lines.append("Not found. The closest steps: " + "; ".join(s.title for s in answer.near))
+    if answer.board_mode:
+        lines.append(f"The steps are in {answer.board_mode}.")
     if not lines:
         lines.append("Not found in the Help guide or the community's documents.")
     return "\n".join(lines)[:1500]
@@ -75,9 +84,16 @@ def _remember(request, question, answer) -> int | None:
         return None
     if answer.outcome in ("about_me", "playful"):
         return None  # release 0.132.0 review BUG-005: nothing for the board in it
-    history = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
-    n = max([h.get("n", 0) for h in history] + [0]) + 1
-    history.append({"n": n, "q": question[:500], "a": _answer_text(answer)})
+    access = _access(request)
+    history = _kept_history(request, access)
+    # Counted over every exchange, also one from other access: a number is never used
+    # twice, or a Send form opened before would carry another conversation.
+    n = 1 + max(
+        [h.get("n", 0) for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
+        + [request.session.get(LAST_KEY, 0)]
+    )
+    request.session[LAST_KEY] = n
+    history.append({"n": n, "q": question[:500], "a": _answer_text(answer), "s": access})
     request.session[HISTORY_KEY] = history[-HISTORY_KEEP:]
     return n
 
@@ -169,6 +185,7 @@ def about_acorn(request):
         _context(
             request,
             limits=assistant.limits(),
+            reads_manuals=policy.BOARD in policy.roles_for(request.user).groups,
             look_words=acorn_looks.about_me(request),
             # D-ACORN-WEATHER: whether the helper may mention the weather.
             weather_on=acorn_weather.on(),
@@ -203,6 +220,46 @@ CARRY_MAX = 60_000  # characters in all
 CARRY_FEATURES = ("vendor_reviews", "owner_budget")
 
 
+def _stable(value):
+    """``value`` with every set in order: a set of words prints in another order after
+    each restart of the portal."""
+    if isinstance(value, (set, frozenset)):
+        return sorted((_stable(v) for v in value), key=repr)
+    if dataclasses.is_dataclass(value):
+        return [(f.name, _stable(getattr(value, f.name))) for f in dataclasses.fields(value)]
+    if isinstance(value, dict):
+        return sorted(((repr(k), _stable(v)) for k, v in value.items()), key=repr)
+    if isinstance(value, (list, tuple)):
+        return [_stable(v) for v in value]
+    return value
+
+
+def _access(request) -> str:
+    """What the person may see right now, whichever helper answers: an exchange kept for
+    Send to the board is shown and sent only while this is unchanged."""
+    import hashlib
+
+    from core import features, navigation
+    from payments.services import online_payments_enabled
+
+    parts = (
+        _stable(policy.roles_for(request.user)),
+        # Board permissions can change what a role may do (#571).
+        tuple(howtos.may_take(request.user)),
+        # The steps of a how-to go with its switch too (D-ASSISTANT-HOWTO).
+        tuple(features.enabled(key, request) for key in (*CARRY_FEATURES, *howtos.switches())),
+        # Nor steps to pay once no payment can be taken (no usable key).
+        online_payments_enabled(request),
+        _stable(navigation.mode_flips(request)),
+    )
+    return hashlib.sha256(repr(parts).encode()).hexdigest()
+
+
+def _kept_history(request, access: str) -> list[dict]:
+    rows = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
+    return [h for h in rows if h.get("s") == access]
+
+
 def _scope(request) -> str:
     """What the person may see right now (their roles: homes, accounts, offices, committees,
     a preview). A carried answer about their account is only replayed while this is unchanged
@@ -216,16 +273,9 @@ def _scope(request) -> str:
     import hashlib
 
     from community import helpers
-    from core import features, navigation
 
     v = helpers.visit(request)
-    parts = (
-        policy.roles_for(request.user),
-        tuple(features.enabled(key, request) for key in CARRY_FEATURES),
-        navigation.mode_flips(request),
-        v.key,
-        v.art,
-    )
+    parts = (_access(request), v.key, v.art)
     return hashlib.sha256(repr(parts).encode()).hexdigest()
 
 
@@ -302,6 +352,8 @@ def assistant_asked(request):
     rows = recent
     if outcome in AssistantQuestion.Outcome.values:
         rows = rows.filter(outcome=outcome)
+    elif outcome == "unanswered":  # what Helper insights counts (#378 SIR-505)
+        rows = rows.filter(outcome__in=assistant_insights.GAPS)
     # A topic from Helper insights' "Worth a look" (D-HELPER-INSIGHTS).
     topic = request.GET.get("topic", "")
     if topic in assistant_insights.TOPIC_LABELS:
@@ -355,7 +407,7 @@ def assistant_send(request, pk: int):
         # conversation was kept; it is dropped, never shown or sent.
         request.session.pop(HISTORY_KEY, None)
         raise Http404
-    history = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
+    history = _kept_history(request, _access(request))
     upto = [h for h in history if h.get("n", 0) <= n]
     if not upto or upto[-1].get("n") != n or not assistant.can_send_to_board(request.user):
         raise Http404
@@ -432,3 +484,168 @@ def helper_insights(request):
     response = render(request, "community/assistant/insights.html", data)
     patch_cache_control(response, private=True, no_store=True)
     return response
+
+
+def _already_answered(request, form: dict, back: str):
+    """Someone answered it first. The same answer again is done; another one opens the guide's
+    form for the answer there, with what was typed under it, so no words are lost (#378)."""
+    from django.contrib import messages
+    from django.urls import reverse
+
+    from community import community_guide as cg
+    from community import guide_catalogue as catalogue
+
+    guidance = form["kind"] == "guidance"
+    entry = cg.answer_to(form["question"], guidance=guidance)
+    # As the guide saves it: a form sends its line breaks as two characters.
+    typed = form["answer"].replace("\r\n", "\n").strip()
+    # Every wording sent with it too, so none of the group comes up as unanswered again.
+    wordings = (entry.wordings or "").splitlines() if entry else []
+    before = len(wordings)
+    known = {cg._as_saved(w) for w in [entry.question if entry else "", *wordings]}
+    for line in [form["question"], *(form.get("wordings") or "").splitlines()]:
+        if line.strip() and cg._as_saved(line) not in known:
+            known.add(cg._as_saved(line))
+            wordings.append(line.strip())
+    said = cg.answered_words(form["question"])
+    if not typed or (entry is not None and typed in entry.note and len(wordings) == before):
+        messages.info(request, said)
+        return redirect(back + "#unanswered")
+    if entry is None:
+        # An answer where there is guidance, or the other way round: never joined, as owners
+        # read one and not the other. The form keeps what was typed and says what to do.
+        response = render(
+            request,
+            "community/community_guide/answer_form.html",
+            {
+                "item": None,
+                "form": form,
+                "error": f"{said} Nothing is saved yet.".strip(),
+                "match": None,
+                "sections": [*catalogue.SECTIONS, catalogue.QA_SECTION],
+                "check_choices": cg.CHECK_CHOICES,
+                "history": [],
+                "form_action": reverse("community_guide_answer"),
+            },
+            status=409,
+        )
+        patch_cache_control(response, private=True, no_store=True)
+        return response
+    response = render(
+        request,
+        "community/community_guide/answer_form.html",
+        {
+            "item": cg.get_item(entry.key),
+            "form": {
+                "question": entry.question,
+                "answer": entry.note if typed in entry.note else f"{entry.note}\n\n{typed}",
+                # Not cut: with too many, saving says so and the board picks.
+                "wordings": "\n".join(wordings),
+                "section": entry.section,
+                "runner": entry.runner,
+                "link": entry.link,
+                "check_months": str(entry.check_months),
+                "count": "",
+                "kind": form["kind"],
+            },
+            "error": "This question was answered in the meantime. Nothing is saved yet: that "
+            "answer is below, with yours under it. Keep what is right, then save, or cancel.",
+            "match": None,
+            "sections": [*catalogue.SECTIONS, catalogue.QA_SECTION],
+            "check_choices": cg.CHECK_CHOICES,
+            "history": [],
+            "form_action": reverse("community_guide_answer", args=[entry.key]),
+        },
+        status=409,
+    )
+    patch_cache_control(response, private=True, no_store=True)
+    return response
+
+
+@login_required
+@require_POST
+def helper_insights_answer(request):
+    """Teach the helper in one step from Helper insights (owner 2026-12-20: "help easily
+    tune the AI with topics that get asked. It has to be easy"): a group of questions it
+    couldn't answer, answered right there, becomes a Community guide question and answer
+    with those wordings, which the helper reads from then on. The sysadmin page's action,
+    for who may also edit the guide (the board): ``community_guide.save_answer`` checks
+    and audits it as the guide's own form does."""
+    from django.contrib import messages
+    from django.urls import reverse
+
+    from community import community_guide as cg
+    from community import guide_catalogue as catalogue
+
+    policy.require(request.user, assistant_insights.PERMISSION)
+    policy.require(request.user, cg.EDIT)
+    form = {
+        # Acorn keeps questions up to 300 characters; the guide's question is shorter, and
+        # is_answered compares the same cut, so the group leaves the list once answered.
+        "question": request.POST.get("question", "").strip()[: cg.MAX_QUESTION].strip(),
+        "answer": request.POST.get("answer", ""),
+        "wordings": request.POST.get("wordings", ""),
+        "section": "qa",
+        "runner": "",
+        "link": "",
+        "check_months": "12",
+        "count": "",
+        # "Exact answer" or "Guidance for Acorn" (D-ACORN-GUIDANCE, owner 2026-12-21).
+        "kind": "guidance" if request.POST.get("kind") == "guidance" else "answer",
+    }
+    guidance = form["kind"] == "guidance"
+    try:
+        days = int(request.POST.get("days") or 30)
+    except ValueError:
+        days = 30
+    back = reverse("helper_insights") + (
+        f"?days={days}" if days in assistant_insights.PERIODS and days != 30 else ""
+    )
+    # Already answered (a second Save, or another board member first): never a second
+    # live answer to one question (stand-in review SIR-003/502).
+    if form["question"].strip() and cg.is_answered(form["question"]):
+        return _already_answered(request, form, back)
+    try:
+        cg.save_answer(
+            None,
+            question=form["question"],
+            answer=form["answer"],
+            wordings=form["wordings"],
+            actor=request.user,
+            request=request,
+            refuse_answered=True,
+            guidance=guidance,
+        )
+    except cg.AlreadyAnswered:
+        return _already_answered(request, form, back)
+    except cg.GuideError as exc:
+        # The guide's own form, filled in as typed, says what to change: nothing is lost.
+        response = render(
+            request,
+            "community/community_guide/answer_form.html",
+            {
+                "item": None,
+                "form": form,
+                "error": str(exc),
+                "match": None,
+                "sections": [*catalogue.SECTIONS, catalogue.QA_SECTION],
+                "check_choices": cg.CHECK_CHOICES,
+                "history": [],
+                # Sent again, it goes to the guide's own form, which keeps every field.
+                "form_action": reverse("community_guide_answer"),
+            },
+            status=400,
+        )
+        patch_cache_control(response, private=True, no_store=True)
+        return response
+    if guidance:
+        messages.success(
+            request,
+            "Guidance saved to the Community guide. The helper follows it for questions like "
+            "this from now on.",
+        )
+        return redirect(back + "#unanswered")
+    messages.success(request, "Saved to the Community guide. The helper answers it from now on.")
+    for w in cg.warnings(form["answer"]):
+        messages.warning(request, w)
+    return redirect(back + "#unanswered")

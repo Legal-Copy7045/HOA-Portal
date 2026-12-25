@@ -18,21 +18,64 @@ set -euo pipefail
 SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 MARKER="${HOA_REBOOT_MARKER:-/var/lib/hoa-portal/reboot-pending}"
 
+# What must not be cut off by a restart: its name, or nothing.
+busy() {
+  local unit
+  for unit in hoa-backup.service hoa-portal-update.service; do
+    if systemctl is-active --quiet "$unit" 2>/dev/null; then
+      echo "$unit"
+      return 0
+    fi
+  done
+  if pgrep -f 'infra/poc/(restore-portal|restore-drill|update-portal|backup)\.sh' >/dev/null 2>&1; then
+    echo "a backup, restore or update"
+  fi
+}
+
+# The server agent's lock (portal-agent.sh): once held here, no server task runs
+# and none starts before the restart. The agent runs every minute, so this waits
+# a moment for it to finish.
+hold_agent() {
+  exec 9>"${HOA_AGENT_LOCK:-/run/hoa-portal-agent.lock}"
+  flock -w "${HOA_REBOOT_LOCK_WAIT:-50}" 9
+}
+
+# What the restart waits for now, or nothing (then the agent's lock is held).
+waiting_for() {
+  what="$(busy)"
+  [ -z "$what" ] || return 0
+  if ! hold_agent; then what="a server task"; return 0; fi
+  what="$(busy)"  # a backup may have begun while this waited
+  [ -z "$what" ] || flock -u 9
+}
+
 if [ "${1:-}" = "--now" ]; then
+  # The nightly backup may have started in the last minute, and while it runs the
+  # agent may have begun another server task: wait for both, up to
+  # three hours, then give up: the marker says so, and the agent's next run
+  # puts it on the task (host-tasks.sh host_task_after_reboot).
+  tries="${HOA_REBOOT_TRIES:-180}"
+  while waiting_for; [ -n "$what" ]; do
+    if [ "$tries" -le 0 ]; then
+      read -r id at _ <"$MARKER" || true
+      printf '%s %s given-up\n' "${id:-}" "${at:-}" >"$MARKER"
+      echo "Not restarted: $what is still running." >&2
+      exit 3
+    fi
+    tries=$((tries - 1))
+    # For a server task its lock was waited for already; a short pause all the
+    # same, or a lock that can't be opened would use up every try at once.
+    if [ "$what" = "a server task" ]; then sleep "${HOA_REBOOT_TASK_WAIT:-10}"; else sleep "${HOA_REBOOT_WAIT:-60}"; fi
+  done
   sync
   exec systemctl reboot
 fi
 
 TASK="${1:-}"
 [[ "$TASK" =~ ^[0-9]{1,18}$ ]] || { echo "Refusing: the task id is a number." >&2; exit 2; }
-for unit in hoa-backup.service hoa-portal-update.service; do
-  if systemctl is-active --quiet "$unit" 2>/dev/null; then
-    echo "Refusing: $unit is running; restart the server once it has finished." >&2
-    exit 3
-  fi
-done
-if pgrep -f 'infra/poc/(restore-portal|restore-drill|update-portal|backup)\.sh' >/dev/null 2>&1; then
-  echo "Refusing: a backup, restore or update is running; restart the server once it has finished." >&2
+what="$(busy)"
+if [ -n "$what" ]; then
+  echo "Refusing: $what is running; restart the server once it has finished." >&2
   exit 3
 fi
 mkdir -p "$(dirname "$MARKER")"

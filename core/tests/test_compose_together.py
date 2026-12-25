@@ -65,6 +65,17 @@ def test_a_one_file_compose_file_is_replaced_in_place(tmp_path):
     assert oct(env.stat().st_mode & 0o777) == "0o600"
 
 
+@needs_bash
+def test_a_settings_file_that_cannot_be_written_stops_the_script(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("A=1\nCOMPOSE_FILE=docker-compose.yml\n")
+    result = _lib(
+        'set -e; mktemp() { return 1; }; ensure_compose_file "$1"; echo went on', str(env)
+    )
+    assert result.returncode != 0 and "went on" not in result.stdout
+    assert env.read_text() == "A=1\nCOMPOSE_FILE=docker-compose.yml\n"
+
+
 def test_new_and_existing_installs_get_both_files():
     make_env = (POC / "make-env.sh").read_text()
     assert f"\nCOMPOSE_FILE={BOTH}\n" in make_env

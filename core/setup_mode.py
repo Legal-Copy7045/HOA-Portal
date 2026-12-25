@@ -13,12 +13,14 @@ While it is on:
   a ``core.SoloApproval`` (append-only) and the audit event
   ``setup_mode.approved_alone``: pages say "approved alone in setup mode";
 * a delayed-with-notice action (``core/delayed.py``) takes effect at once;
-* so that no real money moves while one person holds every power, Keys and
-  connections refuses Stripe live keys (``sk_live_``/``rk_live_``) and a
-  SimpleFIN Setup Token or Access URL for any bridge but SimpleFIN's demo
-  bridge (checked before the token is claimed, D123), and automatic payment
-  charges and disbursement checks that would move real money (a live Stripe
-  key, or the production deployment) are refused (:func:`refuse_real_money`).
+* so that no real money moves while one person holds every power, Allow live
+  payments can't be switched on, so a live Stripe payments key can be saved
+  but takes no payment (D-LIVE-KEY-EARLY); Keys and connections refuses a
+  live key for a Stripe financial account and a SimpleFIN Setup Token or
+  Access URL for any bridge but SimpleFIN's demo bridge (checked before the
+  token is claimed, D123), and one-time payments, automatic payment charges
+  and disbursement checks that would move real money (a live Stripe key, or
+  the production deployment) are refused (:func:`refuse_real_money`).
 
 What it never changes: own-matter refusals (``core/conflicts.py``: nobody
 advances their own home's matter), self-grants, the manager never decides,
@@ -98,6 +100,15 @@ def on() -> bool:
         SetupModeEvent.Kind.STARTED,
         SetupModeEvent.Kind.REENTERED,
     )
+
+
+def first_setup() -> bool:
+    """The first setup after a fresh install, not setup mode entered or opened again."""
+    from core import request_cache
+    from core.models import SetupModeEvent
+
+    event = request_cache.remember("setup_mode.latest", latest)
+    return event is not None and event.kind == SetupModeEvent.Kind.STARTED
 
 
 def _audit(event, actor=None, request=None, outcome="success", **metadata):
@@ -241,11 +252,16 @@ def fresh_needed_words() -> str:
 def refusal(words: str) -> str:
     """``words`` (why a second person is needed), plus how setup mode or the
     sole board member rule (D177) helps when it applies."""
-    from core import sole_board
+    from core import fresh_resume, sole_board
 
-    if sole_board.asked_without_check(getattr(sole_board.current_request(), "user", None)):
-        return f"{words} {sole_board.fresh_needed_words()}"
-    return f"{words} {fresh_needed_words()}" if on() else words
+    user = getattr(sole_board.current_request(), "user", None)
+    if sole_board.asked_without_check(user):
+        return f"{words} {fresh_resume.offer(sole_board.fresh_needed_words())}"
+    # Never told to someone it can't help (the manager; a board member who did
+    # not reopen setup mode).
+    if on() and (user is None or may_use_alone(user)):
+        return f"{words} {fresh_resume.offer(fresh_needed_words())}"
+    return words
 
 
 def _target(obj) -> tuple[str, str]:
@@ -348,7 +364,7 @@ def check_complete(*, actor=None, request=None):
             "Initial setup mode has ended",
             "Every step of the Setup guide is complete, so initial setup mode switched "
             "off by itself. From now on actions that need two people need two board members "
-            "again, waiting periods apply, and live payment keys can be entered.",
+            "again, waiting periods apply, and a sysadmin can switch on Allow live payments.",
         )
     return row
 
@@ -409,8 +425,8 @@ def reenter(*, actor, request, reason: str = ""):
         _tell_board(
             "Initial setup mode was entered again",
             f"{_name(actor)} entered initial setup mode again on the test server ({reason}). "
-            "Until it ends, one board member can approve everything and live payment keys "
-            "are refused. It ends when setup is complete or a board member ends it.",
+            "Until it ends, one board member can approve everything and live payments "
+            "can't be switched on. It ends when setup is complete or a board member ends it.",
         )
     return row
 
@@ -508,7 +524,13 @@ def _apply_reopen(action) -> str:
         f"{_name(approver)} agreed, so it is on again for at most {REOPEN_HOURS} hours. Until "
         "it ends, either of them, with a fresh passkey or app check, can approve anything that "
         "needs a second person, and notice periods take effect at once. Disbursement checks "
-        "and new live payment keys are refused; owners' payments keep working. It ends after "
+        "and new live payment keys are refused; "
+        + (
+            "live payments are off and can't be switched on until it ends"
+            if _live_payments_off()
+            else "owners' payments keep working"
+        )
+        + ". It ends after "
         f"{REOPEN_HOURS} hours, when the new Setup guide run is complete, or when a board "
         "member ends it.",
     )
@@ -581,20 +603,24 @@ def _name(user) -> str:
 
 
 def refuse_live_keys(service_key: str, values: dict) -> None:
-    """Keys and connections: in setup mode, no Stripe live key and no bank
-    feed but SimpleFIN's demo bridge."""
+    """Keys and connections, in setup mode: live payments can't be switched
+    on, no live Stripe financial account key and no bank feed but
+    SimpleFIN's demo bridge. In the first setup a live payments key is
+    accepted, because nothing can be charged with it (D-LIVE-KEY-EARLY); in
+    one two board members reopened (D-SETUPREOPEN) owners may already be
+    paying, so it is refused, live payments on or off: one person could
+    otherwise change where owners' payments go."""
     from core.credentials import CredentialError
 
     if not on():
         return
     if service_key == "stripe":
         key = str(values.get("STRIPE_SECRET_KEY") or "").strip()
-        if key.startswith(LIVE_STRIPE_PREFIXES):
+        if key.startswith(LIVE_STRIPE_PREFIXES) and reopened():
             _audit("setup_mode.refused", what="stripe_live_key")
             raise CredentialError(
-                "Initial setup mode is on, so live Stripe keys are refused: one person can "
-                "approve everything until setup is complete. Use a test key (rk_test_...) now "
-                "and enter the live key after setup mode ends."
+                "Setup mode was reopened, so a new live Stripe key is refused: one person could "
+                "change where owners' payments go. Enter it after setup mode ends."
             )
     live = str(values.get("PAYMENTS_LIVE_ALLOWED")).lower() == "true"
     if service_key == "payments_live" and live:
@@ -645,7 +671,7 @@ def refuse_live_simplefin(value: str) -> None:
 # Owner 2026-12-13 (decision card): while setup mode is REOPENED on a live
 # portal, owners' payments keep working (Pay online, saved-bank payments,
 # automatic payments, and the payment sync that records them). Disbursement
-# checks and new live keys stay refused, as in the first setup.
+# checks and new live keys stay refused.
 OWNER_PAYMENTS = ("one_time_checkout", "autopay_charge")
 
 
@@ -701,6 +727,8 @@ def banner(request) -> dict | None:
 
         data = {
             "text": BANNER,
+            "reopened": reopened(),
+            "payments_off": _live_payments_off(),
             "fresh": fresh_mfa.is_fresh(request),
             "board": _board(user),
         }
@@ -722,6 +750,14 @@ def solo_history(limit: int = 50) -> list:
     )
 
 
+def _live_payments_off() -> bool:
+    """On the live portal with Allow live payments off: a reopened setup mode then keeps
+    nobody's payments working (#482 SIR-6104)."""
+    from payments import providers
+
+    return providers.live_payments_wait()
+
+
 def status() -> dict:
     row = latest()
     return {
@@ -732,5 +768,6 @@ def status() -> dict:
         "reentry_allowed": reentry_allowed(),
         "pending_reopen": pending_reopen(),
         "reopened": reopened(),
+        "payments_off": _live_payments_off(),
         "at": timezone.now(),
     }

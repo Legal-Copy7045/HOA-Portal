@@ -14,11 +14,13 @@ from community import (
     merge_views,
     name_views,
     owner_setup_views,
+    privacy_views,
     profile_views,
     register_views,
     reservation_views,
     retention_views,
     rules_workbook_views,
+    scantext_views,
     setup_views,
     transfer_views,
     vendor_review_views,
@@ -123,9 +125,32 @@ urlpatterns = [
     # and Settings -> Export configuration.
     path("board/community-setup/import/", config_views.setup_import, name="setup_import"),
     path("settings/export-configuration/", config_views.config_export, name="config_export"),
+    # D-COMPARE: what is set differently on two portals (live and test).
+    path("settings/compare-portals/", config_views.config_compare, name="config_compare"),
     # B1 (owner 2026-12-12): every setting still needing a value or citation.
     path("board/community-setup/needs-attention/", setup_views.setup_needs, name="setup_needs"),
     path("board/community-setup/<slug:step>/", setup_views.setup_step, name="setup_step"),
+    # Scanned governing documents read twice and checked by the board (D-SCAN-TEXT).
+    path(
+        "board/community-setup/documents/scans/<int:pk>/",
+        scantext_views.scan_check,
+        name="setup_scan_check",
+    ),
+    path(
+        "board/community-setup/documents/scans/line/<int:pk>/",
+        scantext_views.scan_check_line,
+        name="setup_scan_check_line",
+    ),
+    path(
+        "board/community-setup/documents/scans/page/<int:pk>/picture/",
+        scantext_views.scan_page_picture,
+        name="setup_scan_page_picture",
+    ),
+    path(
+        "board/community-setup/documents/<int:pk>/read-scan/",
+        scantext_views.scan_read_again,
+        name="setup_scan_read_again",
+    ),
     path("board/branding/", branding_views.branding_settings, name="branding_settings"),
     path("board/clarity/", clarity_views.clarity_settings, name="clarity_settings"),
     # The lot map on the Neighbor directory (owner 2026-12-10): street names.
@@ -221,6 +246,11 @@ urlpatterns = [
     path("help/assistant/asked/", assistant_views.assistant_asked, name="assistant_asked"),
     path("ops/helper/", assistant_views.helper_insights, name="helper_insights"),
     path(
+        "ops/helper/answer/",
+        assistant_views.helper_insights_answer,
+        name="helper_insights_answer",
+    ),
+    path(
         "help/assistant/send/<int:pk>/",
         assistant_views.assistant_send,
         name="assistant_send",
@@ -282,12 +312,16 @@ urlpatterns = [
     ),
     # D-WEATHER-WIDGET: before help/<slug>/.
     path("weather/", weather_views.weather_page, name="weather_page"),
+    path("weather/radar.webp", weather_views.weather_radar, name="weather_radar"),
     path("help/weather/", weather_views.weather_help, name="weather_help"),
     path(
         "help/community/manage/export/",
         guide_views.community_guide_export,
         name="community_guide_export",
     ),
+    # D-PRIVACY-POLICY: the public policy; a board member edits it.
+    path("privacy/", privacy_views.privacy_page, name="privacy_policy"),
+    path("privacy/edit/", privacy_views.privacy_edit, name="privacy_policy_edit"),
     path("help/<slug:slug>/", help_views.help_topic, name="help_topic"),
     path("help/<slug:slug>/text/", help_views.help_text_save, name="help_text_save"),
     path("welcome/", help_views.welcome, name="welcome"),

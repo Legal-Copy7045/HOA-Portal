@@ -8,6 +8,7 @@ The where-step is run here with bash for each case. No database needed."""
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess  # nosec B404 - runs the workflow's own step with bash
 from pathlib import Path
@@ -153,11 +154,84 @@ def test_the_pc_job_keeps_postgres_on_loopback_and_off_the_usual_port():
     db = next(s for s in job["steps"] if s.get("name") == "Throwaway database in memory")
     assert db["run"] == "bash .github/scripts/test_database.sh"
     script = Path(".github/scripts/test_database.sh").read_text()
-    assert '-p "127.0.0.1:${PGPORT}:5432"' in script
-    assert job["env"]["PGPORT"] == "55432"
+    # Run by hand: the PGPORT given. In a workflow (owner 2026-12-21, two hoa-local
+    # runners): Docker picks a free loopback port, handed on with DATABASE_URL.
+    assert 'publish="127.0.0.1:${PGPORT}:5432"' in script
+    assert 'publish="127.0.0.1::5432"' in script
+    assert '-p "$publish"' in script
+    publishes = re.findall(r'publish="([^"]*)"', script)
+    assert publishes and all(p.startswith("127.0.0.1:") for p in publishes), publishes
+    assert ":5432:5432" not in script
+    assert 'echo "PGPORT=$PGPORT"' in script
+    assert 'echo "DATABASE_URL=postgres://' in script
+    assert job["env"]["PGPORT"] == "55432"  # the hand-run default; never 5432
     assert job["env"]["DATABASE_URL"].endswith("@localhost:55432/hoa")
     migrations = next(s for s in job["steps"] if s.get("name") == "Missing migrations")
     assert migrations["if"] == "startsWith(matrix.shard, '0/')"  # once per run, either runner
+
+
+def test_each_run_gets_a_docker_network_of_its_own():
+    """2026-12-22: two Docker engines on the PC (one per WSL distribution, one shared
+    network) both gave their database 172.17.0.2, and one run reached the other's server."""
+    script = Path(".github/scripts/test_database.sh").read_text()
+    assert 'docker network create --label hoa-test-database --subnet "$subnet" "$PG_NAME"' in script
+    assert 'docker run -d --name "$PG_NAME" --network "$PG_NAME"' in script
+    assert "ip -4 route" in script  # another engine's networks show only there
+    for workflow in ("ci.yml", "mutation.yml", "test-template.yml"):
+        text = (Path(".github/workflows") / workflow).read_text()
+        removed = re.findall(
+            r"docker (rm -f|network rm) (hoa-\S+-postgres-\$\{\{ github.run_id \}\})", text
+        )
+        assert [r[0] for r in removed] == ["rm -f", "network rm"], workflow  # in this order
+        assert len({r[1] for r in removed}) == 1, workflow
+
+
+def test_main_refreshes_the_test_template_after_each_merge():
+    """Owner 2026-12-22: one small job of its own workflow, never the suite, never holding a
+    release back (review SIR-515/520: in ci.yml it kept main's push run open)."""
+    text = Path(".github/workflows/test-template.yml").read_text()
+    workflow = yaml.safe_load(text)
+    assert workflow[True] == {"push": {"branches": ["main"]}, "workflow_dispatch": None}
+    assert workflow["concurrency"]["cancel-in-progress"] is True
+    assert workflow["permissions"] == {"contents": "read"}
+    (job,) = workflow["jobs"].values()
+    assert job["runs-on"] == ["self-hosted", "hoa-local"]
+    assert job["if"] == "github.ref == 'refs/heads/main' && vars.LOCAL_RUNNER != 'off'"
+    shard = _ci()["jobs"]["test-shard"]
+    runs = [s["run"] for s in job["steps"] if "pytest" in s.get("run", "")]
+    assert len(runs) == 1 and runs[0].count("::") == 1  # one test, which makes the template
+    folder = "regression/out/test-template"
+
+    def caches(steps):
+        found = [s for s in steps if s.get("with", {}).get("path") == folder]
+        assert all(s["continue-on-error"] is True for s in found)
+        return [(s["uses"].split("@")[0].rsplit("/", 1)[1], s["with"]) for s in found]
+
+    # Main keeps main's; a pull request reads main's, then its own, and keeps only its own.
+    main_reads, main_keeps = caches(job["steps"])
+    assert main_reads[1]["restore-keys"] == "test-template-main2-"
+    assert main_keeps[0] == "save" and main_keeps[1]["key"].startswith("test-template-main2-")
+    reads, own, keeps = caches(shard["steps"])
+    # A pull request's own is kept apart by the kind of runner (0.160.0 review EXP-001).
+    where = "contains(needs.changes.outputs.test_runner, 'hoa-local') && 'pc' || 'github'"
+    pull = "test-template-pr-${{ github.event.pull_request.number }}-${{ " + where + " }}-"
+    assert reads[1]["restore-keys"] == "test-template-main2-" and own[1]["restore-keys"] == pull
+    assert keeps[0] == "save" and keeps[1]["key"].startswith(pull)
+    # Nothing a pull request's job can write on the PC goes into main's (EXP-002).
+    (build,) = [s for s in job["steps"] if s.get("name") == "Build the template"]
+    assert build["env"] == {
+        "HOA_TEST_TEMPLATE_STORE": "${{ runner.temp }}/template-store",
+        "HOA_TEST_TEMPLATE_STORE_WRITE": "1",
+    }
+    assert "cache: pip" not in text and "--no-cache-dir --require-hashes" in text
+    assert 'python -m venv "$RUNNER_TEMP/template-venv"' in text
+    # The same database, roles and image, or the fingerprints would never match.
+    assert job["env"].items() <= shard["env"].items()
+    images = [
+        next(s for s in steps if s.get("name") == "Throwaway database in memory")["env"]["PG_IMAGE"]
+        for steps in (job["steps"], shard["steps"])
+    ]
+    assert images[0] == images[1]
 
 
 def test_the_owner_and_developer_docs_explain_the_runner():
@@ -333,7 +407,11 @@ def test_a_release_review_note_keeps_the_tests_on_the_pc(tmp_path):
 def test_an_unknown_file_starts_every_slow_group_but_not_pins(tmp_path):
     out = _changes_for(tmp_path, ["something/new.unknownext"])
     assert out["pins"] == "false"
-    assert all(v == "true" for k, v in out.items() if k not in ("pins", "full", "release"))
+    assert all(
+        v == "true"
+        for k, v in out.items()
+        if k not in ("pins", "full", "release", "release_pr", "apps")
+    )
 
 
 def test_a_pinned_file_after_an_unknown_one_still_counts(tmp_path):
@@ -485,18 +563,22 @@ def test_a_manual_run_can_ask_for_release_readiness():
     assert env["HOA_TEST_DB_TEMPLATE"] == "${{ inputs.readiness && '0' || '1' }}"
 
 
-def test_the_full_run_leaves_out_only_what_passed_in_the_affected_step():
-    """0.91.1 (release speed-up D): one file, written by the affected step and
-    read by the whole-suite step of the same job."""
+def test_the_affected_tests_run_first_inside_the_one_full_run():
+    """D-CI-HALF (owner 2026-12-21): no separate "Affected tests first" step collecting the
+    suite a second time; the affected list is written, then the one pytest run puts those
+    tests right after the last failures (core/tests/failfast.py). Every test runs once."""
     steps = {s.get("name"): s for s in _ci()["jobs"]["test-shard"]["steps"]}
-    out = steps["Affected tests first"]["env"]["HOA_TEST_PASSED_OUT"]
-    assert out == "${{ runner.temp }}/affected-passed.json"
-    # Never for the readiness run: every test in its shuffled order (0.91.1 review BUG-001).
-    assert steps["pytest"]["env"]["HOA_TEST_PASSED_IN"] == (
-        "${{ !inputs.readiness && format('{0}/affected-passed.json', runner.temp) || '' }}"
+    assert "Affected tests first" not in steps
+    affected = steps["Affected tests (they run first)"]
+    assert "affected_tests.py --base" in affected["run"] and "pytest" not in affected["run"]
+    assert affected["if"] == "steps.plan.outputs.mode != 'rerun'"
+    env = steps["pytest"]["env"]
+    assert env["HOA_TEST_AFFECTED_FILE"] == (
+        "${{ steps.plan.outputs.mode != 'rerun' && format('{0}/affected.txt', runner.temp) || '' }}"
     )
-    assert "HOA_TEST_PASSED_IN" not in steps["Affected tests first"]["env"]
-    assert steps["Affected tests first"]["env"]["SCENARIO_RESULTS_TAG"] == "affected"
+    assert "HOA_TEST_PASSED_IN" not in env  # nothing ran before: nothing to leave out
+    # One run; a second only when a release rerun could not run (exit 4 or 5).
+    assert steps["pytest"]["run"].count("pytest -p no:cacheprovider") == 2
 
 
 def test_the_pr_walk_keeps_its_tools_and_sign_ins_to_itself():
@@ -517,3 +599,134 @@ def test_the_pr_walk_keeps_its_tools_and_sign_ins_to_itself():
         '"$RUNNER_TEMP/walk-tools"',
     ):
         assert name in clean["run"], name
+
+
+def _run_test_database(tmp_path, **extra) -> tuple[str, dict, str]:
+    """Run .github/scripts/test_database.sh with stand-in docker, psql and
+    pg_isready on PATH (nothing is started); return docker's arguments, the
+    variables handed to later steps (GITHUB_ENV) and the script's output."""
+    import os
+
+    bash = shutil.which("bash")
+    if bash is None:  # every runner (GitHub's and the PC's WSL) has bash
+        pytest.fail("bash is needed to run the workflow's database script")
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    log = tmp_path / "docker.log"
+    (stubs / "docker").write_text(
+        "#!/bin/bash\n"
+        f'echo "$*" >> "{log}"\n'
+        'case "$1" in port) echo "127.0.0.1:49731";; run) echo cid;; esac\n'
+        "exit 0\n"
+    )
+    (stubs / "pg_isready").write_text("#!/bin/bash\nexit 0\n")
+    (stubs / "psql").write_text(
+        "#!/bin/bash\n"
+        'case "$*" in *max_locks_per_transaction*) echo 512;; *"SHOW fsync"*) echo off;; '
+        "*) cat >/dev/null;; esac\n"
+    )
+    for stub in stubs.iterdir():
+        stub.chmod(0o755)
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("GITHUB_", "RUNNER_", "HOA_", "PG", "DATABASE_URL"))
+    }
+    env.update(
+        PATH=f"{stubs}:{env.get('PATH', '/usr/bin:/bin')}",
+        PG_IMAGE="localhost/pg:test",
+        PG_NAME="hoa-ci-postgres-1",
+        PGHOST="localhost",
+        PGPORT="55432",
+        PGPASSWORD="ci-superuser",  # nosec B106 - CI's throwaway values (ci.yml)
+        HOA_DB_NAME="hoa",
+        HOA_OWNER_DB_USER="hoa_owner",
+        HOA_OWNER_DB_PASSWORD="ci-owner",  # nosec B106 - CI's throwaway values (ci.yml)
+        HOA_APP_DB_USER="hoa_app",
+        HOA_APP_DB_PASSWORD="ci-app",  # nosec B106 - CI's throwaway values (ci.yml)
+    )
+    env.update(extra)
+    result = subprocess.run(  # noqa: S603  # nosec B603 - the repository's own script
+        [bash, ".github/scripts/test_database.sh"], env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    handed = {}
+    if extra.get("GITHUB_ENV"):
+        for line in Path(extra["GITHUB_ENV"]).read_text().splitlines():
+            key, _, value = line.partition("=")
+            handed[key] = value
+    return log.read_text(), handed, result.stdout
+
+
+def test_two_runs_on_the_pc_each_get_their_own_database_port(tmp_path):
+    """Owner 2026-12-21 (two hoa-local runners on Bruce): in a workflow run Docker
+    picks a free loopback port, and the later steps get it with DATABASE_URL, so
+    two runs at once never meet on 55432."""
+    github_env = tmp_path / "github_env"
+    github_env.write_text("")
+    docker, handed, out = _run_test_database(tmp_path, GITHUB_ENV=str(github_env))
+    run = next(line for line in docker.splitlines() if line.startswith("run "))
+    assert "-p 127.0.0.1::5432 " in run
+    assert "55432" not in run and run.count(" -p ") == 1
+    assert handed["PGPORT"] == "49731"
+    assert handed["DATABASE_URL"] == "postgres://hoa_owner:ci-owner@localhost:49731/hoa"
+    assert "127.0.0.1:49731" in out
+
+
+def test_run_by_hand_the_database_keeps_the_port_given(tmp_path):
+    docker, handed, _ = _run_test_database(tmp_path)
+    run = next(line for line in docker.splitlines() if line.startswith("run "))
+    assert "-p 127.0.0.1:55432:5432 " in run
+    assert not any(line.startswith("port ") for line in docker.splitlines())
+    assert handed == {}
+
+
+def test_the_pc_runners_can_share_one_state_folder(tmp_path):
+    """HOA_CI_STATE_DIR (each runner's .env on the PC): the kept template and the
+    last failures live in one folder the hoa-local runners share; without it,
+    beside the runner's own checkouts."""
+    github_env = tmp_path / "github_env"
+    common = {
+        "GITHUB_ENV": str(github_env),
+        "RUNNER_ENVIRONMENT": "self-hosted",
+        "RUNNER_WORKSPACE": str(tmp_path / "runner" / "_work" / "HOA-Portal"),
+        "GITHUB_JOB": "test-shard",
+        "GITHUB_REF": "refs/pull/7/merge",
+        "GITHUB_REPOSITORY": "o/r",
+    }
+    github_env.write_text("")
+    _, handed, _ = _run_test_database(tmp_path, **common, HOA_CI_STATE_DIR=str(tmp_path / "shared"))
+    assert handed["HOA_TEST_TEMPLATE_STORE"] == str(tmp_path / "shared" / "_hoa_test_template")
+    failfast = tmp_path / "shared" / "_hoa_test_failfast" / "o_r" / "pr-7.json"
+    assert handed["HOA_TEST_FAILFAST_FILE"] == str(failfast)
+    github_env.write_text("")
+    (tmp_path / "docker.log").unlink()
+    for stub in (tmp_path / "bin").iterdir():
+        stub.unlink()
+    (tmp_path / "bin").rmdir()
+    _, handed, _ = _run_test_database(tmp_path, **common)
+    beside = tmp_path / "runner" / "_work" / "_hoa_test_template"
+    assert handed["HOA_TEST_TEMPLATE_STORE"] == str(beside)
+
+
+def test_a_release_pull_request_and_the_changed_apps_are_named(tmp_path):
+    """D-CI-HALF: a pull request changing VERSION is a release (every page swept, fix
+    pushes rerun only what they need); the app folders it changes are listed, for the
+    sampled page sweeps (an app is a folder with apps.py)."""
+    out = _changes_for(
+        tmp_path, ["VERSION", "shop/apps.py", "shop/views.py", "templates/shop/x.html", "x/y.py"]
+    )
+    assert out["release_pr"] == "true"
+    assert out["apps"] == "shop"
+    out = _changes_for(tmp_path / "again", ["shop/apps.py", "docs/claude/x.md"])
+    assert out["release_pr"] == "false" and out["apps"] == "shop"
+
+
+def test_a_killed_jobs_database_is_removed_a_day_later():
+    """Catch-up #448 (SIR-513): only containers and networks this script made and labeled."""
+    script = Path(".github/scripts/test_database.sh").read_text()
+    assert script.count("--filter label=hoa-test-database") == 2
+    assert '--network "$PG_NAME" --label hoa-test-database' in script
+    assert "docker network create --label hoa-test-database" in script
+    assert "24 hours ago" in script and "until=24h" in script
+    assert "docker system prune" not in script and "container prune" not in script

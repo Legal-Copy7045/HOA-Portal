@@ -188,6 +188,14 @@ HUBS = {
             "portal the same way.",
         ),
         (
+            "Compare portals",
+            "config_compare",
+            "search",
+            "config.export",
+            "See what is set differently on another portal, such as the test one. "
+            "Changes nothing on either.",
+        ),
+        (
             "Demo data",
             "demo_data",
             "leaf",
@@ -212,6 +220,7 @@ TILE_GROUPS = {
     # D-CONFIG: the sysadmin's Site settings keeps Branding alone (its menu
     # links straight there); the sysadmin exports from Keys and connections.
     "config_export": frozenset({policy.BOARD}),
+    "config_compare": frozenset({policy.BOARD}),
     # D173: the board's and the sysadmin's Settings; staff reach it from the banner.
     "mail_hold": frozenset({policy.BOARD, policy.SYSADMIN}),
     # D181: the sysadmin opens Approval rules from Server instead.
@@ -249,7 +258,7 @@ SETTINGS_GROUPS = (
     ("Look and features", ("branding_settings", "lot_map_settings", "feature_settings")),
     (
         "Board rules and backup",
-        ("approval_rules", "board_permissions", "config_export", "demo_data"),
+        ("approval_rules", "board_permissions", "config_export", "config_compare", "demo_data"),
     ),
 )
 
@@ -345,8 +354,19 @@ SUBPAGES = {
     "inbox": ["requests"],
     # D124: a meeting's board agenda opens from the Board agenda.
     "board_agenda": ["agenda_item", "meeting_agenda"],
-    # The Annual Board Letter (D128): a year's letter and its sign-off page.
-    "presidents_letters": ["presidents_letter", "presidents_letter_sign"],
+    # D-LETTERS: a letter's page and its writing pages open from Board letters,
+    # and so do the Annual Board Letter's (D128), one type of board letter
+    # (D-LETTER-TYPES, owner 2026-12-22).
+    "board_letters": [
+        "board_letter",
+        "board_letter_new",
+        "board_letter_edit",
+        "presidents_letters",
+        "presidents_letter",
+        "presidents_letter_sign",
+    ],
+    # D-ESIGN-ART: My signature opens from My profile.
+    "my_profile": ["my_signature"],
     # D134: Decisions waiting for you opens from My items, the dashboard and
     # the board agenda; My items counts the same list.
     "my_items": ["decisions"],
@@ -362,17 +382,26 @@ SUBPAGES = {
     "vendor_review_moderation": ["vendor_review_merge"],
     # D-VOLUNTEER: an activity, a turn, a swap and the terms open from Volunteer;
     # an activity's committee view, setup and the terms from Volunteering.
-    "volunteer": ["volunteer_activity", "volunteer_turn", "volunteer_swap", "volunteer_terms"],
+    "volunteer": [
+        "volunteer_activity",
+        "volunteer_turn",
+        "volunteer_swap",
+        "volunteer_call",
+        "volunteer_terms",
+    ],
     "volunteer_board": [
         "volunteer_manage",
         "volunteer_new",
         "volunteer_edit",
+        "volunteer_shift_edit",
         "volunteer_terms_adopt",
     ],
     # 0.69.0 (owner 2026-12-03): one "Invitations" (Roll-out, Sign-ups and the
     # old Invitations page); the old addresses redirect there.
     "rollout": ["rollout_send", "rollout_remind", "rollout_letters", "rollout_letters_mailed"],
     "tasks": ["compliance"],
+    # D-ADD-DOC: opens from Documents and from a dashboard quick action.
+    "add_document": ["added_document", "added_letter", "added_arc"],
     # 0.89.0 (owner 2026-12-09): Our community is also the old About the
     # community hub; Board and committees, the neighbor directory and the
     # committee workspaces (WT-008) open from its cards.
@@ -393,6 +422,9 @@ SUBPAGES = {
     "sysadmin_home": [
         "sysadmin_area",
         "helper_insights",
+        "signin_insights",
+        "service_costs",
+        "password_purge",
         "system_status",
         "server_tasks",
         "ops_timeline",
@@ -407,6 +439,7 @@ SUBPAGES = {
         "backup_restore",
         "backup_schedule",
         "backup_now",
+        "emergency_sheet",
         "testers",
         "server_update_log",
     ],
@@ -414,7 +447,13 @@ SUBPAGES = {
     # (WT-007; since D-SYSADMIN on Task history, which Server tasks opens for
     # the board). 0.78.0: the log is on the Association overview.
     # D-SYSADMIN: the board reads the history and its areas from here.
-    "sysadmin_activity": ["server_tasks", "sysadmin_area", "incidents", "incident_detail"],
+    "sysadmin_activity": [
+        "server_tasks",
+        "sysadmin_area",
+        "emergency_sheet",
+        "incidents",
+        "incident_detail",
+    ],
     # Keys and connections' own pages (a sysadmin's menu entry since 0.56.0).
     "keys_connections": ["keys_service", "keys_change", "keys_bank_connections"],
     # Board Mode's voting tools (D116): the lists and detail pages of each kind.
@@ -479,6 +518,9 @@ SUBPAGES = {
         # Historic data (D129) and the board's Finance insights (D130).
         "historic_import",
         "finance_insights",
+        # D-SERVICE-COSTS: from the overview's card for the board; System
+        # administration's for a sysadmin (OWN_SUBPAGES).
+        "service_costs",
         # Financial controls (0.55.0).
         "bank_signers",
         "finance_duties",
@@ -487,6 +529,8 @@ SUBPAGES = {
         "investment_detail",
         # Go-live (D169): opening statements and possible double payments.
         "opening_statements",
+        # G4 (go-live plan): opening balances.
+        "ledger_opening_import",
         "double_payments",
     ],
 }
@@ -615,7 +659,7 @@ SECTION_HUBS = {
                 "sends",
                 "send",
                 "comms.view_deliveries",
-                "Every email and letter sent, with the service's reference and delivery.",
+                "Who was emailed or mailed, what about, when, and whether it was delivered.",
                 False,
             ),
             # 0.78.0: setting committees up (new, settings, members, retire) is
@@ -653,15 +697,6 @@ SECTION_HUBS = {
                 "paper-mail",
                 "mail.print",
                 "Letters, envelopes and labels for owners who get paper.",
-                False,
-            ),
-            # Documents to sign (D121): envelopes, standing acknowledgements.
-            (
-                "Signatures",
-                "signatures",
-                "signature",
-                "esign.view",
-                "Documents to sign and standing acknowledgments.",
                 False,
             ),
         ],
@@ -714,6 +749,14 @@ SECTION_HUBS = {
                 True,
             ),
             (
+                "Add a document",
+                "add_document",
+                "plus",
+                "document.add",
+                "Upload anything and be shown where it belongs, with the form filled in.",
+                False,
+            ),
+            (
                 "Resolutions and policies",
                 "resolutions?manage=1",
                 "file",
@@ -721,14 +764,24 @@ SECTION_HUBS = {
                 "Resolutions the board has passed and the policies in force.",
                 True,
             ),
-            # The Annual Board Letter (D128): once a year, so not in the menu.
+            # D-LETTERS: letters to people and companies outside the owner list,
+            # and the Annual Board Letter to every owner (D-LETTER-TYPES).
             (
-                "Annual Board Letter",
-                "presidents_letters",
-                "feather",
-                "letter.manage",
-                "The yearly letter to owners after the year-end close.",
-                False,
+                "Board letters",
+                "board_letters",
+                "email",
+                "letters.view",
+                "Letters in the board's name, and the Annual Board Letter to every owner.",
+                True,
+            ),
+            # Documents to sign (D121): envelopes, standing acknowledgements.
+            (
+                "Signatures",
+                "signatures",
+                "signature",
+                "esign.view",
+                "Documents to sign and standing acknowledgments.",
+                True,
             ),
             # D140: the board checks each vendor review before it shows; the
             # manager reads the queue, never decides.
@@ -778,13 +831,13 @@ SECTION_HUBS = {
                 "Vendor contracts and their terms.",
                 True,
             ),
-            # D-VOLUNTEER (optional feature): neighbors taking turns at a shared job.
+            # D-VOLUNTEER (optional feature): neighbors sharing a job.
             (
                 "Volunteering",
                 "volunteer_board",
                 "rota",
                 "volunteer.view_all",
-                "Volunteer turns, the gaps and the record of work done.",
+                "Volunteer turns, shifts and helpers, the gaps and the record of work done.",
                 False,
             ),
             # Insurance, vendor certificates and contract deadlines (D72).
@@ -930,6 +983,10 @@ SECTIONS = [
             # Surveys tile is the same list filtered to surveys.
             ("Votes and surveys", "voting_manage", "vote", "vote.manage"),
             ("Announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
+            # Letters and signing are what the board sends out, so they sit
+            # here and in the menu (owner 2026-12-22).
+            ("Board letters", "board_letters", "email", "letters.view"),
+            ("Signatures", "signatures", "signature", "esign.view"),
             ("Calendar", "calendar?manage=1", "calendar", "meeting.manage"),
             ("Documents", "documents?manage=1", "folder", "document.manage"),
             # Owner 2026-12-02: passed resolutions from Board Mode too (the
@@ -1574,7 +1631,17 @@ NEUTRAL_PAGES = frozenset({"meeting_detail", "meeting_packet"})
 # on the same page drawn for the other side).
 VIEW_PAGES = frozenset({"meeting_detail"})
 # Board pages reached from My items and the dashboard rather than the menu.
-BOARD_ONLY_PAGES = frozenset({"approvals", "decisions", "vendor_review_vendor_edit"})
+BOARD_ONLY_PAGES = frozenset(
+    {
+        "approvals",
+        "decisions",
+        "vendor_review_vendor_edit",
+        "add_document",
+        "added_document",
+        "added_letter",
+        "added_arc",
+    }
+)
 
 
 @functools.lru_cache(maxsize=1)
@@ -1628,10 +1695,19 @@ def store_mode(request, mode: str) -> None:
 MODE_FLIPS_SESSION_KEY = "ui_mode_flips"
 
 
-def note_mode_flip(request, mode: str) -> None:
+def note_mode_flip(request, mode: str, drawn: str = "") -> None:
     """The person chose ``mode`` on the switch: count it when it differs from the mode
-    the page was drawn in. Presentation only (D116)."""
+    the page was drawn in (``drawn``, sent by the switch; catch-up #325: choosing the side
+    already showing, an unstored default too, keeps the conversation). Presentation only
+    (D116)."""
     try:
+        if drawn in (HOME_MODE, BOARD_MODE):
+            if drawn != mode:
+                session = request.session
+                session[MODE_FLIPS_SESSION_KEY] = (
+                    int(session.get(MODE_FLIPS_SESSION_KEY, 0) or 0) + 1
+                )
+            return
         # Either the mode drawn or the one remembered differs (review SIR-007: a committee
         # member's dashboard is drawn in Homeowner Mode without being remembered).
         if current_mode(request) == mode and _stored_mode(request) == mode:

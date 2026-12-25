@@ -22,12 +22,28 @@
       <p>The hold is <strong>off</strong>: mail to the community is open{% if hold.changed_at %} since {{ hold.changed_at|date:"M j, Y g:i A" }}{% endif %}.</p>
     {% endif %}
   </section>
+  {% if hold.on %}<section class="card" id="signups" data-testid="signups">
+    <h2>{% icon "user" %} Owner sign-ups</h2>
+    {% if hold.signups_open %}
+      <p data-testid="signups-open"><strong>Sign-ups are open</strong>{% if hold.signups_changed_at %} since {{ hold.signups_changed_at|date:"M j, Y g:i A" }}{% endif %}: owners get their sign-in codes, invitations and account emails, and home invitation letters go through the print-and-mail service. Statements, notices and everything else stay held.</p>
+      {% if signups_can_close %}<form method="post" data-confirm="Close sign-ups? Account mail and home letters will be held again.">{% csrf_token %}<input type="hidden" name="action" value="signups_close"><div class="form-actions"><button type="submit" class="secondary" data-testid="signups-close">Close sign-ups</button></div></form>{% endif %}
+    {% elif signups_waiting %}
+      <p data-testid="signups-waiting"><strong>Opening sign-ups is waiting for a second board member</strong> (asked {{ signups_waiting.action.proposed_at|date:"M j, g:i A" }}).</p>
+      <div class="form-actions">
+        {% if signups_can_agree %}<form method="post" action="{% url 'delayed_action' signups_waiting.action.pk 'agree' %}" class="inline">{% csrf_token %}<button type="submit" data-testid="signups-agree">Agree and open sign-ups</button></form>{% endif %}
+        {% if signups_can_close %}<form method="post" class="inline" data-confirm="Cancel opening sign-ups? Nothing changes.">{% csrf_token %}<input type="hidden" name="action" value="signups_close"><button type="submit" class="secondary" data-testid="signups-cancel">Cancel it</button></form>{% endif %}
+      </div>
+    {% else %}
+      <p>Sign-ups are closed: owners can't get a sign-in code or a home letter yet. Open them when you are ready for owners to activate their accounts. Only account mail and home invitation letters go out; statements, notices and everything else stay held. A different board member agrees first.</p>
+      {% if signups_can_open %}<form method="post" data-confirm="Ask to open owner sign-ups? A different board member agrees first.">{% csrf_token %}<input type="hidden" name="action" value="signups_open"><div class="form-actions"><button type="submit" data-testid="signups-open-ask">Open sign-ups</button></div></form>{% else %}<p class="small muted">Only a board member can open sign-ups.</p>{% endif %}
+    {% endif %}
+  </section>{% endif %}
   {% if sending %}<section class="card" data-testid="mail-hold-sending"><h2>{% icon "lock" %} When mail was last opened</h2>{% include "comms/_held_release.html" %}</section>{% endif %}
   <section class="card">
     <h2>{% icon "info" %} How it works</h2>
     <ul class="list">
       <li>Board members and sysadmins ({{ hold.allowed }} login{{ hold.allowed|pluralize }} now) get their own email, texts and phone notifications as usual: sign-in, invitations, recovery and board mail.</li>
-      <li>Everything else is held: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only.</li>
+      <li>Everything else is held: email, texts and phone notifications to anyone else, and sign-in codes by phone (these codes go out while owner sign-ups are open). An email to a board member and an owner goes to the board member only.</li>
       <li>A held message waits, encrypted, until a board member opens mail to the community and chooses to send none, all or some of what waited; each chosen message is sent only after its recipient is checked again. Sign-in codes and links are never kept: they expire. A held message waiting over {{ expire_days }} days is discarded automatically and never sent.</li>
       <li>Live paper letters are refused (PostGrid live, Click2Mail production, DocuPost). Test mode still works: it mails nothing.</li>
       <li>A held email's delivery shows "Held (pre-launch)" on its record, never "Delivered".</li>

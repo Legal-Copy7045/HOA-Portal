@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 
 from comms import owner_comms
 from comms.models import CommunicationDecision, OwnerCommunication
-from core import policy
+from core import fresh_resume, policy
 from core.conflicts import OwnMatterError
 from core.scoping import system_access
 from documents.attachments import pdf_response
@@ -53,11 +53,14 @@ def owner_communication(request, pk):
             .order_by("decided_at", "id")
         )
     can_approve = policy.can(request.user, owner_comms.APPROVE)
-    refusal = owner_comms.approval_refusal(comm, request.user, request) if can_approve else None
+    refusal = None
+    if can_approve:
+        with fresh_resume.shown_only(request):
+            refusal = owner_comms.approval_refusal(comm, request.user, request, shown=True)
     email_subject, email_body = owner_comms.email_text(comm)
     from core import background
 
-    run = background.latest(owner_comms.RUN, f"{comm.pk}")
+    run = background.find(owner_comms.RUN, str(comm.pk))
     deadline = owner_comms.deadline_of(comm)
     return render(
         request,
@@ -101,15 +104,14 @@ def owner_communication_letter(request, pk):
     policy.require(request.user, "mail.print")
     subject, body = owner_comms.letter_text(comm)
     try:
-        data, _pages = papermail.preview_pdf(
+        data = owner_comms.preview_letters(
             actor=request.user,
             defaults=owner_comms._mailing_defaults(comm),
             subject=subject,
             body=body,
-            everyone=False,
-            lot_id=None,
+            prelaunch=owner_comms.is_prelaunch(comm),
         )
-    except papermail.PaperMailError as exc:
+    except (owner_comms.CommunicationError, papermail.PaperMailError) as exc:
         messages.error(request, str(exc))
         return redirect("owner_communication", pk=comm.pk)
     return pdf_response(data, f"owner-notice-{comm.pk}-letter-preview.pdf")

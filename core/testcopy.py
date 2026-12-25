@@ -187,6 +187,34 @@ def _nonce(prefix: bytes, counter: int, last: bool) -> bytes:
     return prefix + struct.pack(">I", counter) + (b"\x01" if last else b"\x00")
 
 
+# What send-test-copy.sh writes after a pg_dump that finished.
+END_MARK = b"HOA-MASKED-DUMP-WHOLE"
+
+
+class WholeDump:
+    """The dump on stdin without its end mark. One that ends without the mark was
+    cut short (pg_dump failed): refused before anything is uploaded."""
+
+    def __init__(self, raw):
+        self.raw, self.buf, self.ended, self.given = raw, b"", False, False
+
+    def read(self, size: int) -> bytes:
+        keep = len(END_MARK)
+        while not self.ended and len(self.buf) < size + keep:
+            more = self.raw.read(size + keep - len(self.buf))
+            if more:
+                self.buf += more
+                continue
+            self.ended = True
+            if not self.buf.endswith(END_MARK) or (len(self.buf) == keep and not self.given):
+                raise CopyError("The masked dump is not whole; nothing was uploaded.")
+            self.buf = self.buf[:-keep]
+        cut = size if self.ended else min(size, len(self.buf) - keep)
+        out, self.buf = self.buf[:cut], self.buf[cut:]
+        self.given = self.given or bool(out)
+        return out
+
+
 @sensitive_variables("signing_seed", "key", "shared")
 def seal(source, out, *, box_key: str, signing_seed: str, stamp: str, release: str) -> int:
     """Encrypt the plaintext stream ``source`` to the test box's public key
@@ -451,13 +479,51 @@ def write_heartbeat(now=None) -> bool:
     return True
 
 
+HEARTBEAT_MAX_BYTES = 4096
+
+
+class _Small(io.BytesIO):
+    """Refuses more than a heartbeat holds: the test box writes the object."""
+
+    def write(self, data):
+        if self.tell() + len(data) > HEARTBEAT_MAX_BYTES:
+            raise ValueError("too large for a heartbeat")
+        return super().write(data)
+
+
 def fetch_heartbeat() -> bytes:
-    buf = io.BytesIO()
+    buf = _Small()
     try:
         _client().download_fileobj(_bucket(), BUCKET_PREFIX + HEARTBEAT_NAME, buf)
     except Exception as exc:
         raise CopyError(f"The test box's heartbeat could not be read ({_code(exc)}).") from exc
     return buf.getvalue()
+
+
+def keep_heartbeat() -> bool:
+    """Production's worker, every 15 minutes while the soak rule is on: the
+    test box's heartbeat, kept in the database for the web server (which holds
+    no key to the bucket). It is checked where it is used: the signature and
+    the time are inside it. A failed read keeps the last one, which then ages."""
+    from core import environment
+    from core.models import TestCopyState
+
+    if environment.is_test() or not soak_hours() or not _bucket() or not configured_box_key():
+        return False
+    raw = fetch_heartbeat()
+    TestCopyState.objects.filter(pk=1).update(box_heartbeat=raw.decode("ascii", "ignore"))
+    return True
+
+
+def kept_heartbeat() -> bytes:
+    from core.models import TestCopyState
+
+    kept = TestCopyState.objects.filter(pk=1).values_list("box_heartbeat", flat=True).first()
+    if not kept:
+        raise CopyError(
+            "The test box's report has not been read yet: the server reads it every 15 minutes."
+        )
+    return kept.encode()
 
 
 def publish_keys_and_heartbeat(now=None) -> dict:
@@ -481,7 +547,11 @@ def publish_keys_and_heartbeat(now=None) -> dict:
         beat = write_heartbeat(now)
     except CopyError:
         beat = False
-    return {"keys": len(fields) - 1, "heartbeat": beat}
+    try:
+        read = keep_heartbeat()
+    except CopyError:
+        read = False
+    return {"keys": len(fields) - 1, "heartbeat": beat, "read": read}
 
 
 def soak_hours() -> int:
@@ -508,7 +578,7 @@ def soak_refusal(version: str, *, now=None, heartbeat: bytes | None = None) -> s
         return "Not installed: the release on offer is not known yet (Check now first)."
     now = now or timezone.now()
     try:
-        raw = heartbeat if heartbeat is not None else fetch_heartbeat()
+        raw = heartbeat if heartbeat is not None else kept_heartbeat()
         beat = read_heartbeat(raw, box_key, now=now)
     except CopyError as exc:
         return f"Not installed: releases go to the test box first ({hours} hours). {exc}"

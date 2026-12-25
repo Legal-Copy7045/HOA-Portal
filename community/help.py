@@ -347,11 +347,15 @@ def _paying(request=None) -> list[Section]:
             else "or by credit card"
         )
         # Online first (owner 2026-12-04): the quickest way, then autopay;
-        # a check last and only while checks are accepted.
+        # a check last and only while checks are accepted. Before the portal
+        # takes any money, the day it starts (#468 SIR-504).
+        from ledger.go_live import online_from
+
         ways.paras.append(
-            "The quickest way to pay is online: open My account and use Make a payment. Pay "
-            f"from your bank account or with a debit card with no fee, {card}. Payment happens "
-            "on a secure payment page; the portal never sees your card or bank numbers."
+            f"The quickest way to pay{online_from()} is online: open My account and use Make "
+            f"a payment. Pay from your bank account or with a debit card with no fee, {card}. "
+            "Payment happens on a secure payment page; the portal never sees your card or bank "
+            "numbers."
         )
     from payments.autopay import autopay_enabled, review_cents
     from payments.services import check_fee_words, checks_accepted
@@ -667,14 +671,21 @@ def _switching(request=None) -> list[Section]:
         "do pay twice, nothing is lost: the extra is a credit on your account that pays the "
         "next charges."
     )
+    from ledger.go_live import before_first_charge, online_from
+
+    if online and before_first_charge():
+        order.paras.append(
+            f"The portal takes payments{online_from()}. Pay what is due before that day the way "
+            "you do today, and stop the old payment after the last one before it."
+        )
     out.append(order)
 
     if online:
         pay = Section("Paying on the portal")
         pay.items.append(
-            "To pay once: open My account, choose Make a one-time payment, type the amount and "
-            "choose Next: choose how to pay. You pay on a secure payment page; the portal "
-            "never sees your card or bank numbers."
+            f"To pay once{online_from()}: open My account, choose Make a one-time payment, "
+            "type the amount and choose Next: choose how to pay. You pay on a secure "
+            "payment page; the portal never sees your card or bank numbers."
         )
         if autopay:
             pay.items.append(
@@ -944,8 +955,12 @@ def _safe_href(href: str) -> bool:
     if any(ch.isspace() or unicodedata.category(ch) in ("Cc", "Cf") for ch in href):
         return False
     if href.startswith("https://"):
-        parts = urlsplit(href)
-        return parts.scheme == "https" and bool(parts.hostname)
+        try:
+            parts = urlsplit(href)
+            host = parts.hostname
+        except ValueError:  # e.g. "https://[bad" (CodeRabbit sweep): no link
+            return False
+        return parts.scheme == "https" and bool(host)
     if href.startswith("/") and not href.startswith("//"):
         return url_has_allowed_host_and_scheme(href, allowed_hosts=None)
     return False

@@ -8,6 +8,56 @@ table per run; the older entries below it keep their own format.
 
 | Date (UTC) | Commit | Version | Audit | Pass | Fail | Skip | Manual due | Failing IDs | Findings | Report |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-24 19:11 | `6a96cce5` | 0.182.0 | full (security review) | - | - | - | - | no stages run | 3 medium, 8 low, 2 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-24 07:53 | `d95e02e9` | 0.181.0 | full (security review) | - | - | - | - | no stages run | 2 medium, 8 low | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-24 07:16 | `621c737c` | 0.180.0 | full (security review) | - | - | - | - | no stages run | 2 medium, 8 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-24 07:12 | `f42e79fc` | 0.179.7 | delta (security review) | - | - | - | - | no stages run | 1 medium, 4 low, 4 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-24 18:01 | `3b282432` | 0.179.6 | delta (security review) | - | - | - | - | no stages run | 3 low, 3 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-24 05:47 | `fac19816` | 0.179.5 | delta (security review) | - | - | - | - | no stages run | 9 medium, 7 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-24 04:17 | `49013955` | 0.179.4 | full (security review) | - | - | - | - | no stages run | 7 low, 3 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-24 11:49 | `911e3068` | 0.179.3 | delta (security review) | - | - | - | - | no stages run | 2 low | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-24 04:13 | `b581e135` | 0.179.2 | delta (security review) | - | - | - | - | no stages run | 2 medium, 9 low, 2 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-24 04:12 | `cdb8f095` | 0.179.1 | full (security review) | - | - | - | - | no stages run | 2 medium, 3 low, 3 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-24 04:18 | `032f35ea` | 0.179.0 | full (security review) | - | - | - | - | no stages run | 3 medium, 7 low | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-24 03:20 | `694220a9` | 0.178.0 | full (security review) | - | - | - | - | no stages run | 1 medium, 5 low, 2 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-24 05:42 | `3bc48ccf` | 0.177.2 | delta (security review) | - | - | - | - | no stages run | 4 low, 2 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-24 02:56 | `2902daf1` | 0.177.1 | delta (security review) | - | - | - | - | no stages run | 3 medium, 8 low | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-24 02:19 | `bf29c390` | 0.177.0 | full (security review) | - | - | - | - | no stages run | 3 low | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 23:56 | `fa31729b` | 0.176.0 | full (security review) | - | - | - | - | no stages run | 3 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 23:09 | `c6eb6344` | 0.175.1 | full (security review) | - | - | - | - | no stages run | 9 low, 2 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 23:00 | `33dbaf6b` | 0.175.0 | full (security review) | - | - | - | - | no stages run | 1 medium, 10 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 22:09 | `abcfc24c` | 0.174.0 | full (security review) | - | - | - | - | no stages run | 1 medium, 9 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 20:30 | `f47282e9` | 0.173.0 | full (security review) | - | - | - | - | no stages run | 1 medium, 9 low | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 19:38 | `e64eb9f6` | 0.172.3 | delta (security review) | - | - | - | - | no stages run | 5 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 18:29 | `b1a1c108` | 0.172.2 | full (security review) | - | - | - | - | no stages run | 5 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 14:47 | `7bbdf913` | 0.172.1 | full (security review) | - | - | - | - | no stages run | 8 low, 3 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 13:35 | `6ae541b7` | 0.172.0 | delta (security review) | - | - | - | - | no stages run | 5 low, 2 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 12:40 | `f34e90ef` | 0.171.5 | full (security review) | - | - | - | - | no stages run | 4 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 11:07 | `1cc03249` | 0.171.4 | delta (security review) | - | - | - | - | no stages run | 2 low, 5 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 10:00 | `993f314d` | 0.171.3 | delta (security review) | - | - | - | - | no stages run | 1 medium, 8 low | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 08:16 | `bf6e7005` | 0.171.2 | delta (security review) | - | - | - | - | no stages run | 1 medium, 2 low, 3 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 07:17 | `2f5e3350` | 0.171.1 | full (security review) | - | - | - | - | no stages run | 2 medium, 4 low | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 03:02 | `e4e47055` | 0.171.0 | full (security review) | - | - | - | - | no stages run | 4 medium, 4 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 02:00 | `349d8a8b` | 0.170.0 | delta (security review) | - | - | - | - | no stages run | 6 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 01:14 | `af48faf7` | 0.169.0 | full (security review) | - | - | - | - | no stages run | 3 medium, 8 low | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-23 01:17 | `345433bc` | 0.168.0 | full (security review) | - | - | - | - | no stages run | 1 medium, 3 low | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-22 22:43 | `3cda4d9b` | 0.167.0 | full (security review) | - | - | - | - | no stages run | 5 low, 2 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-22 22:12 | `cd8d683d` | 0.166.0 | full (security review) | - | - | - | - | no stages run | 1 medium, 7 low | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-22 20:43 | `1a518a30` | 0.165.0 | full (security review) | - | - | - | - | no stages run | 3 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-22 20:16 | `cfe5821e` | 0.164.0 | full (security review) | - | - | - | - | no stages run | 2 medium, 12 low, 2 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-22 18:37 | `1893849f` | 0.163.0 | full (security review) | - | - | - | - | no stages run | 3 medium, 7 low | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-22 17:15 | `4e69f374` | 0.162.0 | full (security review) | - | - | - | - | no stages run | 5 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-22 15:02 | `4364c1ac` | 0.161.0 | full (security review) | - | - | - | - | no stages run | 3 medium, 7 low | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-22 14:25 | `9ce0374e` | 0.160.0 | delta (security review) | - | - | - | - | no stages run | 12 low, 3 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-22 11:54 | `17570ae1` | 0.159.0 | full (security review) | - | - | - | - | no stages run | 1 medium, 9 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-22 10:23 | `5aa6ce85` | 0.158.0 | delta (security review) | - | - | - | - | no stages run | 1 medium, 14 low, 3 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-22 05:01 | `57e0f1ed` | 0.157.0 | full (security review) | - | - | - | - | no stages run | 2 medium, 4 low, 3 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-22 01:03 | `0693837` | 0.155.0 | full (security review) | - | - | - | - | no stages run | 1 medium, 5 low, 3 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-21 23:50 | `923c4c7b` | 0.154.0 | full (security review) | - | - | - | - | no stages run | 4 low, 5 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-21 23:25 | `dbf1ed7b` | 0.153.0 | full (security review) | - | - | - | - | no stages run | 2 medium, 2 low, 2 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-21 23:25 | `ce1ba3f5` | 0.152.0 | full (security review) | - | - | - | - | no stages run | 8 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-21 20:12 | `201d893a` | 0.151.0 | full (security review) | - | - | - | - | no stages run | 5 low, 3 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
+| 2026-12-21 16:46 | `932284f7` | 0.150.0 | full (security review) | - | - | - | - | no stages run | 3 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
 | 2026-12-20 00:36 | `d2a0341e` | 0.148.0 | full (security review) | - | - | - | - | no stages run | 2 medium, 5 low | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
 | 2026-12-19 20:16 | `3e83dbf2` | 0.146.0 | full (security review) | - | - | - | - | no stages run | 2 high, 1 medium, 5 low, 2 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
 | 2026-12-19 16:58 | `b52b7d81` | 0.145.0 | full (security review) | - | - | - | - | no stages run | 2 medium, 4 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |

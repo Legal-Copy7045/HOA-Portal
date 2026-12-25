@@ -1,0 +1,30 @@
+# The help assistant guides people through the portal (D-ASSISTANT-HOWTO, owner 2026-12-23).
+# `since` is set by the release that ships it (and the same version in regression/howto_map.yaml).
+- feature: "The help assistant guides people step by step: asked how or where to do something, it shows the how-to's own steps, word for word, with a button to the page; the AI picks the how-to and never writes a step; the person's own records fold under the steps"
+  since: "0.175.1"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_howtos\\.py::test_(the_answer_shows|button_names|what_counts|page_names|step_numbers|their_own_records|the_steps_go|a_question_)", "^manual:help assistant guides people through a task"]
+- feature: "Who gets which how-to: each by its own permission and switch; an owner is never sent a board or server how-to; a board member gets the board's in Board Mode only and is told to switch in the homeowner view"
+  since: "0.175.1"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_howtos\\.py::test_(an_owner_|the_board_gets|the_button_opens|a_committee_member|only_people|an_election|every_role|a_switched_off|a_board_member)", "^scenarios:.*help_assistant::test_each_persona_is_guided"]
+- feature: "New features reach the help assistant: a menu page, an optional switch or a catalogue feature with no how-to and no reason fails the tests, and so does a step naming a button no screen has"
+  since: "0.175.1"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_howtos\\.py::test_(every_|the_howtos_are_plain|a_new_feature)"]
+- feature: "The AI picks the how-tos by title from those the person may be shown, whatever words were used; only ids from that list count; 'Can I ...?' is never answered with a bare 'Here's how'; when the AI is unavailable or picks none, the closest how-tos by words are offered as close, and the question still counts as unanswered (D-ASSISTANT-PICK)"
+  since: "0.177.1"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_howtos\\.py::test_(the_ai_|can_i_is|close_howtos|without_the_ai|everyday|the_owners_question|search_offers|the_question_set|a_question_about_something|a_guess)"]
+- feature: "A question about several tasks, or a job that takes several how-tos, shows each one in working order; a whole-job how-to stands in for its parts; parts someone else does are named with who does them, never with their steps"
+  since: "0.177.1"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_howtos\\.py::test_(several_tasks|two_ways|a_whole_job_someone|parts_someone|a_part_done|a_whole_job)"]
+- feature: "The help assistant looks in the board's manuals when no how-to, document or record answers: board members in Board Mode only, each only the manuals their role covers; the manual's own words with its name and section and today's settings; nothing about sign-in security, keys, servers or how the portal is built (D-ASSISTANT-MANUALS)"
+  since: "0.180.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_manuals\\.py::test_(?!the_score|the_question_set|the_word_search)", "^manual:help assistant looks things up in the manuals"]
+- feature: "A command scores the help assistant on made-up questions with the test site's own key (score, tokens, seconds), stops at the month's AI limit and is refused on a live portal"
+  since: "0.180.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_manuals\\.py::test_(the_score|the_question_set|the_word_search)"]

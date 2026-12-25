@@ -1,0 +1,171 @@
+{
+ "branch": "claude/project-thread-u0yf01",
+ "reviewed_commit": "d3683241040751aa6ee2ae27a2967a3dff9ff692",
+ "reviewed_at": "2026-12-22 22:27 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "DocuPost's cost never appears: the page counts only live=True mailings, and every DocuPost mailing is stored with live=False",
+   "file": "core/service_costs.py",
+   "line": 240,
+   "outcome": "fixed",
+   "note": "DocuPost mailings are read whatever `live` says; the settlement tells. Test uses the rows the portal stores."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Cloudflare's last billing period is never finished when the new period has no lines yet",
+   "file": "core/service_bills.py",
+   "line": 356,
+   "outcome": "fixed",
+   "note": "The ended period is found from the last 31 days' lines and read whole."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A Twilio parent account and its subaccount are added together, which counts the subaccount twice",
+   "file": "core/service_bills.py",
+   "line": 224,
+   "outcome": "fixed",
+   "note": "Confirmed in Twilio's docs; IncludeSubaccounts=false is sent."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The three new models are not classified in core/keep_config.py",
+   "file": "core/models.py",
+   "line": 1477,
+   "outcome": "fixed",
+   "note": "Bills reset, typed prices kept."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "DocuPost mailings never count: the live=True filter drops every one of them",
+   "file": "core/service_costs.py",
+   "line": 240,
+   "outcome": "fixed",
+   "note": "As SIR-001."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Stripe's own account charges are said to be in the books, but they never post",
+   "file": "core/service_costs.py",
+   "line": 212,
+   "outcome": "fixed",
+   "note": "Own row that says it does not post."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A Cloudflare read can replace a finished month's figure with one or a few days of it",
+   "file": "core/service_bills.py",
+   "line": 359,
+   "outcome": "fixed",
+   "note": "Only a period starting on or after the asked day counts."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "When the new Cloudflare period has no charge lines yet, the period just ended is never read to its end",
+   "file": "core/service_bills.py",
+   "line": 355,
+   "outcome": "fixed",
+   "note": "As SIR-002."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Read the bills now can run beside a read already under way, so Amazon is charged twice",
+   "file": "core/tasks.py",
+   "line": 71,
+   "outcome": "fixed",
+   "note": "The task has a lock."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "'Entered as an invoice when it's sent' is untrue for DocuPost",
+   "file": "core/service_costs.py",
+   "line": 291,
+   "outcome": "fixed",
+   "note": "DocuPost has its own words."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A PostGrid bill entered for the month under way hides every later mailing",
+   "file": "core/service_costs.py",
+   "line": 283,
+   "outcome": "fixed",
+   "note": "Later mailings are added and the month is an estimate."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "After the Amazon permission is fixed, Read the bills now can do nothing while saying it is reading",
+   "file": "core/service_bills.py",
+   "line": 414,
+   "outcome": "fixed",
+   "note": "The message says when Amazon can be read again."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Any 4xx answer is shown as a refused key, with a fix that does not help",
+   "file": "core/service_bills.py",
+   "line": 169,
+   "outcome": "fixed",
+   "note": "Only 401, 403 and key errors read as refused."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "'Stop after this month' is offered for a price that has not started, and is always refused",
+   "file": "templates/core/ops/service_costs.html",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "Button hidden."
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Removing a price as a mistake records a last month it never had",
+   "file": "core/service_costs.py",
+   "line": 425,
+   "outcome": "fixed",
+   "note": "The price's own last month, or none."
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "For a sysadmin on the board the page is marked under Finance, not System administration as the comment says",
+   "file": "core/navigation.py",
+   "line": 490,
+   "outcome": "fixed",
+   "note": "Added to System administration's subpages."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Two connected paid services appear nowhere on the page",
+   "file": "core/service_costs.py",
+   "line": 318,
+   "outcome": "fixed",
+   "note": "QUIET lines and a guard test over every connection."
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "A Twilio main account and its subaccount may be counted twice",
+   "file": "core/service_bills.py",
+   "line": 223,
+   "outcome": "fixed",
+   "note": "As SIR-003."
+  }
+ ]
+}

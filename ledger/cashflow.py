@@ -5,9 +5,10 @@ pure integer-cents arithmetic on ``Inputs`` (unit tested); ``build`` gathers
 the inputs from what the portal holds through small adapters:
 
 * opening cash: ``opening_balances``, the one money source
-  (``ledger.money.position``, D147): each fund's cash in the books at the
-  end of the last closed month (D70), the books today while no month is
-  closed, and before the books start the typed figures, so labelled;
+  (``ledger.money``, D147): each fund's cash in the books today, closed
+  months and what was posted since (the forecast starts next month, so a
+  closed month's end would leave the days between out), and before the
+  books start the typed figures, so labelled;
 * assessments expected: the monthly {term} x homes billed, times the
   collection rate (rule ``cashflow.collection_rate_percent``, or worked out
   from the last 12 months);
@@ -229,13 +230,17 @@ class Opening:
 
 def opening_balances(today: datetime.date) -> Opening:
     """Each fund's money from the one money source (``ledger.money.position``,
-    D147): the books at the end of the last closed month (``closed=True``);
-    while no month is closed, the books today, not closed; before the books
+    D147): the books today, so the money that moved since the last closed
+    month is in the forecast's first month's opening; before the books
     start, the typed figures (the cash book for operating, the reserve plan's
     typed balance for reserve), labelled "typed, before the books started"."""
     from ledger import money
 
     pos = money.position(today)
+    if pos.closed and pos.as_of < today:
+        # The forecast starts next month: from the closed month's end, what
+        # came in and went out since would be in no month of it.
+        pos = money.open_position(today)
     if pos.from_books:
         source = "books (last closed month)" if pos.closed else "books (not closed yet)"
     else:
@@ -359,25 +364,91 @@ def contract_payments(months: list[datetime.date]) -> list[tuple[int, object, in
     return out
 
 
-def _operating_out(months: list[datetime.date]) -> list[int]:
+def unpaid_invoices(
+    months: list[datetime.date], today: datetime.date | None = None
+) -> dict[str, list[int]]:
+    """What is still to pay on invoices approved or waiting for approval, by
+    the fund that pays and the month due (overdue ones: the first month). A
+    payment dated after ``today`` is not in the opening cash yet: it goes out in
+    the month it is dated (0.170.0 review SIR-951)."""
+    from operations.models import Invoice, InvoicePayment
+
+    out = {"operating": [0] * len(months), "reserve": [0] * len(months)}
+    first, end = months[0], add_months(months[-1], 1)
+    today = today or timezone.localdate()
+
+    def add(fund: str, on: datetime.date, cents: int) -> None:
+        if cents > 0 and on < end:
+            i = 0 if on < first else (on.year - first.year) * 12 + on.month - first.month
+            out["reserve" if fund == "reserve" else "operating"][i] += cents
+
+    states = ["approved", "pending_approval", "paid"]
+    for fund, on, cents in InvoicePayment.objects.filter(
+        invoice__state__in=states, paid_on__gt=today
+    ).values_list("invoice__fund", "paid_on", "amount_cents"):
+        add(fund, on, cents)
+    # A paid invoice owes nothing but the payments dated ahead.
+    for inv in Invoice.objects.filter(state__in=states[:2]).annotate(
+        paid=Sum("payments__amount_cents")
+    ):
+        add(inv.fund, inv.due_date or inv.invoice_date, inv.amount_cents - (inv.paid or 0))
+    return out
+
+
+def _invoiced_periods() -> tuple[set[tuple[int, str]], dict[tuple[int, str], int]]:
+    """The (contract id, period) invoiced in full, and what other invoices of a
+    contract (an extra, or one over its amount) billed in a period: that much of
+    the period's payment and no more is taken as billed (SIR-6303, SIR-6355)."""
     from operations.models import Invoice
 
-    out = [0] * len(months)
-    first, end = months[0], add_months(months[-1], 1)
-    for inv in Invoice.objects.filter(state__in=["approved", "pending_approval"]):
-        due = inv.due_date or inv.invoice_date
-        if due >= end:
+    whole: set[tuple[int, str]] = set()
+    part: dict[tuple[int, str], int] = {}
+    for inv in Invoice.objects.filter(
+        contract__isnull=False, state__in=["pending_approval", "approved", "paid"]
+    ).select_related("contract"):
+        if inv.contract_period:
+            whole.add((inv.contract_id, inv.contract_period))
             continue
-        i = 0 if due < first else (due.year - first.year) * 12 + due.month - first.month
-        out[i] += inv.amount_cents
-    for i, _contract, cents in contract_payments(months):
-        out[i] += cents
+        key = (inv.contract_id, inv.contract.period_for(inv.invoice_date))
+        part[key] = part.get(key, 0) + inv.amount_cents
+    return whole, part
+
+
+def _operating_out(months: list[datetime.date], unpaid: list[int]) -> list[int]:
+    out = list(unpaid)
+    invoiced, billed = _invoiced_periods()
+    for i, contract, cents in contract_payments(months):
+        # A period already invoiced is in the invoices (or paid), never twice.
+        day = max(months[i], contract.starts_on)
+        key = (contract.pk, contract.period_for(day))
+        if key not in invoiced:
+            out[i] += max(cents - billed.get(key, 0), 0)
     # D115: the adopted budget's operating expense for each month is the
     # floor (snow removal in winter, not spread over the year).
     from ledger.budget_versions import monthly_operating_expense
 
     budgeted = monthly_operating_expense(months)
     return [max(known, planned) for known, planned in zip(out, budgeted, strict=True)]
+
+
+def _reserve_out(months: list[datetime.date], planned: list[int], unpaid: list[int]) -> list[int]:
+    """The reserve's spending by month: its unpaid invoices when due, and what
+    is left of each year's planned replacements after them (an invoice is
+    usually for a replacement in the plan, so it is not counted twice)."""
+    out = list(unpaid)
+    for year in {m.year for m in months}:
+        mine = [i for i, m in enumerate(months) if m.year == year]
+        plan = sum(planned[i] for i in mine)
+        rest = left = max(plan - sum(unpaid[i] for i in mine), 0)
+        if not rest:
+            continue
+        in_plan = [i for i in mine if planned[i]]
+        for i in in_plan[:-1]:
+            share = rest * planned[i] // plan
+            out[i] += share
+            left -= share
+        out[in_plan[-1]] += left
+    return out
 
 
 def _reserve_plan_parts(months: list[datetime.date]):
@@ -408,6 +479,22 @@ def _reserve_plan_parts(months: list[datetime.date]):
 
 
 def build(today: datetime.date | None = None, scenario: Scenario | None = None) -> Forecast:
+    """The forecast, every figure as at one moment: a payment recorded while it
+    is worked out is never counted twice, nor missed."""
+    from community.models import CommunityProfile
+    from core.locks import one_snapshot
+    from ledger.models import AccountingSetup, ReservePlanSettings
+
+    # The settings it reads are made the first time anyone reads them. Before the
+    # snapshot: inside it, two people opening the first forecast together would each
+    # make them, and one would fail (#553).
+    for settings_row in (CommunityProfile, AccountingSetup, ReservePlanSettings):
+        settings_row.get()
+    with one_snapshot():
+        return _build(today, scenario)
+
+
+def _build(today: datetime.date | None, scenario: Scenario | None) -> Forecast:
     from community.rules import rule
 
     today = today or timezone.localdate()
@@ -415,7 +502,9 @@ def build(today: datetime.date | None = None, scenario: Scenario | None = None) 
     months = [add_months(start, i) for i in range(MONTHS)]
     opening = opening_balances(today)
     rate, rate_source = collection_rate_bp(today)
-    transfer, reserve_interest, reserve_out, targets = _reserve_plan_parts(months)
+    transfer, reserve_interest, planned_out, targets = _reserve_plan_parts(months)
+    unpaid = unpaid_invoices(months, today)
+    reserve_out = _reserve_out(months, planned_out, unpaid["reserve"])
     billed = _billed_per_month(months)
     interest = _interest_income(today)
     inputs = Inputs(
@@ -427,7 +516,7 @@ def build(today: datetime.date | None = None, scenario: Scenario | None = None) 
         special=tuple(special_installments(months, "reserve")),
         special_operating=tuple(special_installments(months, "operating")),
         interest_income=tuple([interest] * MONTHS),
-        operating_out=tuple(_operating_out(months)),
+        operating_out=tuple(_operating_out(months, unpaid["operating"])),
         reserve_out=tuple(reserve_out),
         reserve_transfer=tuple(transfer),
         reserve_interest=tuple(reserve_interest),

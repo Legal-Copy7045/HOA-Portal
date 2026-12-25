@@ -129,6 +129,7 @@ def _check_fresh(request) -> None:
                 request,
                 "Confirm it's you again with your passkey or authenticator app: nothing was "
                 f"saved. The check lasts {fresh_mfa.window_words(request)}.",
+                seconds=approval_rules.fresh_seconds(RULE),
             )
         )
 
@@ -193,7 +194,9 @@ def decide_refusal(actor, row: RecoveryShortening) -> str:
         return "This proposal is not waiting for a decision."
     from core import approval_rules
 
-    if actor.pk == row.proposed_by_id and approval_rules.needs_second(RULE):
+    if actor.pk == row.proposed_by_id and not approval_rules.starter_could_finish(
+        RULE, actor, started_at=row.proposed_at
+    ):
         return "A different board member must approve a shorter wait you proposed."
     if _own(actor, row.recovery):
         return conflicts.note_for(row.recovery, actor)
@@ -400,12 +403,13 @@ def _approve(recovery, proposal, actor, now, request) -> RecoveryShorteningDecis
     recovery.shortened_ready_at = new_ready
     recovery.save(update_fields=["shortened_ready_at"])
     ready = rec.when(new_ready)
+    who = "A board member" if actor.pk == proposal.proposed_by_id else "Two board members"
     emails, sms, board = _notify(
         recovery,
         actor,
         person_subject="Your account recovery's wait was shortened",
         person_text=(
-            "Two board members confirmed that you asked to recover the sign-in to your "
+            f"{who} confirmed that you asked to recover the sign-in to your "
             f"account and shortened the waiting period. If it was you: from {ready} you can "
             "finish it. Ask for a new link on the sign-in help page then.\n\n"
             f"Nothing changes before {ready}."

@@ -1,0 +1,15 @@
+- feature: "Scanned governing documents: a later reading finds the filed copy, the board's Read again never uses up the automatic tries, a reading that isn't kept leaves no files, opening the check page is on record (#433)"
+  since: "0.167"
+  match: ["^unit:community/tests/test_scantext\\.py::(test_a_later_reading_finds_the_copy_an_earlier_one_filed|test_the_boards_read_again_never_uses_up_the_sweeps_tries|test_a_reading_that_is_not_kept_leaves_no_files|test_opening_the_check_page_is_on_record_with_ids_only)$"]
+- feature: "Joining an online meeting with pop-ups blocked: the page stays and shows the link to press (#433)"
+  since: "0.167"
+  match: ["^unit:governance/tests/test_join_popup_blocked\\.py::"]
+- feature: "Sign-in leftovers: canceled passkey reports have a limit for everyone together, a held emailed code is no way in when passwords are removed (#431)"
+  since: "0.167"
+  match: ["^unit:accounts/tests/test_signin_insights\\.py::(test_passkey_canceled_has_a_limit_for_everyone_together|test_a_held_emailed_code_is_no_way_in)$"]
+- feature: "Server updates and tools: a tunnel outage never undoes a Docker update, the weekly run can be paused, each radar theme is kept on its own, a letter refused for signing leaves no file (#419, #428)"
+  since: "0.167"
+  match: ["^unit:core/tests/test_server_updates\\.py::(test_a_tunnel_outage_never_undoes_a_docker_update(\\[.*\\])?|test_a_paused_server_is_left_alone_and_says_so|test_a_paused_weekly_update_is_a_problem_in_its_own_words)$", "^unit:core/tests/test_template_db\\.py::(test_a_dump_the_other_runner_removed_never_stops_a_run)$", "^unit:community/tests/test_weather_radar\\.py::(test_a_request_loads_only_its_own_themes_loop)$", "^unit:documents/tests/test_board_letters\\.py::(test_a_refused_signing_leaves_no_stored_letter|test_an_unanswered_scan_says_nothing_was_sent)$"]
+- feature: "A deposit matched meanwhile, and a payout check that is refused, record nothing they should not (catch-up #456)"
+  since: "0.167"
+  match: ["^unit:ledger/tests/test_owner_deposit_hints\\.py::test_a_line_matched_meanwhile_is_refused_before_the_own_matter_step", "^unit:operations/tests/test_payouts\\.py::test_a_refused_check_step_records_no_solo_approval"]

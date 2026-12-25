@@ -3,6 +3,7 @@ from django.urls import path, re_path
 from accounts import (
     access_review,
     board_views,
+    insights_views,
     connector_views,
     phone_views,
     recovery_views,
@@ -15,6 +16,10 @@ from accounts import (
 )
 
 urlpatterns = [
+    # D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights and passwords (System administration).
+    path("ops/signins/", insights_views.signin_insights_page, name="signin_insights"),
+    path("ops/signins/passwords/", insights_views.password_remove, name="password_purge"),
+    path("signin/passkey-canceled/", insights_views.passkey_canceled, name="passkey_canceled"),
     # Suspend and remove a login (D-SUSPEND): the list, and the steps (POST only).
     path("board/logins/suspended/", suspension_views.suspended_logins, name="suspended_logins"),
     path("board/logins/<int:pk>/suspend/", suspension_views.login_suspend, name="login_suspend"),
@@ -40,6 +45,8 @@ urlpatterns = [
         name="login_removal_decide",
     ),
     path("invite/accept/", views.invite_accept, name="invite_accept"),
+    path("signin/console/<str:token>/", views.console_signin, name="console_signin"),
+    path("account/passkey-later/", views.passkey_later, name="passkey_later"),
     path("board/onboarding/", views.onboarding, name="onboarding"),
     # Printed invitation letters (0.55, feature paper_invitations): a sign-in
     # step where the letter's code is typed. Before the token route.

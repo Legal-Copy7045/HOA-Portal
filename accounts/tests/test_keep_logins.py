@@ -85,7 +85,12 @@ def test_export_keeps_real_logins_only(world):
     assert admin["id"] == world["admin"].pk
     assert {a["type"] for a in admin["authenticators"]} == {"totp", "webauthn", "recovery_codes"}
     assert admin["roles"] == [
-        {"role": "sysadmin", "start_date": admin["roles"][0]["start_date"], "citation": ""}
+        {
+            "role": "sysadmin",
+            "start_date": admin["roles"][0]["start_date"],
+            "end_date": None,
+            "citation": "",
+        }
     ]
     owner = next(u for u in data["users"] if u["email"] == world["owner"].email)
     assert owner["roles"] == []
@@ -101,6 +106,40 @@ def test_ended_sysadmin_roles_are_not_carried(world):
         RoleAssignment.objects.filter(person__user=world["admin"]).update(end_date=today())
     admin = next(u for u in keep_logins.export_data()["users"] if u["id"] == world["admin"].pk)
     assert admin["roles"] == []
+
+
+def test_a_scheduled_role_end_is_carried(world):
+    """CodeRabbit sweep (signin-security F005): a sysadmin role ending tomorrow still
+    ends tomorrow after a reseed, never stays open."""
+    import datetime
+
+    from community.models import today
+
+    end = today() + datetime.timedelta(days=1)
+    with system_access("t"):
+        RoleAssignment.objects.filter(person__user=world["admin"]).update(end_date=end)
+    data = keep_logins.export_data()
+    admin = next(u for u in data["users"] if u["id"] == world["admin"].pk)
+    assert admin["roles"][0]["end_date"] == end.isoformat()
+    keep_logins.import_data(_moved(data))
+    with system_access("t"):
+        kept = RoleAssignment.objects.get(person__user_id=world["admin"].pk + SHIFT)
+    assert kept.end_date == end
+
+
+def test_the_export_file_is_the_owners_only(world, tmp_path):
+    """CodeRabbit sweep (signin-security F007): password hashes never readable by others."""
+    import os
+    import stat
+
+    from django.core.management import call_command
+
+    out = tmp_path / "logins.json"
+    out.write_text("old")
+    os.chmod(out, 0o644)
+    call_command("keep_logins", "export", "--out", str(out))
+    assert stat.S_IMODE(os.stat(out).st_mode) == 0o600
+    assert '"users"' in out.read_text()
 
 
 def test_round_trip_restores_login_mfa_person_role_and_task(world):

@@ -4,6 +4,7 @@ import datetime
 from unittest import mock
 
 import pytest
+import time_machine
 from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.db import connection
@@ -182,6 +183,28 @@ def test_installments_post_once_on_due_date_and_allocate(w):
     assert len(_entries(kind=EntryKind.SPECIAL_ASSESSMENT)) == 8
     owner_view = sa_service.for_lot(lot.pk)
     assert [r["status"] for r in owner_view[0]["installments"]] == ["paid", "due"]
+
+
+def test_a_sellers_late_installment_stays_theirs_when_the_sale_is_recorded_last(w):
+    """0.170 review SIR-6351: due before the sale, posted after it, sale recorded last."""
+    from ledger import accounts
+
+    _levy(w, total=40000)
+    lot = w["lots"][0]
+    seller = accounts.account_on(lot.pk, TODAY)
+    late = datetime.datetime.combine(TODAY + D(days=25), datetime.time(12), datetime.UTC)
+    with (
+        time_machine.travel(late, tick=False),
+        mock.patch.object(sa_service, "open_date", return_value=TODAY + D(days=25)),
+        mock.patch("community.tasks.notify_board.defer"),
+    ):
+        sa_service.post_due()
+        buyer = make_member()
+        community.transfer_lot(
+            lot, new_owners=[buyer.person], transfer_date=TODAY + D(days=15), actor=SYSTEM
+        )
+    rows = [e for e in _entries(kind=EntryKind.SPECIAL_ASSESSMENT) if e.lot_id == lot.pk]
+    assert [(e.account_id, e.posted_on) for e in rows] == [(seller, TODAY + D(days=25))]
 
 
 def test_custom_allocation(w):
@@ -792,3 +815,106 @@ def test_an_owners_agreement_to_a_plan_keeps_the_home_they_signed_for(client, w)
     assert "1 Alpha Way" not in str(
         AuditEvent.objects.filter(action="payment_plan.acknowledged").latest("id").metadata
     )
+
+
+def test_a_board_member_never_cancels_an_assessment_levied_on_their_own_home(w):
+    """CodeRabbit sweep (ledger-money-2): an assessment on only some homes
+    is those homes' own matter; one on every home is nobody's."""
+    _rule("special_assessment.equal_shares", "false")
+    lots = sa_service.homes()
+    own = next(lot for lot in lots if lot.street_address == "4 Bravo Way")
+    other = next(lot for lot in lots if lot.pk != own.pk)
+    sa = _levy(w, total=1000, custom={own.pk: 700, other.pk: 300})
+    with pytest.raises(sa_service.SpecialAssessmentError, match="your own home"):
+        sa_service.cancel_future(sa, from_number=1, reason="Grant received", actor=w["board_owner"])
+    # The page doesn't offer them what the service refuses (stand-in SIR-509).
+    assert sa_service.on_own_home(sa, w["board_owner"])
+    assert not sa_service.on_own_home(sa, w["board2"])
+    # The sole board member keeps the form: the service asks for their check.
+    from unittest import mock
+
+    with mock.patch("core.sole_board.applies", return_value=True):
+        assert not sa_service.on_own_home(sa, w["board_owner"])
+    sa_service.cancel_future(sa, from_number=1, reason="Grant received", actor=w["board2"])
+
+
+def test_equal_shares_stay_a_community_matter_when_a_home_is_added(w):
+    """Release 0.158 review (#457 BUG-005): levied on every home there was."""
+    sa = _levy(w)
+    LotFactory(street_address="5 Charlie Way")
+    assert sa_service.letter_matter_lots(sa) == []
+    sa_service.cancel_future(sa, from_number=1, reason="Grant received", actor=w["board_owner"])
+
+
+def test_a_cancel_that_is_out_of_date_leaves_no_decided_alone_record(w):
+    """Release 0.158 review (#461): the sole board member's confirmation is
+    recorded only for a cancel that can go through."""
+    sa = _levy(w)
+    sa_service.cancel_future(sa, from_number=1, reason="Grant received", actor=w["board"])
+    with mock.patch.object(sa_service, "_refuse_own_homes") as own:
+        with pytest.raises(sa_service.SpecialAssessmentError, match="already canceled"):
+            sa_service.cancel_future(sa, from_number=1, reason="Again", actor=w["board"])
+        with pytest.raises(sa_service.SpecialAssessmentError, match="Choose an installment"):
+            sa_service.cancel_future(sa, from_number=9, reason="Again", actor=w["board"])
+    own.assert_not_called()
+
+
+def _close_month_of(day):
+    from ledger.books import periods
+
+    periods.close_period(
+        kind=periods.PeriodKind.MONTH,
+        key=periods.month_key(day),
+        summary={},
+        how="manual",
+        actor=SYSTEM,
+    )
+
+
+def test_an_installment_posted_after_a_sale_stays_with_the_owner_it_fell_due_on(w):
+    due = (TODAY.replace(day=1) - D(days=1)).replace(day=10)
+    lot, seller = w["lots"][0], w["owners"][0]
+    before = datetime.datetime.combine(due - D(days=5), datetime.time(17), datetime.UTC)
+    with time_machine.travel(before):
+        sa = _levy(w, dates=[due, TODAY + D(days=40)])
+    _close_month_of(due)
+    buyer = make_member()
+    community.transfer_lot(
+        lot, new_owners=[buyer.person], transfer_date=due + D(days=5), actor=SYSTEM
+    )
+    sa_service.post_due(assessment=sa)
+    (entry,) = _entries(kind=EntryKind.SPECIAL_ASSESSMENT, lot=lot)
+    assert entry.posted_on == TODAY
+    with system_access("t"):
+        from community.models import Ownership
+
+        assert Ownership.objects.get(account=entry.account_id).person == seller.person
+
+
+def test_a_closed_month_is_refused_not_called_posted(w):
+    community.set_rule(key="dues.monthly_cents", value="4500", citation="t", actor=SYSTEM)
+    last = TODAY.replace(day=1) - D(days=1)
+    _close_month_of(last)
+    with pytest.raises(services.LedgerError, match="closed"):
+        services.post_monthly_assessments(year=last.year, month=last.month, actor=w["board"])
+    assert not _entries(kind=EntryKind.ASSESSMENT)
+    assert services.post_monthly_assessments(year=TODAY.year, month=TODAY.month, actor=w["board"])
+    assert not services.post_monthly_assessments(  # twice is still once
+        year=TODAY.year, month=TODAY.month, actor=w["board"]
+    )
+
+
+def test_a_reference_is_checked_under_the_homes_lock(w, monkeypatch):
+    """Two submissions of one check take turns, so the second is refused."""
+    order = []
+    lock, check = allocation.lock_lot, services._duplicate_reference
+    monkeypatch.setattr(allocation, "lock_lot", lambda pk: (order.append("lock"), lock(pk)))
+    monkeypatch.setattr(
+        services, "_duplicate_reference", lambda *a: (order.append("check"), check(*a))[1]
+    )
+    lot = w["lots"][0]
+    pay = {"lot": lot, "amount_cents": 5000, "received_on": TODAY, "reference": "101"}
+    services.record_payment(**pay, actor=w["board"])
+    assert order[:2] == ["lock", "check"]
+    with pytest.raises(services.LedgerError, match="already recorded"):
+        services.record_payment(**pay, actor=w["board"])

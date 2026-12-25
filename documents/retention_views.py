@@ -36,21 +36,39 @@ def _requests():
 
 
 def _page(request, *, errors=None, reason=""):
-    from core import setup_mode
-
+    preview, requests = retention.preview(), _requests()
+    disposals = list(
+        DocumentDisposal.objects.select_related(
+            "version", "document", "proposed_by", "confirmed_by"
+        )[:50]
+    )
+    asked = {d.request_id: d.request for d in disposals}
+    named = [
+        *(d.document for d in preview["ready"]),
+        *(i.version.document for r in [*requests, *asked.values()] for i in r.items.all()),
+        *(d.document for d in disposals),
+    ]
+    can_open = retention.openable(request.user, named)
+    own = retention.own_matter_ids(request.user)
+    for d in preview["ready"]:
+        d.own_matter = d.document.pk in own
+    for req in requests:
+        req.own_matter = any(i.version.document_id in own for i in req.items.all())
+        req.reason_shown = retention.reason_shown(req, can_open)
+    for d in disposals:
+        d.reason_shown = retention.reason_shown(asked[d.request_id], can_open)
     return render(
         request,
         "documents/records_retention.html",
         {
             "schedule": retention.schedule(),
             "keep_forever": retention.keep_forever(),
-            "preview": retention.preview(),
-            "requests": _requests(),
-            "setup_mode_on": setup_mode.on(),
-            "holds": retention.active_holds().select_related("document", "placed_by"),
-            "disposals": DocumentDisposal.objects.select_related(
-                "version", "document", "proposed_by", "confirmed_by"
-            )[:50],
+            "preview": preview,
+            "requests": requests,
+            # A document this member may not open (their own matter) is listed without its name.
+            "openable": can_open,
+            "holds": retention.holds_shown(request.user),
+            "disposals": disposals,
             "last_scan": RetentionScan.objects.first(),
             "certificates": [
                 (c, retention.verify(c))

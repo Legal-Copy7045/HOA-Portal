@@ -1,0 +1,162 @@
+{
+ "branch": "claude/project-thread-1id7ty",
+ "reviewed_commit": "9a315c78abbe23123c60e5fab362a80c659b671f",
+ "reviewed_at": "2026-12-22 05:19 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Vote record and public Verify say a matter was 'Adopted' when the board only agreed to send it to an owner vote",
+   "file": "governance/vote_record.py",
+   "line": 313,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A phone vote the member disputed is certified as their vote, with no mention of the dispute",
+   "file": "governance/vote_record.py",
+   "line": 178,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Folder with the same name and another visibility makes every first download a server error",
+   "file": "governance/vote_record.py",
+   "line": 447,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "First download answers 404 when the malware scanner did not answer",
+   "file": "governance/agenda_views.py",
+   "line": 373,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Setup-mode consent is recorded as if every voting board member had been asked",
+   "file": "governance/vote_record.py",
+   "line": 297,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "The recorder's name is today's, though the PDF says names are those of the day of the vote",
+   "file": "governance/vote_record.py",
+   "line": 209,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "New model BoardDecisionRecord is not classified in core/keep_config.py: the required test fails",
+   "file": "governance/models_agenda.py",
+   "line": 501,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A question the board only sent to an owner vote is recorded, and publicly verified, as 'Adopted'",
+   "file": "governance/vote_record.py",
+   "line": 313,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A vote record can be preselected as the previous meeting's draft minutes in the board packet",
+   "file": "governance/vote_record.py",
+   "line": 445,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A disputed phone vote is certified as the member's vote with no mention of the dispute",
+   "file": "governance/vote_record.py",
+   "line": 178,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "Meeting votes entered later get the entry date as the vote date, and the office held on the entry date",
+   "file": "governance/vote_record.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A board folder of the same name with another visibility makes the first download a 500 page",
+   "file": "governance/vote_record.py",
+   "line": 447,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "When the malware scanner is unavailable, the first download is a bare 404 with no explanation",
+   "file": "governance/agenda_views.py",
+   "line": 373,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Setup-mode consents leave out seated members who were not asked and state the rule as if all were",
+   "file": "governance/vote_record.py",
+   "line": 297,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "An objection to a written consent prints 'Signed in the portal (written consent)'",
+   "file": "governance/vote_record.py",
+   "line": 170,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The recorder's name is today's name, although the PDF says names are those of the day of the vote",
+   "file": "governance/vote_record.py",
+   "line": 210,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "Signed-in Verify does not say that a resolution was replaced, though the public page does",
+   "file": "templates/documents/esign/verify.html",
+   "line": 11,
+   "outcome": "fixed",
+   "note": "Fixed in governance/vote_record.py and its callers; tests in governance/tests/test_vote_record.py"
+  }
+ ]
+}

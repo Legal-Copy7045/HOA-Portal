@@ -20,6 +20,10 @@ def monthly_assessments(timestamp: int) -> int:
 
     today = timezone.localdate()
     period = f"{today:%Y-%m}"
+    from ledger import go_live
+
+    if go_live.period_before_first_charge(today.year, today.month):
+        return 0  # G3: before the portal's first charge; never a missed posting
     try:
         return post_monthly_assessments(year=today.year, month=today.month, actor=SYSTEM)
     except LedgerError:

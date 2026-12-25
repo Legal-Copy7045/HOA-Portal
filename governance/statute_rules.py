@@ -87,6 +87,12 @@ class StatuteError(ValueError):
     pass
 
 
+class NoticeNotSentYet(StatuteError):
+    """The meeting's notice has not gone out yet and there is still time to send it: a step
+    still to do, not a mistake (owner 2026-12-20: the red banner read like an error with the
+    deadline weeks away)."""
+
+
 def parse_local(text: str) -> datetime.datetime | None:
     """A datetime-local field's value in the community's time zone."""
     try:
@@ -159,12 +165,18 @@ def request_session(election: Election, candidate: Candidate, *, actor, request=
             error=StatuteError,
             message=elections.NOMINEES_REFUSAL,
         )
-    if election.state != ElectionState.NOMINATIONS:
-        raise StatuteError("Voting has opened: ask before voting opens.")
-    if candidate.withdrawn or not candidate.accepted:
-        raise StatuteError("Only a candidate who has accepted the nomination can ask.")
     try:
         with transaction.atomic():
+            # The same lock as opening the voting: a request is either seen by it or
+            # refused because voting has opened, never taken and missed.
+            state = (Election.objects.select_for_update().values_list("state", flat=True)).get(
+                pk=election.pk
+            )
+            if state != ElectionState.NOMINATIONS:
+                raise StatuteError("Voting has opened: ask before voting opens.")
+            candidate.refresh_from_db(fields=["withdrawn", "accepted"])
+            if candidate.withdrawn or not candidate.accepted:
+                raise StatuteError("Only a candidate who has accepted the nomination can ask.")
             row = CandidateSessionRequest.objects.create(
                 election=election, candidate=candidate, recorded_by=actor
             )
@@ -348,6 +360,11 @@ def on_amendment_ballot(vote: Vote) -> bool:
         return Amendment.objects.filter(vote_id=vote.pk).exists()
 
 
+def notice_deadline(meeting) -> datetime.datetime:
+    """The latest time the notice of a meeting that takes an amendment vote can go out."""
+    return meeting.starts_at - datetime.timedelta(days=AMENDMENT_NOTICE_DAYS)
+
+
 def check_amendment_meeting(
     meeting,
     closes_at: datetime.datetime | None,
@@ -365,7 +382,13 @@ def check_amendment_meeting(
         )
     if meeting.status != MeetingStatus.SCHEDULED:
         raise StatuteError(f"The meeting for this {short} is not scheduled.")
-    latest_notice = meeting.starts_at - datetime.timedelta(days=AMENDMENT_NOTICE_DAYS)
+    latest_notice = notice_deadline(meeting)
+    if meeting.notice_sent_at is None and timezone.now() <= latest_notice:
+        raise NoticeNotSentYet(
+            f"Send the meeting's notice first, then open voting. It has to go out by "
+            f"{_local_day(latest_notice)}, at least {AMENDMENT_NOTICE_DAYS} days before the "
+            f"meeting ({AMENDMENT_CITATION})."
+        )
     if meeting.notice_sent_at is None or meeting.notice_sent_at > latest_notice:
         raise StatuteError(
             f"The meeting's notice must go out at least {AMENDMENT_NOTICE_DAYS} days before "
@@ -378,7 +401,9 @@ def check_amendment_meeting(
         )
 
 
-def check_amendment_vote(vote: Vote, closes_at: datetime.datetime | None) -> None:
+def check_amendment_vote(
+    vote: Vote, closes_at: datetime.datetime | None, *, opening: bool = True
+) -> None:
     """Before a Bylaws amendment vote opens: it belongs to a scheduled
     owners' meeting, that meeting's notice went out at least 14 days before
     it, and absentee (online) ballots close no later than the meeting
@@ -393,10 +418,19 @@ def check_amendment_vote(vote: Vote, closes_at: datetime.datetime | None) -> Non
         )
     else:
         check_amendment_meeting(vote.meeting, closes_at)
-    if reviewer(vote) is None:
+    named = reviewer(vote)
+    if named is None:
         raise StatuteError(
             "Name the independent reviewer who receives the absentee ballots before voting "
             f"opens ({AMENDMENT_CITATION})."
+        )
+    # Independent on the day voting opens too, not only on the day they were named. (Once it
+    # is open a longer deadline changes nothing about them; certifying checks again.)
+    why = _not_independent(named.person) if opening else ""
+    if why:
+        raise StatuteError(
+            f"{why} {named.person.display_name} was named for this vote, and a vote's reviewer "
+            "can't be replaced: make the vote again and name another owner."
         )
 
 

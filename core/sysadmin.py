@@ -51,7 +51,7 @@ AREAS: tuple[Area, ...] = (
         "backups",
         "Backups and recovery",
         "system.view_tasks",
-        "Back up, restore, drills, the recovery kit and the schedule.",
+        "Back up, restore, drills, the recovery kit, the schedule and the emergency sheet.",
         kinds=(
             "backup",
             "prune_backups",
@@ -68,7 +68,7 @@ AREAS: tuple[Area, ...] = (
         "updates",
         "Updates and restarts",
         "system.view_tasks",
-        "Install a release, try a preview, restart and repair.",
+        "Install a release, try a preview, restart and repair; the server's software.",
         kinds=(
             "install_preview",
             "update_log",
@@ -113,6 +113,13 @@ AREAS: tuple[Area, ...] = (
         "Email sent against the limits, delivery reports and AI spend.",
     ),
     Area(
+        "costs",
+        "Outside service costs",
+        "system.service_costs",
+        "What Twilio, Amazon, Cloudflare and the other services cost, by month.",
+        url_name="service_costs",
+    ),
+    Area(
         "errors",
         "Errors and jobs",
         "system.view_status",
@@ -146,6 +153,13 @@ AREAS: tuple[Area, ...] = (
         url_name="helper_insights",
     ),
     Area(
+        "signins",
+        "Sign-in insights",
+        "system.signin_insights",
+        "Failed sign-ins: friction or an attack, and who still has a password.",
+        url_name="signin_insights",
+    ),
+    Area(
         "history",
         "Task history",
         "system.view_tasks",
@@ -170,6 +184,43 @@ SECTION_AREA = {
     "scan-queue": "files",
     "security": "access",
     "environment": "testing",
+    "tunnel-connector": "updates",
+    "server-updates": "updates",
+}
+
+
+# The System status names each area page shows (catch-up #349): an area page
+# gathers only these (``core.views.status_context(only=...)``), not every
+# health check and status read. Kept in step with the templates by
+# core/tests/test_sysadmin_area_status.py. An area not listed gathers everything.
+AREA_STATUS: dict[str, frozenset[str]] = {
+    "health": frozenset(
+        {"can_run_task", "clearable", "do_first", "health", "providers"}
+        | {"providers_failing", "record_chain"}
+    ),
+    "backups": frozenset({"can_run_task", "dr"}),
+    "updates": frozenset(
+        {"auto_install", "build", "can_run_task", "last_restart", "nightly_hour_label"}
+        | {"pending_migrations", "release_preview", "update", "version"}
+    ),
+    "host": frozenset({"agent_ok", "can_run_task", "test_alert", "update"}),
+    "files": frozenset(
+        {"can_run_task", "growth", "require_clean_scan", "resources", "scan"}
+        | {"scan_alert_minutes", "scan_stuck_minutes", "scan_waiting", "scanner"}
+        | {"scanner_info", "signatures_ago"}
+    ),
+    "usage": frozenset(
+        {"ai_usage", "can_set_email_limits", "email", "email_limit_rules", "email_redirect"}
+        | {"mail_hold", "site_tz"}
+    ),
+    "errors": frozenset(
+        {"failed_jobs", "incidents", "job_problems", "jobs", "server_errors"}
+        | {"server_errors_kinds", "site_tz", "timeline"}
+    ),
+    "testing": frozenset({"environment", "test_copy"}),
+    "access": frozenset({"key_changes", "security", "thin"}),
+    "secrets": frozenset(),
+    "history": frozenset(),
 }
 
 
@@ -184,6 +235,16 @@ def url(slug: str, anchor: str = "") -> str:
     area = BY_SLUG[slug]
     base = reverse(area.url_name) if area.url_name else reverse("sysadmin_area", args=[slug])
     return base + (f"#{anchor}" if anchor else "")
+
+
+def home_url(user) -> str:
+    """Where "System administration" opens for this person: the dashboard for
+    a sysadmin (health is theirs, D9), Task history for the board, which reads
+    the tasks without the health figures. Links use this rather than the old
+    Server tasks address, which only redirects here (nightly walk 2026-12-20)."""
+    if policy.can(user, "system.view_status"):
+        return reverse("sysadmin_home")
+    return url("history")
 
 
 def visible(user) -> list[Area]:

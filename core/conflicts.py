@@ -302,15 +302,27 @@ def own_matter(
     )
 
 
+def bars_decision(user, obj) -> bool:
+    """For a page: whether deciding ``obj`` is barred because it is ``user``'s own matter,
+    so its buttons are left out. Not for the sole board member (D177): one whose sign-in
+    check is old sees them too, and pressing asks for the check (D-CHECK-ASKED, #556)."""
+    from core import sole_board
+
+    return own_matter(user, obj) and not sole_board.applies(user)
+
+
 def record_own_step(
-    actor, obj, *, area: str, action: str, request=None, household: bool = False
+    actor, obj, *, area: str, action: str, request=None, household: bool = False, error=None
 ) -> None:
     """The step on ``obj`` is being taken now (its checks passed): when it is
     the sole board member's own matter (``household``: ``obj`` is a Person
     they share a home with), record it as approved alone (D177). Call it in
     the step's transaction, so a step rolled back leaves no record (review
-    0.85.0 finding 6: checks alone record nothing)."""
-    from core import sole_board
+    0.85.0 finding 6: checks alone record nothing). When their fresh check ran
+    out since the step was checked (it waited for a lock), the step is refused
+    with ``error`` (default ``OwnMatterError``): it is never taken without its
+    record (#574)."""
+    from core import fresh_resume, sole_board
 
     if actor is policy.SYSTEM or actor is None or obj is None:
         return
@@ -319,10 +331,17 @@ def record_own_step(
         if not mine and household and getattr(actor, "is_authenticated", False):
             lots, accounts = person_ties(obj)
             mine = party_to_lots(actor, lots) or bool(accounts & deed_account_ids(actor))
-        if mine:
-            sole_board.own_matter_override(
+        if (
+            mine
+            and not sole_board.own_matter_override(
                 actor, obj, area=area, action=f"{area}.{action}", record_step=True
             )
+            and sole_board.applies(actor)
+        ):
+            words = fresh_resume.offer(
+                sole_board.fresh_needed_words(), request=request, denied=error is None
+            )
+            raise (error or OwnMatterError)(words)
 
 
 def is_own(actor, obj, *, hooks: bool = True) -> bool:
@@ -370,7 +389,7 @@ def refuse(
     ``error`` (an exception class taking the message; default
     ``OwnMatterError``). Call it before any transaction the step opens, so
     the audit record stays when the refusal rolls the step back."""
-    from core import sole_board
+    from core import fresh_resume, sole_board
 
     with sole_board.serving(request if sole_board.current_request() is None else None):
         if not is_own(actor, obj) or sole_board.own_matter_override(
@@ -379,8 +398,9 @@ def refuse(
             return
     audit_refusal(actor, obj, area=area, action=action, request=request)
     words = message or note_for(obj, actor)
-    if message and sole_board.applies(actor):
-        words = f"{words} {sole_board.fresh_needed_words()}"
+    if sole_board.applies(actor):
+        offered = fresh_resume.offer(sole_board.fresh_needed_words(), request=request, denied=True)
+        words = f"{words} {offered}" if message else words
     raise (error or OwnMatterError)(words)
 
 
@@ -459,7 +479,7 @@ def _open_matters():
 def _conflicted_people(obj) -> set[int]:
     """Person ids for whom ``obj`` is their own matter (owners and contacts
     of its lot today, its requester or subject)."""
-    from community.models import AccountContact, Ownership, Person
+    from community.models import AccountContact, Ownership, Person, open_account_q
     from core.scoping import system_access
 
     lots, people, users, _on = parties(obj)
@@ -475,7 +495,7 @@ def _conflicted_people(obj) -> set[int]:
             )
             out |= set(
                 AccountContact.objects.active()
-                .filter(account__lot_id__in=lots, account__closed_on__isnull=True)
+                .filter(open_account_q(), account__lot_id__in=lots)
                 .values_list("person_id", flat=True)
             )
     return out

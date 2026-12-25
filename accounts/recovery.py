@@ -457,13 +457,73 @@ INELIGIBLE = (
 
 
 def _notify_started(user: User, recovery: AccountRecovery) -> tuple[int, bool, int]:
-    """Every email on file, the verified text number, and the board. Returns
+    """Every email on file, the verified text number, and the board. The emails are kept
+    until they have gone (``comms.after_commit``): a recovery nobody could be told about
+    is never finished (``alerted``; CodeRabbit sweep signin-security F012). Returns
     counts (for the audit) only."""
-    from community.services import board_emails, person_and_homes
+    from comms import after_commit
+    from comms.models import AfterCommitSend
+    from community.services import board_emails
 
     emails, number = _contacts(user)
+    after_commit.record(AfterCommitSend.RECOVERY_STARTED, target=recovery)
+    return len(emails), bool(number) and _text(number), len(board_emails())
+
+
+NOT_ALERTED = (
+    "The portal couldn't email the notice of this recovery to you and the board, so it can't "
+    "be finished this way. Please ask two board members for an assisted reset."
+)
+ALERT_WAITS = (
+    "The portal is still trying to email the notice of this recovery to you and the board. "
+    "Please ask for a new link in an hour. If you are in a hurry, ask two board members for an "
+    "assisted reset."
+)
+
+
+def _alert_still_tried(recovery: AccountRecovery) -> bool:
+    from comms import after_commit
+    from comms.models import AfterCommitSend
+
+    return (
+        after_commit.still_trying()
+        .filter(
+            kind=AfterCommitSend.RECOVERY_STARTED,
+            target_type=recovery._meta.label_lower,
+            target_id=recovery.pk,
+        )
+        .exists()
+    )
+
+
+def alerted(recovery: AccountRecovery) -> bool:
+    """The start alerts went out (a recovery from before they were kept has no send)."""
+    from comms.models import AfterCommitSend
+
+    sends = AfterCommitSend.objects.filter(
+        kind=AfterCommitSend.RECOVERY_STARTED,
+        target_type=recovery._meta.label_lower,
+        target_id=recovery.pk,
+    )
+    return not sends.exists() or sends.filter(attempts__done=True).exists()
+
+
+def deliver_started(send) -> None:
+    """The start alerts, tried until they go (``comms.after_commit``): an exception means
+    "try again". Each address is tried; the person and the board each count as told once
+    one of their addresses was accepted, and a side told is not told again by a later try."""
+    from community.services import board_emails, person_and_homes
+
+    with system_access("recovery start alerts"):
+        recovery = AccountRecovery.objects.select_related("subject").get(pk=send.target_id)
+        if not recovery.is_open:
+            return  # canceled since: that has its own email
+        user = recovery.subject
+        emails, _number = _contacts(user)
+        name, homes = person_and_homes(user)
+        board = board_emails()
     ready = when(recovery.ready_at)
-    _mail(
+    told = _told(recovery, "person") or _send_each(
         emails,
         "Someone asked to recover your sign-in",
         "Someone asked to recover the sign-in to your account, saying the phone or passkey "
@@ -473,13 +533,10 @@ def _notify_started(user: User, recovery: AccountRecovery) -> tuple[int, bool, i
         f"authenticator app (that cancels it at once), or open\n{_status_url()}\nor call "
         f"the board. Nothing changes before {ready}.\n\n-- \n{settings.SITE_NAME}",
     )
-    sent_sms = False
-    if number:
-        sent_sms = _text(number)
-    name, homes = person_and_homes(user)
     where = f" ({', '.join(homes)})" if homes else ""
-    board = board_emails()
-    _mail(
+    if told:
+        _told(recovery, "person", now=True)
+    board_told = _told(recovery, "board") or _send_each(
         board,
         "Account recovery requested",
         f"{name}{where} asked to recover their sign-in (lost phone and recovery codes). "
@@ -487,8 +544,51 @@ def _notify_started(user: User, recovery: AccountRecovery) -> tuple[int, bool, i
         f"{_absolute(reverse('recovery_board', args=[recovery.pk]))}\n\n"
         f"-- \n{settings.SITE_NAME}",
         board=True,
+        told=emails,
     )
-    return len(emails), sent_sms, len(board)
+    if board_told:
+        _told(recovery, "board", now=True)
+    if not told or not board_told:
+        raise RecoveryError("The recovery alerts did not go out.")
+
+
+def _told(recovery, side: str, *, now: bool = False) -> bool:
+    """Whether an earlier try told this side (``now``: it has just been). Kept
+    in the cache: lost, they get the email twice."""
+    from django.core.cache import cache
+
+    key = f"recovery-alert:{recovery.pk}:{side}"
+    if now:
+        cache.set(key, True, 3 * 24 * 60 * 60)
+    return bool(cache.get(key))
+
+
+def _send_each(emails, subject: str, body: str, *, board: bool = False, told=()) -> bool:
+    """Send now to each address; whether any was accepted (or there is none).
+    Board mail to someone who has yet to use a passkey or app goes out as "Sign
+    in to see your work", which tells the board nothing (#522): it counts only
+    where the person recovering, already told, reads that address (``told``)."""
+    from django.core.mail import send_mail
+
+    from comms.notify import board_subject
+    from core import elevation
+    from core.email import EmailUnavailable, mail_audience, signin_mail
+
+    subject = f"[{short_name()}] {subject}"
+    swapped = set(elevation.held_mail_addresses()) - {e.lower() for e in told} if board else set()
+    emails = sorted({e for e in emails if e})
+    accepted = 0
+    # Recovery links and notices are sign-in mail (EXP-005); the board's copy is not.
+    # Every board member's list shows the alert as sent to them (D-SENT-LIST).
+    with signin_mail(not board), mail_audience(emails if board else ()):
+        for email in emails:
+            try:
+                # 0 when the message hold or the elevation guard kept it: not told.
+                went = send_mail(board_subject(subject) if board else subject, body, None, [email])
+                accepted += went if email.strip().lower() not in swapped else 0
+            except EmailUnavailable:
+                continue  # noted by the mail backend; the others are still tried
+    return bool(accepted) or not emails
 
 
 def _text(number: str, what: str = "someone asked to recover your sign-in") -> bool:
@@ -584,6 +684,8 @@ def complete(link: RecoveryLink, *, request) -> User:
             )
         if recovery.status != "ready":
             raise RecoveryError("This recovery is not open any more.")
+        if not alerted(recovery):
+            raise RecoveryError(ALERT_WAITS if _alert_still_tried(recovery) else NOT_ALERTED)
         if not eligible(user):
             _refuse(user, "ineligible")
             raise RecoveryError(INELIGIBLE)

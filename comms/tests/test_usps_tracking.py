@@ -736,7 +736,7 @@ def test_set_usps_script_takes_the_password_hidden_and_checks_after_restart():
     assert "USPS_IV_PASSWORD \"'$PASSWORD'\"" in script
     assert 'BACKUP="$(env_backup .env usps)"' in script
     assert script.index("start-portal.sh") < script.index("manage.py check_usps_iv")
-    assert 'env_restore_keys .env "$BACKUP"' in script.split("check_usps_iv", 1)[1]
+    assert 'env_undo .env "$BACKUP"' in script.split("check_usps_iv", 1)[1]
     # The password is never echoed, printed or passed to another program.
     for line in script.splitlines():
         if "PASSWORD" in line and not line.lstrip().startswith("#"):

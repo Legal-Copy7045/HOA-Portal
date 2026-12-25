@@ -59,6 +59,23 @@ def _refuse_own(actor, obj, action, request):
     )
 
 
+def _home(cb) -> list:
+    """The home and the ownership account a charge-back posts to: what makes it
+    somebody's own matter, leaving out who proposed it."""
+    from community.models import Account
+    from ledger import accounts
+
+    with system_access("own matter: charge-back account"):
+        account = Account.objects.filter(
+            pk=cb.account_id or accounts.account_on(cb.lot_id, cb.charge_on)
+        ).first()
+    return [cb.lot, account] if account else [cb.lot]
+
+
+def own_home(user, cb) -> bool:
+    return any(conflicts.own_matter(user, x) for x in _home(cb))
+
+
 def _has_decision(cb) -> bool:
     try:
         cb.decision  # noqa: B018
@@ -71,13 +88,58 @@ def status(cb: ChargeBack) -> str:
     return cb.decision.outcome if _has_decision(cb) else "waiting"
 
 
+ENTRY_MAX = 200  # LedgerEntry.description
+DESCRIPTION_ROOM = 20  # what a long rule must leave for the cost
+
+
+def _room(citation_text: str) -> int:
+    """How much of the cost's description fits beside the rule."""
+    return ENTRY_MAX - len(f"Charge-back:  ({citation_text})")
+
+
 def entry_text(cb: ChargeBack) -> str:
     """The ledger entry's description: what owners read on My account and
-    the statement."""
-    return f"Charge-back: {cb.description} ({cb.citation_text})"[:200]
+    the statement. A long one is shortened in the cost, never in the rule."""
+    room = _room(cb.citation_text)
+    text = cb.description
+    if room < 1:
+        return f"Charge-back ({cb.citation_text})"[:ENTRY_MAX]
+    if len(text) > room:
+        text = text[: room - 1].rstrip() + "…"
+    return f"Charge-back: {text} ({cb.citation_text})"
 
+
+# The same charge-back again within this time is the same press, sent twice.
+REPEATED = datetime.timedelta(minutes=5)
 
 # --- Proposing ----------------------------------------------------------------------------------
+
+
+def _still_stands(cb: ChargeBack) -> bool:
+    """Waiting for the board, or on an account now: one refused, withdrawn or
+    reversed since is not the same press again."""
+    from ledger.services import live_copy
+
+    state = status(cb)
+    if state != "waiting" and state != Outcome.APPROVED:
+        return False
+    if state == "waiting":
+        return True
+    with system_access("charge-back entry"):
+        return live_copy(cb.decision.entry) is not None
+
+
+def _attach_missing(cb: ChargeBack, document, actor, request) -> None:
+    """The supporting document, unless this charge-back has one already."""
+    from documents.attachments import attach, attachments_for
+    from documents.services import DocumentError
+
+    if attachments_for(cb).filter(label=FILE_LABEL).exists():
+        return
+    try:
+        attach(cb, document, actor=actor, label=FILE_LABEL, request=request)
+    except DocumentError as exc:
+        raise ChargeBackError(str(exc)) from exc
 
 
 def propose(
@@ -111,6 +173,12 @@ def propose(
         raise ChargeBackError(
             "Give the rule that allows the charge: the section, bylaw or policy and its number."
         )
+    words = ChargeBack(citation_kind=citation_kind, citation=citation).citation_text
+    if _room(words) < DESCRIPTION_ROOM:
+        raise ChargeBackError(
+            "Shorten the rule: give its section, bylaw or policy number, so the whole "
+            "reference fits on the owner's statement."
+        )
     charge_on = charge_on or timezone.localdate()
     if charge_on > timezone.localdate():
         raise ChargeBackError("A charge-back cannot be dated in the future.")
@@ -126,6 +194,29 @@ def propose(
     _refuse_own(actor, account, "chargeback_propose", request)
     alone = can(actor, ACTION) and approval_rules.alone(RULE, actor, request)
     with transaction.atomic():
+        # A repeated press (the answer was lost) shows the first one (#399).
+        lock(ChargeBack, f"propose:{lot.pk}:{actor.pk}")
+        same = (
+            ChargeBack.objects.unscoped("charge-back sent twice")
+            .filter(
+                lot=lot,
+                account_id=account_id,
+                amount_cents=int(amount_cents),
+                description=description,
+                citation_kind=citation_kind,
+                citation=citation,
+                charge_on=charge_on,
+                invoice=invoice,
+                proposed_by=actor,
+                proposed_at__gte=timezone.now() - REPEATED,
+            )
+            .order_by("pk")
+            .last()
+        )
+        if same is not None and _still_stands(same):
+            if document and status(same) == "waiting":
+                _attach_missing(same, document, actor, request)
+            return same
         cb = ChargeBack.objects.create(
             lot=lot,
             account_id=account_id,
@@ -138,13 +229,7 @@ def propose(
             proposed_by=actor,
         )
         if document:
-            from documents.attachments import attach
-            from documents.services import DocumentError
-
-            try:
-                attach(cb, document, actor=actor, label=FILE_LABEL, request=request)
-            except DocumentError as exc:
-                raise ChargeBackError(str(exc)) from exc
+            _attach_missing(cb, document, actor, request)
         record_event(
             "chargeback.proposed",
             actor=actor,
@@ -181,6 +266,11 @@ def _audit_decision(cb, outcome, how, actor, request, entry_id=None):
     )
 
 
+def _refuse_decided(cb) -> None:
+    if ChargeBackDecision.objects.filter(chargeback_id=cb.pk).exists():
+        raise ChargeBackError("This charge-back is already decided.")
+
+
 def _approve(cb, note, actor, request, *, alone="") -> ChargeBackDecision:
     from core import approval_rules
     from ledger import services as ledger_services
@@ -189,8 +279,7 @@ def _approve(cb, note, actor, request, *, alone="") -> ChargeBackDecision:
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(ChargeBack, cb.pk)
-        if ChargeBackDecision.objects.filter(chargeback_id=cb.pk).exists():
-            raise ChargeBackError("This charge-back is already decided.")
+        _refuse_decided(cb)
         try:
             entry = ledger_services.post_charge(
                 lot=cb.lot,
@@ -225,10 +314,26 @@ def _approve(cb, note, actor, request, *, alone="") -> ChargeBackDecision:
 def approve(cb: ChargeBack, *, note: str = "", actor, request=None) -> ChargeBackDecision:
     """A board member other than the proposer, never on their own home."""
     require(actor, ACTION)
+    from core import approval_rules
+
+    _refuse_decided(cb)  # before any check that couldn't help (#556)
+    alone = ""
     if cb.proposed_by_id == getattr(actor, "pk", None):
-        raise ChargeBackError("A different board member must approve a charge-back you proposed.")
-    _refuse_own(actor, cb, "chargeback_approve", request)
-    return _approve(cb, note, actor, request)
+        # As when it was entered: its approval rule may let one person finish it.
+        alone = approval_rules.finish_alone(
+            RULE,
+            actor,
+            request,
+            words="A different board member must approve a charge-back you proposed.",
+            error=ChargeBackError,
+            started_at=cb.proposed_at,
+        )
+    # Whoever proposed it was checked above; their own home never.
+    for matter in _home(cb) if alone else [cb]:
+        _refuse_own(actor, matter, "chargeback_approve", request)
+    # The row's fresh check, when the board switched it on (CodeRabbit sweep).
+    approval_rules.require_fresh(RULE, request, error=ChargeBackError)
+    return _approve(cb, note, actor, request, alone=alone)
 
 
 def refuse(cb: ChargeBack, *, note: str, actor, request=None) -> ChargeBackDecision:
@@ -239,14 +344,14 @@ def refuse(cb: ChargeBack, *, note: str, actor, request=None) -> ChargeBackDecis
         outcome = Outcome.WITHDRAWN
     else:
         require(actor, ACTION)
-        _refuse_own(actor, cb, "chargeback_refuse", request)
         if len(note) < 3:
             raise ChargeBackError("Say why the charge-back is refused.")
+        _refuse_decided(cb)  # before any check that couldn't help (#556)
+        _refuse_own(actor, cb, "chargeback_refuse", request)
         outcome = Outcome.REFUSED
     with transaction.atomic():
         lock(ChargeBack, cb.pk)
-        if ChargeBackDecision.objects.filter(chargeback_id=cb.pk).exists():
-            raise ChargeBackError("This charge-back is already decided.")
+        _refuse_decided(cb)
         decision = ChargeBackDecision.objects.create(
             chargeback=cb, outcome=outcome, note=note, decided_by=actor
         )
@@ -264,6 +369,8 @@ def reverse(cb: ChargeBack, *, reason: str, actor, request=None):
         raise ChargeBackError("Only a charge-back on the account can be reversed.")
     with system_access("charge-back entry"):
         entry = cb.decision.entry
+    # The copy still on an account, after a sale recorded with an earlier date.
+    entry = ledger_services.live_copy(entry) or entry
     try:
         return ledger_services.reverse_entry(entry, reason=reason, actor=actor, request=request)
     except ledger_services.LedgerError as exc:
@@ -271,7 +378,10 @@ def reverse(cb: ChargeBack, *, reason: str, actor, request=None):
 
 
 def is_chargeback_entry(entry) -> bool:
-    return ChargeBackDecision.objects.filter(entry_id=entry.pk).exists()
+    """Also for the copy moved to another account after a sale."""
+    from ledger.services import first_of
+
+    return ChargeBackDecision.objects.filter(entry_id=first_of(entry).pk).exists()
 
 
 # --- The owner's notice -------------------------------------------------------------------------

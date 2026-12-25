@@ -545,6 +545,23 @@ def test_proposals_made_before_still_resolve(client, world):
         assert not ContactMethod.objects.filter(value="pat.other@else.example").exists()
 
 
+def test_the_generic_agree_checks_the_address_approval_permission(world, monkeypatch):
+    """CodeRabbit sweep (core): agreeing to a proposed address through the
+    generic delayed-action step needs the same permission as its own page."""
+    from django.core.exceptions import PermissionDenied
+
+    from core import delayed, policy
+
+    email = mail(sender="pat.home@else.example")
+    proposal = inbox_ui.propose_save_address(email, world["person_a"], world["board"])
+    action = inbox_ui._delayed_for(proposal)
+    monkeypatch.setitem(policy.PERMISSIONS, "inbox.save_address_approve", frozenset())
+    with pytest.raises(PermissionDenied):
+        delayed.agree(action, actor=world["board2"])
+    with system_access("t"):
+        assert not ContactMethod.objects.filter(value="pat.home@else.example").exists()
+
+
 def test_a_reviewer_never_sees_proposals_about_mail_they_cannot_open(world):
     """Aikido #26: an open legacy proposal shows only to someone who may open
     its email."""

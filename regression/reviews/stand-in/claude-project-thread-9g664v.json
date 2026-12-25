@@ -1,0 +1,327 @@
+{
+ "branch": "claude/project-thread-9g664v",
+ "reviewed_commit": "2705f3b9198a18d275d5937746be35d721e4dfc0",
+ "reviewed_at": "2026-12-23 03:13 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-6201",
+   "severity": "low",
+   "title": "A yearly payment whose waiting review was closed by a month change is still promised for the new month, but is never asked of the board nor charged",
+   "file": "payments/autopay.py",
+   "line": 2904,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6251",
+   "severity": "medium",
+   "title": "A returned yearly payment still holds its months while the same payment method is on file; two new tests fail",
+   "file": "payments/autopay.py",
+   "line": 1175,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6252",
+   "severity": "medium",
+   "title": "After the payer moves the yearly month, they are told the approved year was not made, and it is charged later anyway",
+   "file": "payments/autopay.py",
+   "line": 1341,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6253",
+   "severity": "medium",
+   "title": "A yearly review closed by a month change is never asked again, but the page keeps promising the yearly payment",
+   "file": "payments/autopay.py",
+   "line": 2905,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6254",
+   "severity": "low",
+   "title": "An approved charge is refused when it grew but is under the raised limit, while the page promises a second try",
+   "file": "payments/autopay.py",
+   "line": 1726,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6255",
+   "severity": "low",
+   "title": "A month the board declined is still shown as the next automatic payment",
+   "file": "payments/autopay.py",
+   "line": 2793,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6256",
+   "severity": "low",
+   "title": "The case page offers the next notice on a home with a payment plan, and the service now refuses it",
+   "file": "ledger/views.py",
+   "line": 1372,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6257",
+   "severity": "low",
+   "title": "A retried voting-link email for an amendment ballot goes out after its questions were closed",
+   "file": "governance/ballot_links.py",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6258",
+   "severity": "low",
+   "title": "A quote is saved for whichever vendor the work order has at submit time, not the one the person saw",
+   "file": "operations/spending.py",
+   "line": 250,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Referral packet of a case opened before 0.169 names the buyers when the sale was backdated before the case",
+   "file": "ledger/collection_policy.py",
+   "line": 549,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The sellers' statement in a referral packet still takes its past-due message and go-live line from the buyers' account",
+   "file": "ledger/letters.py",
+   "line": 507,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "An automatic payment refused with 401 stays open without word to the payer, and after 30 days is never looked at again",
+   "file": "payments/autopay.py",
+   "line": 1918,
+   "outcome": "catch-up",
+   "issue": "#516"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "Installing 0.169 changes past months' journal lines for refunds that failed before the upgrade",
+   "file": "payments/services.py",
+   "line": 424,
+   "outcome": "not-real",
+   "note": "Only applies where a live refund failed before this release; live payments have never been on"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "A quote entered while the page showed no vendor is saved for a vendor assigned meanwhile",
+   "file": "operations/spending.py",
+   "line": 246,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The former owners' statement in the referral packet still takes its past-due notice from the buyers' account",
+   "file": "ledger/letters.py",
+   "line": 507,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "For a case opened before 0.169, a sale recorded later with an earlier date still makes the packet name the buyers",
+   "file": "ledger/collection_policy.py",
+   "line": 550,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "The audit log says voting links were emailed before any is sent, and has no record of the ones that failed",
+   "file": "governance/ballot_links.py",
+   "line": 101,
+   "outcome": "catch-up",
+   "issue": "#516"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "A collection case from before 0.169 can still put the buyers' name, balance and ledger in the referral packet as the sellers'",
+   "file": "ledger/collection_policy.py",
+   "line": 548,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "medium",
+   "title": "A statement for a former owners' account carries the current owners' past-due notice and grace-period amount",
+   "file": "ledger/letters.py",
+   "line": 507,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "Aikido recheck can re-run an old commit's ci-result after its new 30-minute wait and cancel the new commit's CI",
+   "file": ".github/workflows/aikido-recheck.yml",
+   "line": 74,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The referral packet of a case opened before this release still names the buyers when the sale was recorded late",
+   "file": "ledger/collection_policy.py",
+   "line": 548,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "An invoice up to 10% over its approved estimate is still approved in advance, though the page, manual and changelog say it is not",
+   "file": "operations/services.py",
+   "line": 396,
+   "outcome": "fixed",
+   "note": "The page, manual and change notes now say so"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A reminder's link counts as the opening link having been delivered, so the home gets no voting letter",
+   "file": "governance/ballot_links.py",
+   "line": 156,
+   "outcome": "catch-up",
+   "issue": "#516"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A password change whose .env cannot be restored throws away the only copies of the database passwords in use",
+   "file": "infra/poc/server-secrets.sh",
+   "line": 213,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Fixed, with a test where code decides it"
+   ],
+   "note": "Fixed, with a test; the kept copy now also survives the next run"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Trying off-site settings that fail leaves the restored, working bucket shown as 'lock not verified'",
+   "file": "infra/poc/setup-offsite-backups.sh",
+   "line": 92,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A quote entered while the work order had no vendor is saved under whichever vendor was assigned meanwhile",
+   "file": "operations/spending.py",
+   "line": 246,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "An update whose service came up a little late is recorded as failed with every service running",
+   "file": "infra/poc/update-portal.sh",
+   "line": 295,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where code decides it"
+  },
+  {
+   "id": "SIR-651",
+   "severity": "low",
+   "title": "The old settings kept when .env cannot be put back are deleted by the next run of the same action (SIR-504 fix incomplete)",
+   "file": "infra/poc/server-secrets.sh",
+   "line": 65,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-652",
+   "severity": "low",
+   "title": "A former owners' statement with a credit still says the credit pays the home's coming monthly dues (EXP-002 fix incomplete)",
+   "file": "ledger/letters.py",
+   "line": 494,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-653",
+   "severity": "low",
+   "title": "After a sale recorded late, the referral packet leaves out reminder emails that went to the sellers",
+   "file": "ledger/collection_policy.py",
+   "line": 632,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-654",
+   "severity": "low",
+   "title": "The way back of the off-site set-up names a previous bucket when there was none",
+   "file": "infra/poc/setup-offsite-backups.sh",
+   "line": 77,
+   "outcome": "fixed",
+   "note": "Only checked again when there were earlier settings"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "After a sale's date is corrected later, the sellers' referral packet lists the buyers' reminder emails (SIR-653 fix goes too far)",
+   "file": "ledger/collection_policy.py",
+   "line": 638,
+   "outcome": "catch-up",
+   "issue": "#516"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "A former owners' statement still tells them to pay online and set up autopay, which the portal refuses them (EXP-002 and SIR-652 fix incomplete)",
+   "file": "ledger/letters.py",
+   "line": 686,
+   "outcome": "catch-up",
+   "issue": "#516"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "The other set-up scripts still lose the old settings when .env cannot be put back (SIR-504 and SIR-651 fix covers two scripts only)",
+   "file": "infra/poc/set-bounce-mailbox.sh",
+   "line": 109,
+   "outcome": "catch-up",
+   "issue": "#516"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "info",
+   "title": "A kept .env copy stays for good: nothing says to delete it once .env is right again",
+   "file": "infra/poc/lib.sh",
+   "line": 269,
+   "outcome": "catch-up",
+   "issue": "#516"
+  }
+ ]
+}

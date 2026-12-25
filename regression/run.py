@@ -331,6 +331,11 @@ def stage_ci(st: Stage) -> None:
         [
             str(tools / "pip-audit"),
             "--strict",
+            # One written exception (owner 2026-12-22, until 2027-01-15; the same in ci.yml,
+            # core/tests/test_pip_audit_ignores.py): Pillow CVE-2026-137940, no fix yet;
+            # only an ImageMath divide on a crafted TIFF, which the portal never runs.
+            "--ignore-vuln",
+            "CVE-2026-137940",
             "-r",
             "requirements/base.txt",
             "-r",

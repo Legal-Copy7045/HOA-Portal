@@ -344,6 +344,9 @@ class LiveMinutes(models.Model):
     edited_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
+    # Who added each correction at the end of an executive session's text, in order (a login's
+    # id; null once someone else changed that one): its author reads it back (#576).
+    correction_by = models.JSONField(default=list, blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     sent_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
@@ -517,14 +520,45 @@ class AttendancePing(ScopedModel):
         return f"attendance ping #{self.pk}"
 
 
+class CertifiedMinutes(AppendOnlyModel):
+    """A PDF copy of approved minutes certified by the Secretary for a bank or
+    anyone else outside the association (D-MINUTES-COPY). ``attendance``: the
+    board on the day of the meeting as the signer confirmed it (name, office,
+    present), as printed. A correction is another copy; the latest counts."""
+
+    approval = models.ForeignKey(
+        "governance.MinutesApproval", on_delete=models.PROTECT, related_name="certified"
+    )
+    ref = models.CharField(max_length=12, unique=True)
+    document = models.ForeignKey("documents.Document", on_delete=models.PROTECT, related_name="+")
+    version = models.ForeignKey(
+        "documents.DocumentVersion", on_delete=models.PROTECT, related_name="+"
+    )
+    sha256 = models.CharField(max_length=64, db_index=True)
+    attendance = models.JSONField(default=list)
+    signer_name = models.CharField(max_length=200)
+    signer_office = models.CharField(max_length=200)
+    fresh_check = models.BooleanField(default=False)
+    signed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    signed_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"certified minutes #{self.pk}"
+
+
 class MinutesWithheld(AppendOnlyModel):
     """A board-only minutes document a member recused from one of that
     meeting's items never reads in the library (D65, D197; 0.118 review
     BUG-003): the draft filed for the next meeting, its executive part, and
     the executive session minutes filed on publication. Written when the
-    document is filed, for each member recused then."""
+    document is filed, for each member recused then. Also the vote record of a private
+    decision (#576), of no meeting when it was by written consent."""
 
-    meeting = models.ForeignKey("governance.Meeting", on_delete=models.PROTECT, related_name="+")
+    meeting = models.ForeignKey(
+        "governance.Meeting", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     document = models.ForeignKey("documents.Document", on_delete=models.PROTECT, related_name="+")
     member = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(default=timezone.now)

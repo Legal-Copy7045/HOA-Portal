@@ -85,7 +85,9 @@ def current_setup() -> PettyCashSetup | None:
 
 
 def last_replenishment() -> PettyCashReplenishment | None:
-    return PettyCashReplenishment.objects.order_by("-on", "-id").first()
+    """The last one recorded: a check entered after its date still settles the
+    receipts it covered."""
+    return PettyCashReplenishment.objects.order_by("-id").first()
 
 
 def outstanding_receipts():

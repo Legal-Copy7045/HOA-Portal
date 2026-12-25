@@ -263,7 +263,7 @@ def books_action(request):
         elif action == "note":
             raw = (request.POST.get("amount_cents") or "").strip()
             amount = int(raw) if raw else _money(request.POST.get("amount"), allow_blank=True) or 0
-            bclose.record_note(
+            note = bclose.record_note(
                 period=period,
                 check_key=request.POST.get("check", ""),
                 item=request.POST.get("item", ""),
@@ -275,7 +275,7 @@ def books_action(request):
             messages.success(
                 request,
                 "Noted. A second board member must agree before it counts."
-                if amount or not policy.can(user, "books.difference_agree")
+                if note.needs_agreement
                 else "Noted.",
             )
         elif action == "waive":

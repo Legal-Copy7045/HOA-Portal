@@ -170,8 +170,8 @@ FINANCE = [
 # D-MENUS: each overview is its section heading's link, not a row.
 # D-INSPECT: Inspections & upkeep after Work orders.
 MAINTENANCE = ["Work orders", "Inspections & upkeep", "Vendors", "Contracts"]
-# D145: People, Paper mail, Signatures and Records requests are on the
-# Association overview.
+# D145: People, Paper mail and Records requests are on the Association
+# overview.
 ASSOCIATION = [
     "Inbox",  # D179: owner questions and email in one
     "ARC review queue",

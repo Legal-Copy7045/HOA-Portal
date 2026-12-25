@@ -201,7 +201,7 @@ def test_draft_checklist_with_submit_inside_and_no_note_box(client, w):
     assert "No neighbors need to be asked." in page
     assert reverse("arc_action", args=[w["req"].pk, "submit"]) in page
     assert "Note for Submit for review" not in page
-    assert 'accept="image/*,application/pdf" multiple' in page
+    assert 'accept="image/*,.heic,.heif,application/pdf" multiple' in page
     # The breadcrumb leads back to the owner's own list.
     assert f'href="{reverse("arc_list")}?mine=1">Home change requests (ARC)' in page
 

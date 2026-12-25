@@ -178,7 +178,15 @@ def waited(month: str, today=None) -> bool:
     return today > since + datetime.timedelta(days=_fallback_days())
 
 
-def sign(month: str, *, actor, note: str = "", request=None):
+def may_sign(user, month: str, payments) -> bool:
+    """Whether ``sign`` would take this person's signature: the Sign button."""
+    capacity = capacity_of(user, treasurer_paid=_pays_treasurer(payments), waited=waited(month))
+    return capacity is not None and not _pays_signer(payments, user)
+
+
+def sign(month: str, *, actor, note: str = "", shown: str | None = None, request=None):
+    """``shown``: the digest of the payments the page listed; the signature covers
+    exactly those, so a payment recorded or reversed since refuses it."""
     require(actor, SIGN)
     from operations.models import DisbursementRegisterSignature
 
@@ -187,6 +195,11 @@ def sign(month: str, *, actor, note: str = "", request=None):
         raise RegisterError("No payments were recorded this month: there is nothing to sign.")
     if reg["start"] > timezone.localdate():
         raise RegisterError("The month has not started yet.")
+    if shown is not None and shown != reg["digest"]:
+        raise RegisterError(
+            "The month's payments changed while this page was open. Check the list below, "
+            "then sign it."
+        )
     if reg["signed"] is not None:
         raise RegisterError("This register is already signed as it stands.")
     capacity = capacity_of(
@@ -216,18 +229,19 @@ def sign(month: str, *, actor, note: str = "", request=None):
                 capacity=capacity,
                 note=(note or "").strip()[:300],
             )
+            # Together, or neither: a signature without its audit line could not be repaired.
+            record_event(
+                "finance.register_signed",
+                actor=actor,
+                request=request,
+                target=signature,
+                metadata={
+                    "month": month,
+                    "payments": signature.payments,
+                    "total_cents": signature.total_cents,
+                    "capacity": capacity,
+                },
+            )
     except IntegrityError as exc:
         raise RegisterError("This register is already signed as it stands.") from exc
-    record_event(
-        "finance.register_signed",
-        actor=actor,
-        request=request,
-        target=signature,
-        metadata={
-            "month": month,
-            "payments": signature.payments,
-            "total_cents": signature.total_cents,
-            "capacity": capacity,
-        },
-    )
     return signature

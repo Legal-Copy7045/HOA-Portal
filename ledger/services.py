@@ -79,6 +79,14 @@ def _refuse_closed(day, what: str = "This date") -> None:
     refuse_closed(day, error=LedgerError, what=what)
 
 
+def _posted_already(exc: IntegrityError) -> bool:
+    """Whether the database refused a second entry for the same month, and not
+    something else (a closed month's trigger raises the same Django error)."""
+    from psycopg.errors import UniqueViolation
+
+    return isinstance(exc.__cause__, UniqueViolation)
+
+
 def _refuse_own(actor, matter, action: str, request=None) -> None:
     """Own matters (D65): no staff entry on one's own home's account."""
     conflicts.refuse(
@@ -275,6 +283,16 @@ def upcoming_charges(
         month += 1
     if month > 12:
         year, month = year + 1, 1
+    # Months before the portal's first charge are never posted here (G3,
+    # golive.first_charge_on): not listed, and they use none of the credit
+    # (release stand-in SIR-503).
+    from ledger import go_live
+
+    first = go_live.first_charge_on()
+    if first is not None and (year, month) < (first.year, first.month):
+        year, month = first.year, first.month
+    elif first is not None and on < first and (on.year, on.month) == (first.year, first.month):
+        year, month = first.year, first.month  # past the due day, but charged later in it
     first_year, first_month = year, month
     specials: list[UpcomingCharge] = []
     if installments and lot_id is not None:
@@ -302,6 +320,8 @@ def upcoming_charges(
         if month > 12:
             year, month = year + 1, 1
         due_on = datetime.date(year, month, day)
+        if first is not None and (year, month) == (first.year, first.month):
+            due_on = go_live.first_payment_on(first)  # never before the first charge (#426)
         if len(dues) >= months and (last_special is None or due_on > last_special):
             break
         amount = dues_amount_for(year, month) or 0
@@ -570,18 +590,22 @@ def _post_first_month(lot, start, *, year, month, amount, posted_on, description
     cents, days, in_month = prorated_cents(amount, start)
     if cents <= 0:
         return False
+    from ledger.books.periods import open_date
+
     try:
         with transaction.atomic():
             LedgerEntry.objects.create(
                 lot=lot,
-                posted_on=max(posted_on, start),
+                posted_on=open_date(max(posted_on, start)),  # never into a closed month (D70)
                 kind=EntryKind.ASSESSMENT,
                 amount_cents=cents,
                 period=_period(year, month),
                 description=f"{description} (Prorated: {days} of {in_month} days)"[:200],
                 posted_by=_user(actor),
             )
-    except IntegrityError:
+    except IntegrityError as exc:
+        if not _posted_already(exc):
+            raise
         return False  # already posted for this lot and month
     return True
 
@@ -683,6 +707,13 @@ def uncharged_since_owner(lot, today: datetime.date | None = None) -> dict | Non
 @internal("ledger service")
 def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> int:
     _authorize(actor, "ledger.manage")
+    # G3 (owner 2026-12-21): nothing is posted for a month before the
+    # portal's first charge (golive.first_charge_on, cited).
+    from ledger import go_live
+
+    too_early = go_live.refusal_for_period(year, month)
+    if too_early:
+        raise LedgerError(too_early)
     amount = dues_amount_for(year, month)  # the amount in effect that month (D149)
     term = charge_term()
     if not amount:
@@ -694,6 +725,7 @@ def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> i
         )
     day = min(rule("dues.due_day") or 1, 28)
     posted_on = datetime.date(year, month, day)
+    _refuse_closed(posted_on, "The charge date")
     period = _period(year, month)
     # One name for the monthly charge (WT-003, D42): "Assessment - December 2026",
     # with the official title in the books (D-EVERYDAY-TERM); owners read the
@@ -746,7 +778,9 @@ def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> i
                     posted_by=_user(actor),
                 )
             created += 1
-        except IntegrityError:
+        except IntegrityError as exc:
+            if not _posted_already(exc):
+                raise
             continue  # already posted for this lot and month
     record_event(
         "ledger.assessments_posted",
@@ -864,15 +898,17 @@ def record_payment(
     _refuse_closed(received_on, "The date received")
     if _ACCOUNT_NUMBER.search(reference.replace(" ", "").replace("-", "")):
         raise LedgerError("Enter a check number or short reference, never an account number.")
-    if _duplicate_reference(lot, reference):
-        raise LedgerError(f"Payment {reference[:40]} for this home is already recorded.")
     account_id = accounts.check_account(lot.pk, account_id)
     if account_id is None:
         account_id = accounts.account_on(lot.pk, received_on)
     _refuse_own_account(actor, account_id, "record_payment", request)
     # The payment and its check fee (D-FEES) are saved together or not at
-    # all (0.129.0 review BUG-004).
+    # all (0.129.0 review BUG-004). The reference is checked under the home's lock:
+    # the same check sent twice at once is recorded once.
     with transaction.atomic():
+        _allocation().lock_lot(lot.pk)
+        if _duplicate_reference(lot, reference):
+            raise LedgerError(f"Payment {reference[:40]} for this home is already recorded.")
         entry = _post_payment(
             lot,
             amount_cents=amount_cents,
@@ -1037,6 +1073,8 @@ def record_payments(payments: list[BatchPayment], *, actor, request=None) -> lis
             raise LedgerError(f"Check {p.reference} is entered twice for the same home.")
         seen.add((p.lot.pk, p.reference))
     with transaction.atomic():
+        for lot_id in sorted({p.lot.pk for p in payments}):  # one order: no deadlock
+            _allocation().lock_lot(lot_id)
         entries = [
             record_payment(
                 lot=p.lot,
@@ -1104,6 +1142,7 @@ def post_charge(
     request=None,
     chargeback=None,
     by_rule: str = "",
+    reference: str = "",
 ) -> LedgerEntry:
     """A charge typed on one home's account: a late fee (the board) or a
     fee priced by rule (a resale certificate fee). A free-form other charge
@@ -1152,6 +1191,7 @@ def post_charge(
         kind=kind,
         amount_cents=amount_cents,
         description=description.strip()[:200],
+        reference=(reference or "")[:40] if actor is SYSTEM else "",
         posted_by=_user(actor),
     )
     record_event(
@@ -1174,6 +1214,8 @@ def post_credit(
     actor,
     request=None,
     credit_request=None,
+    posted_on=None,
+    reference: str = "",
 ) -> LedgerEntry:
     """A credit on an owner's account. Board members post it alone; the
     manager proposes it and a board member approves (owner decision
@@ -1206,10 +1248,18 @@ def post_credit(
         how = {"how": "approved", "reversal_request_id": credit_request.pk}
     elif actor is not SYSTEM:
         how = {"how": "board"}
+    # Only the system dates a credit or gives it a reference (G4: an opening
+    # opening balance carried over, dated its as-of day).
+    if actor is not SYSTEM:
+        posted_on, reference = None, ""
+    posted_on = posted_on or timezone.localdate()
+    if posted_on != timezone.localdate():
+        _refuse_closed(posted_on, "The credit date")
     entry = LedgerEntry.objects.create(
         lot=lot,
         account_id=account_id,
-        posted_on=timezone.localdate(),
+        posted_on=posted_on,
+        reference=(reference or "")[:40],
         kind=EntryKind.CREDIT,
         amount_cents=-amount_cents,
         description=description.strip()[:200],
@@ -1248,25 +1298,51 @@ def online_refund_description(refund_id: str) -> str:
 
 @internal("ledger service")
 def record_online_refund(
-    *, payment: LedgerEntry, amount_cents: int, refund_id: str, actor, request=None
+    *,
+    payment: LedgerEntry,
+    amount_cents: int,
+    refund_id: str,
+    actor,
+    request=None,
+    approved_account_id: int | None = None,
 ) -> LedgerEntry:
     """Record on the account the part of an online payment refunded at Stripe
     (the payment's share, without the surcharge: D33-acctfix-5). Only for
     payments.services.record_refund, from a refund Stripe reported. The owner
     has the money back, so the account goes up by it; the journal books it
     against Stripe clearing. A full refund may instead reverse the payment,
-    which also reopens the charges it paid."""
+    which also reopens the charges it paid.
+
+    A payment moved to another account (a sale recorded with an earlier date,
+    or the board's reassign) is a reversal plus a ``moved_from`` copy: the
+    refund goes on the copy the payment lives as now, and the move's own
+    reversal is not a refund (catch-up #326).
+
+    ``approved_account_id``: the account a refund request was approved on. Checked again
+    under the payment's lock, so a move at that moment never books it on another account
+    (CodeRabbit, PR 463)."""
     _authorize(actor, "ledger.manage")
-    # D87 (SEC-001): never on an account the actor is or was on the deed of.
-    _refuse_own_account(actor, payment.account_id, "record_refund", request)
     if payment.kind != EntryKind.PAYMENT or not payment.reference or amount_cents <= 0:
         raise LedgerError("Only part of an online payment can be recorded as refunded.")
+    first = payment
+    payment = live_copy(first)
+    if payment is None:
+        raise LedgerError("This payment was reversed; that already records the refund.")
+    # D87 (SEC-001): never on an account the actor is or was on the deed of.
+    _refuse_own_account(actor, payment.account_id, "record_refund", request)
     description = online_refund_description(refund_id)
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(LedgerEntry, payment.pk)
-        if LedgerEntry.objects.unscoped("refund").filter(reverses=payment).exists():
+        now = live_copy(first)
+        if now is None:
             raise LedgerError("This payment was reversed; that already records the refund.")
+        if now.pk != payment.pk:
+            raise LedgerError("The payment moved to another account just now. Try again.")
+        if approved_account_id is not None and payment.account_id != approved_account_id:
+            raise LedgerError(
+                "the payment has moved to another account since the request was approved"
+            )
         refunds = _recorded_refunds(payment)
         if refunds.filter(description=description).exists():
             raise LedgerError("This refund is already recorded on the account.")
@@ -2264,7 +2340,11 @@ def open_case(*, lot: Lot, notes: str = "", actor, request=None) -> CollectionCa
         raise LedgerError("This home already has an open collection case.")
     try:
         with transaction.atomic():
-            case = CollectionCase.objects.create(lot=lot, opened_by=actor, notes=notes)
+            from ledger.accounts import current_account_id
+
+            case = CollectionCase.objects.create(
+                lot=lot, account_id=current_account_id(lot.pk), opened_by=actor, notes=notes
+            )
     except IntegrityError as exc:
         raise LedgerError("This home already has an open collection case.") from exc
     record_event(
@@ -2308,6 +2388,7 @@ def create_budget(*, fiscal_year: int, actor, request=None) -> Budget:
     return budget
 
 
+@transaction.atomic
 def add_line(
     budget: Budget,
     *,
@@ -2322,10 +2403,13 @@ def add_line(
     role: str = "",
 ) -> BudgetLine:
     require(actor, "budget.draft")
-    if budget.status != BudgetStatus.DRAFT:
-        raise LedgerError("An adopted budget cannot be changed; restate it by board resolution.")
     from ledger import budget_versions
 
+    budget_versions.lock_draft(budget)
+    if budget.status != BudgetStatus.DRAFT:
+        raise LedgerError("An adopted budget cannot be changed; restate it by board resolution.")
+
+    budget_versions.refuse_while_with_the_board(budget)
     annual_cents, month_cents = budget_versions.clean_amounts(annual_cents, month_cents)
     if role and role not in budget_versions.ROLES:
         raise LedgerError("Choose what the line is for.")
@@ -2362,13 +2446,16 @@ def adopt_budget(
     and, from the board agenda, unless its figures are the ones the board
     was sent (``expected_fingerprint``, BUG-003)."""
     require(actor, "budget.adopt")
-    if budget.status != BudgetStatus.DRAFT or not budget.lines.exists():
-        raise LedgerError("Only a draft budget with lines can be adopted.")
     from ledger import budget_versions
 
-    problem = budget_versions.balance_problem(budget)
-    if problem:
-        raise LedgerError(problem)
+    def refuse_unless_ready():
+        if budget.status != BudgetStatus.DRAFT or not budget.lines.exists():
+            raise LedgerError("Only a draft budget with lines can be adopted.")
+        problem = budget_versions.balance_problem(budget)
+        if problem:
+            raise LedgerError(problem)
+
+    refuse_unless_ready()
     # 0.55.0: the Declaration's cap on a yearly increase of the monthly
     # charge; above it only with the owners' vote linked (ledger/dues_cap.py).
     from ledger import dues_cap
@@ -2377,18 +2464,24 @@ def adopt_budget(
         dues_cap.refuse_over_cap(budget, actor=actor, request=request)
     except dues_cap.CapError as exc:
         raise LedgerError(str(exc)) from exc
-    if expected_fingerprint and budget_versions.fingerprint(budget) != expected_fingerprint:
-        raise LedgerError(
-            "The draft changed after the board was asked to adopt it: send it for board "
-            "approval again."
-        )
-    # Review BUG-002 (0.115): the amount the draft was modeled on (proposed,
-    # or today's amount kept) is the one adoption schedules, never re-rounded
-    # to the rounding step once adopted.
-    from ledger.budget_prep import per_home
-
-    modeled = per_home(budget)
     with transaction.atomic():
+        # Checked again under the budget's lock: a line saved meanwhile is seen,
+        # and none is saved after.
+        budget_versions.lock_draft(budget)
+        refuse_unless_ready()
+        if over := dues_cap.adoption_problem(budget):
+            raise LedgerError(over)
+        if expected_fingerprint and budget_versions.fingerprint(budget) != expected_fingerprint:
+            raise LedgerError(
+                "The draft changed after the board was asked to adopt it: send it for board "
+                "approval again."
+            )
+        # Review BUG-002 (0.115): the amount the draft was modeled on (proposed,
+        # or today's amount kept) is the one adoption schedules, never re-rounded
+        # to the rounding step once adopted.
+        from ledger.budget_prep import per_home
+
+        modeled = per_home(budget)
         Budget.objects.filter(pk=budget.pk).update(
             status=BudgetStatus.ADOPTED,
             adopted_on=timezone.localdate(),
@@ -2483,6 +2576,7 @@ def income_entries(source: str, present) -> Q:
         IncomeSource.RESALE_FEES: [EntryKind.RESALE_FEE],
         # A special assessment line (Balance to Zero, D115; BUG-001).
         IncomeSource.SPECIAL: [EntryKind.SPECIAL_ASSESSMENT],
+        IncomeSource.CAPITAL: [EntryKind.CAPITAL_CONTRIBUTION],
     }
     return Q(kind__in=kinds.get(source, []))
 
@@ -3295,6 +3389,7 @@ def post_late_fees(
         raise LedgerError(
             "Set the late fee amount (with its citation) in Community settings first."
         )
+    _refuse_closed(on or timezone.localdate(), "The date of the fee")
     period = _period(year, month)
     created = 0
     for row in late_fee_candidates(year=year, month=month, on=on):
@@ -3314,7 +3409,9 @@ def post_late_fees(
                     posted_by=_user(actor),
                 )
             created += 1
-        except IntegrityError:
+        except IntegrityError as exc:
+            if not _posted_already(exc):
+                raise
             continue
     record_event(
         "ledger.late_fees_posted",
@@ -3598,14 +3695,16 @@ def paper_letter_certified(kind: str) -> bool:
     return kind in dict(paper_letter_templates()) and bool(letters.template(kind).certified)
 
 
-def paper_letter_values(lot: Lot) -> dict:
+def paper_letter_values(lot: Lot, *, account: int | None = None) -> dict:
     """{amount} and {days} for one home's delinquency wording (D55): the
-    amount past due on the current account and the notice period."""
-    from ledger import letters
+    amount past due on ``account`` (default the current one) and the notice
+    period."""
+    from ledger import go_live, letters
 
     days = rule("collections.notice_days") or 10
+    asked = go_live.amount_to_ask(lot.pk, account=account or CURRENT)
     return {
-        "amount": format_cents(max(past_due(lot.pk, None, account=CURRENT), 0)),
+        "amount": format_cents(max(asked, 0)),
         "days": letters._days_text(int(days)),
     }
 
@@ -3818,11 +3917,12 @@ def record_capital_contribution(**kwargs):
         raise LedgerError(str(exc)) from exc
 
 
-def capital_contribution_terms():
-    """What a sale's capital contribution is today, or None."""
+def capital_contribution_terms(on=None):
+    """What the capital contribution of a sale on that day (today when not
+    given) is, or None."""
     from ledger import capital_contribution
 
-    return capital_contribution.terms()
+    return capital_contribution.terms(on)
 
 
 def capital_contribution_problem(method: str, check_reference: str = "") -> str:
@@ -3838,6 +3938,13 @@ def capital_contribution_problem(method: str, check_reference: str = "") -> str:
 
 
 # --- Paper statements (0.55) -------------------------------------------------------------
+
+
+def is_yearly_summary(period: str) -> bool:
+    """Whether a mailed statement's period key is a yearly summary's (D202)."""
+    from ledger.statement_send import summary_year
+
+    return summary_year(period) is not None
 
 
 @internal("ledger service")

@@ -28,7 +28,7 @@ import urllib.parse
 import urllib.request
 
 from core.outbound import http_request
-from payments.providers import secret_key
+from payments.providers import key_for_test, secret_key
 
 logger = logging.getLogger("payments")
 
@@ -89,6 +89,9 @@ def _transport(method: str, url: str, data: bytes | None, headers: dict) -> tupl
 # Replaced in tests.
 transport = _transport
 
+# The only two reads a held live key may make (D-LIVE-KEY-EARLY).
+KEY_TEST_PATHS = frozenset({"/v1/account", "/v1/balance"})
+
 
 def check_id(value: str) -> str:
     """A Stripe object id, safe to put in a URL path."""
@@ -125,9 +128,9 @@ def encode(params: dict) -> bytes:
     return urllib.parse.urlencode(_encode(params)).encode()
 
 
-def _headers(idempotency_key: str | None = None) -> dict:
+def _headers(idempotency_key: str | None = None, *, key: str = "") -> dict:
     headers = {
-        "Authorization": f"Bearer {secret_key()}",
+        "Authorization": f"Bearer {key or secret_key()}",
         "Stripe-Version": API_VERSION,
         "Accept": "application/json",
     }
@@ -169,9 +172,22 @@ def _result(status: int, body: bytes, what: str) -> dict:
 
 
 def get(path: str, params: dict | None = None, *, what: str = "get") -> dict:
+    return _get(path, params, what, _headers())
+
+
+def key_test_get(path: str, *, what: str) -> dict:
+    """One of the two reads behind the key's own test on Keys and
+    connections: works with a live key saved before live payments are
+    allowed. Never a POST, and no other path."""
+    if path not in KEY_TEST_PATHS:
+        raise ValueError("Only the key test's own reads may use a held key.")
+    return _get(path, None, what, _headers(key=key_for_test()))
+
+
+def _get(path: str, params: dict | None, what: str, headers: dict) -> dict:
     query = ("?" + urllib.parse.urlencode(_encode(params))) if params else ""
     try:
-        status, body = transport("GET", f"{API_BASE}{path}{query}", None, _headers())
+        status, body = transport("GET", f"{API_BASE}{path}{query}", None, headers)
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         logger.warning("payments.stripe_error", extra={"what": what, "status": 0, "code": ""})
         _note_trouble(0, "network")
@@ -180,13 +196,33 @@ def get(path: str, params: dict | None = None, *, what: str = "get") -> dict:
 
 
 def post(path: str, params: dict, *, idempotency_key: str, what: str = "post") -> dict:
+    return _post(path, params, idempotency_key, what)
+
+
+# The two writes that only stop a payment, never start one.
+CLOSING_PATHS = re.compile(
+    r"/v1/(payment_methods/[A-Za-z0-9_]+/detach|checkout/sessions/[A-Za-z0-9_]+/expire)"
+)
+
+
+def closing_post(path: str, *, idempotency_key: str, what: str) -> dict:
+    """Detaching a payment method and closing an unpaid page: also while live payments are
+    off, so what an owner or the board ends then is really ended (#482 EXP-003)."""
+    if not CLOSING_PATHS.fullmatch(path):
+        raise ValueError("Only the calls that end something may use a held key.")
+    return _post(path, {}, idempotency_key, what, key=key_for_test())
+
+
+def _post(path: str, params: dict, idempotency_key: str, what: str, *, key: str = "") -> dict:
     if not idempotency_key:
         raise ValueError("Every Stripe POST needs an Idempotency-Key.")
     data = encode(params)
     last: Exception | None = None
     for _attempt in range(POST_ATTEMPTS):
         try:
-            status, body = transport("POST", f"{API_BASE}{path}", data, _headers(idempotency_key))
+            status, body = transport(
+                "POST", f"{API_BASE}{path}", data, _headers(idempotency_key, key=key)
+            )
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last = exc
             continue
@@ -200,7 +236,7 @@ def post(path: str, params: dict, *, idempotency_key: str, what: str = "post") -
 
 
 # --- The calls the portal makes ------------------------------------------------------------
-# Writes: Checkout Sessions (payment and setup mode), Customers, off-session
+# Writes: Checkout Sessions (payment and setup mode; expiring an unpaid one), Customers, off-session
 # PaymentIntents (automatic payments and saved banks, D-SAVED-BANK) and
 # detaching a PaymentMethod. Never a
 # refund: the restricted key has no refund rights.
@@ -209,6 +245,16 @@ def post(path: str, params: dict, *, idempotency_key: str, what: str = "post") -
 def create_checkout_session(params: dict, *, idempotency_key: str) -> dict:
     return post(
         "/v1/checkout/sessions", params, idempotency_key=idempotency_key, what="checkout_create"
+    )
+
+
+def expire_checkout_session(session_id: str, *, idempotency_key: str) -> dict:
+    """Close a hosted checkout that hasn't been paid, so its page can't take a
+    payment any more. Stripe refuses one that is already complete."""
+    return closing_post(
+        f"/v1/checkout/sessions/{check_id(session_id)}/expire",
+        idempotency_key=idempotency_key,
+        what="checkout_expire",
     )
 
 
@@ -312,9 +358,8 @@ def retrieve_mandate(mandate_id: str) -> dict:
 
 
 def detach_payment_method(pm_id: str) -> dict:
-    return post(
+    return closing_post(
         f"/v1/payment_methods/{check_id(pm_id)}/detach",
-        {},
         idempotency_key=f"detach-{pm_id}",
         what="payment_method_detach",
     )

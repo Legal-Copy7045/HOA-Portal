@@ -31,7 +31,9 @@ metadata carries ids, flags and counts only.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
+import functools
 import hashlib
 import re
 from collections.abc import Callable
@@ -40,6 +42,7 @@ from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.db.models import Max, Q
+from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
 
@@ -55,7 +58,7 @@ from community.rules import (
     rule,
     rule_with_citation,
 )
-from core import conflicts, pdf, setup_mode
+from core import capacity, conflicts, pdf, setup_mode, sole_board
 from core.locks import lock
 from core.policy import SYSTEM, can, require, roles_for
 from core.scoping import system_access
@@ -93,6 +96,11 @@ TAG_LABELS = dict(TOPIC_TAGS)
 # What owners see for private items: one line per meeting, nothing more.
 EXECUTIVE_LINE = "Executive session: confidential matters"
 PRIVATE_RESOLUTION_TITLE = "Decision taken in executive session"
+# The rule printed on a vote taken at a meeting (owner 2026-12-22, #466): the count is
+# of the votes cast, abstentions included.
+MEETING_RULE = (
+    "Majority of the directors present and voting at a meeting with a quorum (15 Pa.C.S. § 5727)"
+)
 MAX_OPEN_TOPIC_REQUESTS = 3
 OWNERS_FOLDER = "Board meeting agendas and minutes"
 BOARD_FOLDER = "Executive session minutes (board)"
@@ -110,6 +118,8 @@ class AgendaError(ValueError):
 # (sign-in itself is always strong); the vote records whether the check was
 # fresh. A written consent stays a signed vote on the motion (not a PDF
 # envelope): its unanimous or majority rule and deadline are the agenda's.
+# The PDF of an adopted decision (D-VOTE-RECORD, governance/vote_record.py) is
+# a record made from these votes afterwards, never what the members sign.
 def _fresh(request) -> bool:
     from documents import esign
 
@@ -144,9 +154,10 @@ def _person(actor) -> Person | None:
     return request_cache.remember(f"person_of_user:{pk}", read)
 
 
-def serving_people() -> list[Person]:
+def serving_people(on: datetime.date | None = None) -> list[Person]:
+    """The board on ``on`` (today)."""
     with system_access("agenda: serving board members"):
-        ids = BoardSeat.objects.active().values_list("person_id", flat=True)
+        ids = BoardSeat.objects.active(on).values_list("person_id", flat=True)
         return list(Person.objects.filter(pk__in=ids).select_related("user").order_by("pk"))
 
 
@@ -171,7 +182,7 @@ def _set_state(item, state, note=None, **fields):
         recusal_check(item.meeting_id)
 
 
-def recusal_check(meeting_id) -> None:
+def recusal_check(meeting_id, *, made_private: bool = False) -> None:
     """0.90.0 review C-9: once the change commits, a meeting whose board
     packet is built gets it rebuilt when a member is now recused from one
     of its items without their own copy (governance.packets)."""
@@ -179,7 +190,7 @@ def recusal_check(meeting_id) -> None:
     def _check():
         from governance import packets
 
-        packets.rebuild_for_new_recusals(meeting_id)
+        packets.rebuild_for_new_recusals(meeting_id, made_private=made_private)
 
     transaction.on_commit(_check)
 
@@ -261,6 +272,7 @@ def _sync_sources(actor) -> int:
                     source_key=source.key,
                     source_id=pk,
                     motion_text=source.motion(obj),
+                    source_fingerprint=source.fingerprint(obj)[:64],
                     private=bool(source.topic_for(obj)),
                     private_topic=source.topic_for(obj),
                     private_locked=bool(source.topic_for(obj)),
@@ -311,6 +323,7 @@ def propose(source_key: str, obj, *, actor=SYSTEM, request=None) -> AgendaItem:
             source_key=source.key,
             source_id=obj.pk,
             motion_text=source.motion(obj),
+            source_fingerprint=source.fingerprint(obj)[:64],
             private=bool(source.topic_for(obj)),
             private_topic=source.topic_for(obj),
             private_locked=bool(source.topic_for(obj)),
@@ -456,6 +469,7 @@ def add_item(
     if meeting is not None:
         _check_meeting_open(meeting)
         refuse_closed_meeting(kind, meeting)
+        refuse_blanks(motion_text)  # its packet and notice print the motion
     locked = subject_lot is not None
     if locked and not private:
         private, private_topic = True, private_topic or "personnel"
@@ -565,16 +579,33 @@ def update_item(
         private, private_topic, private_reason, locked=item.private_locked
     )
     refuse_public_on_executive(private, item.meeting)
+    if item.meeting_id:
+        refuse_blanks(motion_text)
     with transaction.atomic():
         # Again under the item's lock, which a written consent's send takes
         # too: an edit never follows a consent sent meanwhile (Aikido #36).
-        locked = AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
-        if locked is None or locked.state not in EDITABLE or _open_consent(item) is not None:
+        locked = _locked(item)
+        if locked.state not in EDITABLE or _open_consent(item) is not None:
             raise AgendaError("This item can no longer be changed.")
+        if locked.meeting_id:  # put on a meeting since the page was opened
+            refuse_public_on_executive(private, locked.meeting)
+            refuse_blanks(motion_text)
+        if _from_an_old_page(item, motion_text or "", locked.motion_text):
+            raise AgendaError(OLD_PAGE)
+        from governance.motion_draft import default_text
+
+        if (motion_text or "").strip() == default_text(locked.title):
+            motion_text = default_text(title)  # the portal's own words follow a new title
+            if locked.meeting_id:  # a new title can bring a blank with it (#507)
+                refuse_blanks(motion_text)
         _items().filter(pk=item.pk).update(
             title=title,
             description=(description or "").strip()[:5000],
             motion_text=(motion_text or "").strip()[:5000],
+            # Reworded: the board's own from now on (``_motion_for``). The figures
+            # captured when it was sent stay, so adoption still checks them.
+            motion_reworded=locked.motion_reworded
+            or (motion_text or "").strip()[:5000] != locked.motion_text.strip()[:5000],
             needs_decision=bool(needs_decision),
             private=private,
             private_topic=private_topic,
@@ -583,6 +614,8 @@ def update_item(
             publish_outcome=item.publish_outcome and private,
         )
         _set_documents(item, document_ids, actor)
+        if locked.meeting_id:  # a paper added here can be closed to a packet's reader
+            recusal_check(locked.meeting_id, made_private=private and not locked.private)
         record_event(
             "agenda.item_changed",
             actor=_user(actor),
@@ -707,7 +740,7 @@ def _tell_board(item, actor, what) -> None:
     commented on (``comment``) or a reply to an owner's topic is proposed
     (``reply``)."""
     me = _person(actor)
-    recipients = [_email(p) for p in serving_people() if me is None or p.pk != me.pk]
+    recipients = [_email(p) for p in _readers(item) if me is None or p.pk != me.pk]
     name, who = email_name(item), _who(actor)
     until = _day(item.offline_until) if item.offline_until else ""
     if what == "offline":
@@ -830,9 +863,9 @@ def agree_reply(reply, *, actor, request=None):
     _refuse_own(actor, item, "reply", request)
     req = topic_request_for_item(item)
     with transaction.atomic():
-        AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
-        if req is None or req.state not in TOPIC_OPEN_STATES:
+        if req is None:
             raise AgendaError("This topic has already been answered.")
+        _lock_topic(req)
         if AgendaReplyAgreement.objects.filter(reply=reply).exists():
             raise AgendaError("This reply has already been agreed.")
         AgendaReplyAgreement.objects.create(reply=reply, agreed_by=actor)
@@ -847,6 +880,7 @@ def agree_reply(reply, *, actor, request=None):
             decided_at=timezone.now(),
         )
         _items().filter(pk=item.pk).update(offline=False)
+        _end_consent(item, actor)
         _set_state(item, AgendaState.NOTED, "Closed with a reply to the owner")
         record_event(
             "agenda.topic_decided",
@@ -898,16 +932,47 @@ def topic_status(req) -> str:
     return req.get_state_display()
 
 
+def _end_consent(item, actor) -> None:
+    """The item is closed another way: an open written consent ends with it, never adopted."""
+    open_consent = _open_consent(item)
+    if open_consent is not None:
+        _result(open_consent, DecisionOutcome.WITHDRAWN, "withdrawn", actor)
+
+
+def _locked(item) -> AgendaItem:
+    """The item's row as it is now, locked until the transaction ends: a state
+    checked before waiting for the lock may have been decided meanwhile. The
+    live meeting takes the same named lock, so neither runs beside the other."""
+    from core import locks
+
+    locks.lock(AgendaItem, item.pk)
+    return AgendaItem.objects.unscoped("lock").select_for_update(of=("self",)).get(pk=item.pk)
+
+
+def _refuse_open_live_vote(now) -> None:
+    """Under the item's lock: closing the vote would adopt an item that was
+    withdrawn, declined or answered meanwhile (0.168.0 review SIR-503)."""
+    from governance import live_meeting
+
+    live_open = live_meeting.open_decision(now.meeting) if now.meeting_id else None
+    if live_open is not None and live_open.item_id == now.pk:
+        raise AgendaError(
+            "A vote on this item is open at the live meeting: the chair closes it first."
+        )
+
+
 def withdraw_item(item, *, actor, request=None) -> AgendaItem:
     require(actor, "agenda.send")
     _refuse_own(actor, item, "withdraw", request)  # D65, Aikido #7
     if item.state not in OPEN_STATES or item.state == AgendaState.ADOPTED:
         raise AgendaError("This item is already closed.")
     with transaction.atomic():
-        AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
-        open_consent = _open_consent(item)
-        if open_consent is not None:
-            _result(open_consent, DecisionOutcome.WITHDRAWN, "withdrawn", actor)
+        now = _locked(item)
+        if now.state not in OPEN_STATES or now.state == AgendaState.ADOPTED:
+            # The last signature adopted it while this waited for the lock.
+            raise AgendaError("This item is already closed.")
+        _refuse_open_live_vote(now)
+        _end_consent(item, actor)
         _set_state(item, AgendaState.WITHDRAWN, "Withdrawn by the board")
         req = TopicRequest.objects.unscoped("topic of item").filter(agenda_item=item).first()
         if req is not None and req.state in TOPIC_OPEN_STATES:
@@ -955,6 +1020,31 @@ def is_own_item(user, item) -> bool:
     """Is this item ``user``'s own matter (D65)? A pure check."""
     subject = _subject(item)
     return subject is not None and conflicts.is_own(user, subject)
+
+
+def withheld_from(user, item) -> bool:
+    """A private item that is this member's own matter: its page, its vote record and the
+    email about its vote keep the details from them, as the live meeting, the packet and the
+    minutes do (#576; owner 2026-12-23: never their own matter)."""
+    return bool(
+        item.private
+        and user is not None
+        and is_own_item(user, item)
+        and not sole_board.applies(user)
+    )
+
+
+def _readers(item) -> list[Person]:
+    """The serving members an email about the item may go to."""
+    return [p for p in serving_people() if not withheld_from(p.user, item)]
+
+
+def mark_withheld(user, items) -> list:
+    """The items, each with ``withheld_here``: how it stands is kept from this member (#576)."""
+    items = list(items)
+    for item in items:
+        item.withheld_here = withheld_from(user, item)
+    return items
 
 
 def _refuse_own(actor, item, action, request):
@@ -1017,7 +1107,9 @@ def _doc_hashes(item) -> list[dict]:
 def draft_motion(item) -> str:
     if item.motion_text.strip():
         return item.motion_text
-    return f"Resolved, that the board approves: {item.title}."
+    from governance.motion_draft import default_text
+
+    return default_text(item.title)
 
 
 def next_board_meeting(item=None):
@@ -1028,6 +1120,150 @@ def next_board_meeting(item=None):
         )
         .order_by("starts_at", "pk")
         .first()
+    )
+
+
+def _figures_moved(item, mark: str) -> bool:
+    """The figures behind the item are no longer those its motion was last
+    captured with (``source_fingerprint``)."""
+    return item.source_fingerprint not in ("", mark)
+
+
+def _own_words(item, mark: str, current: str) -> bool:
+    """The motion is, or may be, a person's words for figures its record no
+    longer has. One from before the figures were kept with the item (no
+    ``source_fingerprint``) can't be told from the portal's old wording, so
+    it is asked about too (stand-in SIR-6153)."""
+    if item.motion_reworded:
+        return _figures_moved(item, mark)
+    stored = item.motion_text.strip()[:5000]
+    return bool(mark and current and stored) and not item.source_fingerprint and stored != current
+
+
+class CheckMotion(AgendaError):
+    """A refusal that asks the person to check a motion once, then do the
+    same again. ``keep`` remembers it was asked; called again by ``asking``
+    once the refused step's transaction is undone (stand-in SIR-6101)."""
+
+    def __init__(self, words: str, keep: Callable):
+        super().__init__(words)
+        self.keep = keep
+        keep()
+
+
+@contextlib.contextmanager
+def asking():
+    """``transaction.atomic()`` for a step that sends or brings forward items:
+    a refusal undoes all of it but that the motion was asked about, or the
+    next try would be refused in the same words, for ever."""
+    try:
+        with transaction.atomic():
+            yield
+    except CheckMotion as exc:
+        exc.keep()
+        raise
+
+
+ASKED_SECONDS = 24 * 60 * 60  # asked again after a day
+
+
+def _ask_about_own_words(item, mark: str, current: str, actor) -> None:
+    """A motion a person wrote is never replaced, but each person who sends it is
+    told once that its record's figures changed since: the board would approve the
+    words and adopt the new figures. Sending it again sends it as written.
+    Remembered beside the item, never in its ``source_fingerprint``: an item
+    already on another meeting is still adopted for the figures it was sent
+    with, or refused."""
+    from django.core.cache import cache
+
+    words = hashlib.sha256(f"{actor.pk}|{mark}|{item.motion_text}".encode()).hexdigest()[:32]
+    key = f"agenda-motion-asked:{item.pk}:{words}"
+    if cache.get(key):
+        return
+    raise CheckMotion(
+        "The figures behind this item changed since its motion was written, and the motion "
+        "is in the board's own words. Check it, then do this again. The portal's own wording "
+        f"would now read: {current}",
+        lambda: cache.set(key, True, ASKED_SECONDS),
+    )
+
+
+REPLACED_SECONDS = 30 * 24 * 60 * 60  # longer than any page stays open
+OLD_PAGE = (
+    "The figures behind this item changed after this page was opened, and the motion now has the "
+    "new ones. Open the item again, check its motion and send that."
+)
+
+
+def _replaced_key(item, text: str) -> str:
+    words = hashlib.sha256(text.strip()[:5000].encode()).hexdigest()[:32]
+    return f"agenda-motion-replaced:{item.pk}:{words}"
+
+
+def _note_replaced(item, old: str, new: str) -> None:
+    """The portal put ``new``, with new figures, in place of ``old``: a page
+    opened before still has the old words, and posting them is no rewording
+    (0.168.0 review SIR-501)."""
+    from django.core.cache import cache
+
+    if old.strip()[:5000] != new.strip()[:5000]:
+        cache.set(_replaced_key(item, old), True, REPLACED_SECONDS)
+        cache.delete(_replaced_key(item, new))
+
+
+def _from_an_old_page(item, text: str, stored: str) -> bool:
+    from django.core.cache import cache
+
+    text = text.strip()[:5000]
+    if text == stored.strip()[:5000] or not cache.get(_replaced_key(item, text)):
+        return False
+    # The figures may have gone back since: the record's own wording now is right.
+    source, obj = agenda_sources.source_for(item), agenda_sources.source_object(item)
+    current = source.motion(obj) if source is not None and obj is not None else ""
+    return text != (current or "").strip()[:5000]
+
+
+def _take_new_figures(item, old: str, current: str, mark: str) -> None:
+    """Only in place of the motion that was read: words a person saved meanwhile stay (#522)."""
+    replaced = (
+        _items()
+        .filter(pk=item.pk, state=AgendaState.PROPOSED, motion_text=old, motion_reworded=False)
+        .update(motion_text=current, source_fingerprint=mark)
+    )
+    if replaced:
+        _note_replaced(item, old, current)
+
+
+def _motion_for(item, posted: str, mark: str, current: str, actor) -> str:
+    """The motion to send, never one written for figures its record no longer
+    has (a budget changed after its item was added): the board would approve
+    one figure and adopt another. ``source_fingerprint`` is what the motion
+    was last captured for. What a person wrote (``motion_reworded``) is kept;
+    they are asked to check it first (``_ask_about_own_words``)."""
+    text = (posted or draft_motion(item)).strip()[:5000]
+    current = (current or "").strip()[:5000]
+    if _from_an_old_page(item, text, item.motion_text):
+        raise AgendaError(OLD_PAGE)
+    if text != item.motion_text.strip()[:5000] or text == current:
+        return text
+    if _own_words(item, mark, current):
+        _ask_about_own_words(item, mark, current, actor)
+        return text
+    if item.motion_reworded or not _figures_moved(item, mark):
+        return text
+    if item.state != AgendaState.PROPOSED:
+        raise AgendaError(
+            "The figures behind this item changed after the board was last asked. Change the "
+            f"motion and send it again. It would now read: {current}"
+        )
+    if not posted:
+        # The sender was shown no wording, but another page may still have the old one.
+        _note_replaced(item, item.motion_text, current)
+        return current
+    raise CheckMotion(
+        "The figures behind this item changed after its motion was written. Check the motion as "
+        "it now stands, and send it again.",
+        functools.partial(_take_new_figures, item, item.motion_text, current, mark),
     )
 
 
@@ -1043,9 +1279,11 @@ def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request
     if not text:
         raise AgendaError("Write the resolution the board is asked to approve.")
     refuse_owner_vote_words(text)
+    refuse_blanks(text)
     # 0.48.0: a source may refuse to be sent (a budget that does not
     # balance), and the figures sent are captured so that exactly those are
     # adopted (BUG-003).
+    captured: dict = {}
     source = agenda_sources.source_for(item)
     obj = agenda_sources.source_object(item)
     if source is not None and obj is not None:
@@ -1053,8 +1291,13 @@ def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request
         if reason:
             raise AgendaError(reason)
         mark = source.fingerprint(obj)[:64]
-        _items().filter(pk=item.pk).update(source_fingerprint=mark)
-        item.source_fingerprint = mark
+        current = source.motion(obj)
+        text = _motion_for(item, motion_text, mark, current, actor)
+        # Kept with the motion, in the send's own transaction: a refused send
+        # changes nothing.
+        captured["source_fingerprint"] = mark
+        if text not in (item.motion_text.strip()[:5000], (current or "").strip()[:5000]):
+            captured["motion_reworded"] = True
     if path == DecisionPath.CONSENT and item.kind == MINUTES_KIND:
         # Only the board's vote at a meeting approves the previous minutes
         # (0.133 review BUG-002): a consent would be adopted and never apply.
@@ -1068,12 +1311,12 @@ def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request
             # board writes a motion for it.
             _items().filter(pk=item.pk).update(needs_decision=True)
             item.needs_decision = True
-        result = _send_consent(item, text, actor, request)
+        result = _send_consent(item, text, captured, actor, request)
         _end_offline(item)
         _topic_follows(item, actor, considering=True)
         return result
     if path == DecisionPath.MEETING:
-        result = _send_to_meeting(item, text, meeting, actor, request)
+        result = _send_to_meeting(item, text, captured, meeting, actor, request)
         _end_offline(item)
         _topic_follows(item, actor, meeting=result)
         return result
@@ -1093,14 +1336,21 @@ def _topic_follows(item, actor, *, considering=False, meeting=None) -> None:
     if req is None or req.state not in TOPIC_OPEN_STATES:
         return
     if meeting is not None:
-        TopicRequest.objects.unscoped("accept").filter(pk=req.pk).update(
-            state=TopicRequestState.ACCEPTED, decided_by=_user(actor), decided_at=timezone.now()
-        )
-        _tell_requester_accepted(req, meeting)
+        # Only while still open: the owner may have withdrawn it since it was read (#507).
+        if (
+            TopicRequest.objects.unscoped("accept")
+            .filter(pk=req.pk, state__in=TOPIC_OPEN_STATES)
+            .update(
+                state=TopicRequestState.ACCEPTED,
+                decided_by=_user(actor),
+                decided_at=timezone.now(),
+            )
+        ):
+            _tell_requester_accepted(req, meeting)
     elif considering and req.state == TopicRequestState.SUBMITTED:
-        TopicRequest.objects.unscoped("considering").filter(pk=req.pk).update(
-            state=TopicRequestState.CONSIDERING
-        )
+        TopicRequest.objects.unscoped("considering").filter(
+            pk=req.pk, state=TopicRequestState.SUBMITTED
+        ).update(state=TopicRequestState.CONSIDERING)
 
 
 def _topic_adopted(item, actor, label: str) -> None:
@@ -1111,7 +1361,7 @@ def _topic_adopted(item, actor, label: str) -> None:
     if req is None or req.state not in TOPIC_OPEN_STATES:
         return
     when = timezone.localdate()
-    TopicRequest.objects.unscoped("adopted").filter(pk=req.pk).update(
+    TopicRequest.objects.unscoped("adopted").filter(pk=req.pk, state__in=TOPIC_OPEN_STATES).update(
         state=TopicRequestState.ANSWERED,
         board_reply=f"The board adopted this on {_day(when)}" + (f" ({label})." if label else "."),
         decided_by=_user(actor),
@@ -1119,7 +1369,7 @@ def _topic_adopted(item, actor, label: str) -> None:
     )
 
 
-def _send_consent(item, text, actor, request):
+def _send_consent(item, text, captured, actor, request):
     if not item.needs_decision:
         raise AgendaError("This item needs no decision: put it on a meeting's agenda.")
     if item.kind in open_meeting_kinds():
@@ -1162,7 +1412,8 @@ def _send_consent(item, text, actor, request):
             documents=_doc_hashes(item),
             sent_by=actor,
         )
-        _items().filter(pk=item.pk).update(motion_text=text, meeting=None)
+        _note_on_running(item, actor)
+        _items().filter(pk=item.pk).update(motion_text=text, meeting=None, **captured)
         _set_state(
             item, AgendaState.SENT, f"Written consent open until {_when(decision.closes_at)}"
         )
@@ -1235,7 +1486,7 @@ def _when(at) -> str:
     return f"{local:%B} {local.day}, {local.year} {local:%-I:%M %p}"
 
 
-def _send_to_meeting(item, text, meeting, actor, request):
+def _send_to_meeting(item, text, captured, meeting, actor, request):
     meeting = meeting or next_board_meeting(item)
     if meeting is None:
         raise AgendaError(
@@ -1249,11 +1500,13 @@ def _send_to_meeting(item, text, meeting, actor, request):
     _check_meeting_open(meeting)
     with transaction.atomic():
         _lock_sendable(item)
+        _note_on_running(item, actor)
         _items().filter(pk=item.pk).update(
             motion_text=text,
             meeting=meeting,
             position=_next_position(meeting),
             added_at_meeting=timezone.now() >= meeting.starts_at,
+            **captured,
         )
         when = timezone.localtime(meeting.starts_at)
         _set_state(
@@ -1279,8 +1532,8 @@ def _lock_sendable(item) -> None:
     """Under the item's row lock, inside the send's transaction: the item is
     still waiting to be sent and no written consent is open, so two sends at
     once (two tabs, two members) never put it on both paths (Aikido #39)."""
-    locked = AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
-    if locked is None or locked.state not in SENDABLE_STATES:
+    locked = _locked(item)  # the live vote's lock too: never both paths at once
+    if locked.state not in SENDABLE_STATES:
         raise AgendaError("This item has already been sent or decided.")
     if _open_consent(item) is not None:
         raise AgendaError("A written consent is already open for this item.")
@@ -1314,6 +1567,7 @@ def _check_for_meeting(item, meeting, actor, request) -> None:
     try:
         refuse_public_on_executive(item.private, meeting)
         refuse_closed_meeting(item.kind, meeting)
+        refuse_blanks(draft_motion(item))
     except AgendaError as exc:
         raise AgendaError(f"\u201c{item.title}\u201d: {exc}") from exc
     source = agenda_sources.source_for(item)
@@ -1342,7 +1596,7 @@ def send_many_to_meeting(item_ids, meeting, *, actor, request=None) -> list:
         raise AgendaError("One of the checked items is not on the board agenda.")
     for item in items:
         _check_for_meeting(item, meeting, actor, request)
-    with transaction.atomic():
+    with asking():
         for item in items:
             send(item, path=DecisionPath.MEETING, meeting=meeting, actor=actor, request=request)
     return items
@@ -1377,7 +1631,7 @@ def schedule_with_items(
     probe = Meeting(kind=kind, starts_at=starts_at, status=MeetingStatus.SCHEDULED)
     for item in items:
         _check_for_meeting(item, probe, actor, request)
-    with transaction.atomic():
+    with asking():
         try:
             meeting = gov.create_meeting(actor=actor, request=request, **meeting_data)
         except gov.GovernanceError as exc:
@@ -1392,21 +1646,44 @@ def schedule_with_items(
     return meeting, items, notice
 
 
+def _note_on_running(item, actor) -> None:
+    """Before an item leaves a meeting that is running: keep that it was on it, so what was
+    said about it in executive session stays kept from whoever it concerns
+    (``private_notes_withheld``)."""
+    from governance.models import LiveItemWork, LiveMeeting
+
+    if item.meeting_id is None:
+        return
+    if not LiveMeeting.objects.filter(meeting_id=item.meeting_id, ended_at__isnull=True).exists():
+        return
+    # As old as the item: the newest row is the one read for the outcome the chair chose.
+    LiveItemWork.objects.get_or_create(
+        meeting_id=item.meeting_id,
+        item=item,
+        defaults={"updated_by": _user(actor), "updated_at": item.created_at},
+    )
+
+
 def remove_from_meeting(item, *, actor, request=None):
     """Take an item off a meeting's agenda before its vote is recorded."""
     require(actor, "agenda.send")
     _refuse_own(actor, item, "remove", request)  # D65, Aikido #7
     if item.meeting_id is None or item.state not in (AgendaState.SENT, AgendaState.PROPOSED):
         raise AgendaError("This item is not waiting on a meeting.")
-    _items().filter(pk=item.pk).update(meeting=None)
-    _set_state(item, AgendaState.PROPOSED, "Taken off the meeting's agenda")
-    record_event(
-        "agenda.item_changed",
-        actor=actor,
-        request=request,
-        target=item,
-        metadata={"item_id": item.pk, "private": item.private},
-    )
+    with transaction.atomic():
+        now = _locked(item)
+        if now.meeting_id is None or now.state not in (AgendaState.SENT, AgendaState.PROPOSED):
+            raise AgendaError("This item is not waiting on a meeting.")
+        _note_on_running(now, actor)
+        _items().filter(pk=item.pk).update(meeting=None)
+        _set_state(item, AgendaState.PROPOSED, "Taken off the meeting's agenda")
+        record_event(
+            "agenda.item_changed",
+            actor=actor,
+            request=request,
+            target=item,
+            metadata={"item_id": item.pk, "private": item.private},
+        )
     return item
 
 
@@ -1523,26 +1800,40 @@ def bring_forward(item, meeting, *, actor, request=None) -> AgendaItem:
     _refuse_own(actor, item, "bring_forward", request)
     source = agenda_sources.source_for(item)
     obj = agenda_sources.source_object(item)
-    mark = item.source_fingerprint
+    mark = current = ""
     if source is not None and obj is not None:
         blocked = source.blocked(obj)
         if blocked:
             raise AgendaError(f"“{item.title}”: {blocked}")
         mark = source.fingerprint(obj)[:64]
-    earlier = item.meeting
-    when = _day(timezone.localdate(meeting.starts_at))
-    note = f"Brought forward from the floor at the meeting of {when}"
-    if earlier is not None:
-        note += f"; it was on the meeting of {_day(timezone.localdate(earlier.starts_at))}"
+        current = (source.motion(obj) or "").strip()[:5000]
+        if _own_words(item, mark, current):
+            _ask_about_own_words(item, mark, current, actor)
     with transaction.atomic():
+        now = _locked(item)
+        reason = _forward_refusal(now, meeting)
+        if reason:
+            raise AgendaError(f"“{item.title}” can't be brought forward: {reason}")
+        motion = now.motion_text
+        if current and not now.motion_reworded and _figures_moved(now, mark):
+            motion = current  # written for figures the record no longer has
+            _note_replaced(item, now.motion_text, current)
+        earlier = now.meeting
+        when = _day(timezone.localdate(meeting.starts_at))
+        note = f"Brought forward from the floor at the meeting of {when}"
+        if earlier is not None:
+            note += f"; it was on the meeting of {_day(timezone.localdate(earlier.starts_at))}"
+        _note_on_running(now, actor)
         _items().filter(pk=item.pk).update(
             meeting=meeting,
             position=_next_position(meeting),
             added_at_meeting=True,
             brought_forward=True,
             brought_forward_from=earlier,
-            source_fingerprint=mark,
+            source_fingerprint=mark or now.source_fingerprint,
+            motion_text=motion,
         )
+        item.motion_text, item.needs_decision = motion, now.needs_decision
         item.meeting, item.added_at_meeting = meeting, True
         item.brought_forward, item.brought_forward_from = True, earlier
         _set_state(
@@ -1665,6 +1956,77 @@ def tally(decision) -> dict:
     }
 
 
+def approvals_needed(decision, approvals: int) -> int:
+    """How many more approvals a written consent needs to pass."""
+    n = len(decision.eligible)
+    return max((n // 2 + 1 if decision.rule == MAJORITY else n) - approvals, 0)
+
+
+def consent_signers(decision, votes, me=None, gone=None) -> list[dict]:
+    """Who was asked to sign an open written consent and who has. Another
+    member's row says only "Signed"; it is not a secret (the counts beside it
+    can show it, and an open unanimous consent has only approvals). ``gone``:
+    ``unreachable_signers``, when the caller has it already."""
+    answered = {v.person_id: v for v in votes}
+    gone = {p.pk for p in (unreachable_signers(decision) if gone is None else gone)}
+    asked = list(decision.eligible) + list(decision.excluded)
+    with system_access("agenda: names of consent signers"):
+        names = {p.pk: p.display_name for p in Person.objects.filter(pk__in=asked)}
+    rows = []
+    for pk in decision.eligible:
+        vote = answered.get(pk)
+        mine = me is not None and me.pk == pk
+        if vote is not None:
+            state = "signed"
+            words = "Signed"
+            if mine:
+                words = "You approved" if vote.choice == VoteChoice.APPROVE else "You objected"
+        elif pk in gone:
+            state, words = "gone", "Can no longer sign"
+        else:
+            state, words = "waiting", "Not signed yet"
+        rows.append({"name": names.get(pk, ""), "you": mine, "state": state, "words": words})
+    for pk in decision.excluded:
+        rows.append(
+            {
+                "name": names.get(pk, ""),
+                "you": me is not None and me.pk == pk,
+                "state": "excluded",
+                "words": "Abstains (own matter), not counted",
+            }
+        )
+    return rows
+
+
+def open_consent_counts(items) -> dict[int, dict]:
+    """{item id: approvals, objections, eligible} for the items out for written
+    consent now, for the Board agenda list (two queries, whatever its length)."""
+    decisions = {
+        d.item_id: d
+        for d in BoardDecision.objects.filter(
+            item__in=[i.pk for i in items], path=DecisionPath.CONSENT, result__isnull=True
+        ).order_by("pk")
+    }
+    if not decisions:
+        return {}
+    chosen: dict[int, list] = {}
+    for decision_id, choice in (
+        BoardVote.objects.unscoped("agenda list: consent counts")
+        .filter(decision__in=[d.pk for d in decisions.values()])
+        .values_list("decision_id", "choice")
+    ):
+        chosen.setdefault(decision_id, []).append(choice)
+    return {
+        item_id: {
+            "approvals": chosen.get(d.pk, []).count(VoteChoice.APPROVE),
+            "objections": chosen.get(d.pk, []).count(VoteChoice.OBJECT),
+            "eligible": len(d.eligible),
+            "closes_at": d.closes_at,
+        }
+        for item_id, d in decisions.items()
+    }
+
+
 def _evaluate_consent(decision, actor, request) -> None:
     t = tally(decision)
     n = t["eligible"]
@@ -1703,7 +2065,12 @@ def send_reminders(now=None) -> int:
             .filter(decision=decision)
             .values_list("person_id", flat=True)
         )
-        waiting = [p for p in serving_people() if p.pk in decision.eligible and p.pk not in voted]
+        gone = {p.pk for p in unreachable_signers(decision)}
+        waiting = [
+            p
+            for p in serving_people()
+            if p.pk in decision.eligible and p.pk not in voted and p.pk not in gone
+        ]
         with transaction.atomic():
             BoardDecisionReminder.objects.create(decision=decision, people=len(waiting))
             t = tally(decision)
@@ -1828,10 +2195,23 @@ def refuse_owner_vote_words(text: str) -> None:
         )
 
 
+# A blank a drafted motion leaves for the board to complete (D-MOTION-DRAFT).
+# Also with a space after the bracket, or the closing bracket lost in an edit.
+UNFINISHED = re.compile(r"\[\s*(?:fill in\b[^\]\n]*\]?|removed\s*\])", re.I)
+
+
+def refuse_blanks(text: str) -> None:
+    """A motion with a blank still in it is never sent for approval or voted on."""
+    blank = UNFINISHED.search(text or "")
+    if blank:
+        raise AgendaError(f"Fill in the blanks in the motion first: {blank.group(0)[:120]}")
+
+
 def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, request=None):
     """A board member records each serving member's vote on an item at its
     meeting (approve, object, abstain or absent). Own-matter members abstain
-    and are left out. Passes with a majority of those present, once a
+    and are left out. Passes with a majority of the votes cast, abstentions
+    counted; present without voting counts for the quorum only (#466). Needs a
     majority of the members who may vote are present."""
     require(actor, "agenda.decide")
     meeting = item.meeting
@@ -1859,6 +2239,9 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
             raise AgendaError(reason)
     text = (motion_text or draft_motion(item)).strip()[:5000]
     refuse_owner_vote_words(text)
+    refuse_blanks(text)
+    if _from_an_old_page(item, text, item.motion_text):
+        raise AgendaError(OLD_PAGE)
     eligible, excluded = voters(item)
     choices = {}
     for person in eligible:
@@ -1872,13 +2255,21 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
             "No quorum: a majority of the board members who may vote must be present."
         )
     with transaction.atomic():
-        AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
+        now = _locked(item)
         if (
-            BoardDecision.objects.filter(item=item, path=DecisionPath.MEETING, meeting=meeting)
+            # Sent twice at once: the first recorded the votes, either way.
+            now.state not in (AgendaState.SENT, AgendaState.VOTING, AgendaState.PROPOSED)
+            or now.meeting_id != meeting.pk
+            or BoardDecision.objects.filter(item=item, path=DecisionPath.MEETING, meeting=meeting)
             .filter(result__outcome=DecisionOutcome.ADOPTED)
             .exists()
         ):
             raise AgendaError("This item has already been decided.")
+        live_open = live_meeting.open_decision(meeting)
+        if live_open is not None and live_open.item_id == item.pk:  # opened meanwhile
+            raise AgendaError(
+                "A vote on this item is open at the live meeting: the chair closes it."
+            )
         if _open_consent(item) is not None:
             # Never decided on both paths at once (Aikido #39).
             raise AgendaError(
@@ -1889,7 +2280,7 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
             path=DecisionPath.MEETING,
             text=text,
             rule="meeting",
-            rule_citation="Majority of the directors present at a meeting with a quorum",
+            rule_citation=MEETING_RULE,
             meeting=meeting,
             eligible=[p.pk for p in eligible],
             excluded=[p.pk for p in excluded],
@@ -1900,7 +2291,10 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
             BoardVote(decision=decision, person_id=pk, choice=c, how="recorded", recorded_by=actor)
             for pk, c in choices.items()
         )
-        _items().filter(pk=item.pk).update(motion_text=text)
+        _items().filter(pk=item.pk).update(
+            motion_text=text,
+            motion_reworded=now.motion_reworded or text != now.motion_text.strip()[:5000],
+        )
         t = tally(decision)
         record_event(
             "agenda.votes_recorded",
@@ -1912,13 +2306,15 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
                 "approvals": t["approvals"],
                 "objections": t["objections"],
                 "abstentions": t["abstentions"],
+                "not_voting": t["not_voting"],
                 "absent": t["absent"],
                 "excluded": t["excluded"],
             },
         )
-        outcome = (
-            DecisionOutcome.ADOPTED if t["approvals"] * 2 > present else DecisionOutcome.FAILED
-        )
+        # Of the votes cast, as ``live_meeting.close_vote``: present without voting counts
+        # for the quorum only (MEETING_RULE).
+        cast = t["approvals"] + t["objections"] + t["abstentions"]
+        outcome = DecisionOutcome.ADOPTED if t["approvals"] * 2 > cast else DecisionOutcome.FAILED
         _close(decision, outcome, "meeting", actor, request)
     item.refresh_from_db()
     return item
@@ -2020,7 +2416,15 @@ def _close(decision, outcome, how, actor, request, *, apply_source: bool = True)
         )
         _topic_adopted(item, actor, label)
         if apply_source:
+            from core import fresh_resume
+
+            earlier = fresh_resume.refused(request)
             _apply(item, resolution, actor, request)
+            if not earlier:
+                # The decision is recorded. A source that wants a fresh check
+                # keeps "Not yet applied" and its Apply again; the vote's own
+                # POST is never sent a second time (#446 SIR-592).
+                fresh_resume.clear_refused(request)
     elif outcome == DecisionOutcome.WITHDRAWN:
         pass
     elif decision.path == DecisionPath.CONSENT:
@@ -2066,6 +2470,8 @@ def closed_email(decision, item, outcome, how, resolution=None, executive_number
         f"Votes: {t['approvals']} approved, {t['objections']} objected, "
         f"{t['abstentions']} abstained, {t['absent']} absent"
     )
+    if t["not_voting"]:
+        count += f", {t['not_voting']} present without voting"
     if t["excluded"]:
         count += f"; {t['excluded']} not counted (their own matter)"
     count += "."
@@ -2097,7 +2503,7 @@ def closed_email(decision, item, outcome, how, resolution=None, executive_number
 
 def _tell_closed(decision, item, outcome, how, resolution, executive_number) -> None:
     mail = closed_email(decision, item, outcome, how, resolution, executive_number)
-    _board_mail([_email(p) for p in serving_people()], item, **mail)
+    _board_mail([_email(p) for p in _readers(item)], item, **mail)
 
 
 def _citation(decision) -> str:
@@ -2228,6 +2634,8 @@ def awaiting_signature(user) -> list:
             and not BoardVote.objects.unscoped("awaiting signature: board votes")
             .filter(decision=d, person=me)
             .exists()
+            # Now their own matter (D65): sign() refuses, so nothing asks them.
+            and not _is_own(me, d.item)
         ):
             out.append(d)
     return out
@@ -2421,14 +2829,21 @@ def move(item, *, up: bool, actor, request=None) -> None:
         )
 
 
-def save_minutes_notes(meeting, *, public_notes: str, private_notes: str, actor, request=None):
+def save_minutes_notes(
+    meeting, *, public_notes: str, private_notes: str | None, actor, request=None
+):
+    """A member recused from a private item keeps the executive session notes
+    as they are: they can't read them (``private_notes_withheld``). None: the
+    page did not show them, so they are kept too."""
     require(actor, "agenda.prepare")
+    keep_private = private_notes is None or private_notes_withheld(meeting, actor)
     with transaction.atomic():
         notes, _ = MeetingMinutesNotes.objects.select_for_update().get_or_create(
             meeting=meeting, defaults={"updated_by": actor}
         )
         notes.public_notes = (public_notes or "").strip()[:20000]
-        notes.private_notes = (private_notes or "").strip()[:20000]
+        if not keep_private:
+            notes.private_notes = (private_notes or "").strip()[:20000]
         notes.updated_by = actor
         notes.updated_at = timezone.now()
         notes.save()
@@ -2472,8 +2887,25 @@ def _vote_rows(decision) -> list[dict]:
     return rows
 
 
-def _decision_summary(item, *, with_names: bool) -> dict | None:
-    decision = latest_decision(item)
+def _decision_summary(item, *, with_names: bool, meeting=None) -> dict | None:
+    """``meeting``: that meeting's own decision on the item, never one made
+    later at another meeting (an item tabled and decided later, CodeRabbit
+    sweep). Without one, a written consent adopted by the day of the meeting
+    counts; one that failed, is still open or came later does not."""
+    if meeting is None:
+        decision = latest_decision(item)
+    else:
+        from governance import live_meeting
+
+        decisions = BoardDecision.objects.filter(item=item).select_related("result").order_by("-pk")
+        decision = (
+            decisions.filter(meeting=meeting).first()
+            or decisions.filter(
+                meeting__isnull=True,
+                result__outcome=DecisionOutcome.ADOPTED,
+                result__decided_at__date__lte=live_meeting.board_day(meeting),
+            ).first()
+        )
     if decision is None:
         return None
     try:
@@ -2517,34 +2949,109 @@ def previous_board_meeting(meeting, *, kinds=(MeetingKind.BOARD, MeetingKind.EXE
 
 def actions_without_meeting(meeting) -> list[AgendaItem]:
     """Items adopted by written consent since the previous board meeting, up
-    to this one's start: listed in this meeting's minutes."""
-    since = previous_board_meeting(meeting)
+    to this one's start: listed in this meeting's minutes. Both are when the
+    meetings were held, so one held on another day than planned neither misses
+    nor repeats any, also when it was held after a later one."""
+    from governance import live_meeting
+
+    until = live_meeting.held_at(meeting)
+    since = (
+        Meeting.objects.filter(kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE])
+        .exclude(status=MeetingStatus.CANCELLED)
+        .exclude(pk=meeting.pk)
+        # Planned earlier but not held yet: it is still to come, not the one before.
+        .exclude(status=MeetingStatus.SCHEDULED, live__isnull=True)
+        .annotate(held=Coalesce("live__started_at", "starts_at"))
+        .filter(held__lt=until)
+        .aggregate(last=Max("held"))["last"]
+    )
     results = BoardDecisionResult.objects.filter(
         decision__path=DecisionPath.CONSENT,
         outcome=DecisionOutcome.ADOPTED,
-        decided_at__lte=meeting.starts_at,
+        decided_at__lte=until,
     )
     if since is not None:
-        results = results.filter(decided_at__gt=since.starts_at)
+        results = results.filter(decided_at__gt=since)
     ids = list(results.order_by("decided_at").values_list("decision__item_id", flat=True))
     by_id = {i.pk: i for i in _items().filter(pk__in=ids)}
     return [by_id[i] for i in ids if i in by_id]
 
 
-def minutes_draft(meeting) -> dict:
+def _reads_private(viewer):
+    """``item -> bool``: may ``viewer`` read this item's executive session part?
+    Not a member whose own matter it is, the chair included (owner 2026-12-23):
+    anyone recused could press Take the chair and read it."""
+    # The sole board member decides alone, their own matters too (D177), so
+    # reads them, as ``live_chair.action_is_withheld`` has it.
+    alone = sole_board.applies(viewer)
+    return lambda item: alone or not is_own_item(viewer, item)
+
+
+def private_notes_withheld(meeting, viewer) -> bool:
+    """The executive session notes are one text about every private item, so a
+    member recused from any of them doesn't read or replace it: the items on the agenda
+    now, those that were on it once the meeting began (withdrawn, tabled, taken off or
+    sent elsewhere since) and public ones with an action added in executive session."""
+    from governance import live_chair
+    from governance.models import LiveMeeting
+
+    reads = _reads_private(viewer)
+    private = [i for i in meeting_items(meeting) if i.private]
+    private += [i for i in actions_without_meeting(meeting) if i.private]
+    # One withdrawn during the meeting may have been spoken about before.
+    began = LiveMeeting.objects.filter(meeting=meeting).values_list("started_at", flat=True).first()
+    if began is not None:
+        private += list(
+            _items().filter(
+                meeting=meeting,
+                private=True,
+                state=AgendaState.WITHDRAWN,
+                state_changed_at__gte=began,
+            )
+        )
+        frozen = _frozen_numbers(meeting)
+        been_here = [*frozen, *live_chair.works(meeting)]
+        # Private then, whatever the item is now: all of an executive session's.
+        was_private = [
+            pk
+            for pk in been_here
+            if meeting.kind == MeetingKind.EXECUTIVE or frozen.get(pk, "").startswith(PRIVATE_MARK)
+        ]
+        acted_on = [
+            a.item_id for a in live_chair.meeting_actions(meeting) if a.private and a.item_id
+        ]
+        private += list(
+            _items().filter(Q(private=True, pk__in=been_here) | Q(pk__in=[*was_private, *acted_on]))
+        )
+    return not all(reads(i) for i in private)
+
+
+def minutes_draft(meeting, *, viewer=None) -> dict:
     """The board's draft minutes: the public part and, apart, the board-only
-    executive session part."""
+    executive session part. ``viewer``: who reads it on a page; a private
+    item that is their own matter shows its title only (D65). Without one it
+    is the whole record, for filing."""
     notes = MeetingMinutesNotes.objects.filter(meeting=meeting).first()
+    reads = _reads_private(viewer) if viewer is not None else (lambda item: True)
+    withheld = {"decision": None, "topic": "", "withheld": True}
     public, private = [], []
     for item in meeting_items(meeting):
+        if item.private and not reads(item):
+            private.append({"item": item, **withheld})
+            continue
         row = {
             "item": item,
-            "decision": _decision_summary(item, with_names=True) if item.needs_decision else None,
+            "decision": _decision_summary(item, with_names=True, meeting=meeting)
+            if item.needs_decision
+            else None,
             "topic": TOPIC_LABELS.get(item.private_topic, ""),
         }
         (private if item.private else public).append(row)
     consents = []
     for item in actions_without_meeting(meeting):
+        if item.private and not reads(item):
+            private.append({"item": item, **withheld})
+            continue
         row = {
             "item": item,
             "decision": _decision_summary(item, with_names=True),
@@ -2553,14 +3060,61 @@ def minutes_draft(meeting) -> dict:
         (private if item.private else consents).append(row)
     from governance import live_meeting
 
+    day = live_meeting.board_day(meeting)
+    attendance = live_meeting.attendance(meeting, on=day)
+    offices = capacity.board_offices([a["person_id"] for a in attendance], day)
     return {
         "public": public,
         "private": private,
         "notes": notes,
+        "private_notes_withheld": viewer is not None and private_notes_withheld(meeting, viewer),
         "without_meeting": consents,
-        # Guided meeting (D-LIVE): who was present and how.
-        "attendance": live_meeting.attendance(meeting),
+        # Guided meeting (D-LIVE): who was present and how, with the office
+        # each held on the day of the meeting (D-MINUTES-OFFICES).
+        "attendance": [{**a, "office": offices[a["person_id"]]} for a in attendance],
     }
+
+
+def _board_named(meeting, items) -> list[dict]:
+    """The board members of a published meeting, once each with the office
+    held on the day of the meeting (D-MINUTES-OFFICES): the attendance of a
+    meeting run live to its end and those the published votes
+    name. ``absent``: marked so in every vote, and never checked in. Someone
+    only ever recused is not called absent: nothing says they were. Empty for
+    a committee's meeting, which is not the board's."""
+    from governance import live_meeting
+    from governance.models import LiveMinutes
+
+    if meeting.kind == MeetingKind.COMMITTEE:
+        return []
+    if LiveMinutes.objects.filter(meeting=meeting, published_at__isnull=False).exists():
+        # The approved text says who was there, with the chair's corrections:
+        # publishing the agenda again never lists the uncorrected attendance.
+        return []
+    day = live_meeting.board_day(meeting)
+    here = {a["person_id"]: a["present"] for a in live_meeting.attendance(meeting, on=day)}
+    live = live_meeting.live_of(meeting)
+    if live is None or live.ended_at is None:
+        # Started live, then run on paper: not checking in says nothing about
+        # who was absent, so only the votes do.
+        here = {pk: True for pk, present in here.items() if present}
+    decisions = list(BoardDecision.objects.filter(item__in=items, meeting=meeting))
+    for v in BoardVote.objects.unscoped("published minutes: board members named").filter(
+        decision__in=decisions
+    ):
+        here[v.person_id] = here.get(v.person_id, False) or v.choice != VoteChoice.ABSENT
+    for d in decisions:
+        for pk in d.excluded:
+            here.setdefault(pk, True)
+    if not here:
+        return []
+    offices = capacity.board_offices(here, day)
+    with system_access("published minutes: names of board members"):
+        people = Person.objects.filter(pk__in=here).order_by("display_name", "pk")
+        return [
+            {"name": p.display_name, "office": offices[p.pk], "absent": not here[p.pk]}
+            for p in people
+        ]
 
 
 def publication_content(meeting) -> dict:
@@ -2579,7 +3133,11 @@ def publication_content(meeting) -> dict:
     rows, resolutions = [], []
     for row in numbered_rows:
         position, item = row["n"], row["item"]
-        decision = _decision_summary(item, with_names=True) if item.needs_decision else None
+        decision = (
+            _decision_summary(item, with_names=True, meeting=meeting)
+            if item.needs_decision
+            else None
+        )
         rows.append(
             {
                 "position": position,
@@ -2626,6 +3184,7 @@ def publication_content(meeting) -> dict:
             "location": meeting.location,
         },
         "items": rows,
+        "board": _board_named(meeting, [r["item"] for r in numbered_rows]),
         "without_meeting": without,
         # Always the same line (0.48.0): never a sign of whether any private
         # item existed.
@@ -2664,6 +3223,18 @@ def _public_outcome_resolutions(meeting, content, actor, request) -> None:
         )
 
 
+def board_words(board: list[dict]) -> str:
+    """ "Jane Smith, Treasurer; Casey Jones, Director (absent)"."""
+    return "; ".join(
+        f"{b['name']}, {b['office']}{' (absent)' if b['absent'] else ''}" for b in board
+    )
+
+
+def _not_voting_words(d: dict) -> str:
+    """Members who were present without voting: they count for the quorum (#503 SIR-531)."""
+    return f", {d['not_voting']} present without voting" if d.get("not_voting") else ""
+
+
 def _render_pdf(content: dict, *, board_part: list | None = None) -> bytes:
     from community.models import CommunityProfile
 
@@ -2694,6 +3265,8 @@ def _render_pdf(content: dict, *, board_part: list | None = None) -> bytes:
     if content["executive_session"]:
         p.append(("normal", content["executive_line"]))
     p += [("normal", ""), ("heading", "Minutes")]
+    if content.get("board"):
+        p.append(("normal", pdf.plain(f"Board members: {board_words(content['board'])}.")))
     for row in content["items"]:
         p += [("normal", ""), ("normal", f"**{row['position']}. {pdf.plain(row['title'])}**")]
         if row["description"]:
@@ -2706,7 +3279,8 @@ def _render_pdf(content: dict, *, board_part: list | None = None) -> bytes:
                     "normal",
                     f"{d['outcome']} ({d['how'].lower()}): {d['approvals']} for, "
                     f"{d['objections']} against, {d['abstentions'] + d['excluded']} abstaining"
-                    f"{', ' + str(d['absent']) + ' absent' if d['absent'] else ''}.",
+                    f"{', ' + str(d['absent']) + ' absent' if d['absent'] else ''}"
+                    f"{_not_voting_words(d)}.",
                 )
             )
             for v in d["votes"]:
@@ -2778,12 +3352,13 @@ def _folder(name, visibility):
 def _file_pdf(data, *, title, filename, folder, earlier, actor, request):
     from documents import services as documents
     from documents.models import Category
+    from governance.services import REPUBLISHED
 
     upload = SimpleUploadedFile(filename, data, content_type="application/pdf")
     try:
         if earlier is not None:
             documents.add_version(
-                earlier, file=upload, note="Republished", actor=actor, request=request
+                earlier, file=upload, note=REPUBLISHED, actor=actor, request=request
             )
             earlier.refresh_from_db()
             return earlier
@@ -2800,8 +3375,89 @@ def _file_pdf(data, *, title, filename, folder, earlier, actor, request):
         raise AgendaError(str(exc)) from exc
 
 
+def _approved_live_text(meeting) -> str | None:
+    """The text of the live meeting's minutes the board approved and published, if any."""
+    from governance.live_minutes import undraft
+    from governance.models_live import LiveMinutes
+
+    text = (
+        LiveMinutes.objects.filter(meeting=meeting, published_at__isnull=False)
+        .values_list("text", flat=True)
+        .first()
+    )
+    return None if text is None else undraft(text)
+
+
+def _approved_file_back(meeting, document, actor, request):
+    """The document of the approved minutes. Before 0.179.2, publishing the agenda again
+    put a file made from the agenda in their place: the approved file is filed again as the
+    newest version (#590). A correction the board filed since is left as it is."""
+    from documents.models import Visibility
+    from governance.models import LiveMinutes, MinutesApproval
+    from governance.services import REPUBLISHED
+
+    # Minutes uploaded before the live ones were published hold the approval instead.
+    # Only those owners may read: this files them for owners.
+    kept = LiveMinutes.objects.filter(
+        meeting=meeting, document__visibility=Visibility.OWNERS
+    ).values_list("document_id", flat=True)
+    approval = (
+        MinutesApproval.objects.filter(meeting=meeting, document_id__in={document.pk, *kept})
+        .select_related("version")
+        .order_by("-pk")
+        .first()
+    )
+    current = document.current_version
+    if (
+        approval is None
+        or current is None
+        or current.sha256 == approval.version.sha256
+        or not MeetingPublication.objects.filter(meeting=meeting, version=current).exists()
+        or current.note != REPUBLISHED
+        or not current.original_filename.startswith("agenda-and-minutes-")
+    ):
+        return document
+    from documents import services as documents
+
+    if documents.disposed(approval.version):
+        return document
+    try:
+        with approval.version.file.open("rb") as fh:
+            data = fh.read()
+    except FileNotFoundError:  # gone for good: the agenda can still be published
+        return document
+    except Exception as exc:  # the file store is away
+        raise AgendaError(
+            "The approved minutes' file can't be read right now. Try again in a few minutes."
+        ) from exc
+    return _file_pdf(
+        data,
+        title=document.title,
+        filename=approval.version.original_filename,
+        folder=None,
+        earlier=document,
+        actor=actor,
+        request=request,
+    )
+
+
+def live_minutes_waiting(meeting) -> bool:
+    """Minutes taken live and not yet published from their own step: the
+    agenda's Publish to owners waits for them (SIR-505)."""
+    from governance.models import LiveMinutes
+
+    return LiveMinutes.objects.filter(meeting=meeting, published_at__isnull=True).exists()
+
+
 def publish(
-    meeting, *, actor, request=None, minutes_pdf=None, private_pdf=None, minutes_text=""
+    meeting,
+    *,
+    actor,
+    request=None,
+    minutes_pdf=None,
+    private_pdf=None,
+    minutes_text="",
+    _from_live_minutes: bool = False,
 ) -> MeetingPublication:
     """Publish a held meeting's agenda and minutes to owners (board, one
     member, audited). Republishing adds a new version.
@@ -2819,26 +3475,45 @@ def publish(
         raise AgendaError("An executive session is board only: nothing is published.")
     if meeting.status != MeetingStatus.HELD:
         raise AgendaError("Publish once the meeting is marked held.")
+    # Minutes taken live are published only through their own step: the
+    # board's majority, no open phone-vote dispute, no hold (CodeRabbit
+    # sweep). Once published, a republish here adds a version as before.
+    if not _from_live_minutes and live_minutes_waiting(meeting):
+        raise AgendaError(
+            "These minutes were taken live: publish them from the minutes page once a "
+            "majority of the board approves them."
+        )
     for item in meeting_items(meeting):
         if item.private and item.publish_outcome and not item.public_outcome_text.strip():
             raise AgendaError("A private outcome marked for publishing has no text.")
     with transaction.atomic():
         Meeting.objects.select_for_update().filter(pk=meeting.pk).exists()
         content = publication_content(meeting)
-        _public_outcome_resolutions(meeting, content, actor, request)
-        data = minutes_pdf or _render_pdf(content)
+        if minutes_pdf is not None:
+            # The approved text says who was there, with the chair's
+            # corrections: never a second list beside it.
+            content["board"] = []
         earlier = MeetingPublication.objects.filter(meeting=meeting).order_by("-number").first()
+        # The board approved these minutes' own text: publishing the agenda again never
+        # puts a file made from the agenda in its place (#565).
+        approved = _approved_live_text(meeting) if earlier and not _from_live_minutes else None
+        if approved is not None:
+            content["board"], minutes_text = [], approved
+        _public_outcome_resolutions(meeting, content, actor, request)
         when = timezone.localtime(meeting.starts_at)
-        document = _file_pdf(
-            data,
-            title=f"Agenda and minutes: {meeting.title} ({when:%b} {when.day}, {when.year})",
-            filename=f"agenda-and-minutes-{when:%Y-%m-%d}.pdf",
-            folder=_folder(OWNERS_FOLDER, Visibility.OWNERS),
-            earlier=earlier.document if earlier else None,
-            actor=actor,
-            request=request,
-        )
-        private_doc = None
+        if approved is not None:
+            document = _approved_file_back(meeting, earlier.document, actor, request)
+        else:
+            document = _file_pdf(
+                minutes_pdf or _render_pdf(content),
+                title=f"Agenda and minutes: {meeting.title} ({when:%b} {when.day}, {when.year})",
+                filename=f"agenda-and-minutes-{when:%Y-%m-%d}.pdf",
+                folder=_folder(OWNERS_FOLDER, Visibility.OWNERS),
+                earlier=earlier.document if earlier else None,
+                actor=actor,
+                request=request,
+            )
+        private_doc = earlier.private_document if approved is not None else None
         draft = minutes_draft(meeting)
         notes = draft["notes"]
         if private_pdf is not None:
@@ -2856,7 +3531,11 @@ def publish(
                 actor=actor,
                 request=request,
             )
-        elif minutes_pdf is None and (draft["private"] or (notes and notes.private_notes)):
+        elif (
+            minutes_pdf is None
+            and private_doc is None
+            and (draft["private"] or (notes and notes.private_notes))
+        ):
             board_rows = []
             for row in draft["private"]:
                 lines = []
@@ -2865,7 +3544,8 @@ def publish(
                     lines.append(f"Motion: {d['motion']}")
                     lines.append(
                         f"{d['outcome']}: {d['approvals']} for, {d['objections']} against, "
-                        f"{d['abstentions'] + d['excluded']} abstaining. {d['executive_number']}"
+                        f"{d['abstentions'] + d['excluded']} abstaining{_not_voting_words(d)}. "
+                        f"{d['executive_number']}"
                     )
                     lines += [f"    {v['name']}: {v['choice']}" for v in d["votes"]]
                 board_rows.append(
@@ -2892,6 +3572,7 @@ def publish(
                 actor=actor,
                 request=request,
             )
+        # The file the archive's button gives, a correction filed since included.
         version = document.current_version
         publication = MeetingPublication.objects.create(
             meeting=meeting,
@@ -2900,7 +3581,7 @@ def publish(
             search_text=(_search_text(content) + "\n" + minutes_text)[:200000],
             document=document,
             version=version,
-            sha256=hashlib.sha256(data).hexdigest(),
+            sha256=version.sha256,
             private_document=private_doc,
             published_by=actor,
         )
@@ -2965,7 +3646,8 @@ def archive(user, *, q: str = "", year: str = "", tag: str = "") -> dict:
     years = sorted({p.content["meeting"]["date"][:4] for p in _latest_publications()}, reverse=True)
     board_hits = []
     if q and can(user, "agenda.view"):
-        board_hits = list(
+        board_hits = mark_withheld(
+            user,
             AgendaItem.objects.for_user(user)
             .filter(
                 Q(title__icontains=q)
@@ -2973,8 +3655,10 @@ def archive(user, *, q: str = "", year: str = "", tag: str = "") -> dict:
                 | Q(motion_text__icontains=q)
                 | Q(public_outcome_text__icontains=q)
             )
-            .order_by("-created_at")[:50]
+            .order_by("-created_at")[:50],
         )
+        # Nor do words found only inside one of their own matter say that it has them.
+        board_hits = [i for i in board_hits if not i.withheld_here or q.lower() in i.title.lower()]
     return {"publications": rows, "years": years, "tags": TOPIC_TAGS, "board_hits": board_hits}
 
 
@@ -3039,10 +3723,12 @@ def request_topic(
 
         with system_access("lock home"):
             Lot.objects.select_for_update().filter(pk=lot.pk).exists()
-        open_count = (
-            TopicRequest.objects.unscoped("rate limit")
+        # The whole household's, but never a former owner's, which a buyer can't see.
+        open_count = sum(
+            lot.pk in {x.pk for x in topic_lots(r.requested_by)}
+            for r in TopicRequest.objects.unscoped("rate limit")
             .filter(lot=lot, state__in=TOPIC_OPEN_STATES)
-            .count()
+            .select_related("requested_by")
         )
         if open_count >= MAX_OPEN_TOPIC_REQUESTS:
             raise AgendaError(
@@ -3107,7 +3793,12 @@ def _notify_requester(req, *, subject, happened, todo) -> None:
         f"{happened}\n\nWhat to do: {todo}\n\nYour topic requests:\n"
         f"{_link('my_topic_requests')}\n\n-- \n{settings.SITE_NAME}"
     )
-    send_now([req.requested_by.email], subject=f"[{short_name()}] {subject}"[:200], body=body)
+    send_now(
+        [req.requested_by.email],
+        subject=f"[{short_name()}] {subject}"[:200],
+        body=body,
+        about=("agenda_topic", req.pk),
+    )
 
 
 def _tell_requester_accepted(req, meeting) -> None:
@@ -3124,6 +3815,16 @@ def _tell_requester_accepted(req, meeting) -> None:
     )
 
 
+def _lock_topic(req) -> None:
+    """Inside the transaction: the item's lock, always taken before the request changes,
+    then the request as it is now, so two answers at once never both count."""
+    now = _locked(req.agenda_item)
+    req.refresh_from_db()
+    if req.state not in TOPIC_OPEN_STATES:
+        raise AgendaError("This request has already been answered.")
+    _refuse_open_live_vote(now)
+
+
 def accept_topic(
     req, *, meeting, private: bool = False, private_topic: str = "", actor, request=None
 ):
@@ -3136,15 +3837,18 @@ def accept_topic(
     if meeting is None or meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
         raise AgendaError("Choose a scheduled board meeting.")
     _check_meeting_open(meeting)
-    item = req.agenda_item
-    private = private or item.private
-    private, topic, _reason = _clean_private(
-        private, private_topic or item.private_topic or "personnel", ""
-    )
-    # Checked before anything is saved or the owner is emailed.
-    refuse_public_on_executive(private, meeting)
-    refuse_closed_meeting(item.kind, meeting)
     with transaction.atomic():
+        # Checked before anything is saved or the owner is emailed, on the rows as they are
+        # under the lock: never both on a meeting and out for written consent.
+        _lock_sendable(req.agenda_item)
+        _lock_topic(req)
+        item = _items().get(pk=req.agenda_item_id)
+        private, topic, _reason = _clean_private(
+            private or item.private, private_topic or item.private_topic or "personnel", ""
+        )
+        refuse_public_on_executive(private, meeting)
+        refuse_closed_meeting(item.kind, meeting)
+        refuse_blanks(item.motion_text)  # the meeting's packet prints the motion
         _items().filter(pk=item.pk).update(
             meeting=meeting,
             position=_next_position(meeting),
@@ -3152,6 +3856,11 @@ def accept_topic(
             private_topic=topic,
             tags="" if private else item.tags,
         )
+        if item.state != AgendaState.PROPOSED:
+            # A written consent failed or lapsed: the meeting may decide it now.
+            state = AgendaState.SENT if item.needs_decision else AgendaState.PROPOSED
+            when = _day(timezone.localdate(meeting.starts_at))
+            _set_state(item, state, f"On the agenda of the meeting of {when}")
         TopicRequest.objects.unscoped("accept").filter(pk=req.pk).update(
             state=TopicRequestState.ACCEPTED, decided_by=actor, decided_at=timezone.now()
         )
@@ -3178,12 +3887,14 @@ def decline_topic(req, *, reason: str, actor, request=None):
     if not reason:
         raise AgendaError("Tell the owner why the board declines it.")
     with transaction.atomic():
+        _lock_topic(req)
         TopicRequest.objects.unscoped("decline").filter(pk=req.pk).update(
             state=TopicRequestState.DECLINED,
             decline_reason=reason,
             decided_by=actor,
             decided_at=timezone.now(),
         )
+        _end_consent(req.agenda_item, actor)
         _set_state(req.agenda_item, AgendaState.WITHDRAWN, "Owner's topic declined")
         record_event(
             "agenda.topic_decided",
@@ -3212,9 +3923,11 @@ def withdraw_topic(req, *, actor, request=None):
     if req.state not in TOPIC_OPEN_STATES:
         raise AgendaError("The board has already answered this request.")
     with transaction.atomic():
+        _lock_topic(req)
         TopicRequest.objects.unscoped("withdraw").filter(pk=req.pk).update(
             state=TopicRequestState.WITHDRAWN
         )
+        _end_consent(req.agenda_item, actor)
         _set_state(req.agenda_item, AgendaState.WITHDRAWN, "Withdrawn by the owner")
         record_event(
             "agenda.topic_decided",

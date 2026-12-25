@@ -1,0 +1,20 @@
+# Compare portals (D-COMPARE, owner 2026-12-22).
+# `match` runs over "<stage>:<check>".
+- feature: "Compare portals: the settings file never holds a key, a person or the words of free text; a key is only set or missing, test or live where the portal can tell; every kept kind of setting is compared or says why not"
+  since: "0.175.0"
+  match: ["^unit:community/tests/test_settings_compare.py::test_(the_file_never|a_secret_field|test_or_live|the_same_words|every_kept|every_field|a_text_of_digits|a_location|an_amount_held|a_list_counts)"]
+- feature: "Compare portals: the board or a sysadmin only, each section with its own page's permission; found from Settings and Keys and connections; audited with counts only, nothing else changed"
+  since: "0.175.0"
+  match: ["^unit:community/tests/test_settings_compare.py::test_(only_the_board|each_section|saving_and_comparing|the_board_finds)"]
+- feature: "Compare portals: real differences show both sides, expected ones carry a reason and only the right way round (test keys on the test portal), another release's settings are named as such"
+  since: "0.175.0"
+  match: ["^unit:community/tests/test_settings_compare.py::test_(a_portal_compared|a_real_difference|words_of_the_same|a_key_missing|a_one_way|what_differs|a_newer_release|a_setting_only|the_live_portal|a_missing_citation|a_bare_section|a_limit|a_removed|an_unedited|two_areas|the_monthly)"]
+- feature: "Compare portals: a broken, oversized or hostile file is refused in plain words"
+  since: "0.175.0"
+  match: ["^unit:community/tests/test_settings_compare.py::test_(a_broken|a_wrong_file|a_portal_with_no_known|the_longest)"]
+- feature: "Compare portals: the chart of accounts matched by number, then by name; categories, bank accounts and coding rules of a renumbered account are not differences"
+  since: "0.175.0"
+  match: ["^unit:community/tests/test_settings_compare.py::test_(an_account|two_accounts|two_bank|what_uses|a_chart)", "^manual:compare the live portal with the test portal"]
+- feature: "Compare portals: a test portal that can charge, mail or email real people, and a live one with test-only behavior, are listed even when both agree"
+  since: "0.175.0"
+  match: ["^unit:community/tests/test_settings_compare.py::test_(real_money|a_live_portal|the_same_live|where_email)"]

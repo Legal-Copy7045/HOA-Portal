@@ -763,6 +763,18 @@ _ENTRIES: tuple[Entry, ...] = (
         "key cannot refund. Nobody acts on their own home.",
     ),
     _entry(
+        "payments.autopay_resume",
+        A_MONEY,
+        "Resume automatic payments after the board paused them all",
+        "One person restarting charges the board stopped, before the problem is fixed.",
+        approvers=OTHER,
+        fresh=True,
+        escalate=False,
+        decision="G6 (go-live plan, owner 2026-12-21)",
+        note="Pausing every automatic payment is one board member's, at once, with a fresh "
+        "check (it charges less, never more). Resuming them waits for a second board member.",
+    ),
+    _entry(
         "vendor.activate",
         A_MONEY,
         "Activate a vendor (onboarding)",
@@ -770,8 +782,9 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=(TWO, OTHER, OTHER),
         allowed=(ONE, OTHER, TWO),
         decision="D79, D111",
-        note="Never the board member who sent the onboarding link, so 'one board member' at "
-        "Medium and Low is someone other than the sender.",
+        note="Never the board member who sent the vendor its form or on to the board, so 'one "
+        "board member' at Medium and Low is someone else. Nor the one who added the vendor, as "
+        "long as enough other board members can approve it.",
     ),
     # --- Books -----------------------------------------------------------------------------
     _entry(
@@ -917,6 +930,18 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="D76",
     ),
     _entry(
+        "ledger.opening_import",
+        A_BOOKS,
+        "Post opening balances",
+        "One person loading wrong balances onto every home's account.",
+        approvers=OTHER,
+        fresh=True,
+        escalate=False,
+        decision="G4 (go-live plan, owner 2026-12-21)",
+        note="A board member checks the file in a dry run and sends it; a different board "
+        "member posts it. Each home's balance becomes a charge or a credit on its account.",
+    ),
+    _entry(
         "ledger.capital_contribution",
         A_BOOKS,
         "Exempt a sale from the capital contribution",
@@ -962,6 +987,19 @@ _ENTRIES: tuple[Entry, ...] = (
         'anything goes out". Fixed: two board members other than the writer, each with a '
         "fresh check (always asked, not a setting); no setup-mode, sole-board-member or "
         "after-N-days fallback. Nothing here can be loosened.",
+    ),
+    _entry(
+        "mail_hold.signups_open",
+        A_COMMS,
+        "Open owner sign-ups while the pre-launch message hold is on",
+        "One person letting account mail and home letters reach owners before the board is ready.",
+        approvers=OTHER,
+        fresh=True,
+        escalate=False,
+        decision="G1 (go-live plan, owner 2026-12-21)",
+        note="Only account mail passes (sign-in codes, invitations, account notices) and the "
+        "home invitation letters; statements, notices and everything else stay held. Closing "
+        "sign-ups is one board member's or a sysadmin's, at once.",
     ),
     _entry(
         "inbox.purge",
@@ -1041,6 +1079,17 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         setup=True,  # owner 2026-12-16: a single setup member does it alone
         decision="D128",
+    ),
+    # D-LETTERS (owner 2026-12-21): "don't send it for signing until the
+    # wording is agreed". Waiting steps: documents.board_letters.my_items.
+    _entry(
+        "board_letters.agree",
+        A_GOV,
+        "Agree the wording of a board letter",
+        "One board member sending a letter in the board's name that nobody else read.",
+        approvers=OTHER,
+        setup=True,
+        decision="D-LETTERS",
     ),
     _entry(
         "live.dispute",
@@ -1347,7 +1396,20 @@ def _sole_alone(actor, request) -> bool:
     return bool(sole_board.may_act_alone(actor, request))
 
 
+# The rule whose waiting days are over for this request's actor, who only lacks
+# the fresh check: said of one step, by the ``fallback`` that has just looked at it.
+_WAITED_ATTR = "_approval_rule_waited"
+# ``refusal`` without its ``actor`` (None there means the step is decided).
+_NOT_SAID = object()
 BASIS_RULE, BASIS_SETUP, BASIS_SOLE, BASIS_ESCALATED = "rule", "setup_mode", "sole_board", "after"
+
+
+def _escalated(key: str, started_at) -> bool:
+    """The row's days for somebody else to decide have passed."""
+    if ESCALATE not in REGISTRY[key].settings or started_at is None:
+        return False
+    days = value(key, ESCALATE)
+    return bool(days) and timezone.now() - started_at >= datetime.timedelta(days=int(days))
 
 
 def fallback(key: str, actor, request, *, started_at=None) -> str:
@@ -1355,22 +1417,20 @@ def fallback(key: str, actor, request, *, started_at=None) -> str:
     by the row's fallbacks: "setup_mode", "sole_board", "after" (escalated
     after N days) or "" (not alone)."""
     e = REGISTRY[key]
+    if getattr(request, _WAITED_ATTR, None) is not None:
+        setattr(request, _WAITED_ATTR, None)  # it was another step's (a batch, #556)
     if FALLBACK_SETUP in e.settings and value(key, FALLBACK_SETUP) and _setup_alone(actor, request):
         return BASIS_SETUP
     if FALLBACK_SOLE in e.settings and value(key, FALLBACK_SOLE) and _sole_alone(actor, request):
         return BASIS_SOLE
-    if (
-        ESCALATE in e.settings
-        and started_at is not None
-        and _board(actor)
+    if _board(actor) and request is not None and _escalated(key, started_at):
         # Like setup mode and the sole board member: a fresh second factor in
         # this request (0.87.0 security review B5).
-        and request is not None
-        and _fresh_any(request)
-    ):
-        days = value(key, ESCALATE)
-        if days and timezone.now() - started_at >= datetime.timedelta(days=int(days)):
+        if _fresh_any(request):
             return BASIS_ESCALATED
+        # Only the check is missing: ``refusal`` asks for it, also for the
+        # callers that don't pass it when the step started (D-CHECK-ASKED).
+        setattr(request, _WAITED_ATTR, key)
     return ""
 
 
@@ -1408,16 +1468,17 @@ def notice_waiting(key: str, started_at, amount_cents=None) -> bool:
 
 
 def _rule_fresh_missing(key: str, request) -> bool:
-    """Completing alone by the row's own value asks the row's fresh check
-    (owner 2026-12-08: every "one board member" row needs a fresh second
-    factor). ``request`` None is trusted server code."""
-    return request is not None and fresh_on(key) and not is_fresh(key, request)
+    """Completing alone by the row's own value always asks a fresh second factor,
+    also with the row's own check off (owner 2026-12-08: every "one board member"
+    row needs one; #556), and also at once when it is proposed: without it the
+    step waits. ``request`` None is trusted server code."""
+    return request is not None and not is_fresh(key, request)
 
 
 def alone(key: str, actor, request, *, amount_cents=None, started_at=None) -> str:
     """Whether ``actor`` may complete this step without a second person:
     the row lets the starter approve ("rule": after the row's notice when it
-    runs from the start, and with the row's fresh check), or a fallback
+    runs from the start, and with a fresh check), or a fallback
     applies. Own matters (D65) are refused by the callers before this, at
     every value."""
     if (
@@ -1431,17 +1492,46 @@ def alone(key: str, actor, request, *, amount_cents=None, started_at=None) -> st
     return fallback(key, actor, request, started_at=started_at)
 
 
+def finish_alone(key: str, actor, request, *, words: str, error, started_at=None) -> str:
+    """The starter presses Approve on their own waiting step: the basis on which
+    the row lets them finish it alone, or ``error`` with ``refusal``'s words. The
+    check is always asked, also where the row says "one board member" with its own
+    check off (D181, as ``starter_alone``)."""
+    basis = alone(key, actor, request, started_at=started_at)
+    if not basis:
+        raise error(refusal(key, words, request=request, started_at=started_at))
+    return basis
+
+
 def starter_could_finish(key: str, actor, *, started_at=None, amount_cents=None) -> bool:
     """For a page: whether the one who started this step could complete it
     alone now, so it offers them the button (a fresh check, when needed, is
     asked on the click). False shows "Waiting for another board member"
     instead of a button the service would refuse (owner report 2026-12-12)."""
-    from core import setup_mode
-
     if actor is None or actor is policy.SYSTEM or not getattr(actor, "pk", None):
         return False
     if starter_may_approve(key, amount_cents) and not notice_waiting(key, started_at, amount_cents):
         return True
+    return could_fall_back(key, actor, started_at=started_at)
+
+
+def decide_offered(key: str, user, starter_id, *, started_at=None, amount_cents=None) -> bool:
+    """For a page: whether to show ``user`` the button that decides a step
+    ``starter_id`` started: always for anybody else (the page has checked the
+    permission and own matters), and for the starter when they could finish it
+    alone. A missing check never hides the button: pressing it asks for the
+    check and then finishes the step (D-CHECK-ASKED)."""
+    return starter_id != getattr(user, "pk", None) or starter_could_finish(
+        key, user, started_at=started_at, amount_cents=amount_cents
+    )
+
+
+def could_fall_back(key: str, actor, *, started_at=None) -> bool:
+    """For a page: whether ``fallback`` would let ``actor`` finish alone once
+    any check it asks for is done, whoever started the step (also someone who
+    approved it already, when it needed a second approval)."""
+    from core import setup_mode
+
     e = REGISTRY[key]
     if not _board(actor):
         return False
@@ -1458,11 +1548,7 @@ def starter_could_finish(key: str, actor, *, started_at=None, amount_cents=None)
             sole_board = None
         if sole_board is not None and sole_board.applies(actor):
             return True
-    if ESCALATE in e.settings and started_at is not None:
-        days = value(key, ESCALATE)
-        if days and timezone.now() - started_at >= datetime.timedelta(days=int(days)):
-            return True
-    return False
+    return _escalated(key, started_at)
 
 
 def starter_alone(
@@ -1488,12 +1574,17 @@ def starter_alone(
     if not starter_may_approve(key, amount_cents):
         return ""
     if request is not None:
-        from core import fresh_mfa
+        from core import fresh_mfa, fresh_resume
 
-        if not fresh_mfa.is_fresh(request, seconds=fresh_seconds(key, request)):
+        seconds = fresh_seconds(key, request)
+        if not fresh_mfa.is_fresh(request, seconds=seconds):
             raise error(
-                f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to "
-                "complete it alone."
+                fresh_resume.offer(
+                    f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to "
+                    "complete it alone.",
+                    request=request,
+                    seconds=seconds,
+                )
             )
     basis = alone(key, actor, request, amount_cents=amount_cents, started_at=started_at)
     if basis != BASIS_RULE:
@@ -1621,37 +1712,68 @@ def alone_ids(model, action: str | None = None) -> set[str]:
     return found | set(qs.values_list("target_id", flat=True))
 
 
-def refusal(key: str, words: str, *, request=None, started_at=None) -> str:
+def refusal(
+    key: str,
+    words: str,
+    *,
+    request=None,
+    started_at=None,
+    amount_cents=None,
+    starter=True,
+    actor=_NOT_SAID,
+) -> str:
     """``words`` (why another person is needed), plus how the row's
     own value or fallbacks help when one could apply: the notice's end, the
-    fresh check, setup mode."""
-    from core import delayed, setup_mode
+    fresh check, setup mode. ``amount_cents``: the one the caller decided
+    with. ``starter``: False for somebody the row's own value never lets
+    finish alone (they approved already). ``actor``: offer them the check when
+    the row's escalation lets them finish alone after it (#547); None says the
+    step is decided, so no check could help."""
+    from core import delayed, fresh_resume, setup_mode, sole_board
 
-    if starter_may_approve(key):
-        if notice_waiting(key, started_at):
+    if actor is None:
+        return words
+    # Many services call this without their request: the one being served.
+    request = request or sole_board.current_request()
+    if starter and starter_may_approve(key, amount_cents):
+        if notice_waiting(key, started_at, amount_cents):
             ends = notice_ends(key, started_at)
-            if ends is not None:
+            # Setup mode and the sole board member don't wait for the notice:
+            # they are asked for the check below (D-CHECK-ASKED).
+            now = could_fall_back(key, getattr(request, "user", None), started_at=started_at)
+            if ends is not None and not now:
                 return (
                     f"{words.rstrip('.')} now, or you can complete it yourself from "
                     f"{delayed.when(ends)} unless another board member declines it first."
                 )
         elif _rule_fresh_missing(key, request):
-            return (
+            return fresh_resume.offer(
                 f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to "
-                "complete it alone."
+                "complete it alone.",
+                request=request,
+                seconds=fresh_seconds(key, request),
             )
     e = REGISTRY[key]
-    if FALLBACK_SOLE in e.settings and value(key, FALLBACK_SOLE):
-        try:
-            from core import sole_board
-
-            user = getattr(request, "user", None) or getattr(
-                sole_board.current_request(), "user", None
-            )
-            if sole_board.asked_without_check(user):
-                return f"{words} {sole_board.fresh_needed_words()}"
-        except ImportError:  # pragma: no cover - before D177
-            pass
+    waited = getattr(request, _WAITED_ATTR, None) == key
+    if waited or (
+        actor is not _NOT_SAID
+        and request is not None
+        and _board(actor)
+        and _escalated(key, started_at)
+        and not _fresh_any(request)
+    ):
+        return fresh_resume.offer(
+            f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to "
+            "complete it alone: nobody else decided it in time.",
+            request=request,
+        )
+    if (
+        FALLBACK_SOLE in e.settings
+        and value(key, FALLBACK_SOLE)
+        and sole_board.asked_without_check(getattr(request, "user", None))
+    ):
+        offered = fresh_resume.offer(sole_board.fresh_needed_words(), request=request)
+        return f"{words} {offered}"
     if FALLBACK_SETUP in e.settings and value(key, FALLBACK_SETUP) and setup_mode.on():
         return setup_mode.refusal(words)
     return words
@@ -1836,14 +1958,25 @@ def _record(key, setting, new, *, actor, how, delayed=None, request=None, write=
 
         rule_key = REGISTRY[key].threshold_rule
         found = GoverningRule.objects.filter(key=rule_key).first()
+        # The change was authorised as an Approval rules change (board or
+        # sysadmin) when made or proposed; the amount itself is written as
+        # the system when that person can't manage rules (a sysadmin, or a
+        # proposer who has left the board by the time a loosening applies),
+        # so applying it never fails on a permission (CodeRabbit sweep).
+        # ApprovalRuleChange.by keeps who made it.
+        writer = actor
+        if actor is None or (
+            actor is not policy.SYSTEM and not policy.can(actor, "community.manage_rules")
+        ):
+            writer = policy.SYSTEM
         try:
             community.set_rule(
                 key=rule_key,
                 value="" if new is None else str(new),
                 citation=(found.citation if found else "") or "Approval rules (D181)",
                 notes=found.notes if found else "",
-                actor=policy.SYSTEM if actor is None else actor,
-                request=request,
+                actor=writer,
+                request=request if writer is actor else None,
                 _agreed=True,
             )
         except community.CommunityError as exc:

@@ -8,10 +8,10 @@
   {% if plan %}{% include "community/_merge_plan.html" %}{% endif %}
   {% if not proposal.outcome %}<section class="card">
     {% if refusal %}<div class="alert warning" data-testid="merge-refusal">{% icon "alert" %}<span>{{ refusal }}</span></div>
-    {% elif mine %}<p class="small muted" data-testid="merge-own-proposal">A different board member approves your proposal.</p>
+    {% elif not may_approve %}<p class="small muted" data-testid="merge-own-proposal">A different board member approves your proposal.</p>
       <form method="post" action="{% url 'person_merge_decide' proposal.pk %}" class="form-actions">{% csrf_token %}<input type="hidden" name="decision" value="withdraw"><button type="submit" class="secondary">Withdraw</button></form>
     {% else %}<p class="small muted">You'll confirm with your passkey or authenticator app.</p>
       <div class="form-actions"><form method="post" action="{% url 'person_merge_decide' proposal.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="approve"><button type="submit" data-testid="merge-approve">Approve</button></form>
-      <form method="post" action="{% url 'person_merge_decide' proposal.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="decline"><button type="submit" class="secondary">Decline</button></form></div>{% endif %}
+      <form method="post" action="{% url 'person_merge_decide' proposal.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="{% if mine %}withdraw{% else %}decline{% endif %}"><button type="submit" class="secondary">{% if mine %}Withdraw{% else %}Decline{% endif %}</button></form></div>{% endif %}
   </section>{% endif %}
 {% endblock %}

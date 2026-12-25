@@ -12,7 +12,7 @@
     {% if step.done %}<p><span class="status tone-success" data-testid="flow-step-done">{% icon "check" %} Done</span></p>{% endif %}
     <p>{{ step.detail }}</p>
     {% if payments %}<ul class="list" data-testid="flow-payments">{% for p in payments %}<li><div class="grow"><div class="title">{{ p.lot.label }}</div><div class="small muted">{% if p.owed %}You owe {{ p.owed|cents }} now.{% else %}Nothing is owed now.{% endif %}</div>
-      <div class="flow-actions"><a class="btn" href="{{ p.pay }}">Make a payment</a><a class="btn secondary" href="{{ p.monthly }}">Monthly auto-pay</a><a class="btn secondary" href="{{ p.annual }}">Annual auto-pay</a></div></div></li>{% endfor %}</ul>{% endif %}
+      <div class="flow-actions">{% if p.pay %}<a class="btn" href="{{ p.pay }}">Make a payment</a>{% endif %}<a class="btn{% if p.pay %} secondary{% endif %}" href="{{ p.monthly }}">Monthly auto-pay</a><a class="btn secondary" href="{{ p.annual }}">Annual auto-pay</a></div></div></li>{% endfor %}</ul>{% endif %}
     <p class="flow-actions"><a class="btn{% if step.done %} secondary{% endif %}" href="{{ go_url }}" data-testid="flow-open">{{ step.link_label }}</a></p>
     <p class="small muted">The page opens here in the portal; when you save there, you come back to this step.</p>
   </section>
@@ -31,4 +31,5 @@
     <div class="flow-actions"><a class="btn" href="{% url 'home' %}">Go to my dashboard</a><a class="btn secondary" href="{% url 'help' %}">Help</a></div>
   </section>
   {% endif %}
+  {% include "partials/clarity_note.html" %}
 {% endblock %}

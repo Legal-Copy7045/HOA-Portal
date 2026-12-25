@@ -881,3 +881,47 @@ def test_an_existing_category_can_be_edited_from_its_page(client, w):
     # Read-only roles see no edit form.
     client.force_login(w["auditor"])
     assert "category-edit-" not in client.get(reverse("books_coding")).content.decode()
+
+
+def test_the_quickbooks_export_uses_the_official_basis(w, monkeypatch):
+    """CodeRabbit sweep (ledger-money-1): the QuickBooks journal is on the
+    association's official basis for the period, as its statements are."""
+    from ledger import accounting
+    from ledger.books import basis
+
+    seen = []
+    monkeypatch.setattr(basis, "official_for", lambda day: "accrual")
+    monkeypatch.setattr(
+        accounting, "journal_lines", lambda start, end, b="modified_cash": seen.append(b) or []
+    )
+    quickbooks.export(datetime.date(2026, 10, 1), OCT_END, actor=w["board"])
+    assert seen == ["accrual"]
+    event = AuditEvent.objects.filter(action="accounting.quickbooks_exported").latest("id")
+    assert event.metadata["basis"] == "accrual"
+
+
+def test_two_vendors_invoices_with_the_same_number_keep_both_files(w):
+    """CodeRabbit sweep (ledger-money-1): invoice numbers are unique per
+    vendor only; each file's path in the package carries the invoice id."""
+    from django.utils import timezone
+
+    from ledger.books import package as pkg
+    from operations import services as ops
+    from operations.demo_files import attach_sample_invoice
+    from operations.models import ExpenseCategory
+
+    cat = ExpenseCategory.objects.create(code="5110", name="Grounds (test)")
+    manager = make_member(roles=[Role.MANAGER])
+    today = timezone.localdate()
+    for name in ("Pond Pros", "Fence Co"):
+        vendor = ops.save_vendor(name=name, address="1 Water Ln", actor=manager)
+        inv = ops.create_invoice(
+            vendor=vendor, number="1001", invoice_date=today, amount_cents=5000,
+            category=cat, actor=manager,
+        )  # fmt: skip
+        attach_sample_invoice(inv, manager)
+    _files, docs, skipped = pkg._invoice_files(
+        today - datetime.timedelta(days=1), today + datetime.timedelta(days=1), lambda _id: ""
+    )
+    paths = [name for name, _data in docs] + [s["path"] for s in skipped]
+    assert len(paths) == 2 and len(set(paths)) == 2

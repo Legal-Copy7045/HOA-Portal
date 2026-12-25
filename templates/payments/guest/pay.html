@@ -9,21 +9,23 @@
   <div class="wizard-pay-cards" data-testid="guest-pay-cards">
     {% for o in options %}
     <form method="post" class="wizard-pay-card{% if o.cheapest %} cheapest{% endif %}">{% csrf_token %}
-      <input type="hidden" name="method" value="{{ o.method }}">
+      <input type="hidden" name="method" value="{{ o.method }}"><input type="hidden" name="shown" value="{{ due_cents }}">
       {% if o.cheapest %}<span class="wizard-cheapest">Cheapest</span>{% endif %}
       <span class="wizard-option-title">{{ o.label }}</span>
       <span class="value">{{ o.total_cents|cents }}</span>
-      <span class="small muted">{% if o.fee_cents %}{{ due_cents|cents }} + {{ o.fee_cents|cents }} surcharge{% else %}No fee{% endif %}</span>
+      <span class="small muted">{% if o.fee_cents %}{{ due_cents|cents }} + {{ o.fee_cents|cents }} surcharge, never more than our cost of accepting the card{% else %}No fee{% endif %}</span>
       <button type="submit">Pay {{ o.total_cents|cents }}</button>
     </form>
     {% endfor %}
   </div>
   <p class="small muted">You'll finish on a secure payment page, then come back here. Card payments usually clear within a day, bank payments within a few business days.</p>
+  {% elif first_charge_words %}
+  <p data-testid="guest-first-charge">{{ first_charge_words }}</p>
   {% else %}
   <p data-testid="guest-nothing-due">Nothing is due on this home's account right now. Thank you!</p>
   {% endif %}
   {% if can_sign_up %}
-  <section class="wizard-covered" data-testid="guest-make-account">{% icon "user" %}<div><strong>Make your account</strong><p class="small">Set up automatic payments, see your statements and choose email instead of paper. It takes a couple of minutes.</p><a class="btn secondary" href="{% url 'pay_guest_account' %}">Make my account</a></div></section>
+  <section class="wizard-covered" data-testid="guest-make-account">{% icon "user" %}<div><strong>Activate your account</strong><p class="small">{% if autopay_offered %}Set up automatic payments, see{% else %}See{% endif %} your statements and choose email instead of paper. It takes a couple of minutes.</p><a class="btn secondary" href="{% url 'pay_guest_account' %}">Activate my account</a></div></section>
   {% endif %}
   <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Sign in instead</a></div>
 {% endblock %}

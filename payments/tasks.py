@@ -19,12 +19,13 @@ def poll_open_checkouts(timestamp: int) -> int:
     quarter hour Stripe reports it, not the next day)."""
     from payments.autopay import poll_setups
     from payments.saved_bank import poll as poll_saved_bank
+    from payments.sync import close_before_first_charge, poll_processing, poll_recent_refunds
     from payments.sync import poll_open_checkouts as run
-    from payments.sync import poll_processing, poll_recent_refunds
 
     # Refunds and disputes made at Stripe show within the quarter hour (owner
     # 2026-12-17); an approved refund request is recorded by itself then.
-    count = run() + poll_processing() + poll_saved_bank() + poll_recent_refunds()
+    count = close_before_first_charge()
+    count += run() + poll_processing() + poll_saved_bank() + poll_recent_refunds()
     if _autopay_on():
         count += poll_setups()
     return count
@@ -33,12 +34,13 @@ def poll_open_checkouts(timestamp: int) -> int:
 @schedule.local("37 2 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="payments_daily")
 def daily_sync(timestamp: int) -> int:
-    """Refunds, disputes and returns on recorded payments; Stripe balance and
+    """A sold home's automatic payments and saved bank end; refunds,
+    disputes and returns on recorded payments; Stripe balance and
     payouts; then the reconciliation. (Bank payments still processing are
     asked about every 15 minutes, ``poll_open_checkouts``.)"""
-    from payments import refund_requests, sync
+    from payments import refund_requests, services, sync
 
-    count = sync.poll_recorded()
+    count = services.end_sold_accounts() + sync.poll_recorded()
     refund_requests.remind()  # approved refunds not made (D-REFUND-REQUEST)
     sync.sync_balance()
     sync.reconcile()

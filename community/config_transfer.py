@@ -108,7 +108,7 @@ BASE_CONTENTS = (
     "Which optional features are on",
     "The security level",
     "The wording of statements, delinquency notices and the welcome letter",
-    "The board's own words on help pages",
+    "The board's own words on help pages and in the privacy policy",
 )
 # Only when the exporter may see the books (``books.view``: BUG-002/EXP-001;
 # a sysadmin-only export leaves the whole books section out).
@@ -361,13 +361,20 @@ def _welcome_letter():
 
 def _help_texts() -> list[dict]:
     from community import help as helpdocs
+    from community import privacy_policy
 
     out = []
     for slug in sorted(helpdocs.BY_SLUG):
         row = helpdocs.current_text(slug)
         if row is not None and row.body:
             out.append({"topic": slug, "body": row.body})
+    policy_row = helpdocs.current_text(privacy_policy.TOPIC)
+    if policy_row is not None and policy_row.body:
+        out.append({"topic": privacy_policy.TOPIC, "body": policy_row.body})
     return out
+
+
+SENDER = "DEFAULT_FROM_EMAIL"
 
 
 @sensitive_variables("values", "st")
@@ -382,7 +389,15 @@ def _keys(left_out: KeysLeftOut) -> list[dict]:
     for key in KEY_SERVICES:
         service = credentials.BY_KEY[key]
         names = [n for n in credentials.portal_names(key) if n not in service.implied]
-        if not names:
+        # The email services share the sender: it travels with the method that
+        # sends, and one left from a removed key is no key to export.
+        sending = bool(service.method) and credentials.sending_method() == service.method
+        # Also when its keys are only in the server's settings (#551), never for a service
+        # that has none at all.
+        sends = sending and (names or credentials.method_configured(service.method))
+        if sends and SENDER in st.values and SENDER not in names:
+            names.append(SENDER)
+        if not names or (names == [SENDER] and not sending):
             continue
         values = {}
         usable = True
@@ -400,7 +415,6 @@ def _keys(left_out: KeysLeftOut) -> list[dict]:
         if not usable:
             left_out.services.append(service.label)
             continue
-        sending = bool(service.method) and credentials.sending_method() == service.method
         out.append({"service": key, "values": values, "use_for_sending": sending})
     return out
 
@@ -639,7 +653,7 @@ def validate(data, *, keys_expected: bool = True, fmt: int = FORMAT) -> dict:
     the same rules the owning services apply. Returns the payload; a format
     1 payload comes back with ``books`` None (it has no books section)."""
     from community import help as helpdocs
-    from community import site_time
+    from community import privacy_policy, site_time
     from community.models import CommunityProfile
     from community.rules import REGISTRY, citation_problem, validate_value
     from core import credentials, features, security_level
@@ -731,12 +745,15 @@ def validate(data, *, keys_expected: bool = True, fmt: int = FORMAT) -> dict:
         if not _text(welcome["body"], "the welcome letter").strip():
             raise _bad("the welcome letter")
     topics = set()
-    for entry in _list(data["help_texts"], "help pages", len(helpdocs.BY_SLUG)):
+    # Each topic's longest text: a help page, or the public privacy policy.
+    longest = dict.fromkeys(helpdocs.BY_SLUG, helpdocs.MAX_TEXT)
+    longest[privacy_policy.TOPIC] = privacy_policy.MAX_TEXT
+    for entry in _list(data["help_texts"], "help pages", len(longest)):
         entry = _object(entry, ("topic", "body"), "a help page")
-        if entry["topic"] not in helpdocs.BY_SLUG or entry["topic"] in topics:
+        if entry["topic"] not in longest or entry["topic"] in topics:
             raise _bad("a help page this portal does not know")
         topics.add(entry["topic"])
-        if not _text(entry["body"], "a help page", helpdocs.MAX_TEXT).strip():
+        if not _text(entry["body"], "a help page", longest[entry["topic"]]).strip():
             raise _bad("a help page")
     services = set()
     entries = _list(data["keys"], "service keys", len(KEY_SERVICES))
@@ -906,6 +923,7 @@ _SERVICE_ERRORS: tuple = ()
 
 def _service_errors() -> tuple:
     from community.help import HelpError
+    from community.privacy_policy import PolicyError
     from community.services import CommunityError
     from community.welcome_letter import WelcomeLetterError
     from core.credentials import CredentialError
@@ -917,6 +935,7 @@ def _service_errors() -> tuple:
         BooksConfigError,
         CommunityError,
         HelpError,
+        PolicyError,
         WelcomeLetterError,
         LedgerError,
         SecurityLevelError,
@@ -1068,8 +1087,8 @@ def _test_key(service_key: str, values: dict, *, actor, request):
 @sensitive_variables("payload", "values", "entry")
 def _apply(payload: dict, *, actor, request) -> ImportResult:
     from community import help as helpdocs
+    from community import privacy_policy, setup, welcome_letter
     from community import services as community
-    from community import setup, welcome_letter
     from core import credentials, features, security_level
     from ledger import services as ledger
 
@@ -1116,7 +1135,12 @@ def _apply(payload: dict, *, actor, request) -> ImportResult:
     if payload["welcome_letter"] is not None:
         welcome_letter.save(**payload["welcome_letter"], actor=actor, request=request)
     for entry in payload["help_texts"]:
-        helpdocs.save_text(entry["topic"], entry["body"], actor=actor, request=request)
+        if entry["topic"] == privacy_policy.TOPIC:
+            if entry["body"].strip() == privacy_policy.STANDARD.strip():
+                continue  # what a new portal shows already
+            privacy_policy.save(entry["body"], actor=actor, request=request)
+        else:
+            helpdocs.save_text(entry["topic"], entry["body"], actor=actor, request=request)
     if payload["books"] is not None:
         books = ledger.import_books_config(payload["books"], actor=actor, request=request)
         result.books = True
@@ -1132,17 +1156,26 @@ def _apply(payload: dict, *, actor, request) -> ImportResult:
         entries = []
     for entry in entries:
         service = credentials.BY_KEY[entry["service"]]
-        if credentials.portal_names(service.key):
+        if credentials.removable_names(service.key):
             result.keys_skipped.append(service.label)  # the one saved here is kept
             continue
-        test = _test_key(service.key, dict(entry["values"]), actor=actor, request=request)
+        values = dict(entry["values"])
+        if service.method and not entry["use_for_sending"]:
+            # The email services share one sender: that of a service saved for later never
+            # replaces the one this portal already sends with (#551).
+            if credentials.method_configured(credentials.sending_method()):
+                values.pop(SENDER, None)
+            if not values:
+                result.keys_skipped.append(service.label)
+                continue
+        test = _test_key(service.key, values, actor=actor, request=request)
         if not test.ok:
             result.keys_failed.append(service.label)  # entered by hand, tested there
             continue
         change = credentials.save(
             actor,
             service.key,
-            dict(entry["values"]),
+            values,
             test=test,
             use_for_sending=entry["use_for_sending"],
             request=request,

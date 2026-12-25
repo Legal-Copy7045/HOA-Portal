@@ -125,6 +125,9 @@ class AgendaItem(ScopedModel):
     # A source record's figures when the item was sent for approval (0.48.0,
     # BUG-003): adoption applies only those figures.
     source_fingerprint = models.CharField(max_length=64, blank=True)
+    # A person wrote or changed the motion: the portal never replaces it with
+    # its own wording when the source record changes.
+    motion_reworded = models.BooleanField(default=False, db_default=False)
     # Governance calendar items (governance/govcal.py): when it is due and
     # the page it is about.
     due_on = models.DateField(null=True, blank=True)
@@ -397,6 +400,15 @@ class TopicRequest(ScopedModel):
     conflict_user_fields = ("requested_by",)
     objects = ScopedQuerySet.as_manager()
 
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        """A buyer never reads the previous household's topic requests (their
+        titles, the board's answers, decline reasons); the seller keeps their
+        own as history (CodeRabbit sweep templates-5; A4)."""
+        from core.scoping import owner_era_q
+
+        return queryset.filter(owner_era_q(roles))
+
     lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
     requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
@@ -496,3 +508,30 @@ class GovernanceTopicCycle(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Governance calendar cycles are kept.")
+
+
+class BoardDecisionRecord(AppendOnlyModel):
+    """The PDF record of a board decision (D-VOTE-RECORD, owner 2026-12-22):
+    the motion, the outcome and who voted how and when, made the first time
+    someone downloads it (never when the vote closes: owner "I don't want to
+    fill up the server with PDFs that might not be read") and then kept, so
+    every later download is the same file and Verify can match it by its
+    SHA-256 or by ``ref`` (``R-`` and 10 random letters and digits, printed
+    on every page). Filed in the board's "Board vote records" folder."""
+
+    result = models.OneToOneField(
+        BoardDecisionResult, on_delete=models.PROTECT, related_name="record"
+    )
+    ref = models.CharField(max_length=12, unique=True)
+    document = models.ForeignKey("documents.Document", on_delete=models.PROTECT, related_name="+")
+    version = models.ForeignKey(
+        "documents.DocumentVersion", on_delete=models.PROTECT, related_name="+"
+    )
+    sha256 = models.CharField(max_length=64, db_index=True)
+    made_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    made_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"board decision record #{self.pk}"

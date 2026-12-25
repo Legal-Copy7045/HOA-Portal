@@ -1,0 +1,25 @@
+# Every mailing through PostGrid on its own first page, statements checked (D-ONE-SHEET), owner 2026-12-23. `match` runs over "<stage>:<check>".
+- feature: "Every mailing through PostGrid starts on its own first page: letters of any length, notices, collection letters and sent documents, with no address page sent or priced; a document that leaves the addresses no place keeps it"
+  since: "0.171.3"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_own_first_page\\.py::test_a_(letter|collection|sent_document|document_that)", "^manual:a statement as PostGrid prints it"]
+- feature: "A mailed statement goes by itself (no covering page), twelve months of activity or fewer to save a page, everything owed always listed, right at any length"
+  since: "0.171.3"
+  docs: docs/decisions.md
+  match: ["^unit:comms/tests/test_own_first_page\\.py::test_(a_statement_goes|a_statement_of_any|the_fullest)", "^unit:ledger/tests/test_statement_own_page\\.py::"]
+- feature: "Each finished statement is checked before it is sent; only one that is not right is held back, on My items until marked as mailed by hand"
+  since: "0.171.3"
+  docs: docs/manual/board.md
+  match: ["^unit:comms/tests/test_own_first_page\\.py::test_(only_the_statement|owners_cannot|a_statement_that_cannot|nothing_is_sent|the_check|a_drawn_logo|a_name_keeps|a_page_with_only|a_statement_held_in|a_held_statement|a_long_charge)"]
+- feature: "A statement on its own first page has a small Go paperless code beside the address in place of the email box (no account: an email to the board with the account number; else the email notices page), the full box when that can't be said, and the paper fee beside the amount due"
+  since: "0.171.5"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_statement_paperless\\.py::test_(a_home|a_former|the_full_box|other_copies|an_emailed|what_the_paper|the_box_is|an_unusual|a_long_home|only_a_box)", "^manual:a statement as PostGrid prints it"]
+- feature: "The pay box on a statement: the address and the pay code are its largest words, few words around them, the surcharge named on paper and its limit on the pay page"
+  since: "0.171.5"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_statement_paperless\\.py::test_(the_link|the_surcharge|a_long_address|steps_are)"]
+- feature: "The file PostGrid is sent has nothing where it prints the addresses, seen or hidden: our own addresses are taken out, not covered; what they can't be taken out of keeps PostGrid's address page or is held back (PostGrid canceled the owner's test statement, 2026-12-23)"
+  since: "0.176.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_statement_alone_pay_code\\.py::test_(the_file|text_a_page|the_check|no_line|a_long_month)", "^unit:core/tests/test_pdf_one_sheet\\.py::test_the_copy_(that_is_sent|sent_to)", "^manual:a statement as PostGrid prints it"]

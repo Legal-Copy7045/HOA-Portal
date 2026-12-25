@@ -1,0 +1,289 @@
+{
+ "branch": "claude/project-thread-enph0q",
+ "reviewed_commit": "efb122e23950d7e447c7399d00c08514a24c493b",
+ "reviewed_at": "2026-12-24 05:42 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "How-tos state fixed values that are settings: 48 hours to back out, a required photo, monthly statements",
+   "file": "community/howto_files/1-home.txt",
+   "line": 217,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The violation-response how-to goes to household members and view-only contacts, who are refused",
+   "file": "community/howto_files/1-home.txt",
+   "line": 97,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Committee members never get the how-tos whose permission includes them",
+   "file": "community/howtos.py",
+   "line": 143,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "\"I'd like to...\" is never recognized as a how-to question",
+   "file": "community/howtos.py",
+   "line": 182,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "A \"switch to Board Mode\" reply is recorded as an unanswered question",
+   "file": "community/assistant.py",
+   "line": 2241,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "A how-to's step numbers let a made-up small figure pass the number check",
+   "file": "community/assistant.py",
+   "line": 1498,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Committee members never get the how-tos written for them",
+   "file": "community/howtos.py",
+   "line": 137,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Questions about changing the bylaws, Declaration or a rule can't find their how-to",
+   "file": "community/assistant.py",
+   "line": 1484,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Volunteer how-to promises a fixed 48 hours that each activity can change",
+   "file": "community/howto_files/1-home.txt",
+   "line": 217,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "How-tos offered to people whose page has no such control",
+   "file": "community/howto_files/1-home.txt",
+   "line": 97,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Steps that send people to the wrong place or a button that isn't there",
+   "file": "community/howto_files/1-home.txt",
+   "line": 239,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Two how-tos send the sysadmin through a Settings tile the sysadmin does not have",
+   "file": "community/howto_files/3-board.txt",
+   "line": 390,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The loan how-to states a two-person rule that is not the starting rule",
+   "file": "community/howto_files/4-money.txt",
+   "line": 180,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "No voting or proxy how-to while elections are on and owner votes are off",
+   "file": "community/howto_files/1-home.txt",
+   "line": 133,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "'Switch to Board Mode' is hidden behind the 'can't see that' line",
+   "file": "templates/community/assistant/exchange.html",
+   "line": 12,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The Board Mode answer is kept and counted as 'not found'",
+   "file": "community/assistant.py",
+   "line": 2240,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A carried conversation keeps steps after their feature is switched off",
+   "file": "community/assistant_views.py",
+   "line": 205,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "asks_how misses \"I'd like to\" and takes \"do I need to\" for a how question",
+   "file": "community/howtos.py",
+   "line": 179,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Portal page names are removed from the question before the AI sees it",
+   "file": "community/assistant.py",
+   "line": 1314,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "howto_map.yaml gives the wrong how-to for ARC approval wording",
+   "file": "regression/howto_map.yaml",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "Fixed in this pull request, with tests in community/tests/test_howtos.py where it can be tested"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "medium",
+   "title": "The ARC settings table is quoted with the manual's defaults as if they were the portal's settings",
+   "file": "community/manuals.py",
+   "line": 129,
+   "outcome": "fixed",
+   "note": "A Default column is never quoted; a row about a setting carries today's value"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "medium",
+   "title": "A setting named alone in brackets is deleted before its value is filled in, so the default stands as fact",
+   "file": "community/manuals.py",
+   "line": 65,
+   "outcome": "fixed",
+   "note": "A setting named in brackets becomes its label and today's value"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "Internal setting names in italics or plain text pass the filter and are quoted with their old default",
+   "file": "community/manuals.py",
+   "line": 60,
+   "outcome": "fixed",
+   "note": "Names are read with or without their marks; any other internal name leaves the passage out"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "Dollar settings reach the AI as [removed], and a summary repeating that is shown",
+   "file": "community/assistant.py",
+   "line": 2121,
+   "outcome": "fixed",
+   "note": "Amounts the board set are sent; a summary with a removed part is replaced by the portal's own line over the quotes"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "medium",
+   "title": "A manual quote still states the manual's default for a setting the board can change",
+   "file": "community/manuals.py",
+   "line": 118,
+   "outcome": "fixed",
+   "note": "As SIR-515 and SIR-516; no '(default N)' beside a setting"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "medium",
+   "title": "Today's dollar settings reach the AI as [removed], so the summary can't give them and can show the placeholder",
+   "file": "community/assistant.py",
+   "line": 2121,
+   "outcome": "fixed",
+   "note": "As SIR-518"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "A bracket after a setting's name is dropped whole, with facts that are not the example value",
+   "file": "community/manuals.py",
+   "line": 72,
+   "outcome": "fixed",
+   "note": "Only a bracket that is an example value is taken out"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "When the second (manual) request fails, a how question loses the closest guides",
+   "file": "community/assistant.py",
+   "line": 2374,
+   "outcome": "fixed",
+   "note": "The closest steps are offered, as after a failed first request"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "Manual sections about switched-off features are quoted as how the portal works",
+   "file": "community/manuals.py",
+   "line": 182,
+   "outcome": "fixed",
+   "note": "The quote's heading says the feature is switched off on this portal"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "A pull request that changes only a quoted manual runs no tests",
+   "file": ".github/changes.yaml",
+   "line": 4,
+   "outcome": "not-real",
+   "note": "Every merge to main changes VERSION (CLAUDE.md, Releases), which starts the whole suite, so no change to a manual reaches a portal untested"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "The updater still treats the quoted manuals as documentation the running portal doesn't use",
+   "file": "infra/poc/lib.sh",
+   "line": 565,
+   "outcome": "fixed",
+   "note": "docs_only_between counts the four quoted manuals as part of the image"
+  }
+ ],
+ "passes": 2
+}

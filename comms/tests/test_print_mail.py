@@ -27,7 +27,7 @@ from comms.tests.worker import run_sends
 from community import services as community
 from community.models import CommunityProfile, Role
 from community.tests.factories import LotFactory, make_member
-from core import features
+from core import features, pdf_check
 from core.append_only import AppendOnlyError
 from core.my_items import items_for
 from core.policy import SYSTEM
@@ -65,6 +65,12 @@ class FakePostGrid:
             key = headers.get("Idempotency-Key")
             if key in self.orders:  # PostGrid answers a repeat with the first order
                 return 200, json.dumps(self.orders[key]).encode()
+            if b"top_first_page" in data:
+                # PostGrid cancels a letter with anything where it prints the
+                # addresses, also what can't be seen (owner 2026-12-23).
+                start = data.index(b"Content-Type: application/pdf\r\n\r\n") + 33
+                sent = data[start : data.rindex(b"\r\n--")]
+                assert pdf_check.address_zone_empty(sent), "content in the address region"
             if self.fail_letter_after is not None and len(self.orders) >= self.fail_letter_after:
                 return 422, json.dumps({"error": {"type": "invalid_request"}}).encode()
             self.n += 1
@@ -244,17 +250,17 @@ def test_live_send_enters_the_invoice_and_charges_the_owner_with_the_rule(w, set
     assert invoice.vendor.name == "PostGrid" and invoice.category == w["postage"]
     assert invoice.amount_cents == result.estimated_cents > 0
     assert invoice.state == "draft"  # goes through the normal approval
-    # The letter, its statement page and the service's address page: $1.06 + 2 x $0.10.
-    assert result.estimated_cents == 116 + 10
+    # The letter, with both addresses on it, and its statement page: $1.06 + $0.10.
+    assert result.estimated_cents == 116
     cost = CollectionMailingCost.objects.unscoped("t").get(letter=letter)
-    assert cost.amount_cents == 126 and cost.how == "service" and cost.citation == CITE
+    assert cost.amount_cents == 116 and cost.how == "service" and cost.citation == CITE
     # A collection cost (owner 2026-11-30), not an "other charge".
     assert cost.entry.kind == EntryKind.LEGAL_COST and CITE in cost.entry.description
     assert "Collection cost: mailing of first delinquency notice" in cost.entry.description
-    assert services.balance(w["lot_a"].pk) == before + 126
+    assert services.balance(w["lot_a"].pk) == before + 116
     assert MailingEvent.objects.unscoped("t").get(mailing=mailing).kind == "mailed"
     ev = AuditEvent.objects.get(action="collections.mailing_cost_charged")
-    assert ev.metadata["amount_cents"] == 126 and "owner" not in json.dumps(ev.metadata)
+    assert ev.metadata["amount_cents"] == 116 and "owner" not in json.dumps(ev.metadata)
 
 
 def test_without_the_rule_nothing_is_charged_and_the_reason_is_given(w, settings):
@@ -277,7 +283,7 @@ def test_a_final_notice_goes_certified_and_regular(w, settings):
     pieces = ProviderPiece.objects.unscoped("t").filter(provider_mailing=result.provider_mailing)
     assert sorted(p.mailing_class for p in pieces) == ["certified_return_receipt", "first_class"]
     # $1.16 regular + $1.16 + $9.85 certified with receipt.
-    assert result.estimated_cents == 2 * (116 + 10) + 985  # 2 pages: letter, statement
+    assert result.estimated_cents == 2 * 116 + 985  # 2 pages: letter, statement
 
 
 def test_a_mailing_is_sent_once_and_cannot_also_be_marked_by_hand(w):
@@ -470,6 +476,39 @@ def test_the_page_shows_the_send_form_then_the_status(w, client):
     assert 'data-testid="print-mail-pieces"' in page and "Send through PostGrid" not in page
 
 
+def test_without_expense_lines_the_page_says_where_to_add_one(w, client, monkeypatch):
+    """Owner 2026-12-23, a new portal: "I don't have an expense line to pick"."""
+    _, _, mailing = _case_copy(w)
+    ops.update_category(w["postage"], name=w["postage"].name, active=False, actor=w["board"])
+    client.force_login(w["board"])
+    page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+    assert "Send through PostGrid" in page and "pm-category" not in page  # test mode
+    monkeypatch.setattr(print_mail, "test_mode", lambda which=None: False)
+    chart = reverse("chart_of_accounts")
+    for user, link in ((w["board"], True), (w["manager"], False)):
+        client.force_login(user)
+        page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+        note = page.split('data-testid="no-expense-lines"', 1)[1].split("</div>", 1)[0]
+        assert (f'href="{chart}"' in note) is link, user
+        assert ("Ask a board member" in note) is not link
+        assert "pm-category" not in page and "Send through PostGrid" not in page
+    # The page it links to needs both rights (#537).
+    from core import policy
+
+    real = policy.can
+    for right in ("books.manage", "budget.manage"):
+        with monkeypatch.context() as without:
+            without.setattr(
+                policy,
+                "can",
+                lambda user, action, right=right: action != right and real(user, action),
+            )
+            client.force_login(w["board"])
+            page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+        note = page.split('data-testid="no-expense-lines"', 1)[1].split("</div>", 1)[0]
+        assert "Ask a board member" in note and f'href="{chart}"' not in note
+
+
 def test_feature_off_hides_the_section_and_404s_the_actions(w, client):
     _, _, mailing = _case_copy(w)
     features.set_feature("print_mail_service", False, actor=SYSTEM)
@@ -511,4 +550,153 @@ def test_a_delinquency_notice_copy_carries_its_statement_on_every_path(w):
     ):
         text = pdf_text(data)
         assert "attached statement" in text  # the letter
-        assert "Account activity" in text and "What this amount is made of" in text
+        # New charges only: the activity alone lists them (catch-up #343).
+        assert "Account activity" in text and "Assessment share (test)" in text
+
+
+@pytest.mark.parametrize(
+    ("path", "answers", "look"),
+    [
+        ("letters", [(200, b"cut off")], True),  # taken, but nothing here has its number
+        ("letters", [(503, b"{}"), (422, b"{}")], True),  # no answer first, then refused
+        ("letters", [(429, b"{}"), (422, b"{}")], False),  # refused both times
+        ("contacts", [(503, b"{}"), (422, b"{}")], False),  # no letter was asked for yet
+    ],
+)
+def test_a_letter_postgrid_may_have_taken_is_said_and_no_other(w, monkeypatch, path, answers, look):
+    """Stand-in SIR-563 and SIR-564: "Nothing was recorded" alone invites a second letter."""
+    mailing = papermail.create_mailing(
+        actor=w["board"],
+        defaults=papermail.source_defaults(),
+        subject="Pool opening",
+        body="The pool opens Saturday.",
+        everyone=True,
+        lot_id=None,
+    )
+    real, left = postgrid.transport, list(answers)
+
+    def transport(method, url, *args, **kwargs):
+        if method == "POST" and url.endswith("/" + path) and left:
+            return left.pop(0)
+        return real(method, url, *args, **kwargs)
+
+    monkeypatch.setattr(postgrid, "transport", transport)
+    with pytest.raises(print_mail.PrintMailError) as exc:
+        print_mail.send(mailing, actor=w["board"], category=w["postage"])
+    assert ("look at PostGrid's dashboard" in str(exc.value)) is look
+    assert left == [] and not ProviderMailing.objects.unscoped("t").exists()
+
+
+REFUSED_ADDRESS = {"type": "address_error", "message": "Address 9 Faraway Road failed"}
+# As PostGrid answered the first real letter (the address is made up).
+CANT_SEND_FROM = {
+    "type": "address_strictness_error",
+    "message": "You cannot send from 'C/O 9 FARAWAY ROAD' because it failed to verify with "
+    "error(s): ['generic: Incorrect Value: PO Box/Bag identifier']. Your address strictness "
+    "setting only allows sending from addresses we are able to verify or correct.",
+}
+CANT_SEND_TO = CANT_SEND_FROM | {
+    "message": CANT_SEND_FROM["message"].replace("send from", "send to")
+}
+
+
+@pytest.mark.parametrize(
+    ("failed", "refused", "error", "says", "never"),
+    [
+        # A letter to an address the postal database doesn't have.
+        ("to", "letters", REFUSED_ADDRESS, "no match for it", "return"),
+        ("from", "letters", REFUSED_ADDRESS, "the association's return address", "goes to"),
+        ("both", "letters", REFUSED_ADDRESS, "did not say which", "no match"),
+        # Its own words say which side, whatever the contacts said.
+        ("", "letters", CANT_SEND_FROM, "return address: check it on Letters and", "goes to"),
+        ("", "letters", CANT_SEND_TO, "this letter goes to: check it", "return address"),
+        # PostGrid would not take the contact itself.
+        ("to", "to", REFUSED_ADDRESS, "the address this letter goes to", "no match"),
+        ("from", "from", REFUSED_ADDRESS, "the association's return address", "no match"),
+        # Another reason that only mentions a contact or an email address.
+        (
+            "",
+            "letters",
+            {"type": "x_error", "message": "Contact support"},
+            "refused the letter",
+            "",
+        ),
+        ("", "letters", {"type": "Main St 9", "message": "Email address?"}, "the letter (see", ""),
+    ],
+)
+def test_the_refused_address_is_named_and_never_shown(
+    w, monkeypatch, caplog, failed, refused, error, says, never
+):
+    """Owner 2026-12-23: the first real letter was refused with "could not use an address"."""
+    mailing = papermail.create_mailing(
+        actor=w["board"],
+        defaults=papermail.source_defaults(),
+        subject="Pool opening",
+        body="The pool opens Saturday.",
+        everyone=True,
+        lot_id=None,
+    )
+    real, contacts = postgrid.transport, []
+
+    def transport(method, url, *args, **kwargs):
+        here = "letters"
+        if url.endswith("/contacts"):
+            contacts.append(url)
+            here = "to" if len(contacts) == 1 else "from"
+        if here == refused:
+            return 422, json.dumps({"error": error}).encode()
+        status, raw = real(method, url, *args, **kwargs)
+        if here != "letters":
+            bad = failed in (here, "both")
+            raw = json.dumps(
+                json.loads(raw) | {"addressStatus": "failed" if bad else "verified"}
+            ).encode()
+        return status, raw
+
+    monkeypatch.setattr(postgrid, "transport", transport)
+    with pytest.raises(print_mail.PrintMailError) as exc:
+        print_mail.send(mailing, actor=w["board"], category=w["postage"])
+    words = str(exc.value)
+    assert says in words and (not never or never not in words)
+    kind = error["type"] if error["type"].endswith("_error") else ""
+    assert ("name for the error: " + kind in words) is bool(kind)
+    shown = words + "".join(str(vars(r)) for r in caplog.records if r.name == "comms.postgrid")
+    assert "Faraway" not in shown and "Main St" not in shown
+
+
+def test_a_care_of_line_without_a_name_is_stopped_before_it_is_sent(w, client):
+    """PostGrid refuses "C/O 12 Main St"; with a name it is sent as a name, not a street."""
+    profile = CommunityProfile.get()
+    for line, problem in (
+        ("C/O 9 Office Park", True),
+        ("c/o: 9 Office Park", True),
+        ("C/O\n9 Office Park", True),
+        ("C/O PO Box 9", True),
+        ("C/O 1st Choice Management\n9 Office Park", False),
+        ("C/O 3 Rivers Management\n9 Office Park", False),
+        ("C/O 3 Rivers Management\nRR 2 Box 5", False),  # a street line too (#537)
+        ("C/O 3 Rivers Management\nRural Route 2 Box 5", False),
+        ("C/O 3 Rivers Management\nHC 67 Box 9", False),
+        ("C/O RR 2 Box 5", True),
+        ("C/O Dana Example\n9 Office Park", False),
+        ("9 Office Park", False),
+    ):
+        profile.letterhead = f"Example Farms HOA\n{line}\nAnytown, PA 19380"
+        profile.save()
+        assert bool(print_mail.return_problem()) is problem, line
+        client.force_login(w["board"])
+        page = client.get(reverse("letters_settings")).content.decode()
+        assert ("return-address-problem" in page) is problem, line
+
+    named = postgrid.parse_address(
+        "Example Farms HOA",
+        ["C/O Dana Example", "9 Office Park", "Anytown, PA 19380"],
+        company=True,
+    )
+    body = postgrid._contact_body(named)
+    assert body["addressLine1"] == "9 Office Park" and "addressLine2" not in body
+    kept = postgrid.parse_address(
+        "Dana", ["C/O Lee Example, 9 Office Park", "Suite 4", "Anytown, PA 19380"]
+    )
+    assert postgrid._contact_body(kept)["addressLine2"] == "Suite 4"  # its street stays
+    assert body["companyName"] == "Example Farms HOA" and body["firstName"] == "C/O Dana Example"

@@ -14,7 +14,7 @@ from core import my_items
 
 pytestmark = pytest.mark.django_db
 
-NEW_PASSWORD = "a brand new long passphrase 77"  # nosec B105 - test-only
+NEW_PASSWORD = "A brand new long passphrase 77!"  # nosec B105 - test-only
 
 
 def _owner(email="reset@example.com", mfa=True):
@@ -151,8 +151,12 @@ def _titles(user):
 
 
 def test_one_strong_method_asks_for_a_backup():
-    user = make_member(lots=[LotFactory()])
-    assert "Add a backup sign-in method" in _titles(user)
+    # Board and staff keep the to-do; homeowners get it only as an optional step of
+    # Finish setting up (owner 2026-12-21).
+    board = make_member(board=True, lots=[LotFactory()])
+    assert "Add a backup sign-in method" in _titles(board)
+    owner = make_member(lots=[LotFactory()])
+    assert "Add a backup sign-in method" not in _titles(owner)
 
 
 def test_two_strong_methods_need_no_backup():
@@ -206,7 +210,7 @@ def codes_client(client):
     services.send_invitation_email(invitation.pk)
     token = re.search(r"/invite/([^/\s]+)/", mail.outbox[-1].body).group(1)
     client.get(reverse("invite_landing", args=[token]))
-    client.post(reverse("invite_accept"), {"password1": PASSWORD, "password2": PASSWORD})
+    client.post(reverse("invite_accept"), {"step": "passwordless"})
     page = client.get(reverse("mfa_activate_totp"))
     client.post(reverse("mfa_activate_totp"), {"code": totp_code(page.context["form"].secret)})
     return client

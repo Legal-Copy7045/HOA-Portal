@@ -96,7 +96,7 @@ def _arc_rows(user, show: str) -> list[dict]:
             "due": r.review_due_on,
             "overdue": False,
             "state": r.state,
-            "state_label": r.get_state_display(),
+            "state_label": r.state_label,
         }
         for r in qs.order_by("-created_at")[:LIMIT]
     ]

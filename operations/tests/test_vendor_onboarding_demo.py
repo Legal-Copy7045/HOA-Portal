@@ -21,6 +21,8 @@ from operations.tests.vendor_helpers import KEY
 pytestmark = pytest.mark.django_db
 
 
+# Re-runs the whole demo seed (D-CI-HALF): on a pull request only when demo code changes.
+@pytest.mark.demo_rebuild
 def test_oak_creek_seeds_every_onboarding_state_with_fake_w9s(settings):
     settings.SEED_DEMO_ALLOWED = True
     settings.VENDOR_DOCUMENT_KEY = KEY
@@ -53,3 +55,15 @@ def test_oak_creek_seeds_every_onboarding_state_with_fake_w9s(settings):
 
 # test_without_a_key_the_demo_skips_onboarding: in community/tests/test_demo_coverage.py,
 # on its one seed per module (0.86.0; the test settings have no vendor key).
+
+
+def test_the_demo_seeds_when_one_approval_is_enough(settings, monkeypatch):
+    """CodeRabbit no-login-pages F004: a second approval of an active vendor stopped it."""
+    settings.SEED_DEMO_ALLOWED = True
+    settings.VENDOR_DOCUMENT_KEY = KEY
+    monkeypatch.setattr(vo, "approvals_needed", lambda: 1)
+    call_command("seed_demo", stdout=io.StringIO())
+    statuses = dict(VendorProfile.objects.values_list("vendor__name", "status"))
+    assert statuses["Valley Tree Care (demo)"] == ProfileStatus.SUBMITTED
+    assert statuses["Summit Reserve Studies (demo)"] == ProfileStatus.ACTIVE
+    assert statuses["Creekside Snow Removal (demo)"] == ProfileStatus.ACTIVE

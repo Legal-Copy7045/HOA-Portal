@@ -27,7 +27,7 @@ def _described(field_name: str) -> dict:
 
 class ProfileForm(djforms.Form):
     """Directory and routine-update choices (the contact details have their
-    own forms in the "How we reach you" card, D44)."""
+    own forms in the "Contact details" card, D44)."""
 
     # 0.108 (owner 2026-12-14): the choice reads as hiding, since property
     # ownership is public; ticked means not listed (``in_directory`` False).
@@ -270,16 +270,16 @@ def _is_resident(person) -> bool:
     the deed (owner 2026-12-14): offered the choice to show in the directory."""
     if person is None or _is_owner(person):
         return False
-    from community.models import AccountContact, ContactKind
+    from community.models import AccountContact, ContactKind, open_account_q
     from core.scoping import system_access
 
     with system_access("my profile: a resident not on the deed"):
         return (
             AccountContact.objects.active()
             .filter(
+                open_account_q(),
                 person=person,
                 kind__in=(ContactKind.AUTHORIZED, ContactKind.TENANT),
-                account__closed_on__isnull=True,
             )
             .exists()
         )
@@ -474,6 +474,16 @@ def _save(request, section: str, form, person) -> tuple[str, str]:
     return "Profile saved.", "#choices"
 
 
+def _signature_card(request) -> dict:
+    from core import features
+    from documents import esign
+
+    user = request.user
+    if not (features.enabled("esign", request) and policy.can(user, "esign.sign")):
+        return {"signature_card": False}
+    return {"signature_card": True, "saved_signature": esign.adopted_for(user)}
+
+
 def _context(request, person, profile, forms) -> dict:
     user = request.user
     methods = list(ContactMethod.objects.for_user(user).filter(person=person)) if person else []
@@ -495,7 +505,11 @@ def _context(request, person, profile, forms) -> dict:
         and policy.can(user, "account.request_change"),
         # Sign-in and security (0.88.0): on/off chips; the pages are mfa_index's.
         "has_mfa": has_strong_authenticator(user),
+        # Set a password / Change password (owner 2026-12-20).
+        "has_password": user.has_usable_password(),
         "signin_methods": _signin_methods(user),
+        # D-ESIGN-ART: the saved signature picture, for those who sign.
+        **_signature_card(request),
         # About me (0.88.0): home, role and the photo (or initials).
         "homes": services.current_homes(person) if person else [],
         "role_words": _role_words(user, owner),
@@ -504,6 +518,9 @@ def _context(request, person, profile, forms) -> dict:
         "emails": [m for m in methods if m.kind == ContactMethodKind.EMAIL],
         "phones": [m for m in methods if m.kind == ContactMethodKind.PHONE],
         "old_methods": [m for m in methods if m.kind == ContactMethodKind.ADDRESS],
+        # A texted code to enter, or the answer to one: the folded contact
+        # details open on it.
+        "texts_open": _texts_open(request),
         "consent": bool(profile and profile.electronic_notice_consent),
         "answered": bool(profile and profile.consent_changed_at),
         "notice_kinds": notices.NOTICE_KINDS,
@@ -538,6 +555,14 @@ def _context(request, person, profile, forms) -> dict:
         # D-WEATHER-WIDGET: the weather's units, while the dashboard shows the weather.
         "units": _units_context(user),
     }
+
+
+def _texts_open(request) -> bool:
+    from comms import sms
+
+    return sms.available(request) and (
+        sms.NOTE_KEY in request.session or sms.pending(request.user) is not None
+    )
 
 
 def _units_context(user) -> dict | None:

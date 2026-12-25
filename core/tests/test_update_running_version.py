@@ -119,13 +119,16 @@ def _decision_block() -> str:
     return text[start:end]
 
 
-def _decide(*, same: bool, current: bool, force: int = 0) -> subprocess.CompletedProcess:
+def _decide(
+    *, same: bool, current: bool, force: int = 0, down: str = ""
+) -> subprocess.CompletedProcess:
     script = f"""
 set -euo pipefail
 DOCS_ONLY_RE='^(docs/)'
 OLD=abc1234; NEW={"abc1234" if same else "def5678"}; LABEL="release v0.63.0"; FORCE={force}
 running_is_current() {{ {"return 0" if current else "return 1"}; }}
 running_label() {{ echo "v0.62.0 (0ld1234)"; }}
+portal_services_down() {{ printf '%s' "{down}"; }}
 g() {{ case "$1" in diff) echo app.py ;; *) : ;; esac; }}
 {_decision_block()}
 echo REBUILD
@@ -139,6 +142,13 @@ def test_nothing_to_do_only_when_the_running_portal_is_the_target_too():
     done = _decide(same=True, current=True)
     assert done.returncode == 0 and "Nothing to do." in done.stdout
     assert "REBUILD" not in done.stdout
+
+
+def test_a_worker_that_is_down_is_something_to_do():
+    """CodeRabbit sweep: web alone being current never meant the update worked."""
+    done = _decide(same=True, current=True, down="worker")
+    assert "not every service is running (worker)" in done.stdout
+    assert done.stdout.strip().endswith("REBUILD") and "Nothing to do" not in done.stdout
 
 
 def test_a_checkout_already_at_the_target_rebuilds_when_web_is_older():

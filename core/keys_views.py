@@ -139,6 +139,14 @@ def _method_context() -> dict:
     }
 
 
+def _is_backup(service) -> bool:
+    """SMTP2Go's page while Amazon SES sends (comms/email_backup.py)."""
+    return (
+        service.method == credentials.METHOD_SMTP2GO
+        and credentials.sending_method() == credentials.METHOD_SES
+    )
+
+
 def _can_view_change(user) -> bool:
     return policy.can(user, "system.manage_keys") or policy.can(user, "system.approve_keys")
 
@@ -231,7 +239,8 @@ def _service_form(service: credentials.Service, data=None, files=None):
             label="Send the portal's email this way (the sending method)",
             required=False,
             initial=in_use == service.method or not credentials.method_configured(in_use),
-            help_text="Only the chosen method sends email; the others' keys are kept but unused.",
+            help_text="Only the chosen method sends email; the others' keys are kept but unused "
+            "(a saved SMTP2Go key is Amazon SES's backup).",
         )
     if service.pinned:
         fields["pin_change"] = forms.BooleanField(
@@ -423,6 +432,7 @@ def _keys_service(request, svc):
             # D171: the first connection and the rule for later changes, said plainly.
             # 0.87.0: the previous email provider's reports are still being read.
             "reports_until": _reports_until(svc),
+            "email_backup": _is_backup(svc),
             "inbox_rule": credentials.inbox_rule_words(request.user)
             if svc.key == credentials.INBOX
             else "",
@@ -481,6 +491,8 @@ def _cleared_words(svc, change) -> str:
         )
     if svc.audit_values:
         return f"{svc.label}: the default model is in use now. The board was told."
+    if svc.key == "payments_live":
+        return "Live payments are off. The board was told."
     return (
         f"{svc.label}: the keys saved here were removed; the server's own settings apply "
         "again. The board was told."
@@ -606,7 +618,7 @@ def _test_and_maybe_save(request, svc, form, values, action):
             )
             return None
     else:
-        result = credential_checks.run(svc.key, values)
+        result = credential_checks.run_for_person(svc.key, values)
         record_event(
             "system.credential_tested",
             actor=request.user,
@@ -666,6 +678,13 @@ def _test_and_maybe_save(request, svc, form, values, action):
             f"{svc.label}: saved. It takes effect after {change.wait_hours} hours unless a board "
             "member refuses it; every board member was told.",
         )
+    elif svc.key == "stripe" and credentials.live_key_held():
+        from payments import providers
+
+        messages.success(
+            request,
+            f"{svc.label}: saved, not in use yet. {providers.waits_words()} The board was told.",
+        )
     else:
         messages.success(
             request, f"{svc.label}: saved and in use now (no restart needed). The board was told."
@@ -697,7 +716,7 @@ def _use_for_sending(request, svc):
     if not credentials.note_test(request.user):
         messages.error(request, "Too many tests in the last hour. Try again later.")
         return redirect("keys_service", service=svc.key)
-    result = credential_checks.run(svc.key, {})
+    result = credential_checks.run_for_person(svc.key, {})
     from audit.services import record_event
 
     record_event(

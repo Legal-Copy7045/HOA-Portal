@@ -60,10 +60,26 @@ class TrustedProxyMiddleware:
                 meta["wsgi.url_scheme"] = "https"
         else:
             request.client_ip = remote
+            # The visitor's country (Sign-in insights) comes only from Cloudflare.
+            meta.pop("HTTP_CF_IPCOUNTRY", None)
         # Nobody downstream may read these directly.
         for key in (client_header, *_PROXY_HEADERS):
             meta.pop(key, None)
         return self.get_response(request)
+
+
+def network_of(address: str) -> str:
+    """What a per-client limit counts: an IPv4 address, or an IPv6 address's
+    /64 (one connection has a whole /64 to pick addresses from)."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if ip.version == 4:
+        return str(ip)
+    if ip.ipv4_mapped is not None:
+        return str(ip.ipv4_mapped)
+    return str(ipaddress.ip_network((ip, 64), strict=False))
 
 
 def client_ip(request: HttpRequest) -> str | None:
@@ -71,3 +87,9 @@ def client_ip(request: HttpRequest) -> str | None:
     if hasattr(request, "client_ip"):
         return request.client_ip
     return _parse_ip(request.META.get("REMOTE_ADDR"))
+
+
+def client_network(request: HttpRequest) -> str | None:
+    """What the password lockout counts: the client's address, an IPv6 one's /64."""
+    address = client_ip(request)
+    return network_of(address) if address else address

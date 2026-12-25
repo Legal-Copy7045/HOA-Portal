@@ -1,0 +1,154 @@
+{
+ "branch": "claude/project-thread-8iw1qv",
+ "reviewed_commit": "9c131b86fd32fa41469ef95cfa72908e2e9f3f03",
+ "reviewed_at": "2026-12-23 15:01 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "Guidance that gives no answer hides its question from the board for good, and an exact answer is then refused",
+   "file": "community/community_guide.py",
+   "line": 1120,
+   "outcome": "catch-up",
+   "note": "low; guidance answer rules and backup report display decided together in the catch-up",
+   "issue": "#545"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Send it after all promises that My items will ask to write the letter again, also for a year whose letter is already started",
+   "file": "templates/governance/presidents_letters.html",
+   "line": 31,
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The Outgoing email check promises up to 100 other emails a day when the month's share is used up",
+   "file": "comms/email_backup.py",
+   "line": 348,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The backup's delivery reports can fail to be read with no sign of it on any page",
+   "file": "comms/delivery.py",
+   "line": 389,
+   "outcome": "catch-up",
+   "note": "low; guidance answer rules and backup report display decided together in the catch-up",
+   "issue": "#545"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A failed send inside a transaction holds the shared failure row locked while the backup is asked",
+   "file": "comms/email_backup.py",
+   "line": 141,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Guidance that gives an address and hours is thrown away as a 'quote', so the question stays unanswered and off the board's list",
+   "file": "community/assistant.py",
+   "line": 2126,
+   "outcome": "catch-up",
+   "note": "low; guidance answer rules and backup report display decided together in the catch-up",
+   "issue": "#545"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The 'never quoted' check covers only the guidance notes the AI admits to using",
+   "file": "community/assistant.py",
+   "line": 2058,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The Amazon SES failure state is written to the database cache inside the caller's transaction, holding a row lock other senders wait for",
+   "file": "comms/email_backup.py",
+   "line": 107,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Short board guidance can be shown to owners word for word",
+   "file": "community/assistant.py",
+   "line": 2125,
+   "outcome": "catch-up",
+   "note": "low; guidance answer rules and backup report display decided together in the catch-up",
+   "issue": "#545"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "Setup guide and release notes say SMTP2Go sends whatever Amazon SES refuses",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 292,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "assistant.md describes the unanswered-list filter in two different ways",
+   "file": "docs/claude/assistant.md",
+   "line": 335,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "The 'guidance is never quoted' filter misses notes under 8 words and any note the AI does not list as used",
+   "file": "community/assistant.py",
+   "line": 2058,
+   "outcome": "catch-up",
+   "note": "unlisted notes are checked now; short notes copied whole are left for the catch-up",
+   "issue": "#545"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "An answer resting only on the governing documents is thrown away when an unused guidance note contains the same words",
+   "file": "community/assistant.py",
+   "line": 2059,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "An answer resting on a cited rule is thrown away when a guidance note the AI did not use shares 8 words with that rule",
+   "file": "community/assistant.py",
+   "line": 2059,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "info",
+   "title": "The release notes still leave out one refusal the backup does not take over",
+   "file": "CHANGELOG.md",
+   "line": 22,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "Search for the old name \"president's letter\" no longer finds Board letters",
+   "file": "core/page_search.py",
+   "line": 39,
+   "outcome": "not-real",
+   "history": [
+    "not-real: the old name has not been shown anywhere since 2026-12-07 and main never found it by search; president, president letter and annual board letter find the page"
+   ],
+   "note": "the old name has not been shown anywhere since 2026-12-07 and main never found it by search; president, president letter and annual board letter find the page"
+  }
+ ]
+}

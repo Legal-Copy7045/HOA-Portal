@@ -45,34 +45,53 @@ def pieces(before: str, after: str) -> list[tuple[str, str]]:
     return out
 
 
+def spaced(before: str, after: str):
+    """Each piece with the spaces to print around it: a marked piece keeps
+    its spaces outside the marks, and a removed piece is parted from the
+    added one beside it (sample booklet 2026-12-21: "Trash[and recycling]"
+    and "[in]out" ran together)."""
+    last = None
+    for kind, text in pieces(before, after):
+        if kind == SAME:
+            yield kind, "", text, ""
+        else:
+            lead = " " if text != text.lstrip() else ""
+            if not lead and last == REMOVED and kind == ADDED:
+                lead = " "
+            trail = " " if text != text.rstrip() else ""
+            yield kind, lead, text.strip() or text, trail
+        last = kind
+
+
 def html(before: str, after: str) -> SafeString:
     """The redline as HTML: <del> for removed words (in brackets), <ins>
     for added ones. Every word is escaped."""
     parts = []
-    for kind, text in pieces(before, after):
+    for kind, lead, text, trail in spaced(before, after):
         if kind == SAME:
             parts.append(format_html("{}", text))
-        elif kind == REMOVED:
-            parts.append(format_html('<del class="rl-del">[{}]</del>', text.strip() or text))
-            if text != text.rstrip():
-                parts.append(" ")
+            continue
+        if lead:
+            parts.append(" ")
+        if kind == REMOVED:
+            parts.append(format_html('<del class="rl-del">[{}]</del>', text))
         else:
-            parts.append(format_html('<ins class="rl-ins">{}</ins>', text.strip() or text))
-            if text != text.rstrip():
-                parts.append(" ")
+            parts.append(format_html('<ins class="rl-ins">{}</ins>', text))
+        if trail:
+            parts.append(" ")
     return format_html_join("", "{}", ((p,) for p in parts))
 
 
 def plain(before: str, after: str) -> str:
     """The redline as plain text (letters, email): [removed] and {added}."""
     out = []
-    for kind, text in pieces(before, after):
+    for kind, lead, text, trail in spaced(before, after):
         if kind == SAME:
             out.append(text)
         elif kind == REMOVED:
-            out.append(f"[{text.strip()}]" + (" " if text != text.rstrip() else ""))
+            out.append(f"{lead}[{text}]{trail}")
         else:
-            out.append(f"{{{text.strip()}}}" + (" " if text != text.rstrip() else ""))
+            out.append(f"{lead}{{{text}}}{trail}")
     return "".join(out)
 
 

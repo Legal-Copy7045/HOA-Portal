@@ -138,7 +138,7 @@ If your community has switched them on, **Vendor reviews** under Community lists
 ## Your profile
 
 ### How the association reaches you
-Open [[My profile]] at the bottom of the menu. Under [[How we reach you]], choose once how to get [[Notices, statements and letters]]: by email or by mail on paper. [[Edit contact details]] changes your emails, phones and mailing address.
+Open [[My profile]] at the bottom of the menu. Under [[How we reach you]], choose once how to get [[Notices, statements and letters]]: by email or by mail on paper. Under [[Contact details]], [[Edit contact details]] changes your emails, phones and mailing address.
 
 ![My profile: how the association reaches you](owners-profile)
 
@@ -146,6 +146,6 @@ Open [[My profile]] at the bottom of the menu. Under [[How we reach you]], choos
 [[Manage sign-in]] adds a passkey or an authenticator app and shows your recovery codes. Under [[Appearance]], choose light or dark and a color scheme, then [[Save appearance]].
 
 ### Can't sign in
-On the sign-in page, choose **Can't sign in?**. It asks what is wrong and leads you to the right step: a forgotten password (an emailed reset link, then your passkey, authenticator app or a recovery code, then a new password), a new or lost phone (a recovery code or your other device, otherwise account recovery, which waits at least two days and tells every email on file), an expired setup link, or no access to your email (the board helps). A password alone never signs you in.
+On the sign-in page, open **Other sign-in options** and choose **Can't sign in? Recover your account**. It asks what is wrong and leads you to the right step: a forgotten password (an emailed reset link, then your passkey, authenticator app or a recovery code, then a new password), a new or lost phone (a recovery code or your other device, otherwise account recovery, which waits at least two days and tells every email on file), an expired setup link, or no access to your email (the board helps). A password alone never signs you in.
 
 ![Choosing how the portal looks](owners-appearance)

@@ -25,7 +25,7 @@ def email_announcement(announcement_id: int) -> int:
     if announcement.volunteer_activity_id:
         # D-VOLUNTEER: volunteering needs a login (owner 2026-12-18).
         volunteer = (
-            "To pick a turn, sign in and choose Volunteer. Volunteering needs a login: "
+            "To sign up, sign in and choose Volunteer. Volunteering needs a login: "
             "if you don't have one, reply to this email to ask the board for one.\n\n"
         )
     body = (
@@ -123,6 +123,35 @@ def send_urgent_sms(notice_id: int) -> dict:
     return deliver_urgent_notice(notice_id)
 
 
+@app.task(queue="email", queueing_lock="send_texts", lock="texts", retry=0)
+def send_texts() -> dict:
+    """Dues reminders and payment texts just queued (D-TEXT-CHOICES)."""
+    from comms.texts import send_queued
+
+    return send_queued()
+
+
+@app.periodic(cron="*/10 * * * *")  # what waited for the morning, or a missed job
+@app.task(queue="email", queueing_lock="texts_sweep", lock="texts", retry=0)
+def texts_sweep(timestamp: int) -> dict:
+    from comms import sms
+    from comms.texts import send_queued
+
+    return {**send_queued(), "codes_removed": sms.forget_old_codes()}
+
+
+@schedule.local("20 10 * * *")  # each morning (community time)
+@app.task(queue="email", queueing_lock="dues_reminder_texts", retry=0)
+def dues_reminder_texts(timestamp: int) -> int:
+    """Text the owners who chose dues reminders, a few days before the due day."""
+    from comms.texts import queue_dues_reminders
+    from core import environment
+
+    if environment.paused("dues_reminder_texts"):  # the test box (D132)
+        return 0
+    return queue_dues_reminders()
+
+
 @app.periodic(cron="41 */4 * * *")  # every 4 hours; only with "usps_tracking" on and set up
 @app.task(queue="maintenance", queueing_lock="usps_tracking")
 def usps_tracking(timestamp: int) -> dict:
@@ -167,6 +196,19 @@ def poll_inbox(timestamp: int) -> dict:
     return inbox_reader.poll()
 
 
+@app.periodic(cron="1-59/2 * * * *")  # every 2 minutes; only for addresses switched on
+@app.task(queue="maintenance", queueing_lock="read_inbox_documents", lock="read_inbox_documents")
+def read_inbox_documents(timestamp: int) -> dict:
+    """Read the documents in new email to the addresses the board chose
+    (D-EMAIL-DOC). Apart from ``poll_inbox``, so a slow AI service never
+    holds up the mail."""
+    from comms import inbox_documents, inbox_reader
+
+    if not inbox_reader.active():
+        return {"state": "off"}
+    return inbox_documents.read_new()
+
+
 @schedule.local("41 3 * * *")  # nightly (community time)
 @app.task(queue="maintenance", queueing_lock="inbox_daily")
 def inbox_daily(timestamp: int) -> dict:
@@ -198,8 +240,12 @@ def poll_email_activity(timestamp: int) -> dict:
     """Read SMTP2Go's or Amazon SES's delivery, bounce, spam-complaint and
     unsubscribe reports since the last cursor (0.43.0, Amazon SES 0.87.0; a
     previous provider's for a week after a switch): pull only, no webhook."""
-    from comms import delivery, usage
+    from comms import delivery, email_backup, usage
 
+    try:  # D-EMAIL-BACKUP: is a failing Amazon SES answering again?
+        email_backup.probe()
+    except Exception as exc:  # the rest still runs
+        logger.warning("email_backup.probe_failed", extra={"exc_type": type(exc).__name__})
     # The email usage counter (0.87.0, every provider): tells the board once
     # per period at 80% and 100% of a limit; never stops or delays email.
     try:
@@ -294,8 +340,9 @@ def owner_comm_reminders(timestamp: int) -> int:
 def reconcile_sends(timestamp: int) -> int:
     """Sends and deliveries (0.109.0, D-SENDS): count the last week's sends
     still unconfirmed by their service or refused, in the audit log."""
-    from comms import sends
+    from comms import sends, sent_detail
 
+    sent_detail.purge()  # D-SENT-LIST: subjects are kept for a limited time
     counts = sends.reconcile()
     return counts["unconfirmed"] + counts["failed"]
 
@@ -304,8 +351,9 @@ def reconcile_sends(timestamp: int) -> int:
 @app.task(queue="maintenance", queueing_lock="after_commit_sends")
 def after_commit_sends(timestamp: int) -> int:
     """D-SENDREC: try again the voting notices and statement letters whose
-    send after a commit did not happen (comms/after_commit.py), and the board
-    notices that have not gone yet (comms/board_notice.py, catch-up #290)."""
+    send after a commit did not happen (comms/after_commit.py), the account
+    recovery alerts among them, and the board notices that have not gone yet
+    (comms/board_notice.py, catch-up #290)."""
     from comms import after_commit, board_notice
 
     return after_commit.sweep() + board_notice.sweep()

@@ -312,7 +312,7 @@ def _heredoc_after(text: str, marker: str) -> str:
 
 REQUEST_SQL = _heredoc_after(_function(AGENT, "auto_install_request"), "asked=")
 OFF_SQL = _heredoc_after(AGENT, 'if [ "$AUTO_ALLOWED" -eq 0 ]; then')
-COMMIT_SQL = _heredoc_after(AGENT, "# D-AUTOINSTALL: the release commit this install goes for")
+COMMIT_SQL = _heredoc_after(AGENT, ')" || TRIED_BEFORE=""')
 
 
 def _run_sql(sql: str):
@@ -425,6 +425,7 @@ def test_the_masked_copy_resets_the_switch_on_the_test_box():
     masker = maskcopy._Masker.__new__(maskcopy._Masker)
     with connection.cursor() as cursor:
         masker.cursor = cursor
+        masker.alias = "default"
         masker.unguarded = lambda table: __import__("contextlib").nullcontext()
         masker.after()
     s = UpdateStatus.objects.get(pk=1)
@@ -489,7 +490,12 @@ def _request(
     seen = tmp_path / "seen"
     seen.unlink(missing_ok=True)
     if age is not None and age > 0:
-        seen.write_text(f"{commit} {int(time.time()) - age}\n")
+        # The script reads the machine's clock, which core/tests/clock.py does
+        # not put back in the day's last half hour: read the same one here.
+        clock = subprocess.run(  # noqa: S603  # nosec B603
+            [BASH, "-c", "date +%s"], capture_output=True, text=True, timeout=600, check=True
+        )
+        seen.write_text(f"{commit} {int(clock.stdout) - age}\n")
     made = "return 1" if age is None else f"echo {commit}"
     script = f"""
 set -euo pipefail
@@ -578,13 +584,15 @@ def test_the_quiet_minutes_count_from_when_the_agent_first_saw_the_release(tmp_p
 
 
 def test_a_newer_release_tried_by_the_install_is_recorded_as_tried():
-    """0.97.0 review BUG-001: update-portal.sh installs the newest tag when it
-    runs; after the install's own check that release is recorded as tried."""
-    block = AGENT.split('elif [ "$STATE" = "requested" ]; then\n  UPDATED=1', 1)[1]
+    """0.97.0 review BUG-001: the agent passes on the release it checked (the
+    newest tag then); after the install's own check that release is recorded as tried."""
+    block = AGENT.split('elif [ "$STATE" = "requested" ] && claim_update; then\n  UPDATED=1', 1)[1]
     # Read right after update-portal.sh, before the check fetches again (0.98.0
     # review BUG-006): a tag made meanwhile is not marked tried unseen.
     install = block.index('infra/poc/update-portal.sh" "${UPDATE_ARGS[@]}"')
-    tried = block.index('TRIED="$(g rev-parse --short "$(update_target)^{commit}"')
+    tried = block.index(
+        'TRIED="$(g rev-parse --short "${INSTALL_COMMIT:-$(update_target)}^{commit}"'
+    )
     check = block.index("\n  check\n")
     assert install < tried < check
     after_check = block[check:].split("\nfi\n", 2)

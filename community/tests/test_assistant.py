@@ -548,3 +548,17 @@ def test_about_acorn_says_there_is_no_limit_when_both_are_zero(client, on, owner
     page = client.get(reverse("about_acorn")).content.decode()
     assert "Ask as many questions as you like." in page
     assert "Up to 0" not in page
+
+
+def test_board_only_never_goes_into_an_owner_visible_listed_document(on):
+    """CodeRabbit sweep (community): a Board only upload for a kind whose
+    listed document owners can read is refused, not added as its version."""
+    from core.scoping import system_access
+    from documents.models import Document
+
+    listed = docread.sources().single["declaration"]
+    before = listed.current_version_id
+    with pytest.raises(docread.DocReadError, match="open to owners"):
+        docread.upload("declaration", _txt(DECLARATION, "private.txt"), board_only=True, actor=on)
+    with system_access("t"):
+        assert Document.objects.get(pk=listed.pk).current_version_id == before

@@ -13,6 +13,10 @@ replaced by a new slot that points at it, a decision is a new event, and a
 changed document is a new envelope that names the one it supersedes. The
 envelope's state is read from its events, never stored.
 
+``AdoptedSignature`` (D-ESIGN-ART) is a signer's signature picture: a
+handwriting style of their name or drawn on the pad, append-only like the
+rest; a signature event names the one it was given with.
+
 ``StandingAcknowledgement`` is configuration (with its change history): the
 documents every newly seated board member is sent to sign.
 """
@@ -66,6 +70,9 @@ class SignatureEnvelope(AppendOnlyModel):
     # Shown to the signers on the signing page; never in the audit log.
     message = models.TextField(blank=True, max_length=2000)
     share_with_owners = models.BooleanField(default=False)
+    # How the signatures' places were chosen, for a changed document: one of
+    # esign.SPOT_PRESETS, or esign_place.PLACE when clicked on the pages.
+    spot_choice = models.CharField(max_length=12, blank=True)
     # A changed document is a new envelope; the earlier one is cancelled and
     # its signatures do not carry over.
     supersedes = models.OneToOneField(
@@ -124,6 +131,14 @@ class SignerSlot(ScopedAppendOnlyModel):
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="replaced_by"
     )
     reason = models.CharField(max_length=300, blank=True)
+    # D-ESIGN-ART: where this signer's signature picture is stamped on the
+    # original (page from 1; a box in points from the page's bottom-left
+    # corner), fixed when sent. None: on the certificate page only.
+    spot_page = models.PositiveIntegerField(null=True, blank=True)
+    spot_x = models.FloatField(null=True, blank=True)
+    spot_y = models.FloatField(null=True, blank=True)
+    spot_w = models.FloatField(null=True, blank=True)
+    spot_h = models.FloatField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -131,9 +146,74 @@ class SignerSlot(ScopedAppendOnlyModel):
 
     class Meta:
         ordering = ["position", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(spot_page__isnull=True)
+                | (
+                    models.Q(spot_page__gte=1)
+                    & models.Q(spot_x__gte=0)
+                    & models.Q(spot_y__gte=0)
+                    & models.Q(spot_w__gt=0)
+                    & models.Q(spot_h__gt=0)
+                ),
+                name="esign_slot_spot_complete",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"Signer slot #{self.pk}"
+
+    @property
+    def spot(self):
+        if self.spot_page is None:
+            return None
+        return (self.spot_page, self.spot_x, self.spot_y, self.spot_w, self.spot_h)
+
+
+class SignatureStyle(models.TextChoices):
+    DANCING = "dancing", "Flowing script"
+    VIBES = "vibes", "Formal script"
+    ALLURA = "allura", "Elegant script"
+    CAVEAT = "caveat", "Everyday handwriting"
+    DRAWN = "drawn", "Drawn by hand"
+    REMOVED = "removed", "No saved signature"
+
+
+class AdoptedSignature(ScopedAppendOnlyModel):
+    """A signer's signature picture (D-ESIGN-ART): their name in a bundled
+    handwriting style, or drawn on the signing pad, drawn by the portal
+    (``documents.signature_art``) and kept as a PNG. Append-only: changing
+    it on My profile adds a row (the newest is the one in use, "removed"
+    clears it), so a signature already given keeps the exact picture it was
+    given with."""
+
+    scope_person_path = "person"
+
+    person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    style = models.CharField(max_length=10, choices=SignatureStyle.choices)
+    # The name written, for a style (the name the portal had then).
+    name_text = models.CharField(max_length=80, blank=True)
+    png = models.BinaryField(max_length=400_000, blank=True)
+    width_px = models.PositiveIntegerField(default=0)
+    height_px = models.PositiveIntegerField(default=0)
+    sha256 = models.CharField(max_length=64, blank=True)
+    # Kept as the person's saved signature (My profile), or made for one
+    # signature only ("use just this once").
+    saved = models.BooleanField(default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(style="removed") | ~models.Q(sha256=""),
+                name="esign_adopted_has_picture",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Adopted signature #{self.pk}"
 
 
 class EventKind(models.TextChoices):
@@ -178,6 +258,11 @@ class SignatureEvent(AppendOnlyModel, SigningCapacityFields):
     method = models.CharField(max_length=16, choices=SignMethod.choices, blank=True)
     office_label = models.CharField(max_length=60, blank=True)
     original_sha256 = models.CharField(max_length=64, blank=True)
+    # D-ESIGN-ART: the signature picture given with it (None: typed name only,
+    # as every signature before it).
+    adopted = models.ForeignKey(
+        AdoptedSignature, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     # A decline, replacement or cancellation: why.
     reason = models.CharField(max_length=500, blank=True)
 

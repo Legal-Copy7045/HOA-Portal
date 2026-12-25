@@ -145,10 +145,18 @@
   since: "0.87.0"
   docs: docs/claude/development.md
   match: ["^unit:core/tests/test_failfast\\.py::test_"]
-- feature: "Affected tests first (0.87.0): before the full run each CI test job runs the last run's failures, the changed test files, the tests importing a changed module (through services.py and models.py one level up) and those naming a changed template, URL name or text, at most 2,000 tests, in its shard, every one; a failure ends the job there; otherwise the full run is the gate; regression/tools/affected_tests.py prints the selection locally"
+- feature: "Affected tests first (0.87.0; inside the one full run since D-CI-HALF): CI's test job writes the changed test files, the tests importing a changed module (through services.py and models.py one level up) and those naming a changed template, URL name or text, at most 2,000 tests, and the full run puts them right after the last failures, a module on one worker's slice, reporting their result as soon as they have run; regression/tools/affected_tests.py prints the selection locally"
   since: "0.87.0"
   docs: docs/claude/development.md
-  match: ["^unit:regression/tests/test_affected_tests\\.py::test_"]
+  match: ["^unit:regression/tests/test_affected_tests\\.py::test_", "^unit:core/tests/test_ci_local_runner\\.py::test_the_affected_tests_run_first_inside_the_one_full_run"]
+- feature: "D-CI-HALF: a pull request leaves for the weekly run, deselected and never skipped, the demo-seed rebuild tests unless demo code changed, and on a builder's pull request three quarters of the page sweeps' cases (every page of a changed app kept); the weekly, manual and readiness runs keep every test; the longest tests start first on each worker"
+  since: "0.156.0"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_ci_select\\.py::test_", "^unit:core/tests/test_failfast\\.py::test_(the_longest|every_listed_slow)", "^unit:core/tests/test_ci_local_runner\\.py::test_a_release_pull_request_and_the_changed_apps", "^unit:core/tests/test_image_pins\\.py::test_changes_start_the_right_groups"]
+- feature: "D-CI-HALF: a release pull request's fix push, after a recorded full run of the same pull request on the owner's PC, reruns the last failures, the push's affected tests, the changed apps' tests and the guards; a moved base, a force-push, shared test set-up, more than 40 files, an unnamed changed file, a cut selection or any error runs the whole suite; the first run is always full"
+  since: "0.156.0"
+  docs: docs/claude/development.md
+  match: ["^unit:regression/tests/test_release_rerun\\.py::test_"]
 - feature: "A committed test (transaction=True) leaves the rows the data migrations seeded in place: after its flush the root conftest restores them from the worker's serialized copy, so a test xdist's worksteal runs after it on the same worker finds them; every committed test uses serialized_rollback (0.86.0 CI fix)"
   since: "0.86.0"
   docs: docs/claude/development.md

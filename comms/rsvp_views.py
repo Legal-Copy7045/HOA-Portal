@@ -107,9 +107,23 @@ def _render(
         # The board's "Cancel this event" is here, never on the calendar's
         # card (owner 2026-12-07); a meeting is canceled from its own page.
         "can_cancel": _can_cancel(user, event),
+        "volunteer_shifts": _volunteer_shifts(request, event),
     }
     context.update(_social_context(request, event, bring_form=bring_form, assign=assign_form))
     return render(request, "comms/event_detail.html", context, status=status)
+
+
+def _volunteer_shifts(request, event) -> list:
+    """Open volunteer shift activities that belong to this event (D-VOLUNTEER-KINDS)."""
+    from core import features
+
+    if event.cancelled or not features.enabled("volunteering", request):
+        return []
+    if not policy.can(request.user, "volunteer.view"):
+        return []
+    from operations.volunteering import activities_of_event
+
+    return activities_of_event(event)
 
 
 def _can_cancel(user, event) -> bool:

@@ -18,7 +18,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from core import policy, setup_mode
+from core import approval_rules, policy
 from core.money import parse_cents
 from ledger import investments as inv_mod
 from ledger.books import funds
@@ -129,9 +129,17 @@ def investments(request):
             messages.error(request, str(exc))
             return redirect("investments")
         if inv_mod.status(inv) == inv_mod.AWAITING:
+            alone = policy.can(user, "investments.approve") and approval_rules.starter_could_finish(
+                inv_mod.RULE,
+                user,
+                started_at=inv.recorded_at,
+                amount_cents=None if inv.fund == funds.Fund.RESERVE else inv.principal_cents,
+            )
             messages.success(
                 request,
-                "Purchase recorded: a second board member approves it before it is posted.",
+                "Purchase recorded, not posted yet: approve it below, or another board member does."
+                if alone
+                else "Purchase recorded: a second board member approves it before it is posted.",
             )
         else:
             messages.success(request, "Purchase recorded and posted.")
@@ -283,7 +291,12 @@ def investment_detail(request, pk):
             "can_manage": can_manage,
             "can_decide": st == inv_mod.AWAITING and policy.can(user, "investments.approve"),
             "own_record": inv.recorded_by_id == user.pk,
-            "setup_alone": setup_mode.on(),
+            "finish_alone": approval_rules.starter_could_finish(
+                inv_mod.RULE,
+                user,
+                started_at=inv.recorded_at,
+                amount_cents=None if inv.fund == funds.Fund.RESERVE else inv.principal_cents,
+            ),
             "fund_label": funds.FUND_LABELS.get(inv.fund, inv.fund),
             "bank_accounts": _bank_accounts(),
             "today": today,

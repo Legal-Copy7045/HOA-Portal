@@ -5,7 +5,7 @@
     <p class="small"><a href="{% url 'vendor_onboarding_review' onboarding.round.pk %}">{{ onboarding.round.get_status_display }}</a>{% if onboarding.link %}: {{ onboarding.link.text }}{% if onboarding.link.link and onboarding.link.usable %}, expires {{ onboarding.link.link.expires_at|date:"M j, Y" }}{% endif %}{% endif %}.</p>
     {% if onboarding.can_invite %}<div class="form-actions">
       {% if onboarding.round.status == "draft" or onboarding.round.status == "returned" %}<form method="post" action="{% url 'vendor_onboarding_action' onboarding.round.pk 'resend' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Resend the form</button></form>{% endif %}
-      <form method="post" action="{% url 'vendor_onboarding_action' onboarding.round.pk 'cancel' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Expire the link</button></form>
+      <form method="post" action="{% url 'vendor_onboarding_action' onboarding.round.pk 'cancel' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">{% if onboarding.link %}Expire the link{% else %}Withdraw from review{% endif %}</button></form>
     </div>{% endif %}
   {% elif onboarding.can_invite and onboarding.may_send %}
     {% if onboarding.key_ready %}
@@ -17,4 +17,15 @@
       {% else %}<p class="small muted">Add the vendor's email address (Details) to send the onboarding form.</p>{% endif %}
     {% else %}<p class="small muted">The server's vendor document key is not set up, so the form can't be sent yet. A sysadmin makes it on System administration, {% place "keys_service" "vendor_key" %}.</p>{% endif %}
   {% else %}<p class="small"><a href="{% url 'vendor_onboarding_vendor' vendor.pk %}">Onboarding record</a></p>{% endif %}
+  {% if onboarding.can_invite and onboarding.no_form_types %}<form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'complete' %}" id="no-form" data-testid="vendor-no-form">{% csrf_token %}<input type="hidden" name="without_form" value="1">
+    <label for="nf-type">No insurance or W-9 needed?</label>
+    <select id="nf-type" name="vendor_type">{% for v, l in onboarding.no_form_types %}<option value="{{ v }}"{% if v == onboarding.no_form_type %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    {% if not vendor.address %}<label for="nf-address">Mailing address (for checks, optional)</label><textarea id="nf-address" name="address" rows="2" maxlength="500"></textarea>{% endif %}
+    <p class="small muted">Sends the vendor to the board for approval without the form.{% if onboarding.round %} The link already sent stops working.{% endif %}</p>
+    <div class="form-actions"><button type="submit" class="secondary">Continue without the form</button></div></form>{% endif %}
+  {% if onboarding.can_invite and onboarding.may_drop %}<form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'drop' %}" data-testid="vendor-drop">{% csrf_token %}
+    <p class="small muted">Decided against this vendor? It stays on the list, inactive, and leaves My items. You can still send the form later.</p>
+    <div class="form-actions"><button type="submit" class="secondary">Not adding this vendor</button></div></form>{% endif %}
+</section>{% elif onboarding_off %}<section class="card" id="vendor-onboarding" aria-labelledby="vo-h" data-testid="vendor-onboarding-off"><h3 id="vo-h">Onboarding</h3>
+  <p class="small">The board has not approved this vendor, so it can't be paid. Vendor onboarding is switched off: it must be on for the board to approve it.{% if may_switch_on %} <a href="{% url 'setup_step' 'features' %}">Switch it on under Features</a>.{% endif %}</p>
 </section>{% endif %}

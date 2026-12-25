@@ -30,6 +30,7 @@ from core import credential_checks, credentials
 from core import email as core_email
 from core.credential_checks import TestResult as Result
 from core.models import CredentialChange
+from core.policy import SYSTEM
 
 pytestmark = pytest.mark.django_db
 
@@ -333,3 +334,36 @@ def test_the_save_form_offers_the_tick(client, admin, settings, fake_tests):
     at = page.index('name="use_for_sending"')
     tick = page[at : at + 200]
     assert "checked" in tick
+
+
+def test_removing_the_backups_key_keeps_the_sender_in_use(admin, settings):
+    """The email services share the sender: the one sending keeps it (D-EMAIL-BACKUP)."""
+    settings.EMAIL_PROVIDER = "smtp"
+    sender = "Backup <backup@example.org>"
+    values = {"SMTP2GO_API_KEY": SMTP2GO_KEY, "SMTP2GO_REGION": "global"}
+    credentials.save(admin, "smtp2go", {**values, "DEFAULT_FROM_EMAIL": sender}, test=OK)
+    assert credentials.sending_method() == "smtp"
+    assert credentials.get("DEFAULT_FROM_EMAIL") == sender
+    assert "DEFAULT_FROM_EMAIL" in credentials.portal_names("smtp2go")  # exported with it
+    assert "DEFAULT_FROM_EMAIL" not in credentials.removable_names("smtp2go")
+    credentials.clear(admin, "smtp2go")
+    credentials.forget()
+    assert credentials.get("DEFAULT_FROM_EMAIL") == sender
+    assert credentials.source("SMTP2GO_API_KEY") != "portal"
+    credentials.clear(SYSTEM, "smtp2go", from_server=True)  # the server operator removes all of it
+    credentials.forget()
+    assert credentials.source("DEFAULT_FROM_EMAIL") != "portal"
+
+
+def test_the_kept_sender_is_exported_with_the_method_that_sends(admin, settings):
+    from community import config_transfer
+
+    settings.EMAIL_PROVIDER = "smtp2go"
+    _smtp2go(admin)
+    _smtp(admin)  # the unused method's change holds the sender
+    credentials.clear(admin, "smtp")
+    credentials.forget()
+    entries = config_transfer._keys(config_transfer.KeysLeftOut())
+    assert [e["service"] for e in entries] == ["smtp2go"]
+    assert entries[0]["values"]["DEFAULT_FROM_EMAIL"] == SENDER
+    assert credentials.override_note("smtp") == ""

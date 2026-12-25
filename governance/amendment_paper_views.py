@@ -33,7 +33,7 @@ from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from core import policy
-from core.net import client_ip
+from core.net import client_ip, network_of
 from core.scoping import system_access
 from governance import amendment_paper as paper
 from governance import amendments
@@ -158,7 +158,7 @@ def _ballot_of(ref: AmendmentPaperCode) -> AmendmentBallot:
 @require_GET
 def photo_start(request, token):
     """Swap the QR link's token for a short session and leave the URL bar."""
-    ip = client_ip(request) or "-"
+    ip = network_of(client_ip(request) or "-")
     if _limited("open_ip", ip) or _limited("open_token", _token_hash(token)):
         return _too_many(request)
     ref = paper.find_by_token(token)
@@ -208,6 +208,15 @@ def photo(request):
         return _page(request, ref)
     from core.uploads import limit_uploads
 
+    # Who and how often come first: nothing of the file is read for a browser that
+    # didn't open the link, or one over the limit (catch-up #316 EXP-002).
+    ref = _session_ref(request)
+    if ref is None:
+        return _neutral(request)
+    if _limited("post_ip", network_of(client_ip(request) or "-")) or _limited(
+        "post_ref", str(ref.pk)
+    ):
+        return _too_many(request)
     ok = limit_uploads(request, paper.MAX_FILE_BYTES)
     return _photo_post(request, ok)
 
@@ -217,8 +226,6 @@ def _photo_post(request, ok):
     ref = _session_ref(request)
     if ref is None:
         return _neutral(request)
-    if _limited("post_ip", client_ip(request) or "-") or _limited("post_ref", str(ref.pk)):
-        return _too_many(request)
     if not ok or getattr(request, "upload_too_large", False):
         messages.error(
             request, f"Files must be {paper.MAX_FILE_BYTES // (1024 * 1024)} MB or smaller."

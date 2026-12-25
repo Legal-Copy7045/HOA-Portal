@@ -22,6 +22,7 @@ import re
 from dataclasses import dataclass
 
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.utils import timezone
 
 from core import policy
@@ -73,7 +74,8 @@ RESTART_CONFIRM_TEXT = (
     "The portal's web server and background worker are stopped and started again "
     "(with both compose files, so the tunnel keeps reaching the site). Everyone is "
     "unavailable for up to a minute; anything being typed into a form at that moment "
-    "may need to be sent again. The database, files, scanner and tunnel keep running."
+    "may need to be sent again. The database, files and scanner keep "
+    "running, and the tunnel too, unless a newer connector is waiting to start."
 )
 
 
@@ -642,48 +644,70 @@ def record_finished() -> int:
     return done
 
 
+# How long a result no message carried is tried again (core.tasks.host_task_results).
+RESULT_MAIL_TRIES = datetime.timedelta(days=1)
+
+
 def notify_finished() -> int:
     """Email each finished task's result once, and an Install update's (D98).
-    A mail failure is logged and never stops the audit or the next task."""
+    A mail failure is logged and never stops the audit or the next task; when
+    no message went at all (the mail service was away) the next run tries
+    again, for a day after the task finished."""
     from core import task_mail
-    from core.models import UpdateStatus
+    from core.locks import held_alone
 
     sent = 0
     pending = HostTask.objects.filter(finished_at__isnull=False, notified_at__isnull=True)
     for pk in list(pending.order_by("id").values_list("pk", flat=True)):
-        with transaction.atomic():
-            locked = (
-                HostTask.objects.select_for_update(skip_locked=True, of=("self",))
-                .select_related("requested_by")
-                .filter(pk=pk, notified_at__isnull=True)
-                .first()
-            )
-            if locked is None:
+        # Marked as told only once it was: a sender that stops half way leaves the result
+        # for the next run, and nobody else sends it meanwhile (#560).
+        with held_alone(NOTIFY_LOCK, pk) as mine:
+            task = pending.select_related("requested_by").filter(pk=pk).first() if mine else None
+            if task is None:
                 continue
-            locked.notified_at = timezone.now()
-            locked.save(update_fields=["notified_at"])
-        try:
-            sent += task_mail.task_finished(locked)
-        except Exception as exc:  # never fails the agent's run
-            logger.warning("host_tasks.notify_failed", extra={"error": type(exc).__name__})
-    with transaction.atomic():
-        status = (
-            UpdateStatus.objects.select_for_update(skip_locked=True, of=("self",))
-            .select_related("requested_by")
-            .filter(pk=1, state__in=["succeeded", "failed"], state_changed_at__isnull=False)
-            .first()
-        )
-        due = status is not None and (
-            status.result_notified_at is None or status.result_notified_at < status.state_changed_at
-        )
-        if due:
-            status.result_notified_at = timezone.now()
-            status.save(update_fields=["result_notified_at"])
-    if due:
-        try:
-            sent += task_mail.update_finished(status)
-        except Exception as exc:
-            logger.warning("host_tasks.notify_failed", extra={"error": type(exc).__name__})
+            told = True
+            try:
+                sent += task_mail.task_finished(task)
+            except task_mail.NotSent:
+                told = task.finished_at <= timezone.now() - RESULT_MAIL_TRIES
+            except Exception as exc:  # never fails the agent's run
+                logger.warning("host_tasks.notify_failed", extra={"error": type(exc).__name__})
+            if told:
+                pending.filter(pk=pk).update(notified_at=timezone.now())
+    with held_alone(NOTIFY_LOCK, 0) as mine:
+        if mine:
+            sent += _notify_update()
+    return sent
+
+
+NOTIFY_LOCK = "host_tasks.notify"
+
+
+def _notify_update() -> int:
+    """The result of an Install update, once."""
+    from core import task_mail
+    from core.models import UpdateStatus
+
+    status = (
+        UpdateStatus.objects.select_related("requested_by")
+        .filter(pk=1, state__in=["succeeded", "failed"], state_changed_at__isnull=False)
+        .exclude(result_notified_at__gte=F("state_changed_at"))
+        .first()
+    )
+    if status is None:
+        return 0
+    sent = 0
+    try:
+        sent = task_mail.update_finished(status)
+    except task_mail.NotSent:
+        if status.state_changed_at > timezone.now() - RESULT_MAIL_TRIES:
+            return 0
+    except Exception as exc:
+        logger.warning("host_tasks.notify_failed", extra={"error": type(exc).__name__})
+    # Only for the run this email was about: a newer one has its own.
+    UpdateStatus.objects.filter(pk=1, state_changed_at=status.state_changed_at).update(
+        result_notified_at=timezone.now()
+    )
     return sent
 
 
@@ -700,7 +724,7 @@ def backups_overview() -> dict:
 
     beats = dict(
         Heartbeat.objects.filter(
-            name__in=["backup_local", "backup_offsite", "offsite_lock", health.RESTORE_DRILL_BEAT]
+            name__in=["backup_local", "backup_offsite", health.RESTORE_DRILL_BEAT]
         ).values_list("name", "at")
     )
     try:
@@ -710,7 +734,7 @@ def backups_overview() -> dict:
     return {
         "local": beats.get("backup_local"),
         "offsite": beats.get("backup_offsite"),
-        "lock": beats.get("offsite_lock"),
+        "lock": offsite.lock_proof()[0],
         "drill": beats.get(health.RESTORE_DRILL_BEAT),
         "offsite_configured": offsite.configured(),
         "ok": ok,

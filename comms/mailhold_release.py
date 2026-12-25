@@ -79,6 +79,10 @@ REASONS = {
         "prepare it again if it is still needed"
     ),
     "not_sent": "the channel did not send it",
+    "needs_price": (
+        "DocuPost's price must be confirmed first: open the mailing on Paper mail, get the "
+        "price and send it"
+    ),
     "unreadable": "the kept copy could not be opened",
     "hold_on": "the message hold was switched on again",
     "gone": "nothing was kept",
@@ -230,6 +234,9 @@ def _email_content(message) -> dict:
         "attachments": _attachments(original),
         "kind": getattr(message, "portal_kind", "") or "other",
         "about": getattr(message, "portal_about", "") or "",
+        # D-SENT-LIST: what the list of sent email may show once it is sent.
+        "private": bool(getattr(message, "portal_private", True)),
+        "audience": list(getattr(message, "portal_audience", ()) or ()),
     }
 
 
@@ -277,10 +284,14 @@ def keep_text(to: str, body: str, rows, *, signin: bool = False, about: str = ""
     if signin:
         keep_none(rows, reason=SIGNIN)
         return
+    from comms import sms
+
+    # Told now: the site's name, which starts an urgent text, may change while it waits.
+    urgent = sms.is_urgent(body)
     for row in rows:
         _store(
             row,
-            content={"v": 1, "to": to, "body": body},
+            content={"v": 1, "to": to, "body": body, "urgent": urgent},
             summary={"subject": body[:160], "address": f"…{to[-4:]}" if to else ""},
             person=_person_for_number(to),
             source=about,
@@ -761,18 +772,33 @@ def _send_email(content: dict) -> bool:
         message.attach(item["name"], base64.b64decode(item["data"]), item["mimetype"])
     about = content.get("about") or ""
     area, _, pk = about.partition(":")
-    with core_email.mail_kind(content["kind"]):
+    with (
+        core_email.mail_kind(content["kind"]),
+        # One held before this was kept counts as private (D-SENT-LIST).
+        core_email.private_mail(content.get("private", True)),
+        core_email.mail_audience(content.get("audience") or ()),
+    ):
         if area and pk:
             with core_email.mail_about(area, pk):
                 return bool(message.send())
         return bool(message.send())
 
 
+def _hold_came_back(release) -> bool:
+    """The hold is on, or was switched on again after this decision (D178:
+    the rest of the release then stops for good). Mail opened once more is a
+    new decision, about what was held since; it never restarts this one."""
+    from comms.models import MailHold
+
+    row = MailHold.get()
+    return row.on or row.since > release.decided_at
+
+
 def _release_one(release, held, payload) -> tuple[str, str]:
     """(outcome, reason) for one chosen message: sent, or skipped."""
     from comms import mailhold
 
-    if mailhold.applies() and mailhold.setting_on():
+    if mailhold.applies() and _hold_came_back(release):
         return "skipped", "hold_on"
     if payload is None or not payload.kept:
         return "skipped", "gone"
@@ -794,7 +820,10 @@ def _release_one(release, held, payload) -> tuple[str, str]:
         if not _current(person):
             return "skipped", "not_current"
         contact = _contact(person)
-        if contact is None or not contact.sms_opt_in:
+        urgent = content.get("urgent", sms.is_urgent(content["body"]))
+        # sms_opt_in is urgent notices alone; an account alert goes to a person
+        # with any kind of text on (D-TEXT-CHOICES).
+        if contact is None or not (contact.sms_opt_in if urgent else contact.wants_texts):
             return "skipped", "no_consent"
         try:
             same = sms.normalize_number(contact.sms_number) == content["to"]
@@ -803,7 +832,8 @@ def _release_one(release, held, payload) -> tuple[str, str]:
         if not same:
             return "skipped", "number_changed"
         result = sms.provider().send(content["to"], content["body"])
-        return ("released", "") if result.ok else ("skipped", "not_sent")
+        # An urgent one says so: the month's count of urgent texts goes by it.
+        return ("released", "urgent" * urgent) if result.ok else ("skipped", "not_sent")
     if held.channel == "push":
         from comms import push
         from comms.models import PushSubscription
@@ -926,17 +956,30 @@ def _for_owners_now(mailing, *, actor):
 def _release_paper(release, content: dict) -> tuple[str, str]:
     """Queue the same mailing's send again through the print service (its
     own page then follows it; the service's plan reads the addresses now)."""
+    from comms import papermail, print_mail
     from comms.models import Mailing
 
     with system_access("held paper: mailing"):
         mailing = Mailing.objects.filter(pk=content["mailing_id"]).first()
     if mailing is None:
         return "skipped", "paper_refused"
+    with system_access("held paper: mailing"):
+        done = papermail.closing_event(mailing) or print_mail.provider_mailing(mailing)
+    if done is not None:  # mailed, called off or sent while it was held
+        return "skipped", "paper_refused"
     with transaction.atomic():
         sid = transaction.savepoint()
         made = _for_owners_now(mailing, actor=release.decided_by)
         if made is None:
             return "skipped", "owner_changed"
+        if print_mail.provider() == print_mail.DOCUPOST:
+            # Nobody has seen today's price: a person confirms it on the
+            # mailing's own page, never this job. The mailing stays open on
+            # Paper mail; one made again for new owners is prepared again.
+            if made.pk != mailing.pk:
+                transaction.savepoint_rollback(sid)
+                return "skipped", "owner_changed"
+            return "skipped", "needs_price"
         outcome = _queue_paper(made, release, content)
         if outcome[0] != "released" and made.pk != mailing.pk:
             # The remade copy never lingers on Paper mail (review BUG-001).

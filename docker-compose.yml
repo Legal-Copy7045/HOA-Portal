@@ -18,6 +18,7 @@ x-app-env: &app-env
   SITE_NAME: ${SITE_NAME:-Oak Creek Farms HOA}
   PORTAL_BASE_URL: ${PORTAL_BASE_URL:-}
   SEED_DEMO_ALLOWED: ${SEED_DEMO_ALLOWED:-false}
+  HOST_APP_DIR: ${HOST_APP_DIR:-}
   APP_VERSION: ${APP_VERSION:-dev}
   UPDATE_NIGHTLY_HOUR: ${UPDATE_NIGHTLY_HOUR:-4}
   DOCUMENT_MAX_BYTES: ${DOCUMENT_MAX_BYTES:-26214400}
@@ -98,8 +99,8 @@ x-app-env: &app-env
   ADMIN_ENABLED: ${ADMIN_ENABLED:-false}
   TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
   PASSWORD_BREACH_CHECK: ${PASSWORD_BREACH_CHECK:-true}
-  AXES_FAILURE_LIMIT: ${AXES_FAILURE_LIMIT:-5}
-  AXES_COOLOFF_HOURS: ${AXES_COOLOFF_HOURS:-0.5}
+  AXES_FAILURE_LIMIT: ${AXES_FAILURE_LIMIT:-10}
+  AXES_COOLOFF_HOURS: ${AXES_COOLOFF_HOURS:-0.25}
   CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-CF-Connecting-IP}
   SECURE_HSTS_SECONDS: ${SECURE_HSTS_SECONDS:-0}
   AUDIT_HASH_KEY: ${AUDIT_HASH_KEY:?set AUDIT_HASH_KEY in .env}
@@ -216,7 +217,9 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ${HOA_DB_NAME:-hoa}"]
+      # Over TCP: a new volume's first start runs a temporary server on the socket only, and
+      # migrate must not start against it.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d ${HOA_DB_NAME:-hoa}"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -295,6 +298,8 @@ services:
     mem_limit: 768m
     environment:
       <<: *app-env
+      # Which services' keys only the worker holds: names, never a key (the emergency sheet).
+      WORKER_KEY_SERVICES: &worker-key-services "${BACKUP_S3_SECRET_ACCESS_KEY:+offsite_backup,}${BACKUP_S3_READ_SECRET_ACCESS_KEY:+offsite_readonly,}${POSTGRID_API_KEY:+postgrid,}${DOCUPOST_API_TOKEN:+docupost,}${CLICK2MAIL_PASSWORD:+click2mail,}"
       SMTP2GO_API_KEY: ${SMTP2GO_API_KEY:-}
       SES_SECRET_ACCESS_KEY: ${SES_SECRET_ACCESS_KEY:-}
       POSTGRID_API_KEY: ${POSTGRID_API_KEY:-}
@@ -335,6 +340,7 @@ services:
     pids_limit: 256
     environment:
       <<: *app-env
+      WORKER_KEY_SERVICES: *worker-key-services
       USPS_IV_PASSWORD: ${USPS_IV_PASSWORD:-}
       BOUNCE_IMAP_PASSWORD: ${BOUNCE_IMAP_PASSWORD:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
@@ -358,9 +364,45 @@ services:
       # that signs each copy. Made by start-portal.sh; never leave the server.
       TEST_COPY_SEED: ${TEST_COPY_SEED:-}
       MASKCOPY_SIGNING_SEED: ${MASKCOPY_SIGNING_SEED:-}
+      # D-SCAN-READER: people's PDF files are opened over there, not here.
+      SCAN_READER_SOCKET: &scan-reader-socket /run/scan-reader/reader.sock
+    volumes:
+      - scan-reader:/run/scan-reader:ro
     depends_on:
       migrate: {condition: service_completed_successfully}
+
+  # D-SCAN-READER: OCRmyPDF, Tesseract and Ghostscript, apart from the worker
+  # and its keys. No network, no setting or secret (never app-env), no
+  # database: the worker hands it a file over the socket in the shared
+  # folder and gets text or a picture back (core/pdf_reader.py). `init` clears
+  # away programs that have ended; `alone` stops any that outlive the last
+  # reading. A start waits a while for its health like the others', but only the
+  # web site, the worker and the database can fail an update.
+  scan-reader:
+    <<: *app
+    command: ["python", "-m", "core.pdf_reader", "serve", "alone"]
+    init: true
+    network_mode: none
+    mem_limit: 512m
+    pids_limit: 128
+    environment:
+      SCAN_READER_SOCKET: *scan-reader-socket
+    volumes:
+      - scan-reader:/run/scan-reader
+    healthcheck:
+      test: ["CMD", "python", "-m", "core.pdf_reader", "ping"]
+      interval: 60s
+      start_period: 20s
+      timeout: 10s
+      retries: 3
 
 volumes:
   pgdata:
   objectdata:
+  # In memory: holds the scan reader's socket and nothing else.
+  scan-reader:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=1m,uid=10001,gid=10001,mode=0700,nosuid,nodev,noexec"

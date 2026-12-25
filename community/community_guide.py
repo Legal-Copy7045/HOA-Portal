@@ -37,9 +37,20 @@ EDIT = "community_guide.edit"
 MAX_VALUE = 300
 MAX_NOTE = 2000
 MAX_QUESTION = 200
-MAX_WORDINGS = 12
-MAX_IMPORT_BYTES = 200_000
+# Every way a group of questions was asked is saved with its answer (Helper insights), so the
+# group leaves the list; 12 left the rest behind (#378 SIR-504).
+MAX_WORDINGS = 30
+# 1 MB (catch-up #331: 100 answers of 2,000 characters made a 218 KB file the old 200 KB
+# limit refused). Board answers have no count limit, so a guide past about 450 full-length
+# answers still exports over it.
+MAX_IMPORT_BYTES = 1_000_000
 QA_PREFIX = "qa-"
+# Board guidance for Acorn (owner 2026-12-21: "guidance to help direct Gemini, rather than
+# absolute answers"): kept like a board answer, but its text is an instruction the AI reads
+# below its own rules, never a passage owners see or Acorn quotes.
+GUIDANCE_PREFIX = "gd-"
+BOARD_PREFIXES = (QA_PREFIX, GUIDANCE_PREFIX)
+MAX_GUIDANCE_MATCHES = 3
 CHECK_CHOICES = (1, 3, 6, 12, 24)
 
 # Words that make an answer read like a rule (owner: facts only; rules stay in the governing
@@ -58,6 +69,20 @@ PERSONAL_EMAIL = re.compile(
 
 class GuideError(Exception):
     """A save the board needs to fix (shown on the form)."""
+
+
+# The answers file's own version (catch-up #551): 2 since it can hold guidance for Acorn. A
+# file from a newer portal may hold parts this one would leave out without a word.
+FILE_VERSION = 2
+
+
+class AlreadyAnswered(GuideError):
+    """A new board question that a live board answer already has (Helper insights' Answer
+    it, checked under the numbering lock so two quick saves never make two answers)."""
+
+
+class WordingTaken(GuideError):
+    """Another wording of a new question already has an answer or guidance of the other kind."""
 
 
 # --- Reading ----------------------------------------------------------------------------------
@@ -88,7 +113,7 @@ def current() -> dict:
 def filled(entry) -> bool:
     if entry is None or entry.switched_off or entry.removed:
         return False
-    if entry.key.startswith(QA_PREFIX):
+    if entry.key.startswith(BOARD_PREFIXES):
         return bool(entry.note.strip())
     return any(str(v).strip() for v in (entry.values or {}).values()) or bool(entry.note.strip())
 
@@ -134,6 +159,7 @@ class Item:
     stale: bool = False
     outside: bool = False
     is_qa: bool = False
+    is_guidance: bool = False
     question: str = ""
     wordings: list = field(default_factory=list)
     topic: object = None
@@ -167,6 +193,7 @@ def _item(topic, entry, today) -> Item:
         stale=stale(entry, today),
         outside=runs_outside(entry) if entry else False,
         is_qa=topic is None,
+        is_guidance=bool(entry and topic is None and entry.key.startswith(GUIDANCE_PREFIX)),
         question=entry.question if (entry and topic is None) else "",
         wordings=[w for w in (entry.wordings or "").splitlines() if w.strip()] if entry else [],
         topic=topic,
@@ -211,9 +238,53 @@ def get_item(key: str, today=None):
         if topic not in topics():
             return None
         return _item(topic, entry, today)
-    if key.startswith(QA_PREFIX) and entry is not None and not entry.removed:
+    if key.startswith(BOARD_PREFIXES) and entry is not None and not entry.removed:
         return _item(None, entry, today)
     return None
+
+
+def guidance_items(today=None) -> list[Item]:
+    """The board's live guidance for Acorn, oldest first. Board pages only: never on the
+    owners' page, in search or in Acorn's library (``items()`` leaves it out)."""
+    today = today or timezone.localdate()
+    return [
+        _item(None, entry, today)
+        for key, entry in sorted(current().items(), key=lambda kv: kv[1].saved_at)
+        if key.startswith(GUIDANCE_PREFIX) and filled(entry)
+    ]
+
+
+def guidance_for(question: str, today=None) -> list[Item]:
+    """The board's guidance for questions like this one, best first (at most
+    ``MAX_GUIDANCE_MATCHES``). Matched on its question and wordings: the same question as
+    saved, or most of a wording's words (stemmed) in the question, so "when's bulk trash
+    pickup" finds guidance saved for "bulk trash pickup day". Off with the feature."""
+    from core import features
+
+    if not features.enabled(FEATURE):
+        return []
+    asked = _as_saved(question)
+    words = {_stem(w) for w in words_of(question)}
+    if not asked:
+        return []
+    scored = []
+    for it in guidance_items(today):
+        best = 0.0
+        for phrase in [it.question, *it.wordings]:
+            if _as_saved(phrase) == asked:
+                best = 2.0
+                break
+            pw = {_stem(w) for w in words_of(phrase)}
+            if not pw:
+                continue
+            share = len(pw & words) / len(pw)
+            # Every word of a short wording, or most (60%) of a longer one.
+            if share >= (1.0 if len(pw) <= 2 else 0.6):
+                best = max(best, share)
+        if best:
+            scored.append((best, it))
+    scored.sort(key=lambda si: -si[0])
+    return [it for _, it in scored[:MAX_GUIDANCE_MATCHES]]
 
 
 def counts(today=None) -> dict:
@@ -391,6 +462,23 @@ def _record(entry, action: str, actor, request, **meta) -> None:
     )
 
 
+def _topics_lock() -> None:
+    """One change to the topics at a time, held until it commits: an import never
+    switches off, or fills over, a topic someone saves meanwhile (catch-up #464).
+    Taken before the answers' lock (``_answers_lock``), never after it."""
+    from community.models import GuideEntry
+    from core.locks import lock
+
+    lock(GuideEntry, "topics")
+
+
+def _answers_lock() -> None:
+    from community.models import GuideEntry
+    from core.locks import lock
+
+    lock(GuideEntry, QA_PREFIX)
+
+
 def save_topic(
     key: str,
     *,
@@ -420,11 +508,12 @@ def save_topic(
     _check_personal(note)
     runner = _clean(runner, 100, "who runs it")
     link = clean_link(link)
-    before = current().get(key)
-    if not clean and not note and before is None:
-        raise GuideError("Fill in at least one box, or switch the topic off.")
     today = timezone.localdate()
     with transaction.atomic():
+        _topics_lock()
+        before = current().get(key)
+        if not clean and not note and before is None:
+            raise GuideError("Fill in at least one box, or switch the topic off.")
         entry = GuideEntry.objects.create(
             key=key,
             section=topic.section,
@@ -465,10 +554,12 @@ def _copy(before, actor, **changes):
 def mark_checked(key: str, *, actor, request=None):
     """ "Still right": the same answer, checked today."""
     policy.require(actor, EDIT)
-    before = current().get(key)
-    if before is None or not filled(before):
-        raise GuideError("There's nothing to mark checked yet.")
     with transaction.atomic():
+        _topics_lock()
+        _answers_lock()
+        before = current().get(key)
+        if before is None or not filled(before):
+            raise GuideError("There's nothing to mark checked yet.")
         entry = _copy(before, actor, checked_on=timezone.localdate())
         _record(entry, "community_guide.checked", actor, request)
     return entry
@@ -482,10 +573,11 @@ def switch(key: str, *, off: bool, actor, request=None):
     topic = catalogue.BY_KEY.get(key)
     if topic is None or topic not in topics():
         raise GuideError("Unknown topic.")
-    before = current().get(key)
-    if before is not None and before.switched_off == off:
-        raise GuideError("Nothing changed.")
     with transaction.atomic():
+        _topics_lock()
+        before = current().get(key)
+        if before is not None and before.switched_off == off:
+            raise GuideError("Nothing changed.")
         if before is None:
             entry = GuideEntry.objects.create(
                 key=key,
@@ -503,7 +595,7 @@ def switch(key: str, *, off: bool, actor, request=None):
 def _wordings(text) -> str:
     seen, out = set(), []
     for line in (text or "").replace("\r\n", "\n").split("\n"):
-        line = line.strip()[:MAX_QUESTION]
+        line = line.strip()[:MAX_QUESTION].strip()
         if line and line.lower() not in seen:
             seen.add(line.lower())
             out.append(line)
@@ -512,17 +604,17 @@ def _wordings(text) -> str:
     return "\n".join(out)
 
 
-def _next_qa_key() -> str:
+def _next_qa_key(prefix: str = QA_PREFIX) -> str:
     from community.models import GuideEntry
 
     numbers = [
-        int(k[len(QA_PREFIX) :])
-        for k in GuideEntry.objects.filter(key__startswith=QA_PREFIX)
+        int(k[len(prefix) :])
+        for k in GuideEntry.objects.filter(key__startswith=prefix)
         .values_list("key", flat=True)
         .distinct()
-        if k[len(QA_PREFIX) :].isdigit()
+        if k[len(prefix) :].isdigit()
     ]
-    return f"{QA_PREFIX}{max(numbers, default=0) + 1}"
+    return f"{prefix}{max(numbers, default=0) + 1}"
 
 
 def save_answer(
@@ -537,8 +629,14 @@ def save_answer(
     check_months=12,
     actor,
     request=None,
+    refuse_answered: bool = False,
+    guidance: bool = False,
 ):
-    """Add a board question and answer (``key`` None) or save a new version of one."""
+    """Add a board question and answer (``key`` None) or save a new version of one.
+    ``refuse_answered``: a new one whose question is already a live board question or
+    wording raises ``AlreadyAnswered`` (checked again under the lock). ``guidance``: a new
+    one is the board's guidance for Acorn (``gd-``), not an exact answer; a saved one keeps
+    its kind (its key)."""
     from community.models import GuideEntry
 
     policy.require(actor, EDIT)
@@ -547,7 +645,7 @@ def save_answer(
     if not question:
         raise GuideError("Write the question.")
     if not answer:
-        raise GuideError("Write the answer.")
+        raise GuideError("Write the guidance for Acorn." if guidance else "Write the answer.")
     _check_personal(question)
     _check_personal(answer)
     if section not in catalogue.SECTION_BY_KEY:
@@ -555,18 +653,29 @@ def save_answer(
     wordings = _wordings(wordings)
     runner = _clean(runner, 100, "who runs it")
     link = clean_link(link)
+    if guidance or (key or "").startswith(GUIDANCE_PREFIX):
+        # Guidance is only its words: no section, runner or website (stand-in SIR-506).
+        section, runner, link = "qa", "", ""
     with transaction.atomic():
+        # One board answer at a time: a new one gets the next number.
+        _answers_lock()
+        now = current()
+        asked = [question, *wordings.splitlines()]
         if key is None:
-            # One board answer at a time gets the next number.
-            from core.locks import lock
-
-            lock(GuideEntry, QA_PREFIX)
-            key = _next_qa_key()
+            _refuse_taken(now, asked, guidance=guidance, same_kind=refuse_answered)
+            key = _next_qa_key(GUIDANCE_PREFIX if guidance else QA_PREFIX)
             added = True
         else:
-            before = current().get(key)
-            if not key.startswith(QA_PREFIX) or before is None or before.removed:
+            before = now.get(key)
+            if not key.startswith(BOARD_PREFIXES) or before is None or before.removed:
                 raise GuideError("Unknown question.")
+            # Only what this change adds: one saved beside the other kind before can be edited.
+            had = {_as_saved(w) for w in [before.question, *(before.wordings or "").splitlines()]}
+            _refuse_taken(
+                now,
+                ["" if _as_saved(w) in had else w for w in asked],
+                guidance=key.startswith(GUIDANCE_PREFIX),
+            )
             added = False
         entry = GuideEntry.objects.create(
             key=key,
@@ -580,16 +689,22 @@ def save_answer(
             checked_on=timezone.localdate(),
             saved_by=None if actor is policy.SYSTEM else actor,
         )
-        _record(entry, "community_guide.saved", actor, request, kind="added" if added else "qa")
+        kind = (
+            ("guidance_added" if added else "guidance")
+            if key.startswith(GUIDANCE_PREFIX)
+            else ("added" if added else "qa")
+        )
+        _record(entry, "community_guide.saved", actor, request, kind=kind)
     return entry
 
 
 def remove_answer(key: str, *, actor, request=None):
     policy.require(actor, EDIT)
-    before = current().get(key)
-    if not key.startswith(QA_PREFIX) or before is None or before.removed:
-        raise GuideError("Unknown question.")
     with transaction.atomic():
+        _answers_lock()
+        before = current().get(key)
+        if not key.startswith(BOARD_PREFIXES) or before is None or before.removed:
+            raise GuideError("Unknown question.")
         entry = _copy(before, actor, removed=True)
         _record(entry, "community_guide.removed", actor, request)
     return entry
@@ -615,22 +730,32 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
     topics that are blank now, so the board's own edits are never overwritten."""
     policy.require(actor, EDIT)
     if len(raw) > MAX_IMPORT_BYTES:
-        raise GuideError("That file is too big for a guide (200 KB at most).")
+        raise GuideError("That file is too big for a guide (1 MB at most).")
     try:
         data = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise GuideError("That isn't a guide answers file (JSON).") from None
     if not isinstance(data, dict):
         raise GuideError("That isn't a guide answers file.")
+    version = data.get("version", 1)
+    if not isinstance(version, int) or isinstance(version, bool) or version > FILE_VERSION:
+        raise GuideError(
+            "That file is from a newer version of the portal, which may hold parts this one "
+            "can't read. Update this portal first; nothing was imported."
+        )
     # 0.140.0 review BUG-003: a wrong shape is the form's error, never a server error.
     if not isinstance(data.get("topics") or {}, dict):
         raise GuideError('In a guide answers file, "topics" holds topics by their key.')
-    for part in ("answers", "switch_off"):
+    for part in ("answers", "guidance", "switch_off"):
         if not isinstance(data.get(part) or [], list):
             raise GuideError(f'In a guide answers file, "{part}" is a list.')
-    now = current()
     done = {"filled": 0, "kept": 0, "added": 0, "off": 0, "skipped": 0}
+    filled_now: set[str] = set()
     with transaction.atomic():
+        # What the guide holds now, read once nobody else can change it (catch-up #464).
+        _topics_lock()
+        _answers_lock()
+        now = current()
         for key, spec in (data.get("topics") or {}).items():
             topic = catalogue.BY_KEY.get(str(key))
             if topic is None or topic not in topics() or not isinstance(spec, dict):
@@ -681,18 +806,25 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
                     f'"{topic.title}" ({topic.key}): {exc} Nothing was imported.'
                 ) from None
             done["filled"] += 1
-        # BUG-002: a removed answer may come back; a question repeated in the file is added once.
-        existing = {
-            e.question.strip().lower()
+            filled_now.add(topic.key)
+        # BUG-002: a removed answer may come back; an answer repeated in the file is added once.
+        # Its identity is the question AND the answer (catch-up #331): two answers to "Who
+        # plows?" (township roads, the HOA's lanes) both come back.
+        # A question the guide already answers is kept as the board has it now, so an older
+        # export never brings back old wording (stand-in SIR-531).
+        answered = {
+            _answer_identity(e.question, "")[0]
             for e in now.values()
             if e.key.startswith(QA_PREFIX) and not e.removed
         }
+        existing: set = set()
         for spec in data.get("answers") or []:
             if not isinstance(spec, dict):
                 done["skipped"] += 1
                 continue
             question = str(spec.get("question") or "")
-            if question.strip().lower() in existing:
+            identity = _answer_identity(question, str(spec.get("answer") or ""))
+            if identity in existing or identity[0] in answered:
                 done["kept"] += 1
                 continue
             wordings = spec.get("wordings") or ""
@@ -711,15 +843,60 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
                     actor=actor,
                     request=request,
                 )
+            except (
+                AlreadyAnswered,
+                WordingTaken,
+            ):  # the guide holds it as guidance: kept as it is now
+                done["kept"] += 1
+                continue
             except GuideError as exc:
                 name = question.strip()[:60] or "(no question)"
                 raise GuideError(f'Answer "{name}": {exc} Nothing was imported.') from None
-            existing.add(question.strip().lower())
+            existing.add(identity)
             done["added"] += 1
-        now = current()  # a topic filled above is never switched off
+        # The board's guidance for Acorn (from an export): added like an answer, kept apart.
+        guided = {
+            e.question.strip().lower()
+            for e in now.values()
+            if e.key.startswith(GUIDANCE_PREFIX) and not e.removed
+        }
+        for spec in data.get("guidance") or []:
+            if not isinstance(spec, dict):
+                done["skipped"] += 1
+                continue
+            question = str(spec.get("question") or "")
+            if question.strip().lower() in guided:
+                done["kept"] += 1
+                continue
+            wordings = spec.get("wordings") or ""
+            if isinstance(wordings, list):
+                wordings = "\n".join(str(w) for w in wordings)
+            try:
+                save_answer(
+                    None,
+                    question=question,
+                    answer=str(spec.get("guidance") or ""),
+                    wordings=str(wordings),
+                    actor=actor,
+                    request=request,
+                    guidance=True,
+                )
+            except (AlreadyAnswered, WordingTaken):  # the guide holds it as an exact answer
+                done["kept"] += 1
+                continue
+            except GuideError as exc:
+                name = question.strip()[:60] or "(no question)"
+                raise GuideError(f'Guidance "{name}": {exc} Nothing was imported.') from None
+            guided.add(question.strip().lower())
+            done["added"] += 1
+        now = current()
         for key in data.get("switch_off") or []:
             entry = now.get(str(key))
-            if filled(entry) or (entry is not None and entry.switched_off):
+            # A topic the board had already filled is never switched off; one filled from this
+            # file and listed as switched off was exported that way (its answers kept, #328).
+            if (filled(entry) and str(key) not in filled_now) or (
+                entry is not None and entry.switched_off
+            ):
                 done["kept"] += 1
                 continue
             try:
@@ -738,18 +915,28 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
     return done
 
 
+def _answer_identity(question: str, answer: str) -> tuple[str, str]:
+    return (" ".join(question.split()).lower(), " ".join(answer.split()).lower())
+
+
 def export_answers(*, actor, request=None) -> dict:
     """The guide as a file of answers, in the format ``import_answers`` reads (owner
     2026-12-19: "add an export of the answers as well"): every filled topic with its values
-    under the field labels, the board's own questions and answers, and the topics switched
-    off. Importing it into an empty guide gives the same guide back; ``checked_on`` is there
-    for the reader (an import counts as checked on the day it is imported)."""
+    under the field labels (a switched-off topic's too, so its answers come back with it,
+    catch-up #328 SIR-509), the board's own questions and answers, and the topics switched
+    off. Importing it into an empty guide gives the same guide back, except ``checked_on``:
+    it is there for the reader, and an import counts as checked on the day it is imported
+    (so the next check falls due from then)."""
     policy.require(actor, EDIT)
     now = current()
     out_topics: dict = {}
     for topic in topics():
         entry = now.get(topic.key)
-        if not filled(entry):
+        kept_off = entry is not None and entry.switched_off and not entry.removed
+        if not filled(entry) and not (
+            kept_off
+            and (any(str(v).strip() for v in (entry.values or {}).values()) or entry.note.strip())
+        ):
             continue
         values = {
             f.label: str(entry.values.get(f.key, ""))
@@ -785,7 +972,18 @@ def export_answers(*, actor, request=None) -> dict:
     switched_off = sorted(
         k for k, e in now.items() if not k.startswith(QA_PREFIX) and e.switched_off
     )
-    data = {"topics": out_topics, "answers": answers, "switch_off": switched_off}
+    guidance = [
+        {"question": it.question, "guidance": it.note, "wordings": it.wordings}
+        for it in guidance_items()
+    ]
+    data = {
+        "version": FILE_VERSION,
+        "topics": out_topics,
+        "answers": answers,
+        "switch_off": switched_off,
+    }
+    if guidance:
+        data["guidance"] = guidance
     from audit.services import record_event
 
     record_event(
@@ -900,6 +1098,7 @@ class Gap:
     wordings: list
     topic: object = None  # a ready-made topic that would answer it (blank today)
     rule_like: bool = False  # about a rule, not a fact
+    guided: bool = False  # the board's guidance for it led to no answer
 
 
 RULE_TOPICS = re.compile(
@@ -909,25 +1108,140 @@ RULE_TOPICS = re.compile(
 )
 
 
-def gaps(today=None, limit: int = 20) -> list[Gap]:
+def _board_questions(now: dict, prefix: str) -> dict:
+    """Every live board question and wording of one kind, lower case, as saved (cut to
+    ``MAX_QUESTION``), with the number of its saved copy."""
+    out: dict = {}
+    for e in now.values():
+        if not e.key.startswith(prefix) or e.removed:
+            continue
+        for w in [e.question, *(e.wordings or "").splitlines()]:
+            if w.strip():
+                key = w.strip().lower()
+                out[key] = max(out.get(key, 0), e.pk)
+    return out
+
+
+def guidance_marks(used) -> str:
+    """What a question left unanswered keeps of the guidance in play: "Guidance for Acorn
+    (12, 15)", the numbers of the saved copies. No time: a question keeps its day only."""
+    numbers = ", ".join(str(it.entry.pk) for it in used)
+    return f"{GUIDANCE_MARK} ({numbers})"
+
+
+GUIDANCE_MARK = "Guidance for Acorn"
+
+
+def _marked(sources: str) -> set[int]:
+    if not (sources or "").startswith(GUIDANCE_MARK + " ("):
+        return set()
+    return {int(n) for n in re.findall(r"\d+", sources)}
+
+
+def _as_saved(text) -> str:
+    """A question or wording as it is saved and compared: trimmed, cut to ``MAX_QUESTION``,
+    trimmed again (a cut can end on a space), lower case."""
+    return (text or "").strip()[:MAX_QUESTION].strip().lower()
+
+
+def answered_words(text: str) -> str:
+    """Why a new answer to this question is refused, "" when nothing stands in its way: the
+    board's exact answer has it, or its guidance for Acorn, which is taken down or changed
+    first (catch-up #545), so that Acorn never has both."""
+    now, asked = current(), _as_saved(text)
+    for prefix in (QA_PREFIX, GUIDANCE_PREFIX):
+        if asked in _board_questions(now, prefix):
+            return _taken_words(text, prefix, guidance=False)
+    return ""
+
+
+def answer_to(text: str, *, guidance: bool = False):
+    """The live board answer (its entry) that has this question or wording, or None. With
+    ``guidance``, the board's guidance for Acorn that has it."""
+    want, prefix = _as_saved(text), GUIDANCE_PREFIX if guidance else QA_PREFIX
+    for e in current().values():
+        live = e.key.startswith(prefix) and not e.removed
+        if live and want in map(_as_saved, [e.question, *(e.wordings or "").splitlines()]):
+            return e
+    return None
+
+
+def _taken_words(text: str, prefix: str, *, guidance: bool, wording: bool = False) -> str:
+    """The refusal, by which kind (``prefix``) has the question; ``guidance``: what is added."""
+    which = f'"{text.strip()[:80]}"' if wording else "that question"
+    if prefix == GUIDANCE_PREFIX:
+        then = "" if guidance else ", or take it down there first and then add the exact answer"
+        return (
+            f"The board already gave guidance for Acorn on {which}. Change it in the "
+            f"Community guide{then}."
+        )
+    if guidance:
+        return (
+            f"The Community guide already has an exact answer to {which}. Change it there, or "
+            "take it down first and then give the guidance."
+        )
+    return f"{which[:1].upper()}{which[1:]} already has an answer in the Community guide."
+
+
+def _refuse_taken(now: dict, texts: list[str], *, guidance: bool, same_kind: bool = False) -> None:
+    """Refuse a question or other wording the other kind already has: an exact answer beside
+    guidance for Acorn, or the other way round (#553); ``same_kind``: or its own kind.
+    ``texts``: the question first ("" when it isn't new)."""
+    other = QA_PREFIX if guidance else GUIDANCE_PREFIX
+    prefixes = (QA_PREFIX, GUIDANCE_PREFIX) if same_kind else (other,)
+    for prefix in prefixes:
+        taken = _board_questions(now, prefix)
+        for n, text in enumerate(texts):
+            if text.strip() and _as_saved(text) in taken:
+                error = WordingTaken if n else AlreadyAnswered
+                raise error(_taken_words(text, prefix, guidance=guidance, wording=bool(n)))
+
+
+def is_answered(text: str) -> bool:
+    """The board's exact answer or its guidance already has this question or wording."""
+    return bool(answered_words(text))
+
+
+def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
     """Questions Acorn found nothing for in the kept questions (``assistant.keep_days``),
     grouped by meaning: by the blank ready-made topic that would answer them, else by their
-    words. Groups whose topic is answered now are left out; most asked first."""
+    words. Groups whose topic is answered now are left out; most asked first. A question
+    the board gave guidance for is left out, unless that guidance as it stands was already in
+    play and still led to no answer (``guidance_marks``, catch-up #545). ``since``
+    (a datetime) keeps only questions asked from then (Helper insights' period)."""
+    from community import assistant_mine
     from community.models import AssistantQuestion
 
-    rows = AssistantQuestion.objects.filter(outcome="not_found").values_list("text", flat=True)
+    # Never one past its keeping time that the daily purge hasn't removed yet (#412).
+    from community.rules import rule
+
+    keep = int(rule("assistant.keep_days") or 0)
+    asked = AssistantQuestion.objects.filter(
+        outcome="not_found", asked_at__gte=timezone.now() - datetime.timedelta(days=keep)
+    )
+    if since is not None:
+        asked = asked.filter(asked_at__gte=since)
+    rows = asked.values_list("text", "sources")
     now = current()
-    answered_qs = {
-        w.strip().lower()
-        for e in now.values()
-        if e.key.startswith(QA_PREFIX) and not e.removed
-        for w in [e.question, *(e.wordings or "").splitlines()]
-        if w.strip()
+    answered_qs = _board_questions(now, QA_PREFIX)
+    guided_qs = _board_questions(now, GUIDANCE_PREFIX)
+    live_guidance = {
+        e.pk for e in now.values() if e.key.startswith(GUIDANCE_PREFIX) and not e.removed
     }
     groups: dict[str, dict] = {}
-    for text in rows:
+    for text, sources in rows:
         text = (text or "").strip()
-        if not text or text.lower() in answered_qs:
+        # As saved: a question or wording is kept cut to MAX_QUESTION characters.
+        saved = _as_saved(text)
+        if not text or saved in answered_qs:
+            continue
+        guided = guided_qs.get(saved)
+        marked = _marked(sources)
+        if guided is not None and guided not in marked:
+            continue
+        # A question about the asker's own account ("When is my next payment") is the portal's
+        # to answer from their records, never the guide's (owner 2026-12-21).
+        if assistant_mine.quick_intent(text) in assistant_mine.ACCOUNT_ONLY:
             continue
         words = set(words_of(text))
         if not words:
@@ -941,7 +1255,10 @@ def gaps(today=None, limit: int = 20) -> list[Gap]:
             gk = f"t:{topic.key}"
         else:
             gk = "w:" + " ".join(sorted(words)[:3])
-        g = groups.setdefault(gk, {"topic": topic, "texts": {}})
+        g = groups.setdefault(gk, {"topic": topic, "texts": {}, "guided": set()})
+        # Also guidance for a similar wording that was in play and still stands (#553).
+        if guided is not None or marked & live_guidance:
+            g["guided"].add(text)
         g["texts"][text] = g["texts"].get(text, 0) + 1
     out = []
     for g in groups.values():
@@ -954,6 +1271,7 @@ def gaps(today=None, limit: int = 20) -> list[Gap]:
                 wordings=[t for t, _ in ranked],
                 topic=g["topic"],
                 rule_like=bool(RULE_TOPICS.search(first)),
+                guided=first in g["guided"],
             )
         )
     out.sort(key=lambda g: (-g.count, g.question))

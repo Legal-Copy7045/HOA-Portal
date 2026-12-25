@@ -115,6 +115,7 @@ class Release:
     version: str
     date: str
     notes: str
+    short: bool = False  # only what has to be done, or nothing: the rest is on GitHub
 
     @property
     def blocks(self) -> list[Block]:
@@ -162,7 +163,8 @@ def review(status) -> Review:
         seen.add(v)
         d = r.get("date") if isinstance(r.get("date"), str) else ""
         n = r.get("notes") if isinstance(r.get("notes"), str) else ""
-        releases.append(Release(v, d if _DATE.match(d) else "", n[:MAX_NOTES]))
+        short = r.get("short") is True or not n.strip()
+        releases.append(Release(v, d if _DATE.match(d) else "", n[:MAX_NOTES], short))
     releases.sort(key=lambda r: _key(r.version), reverse=True)
     url = status.releases_url if _REPO.match(status.releases_url or "") else ""
     return Review(installed, latest, releases, bool(latest) and latest in seen, url)

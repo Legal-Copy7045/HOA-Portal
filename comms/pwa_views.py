@@ -25,7 +25,7 @@ from django.views.decorators.http import require_POST
 
 from comms import push, sms
 from comms.models import UrgentNotice
-from core import policy
+from core import features, policy
 
 ICONS = [
     ("img/icon-192.png", "192x192", "any"),
@@ -188,37 +188,63 @@ def push_unsubscribe(request):
 # --- Text messages ---------------------------------------------------------------------
 
 
+TEXTS_OFF = "Text messages are switched off, so nothing was changed."
+
+
+def _to_texts(request, level: str, text: str):
+    """Back to Text alerts on My profile, with the answer shown right there:
+    the section is folded inside "Edit contact details", far below the usual
+    message line at the top of the page."""
+    if not features.enabled("sms", request):
+        # The board switched texts off meanwhile: the section with its message line is gone (#470).
+        messages.add_message(
+            request, messages.SUCCESS if level == "success" else messages.ERROR, text
+        )
+        return redirect("my_profile")
+    request.session[sms.NOTE_KEY] = {"level": level, "text": text}
+    return redirect(reverse("my_profile") + "#texts")
+
+
 @login_required
 @require_POST
 def sms_start(request):
+    if not features.enabled("sms", request):  # open in the form when the board switched it off
+        return _to_texts(request, "danger", TEXTS_OFF)
     # Opt-in only (D44): the box is never pre-ticked, and a number alone
     # (say, one added to the Phone list) never signs anyone up.
     if request.POST.get("opt_in") != "on":
-        messages.error(request, "Check \u201cReceive text alerts\u201d to sign up for texts.")
-        return redirect(reverse("my_profile") + "#texts")
+        return _to_texts(
+            request, "danger", "Check \u201cReceive text alerts\u201d to sign up for texts."
+        )
     try:
-        sms.start_verification(
+        verification = sms.start_verification(
             user=request.user, number=request.POST.get("number", ""), request=request
         )
     except ValidationError as exc:
-        messages.error(request, exc.messages[0])
+        return _to_texts(request, "danger", exc.messages[0])
     except sms.SmsError as exc:
-        messages.error(request, str(exc))
-    else:
-        messages.success(request, "We texted you a 6-digit code. Enter it below.")
-    return redirect("my_profile")
+        return _to_texts(request, "danger", str(exc))
+    return _to_texts(request, "success", sms.sent_words(verification))
 
 
 @login_required
 @require_POST
 def sms_verify(request):
+    if not features.enabled("sms", request):
+        return _to_texts(request, "danger", TEXTS_OFF)
     try:
         number = sms.confirm(user=request.user, code=request.POST.get("code", ""), request=request)
     except sms.SmsError as exc:
-        messages.error(request, str(exc))
+        return _to_texts(request, "danger", str(exc))
+    from community.services import text_choices
+
+    chosen = text_choices(request.user) or {}
+    if not any(chosen.values()):
+        words = f"Your number {sms.masked(number)} is confirmed. Choose which texts you get."
     else:
-        messages.success(request, f"Urgent texts will go to your number {sms.masked(number)}.")
-    return redirect("my_profile")
+        what = "Urgent texts" if chosen.get("urgent") else "The texts you turned on"
+        words = f"{what} will go to your number {sms.masked(number)}."
+    return _to_texts(request, "success", words)
 
 
 @login_required
@@ -234,8 +260,33 @@ def sms_stop(request):
     except sms.SmsError as exc:
         messages.error(request, str(exc))
         return redirect(reverse("my_profile") + "#texts")
-    messages.success(request, "Urgent texts are off. We removed your cell number.")
+    messages.success(request, "All texts are off. We removed your cell number.")
     return redirect("my_profile")
+
+
+@login_required
+@require_POST
+def sms_choices(request):
+    """My profile's switches: which kinds of text this owner wants
+    (D-TEXT-CHOICES). A box left out is off."""
+    from community.services import TEXT_CHOICES, CommunityError, set_text_choices
+
+    try:
+        after = set_text_choices(
+            user=request.user,
+            choices={kind: request.POST.get(kind) == "on" for kind in TEXT_CHOICES},
+            request=request,
+        )
+    except (CommunityError, sms.SmsError) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            "Text choices saved."
+            if any(after.values())
+            else "Text choices saved: all texts are off. Your number stays on file.",
+        )
+    return redirect(reverse("my_profile") + "#text-choices")
 
 
 class UrgentNoticeForm(forms.Form):
@@ -278,7 +329,8 @@ def urgent_notice(request):
                 f"Sending to {notice.recipients} owner{'s' if notice.recipients != 1 else ''}.",
             )
             return redirect("urgent_notice")
-    from community.services import sms_recipients
+    from comms import texts
+    from community.services import sms_recipients, text_choice_counts
 
     return render(
         request,
@@ -289,5 +341,8 @@ def urgent_notice(request):
             "can_send": sms.can_send(),
             "notices": UrgentNotice.objects.select_related("sent_by")[:20],
             "stop_note": sms.STOP_NOTE,
+            "chosen": text_choice_counts(),
+            "sent": texts.sent_this_month(),
+            "night": not texts.daytime(),
         },
     )

@@ -448,11 +448,32 @@ def description(doc: str, citation: str) -> str:
     return f"Paper statement fee ({citation})"[:200]
 
 
-def on_mailed(mailing, mailed_on: datetime.date, *, request=None) -> int:
+def on_held_mailed(mailing, index: int, *, request=None, refused: list | None = None) -> int:
+    """The fee on one letter a print-and-mail send held back, now mailed by
+    hand (D-ONE-SHEET); in a combined envelope, on each document in it.
+    ``refused`` gets the letters whose fee could not be charged."""
+    from comms import combine
+
+    today = timezone.localdate()
+    parts = {m.pk: m for m in combine.parts(mailing)}
+    if not parts:
+        return on_mailed(mailing, today, request=request, letters={index}, refused=refused)
+    inside = (mailing.groups or [])[index].get("parts", [])
+    return sum(
+        on_mailed(parts[int(mid)], today, request=request, letters={int(i)}, refused=refused)
+        for mid, i in inside
+        if int(mid) in parts
+    )
+
+
+def on_mailed(
+    mailing, mailed_on: datetime.date, *, request=None, letters=None, refused: list | None = None
+) -> int:
     """Charge the fee on each paying letter of a mailing just recorded mailed.
     Called by ``papermail.record_mailed`` inside its transaction; each charge
-    in its own savepoint, so a refusal never undoes the mailing. Returns the
-    number of letters charged."""
+    in its own savepoint, so a refusal never undoes the mailing. ``letters``:
+    only these letter indexes (``on_held_mailed``). ``refused`` gets the indexes
+    whose fee could not be charged. Returns the number of letters charged."""
     fee = fee_of(mailing)
     if fee is None or not fee.in_force(mailed_on):
         return 0
@@ -469,7 +490,7 @@ def on_mailed(mailing, mailed_on: datetime.date, *, request=None) -> int:
     from ledger import services
     from ledger.models import EntryKind
 
-    sent = _sent_groups(mailing)
+    sent = _sent_groups(mailing) if letters is None else letters
     charged = 0
     today = timezone.localdate()
     for index, group in enumerate(mailing.groups or []):
@@ -482,7 +503,7 @@ def on_mailed(mailing, mailed_on: datetime.date, *, request=None) -> int:
             lot = Lot.objects.filter(pk=lot_id).first()
             account_id = _letter_account(mailing, group, lot_id) if lot is not None else None
         if lot is None or account_id is None or not _open_today(lot_id, account_id, today):
-            continue
+            continue  # the home was sold: a buyer never pays for a seller's choice
         try:
             with transaction.atomic(), system_access("paper fee charge"):
                 entry = services.post_charge(
@@ -512,6 +533,8 @@ def on_mailed(mailing, mailed_on: datetime.date, *, request=None) -> int:
                 target=mailing,
                 metadata={"letter": index, "lot_id": lot_id},
             )
+            if refused is not None:
+                refused.append(index)
             continue
         charged += 1
         record_event(

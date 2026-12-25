@@ -22,10 +22,10 @@ from core import ops_trends, policy, sysadmin
 HISTORY_PAGE = 25
 
 
-def _status_context(request) -> dict:
+def _status_context(request, only=None) -> dict:
     from core.views import status_context
 
-    return status_context(request)
+    return status_context(request, only=only)
 
 
 def _tasks_context(request) -> dict:
@@ -74,8 +74,11 @@ def sysadmin_home(request):
     if any(d.get("url") == "#backups" for d in tasks["do_first"]):
         # Server tasks' "Backups need attention" already says it, with its fix.
         failing = [d for d in failing if d.get("key") != "backups"]
+    dr = None
     if any(d.get("url") == reverse("dr_test") for d in tasks["do_first"]):
         # Server tasks' own "Disaster recovery test" item says it once.
+        # With the health check's own words: the date it was due and why (#333 SIR-521).
+        dr = next((d for d in failing if d.get("key") == "dr_test"), None)
         failing = [d for d in failing if d.get("key") != "dr_test"]
     task_first = [
         dict(
@@ -84,18 +87,28 @@ def sysadmin_home(request):
         )
         for d in tasks["do_first"]
     ]
+    if dr:
+        for d in task_first:
+            if d["url"] == reverse("dr_test"):
+                d["detail"] = dr["detail"]
+    key_changes = (status.get("key_changes") or {}).get("open") or []
     ctx.update(
         {
             "failing": failing,
             "task_first": task_first,
-            "needs_count": len(failing) + len(task_first),
+            # Everything on the card (#333 SIR-520).
+            "needs_count": len(failing)
+            + len(task_first)
+            + alerts.count('class="alert ')
+            + len(tasks.get("waiting") or [])
+            + len(key_changes),
             "needs_action": bool(
                 failing
                 or task_first
                 or alerts
                 or tasks.get("waiting")
                 or tasks.get("agent_warning")
-                or (status.get("key_changes") or {}).get("open")
+                or key_changes
             ),
             "tiles": _tiles(status, tasks),
             "charts": ops_trends.charts(),
@@ -114,14 +127,12 @@ def _merge(status: dict, tasks: dict) -> dict:
     and ``do_first`` (failing checks) keep their names; Server tasks' are
     ``task_update`` and ``task_do_first``."""
     ctx = {**tasks, **status}
-    if status:
-        # A failing check opens its area at the section that explains it.
-        ctx["do_first"] = [dict(d, href=sysadmin.check_href(d)) for d in status["do_first"]]
+    # A failing check opens its area at the section that explains it.
+    ctx["do_first"] = [dict(d, href=sysadmin.check_href(d)) for d in status.get("do_first", [])]
     ctx["task_update"] = tasks["update"]
     ctx["task_do_first"] = tasks["do_first"]
-    if not status:
+    if "update" not in status:
         ctx["update"] = None
-        ctx["do_first"] = []
     return ctx
 
 
@@ -135,7 +146,9 @@ def sysadmin_area(request, slug: str):
     if request.method == "POST":
         return _dispatch_post(request, here)
     can_status = policy.can(request.user, "system.view_status")
-    status = _status_context(request) if can_status else {}
+    # Only what this area shows (catch-up #349); an area missing from the
+    # map would gather everything, never show less.
+    status = _status_context(request, only=sysadmin.AREA_STATUS.get(slug)) if can_status else {}
     tasks = _tasks_context(request)
     ctx = _merge(status, tasks)
     offered = tasks["tasks"]
@@ -159,11 +172,27 @@ def sysadmin_area(request, slug: str):
     )
     if slug == "history":
         ctx.update(_history_page(request))
+    if slug == "updates" and can_status:
+        from core import updates_panel
+
+        ctx["tunnel"] = _tunnel()
+        ctx["server_updates"] = updates_panel.panel()
+        ctx["run_words"] = updates_panel.RUN_WORDS
     if slug == "files" and can_status:
         ctx["charts"] = [c for c in ops_trends.charts() if c["area"] == "files"]
     elif slug in ("usage", "errors", "backups") and can_status:
         ctx["charts"] = [c for c in ops_trends.charts() if c["area"] == slug]
     return render(request, "core/ops/area.html", ctx)
+
+
+def _tunnel() -> dict | None:
+    """The Tunnel connector card (D-TUNNEL-GUARD)."""
+    from core import tunnel_status
+
+    info = tunnel_status.summary()
+    if info is None:
+        return None
+    return {**info, "problem": tunnel_status.problem(info), "pill": tunnel_status.pill(info)}
 
 
 def _area_history(area: sysadmin.Area, history) -> list:
@@ -236,8 +265,10 @@ def _tiles(status: dict, tasks: dict) -> list[dict]:
             "key": "version",
             "label": "Version",
             "value": update.get("running") or status.get("version", ""),
-            "hint": "update available" if update.get("behind") else "up to date",
-            "tone": "warning" if update.get("behind") else "success",
+            # The Portal update card's own pill: a failed update or an old check is
+            # never "up to date" (#333 SIR-505).
+            "hint": _update_word(update).lower(),
+            "tone": update.get("tone", "warning"),
             "href": sysadmin.url("updates"),
         },
         {
@@ -267,7 +298,10 @@ def _tiles(status: dict, tasks: dict) -> list[dict]:
             ),
             "hint": f"this month · {email['today']:,} today" if email else "no counter",
             "tone": (
-                "warning" if email and (email.get("monthly_percent") or 0) >= 80 else "success"
+                "warning"
+                if email
+                and max(email.get("monthly_percent") or 0, email.get("daily_percent") or 0) >= 80
+                else "success"
             ),
             "href": sysadmin.url("usage"),
         },
@@ -285,6 +319,12 @@ def _tiles(status: dict, tasks: dict) -> list[dict]:
         },
     ]
     return tiles
+
+
+def _update_word(update: dict) -> str:
+    if not update:
+        return "Not reported"
+    return "Up to date" if update["pill"] == "OK" else update["pill"]
 
 
 def _short(text: str, limit: int = 60) -> str:
@@ -313,12 +353,15 @@ def _area_cards(user, status: dict, tasks: dict) -> list[dict]:
             "success" if backups.get("ok") and not tasks["do_first"] else "warning",
         ),
         "updates": (
-            "Update available" if update.get("behind") else "Up to date",
-            "warning" if update.get("behind") else "success",
+            "Needs attention" if by_area.get("updates") else _update_word(update),
+            "danger" if by_area.get("updates") else update.get("tone", "warning"),
         ),
         "host": (
-            "Needs attention" if host.get("host_problem") else "All on",
-            "warning" if host.get("host_problem") else "success",
+            ("Needs attention", "warning")
+            if host.get("host_problem")
+            else ("All on", "success")
+            if host.get("host") and not host.get("host_waiting") and host.get("agent_ok")
+            else ("Not reported", "warning")
         ),
         "incidents": (
             f"{len(incidents)} open" if incidents else "None open",
@@ -330,6 +373,14 @@ def _area_cards(user, status: dict, tasks: dict) -> list[dict]:
         from community import assistant_insights
 
         words["helper"] = assistant_insights.card_word()
+    if policy.can(user, "system.signin_insights"):
+        from accounts import signin_insights
+
+        words["signins"] = signin_insights.card_word()
+    if policy.can(user, "system.service_costs"):
+        from core import service_costs
+
+        words["costs"] = service_costs.card_word()
     out = []
     for area in sysadmin.visible(user):
         word, tone = words.get(

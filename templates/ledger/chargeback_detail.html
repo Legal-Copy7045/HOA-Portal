@@ -19,7 +19,7 @@
     <form method="post" class="inline-form">{% csrf_token %}<div><label for="cn">Note{% if can_refuse %} (the reason, to refuse){% endif %}</label><input id="cn" name="note" maxlength="500"></div>
       {% if can_approve %}<button type="submit" name="action" value="approve" data-confirm="Charge {{ cb.amount_cents|cents }} to this home's account and email the owners? You're acting for the association.">Approve</button>{% endif %}
       {% if can_refuse %}<button type="submit" name="action" value="refuse" class="danger">Refuse</button>{% elif can_withdraw %}<button type="submit" name="action" value="refuse" class="secondary">Withdraw</button>{% endif %}</form>
-    {% if can_withdraw %}<p class="small muted">A second board member approves or refuses it.</p>{% endif %}
+    {% if can_withdraw and not can_approve %}<p class="small muted">A second board member approves or refuses it.</p>{% endif %}
   </section>{% endif %}
   {% if can_reverse %}<section class="card" data-testid="chargeback-reverse"><h2>Reverse</h2>
     <form method="post" class="inline-form" data-confirm="Take this charge off the account? A reversing entry is posted today.">{% csrf_token %}<input type="hidden" name="action" value="reverse">

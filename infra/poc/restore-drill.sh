@@ -55,12 +55,16 @@ if [ "$FROM_OFFSITE" -eq 1 ]; then
   for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do
     "${LIVE[@]}" exec -T worker python manage.py pull_backup --name "$REMOTE-$f" > "$SRC/$f"
   done
-  # The version label (older off-site backups don't have one).
+  # The version label and the row-count manifest (older off-site backups have
+  # neither). The manifest is signed when there is one (D137): the keyed
+  # checksum below refuses the backup if it did not arrive.
   "${LIVE[@]}" exec -T worker python manage.py pull_backup --name "$REMOTE-APP_VERSION" \
     > "$SRC/APP_VERSION" 2>/dev/null || rm -f "$SRC/APP_VERSION"
+  "${LIVE[@]}" exec -T worker python manage.py pull_backup --name "$REMOTE-MANIFEST.json" \
+    > "$SRC/MANIFEST.json" 2>/dev/null || rm -f "$SRC/MANIFEST.json"
 fi
 if [ -z "$SRC" ]; then
-  SRC="$(ls -1d "$BACKUP_ROOT"/*/ 2>/dev/null | sort | tail -1)"
+  SRC="$(ls -1d "$BACKUP_ROOT"/*/ 2>/dev/null | sort | tail -1)" || SRC=""
 fi
 SRC="${SRC%/}"
 [ -n "$SRC" ] && [ -f "$SRC/db.dump.enc" ] || { echo "No backup found (looked in $BACKUP_ROOT)." >&2; exit 1; }
@@ -164,13 +168,22 @@ echo
 # The version label is not covered by the keyed checksum: show letters,
 # digits, dots and dashes only, so a tampered label cannot send anything to
 # the terminal.
-VERSION="$(head -c 40 "$SRC/APP_VERSION" 2>/dev/null | tr -cd 'a-z0-9.-' | cut -c1-32)"
+VERSION="$(head -c 40 "$SRC/APP_VERSION" 2>/dev/null | tr -cd 'a-z0-9.-' | cut -c1-32)" || VERSION=""
 echo "Restore drill passed for $SRC (made at ${STAMP:-unknown}, version ${VERSION:-unknown})."
 # The live portal's Backups health check needs a passed drill at least every
 # 90 days in production (D57). A legacy backup without the stamped keyed
 # checksum does not count: it proves the restore, not the key.
 if [ ${#VERIFY_ARGS[@]} -eq 0 ]; then
   LIVE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
-  "${LIVE[@]}" exec -T web python manage.py backup_heartbeat --kind restore_drill \
-    || echo "Warning: the drill passed but could not be recorded on the live portal." >&2
+  # A failed question is not "stopped" (#474): it is asked for again.
+  WEB="$("${LIVE[@]}" ps -q --status running web)" \
+    || { echo "ERROR: The drill passed but the live portal's state could not be read, so it is not recorded: run it again." >&2; exit 1; }
+  if [ -z "$WEB" ]; then
+    echo "The portal isn't running, so this drill isn't recorded there: run it again once it is." >&2
+  else
+    # Not recorded is a failed task, or Backups health would go stale behind a
+    # drill that looked done (#456).
+    "${LIVE[@]}" exec -T web python manage.py backup_heartbeat --kind restore_drill \
+      || { echo "ERROR: The drill passed but could not be recorded on the live portal: run it again." >&2; exit 1; }
+  fi
 fi

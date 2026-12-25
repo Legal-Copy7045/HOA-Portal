@@ -4,6 +4,7 @@ two-approver review, conflicts, invoice gating, W-9 access and retention."""
 from __future__ import annotations
 
 import datetime
+import re
 from unittest import mock
 
 import pytest
@@ -727,3 +728,175 @@ def test_keeping_every_record_forever_does_not_keep_w9s(w):
     from community.rules import REGISTRY
 
     assert "Not changed by keeping everything forever" in REGISTRY["vendor.w9_retention_years"].help
+
+
+# --- CodeRabbit whole-repo sweep, no-login-pages F011 to F014 ------------------------------------
+
+
+def test_an_invitation_whose_email_failed_is_sent_on_the_next_try(w, monkeypatch):
+    from django.core import mail
+
+    _, rnd = invite(w)
+    link = OnboardingLink.objects.get(round=rnd)
+
+    def refuse(*args, **kwargs):
+        raise OSError("the mail server is away")
+
+    with monkeypatch.context() as m:
+        m.setattr(mail, "send_mail", refuse)
+        with pytest.raises(OSError, match="away"):
+            vo.send_link_email(link.pk)
+    assert vo.link_state(rnd)["text"] == "The email is being sent"
+    OnboardingLink.objects.filter(pk=link.pk).update(
+        created_at=timezone.now() - datetime.timedelta(hours=2)
+    )
+    assert vo.link_state(rnd) == {
+        "text": "The email could not be sent",
+        "usable": False,
+        "link": link,
+    }
+    token = send_open_link(rnd)  # the queue's next try
+    assert vo.find_open_link(token) == link
+    assert vo.link_state(rnd)["text"].startswith("Link emailed")
+    assert vo.send_link_email(link.pk) is False  # sent once
+
+
+def test_a_w9_waiting_for_approval_replaces_nothing(w):
+    vendor, rnd = invite(w)
+    fill_and_submit(rnd)
+    vo.approve(rnd, actor=w["b1"])
+    vo.approve(rnd, actor=w["b2"])
+    held = VendorFile.objects.get(round=rnd, kind="w9")
+    update = vo.request_w9(vendor, actor=w["manager"])
+    waiting = vo.upload_file(update, "w9", pdf())
+    year = timezone.localdate().year
+    far = datetime.date(year + 9, 1, 1)
+    assert held.pk not in {r["file"].pk for r in vo.retention_due(on=far)}
+    # Payments after the upload still support the W-9 in force.
+    inv = services.approve(_invoice(w, vendor), actor=w["b3"])
+    InvoicePayment.objects.create(
+        invoice=inv,
+        paid_on=datetime.date(year + 2, 3, 1),
+        method="check",
+        amount_cents=100,
+        recorded_by=w["b1"],
+    )
+    Vendor.objects.filter(pk=vendor.pk).update(active=False)
+    due = {r["file"].pk: r["support_year"] for r in vo.retention_due(on=far)}
+    assert due[held.pk] == year + 2 and due[waiting.pk] == year
+
+
+def test_an_approved_w9_ends_the_one_before(w):
+    vendor, rnd = invite(w)
+    fill_and_submit(rnd)
+    vo.approve(rnd, actor=w["b1"])
+    vo.approve(rnd, actor=w["b2"])
+    first = VendorFile.objects.get(round=rnd, kind="w9")
+    update = vo.request_w9(vendor, actor=w["manager"])
+    fill_and_submit(update)
+    vo.approve(update, actor=w["b1"])
+    vo.approve(update, actor=w["b2"])
+    second = VendorFile.objects.get(round=update, kind="w9")
+    year = timezone.localdate().year
+    inv = services.approve(_invoice(w, vendor), actor=w["b3"])
+    InvoicePayment.objects.create(
+        invoice=inv,
+        paid_on=datetime.date(year + 2, 3, 1),
+        method="check",
+        amount_cents=100,
+        recorded_by=w["b1"],
+    )
+    due = {r["file"].pk: r for r in vo.retention_due(on=datetime.date(year + 5, 1, 1))}
+    assert due[first.pk]["support_year"] == year
+    assert second.pk not in due
+
+
+def test_a_disposed_document_the_store_kept_is_removed_the_next_day(w, monkeypatch):
+    from operations import tasks
+
+    _, rnd = invite(w)
+    fill_and_submit(rnd)
+    w9 = VendorFile.objects.get(round=rnd, kind="w9")
+    vo.decline(rnd, reason="No", actor=w["b1"])
+    storage = w9.file.storage
+
+    def refuse(name):
+        raise OSError("the store is away")
+
+    later = datetime.date(timezone.localdate().year + 5, 1, 1)
+    with mock.patch("operations.vendor_onboarding._today", return_value=later):
+        vo.propose_disposal(w9, reason="Retention ended", actor=w["b1"])
+        with monkeypatch.context() as m:
+            m.setattr(storage, "delete", refuse)
+            vo.confirm_disposal(w9, actor=w["b2"])
+            with pytest.raises(vo.OnboardingError, match="could not be removed"):
+                tasks.vendor_disposals(timestamp=0)
+    assert storage.exists(w9.file.name)
+    assert tasks.vendor_disposals(timestamp=0) == 0
+    assert not storage.exists(w9.file.name)
+
+
+@pytest.mark.parametrize("left", ["nothing", "a broken file"])
+def test_a_key_change_stopped_halfway_is_read_and_put_back(w, settings, left):
+    _, rnd = invite(w)
+    vf = vo.upload_file(rnd, "w9", pdf())
+    storage, name = vf.file.storage, vf.file.name
+    with storage.open(name, "rb") as fh:
+        blob = fh.read()
+    storage.save(f"{name}.before-reencrypt", ContentFile(blob))
+    storage.delete(name)
+    if left == "nothing":
+        request = fresh_request(w["b1"])
+        assert vo.open_file(vf, actor=w["b1"], request=request) == FAKE_W9
+    else:
+        storage.save(name, ContentFile(b"half a fi"))
+    settings.VENDOR_DOCUMENT_KEY = "the-new-vendor-document-key-" * 3
+    settings.VENDOR_DOCUMENT_KEY_FALLBACKS = [KEY]
+    assert vo.reencrypt_all() == 1
+    assert not storage.exists(f"{name}.before-reencrypt")
+    settings.VENDOR_DOCUMENT_KEY_FALLBACKS = []
+    assert vo.open_file(vf, actor=w["b1"], request=fresh_request(w["b1"])) == FAKE_W9
+
+
+def test_a_vendor_keeps_the_link_they_have_when_only_its_note_failed(w, monkeypatch):
+    """#522: the next try made a new token, and the emailed link was dead."""
+    from django.core import mail
+
+    _, rnd = invite(w)
+    link = OnboardingLink.objects.get(round=rnd)
+    mail.outbox.clear()
+
+    def lost(*args, **kwargs):
+        raise OSError("the database is away")
+
+    with monkeypatch.context() as m:
+        m.setattr(vo, "_note_link_sent", lost)
+        with pytest.raises(OSError, match="away"):
+            vo.send_link_email(link.pk)
+    link.refresh_from_db()
+    first = link.token_hash
+    assert vo.send_link_email(link.pk) is True  # the queue's next try
+    link.refresh_from_db()
+    # A second email at worst, with the same link in it.
+    assert link.token_hash == first and link.sent_at is not None
+    urls = {re.search(r"https?://\S+", m.body)[0] for m in mail.outbox}
+    assert len(mail.outbox) == 2 and len(urls) == 1
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_a_link_email_nobody_got_is_never_shown_as_emailed(w, monkeypatch, held):
+    """#522: one the message hold kept back was."""
+    from django.core import mail
+
+    _, rnd = invite(w)
+    link = OnboardingLink.objects.get(round=rnd)
+    monkeypatch.setattr(mail, "send_mail", lambda *a, **kw: 0)
+    monkeypatch.setattr(vo.mailhold, "held_on_purpose", lambda address: held)
+    if held:
+        assert vo.send_link_email(link.pk) is False
+        assert "held back" in vo.link_state(rnd)["text"]
+    else:
+        with pytest.raises(vo.OnboardingError, match="nobody"):
+            vo.send_link_email(link.pk)
+    link.refresh_from_db()
+    assert link.sent_at is None

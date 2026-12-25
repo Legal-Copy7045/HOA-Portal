@@ -1,0 +1,5 @@
+# Board members' offices in the minutes (D-MINUTES-OFFICES), owner 2026-12-23. `match` runs over "<stage>:<check>".
+- feature: "Meeting minutes give each board member's office on the day of the meeting (Treasurer; Director without one; both for two), present and absent, in the live minutes, the on-screen draft and the minutes made from the agenda; assembled and published minutes never change by themselves"
+  since: "0.175.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_minutes_offices\\.py::"]

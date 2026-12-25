@@ -166,6 +166,13 @@ class OwnershipType(models.TextChoices):
     ENTITY = "entity", "Entity (company, estate)"
 
 
+def open_account_q(prefix: str = "account__", on: datetime.date | None = None) -> Q:
+    """The rows whose account is the home's on that day (today when not given). "No closing
+    date" is not the same: a sale recorded for a later day gives the seller's account one
+    at once, and the buyer's, not begun yet, has none (catch-up #468)."""
+    return _active_q(f"{prefix}opened_on", f"{prefix}closed_on", on or today())
+
+
 class AccountQuerySet(ScopedQuerySet):
     def active(self, on: datetime.date | None = None) -> AccountQuerySet:
         return self.filter(_active_q("opened_on", "closed_on", on or today()))
@@ -736,7 +743,11 @@ class ContactProfile(ScopedModel):
     # owner proved by entering a texted code. Never shown in the directory.
     sms_number = models.CharField(max_length=20, blank=True)
     sms_verified_at = models.DateTimeField(null=True, blank=True)
+    # ``sms_opt_in`` is the urgent notices alone; dues reminders and payment
+    # messages are their own choices (D-TEXT-CHOICES), each off until chosen.
     sms_opt_in = models.BooleanField(default=False)
+    sms_dues = models.BooleanField(default=False, db_default=False)
+    sms_payments = models.BooleanField(default=False, db_default=False)
     updated_at = models.DateTimeField(auto_now=True)
     history = HistoricalRecords()
 
@@ -745,6 +756,15 @@ class ContactProfile(ScopedModel):
 
     def __str__(self) -> str:
         return f"Contact profile #{self.pk}"
+
+    @property
+    def wants_texts(self) -> bool:
+        """A proved number with at least one kind of text switched on."""
+        return bool(
+            self.sms_number
+            and self.sms_verified_at
+            and (self.sms_opt_in or self.sms_dues or self.sms_payments)
+        )
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Profiles are edited, not deleted.")
@@ -873,6 +893,10 @@ class AccountContact(NeverDeleteMixin, ScopedModel):
 
     def __str__(self) -> str:
         return f"{self.get_kind_display()} #{self.pk}"
+
+    def is_active(self, on: datetime.date | None = None) -> bool:
+        on = on or today()
+        return self.start_date <= on and (self.end_date is None or self.end_date > on)
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):
@@ -1012,9 +1036,7 @@ class AccountChangeRequest(NeverDeleteMixin, ScopedModel):
     @classmethod
     def scope_for_owner(cls, queryset, roles):
         """Owners of the account's lot see its change requests."""
-        return queryset.filter(
-            account__lot_id__in=roles.owned_lot_ids, account__closed_on__isnull=True
-        )
+        return queryset.filter(open_account_q(), account__lot_id__in=roles.owned_lot_ids)
 
     class Meta:
         ordering = ["-created_at"]
@@ -1803,6 +1825,9 @@ from community.models_assistant import *  # noqa: E402, F403
 
 # --- The Community guide (D-COMMUNITY-GUIDE): community/models_guide.py -----------------------
 from community.models_guide import *  # noqa: E402, F403
+
+# --- Text read from scanned governing documents (D-SCAN-TEXT): community/models_scantext.py ---
+from community.models_scantext import *  # noqa: E402, F403
 
 
 class OwnerSetupProgress(ScopedModel):

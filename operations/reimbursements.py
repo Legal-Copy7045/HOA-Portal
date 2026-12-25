@@ -339,6 +339,9 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
         second=bool(set(state(claim)["approvers"]) - {actor.pk}),
         request=request,
     )
+    waiting_only = "Only a claim waiting for approval can be approved."
+    if state(claim)["status"] != "awaiting":  # before any check that couldn't help (#556)
+        raise ReimbursementError(waiting_only)
     _refuse_own(actor, claim, "approve", request)
     alone = approval_rules.fallback(RULE, actor, request, started_at=claim.created_at)
     if claim.submitted_by_id == actor.pk and not alone:
@@ -357,7 +360,7 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
         claim = ReimbursementClaim.objects.unscoped("claim lock").get(pk=claim.pk)
         st = state(claim)
         if st["status"] != "awaiting":
-            raise ReimbursementError("Only a claim waiting for approval can be approved.")
+            raise ReimbursementError(waiting_only)
         if actor.pk in st["approvers"]:
             raise ReimbursementError(
                 approval_rules.refusal(
@@ -432,17 +435,20 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
 
 def decline(claim, *, note: str, actor, request=None) -> dict:
     require(actor, "reimbursement.approve", second=False)  # D170 (EXP-002)
-    _refuse_own(actor, claim, "decline", request)
+    waiting_only = "Only a claim waiting for your decision can be declined."
     note = _clean(note, 500)
     if not note:
         raise ReimbursementError("Say why the claim is declined.")
+    if state(claim)["status"] != "awaiting":  # before any check that couldn't help (#556)
+        raise ReimbursementError(waiting_only)
+    _refuse_own(actor, claim, "decline", request)
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(ReimbursementClaim, claim.pk)
         claim = ReimbursementClaim.objects.unscoped("claim lock").get(pk=claim.pk)
         st = state(claim)
         if st["status"] != "awaiting" or actor.pk in st["approvers"]:
-            raise ReimbursementError("Only a claim waiting for your decision can be declined.")
+            raise ReimbursementError(waiting_only)
         ReimbursementDecision.objects.create(
             claim=claim,
             decision=ReimbursementDecisionKind.DECLINE,

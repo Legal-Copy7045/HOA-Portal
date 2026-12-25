@@ -66,13 +66,14 @@ def test_someone_new_to_the_portal_gets_his_welcome_card(client, on):
     assert "moving in" not in page.lower()
     assert 'data-acorn-look="welcome"' in page and "WELCOME" in page
     for words in (
-        "Find your way around",
-        "What needs approval",
+        "Getting around",
+        "Approvals",
         "Meet the board",
         "Read the rules",
     ):
         assert words in page
     assert 'data-testid="newcomer-ask"' in page and 'data-testid="newcomer-hide"' in page
+    assert "Hide me" in page
 
 
 def test_the_card_counts_from_the_login_not_a_move(client, on):
@@ -113,7 +114,7 @@ def test_a_tenant_is_not_sent_to_pages_they_cannot_open(on):
         "core.policy.can", side_effect=lambda user, action, *a, **k: action != "arc.submit"
     ):
         words = [w for w, _ in newcomer.places(me)]
-    assert "What needs approval" not in words and "Meet the board" in words
+    assert "Approvals" not in words and "Meet the board" in words
 
 
 def test_he_holds_a_welcome_banner_instead_of_his_book():
@@ -127,3 +128,75 @@ def test_he_holds_a_welcome_banner_instead_of_his_book():
 def test_ask_me_anything_opens_his_panel():
     assert 'document.querySelectorAll("[data-acorn-open]")' in JS
     assert 'el.addEventListener("click", function () { if (panel.hidden) open(); });' in JS
+
+
+# --- Owner 2026-12-20: "prompt payment setup if the payment setup hasn't been done. Move
+# "ask me anything" to the same line as the chips, and then put "Hide me" in the top right
+# hand corner." ---------------------------------------------------------------------------------
+
+CARD = Path(settings.BASE_DIR, "templates/community/assistant/newcomer.html").read_text()
+
+
+def _card(page: str) -> str:
+    start = page.index('data-testid="newcomer-welcome"')
+    return page[start : page.index("</section>", start)]
+
+
+def test_he_points_to_finish_setting_up_while_it_shows(client, on):
+    """Owner 2026-12-21: one place for what is left, and Set up payments first while
+    payments aren't set up ("There needs to be an ability to pay"), never hidden with the
+    Finish setting up item."""
+    me = _owner(2)
+    with mock.patch("payments.autopay.autopay_enabled", return_value=True):
+        card = _card(_home(client, me))
+        assert 'data-testid="newcomer-finish"' in card and "Finish setting up" in card
+        assert f'href="{reverse("getting_started")}"' in card
+        assert 'data-testid="newcomer-pay"' in card and "First, set up your payments." in card
+        assert card.index("newcomer-pay") < card.index("newcomer-finish")
+        assert card.index("newcomer-finish") < card.index("Getting around")
+        # Don't show again on the item: the card stops pointing to it, not to payments.
+        from community import checklist
+
+        checklist.mark(me, HelpMark.Kind.DISMISSED, checklist.ALL)
+        card = _card(_home(client, me))
+        assert "newcomer-finish" not in card and "Finish setting up below" not in card
+        assert 'data-testid="newcomer-pay"' in card
+
+
+def test_no_payment_prompt_when_autopay_is_on_or_not_offered(client, on):
+    me = _owner(2)
+    with mock.patch("payments.autopay.autopay_enabled", return_value=False):
+        assert "newcomer-pay" not in _card(_home(client, me))
+    from payments import autopay
+
+    on_state = mock.Mock(status=autopay.ON)
+    with (
+        mock.patch("payments.autopay.autopay_enabled", return_value=True),
+        mock.patch("payments.autopay.state", return_value=on_state),
+        mock.patch(
+            "community.models.Account.objects.filter",
+            return_value=[mock.Mock(pk=1)],
+        ),
+    ):
+        assert newcomer.payment_link(me) == ""
+
+
+def test_a_payment_check_that_fails_never_costs_the_card(client, on):
+    me = _owner(2)
+    with mock.patch("community.checklist.payment_url", side_effect=RuntimeError):
+        assert newcomer.payment_link(me) == ""
+
+
+def test_ask_me_anything_sits_on_the_chips_line_and_hide_me_top_right():
+    row = CARD[CARD.index('<div class="acorn-hello-row">') :]
+    assert row.index('<ul class="acorn-hello-links">') < row.index("</ul>")
+    assert row.index("</ul>") < row.index('data-testid="newcomer-ask"') < row.index("</section>")
+    assert ">Ask me anything</button>" in row
+    head = CARD[CARD.index('<div class="acorn-hello-head">') :]
+    head = head[: head.index("</div>")]
+    assert 'id="newcomer-h"' in head and ">Hide me</button>" in head
+    assert head.index("newcomer-h") < head.index("Hide me")
+    assert "Hide this" not in CARD and "acorn-hello-actions" not in CARD
+    css = Path(settings.BASE_DIR, "static/css/site.css").read_text()
+    assert ".acorn-hello-head { display: flex; align-items: center;" in css
+    assert "justify-content: space-between" in css

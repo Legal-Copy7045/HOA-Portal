@@ -161,6 +161,7 @@ PEOPLE_FACING_JOBS: tuple[Job, ...] = (
         "send_statement_emails", "Monthly statements by email", "ledger.tasks.send_statement_emails"
     ),
     Job("courtesy_reminders", "Courtesy payment reminders", "ledger.tasks.courtesy_reminders"),
+    Job("dues_reminder_texts", "Payment reminder texts", "comms.tasks.dues_reminder_texts"),
     Job("autopay", "Automatic payments (charges)", "payments.tasks.autopay"),
     Job("weekly_digest", "Weekly digest emails", "comms.tasks.weekly_digest"),
     Job("event_reminders", "Event reminders", "comms.tasks.event_reminders"),

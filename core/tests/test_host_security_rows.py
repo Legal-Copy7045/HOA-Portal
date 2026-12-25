@@ -225,7 +225,7 @@ def test_the_agent_stamps_every_section_and_refreshes_reports_since():
         for block in agent.split("<<'SQL'")[1:]
         if "SET host_security" in block.split("\nSQL", 1)[0]
     ]
-    assert len(updates) == 5
+    assert len(updates) == 7  # + image guard and host software (D-TUNNEL-GUARD, D-UPDATES)
     for section in set(host_report.SECTION_OF.values()):
         assert f"'{section}', :'now'" in agent
     for block in updates:

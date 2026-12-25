@@ -47,6 +47,7 @@ import secrets
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -64,9 +65,6 @@ from governance.models_amendment_paper import (
     PaperSource,
 )
 from governance.models_amendments import (
-    AmendDocument,
-    AmendKind,
-    Amendment,
     AmendmentBallot,
     AmendmentBallotStatus,
 )
@@ -231,102 +229,6 @@ def receiving(ballot: AmendmentBallot) -> bool:
 # --- The paper: booklet and coded ballot ------------------------------------------------------
 
 
-def _balanced(line: str) -> str:
-    return line + "**" if line.count("**") % 2 else line
-
-
-def _marked(before: str, after: str) -> list[str]:
-    """The changes for paper: removed words in [brackets], added words in
-    bold; one string per paragraph, each with its bold marks closed."""
-    from governance import redline
-
-    out = []
-    for kind, text in redline.pieces(before, after):
-        text = pdf.plain(text)
-        if kind == redline.SAME:
-            out.append(text)
-        elif kind == redline.REMOVED:
-            out.append(f"[{text.strip()}]" + (" " if text != text.rstrip() else ""))
-        else:
-            out.append(f"**{text.strip()}**" + (" " if text != text.rstrip() else ""))
-    lines, carry = [], False
-    for raw in "".join(out).split("\n"):
-        line = ("**" if carry else "") + raw
-        carry = line.count("**") % 2 == 1
-        lines.append(_balanced(line))
-    return [line for line in lines if line.strip("* ")]
-
-
-def _text(paragraphs: list, label: str, text: str) -> None:
-    paragraphs.append(("subject", label))
-    for raw in (text or "").split("\n"):
-        if raw.strip():
-            paragraphs.append(("para", pdf.plain(raw)))
-
-
-LEGEND = (
-    "How to read this booklet: words in [square brackets] are taken out; words in **bold** are "
-    "added. Each amendment also shows today's text and the text as it would read, in full. "
-    "Nothing here relies on color."
-)
-
-
-def booklet_paragraphs(ballot: AmendmentBallot) -> list:
-    """The booklet: every amendment with its document, section, type of
-    change, today's text, as it would read, the marked changes, the reason
-    and the impact (black and white)."""
-    from governance import amendments
-
-    paras: list = [
-        ("title", "Proposed amendments"),
-        ("subject", pdf.plain(ballot.title)),
-        ("box_start", ""),
-        ("note", LEGEND),
-        ("box_end", ""),
-    ]
-    for a in amendments.amendments(ballot):
-        paras += _amendment_paragraphs(a)
-    return paras
-
-
-def _amendment_paragraphs(a: Amendment) -> list:
-    heading = f"Amendment {a.position}: {pdf.plain(a.label)}" + (
-        f", {pdf.plain(a.heading)}" if a.heading else ""
-    )
-    paras: list = [("gap", ""), ("subheading", heading)]
-    kind = f"TYPE OF CHANGE: {a.get_kind_display().upper()}"
-    if a.kind == AmendKind.MOVE and a.moves_to_document:
-        kind += (
-            f" (to the {AmendDocument(a.moves_to_document).label} § "
-            f"{pdf.plain(a.moves_to_section)})"
-        )
-    paras += [("box_start", ""), ("note", f"**{kind}**"), ("box_end", "")]
-    if a.kind == AmendKind.ADD:
-        paras.append(("para", "Today: there is no such section."))
-    else:
-        _text(paras, "Today's text", a.current_text)
-    if a.kind == AmendKind.STRIKE:
-        paras.append(
-            (
-                "para",
-                f'As it would read: {a.label} would be marked "Deleted by amendment" and its '
-                "number kept, never reused.",
-            )
-        )
-        if a.applies_instead:
-            _text(paras, "What applies instead", a.applies_instead)
-    elif a.kind == AmendKind.MOVE:
-        _text(paras, "As it would read, in its new place", a.proposed_text or a.current_text)
-    else:
-        _text(paras, "As it would read", a.proposed_text)
-    if a.kind == AmendKind.CHANGE:
-        paras.append(("subject", "The changes marked"))
-        paras += [("para", line) for line in _marked(a.current_text, a.proposed_text)]
-    _text(paras, "Reason", a.reason)
-    _text(paras, "Impact", a.impact)
-    return paras
-
-
 def _return_address() -> str:
     from comms import papermail
 
@@ -350,7 +252,6 @@ def ballot_paragraphs(ballot: AmendmentBallot, ref: AmendmentPaperCode, lot) -> 
         "(voting online needs a sign-in).",
     )
     paras: list = [
-        ("pagebreak", ""),
         ("title", "Official paper ballot"),
         ("subject", pdf.plain(ballot.title)),
         ("qr", pdf.QrBlock(matrix(photo_url(ref)), caption=caption, module_pt=2.0)),
@@ -367,7 +268,7 @@ def ballot_paragraphs(ballot: AmendmentBallot, ref: AmendmentPaperCode, lot) -> 
             f", {pdf.plain(a.heading)}" if a.heading else ""
         )
         paras += [
-            ("form", f"**{line}** ({a.get_kind_display()})"),
+            ("form", f"**{line}** ({a.kind_title})"),
             ("mono", "      [   ] FOR            [   ] AGAINST"),
             ("itemgap", ""),
         ]
@@ -401,9 +302,9 @@ def ballot_paragraphs(ballot: AmendmentBallot, ref: AmendmentPaperCode, lot) -> 
 
 
 def enclosure_part(mailing, letter: dict):
-    """("flow", paragraphs, margin) printed after the cover letter of an
-    amendment ballot's Paper mail batch: the booklet and that home's coded
-    ballot (``comms.papermail.letter_enclosure``)."""
+    """("ops", pages) printed after the cover letter of an amendment ballot's
+    Paper mail batch: the booklet's print edition (black and white) and that
+    home's coded ballot (``comms.papermail.letter_enclosure``)."""
     spec = (mailing.shared_values or {}).get("enclosure") or {}
     try:
         ballot_id = int(spec.get("ballot"))
@@ -414,12 +315,7 @@ def enclosure_part(mailing, letter: dict):
     if ballot is None or ballot.status != AmendmentBallotStatus.OPEN:
         return None
     lot = letter["lot"]
-    ref = reference_for(ballot, lot)
-    return (
-        "flow",
-        booklet_paragraphs(ballot) + ballot_paragraphs(ballot, ref, lot),
-        pdf.HOUSE_MARGIN,
-    )
+    return ("ops", _booklet_and_ballot(ballot, lot, color=False))
 
 
 ENCLOSURE_KIND = "amendment_ballot"
@@ -429,13 +325,25 @@ def enclosure_spec(ballot: AmendmentBallot) -> dict:
     return {"kind": ENCLOSURE_KIND, "ballot": ballot.pk}
 
 
-def home_pdf(ballot: AmendmentBallot, lot) -> bytes:
-    """The booklet and one home's coded ballot as a PDF (attached to the
-    voting notice email of an owner without a login who chose email)."""
+def _booklet_and_ballot(ballot: AmendmentBallot, lot, *, color: bool) -> list:
+    """The booklet (``amendment_booklet``: in color for email, black and
+    white for the print-and-mail service, owner 2026-12-21) then the home's
+    coded ballot, as drawn pages."""
+    from governance import amendment_booklet
+
     ref = reference_for(ballot, lot)
+    return amendment_booklet.pages(ballot, color=color) + pdf.flow_pages(
+        ballot_paragraphs(ballot, ref, lot), margin=pdf.HOUSE_MARGIN
+    )
+
+
+def home_pdf(ballot: AmendmentBallot, lot) -> bytes:
+    """The booklet in color and one home's coded ballot as a PDF (attached
+    to the voting notice email of an owner without a login who chose email)."""
     with pdf.plain_layout():
-        paras = booklet_paragraphs(ballot) + ballot_paragraphs(ballot, ref, lot)
-        return pdf.render(paras, title="Amendment ballot")
+        return pdf.render_pages(
+            _booklet_and_ballot(ballot, lot, color=True), title="Amendment ballot"
+        )
 
 
 # --- Receiving -----------------------------------------------------------------------------
@@ -443,6 +351,42 @@ def home_pdf(ballot: AmendmentBallot, lot) -> bytes:
 
 class _Closed(Exception):
     """The ballot closed or was certified before the lock was taken."""
+
+
+def _printed(data: bytes, content_type: str) -> list[str]:
+    """A file's own words, in pieces short enough to be looked through whole."""
+    from community.docread import extract_pages
+    from operations.pdf_text import pdf_text
+
+    if content_type == "application/pdf":
+        text, _whole = pdf_text(data)
+    else:
+        text = "\n".join(extract_pages(data, content_type) or [])
+    step = MAX_SCAN_TEXT - 500  # a reference on the seam is in the next piece
+    return [text[i : i + MAX_SCAN_TEXT] for i in range(0, min(len(text), 200_000), step)]
+
+
+def mentions_ballot(email, files) -> bool:
+    """A ballot's reference or QR code, valid or not, is in the email's words
+    or in one of ``files``, the ones that would be read."""
+    from arc import paper_qr
+
+    if _references_in(email.subject, "subject") or _references_in(email.text, "text"):
+        return True
+    for att in files:
+        if att.size > paper_qr.MAX_BYTES:
+            continue
+        try:
+            with att.file.open("rb") as handle:
+                data = handle.read(paper_qr.MAX_BYTES + 1)
+            texts, _whole = paper_qr.read_texts(data, att.content_type)
+            texts = [*texts, *_printed(data, att.content_type)]
+        except Exception as exc:  # one unreadable file: try the next
+            logger.info("amendment.paper_file_unreadable", extra={"exc_type": type(exc).__name__})
+            continue
+        if any(_references_in(text, "qr") for text in texts):
+            return True
+    return False
 
 
 def from_inbox(email) -> AmendmentPaperScan | None:
@@ -455,25 +399,36 @@ def from_inbox(email) -> AmendmentPaperScan | None:
 
     found = _references_in(email.subject, "subject") + _references_in(email.text, "text")
     files = inbox.released_files(email)
-    if not found and files:
+    unread = one_page = False
+    lost = inbox.lost_photo(email)
+    if files:
+        # Every file is read, also when a reference was found already: an email with
+        # two homes' ballots stays in the Inbox, never filed on the first one's home.
+        unread = len(files) > MAX_FILES
         for att in files[:MAX_FILES]:
             try:
                 if att.size > paper_qr.MAX_BYTES:
+                    unread = True
                     continue
                 with att.file.open("rb") as handle:
                     data = handle.read(paper_qr.MAX_BYTES + 1)
-                for text in paper_qr.qr_texts(data, att.content_type):
+                texts, whole = paper_qr.read_texts(data, att.content_type)
+                unread = unread or not whole
+                one_page = len(files) == 1 and paper_qr.is_one_page(data, att.content_type)
+                for text in texts:
                     found += _references_in(text, "qr")
             except Exception as exc:  # one unreadable file: try the next
+                unread = True
                 logger.info(
                     "amendment.paper_file_unreadable", extra={"exc_type": type(exc).__name__}
                 )
                 continue
-            if found:
-                break
     if not found:
         return None
-    refs = {ref.pk: (ref, where) for ref, where in found if ref is not None}
+    refs: dict = {}
+    for ref, where in found:
+        if ref is not None:
+            refs.setdefault(ref.pk, (ref, where))
     if len(refs) != 1:
         record_event(
             "amendment.paper_unmatched",
@@ -486,6 +441,15 @@ def from_inbox(email) -> AmendmentPaperScan | None:
         )
         return None
     ref, where = next(iter(refs.values()))
+    if lost or (unread and not one_page):
+        # A file, or a page of the only one, that nobody read may be another
+        # home's ballot: a person looks (#522).
+        record_event(
+            "amendment.paper_unmatched",
+            actor=None,
+            metadata={"email_id": email.pk, "reason": "unread_file", "references": 1},
+        )
+        return None
     if not files:
         record_event(
             "amendment.paper_unmatched",
@@ -549,6 +513,17 @@ def from_inbox(email) -> AmendmentPaperScan | None:
     return scan
 
 
+def _ready(uploaded):
+    """The file as it will be kept: a HEIC photo is converted here, before the
+    ballot is locked, so a slow one never holds up the count (D-HEIC)."""
+    from documents.validation import UploadRejected, take_upload
+
+    try:
+        return take_upload(uploaded, allowed=FILE_TYPES)[0]
+    except UploadRejected as exc:
+        raise PaperBallotError(str(exc)) from exc
+
+
 def _attach(scan: AmendmentPaperScan, uploaded, *, actor, request=None):
     from documents import attachments
     from documents.services import DocumentError
@@ -598,6 +573,7 @@ def add_photo(ref: AmendmentPaperCode, uploaded, *, request=None) -> AmendmentPa
         raise PaperBallotError("Choose a photo or a PDF of the signed ballot.")
     if uploaded.size > MAX_FILE_BYTES:
         raise PaperBallotError(f"Files must be {MAX_FILE_BYTES // (1024 * 1024)} MB or smaller.")
+    uploaded = _ready(uploaded)
     with transaction.atomic():
         ballot = _hold_ballot(ballot.pk)
         if not receiving(ballot):
@@ -665,6 +641,7 @@ def add_mailed(
         )
     if uploaded.size > MAX_FILE_BYTES:
         raise PaperBallotError(f"Files must be {MAX_FILE_BYTES // (1024 * 1024)} MB or smaller.")
+    uploaded = _ready(uploaded)
     from core.locks import lock
 
     with transaction.atomic():
@@ -897,7 +874,11 @@ def _lock_unchecked(scan: AmendmentPaperScan) -> None:
             raise PaperBallotError("This paper ballot has already been checked.")
         earlier = (
             AmendmentPaperScan.objects.filter(ballot_id=scan.ballot_id, lot_id=scan.lot_id)
-            .filter(received_at__lt=scan.received_at)
+            # The order ``scans()`` shows: two mailed the same day go by their number.
+            .filter(
+                Q(received_at__lt=scan.received_at)
+                | Q(received_at=scan.received_at, pk__lt=scan.pk)
+            )
             .exclude(pk__in=AmendmentPaperCheck.objects.values("scan_id"))
             .exists()
         )

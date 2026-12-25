@@ -222,17 +222,49 @@ def has_clean_quote(work_order) -> bool:
     return any(scan_allows_download(current_scan(a)) for a in _quote_files(work_order))
 
 
-def record_estimate(work_order, *, amount_cents: int, quote, note: str = "", actor, request=None):
+_NOT_SAID = object()  # no page showed a vendor (a caller other than the form)
+
+
+def record_estimate(
+    work_order,
+    *,
+    amount_cents: int,
+    quote,
+    note: str = "",
+    vendor_id=_NOT_SAID,
+    actor,
+    request=None,
+):
     """The vendor's quote for a work order: its amount and the quote file
     (checked and scanned like every upload). A revised quote is a new
-    estimate that needs its own approval."""
+    estimate that needs its own approval. ``vendor_id``: the vendor the page
+    showed, None when it showed none; refused when the work order has another
+    one by now (SIR-6258, 0.169 review SIR-506)."""
+    from core.locks import lock
+    from operations.models import WorkOrder
+
+    require(actor, "workorder.manage")
+    with transaction.atomic():
+        lock(WorkOrder, work_order.pk)  # a change of vendor takes it too
+        work_order.refresh_from_db()
+        if vendor_id is not _NOT_SAID and vendor_id != work_order.vendor_id:
+            raise SpendingError(
+                "The work order's vendor changed while you filled this in: check whose quote it is."
+            )
+        return _record_estimate(work_order, amount_cents, quote, note, actor, request)
+
+
+def _record_estimate(work_order, amount_cents: int, quote, note: str, actor, request):
     from documents.attachments import attach
     from documents.services import DocumentError
     from operations.models import WorkOrderEstimate
 
-    require(actor, "workorder.manage")
     if work_order.state in ("closed", "cancelled"):
         raise SpendingError("This work order is closed: no new estimate.")
+    if work_order.vendor_id is None:
+        raise SpendingError(
+            "Choose the work order's vendor first: a quote is approved for the vendor who gave it."
+        )
     if not isinstance(amount_cents, int) or amount_cents <= 0:
         raise SpendingError("Enter the quoted amount.")
     if quote is None:
@@ -243,6 +275,7 @@ def record_estimate(work_order, *, amount_cents: int, quote, note: str = "", act
         raise SpendingError(f"The quote was not accepted: {exc}") from exc
     estimate = WorkOrderEstimate.objects.create(
         work_order=work_order,
+        vendor_id=work_order.vendor_id,
         amount_cents=amount_cents,
         note=" ".join((note or "").split())[:500],
         entered_by=actor,
@@ -257,6 +290,17 @@ def record_estimate(work_order, *, amount_cents: int, quote, note: str = "", act
     return estimate
 
 
+VENDOR_CHANGED = (
+    "The work order's vendor changed after this quote was recorded: record the new "
+    "vendor's quote first."
+)
+
+
+def _vendor_changed(estimate) -> bool:
+    """An estimate recorded before its vendor was kept names none."""
+    return estimate.vendor_id is not None and estimate.vendor_id != estimate.work_order.vendor_id
+
+
 def estimate_block_reason(estimate, actor) -> str | None:
     """Why ``actor`` may not approve this estimate now, or None (for the
     page; the service checks again)."""
@@ -268,6 +312,8 @@ def estimate_block_reason(estimate, actor) -> str | None:
         return "You approved this estimate."
     if conflicts.own_matter(actor, estimate):
         return conflicts.note_for(estimate, actor)
+    if _vendor_changed(estimate):
+        return VENDOR_CHANGED
     from core import approval_rules
 
     # Never a button the service refuses (owner report 2026-12-12): the one
@@ -280,7 +326,21 @@ def estimate_block_reason(estimate, actor) -> str | None:
             "Waiting for another board member: you entered this estimate, so a board "
             "member other than you approves it."
         )
-    return None
+    return _quote_problem(estimate) or None
+
+
+QUOTE_WAITING = "Waiting for the quote file's malware scan."
+QUOTE_REFUSED = "This quote's file can't be used. Record the quote again with a clean file."
+
+
+def _quote_problem(estimate) -> str:
+    """Why this estimate's own file stops its approval ("" when it passed the scan): an
+    older quote that passed says nothing about it."""
+    from operations.work_order_send import _quote_for, quote_refused
+
+    if _quote_for(estimate) is not None:
+        return ""
+    return QUOTE_REFUSED if quote_refused(estimate) else QUOTE_WAITING
 
 
 ESTIMATE_RULE = "workorder.estimate"  # its approval rule (D181, core.approval_rules)
@@ -307,6 +367,9 @@ def approve_estimate(estimate, *, note: str = "", actor, request=None):
         actor, estimate, area="work_order", action="approve_estimate", request=request,
         error=SpendingError,
     )  # fmt: skip
+    # The row's fresh check, when it is on, for every approver (CodeRabbit
+    # sweep), not only one completing it alone.
+    approval_rules.require_fresh(ESTIMATE_RULE, request, error=SpendingError)
     with transaction.atomic():
         lock(WorkOrder, estimate.work_order_id)
         estimate = WorkOrderEstimate.objects.select_related("work_order").get(pk=estimate.pk)
@@ -315,9 +378,13 @@ def approve_estimate(estimate, *, note: str = "", actor, request=None):
             raise SpendingError("This work order is closed.")
         if latest_estimate(wo).pk != estimate.pk:
             raise SpendingError("A newer estimate replaced this one: approve that one instead.")
-        if not has_clean_quote(wo):
+        if _vendor_changed(estimate):
+            raise SpendingError(VENDOR_CHANGED)
+        if problem := _quote_problem(estimate):
             raise SpendingError(
-                "No quote file has passed the malware scan yet: approve once one has."
+                "This quote's file has not passed the malware scan yet: approve once it has."
+                if problem == QUOTE_WAITING
+                else problem
             )
         if WorkOrderEstimateApproval.objects.filter(estimate=estimate, approver=actor).exists():
             raise SpendingError("You have already approved this estimate.")
@@ -391,6 +458,10 @@ def approval_view(invoice, memo: dict | None = None) -> dict:
                 f"{estimate['limit_percent']}%).",
             )
         )
+    # D-BILL-READ: what the person who entered the bill was warned about.
+    from operations import bills
+
+    warnings += bills.approver_warnings(invoice)
     return {
         "budget": budget,
         "contract": contract,
@@ -464,8 +535,11 @@ def my_items(user, today: datetime.date | None = None) -> list:
 
     if not can(user, "invoice.enter"):
         return []
+    from operations import bills, service_invoices
+
     today = today or timezone.localdate()
-    out = []
+    out = bills.my_items()  # bills uploaded, not entered yet (D-BILL-READ)
+    out += service_invoices.my_items(user)
     for contract, since, days in missing_invoices(today):
         out.append(
             Item(
@@ -544,12 +618,12 @@ def approval_items(user) -> list:
         if not first_ok:
             continue  # D170: the first approval is the narrowed one
         reason = estimate_block_reason(est, user)
-        if reason is not None:
+        if reason is not None and reason != QUOTE_WAITING:
             continue
         link = reverse("work_order_detail", args=[est.work_order_id])
         detail = "Approve the estimate on the work order (a board member other than the one who "
         detail += "entered it)."
-        if not has_clean_quote(est.work_order):
+        if reason == QUOTE_WAITING:
             detail = "Waiting for the quote file's malware scan, then approve it on the work order."
         out.append(
             Item(

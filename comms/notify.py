@@ -120,7 +120,10 @@ def hold_for_board_digest(
     if not modes:
         return set()
     from comms.models import BoardDigestItem
+    from core.email import sending_again
 
+    if sending_again():
+        return set(modes)  # collected at the first try
     if not link:
         found = _URL.search(body or "")
         link = found.group(0).rstrip(".,)") if found else settings.PORTAL_BASE_URL + "/my-items/"
@@ -142,19 +145,22 @@ def mail_board(
     urgent: bool = False,
     due=None,
     area: str = "",
+    audience=None,
 ) -> int:
     """Send a board or staff notification now, one message per address (the
     worker's tasks, which run outside a request). Returns how many went.
     Members who chose a digest get it collected instead unless it is urgent
-    (``urgent``, ``due`` within 2 days, or a security alert)."""
-    from core.email import BOARD, mail_kind
+    (``urgent``, ``due`` within 2 days, or a security alert). ``audience``:
+    everyone it was meant for, when the caller already held some for a digest."""
+    from core.email import BOARD, mail_audience, mail_kind
 
     emails = {e for e in emails if e}
+    audience = set(emails) | set(audience or ())
     emails -= hold_for_board_digest(
         emails, subject=subject, body=body, area=area, urgent=urgent, due=due
     )
     sent = 0
-    with mail_kind(BOARD):
+    with mail_kind(BOARD), mail_audience(audience):
         for address in sorted(emails):
             sent += send_mail(
                 board_subject(subject), body, None, [address], fail_silently=fail_silently
@@ -175,6 +181,7 @@ def send_update(
     reply_to: dict[str, str] | None = None,
     about: tuple[str, int] | None = None,
     buttons: dict[str, str] | None = None,
+    time_bound: bool = False,
 ) -> None:
     """Send now, after the current transaction commits, or hold for the digest.
     ``buttons``: the words of a link's button in the HTML part (url ->
@@ -183,12 +190,15 @@ def send_update(
     for a board digest (D133) are collected unless urgent. ``reply_to``:
     address -> that person's own reply address (``board+<code>@``, the
     association inbox, 0.70.0); ``about``: ``core.email.mail_about``'s area
-    and id, so a reply finds its item by the email's message ID."""
+    and id, so a reply finds its item by the email's message ID.
+    ``time_bound``: about today or the next days (a shift, a request for
+    help), so it never waits for the weekly summary."""
     if board:
         subject = board_subject(subject)
     emails = {e for e in emails if e}
     if not emails:
         return
+    audience = set(emails) if board else set()
     if board:
         emails -= hold_for_board_digest(
             emails, subject=subject, body=body, link=link, area=area, urgent=urgent, due=due
@@ -197,15 +207,12 @@ def send_update(
             return
     from comms.models import DigestItem
 
-    digest = _wants_digest(emails)
-    if board and digest:
-        # D164: board mail for someone the elevation guard holds back goes
-        # to the backend (which swaps it for the notice), never into the
-        # weekly summary's subject lines.
-        from core import elevation
+    # Board and staff mail has its own digest and urgency rules (D133), checked
+    # above: a weekly summary of updates never delays it.
+    from core.email import sending_again
 
-        digest = {e: u for e, u in digest.items() if not elevation.mail_held(u)}
-    for user in digest.values():
+    digest = {} if board or time_bound else _wants_digest(emails)
+    for user in () if sending_again() else digest.values():
         DigestItem.objects.create(user=user, subject=subject[:200], link=link[:500])
     now = [e for e in sorted(emails) if e not in digest]
 
@@ -216,10 +223,10 @@ def send_update(
 
         from django.core.mail import EmailMessage
 
-        from core.email import mail_about
+        from core.email import mail_about, mail_audience
 
         block = mail_about(*about) if about else contextlib.nullcontext()
-        with block:
+        with block, mail_audience(audience):
             for email in now:
                 if email in reply_to or buttons:
                     message = EmailMessage(
@@ -236,7 +243,8 @@ def send_update(
                     send_mail(subject, body, None, [email], fail_silently=True)
 
     transaction.on_commit(go)
-    _push(now, subject=subject, link=link)
+    if not sending_again():
+        _push(now, subject=subject, link=link)
 
 
 def wants_weekly_digest(user) -> bool:
@@ -283,24 +291,38 @@ def send_now(
     urgent: bool = False,
     due=None,
     area: str = "",
+    about: tuple[str, int] | None = None,
 ) -> None:
     """Account notices that must not wait for a weekly digest: sent after the
     current transaction commits. ``board``: a board or staff notification;
-    a member on a board digest (D133) has it collected unless it is urgent."""
+    a member on a board digest (D133) has it collected unless it is urgent.
+    ``about``: ``core.email.mail_about``'s area and id."""
     if board:
         subject = board_subject(subject)
     emails = {e for e in emails if e}
+    audience = set(emails) if board else set()
     if board and emails:
         emails -= hold_for_board_digest(
             emails, subject=subject, body=body, area=area, urgent=urgent, due=due
         )
     emails = sorted(emails)
-    from core.email import is_signin_mail, signin_mail
+    import contextlib
 
-    signin = is_signin_mail()  # kept for the send after the commit (EXP-005)
+    from core.email import (
+        is_private_mail,
+        is_signin_mail,
+        mail_about,
+        mail_audience,
+        private_mail,
+        signin_mail,
+    )
+
+    # Kept for the send after the commit (EXP-005, D-SENT-LIST).
+    signin, private = is_signin_mail(), is_private_mail()
 
     def go():
-        with signin_mail(signin):
+        block = mail_about(*about) if about else contextlib.nullcontext()
+        with block, signin_mail(signin), private_mail(private), mail_audience(audience):
             for email in emails:
                 send_mail(subject, body, None, [email], fail_silently=True)
 

@@ -27,6 +27,7 @@ import re
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
 
@@ -261,9 +262,12 @@ def letter_values(letter: dict, mailing: Mailing, profile=None) -> dict[str, str
         }
     )
     if mailing.kind == MailingKind.TEMPLATE:
+        from comms.paper_statements import letter_account
         from ledger.services import paper_letter_values
 
-        values.update(paper_letter_values(letter["lot"]))
+        # The account the letter was prepared about, not the one open today: a
+        # sale before printing never puts the buyer's balance on it.
+        values.update(paper_letter_values(letter["lot"], account=letter_account(mailing, letter)))
     return {k: str(v) for k, v in values.items()}
 
 
@@ -360,7 +364,7 @@ def placeholders_for(kind: str) -> dict[str, str]:
 # --- Creating and recording -----------------------------------------------------------
 
 
-def _clean(subject: str, body: str) -> tuple[str, str]:
+def as_kept(subject: str, body: str) -> tuple[str, str]:
     from community.terms import term_text
 
     subject = " ".join((subject or "").split())[:200]
@@ -380,7 +384,7 @@ def preview(
     """The groups this would go to and the first letter, filled in, as text
     (nothing is recorded). Board and manager."""
     require(actor, "mail.print")
-    subject, body = _clean(subject, body)
+    subject, body = as_kept(subject, body)
     groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
     draft = _unsaved(defaults, subject, body, everyone, lot_id, groups)
     first = None
@@ -408,14 +412,23 @@ def refuse_unaddressed(groups) -> None:
 
 
 def preview_pdf(
-    *, actor, defaults: dict, subject: str, body: str, everyone: bool, lot_id: int | None
+    *,
+    actor,
+    defaults: dict,
+    subject: str,
+    body: str,
+    everyone: bool,
+    lot_id: int | None,
+    groups: list[dict] | None = None,
 ) -> tuple[bytes, int]:
     """(PDF, pages) of the letters as they would print, for review before the
     mailing is prepared (owner 2026-11-30): nothing is recorded, no barcodes
-    are given out. Board and manager."""
+    are given out. Board and manager. ``groups`` names the letters instead,
+    as for :func:`create_mailing`."""
     require(actor, "mail.print")
-    subject, body = _clean(subject, body)
-    groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
+    subject, body = as_kept(subject, body)
+    if groups is None:
+        groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
     if not groups:
         raise PaperMailError("Nobody to write to: no owner here gets paper.")
     refuse_unaddressed(groups)
@@ -483,6 +496,7 @@ def _unsaved(
                 # owners' notice, BUG-001) is kept with it: printing never
                 # falls back to the home they sold.
                 **({"address": g["address"]} if g.get("fixed") else {}),
+                **_about_account(defaults["kind"], g),
             }
             for g in groups
         ],
@@ -491,6 +505,17 @@ def _unsaved(
         consent_version=CONSENT_VERSION,
         letter_date=timezone.localdate(),
     )
+
+
+def _about_account(kind: str, group: dict) -> dict:
+    """A delinquency letter keeps the account it is about: its amount, its
+    account number and the statement it says is attached all follow it."""
+    if kind != MailingKind.TEMPLATE:
+        return {}
+    from ledger.accounts import current_account_id
+
+    account = group.get("account") or current_account_id(group["lot"].pk)
+    return {"account": int(account)} if account else {}
 
 
 def create_mailing(
@@ -507,8 +532,10 @@ def create_mailing(
     certified: bool = False,
     document: dict | None = None,
     receipt: bool | None = None,
+    by_portal: bool = False,
 ) -> Mailing:
-    """Record a mailing (append-only) with who it goes to as of now.
+    """Record a mailing (append-only) with who it goes to as of now. ``by_portal``: the
+    portal makes it by itself in ``actor``'s name, and the audit log says so (#590).
     ``groups`` (lot, people, names, address, as ``who_gets_paper`` returns
     them) names the letters instead, for people who are no longer owners on
     the deed (the notice to the previous owners after a transfer).
@@ -518,7 +545,7 @@ def create_mailing(
     document printed as the letter itself (comms/document_send.py);
     ``receipt``: whether a certified copy asks for a return receipt."""
     require(actor, "mail.print")
-    subject, body = _clean(subject, body)
+    subject, body = as_kept(subject, body)
     if groups is None:
         groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
     if not groups:
@@ -532,7 +559,7 @@ def create_mailing(
         mailing.save()
         record_event(
             "mailing.created",
-            actor=None if actor is SYSTEM else actor,
+            actor=None if actor is SYSTEM or by_portal else actor,
             request=request,
             target=mailing,
             metadata={
@@ -544,9 +571,61 @@ def create_mailing(
                 **({"enclosure": True} if enclosure else {}),
                 **({"document": str(document["kind"])} if document else {}),
                 **({"certified": True} if certified else {}),
+                **({"in_name_of": actor.pk} if by_portal and actor is not SYSTEM else {}),
             },
         )
     return mailing
+
+
+CASE_ACCOUNT_CLOSED = (
+    "The home was sold since this case was opened: it is about the previous owner's account, "
+    "so its letter cannot go to today's owners. Write to the previous owner from Former owners "
+    "still owing."
+)
+
+
+def case_account_closed(case) -> bool:
+    """The case is about an account that is not the home's open one. A sale recorded
+    after the case was opened counts whatever date it carries: until it was recorded,
+    the case could only be about the sellers. A sale still ahead, or one that fell
+    through, leaves the case with today's owners. A case that kept its account
+    (0.169) says it itself; the dates are for those from before."""
+    from community.models import Account
+    from ledger.accounts import case_account_id, current_account_id
+
+    if case_account_id(case) != current_account_id(case.lot_id):
+        return True
+    if case.account_id is not None:
+        return False
+    with system_access("collection case: sold since"):
+        return (
+            Account.objects.filter(
+                lot_id=case.lot_id,
+                closed_on__gt=F("opened_on"),
+                closed_on__lte=timezone.localdate(),
+                closed_recorded_at__gte=case.opened_at,
+            )
+        ).exists()
+
+
+def case_costs_misplaced(case) -> bool:
+    """A cost of the case would go to later owners although it is about the
+    sellers: their sale was recorded after the case, with a date before it. Never
+    for a case that kept its account: the cost goes there."""
+    from community.models import Account
+    from ledger.accounts import case_account_id, current_account_id
+
+    if case.account_id is not None:
+        return False
+    if case_account_id(case) is None and current_account_id(case.lot_id) is not None:
+        return True  # nobody's day: the entry would go to today's account
+    with system_access("collection case: sold since"):
+        return Account.objects.filter(
+            lot_id=case.lot_id,
+            closed_on__gt=F("opened_on"),
+            closed_on__lte=timezone.localdate(case.opened_at),
+            closed_recorded_at__gte=case.opened_at,
+        ).exists()
 
 
 def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
@@ -558,6 +637,9 @@ def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
     case = letter.case
     if case.state in ("closed", "referred"):
         raise PaperMailError("This case is closed or referred.")
+    if case_account_closed(case):
+        # Its letter goes to the owners of today, about their own account.
+        raise PaperMailError(CASE_ACCOUNT_CLOSED)
     defaults = source_defaults(template=letter.kind)
     with transaction.atomic():
         mailing = create_mailing(
@@ -597,28 +679,45 @@ def record_mailed(
     request=None,
     by_service: bool = False,
     by_combined: Mailing | None = None,
+    sender=None,
 ) -> MailingEvent:
     """Mailed on a date (not in the future), or not sent: once, append-only.
     A mailing sent through the print-and-mail service is closed by the
     service's own record (``by_service``), never by hand: DocuPost letters are
     still on their way to being accepted when the person clicks Send. A
     mailing carried by a combined mailing (D-COMBINE) is closed with it
-    (``by_combined``), never alone."""
+    (``by_combined``), never alone. ``sender``: who clicked Send, kept on the
+    record when the portal (SYSTEM) closes it after they left their role."""
     from comms import combine
 
     require(actor, "mail.print")
     if by_combined is None:
         combine.refuse_if_carried(mailing, error=PaperMailError)
+        if not by_service:
+            # Marking starts what follows a letter (a neighbor's days to answer), so it
+            # follows the send's own-matter rule; a combined mailing, each of its parts'.
+            from comms import print_mail
+
+            print_mail.refuse_own(
+                mailing, actor=actor, request=request, action="mark_mailed", error=PaperMailError
+            )
     if not by_service:
+        from comms import print_mail
         from comms.models import ProviderMailing
 
         with system_access("service mailing"):
             sent = ProviderMailing.objects.filter(mailing=mailing).exists()
-        if sent:
+        if sent and not print_mail.none_sent(mailing):
             raise PaperMailError(
                 "This mailing was sent through the print-and-mail service; it is marked when "
                 "the service reports it."
             )
+        if discard:
+            from comms import service_send
+
+            words = service_send.to_check_words(mailing)
+            if words:  # it may still be mailed
+                raise PaperMailError(words)
     if not discard:
         if mailed_on is None:
             raise PaperMailError("Enter the date it was mailed.")
@@ -632,12 +731,12 @@ def record_mailed(
                 mailing=mailing,
                 kind=MailingEventKind.DISCARDED if discard else MailingEventKind.MAILED,
                 mailed_on=None if discard else mailed_on,
-                recorded_by=actor,
+                recorded_by=sender or actor,
                 combined=by_combined,
             )
             record_event(
                 "mailing.mailed",
-                actor=actor,
+                actor=None if actor is SYSTEM else actor,
                 request=request,
                 target=mailing,
                 metadata={
@@ -658,10 +757,18 @@ def record_mailed(
                     by=None
                     if by_service or not getattr(actor, "is_authenticated", False)
                     else actor,
+                    sender=next(
+                        (u for u in (sender, actor) if getattr(u, "is_authenticated", False)), None
+                    ),
                 )
             if combine.is_combined(mailing):
                 combine.close_parts(
-                    mailing, event, actor=actor, request=request, by_service=by_service
+                    mailing,
+                    event,
+                    actor=actor,
+                    request=request,
+                    by_service=by_service,
+                    sender=sender,
                 )
             if not discard:
                 # D-PAPERFEE (owner 2026-12-17): the board's fee on each
@@ -952,6 +1059,31 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
     return pages
 
 
+def _own_page_part(mailing: Mailing, letter: dict, profile) -> tuple:
+    """The letter as a ``core.pdf.render_parts`` part that starts on its own
+    first page (STAMPED, D-ONE-SHEET): the service prints both addresses there."""
+    from comms import paper_fee
+
+    values = letter_values(letter, mailing, profile)
+    signature = list((profile.letter_signature or "").splitlines()) or [
+        profile.legal_name,
+        "Board of Directors",
+    ]
+    paras = pdf.letter_opening(
+        recipient=[letter["owner_names"], *letter["address"].splitlines()],
+        date=_long(mailing.letter_date),
+        before_subject=["CERTIFIED AND REGULAR MAIL"] if certified(mailing) else (),
+        subject=pdf.plain(f"RE: {fill(mailing.subject, values)}"),
+        salutation=pdf.plain(f"Dear {values['salutation']}:"),
+    )
+    paras += pdf.paragraphs(pdf.plain(fill(mailing.body, values)))
+    paras += pdf.letter_closing([pdf.plain(x) for x in signature])
+    paras += pdf.prefer_email_box(
+        prefer_email_kind(mailing), paper_fee.letter_words(mailing, letter)
+    )
+    return ("flow", paras, pdf.HOUSE_MARGIN)
+
+
 def _continued(letter: dict, mailing: Mailing):
     """The small line at the top of a letter's next page."""
     return pdf.Text(
@@ -1034,11 +1166,22 @@ def letters_pdf(
         # Each letter, then its enclosure, padded as one piece (one envelope).
         parts: list = []
         total = 0
+        # Only the copy to be mailed by hand carries a pay code, as in a batch.
+        final = not first_only and _printing_for_mail(mailing, only)
         for letter in letters:
-            own = _letter_pages(mailing, letter, conf, profile, bars.get(letter["index"]))
-            extra = letter_enclosure(mailing, letter)
-            parts.append(("placed", own))
-            count = len(own)
+            bar = bars.get(letter["index"])
+            # Only a letter has a place for the tracking barcode; the first letter shown by
+            # itself has no barcode yet, and looks as the printed ones will (SIR-505).
+            by_itself = goes_alone(mailing) if first_only else statement_alone(mailing) and not bar
+            alone = _alone_part(mailing, letter, final=final) if by_itself else None
+            if alone is not None:
+                parts.append(alone)
+                count, extra = pdf.part_pages(alone), None
+            else:
+                own = _letter_pages(mailing, letter, conf, profile, bar)
+                extra = letter_enclosure(mailing, letter, final=final)
+                parts.append(("placed", own))
+                count = len(own)
             if extra is not None:
                 parts.append(extra)
                 count += pdf.part_pages(extra)
@@ -1091,6 +1234,8 @@ def _printing_for_mail(mailing: Mailing, only) -> bool:
     not take, printed to mail by hand)."""
     from comms import print_mail, service_send
 
+    if only and print_mail.held_to_print(mailing, only):
+        return True  # a held statement (D-ONE-SHEET): mailed by hand after the others
     if closing_event(mailing) is not None:
         return False
     if service_send.pending(mailing) is not None:
@@ -1148,9 +1293,10 @@ def one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tu
 
 def _one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tuple[bytes, int]:
     """(PDF, pages) of one letter alone, without the tracking barcode: what
-    the print-and-mail service prints (it adds its own address page and
-    barcode). A mailing with an enclosure: the letter, then the enclosure's
-    pages, in one piece. A document mailing: the document (``final``: the
+    the print-and-mail service prints (it adds the barcode and its own
+    address page, or prints the addresses on a letter laid out for that,
+    ``core.pdf.STAMPED``). A mailing with an enclosure: the letter, then the
+    enclosure's pages, in one piece. A document mailing: the document (``final``: the
     copy the service prints, not an estimate). A combined mailing: the
     envelope's documents one after another (D-COMBINE)."""
     if mailing.kind == MailingKind.COMBINED:
@@ -1162,13 +1308,30 @@ def _one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> t
         if data is None:
             raise PaperMailError("This letter's document can no longer be made.")
         return data, _pdf_pages(data)
+    if statement_alone(mailing):
+        part = _alone_part(mailing, letter, final=final)
+        if part is None:
+            raise PaperMailError("This letter's statement can no longer be made.")
+        return pdf.render_parts([part], title=f"Paper mail {mailing.pk}"), pdf.part_pages(part)
     conf, profile = settings(), _profile()
+    if pdf.current_layout() == pdf.STAMPED:
+        if mailing.kind == MailingKind.STATEMENT:
+            # The statement is the letter: no covering page (D-ONE-SHEET).
+            from comms import paper_statements
+
+            parts = [paper_statements.statement_part(mailing, letter, final=final)]
+        else:
+            parts = [_own_page_part(mailing, letter, profile)]
+            extra = letter_enclosure(mailing, letter, final=final)
+            parts += [] if extra is None else [extra]
+        data = pdf.render_parts(parts, title=f"Paper mail {mailing.pk}")
+        return data, sum(pdf.part_pages(part) for part in parts)
     pages = _letter_pages(mailing, letter, conf, profile, None)
     # A statement batch: the covering letter ("Your account statement is
     # enclosed"), then that home's statement; before 0.70.0 the service got
     # the letter alone (owner 2026-12-04). A delinquency notice: the letter,
     # then the statement it says is attached.
-    extra = letter_enclosure(mailing, letter)
+    extra = letter_enclosure(mailing, letter, final=final)
     if extra is not None:
         data = pdf.render_parts([("placed", pages), extra], title=f"Paper mail {mailing.pk}")
         return data, len(pages) + pdf.part_pages(extra)
@@ -1210,20 +1373,67 @@ def carries_enclosure(mailing: Mailing) -> bool:
     )
 
 
-def letter_enclosure(mailing: Mailing, letter: dict):
+def statement_alone(mailing: Mailing) -> bool:
+    """One home's or a former owner's statement sent on its own: the statement is
+    the letter, with no page before it that says it is enclosed (#538). A mailing
+    prepared before that keeps its letter."""
+    spec = (mailing.shared_values or {}).get(ENCLOSURE)
+    return mailing.kind == MailingKind.LETTER and isinstance(spec, dict) and bool(spec.get("alone"))
+
+
+def goes_alone(mailing: Mailing) -> bool:
+    """That statement, printed with no letter: the tracking barcode, if used, needs
+    one, never on the print-and-mail service's own copy."""
+    from comms.print_mail import provider_mailing
+
+    if not statement_alone(mailing):
+        return False
+    if provider_mailing(mailing) is not None:
+        return True
+    with system_access("paper mail: a statement's tracking"):
+        return not (settings().barcode_on or MailPiece.objects.filter(mailing=mailing).exists())
+
+
+def _alone_part(mailing: Mailing, letter: dict, *, final: bool = False):
+    """That statement as a ``core.pdf.render_parts`` part, addressed in the layout
+    in use; None when it can no longer be made. ``final``: the copy that is
+    mailed, the only one with a pay code of its own (D-PAY-CODE)."""
+    from comms import paper_fee
+    from community.services import mailing_enclosure
+    from payments.pay_codes import issuing_for
+
+    by_certified = certified(mailing)
+    with issuing_for(mailing):
+        found = mailing_enclosure(
+            mailing.shared_values[ENCLOSURE],
+            pay_code=final,
+            to=(letter["owner_names"], letter["address"]),
+            side=("Certified and regular mail",) if by_certified else (),
+            certified=by_certified,
+            paper_fee=paper_fee.letter_words(mailing, letter),
+        )
+    if found is None:
+        return None
+    paras, margin = found
+    return ("flow", paras, margin)
+
+
+def letter_enclosure(mailing: Mailing, letter: dict, *, final: bool = False):
     """What prints after this letter in the same envelope, as a
     ``core.pdf.render_parts`` part, or None: every path that prints or sends
     a letter (download, print-and-mail service) takes it from here. Laid
-    out plain (D180): only the letter's first page sits in the window."""
+    out plain (D180): only the letter's first page sits in the window.
+    ``final``: the copy that goes in the mail (a statement's pay code is made
+    only then, never for a preview or a page count; catch-up #329, SIR-512)."""
     with pdf.plain_layout():
-        return _letter_enclosure(mailing, letter)
+        return _letter_enclosure(mailing, letter, final=final)
 
 
-def _letter_enclosure(mailing: Mailing, letter: dict):
+def _letter_enclosure(mailing: Mailing, letter: dict, *, final: bool = False):
     if mailing.kind == MailingKind.STATEMENT:
         from comms import paper_statements
 
-        return paper_statements.statement_part(mailing, letter)
+        return paper_statements.statement_part(mailing, letter, final=final)
     if encloses_statement(mailing):
         from comms.paper_statements import letter_account
         from ledger.letters import STATEMENT_MARGIN
@@ -1245,19 +1455,22 @@ def _letter_enclosure(mailing: Mailing, letter: dict):
         from governance import amendment_paper
 
         return amendment_paper.enclosure_part(mailing, letter)
-    return enclosure_part(mailing)
+    return enclosure_part(mailing, final=final)
 
 
-def enclosure_part(mailing: Mailing):
+def enclosure_part(mailing: Mailing, *, final: bool = False):
     """("flow", paragraphs, margin) printed after each letter, or None. The
     enclosure is made again from its ids (never stored as text); it carries
-    no envelope address: only the letter's first page sits in the window."""
+    no envelope address: only the letter's first page sits in the window.
+    ``final``: as in ``letter_enclosure``."""
     spec = (mailing.shared_values or {}).get(ENCLOSURE)
     if not spec:
         return None
     from community.services import mailing_enclosure
+    from payments.pay_codes import issuing_for
 
-    found = mailing_enclosure(spec)
+    with issuing_for(mailing):
+        found = mailing_enclosure(spec, pay_code=final)
     if found is None:
         return None
     paragraphs, margin = found

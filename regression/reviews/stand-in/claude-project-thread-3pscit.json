@@ -1,0 +1,430 @@
+{
+ "branch": "claude/project-thread-3pscit",
+ "reviewed_commit": "4e30b8d6dc350bc4e1cb10250d1c658261f704ef",
+ "reviewed_at": "2026-12-23 07:17 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A co-owner whose 'yearly payment was not made' email failed is never emailed again when another owner's went",
+   "file": "payments/autopay.py",
+   "line": 1400,
+   "outcome": "fixed",
+   "note": "each address whose own email failed is tried again"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The lapsed-payment email is retried every hour for a week with no cap, also after a failure where the email may have gone",
+   "file": "payments/autopay.py",
+   "line": 1398,
+   "outcome": "fixed",
+   "note": "once a day, only an address with a recorded failure"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "House addresses in words with a counted word in the street name still reach the AI for way, run, view, farms, and for house numbers two to nine",
+   "file": "community/assistant.py",
+   "line": 481,
+   "outcome": "fixed",
+   "note": "every counted word is kept out before court, hollow, ridge and place; the rest of the lower-case forms stay as before on purpose, since they are far more often counts"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The re-sent 'yearly payment was not made' email skips the autopay-status checks the first send makes",
+   "file": "payments/autopay.py",
+   "line": 1385,
+   "outcome": "fixed",
+   "note": "the resend passes every check of the first send"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A co-owner whose email failed is never emailed again when the other owner's went",
+   "file": "payments/autopay.py",
+   "line": 1400,
+   "outcome": "fixed",
+   "note": "each address whose own email failed is tried again"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Plain counts before 'court', 'hollow' or 'ridge' are now removed from questions to the assistant",
+   "file": "community/assistant.py",
+   "line": 497,
+   "outcome": "fixed",
+   "history": [
+    "fixed: per, use, each and similar words are no street name"
+   ],
+   "note": "the common verbs after a counted person (reserve, book, visit, play and others) are left alone"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Posting interest by button to a seller's closed account is not seen as the seller's own matter",
+   "file": "ledger/interest.py",
+   "line": 280,
+   "outcome": "fixed",
+   "history": [
+    "fixed: the account is asked too, not only the home"
+   ],
+   "note": "recorded on the account when the home is not theirs"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The second try's date is still hidden when the board approves more than ten days after the decline",
+   "file": "payments/autopay.py",
+   "line": 3039,
+   "outcome": "fixed",
+   "note": "uses _second_try_open like the retry itself"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The new 'autopay_lapsed' email tag is unknown to the send log's words and own-matter withholding",
+   "file": "payments/autopay.py",
+   "line": 1411,
+   "outcome": "fixed",
+   "note": "in ABOUT_WORDS and ABOUT_ITEMS"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Interest the sole board member posts on their own sold home's account is not recorded as approved alone",
+   "file": "ledger/interest.py",
+   "line": 280,
+   "outcome": "fixed",
+   "note": "recorded on the account when the home is not theirs"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "An owner whose email address is corrected after the failure is never told the yearly payment was not made",
+   "file": "payments/autopay.py",
+   "line": 1415,
+   "outcome": "fixed",
+   "note": "an address that takes the failed one's place is written to"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A board member who sold the home still sees the send record of their own 'yearly payment not made' email",
+   "file": "comms/testmail.py",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "the alert itself is judged, with its date"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Number patterns swallow the digits after a phone or account number, so a drafted motion can carry a wrong amount or lose its year",
+   "file": "community/assistant.py",
+   "line": 201,
+   "outcome": "fixed",
+   "note": "read group by group in core/contact_numbers.py, tested"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The 'iban' label never matches a real IBAN, so its account digits still reach the AI",
+   "file": "community/assistant.py",
+   "line": 206,
+   "outcome": "fixed",
+   "note": "read group by group in core/contact_numbers.py, tested"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A ledger account number followed by a year or date is taken for a private account number",
+   "file": "community/assistant.py",
+   "line": 207,
+   "outcome": "fixed",
+   "note": "read group by group in core/contact_numbers.py, tested"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The foreign-number pattern also swallows the figure after the phone number, so an amount, year or date is lost or cut",
+   "file": "community/assistant.py",
+   "line": 199,
+   "outcome": "fixed",
+   "note": "read group by group in core/contact_numbers.py, tested"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Books accounts with a year, and small changes with years, are taken for account or phone numbers",
+   "file": "community/assistant.py",
+   "line": 205,
+   "outcome": "fixed",
+   "note": "read group by group in core/contact_numbers.py, tested"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Common ways to write a foreign, card or account number still reach the AI",
+   "file": "community/assistant.py",
+   "line": 205,
+   "outcome": "fixed",
+   "note": "read group by group in core/contact_numbers.py, tested"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "An account number whose first groups look like a date or two years is let through whole",
+   "file": "community/assistant.py",
+   "line": 208,
+   "outcome": "fixed",
+   "note": "read group by group in core/contact_numbers.py, tested"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "The sole board member is told to confirm and try again on a check that is already closed",
+   "file": "operations/vendor_checks.py",
+   "line": 322,
+   "outcome": "fixed",
+   "note": "the sole board member reads the check's own state"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "A date with a two-digit year, or two dates joined by a dash, after 'account' or 'policy' is taken for an account number",
+   "file": "core/contact_numbers.py",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "in core/contact_numbers.py, each example is a test"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "A plain amount with cents right after 'account', 'loan' or 'policy' is taken for an account number",
+   "file": "core/contact_numbers.py",
+   "line": 67,
+   "outcome": "fixed",
+   "note": "in core/contact_numbers.py, each example is a test"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "Four figures of four digits in a row are taken for a card number, and 'FY26' with figures for an IBAN",
+   "file": "core/contact_numbers.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "in core/contact_numbers.py, each example is a test"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "The figure after a phone or account number is still swallowed when it is a plain count (SIR-513, SIR-514)",
+   "file": "core/contact_numbers.py",
+   "line": 71,
+   "outcome": "fixed",
+   "note": "in core/contact_numbers.py, each example is a test"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "The second of two account numbers, and a number a few words or a bracket after 'account', still reach the AI (SIR-515)",
+   "file": "core/contact_numbers.py",
+   "line": 17,
+   "outcome": "fixed",
+   "note": "in core/contact_numbers.py, each example is a test"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "A 2xx Cloudflare reply that is not a JSON object now counts as success, so the old DNS records are not put back",
+   "file": "infra/cloudflare/apply.py",
+   "line": 128,
+   "outcome": "fixed",
+   "note": "Done only when Cloudflare answers success true; any other shape is an ApiError, so the old records come back"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "A plain figure at the start of the next line is now swallowed or cut in two after an account number",
+   "file": "core/contact_numbers.py",
+   "line": 108,
+   "outcome": "fixed",
+   "note": "A number crosses a line break only when the next line starts with three digits or more that are no date, amount, count, range or list number; after one group only when the line is full"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "A card or account number broken after ten digits, or a card without a label, still reaches the AI in part or whole",
+   "file": "core/contact_numbers.py",
+   "line": 73,
+   "outcome": "fixed",
+   "note": "A card's last four, unlabelled cards and IBANs over two lines, no-break spaces and indentation"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "medium",
+   "title": "The new pattern for a number below its label takes quadratic time on a run of spaces, and one caller has no length limit before it",
+   "file": "core/contact_numbers.py",
+   "line": 45,
+   "outcome": "fixed",
+   "note": "Possessive spaces; the topic's raw length is refused first; a test with the slow text, and 60,000 mixed texts of 8,000 characters took 16 ms at most."
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "A number below its label still reaches the AI when it is in quotes or brackets, or is the second in a list",
+   "file": "core/contact_numbers.py",
+   "line": 39,
+   "outcome": "fixed",
+   "note": "Brackets, quotes and a bulleted list are read; tests."
+  },
+  {
+   "id": "SIR-528",
+   "severity": "low",
+   "title": "After 'account number', a time, a tally or a range at the start of the next line is now cut in two (SIR-524)",
+   "file": "core/contact_numbers.py",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "Tallies, times, ranges and dates of the next line stay whole; tests."
+  },
+  {
+   "id": "SIR-529",
+   "severity": "low",
+   "title": "After 'account number 6100', the figure that starts the next line is now swallowed (SIR-524)",
+   "file": "core/contact_numbers.py",
+   "line": 146,
+   "outcome": "fixed",
+   "note": "After one group only, a figure followed by a word is not read on; tests."
+  },
+  {
+   "id": "SIR-530",
+   "severity": "low",
+   "title": "Books accounts below 'Account numbers' or 'by account number' are now taken for a bank account number",
+   "file": "core/contact_numbers.py",
+   "line": 41,
+   "outcome": "fixed",
+   "note": "Four-digit lists below a plural or 'by account number' heading stay; tests."
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A seller who kept a payment plan and paid it off at closing is charged interest after the sale",
+   "file": "ledger/interest.py",
+   "line": 223,
+   "outcome": "fixed",
+   "note": "385dce94"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The Annual Board Letter check no longer catches some grouped account numbers that 0.171.0 refused",
+   "file": "governance/letter_facts.py",
+   "line": 1299,
+   "outcome": "fixed",
+   "note": "385dce94"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Grouped account numbers after a bank's name, a bracket or a dash are no longer kept from the AI in letter notes (caught in 0.171.0), nor in motions and questions",
+   "file": "core/contact_numbers.py",
+   "line": 28,
+   "outcome": "catch-up",
+   "note": "letter check fixed; the older gap in motions and questions is low",
+   "issue": "#530"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "In a question to the assistant, line breaks are removed before the account-number check, so a number below a longer label still goes to the AI",
+   "file": "community/assistant.py",
+   "line": 1926,
+   "outcome": "fixed",
+   "note": "385dce94"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "The letter's privacy check lets through grouped account numbers that 0.171.0 refused",
+   "file": "core/contact_numbers.py",
+   "line": 35,
+   "outcome": "fixed",
+   "note": "385dce94"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Document passages are cleaned line by line, so a number below its label or broken over two lines still goes to the AI",
+   "file": "community/assistant.py",
+   "line": 889,
+   "outcome": "fixed",
+   "note": "385dce94"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "low",
+   "title": "A phone number with two spaces or a line break inside it now reaches the AI",
+   "file": "community/assistant.py",
+   "line": 429,
+   "outcome": "fixed",
+   "note": "385dce94"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "low",
+   "title": "After 'The motion now has the new ones: check it and send it again', the box still holds the old motion, and sending it is refused",
+   "file": "governance/agenda_views.py",
+   "line": 494,
+   "outcome": "fixed",
+   "note": "385dce94"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "low",
+   "title": "A refund request shows Approve, and My items asks for it, to a board member whom approving now refuses",
+   "file": "payments/refund_requests.py",
+   "line": 456,
+   "outcome": "fixed",
+   "note": "385dce94"
+  },
+  {
+   "id": "SIR-534",
+   "severity": "low",
+   "title": "A number typed with extra spaces reaches the AI",
+   "file": "community/assistant.py",
+   "line": 1975,
+   "outcome": "fixed",
+   "note": "385dce94"
+  },
+  {
+   "id": "SIR-535",
+   "severity": "low",
+   "title": "A plan approved after the posting day and ended since holds off that month's interest",
+   "file": "ledger/payment_plans.py",
+   "line": 557,
+   "outcome": "fixed",
+   "note": "385dce94"
+  },
+  {
+   "id": "SIR-536",
+   "severity": "low",
+   "title": "The motion is swapped for the new figures after any refusal",
+   "file": "governance/agenda_views.py",
+   "line": 448,
+   "outcome": "fixed",
+   "note": "385dce94"
+  },
+  {
+   "id": "SIR-537",
+   "severity": "low",
+   "title": "Two dates after the word account are refused as an account number",
+   "file": "governance/letter_facts.py",
+   "line": 1262,
+   "outcome": "fixed",
+   "note": "385dce94"
+  }
+ ]
+}

@@ -2,13 +2,13 @@
 {% load portal volunteering_tags %}
 {% block title %}Volunteering · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>Volunteering</h1><p class="subtitle">Every volunteer activity: who covers each turn, where the gaps are, and the record of work done.</p></div>
+  <div class="page-head"><div><h1>Volunteering</h1><p class="subtitle">Every volunteer activity: who signed up, where the gaps are, and the record of work done.</p></div>
     <div class="actions">{% if can_create %}<a class="btn" href="{% url 'volunteer_new' %}">{% icon "plus" %} New activity</a>{% endif %}
       {% if can_adopt %}<a class="btn secondary" href="{% url 'volunteer_terms_adopt' %}">{% icon "signature" %} Volunteer terms</a>{% endif %}</div></div>
   {% volunteer_notice %}
   <section class="card"><h2>Activities</h2>
     {% if rows %}<ul class="list">{% for row in rows %}<li><div class="grow"><div class="title"><a href="{% url 'volunteer_manage' row.activity.pk %}">{{ row.activity.title }}</a></div>
-      <div class="small muted">{% if row.activity.committee %}{{ row.activity.committee.name }}{% else %}The board{% endif %} · {{ row.activity.season_start|date:"M j" }} to {{ row.activity.season_end|date:"M j, Y" }}{% if row.season %} · {{ row.season.taken }} of {{ row.season.total }} taken{% if row.season.open_ahead %} · {{ row.season.open_ahead|length }} open{% endif %}{% endif %}</div></div>
+      <div class="small muted">{% if row.activity.committee %}{{ row.activity.committee.name }}{% else %}The board{% endif %} · {% if row.activity.kind == "turns" %}{{ row.activity.season_start|date:"M j" }} to {{ row.activity.season_end|date:"M j, Y" }}{% elif row.activity.kind == "shifts" %}{% if row.shifts %}{{ row.shifts.shifts }} shift{{ row.shifts.shifts|pluralize }} ahead, first {{ row.shifts.first|date:"M j" }} · {{ row.shifts.taken }} of {{ row.shifts.needed }} signed up{% else %}no shifts ahead{% endif %}{% else %}{{ row.calls.helpers }} on the list{% if row.calls.open %} · {{ row.calls.open }} request{{ row.calls.open|pluralize }} open{% endif %}{% endif %}{% if row.season %} · {{ row.season.taken }} of {{ row.season.total }} taken{% if row.season.open_ahead %} · {{ row.season.open_ahead|length }} open{% endif %}{% endif %}</div></div>
       {% status row.activity.state row.activity.get_state_display %}</li>{% endfor %}</ul>
     {% else %}{% include "partials/empty.html" with icon="rota" title="No volunteer activities yet" %}{% endif %}
   </section>

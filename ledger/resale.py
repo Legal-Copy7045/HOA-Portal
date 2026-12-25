@@ -324,6 +324,7 @@ class Facts:
     other_credit_cents: int  # any other credit on the account (not a surplus credit)
     other_fees: str | None
     capital_contribution: object
+    capital_contribution_later: str
     capital: list[tuple[int, list[tuple[str, int]]]]  # (fiscal year, items) x 3
     capital_typed: str
     reserve_cents: int | None
@@ -495,7 +496,12 @@ def facts(
         surplus_cents=surplus,
         other_credit_cents=max(credit - surplus, 0),
         other_fees=_explicit(obj.other_fees),
-        capital_contribution=capital_contribution.terms(),
+        capital_contribution=capital_contribution.terms(
+            capital_contribution.resale_date(obj.expected_settlement)
+        ),
+        capital_contribution_later=capital_contribution.later_words(
+            capital_contribution.resale_date(obj.expected_settlement)
+        ),
         capital=services.resale_capital_by_year(today),
         capital_typed=_text(profile.resale_capital_expenditures),
         reserve_cents=pos.reserve if plan_typed else None,

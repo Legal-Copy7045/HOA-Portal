@@ -15,11 +15,13 @@ sending) or from ``with mail_kind("notice"):`` around the send.
 The relay is the SMTP server in the EMAIL_* settings, or SMTP2Go's or Amazon SES's
 HTTP API with ``EMAIL_PROVIDER=smtp2go`` / ``ses`` (comms/smtp2go.py,
 comms/ses.py; no VERP sender then: the provider handles bounces itself and
-reports them through its API).
+reports them through its API). With SES chosen and an SMTP2Go key saved,
+SMTP2Go sends what SES cannot take (comms/email_backup.py).
 Every message handed to the relay is recorded as an ``OutgoingEmail`` (the
 token, the relay's message id, the kind, ``with mail_about("arc_decision",
 pk):`` and the recipient's keyed hash; never the address or text), so its
-delivery can be shown later (comms/delivery.py).
+delivery can be shown later (comms/delivery.py). Its subject and shortened
+addresses are kept apart, for a limited time (D-SENT-LIST, comms/sent_detail.py).
 """
 
 from __future__ import annotations
@@ -42,6 +44,9 @@ class EmailUnavailable(Exception):
 
 
 FAILURE_CACHE_KEY = "email:last_failure"
+# The same without sign-in mail, for the pages of someone not signed in: a code asked for there
+# must not change them, or they would tell which addresses have a login (catch-up #407).
+TROUBLE_CACHE_KEY = "email:trouble"
 
 KIND_HEADER = "X-Portal-Kind"
 REF_HEADER = "X-Portal-Ref"
@@ -67,6 +72,76 @@ def signin_mail(on: bool = True):
 
 def is_signin_mail() -> bool:
     return _signin.get()
+
+
+# D-SENT-LIST: mail about someone's own login ("your password was changed"):
+# its subject is never kept for the board's list of sent email.
+_private: ContextVar[bool] = ContextVar("portal_private_mail", default=False)
+# Everyone a board or staff email was meant for, those on a digest included.
+# On the list of sent email its subject shows only to them.
+_audience: ContextVar[tuple[str, ...]] = ContextVar("portal_mail_audience", default=())
+
+
+@contextlib.contextmanager
+def private_mail(on: bool = True):
+    """Mark the emails sent inside the block as private to the person: the
+    list of sent email never keeps their subject."""
+    token = _private.set(bool(on))
+    try:
+        yield
+    finally:
+        _private.reset(token)
+
+
+def is_private_mail() -> bool:
+    return _private.get()
+
+
+@contextlib.contextmanager
+def mail_audience(addresses):
+    """Everyone the emails sent inside the block were meant for (one message
+    goes to each), before anyone's copy was held for a digest."""
+    token = _audience.set(tuple(sorted({a for a in addresses if a})))
+    try:
+        yield
+    finally:
+        _audience.reset(token)
+
+
+class Tried:
+    """What became of the emails sent inside ``mail_tried()``. ``lost``: the mail
+    service failed and nobody got any of them, so what they were about isn't told yet
+    (one held for a digest or by the message hold is neither)."""
+
+    def __init__(self, again: bool = False):
+        self.sent = self.failed = 0
+        self.again = again
+
+    @property
+    def lost(self) -> bool:
+        return bool(self.failed) and not self.sent
+
+
+_tried: ContextVar[Tried | None] = ContextVar("mail_tried", default=None)
+
+
+@contextlib.contextmanager
+def mail_tried(again: bool = False):
+    """Count what the mail service took and refused inside the block, also from senders
+    that fail silently: a reminder marks itself sent only when it was not ``lost``.
+    ``again``: a second try of the same notice, whose digest lines and phone
+    notifications are there already (``comms.notify`` adds none)."""
+    counts = Tried(again)
+    token = _tried.set(counts)
+    try:
+        yield counts
+    finally:
+        _tried.reset(token)
+
+
+def sending_again() -> bool:
+    counts = _tried.get()
+    return counts is not None and counts.again
 
 
 @contextlib.contextmanager
@@ -193,6 +268,11 @@ def tag(message):
     tagged.portal_kind = kind
     tagged.portal_about = _about.get()
     tagged.portal_intended = list(message.recipients())
+    # D-SENT-LIST: for the list of sent email, as the caller wrote it (before
+    # a test system's or the redirect's own words are added).
+    tagged.portal_subject = str(message.subject or "")
+    tagged.portal_private = _signin.get() or _private.get() or kind == ACCOUNT
+    tagged.portal_audience = _audience.get()
     # D178: what the caller built, before its HTML and bounce token, so a
     # message the pre-launch message hold keeps can be sent again as it was.
     tagged.portal_original = message
@@ -234,7 +314,12 @@ def _note_failure(exc: Exception) -> None:
     # The type and code only: messages can carry addresses (CLAUDE.md logging rule).
     logger.warning("email.send_failed", extra={"exc_type": type(exc).__name__, "code": code})
     try:
+        from comms import email_api
+
+        code = email_api.failure_note(code, exc)
         cache.set(FAILURE_CACHE_KEY, (timezone.now().isoformat(), code), 86400)
+        if not is_signin_mail():
+            cache.set(TROUBLE_CACHE_KEY, timezone.now().isoformat(), 86400)
     except Exception:  # recording a failure must not fail the request
         logger.warning("email.failure_not_recorded")
     try:
@@ -252,6 +337,8 @@ def _note_recovery() -> None:
 
     try:
         cache.delete(FAILURE_CACHE_KEY)
+        if not is_signin_mail():
+            cache.delete(TROUBLE_CACHE_KEY)
     except Exception:  # clearing must not fail the send
         logger.warning("email.recovery_not_recorded")
 
@@ -307,7 +394,8 @@ _SMTP_KWARGS = ("host", "port", "username", "password", "use_tls", "use_ssl")
 class RedirectingBackend(BaseEmailBackend):
     """Sends through the one chosen method only (owner's report, 0.48.0):
     SMTP2Go's API or the SMTP relay, whichever ``EMAIL_PROVIDER`` names, the
-    other's settings never mixed in, so having both set up is harmless."""
+    other's settings never mixed in, so having both set up is harmless. The one
+    exception is Amazon SES's backup (comms/email_backup.py)."""
 
     def __init__(self, fail_silently: bool = False, **kwargs):
         super().__init__(fail_silently=fail_silently)
@@ -344,6 +432,8 @@ class RedirectingBackend(BaseEmailBackend):
             sent = self._send(email_messages)
         except (OSError, smtplib.SMTPException, EmailApiError) as exc:
             _note_failure(exc)
+            if (counts := _tried.get()) is not None:
+                counts.failed += 1
             if self.fail_silently:
                 return 0
             raise EmailUnavailable from exc
@@ -395,6 +485,10 @@ class RedirectingBackend(BaseEmailBackend):
         messages = mailhold.hold_emails(messages)
         if not messages:
             return 0
+        from comms import email_backup
+
+        if email_backup.ready():  # D-EMAIL-BACKUP: SES, or SMTP2Go when SES cannot
+            return _tally(messages, email_backup.send(messages, fail_silently=self.fail_silently))
         try:
             sent = self._inner.send_messages(messages)
         except Exception as exc:
@@ -406,7 +500,16 @@ class RedirectingBackend(BaseEmailBackend):
         refused = [m for m in messages if getattr(m, "send_refused", "")]
         if refused:  # an API relay asked to fail silently
             _record_refused(refused)
-        return sent
+        return _tally(messages, sent)
+
+
+def _tally(messages, sent) -> int:
+    """Count for ``mail_tried`` what was handed to the mail service and what it took.
+    A silent send raises nothing: the messages it did not take are the failed ones."""
+    if (counts := _tried.get()) is not None:
+        counts.sent += sent or 0
+        counts.failed += max(0, sum(1 for m in messages if m.recipients()) - (sent or 0))
+    return sent
 
 
 def _record_refused(messages) -> None:

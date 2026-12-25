@@ -57,6 +57,8 @@ class Item:
     # An approval that "Decisions waiting for you" can record with the
     # others under one confirmation (core/batch_decisions.py): (kind, id).
     decision: tuple = ()
+    # What the item's words show of it (``batch_decisions.Kind.version``), read with them.
+    seen: str = ""
     # "owe": a balance due on the person's own account (the dashboard's
     # "What you owe" card, D133).
     kind: str = ""
@@ -131,7 +133,7 @@ MY_ITEMS_PERMISSIONS = (
 AREA_NAV = {
     "Resolutions and policies": "resolutions",
     "Board agenda": "board_agenda",
-    "Annual Board Letter": "presidents_letters",
+    "Board letters": "board_letters",
     "Invoices": "invoices",
     # Decisions waiting for you (D134) is not in the sidebar: My items' total.
     "Second approvals": "approvals",
@@ -175,7 +177,6 @@ AREA_NAV = {
 AREA_ICONS = {
     "Resolutions and policies": "pencil",
     "Board agenda": "list",
-    "Annual Board Letter": "feather",
     "My home": "home",
     "Owner requests": "message",
     "Second approvals": "check-circle",
@@ -202,6 +203,7 @@ AREA_ICONS = {
     "Setup": "sliders",
     "Paper mail": "paper-mail",
     "Signatures": "pencil",
+    "Board letters": "email",
     "Review moderation": "flag",
     "Committees": "users",
     "Incidents": "alert",
@@ -219,7 +221,7 @@ AREAS = [
     "Second approvals",
     "Board agenda",
     "Resolutions and policies",
-    "Annual Board Letter",
+    "Board letters",
     "Invoices",
     "Homes and owners",
     "Common area bookings",
@@ -438,7 +440,12 @@ def items_for(user) -> list[Item]:
                     nav="approvals",
                 )
             )
-    if can(user, "seat.manage"):
+    from core import setup_mode
+
+    # Stand-in SIR-1102: not while setting up (a Blank start seats the first board
+    # member before the register import has linked anyone's home). Setup mode entered
+    # again later is no such time (catch-up #416).
+    if can(user, "seat.manage") and not setup_mode.first_setup():
         # Board members selling their home resign first (D66): an
         # owner-elected seat whose holder no longer owns a home here (every
         # new seat is owner-elected since 0.88.0; seats stored before as
@@ -601,7 +608,8 @@ def items_for(user) -> list[Item]:
                         f"Mail a paper reminder: request #{r.pk} · {r.title}",
                         f"{len(due)} neighbor{'' if len(due) == 1 else 's'} without a portal "
                         "login: print the acknowledgment form and mail it",
-                        reverse("arc_signoff_form", args=[r.pk]),
+                        # Without the plans and photos, like the copy the portal mails.
+                        reverse("arc_signoff_form", args=[r.pk]) + "?files=0",
                         "info",
                     )
                 )
@@ -858,6 +866,17 @@ def items_for(user) -> list[Item]:
         # 0.90.0 (D195): minutes waiting for my approval on my own device.
         from governance import live_minutes
 
+        for minutes in live_minutes.to_finish(user):
+            when = timezone.localtime(minutes.meeting.starts_at).date()
+            out.append(
+                Item(
+                    "Board agenda",
+                    "Check and send the minutes of " + short_date(when),
+                    live_minutes.finish_reason(minutes),
+                    reverse("live_minutes", args=[minutes.meeting_id]),
+                    "warning",
+                )
+            )
         for minutes in live_minutes.waiting_for(user):
             when = timezone.localtime(minutes.meeting.starts_at).date()
             out.append(
@@ -1248,6 +1267,10 @@ def items_for(user) -> list[Item]:
         from ledger.books.opening import board_items as opening_items
 
         out.extend(opening_items(user))
+    if can(user, "community.manage_rules"):
+        from core.ai import board_items as gemini_plan_items
+
+        out.extend(gemini_plan_items(user))
     # The official reporting basis (D138): a change waiting for a second board member.
     if can(user, "books.basis_change"):
         from ledger.books.basis import board_items as basis_items
@@ -1799,6 +1822,11 @@ def items_for(user) -> list[Item]:
         from documents import esign
 
         out.extend(esign.my_items(user))
+    # Board letters (D-LETTERS): wording to agree, signed letters to mail.
+    if _feat.enabled("esign") and can(user, "letters.view"):
+        from documents import board_letters
+
+        out.extend(board_letters.my_items(user))
     # The Annual Board Letter (D128): write it after the year-end close,
     # approve one another board member sent, sign the approved one.
     if can(user, "letter.manage"):
@@ -1825,11 +1853,14 @@ def items_for(user) -> list[Item]:
     out.extend(inbox_staff_reply.my_items(user))
     # Guarded server tasks waiting for a board member, and a recovery kit to
     # save (D136).
-    from core import browser_ops, recovery_kit
+    from core import browser_ops, emergency_sheet, recovery_kit
 
     out.extend(browser_ops.board_items(user))
     out.extend(browser_ops.update_items(user))
     out.extend(recovery_kit.board_items(user))
+    # The printed emergency sheet: out of date, not in its envelope yet, or
+    # its handwritten part due for a look (D-EMERGENCY-SHEET).
+    out.extend(emergency_sheet.board_items(user))
 
     order = {a: i for i, a in enumerate(AREAS)}
     out.sort(key=lambda i: (order.get(i.area, 99), not i.overdue, i.due or datetime.date.max))
@@ -1908,6 +1939,7 @@ def _vendor_review_items(user) -> list[Item]:
                 decision=("vendor_review", review.pk)
                 if vendor_reviews.text_waiting(review)
                 else (),
+                seen=str(review.latest_revision_id or ""),
             )
         )
     for review in vendor_reviews.open_reports(user):
@@ -2021,6 +2053,18 @@ def _print_mail_returned_items() -> list[Item]:
                 "warning",
             )
         )
+    # Statements the portal held back from a batch (D-ONE-SHEET), until
+    # someone records that they mailed them.
+    for held in print_mail.held_statements():
+        out.append(
+            Item(
+                "Paper mail",
+                f"Statement for {held.lot.label} was held back: print it, look at it and mail it",
+                f"Not sent with the others because {held.reason}",
+                reverse("paper_mail_detail", args=[held.provider_mailing.mailing_id]) + "#service",
+                "warning",
+            )
+        )
     # DocuPost letters that were not sent (owner 2026-11-30), until someone
     # records that they saw it.
     for row in print_mail.failed_pieces():
@@ -2028,8 +2072,12 @@ def _print_mail_returned_items() -> list[Item]:
         out.append(
             Item(
                 "Paper mail",
-                f"Letter to {place} was not sent by DocuPost — print it or send it again",
-                "DocuPost did not mail it",
+                f"Letter to {place} may not have been mailed: look it up in DocuPost"
+                if row["uncertain"]
+                else f"Letter to {place} was not sent by DocuPost — print it or send it again",
+                "DocuPost could not confirm it: send it again only if it isn't there"
+                if row["uncertain"]
+                else "DocuPost did not mail it",
                 reverse("paper_mail_detail", args=[row["piece"].provider_mailing.mailing_id])
                 + "#service",
                 "warning",
@@ -2140,9 +2188,17 @@ def _signin_items(user) -> list[Item]:
         out.append(
             Item(
                 "Sign-in and security",
-                "A new sign-in method is waiting",
-                "A passkey or app added after a code by phone works after 24 hours. If you "
-                "didn't add it, cancel it now",
+                "A new sign-in method is waiting"
+                if len(held) == 1
+                else f"{len(held)} new sign-in methods are waiting",
+                (
+                    "A passkey or app added after a code by phone works from "
+                    if len(held) == 1
+                    else "Passkeys or apps added after a code by phone: the first works from "
+                )
+                + f"{new_methods.when_words(min(h.active_from for h in held))}. If you didn't "
+                f"add {'it' if len(held) == 1 else 'them'}, cancel "
+                f"{'it' if len(held) == 1 else 'them'} now",
                 reverse("mfa_new_method"),
                 "warning",
             )
@@ -2153,8 +2209,8 @@ def _signin_items(user) -> list[Item]:
             Item(
                 "Sign-in and security",
                 "Your new passkey or app needs a second board member",
-                "Your role stays switched off until it has waited 24 hours and another board "
-                "member confirms it was you",
+                "Your role stays switched off until its wait is over and another board member "
+                "confirms it was you",
                 reverse("mfa_index"),
                 "warning",
             )
@@ -2203,7 +2259,13 @@ def _signin_items(user) -> list[Item]:
 
     # 0.60.0: a homeowner-side login may turn this reminder off (board and
     # staff keep it; a dismissal is ignored once they hold such a role).
-    if strong == 1 and not reminders.dismissed(user, reminders.BACKUP_SIGNIN):
+    # Owner 2026-12-21: homeowners are never nagged about sign-in; their backup method is
+    # an optional step of Finish setting up (community.checklist) instead of a to-do.
+    if (
+        strong == 1
+        and not reminders.may_dismiss(user)
+        and not reminders.dismissed(user, reminders.BACKUP_SIGNIN)
+    ):
         out.append(
             Item(
                 "Sign-in and security",
@@ -2212,7 +2274,6 @@ def _signin_items(user) -> list[Item]:
                 "losing one device never locks you out",
                 reverse("mfa_index"),
                 "info",
-                dismiss_key=reminders.BACKUP_SIGNIN if reminders.may_dismiss(user) else "",
             )
         )
     codes = next((a for a in rows if a.type == Authenticator.Type.RECOVERY_CODES), None)
@@ -2273,7 +2334,9 @@ def _recovery_items(user) -> list[Item]:
                 Item(
                     "People",
                     f"Approve or decline a shorter recovery wait for {who}",
-                    "Another board member confirmed who it is and asked to shorten the wait",
+                    "You confirmed who it is and asked to shorten the wait"
+                    if proposal.proposed_by_id == user.pk
+                    else "Another board member confirmed who it is and asked to shorten the wait",
                     decide,
                     "warning",
                     timezone.localdate(proposal.expires_at),
@@ -2433,6 +2496,18 @@ def offline_payment(lot) -> dict:
     from payments.services import check_fee_words, checks_accepted
 
     how = reverse("my_account") + f"#how-to-pay-{lot.pk}"
+    from ledger import go_live
+
+    first = go_live.before_first_charge()
+    if first is not None:
+        # The portal takes no money yet: neither online nor by its slips.
+        return {
+            "label": "See your account",
+            "url": reverse("my_account"),
+            "note": f"Pay the way you do today until {first:%B} {first.day}, {first.year}: the "
+            "portal takes payments from then.",
+            "slips_url": "",
+        }
     if not checks_accepted():
         return {
             "label": "Ask how to pay",
@@ -2482,8 +2557,13 @@ def _pay_shortcut(user, lot) -> tuple[str, str]:
 
 
 def _payable_online(user) -> frozenset[int]:
-    """Lots this person can pay online now (feature on, provider set up)."""
+    """Lots this person can pay online now (feature on, provider set up, and
+    the portal's first charge day reached: G3, #440 SIR-951)."""
     if not policy.can(user, "payments.pay"):
+        return frozenset()
+    from ledger import go_live
+
+    if go_live.before_first_charge() is not None:
         return frozenset()
     from payments.checkout import payable_lot_ids
     from payments.services import online_payments_enabled
@@ -2498,6 +2578,8 @@ def quick_actions(user) -> list[dict]:
     {% quick_actions %}). Each one is a link to a page that checks the same
     permission itself."""
     out = []
+    if policy.can(user, "document.add"):
+        out.append({"label": "Add a document", "url": reverse("add_document"), "icon": "plus"})
     if policy.can(user, "ledger.manage"):
         out.append(
             {

@@ -57,6 +57,7 @@ from community.rules import rule, rule_with_citation
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
 from core.scoping import internal, system_access
+from ledger import accounts
 from ledger.books.periods import open_date
 from ledger.models import (
     EntryKind,
@@ -501,6 +502,9 @@ def post_due(
                         with transaction.atomic():
                             entry = LedgerEntry.objects.create(
                                 lot_id=share.lot_id,
+                                # Whose installment it is goes by its due date, whenever
+                                # it posts: a seller's never moves to the buyer.
+                                account_id=accounts.account_on(share.lot_id, inst.due_on),
                                 # Never into a closed month (D70): a late
                                 # catch-up posts in the open month.
                                 posted_on=open_date(inst.due_on),
@@ -538,6 +542,22 @@ def post_due(
 # --- Cancelling future installments ------------------------------------------------------
 
 
+def _check_cancel(sa: SpecialAssessment, from_number: int) -> None:
+    """Refuse a cancel that starts at a posted, unknown or canceled installment."""
+    posted = _posted_numbers(sa)
+    if not 1 <= from_number <= sa.installments:
+        raise SpecialAssessmentError("Choose an installment of this assessment.")
+    if posted and from_number <= max(posted):
+        raise SpecialAssessmentError(
+            f"Installment {max(posted)} is already posted; cancel from installment "
+            f"{max(posted) + 1}. A posted charge is corrected only by a reversal on the "
+            "home's account."
+        )
+    stop = cancelled_from(sa)
+    if stop is not None and from_number >= stop:
+        raise SpecialAssessmentError("Those installments are already canceled.")
+
+
 def cancel_future(
     sa: SpecialAssessment, *, from_number: int, reason: str, actor, request=None
 ) -> SpecialAssessmentCancel:
@@ -546,20 +566,14 @@ def cancel_future(
     reason = _clean(reason, 300)
     if not reason:
         raise SpecialAssessmentError("Give the reason for canceling the installments.")
+    # What can't be canceled is said first: a refused or out-of-date cancel
+    # leaves no "decided alone" record. Before the transaction, so a refusal's
+    # own audit record is kept; checked again under the lock.
+    _check_cancel(sa, from_number)
+    _refuse_own_homes(sa, actor, "cancel_installments", request)
     with transaction.atomic():
         _lock(sa.pk)
-        posted = _posted_numbers(sa)
-        if not 1 <= from_number <= sa.installments:
-            raise SpecialAssessmentError("Choose an installment of this assessment.")
-        if posted and from_number <= max(posted):
-            raise SpecialAssessmentError(
-                f"Installment {max(posted)} is already posted; cancel from installment "
-                f"{max(posted) + 1}. A posted charge is corrected only by a reversal on the "
-                "home's account."
-            )
-        stop = cancelled_from(sa)
-        if stop is not None and from_number >= stop:
-            raise SpecialAssessmentError("Those installments are already canceled.")
+        _check_cancel(sa, from_number)
         row = SpecialAssessmentCancel.objects.create(
             assessment=sa, from_number=from_number, reason=reason, cancelled_by=actor
         )
@@ -683,10 +697,54 @@ def _notice_title(comm) -> str:
     return f"the special assessment notice for {sa.title}"
 
 
+def _refuse_own_homes(sa: SpecialAssessment, actor, action: str, request=None) -> None:
+    """An assessment levied on only some homes is those homes' own matter
+    (D65; CodeRabbit sweep): a board member on one of them never cancels its
+    installments. One on every home is nobody's own matter."""
+    from community.models import Lot
+    from core import conflicts
+
+    lot_ids = letter_matter_lots(sa)
+    if not lot_ids:
+        return
+    with system_access("special assessment: homes it is levied on"):
+        lots = list(Lot.objects.filter(pk__in=lot_ids))
+    for lot in lots:
+        conflicts.refuse(
+            actor,
+            lot,
+            area="special_assessment",
+            action=action,
+            request=request,
+            error=SpecialAssessmentError,
+            message="This assessment is on your own home: another board member changes it.",
+        )
+
+
+def on_own_home(sa: SpecialAssessment, actor) -> bool:
+    """Whether ``cancel_future`` would refuse ``actor``: one of the homes it
+    is levied on is theirs. A check only, it records nothing. The sole board
+    member (D177) keeps the form: the service asks them to confirm it's them."""
+    from community.models import Lot
+    from core import conflicts, sole_board
+
+    if sole_board.applies(actor):
+        return False
+    lot_ids = letter_matter_lots(sa)
+    if not lot_ids:
+        return False
+    with system_access("special assessment: homes it is levied on"):
+        lots = list(Lot.objects.filter(pk__in=lot_ids))
+    return any(conflicts.own_matter(actor, lot) for lot in lots)
+
+
 def letter_matter_lots(sa: SpecialAssessment) -> list[int]:
     """The homes whose own matter the notice is: those sharing an assessment
     levied on only some homes; none for one on every home (a
-    community-wide notice is nobody's own matter, D65)."""
+    community-wide notice is nobody's own matter, D65). Equal shares are
+    levied on every home there is, also when a home is added later."""
+    if sa.allocation == SpecialAllocation.EQUAL:
+        return []
     with system_access("special assessment notice"):
         share_lots = set(
             SpecialAssessmentShare.objects.filter(

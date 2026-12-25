@@ -699,6 +699,7 @@ main() {
   # shellcheck source=infra/poc/lib.sh
   source "$POC/lib.sh"
   COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+  image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
   USER_NAME="$(stat -c %U "$APP_DIR")"
   cd "$APP_DIR"
 
@@ -745,7 +746,7 @@ main() {
   if [ -n "$SIGN_IN_LINK" ]; then
     # On the screen only: never through log_tee, never in the log.
     printf '\n%s\n' "$SIGN_IN_LINK"
-    printf '\nOpen the link above in your browser (works once; do not share it). Choose a password,\nthen add a passkey or an authenticator app and save the recovery codes.\n'
+    printf '\nOpen the link above in your browser (works once; do not share it). Press Continue (no password),\nadd a passkey, save the recovery codes, then add a second passkey or an authenticator app as a\nbackup. An app alone cannot sign you in again until email works.\n'
   elif [ -n "$SIGN_IN" ]; then
     printf '\n  %s\n' "$SIGN_IN"
   fi

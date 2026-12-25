@@ -42,6 +42,10 @@ jobs:
       image: ${{ steps.c.outputs.image }}
       pages: ${{ steps.c.outputs.pages }}
       walk: ${{ steps.c.outputs.walk }}
+      demo: ${{ steps.c.outputs.demo }}
+      sweeps: ${{ steps.c.outputs.sweeps }}
+      release_pr: ${{ steps.c.outputs.release_pr }}
+      apps: ${{ steps.c.outputs.apps }}
       lockfiles: ${{ steps.c.outputs.lockfiles }}
       pins: ${{ steps.c.outputs.pins }}
       test_runner: ${{ steps.where.outputs.test_runner }}
@@ -139,7 +143,12 @@ jobs:
       - run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
       - name: pip-audit
         # Every requirement is pinned with hashes, so nothing needs resolving.
-        run: pip-audit --strict --disable-pip --no-deps -r requirements/base.txt -r requirements/dev.txt
+        # One written exception (owner 2026-12-22, until 2027-01-15; core/tests/test_pip_audit_ignores.py):
+        # CVE-2026-137940, Pillow 13.0.0, no fixed version yet. It crashes only an ImageMath divide or
+        # modulo on a crafted 32-bit TIFF; the portal never uses ImageMath and accepts no TIFF uploads.
+        run: >-
+          pip-audit --strict --disable-pip --no-deps --ignore-vuln CVE-2026-137940
+          -r requirements/base.txt -r requirements/dev.txt
 
   # The privacy guard (.github/scripts/privacy_guard.py, loaded from main so a PR cannot weaken it).
   privacy:
@@ -206,11 +215,30 @@ jobs:
       # the branch changes a pinned file (then GitHub's runners, four shards).
       HOA_TEST_SHUFFLE_SEED: ${{ inputs.readiness && 'random' || '' }}
       HOA_TEST_DB_TEMPLATE: ${{ inputs.readiness && '0' || '1' }}
+      HOA_TEST_TEMPLATE_SHARED: regression/out/test-template  # in the checkout: emptied by the next one
+      # What a pull request leaves for the weekly run (D-CI-HALF, owner 2026-12-21;
+      # core/tests/ci_select.py): deselected, never skipped. The weekly, manual and
+      # readiness runs set neither, so they run every test.
+      # The demo-seed rebuild tests, unless the pull request touches demo code (group demo).
+      HOA_TEST_DEMO_UNCHANGED: ${{ github.event_name == 'pull_request' && needs.changes.outputs.demo != 'true' && '1' || '' }}
+      # A quarter of the page sweeps' cases (plus the changed apps' pages) on a builder's pull
+      # request that touches none of the sweeps' code; every case on a release pull request.
+      # GitHub's runners keep no list of the last failures, so there every push of one pull
+      # request samples the same cases: a failing one is never swapped out (0.156.0 review).
+      HOA_TEST_SAMPLE: ${{ github.event_name == 'pull_request' && needs.changes.outputs.release_pr != 'true' && needs.changes.outputs.sweeps != 'true' && (contains(needs.changes.outputs.test_runner, 'hoa-local') && github.event.pull_request.head.sha || format('pr-{0}', github.event.pull_request.number)) || '' }}
+      HOA_TEST_SAMPLE_APPS: ${{ needs.changes.outputs.apps }}
+      # The longest tests start first on each worker (after the last failures and the affected
+      # tests), so none of them sets the end of the run (D-CI-HALF; order only, every test runs).
+      # Not for readiness: its order is the shuffle's.
+      HOA_TEST_SLOW_FILE: ${{ !inputs.readiness && 'core/tests/slow_tests.txt' || '' }}
     steps:
       # Depth 2 (0.87.0): a pull request's merge commit and its base (HEAD^1),
-      # for the affected tests below.
+      # for the affected tests below; a release pull request's whole history
+      # (D-CI-HALF), so a fix push can be compared with the commit last tested in full.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: {persist-credentials: false, fetch-depth: 2}
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && needs.changes.outputs.release_pr == 'true' && '0' || '2' }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements/*.txt}
       - run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
@@ -220,41 +248,79 @@ jobs:
         env:
           PG_IMAGE: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
           # The run in the name (0.85.0 review, finding 7): a second runner on the PC
-          # never removes a running job's database.
+          # never removes a running job's database. Its port is a free one Docker
+          # picks, handed on as PGPORT and DATABASE_URL (two hoa-local runners,
+          # owner 2026-12-21); 55432 above is only the hand-run default.
           PG_NAME: hoa-ci-postgres-${{ github.run_id }}
         run: bash .github/scripts/test_database.sh
+      # The migrated test template (core/tests/template_db.py), 7 to 13 minutes to build: main's,
+      # refreshed after each merge by test-template.yml (owner 2026-12-22), then this pull request's
+      # own from its last run beside it (other file names). GitHub shows a pull request's cache to
+      # no other pull request and never to main. One kept by a run on GitHub's runners is never
+      # restored on the PC, nor the other way round (0.160.0 review EXP-001).
+      - name: Shared test template (main's)
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: regression/out/test-template
+          key: test-template-main2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: test-template-main2-
+      - name: Shared test template (this pull request's)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: regression/out/test-template
+          key: test-template-pr-${{ github.event.pull_request.number }}-${{ contains(needs.changes.outputs.test_runner, 'hoa-local') && 'pc' || 'github' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: test-template-pr-${{ github.event.pull_request.number }}-${{ contains(needs.changes.outputs.test_runner, 'hoa-local') && 'pc' || 'github' }}-
       - name: Missing migrations
         if: startsWith(matrix.shard, '0/')
         run: python manage.py makemigrations --check --dry-run --settings=core.settings.test
-      # Affected tests first (0.87.0, owner 2026-12-08): the last run's failures,
+      # The full-run record and the last failures travel with the pull request (D-CI-HALF
+      # follow-up, 2026-12-22): the PC's two runners keep separate folders, so a fix push
+      # taken by the other one found no record and ran everything. GitHub's cache for this
+      # pull request only (its own ref); a miss leaves this runner's own record, else the full run. A relative path: the cache
+      # is found again only under the same path text.
+      - name: Full-run record of this pull request (from either runner)
+        if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.release_pr == 'true' && contains(needs.changes.outputs.test_runner, 'hoa-local') }}
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: regression/out/full-run
+          key: full-run-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: full-run-${{ github.event.pull_request.number }}-
+      # A release pull request's fix push (D-CI-HALF, owner 2026-12-21;
+      # regression/tools/release_rerun.py): after a full run of this pull request on
+      # the owner's PC, a push that changes only a few files and no shared test set-up,
+      # on the same base, reruns the last failures, the tests it affects and the guards
+      # instead of the whole suite. Anything else, or any doubt, is the full run; the
+      # first run of every release pull request is always full, and the weekly run
+      # runs everything.
+      - name: Release fix push (rerun plan)
+        id: plan
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          RELEASE_PR: ${{ needs.changes.outputs.release_pr }}
+          READINESS: ${{ inputs.readiness && 'true' || 'false' }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHARD: ${{ matrix.shard }}
+        run: python regression/tools/release_rerun.py plan --out "$RUNNER_TEMP/rerun.txt"
+      # The tests this change affects run first (0.87.0, owner 2026-12-08), right
+      # after the last run's failures, inside the one full run (D-CI-HALF: no
+      # separate step collecting the suite a second time; core/tests/failfast.py):
       # the changed test files, the tests importing a changed module and those
       # naming a changed template, URL name or text (regression/tools/affected_tests.py,
-      # at most 2,000 tests), this shard's part, every one run (no -x). A failure
-      # ends the job here, red, without the full run; otherwise the full run
-      # below is the gate: every test that did not pass here (0.91.1). Exit 4 or 5 (a
-      # stale id, nothing in this shard) is not a failure: the full run follows.
-      - name: Affected tests first
-        id: affected
+      # at most 2,000 tests). A line says how many failed as soon as they have run.
+      - name: Affected tests (they run first)
+        if: steps.plan.outputs.mode != 'rerun'
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-          # What passed here is not run again below (0.91.1, core/tests/passed_once.py).
-          HOA_TEST_PASSED_OUT: ${{ runner.temp }}/affected-passed.json
-          SCENARIO_RESULTS_TAG: affected
         run: |
-          set -o pipefail
-          python regression/tools/affected_tests.py --base "$BASE" > affected.txt
-          echo "Affected tests: $(wc -l < affected.txt) arguments (base: ${BASE:-none})"
-          [ -s affected.txt ] || { echo "Nothing selected: the full run follows."; exit 0; }
-          set +e
-          pytest -p no:cacheprovider -rfE --shard "$SHARD" -n auto --dist worksteal @affected.txt 2>&1 | tee affected-output.txt
-          code=$?
-          echo "Affected tests took ${SECONDS} s (exit $code)."
-          case "$code" in 4 | 5) echo "Nothing usable in this shard: the full run follows."; exit 0 ;; esac
-          # Failed tests run once more, alone; passing then is a timing failure (D-TIMING).
-          [ "$code" = 1 ] && { python regression/flaky.py retry-tests affected-output.txt; code=$?; }
-          exit "$code"
+          python regression/tools/affected_tests.py --base "$BASE" > "$RUNNER_TEMP/affected.txt"
+          echo "Affected tests, run first: $(wc -l < "$RUNNER_TEMP/affected.txt") arguments (base: ${BASE:-none})"
       # -rfE: the short summary lists only failures and errors; the next step
       # repeats it (and the final counts) at the end of the log and in the
       # run summary, so a failing test is readable without scrolling.
@@ -263,23 +329,79 @@ jobs:
       # with its own copy of one migrated test database (core/tests/template_db.py);
       # worksteal: idle workers take queued tests from busy ones (measured faster than load).
       - name: pytest
+        id: pytest
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
-          # The tests that passed in "Affected tests first" of this job, on this
-          # commit, are deselected (never skipped); every other test runs (0.91.1).
-          # Not for readiness: every test runs in its shuffled order (0.91.1 review BUG-001).
-          HOA_TEST_PASSED_IN: ${{ !inputs.readiness && format('{0}/affected-passed.json', runner.temp) || '' }}
+          MODE: ${{ steps.plan.outputs.mode }}
+          HOA_TEST_AFFECTED_FILE: ${{ steps.plan.outputs.mode != 'rerun' && format('{0}/affected.txt', runner.temp) || '' }}
         # D-TIMING (owner 2026-12-19): failed tests run once more, alone (regression/flaky.py);
         # when every one passes, the step passes with a "Timing failure" warning, recorded by
         # job flaky-record. Failing again, a collection error or more than 10 failures stays red.
         run: |
           set -o pipefail
           set +e
-          pytest -p no:cacheprovider -rfE --durations=25 --shard "$SHARD" -n auto --dist worksteal 2>&1 | tee pytest-output.txt
+          what=()
+          [ "$MODE" = rerun ] && what=("@$RUNNER_TEMP/rerun.txt")
+          pytest -p no:cacheprovider -rfE --durations=25 --shard "$SHARD" -n auto --dist worksteal "${what[@]}" 2>&1 | tee pytest-output.txt
           code=$?
+          if [ "$MODE" = rerun ] && { [ "$code" = 4 ] || [ "$code" = 5 ]; }; then
+            # A rerun that names a test no longer there (exit 4) or finds none (exit 5):
+            # the whole suite instead, never a red result (review SIR-001/501).
+            echo "The rerun could not run (exit $code): running the whole suite."
+            echo "fell_back=true" >> "$GITHUB_OUTPUT"
+            pytest -p no:cacheprovider -rfE --durations=25 --shard "$SHARD" -n auto --dist worksteal 2>&1 | tee pytest-output.txt
+            code=$?
+          fi
           [ "$code" = 1 ] && { python regression/flaky.py retry-tests pytest-output.txt; code=$?; }
+          echo "code=$code" >> "$GITHUB_OUTPUT"
           exit "$code"
+      # After a full run of a release pull request on the owner's PC: what was tested
+      # in full, for the next push's rerun plan. A run ending with any pytest exit but 0
+      # or 1 removes it; a cancelled job leaves the earlier record, which stays valid
+      # (the next plan compares with that recorded head).
+      - name: Record the full run (release pull request)
+        if: ${{ !cancelled() && steps.pytest.outcome != 'skipped' && (steps.plan.outputs.mode != 'rerun' || steps.pytest.outputs.fell_back == 'true') }}
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          RELEASE_PR: ${{ needs.changes.outputs.release_pr }}
+          READINESS: ${{ inputs.readiness && 'true' || 'false' }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CODE: ${{ steps.pytest.outputs.code }}
+          SHARD: ${{ matrix.shard }}
+        run: python regression/tools/release_rerun.py record --exit-code "${CODE:-2}"
+      # For the pull request's next push, whichever runner takes it (also after a rerun: its
+      # failures are the newest list).
+      - name: Share the full-run record
+        id: share
+        continue-on-error: true  # never turns a green suite red
+        if: ${{ !cancelled() && steps.pytest.outcome != 'skipped' && github.event_name == 'pull_request' && needs.changes.outputs.release_pr == 'true' && contains(needs.changes.outputs.test_runner, 'hoa-local') }}
+        env:
+          CODE: ${{ steps.pytest.outputs.code }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHARD: ${{ matrix.shard }}
+        run: python regression/tools/release_rerun.py share --exit-code "${CODE:-2}"
+      - name: Keep the full-run record
+        if: ${{ !cancelled() && steps.share.outputs.shared == 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: regression/out/full-run
+          key: full-run-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+      # One shard's is enough: every shard builds the same one.
+      - name: Test template changed
+        id: template
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && startsWith(matrix.shard, '0/') }}
+        run: if rm regression/out/test-template/.new 2>/dev/null; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Keep the shared test template
+        if: ${{ !cancelled() && steps.template.outputs.changed == 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: regression/out/test-template
+          key: test-template-pr-${{ github.event.pull_request.number }}-${{ contains(needs.changes.outputs.test_runner, 'hoa-local') && 'pc' || 'github' }}-${{ github.run_id }}-${{ github.run_attempt }}
       # The persona suite (regression/scenarios, B083) runs inside the pytest
       # step above, as part of the whole suite; this turns its per-worker
       # results into the role x function coverage table (this shard's part
@@ -296,31 +418,28 @@ jobs:
       # the next run's first step).
       - name: Remove the throwaway database
         if: always()
-        run: docker rm -f hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
+        run: |
+          docker rm -f hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
+          docker network rm hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
       # The weekly run's failing tests as one notice (0.120.2, owner 2026-12-16: the whole
       # suite weekly; regression/weekly_tests.py prints test ids only).
       - name: Weekly tests notice
         if: always() && github.event_name == 'schedule'
-        run: python regression/weekly_tests.py pytest-output.txt affected-output.txt
+        run: python regression/weekly_tests.py pytest-output.txt
       - name: Test summary
         if: always()
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
-          AFFECTED: ${{ steps.affected.outcome }}
+          MODE: ${{ steps.pytest.outputs.fell_back == 'true' && 'full' || steps.plan.outputs.mode }}
         run: |
-          if [ "$AFFECTED" = "failure" ] && [ -f affected-output.txt ]; then
-            {
-              echo "### Test shard $SHARD: affected tests failed"
-              echo "The full suite did not run because affected tests failed."
-              echo '```'
-              sed -n '/short test summary info/,$p' affected-output.txt | tail -n 300
-              echo '```'
-            } | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
           [ -f pytest-output.txt ] || exit 0
           {
             echo "### Test shard $SHARD"
+            if [ "$MODE" = rerun ]; then
+              echo "A release pull request's fix push: the last failures, the tests it affects and the guards"
+              echo "ran (regression/tools/release_rerun.py); the full suite ran on this pull request before."
+            fi
             echo '```'
             if grep -q "short test summary info" pytest-output.txt; then
               sed -n '/short test summary info/,$p' pytest-output.txt | tail -n 300

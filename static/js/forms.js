@@ -99,7 +99,8 @@
   document.querySelectorAll("form[data-autosubmit]").forEach(function (form) {
     form.querySelectorAll("[data-autosubmit-button]").forEach(function (b) { b.hidden = true; });
     form.addEventListener("change", function (e) {
-      if (e.target && e.target.type === "radio" && e.target.checked) {
+      var t = e.target;
+      if (t && ((t.type === "radio" && t.checked) || (t.type === "checkbox" && t.classList.contains("switch")))) {
         if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }
       }
     });

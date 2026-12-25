@@ -11,7 +11,6 @@
     <ul class="list small">{% for r in chk.act %}<li data-testid="requirement-{{ r.key }}"><div class="grow">{{ r.label }}: {{ r.found }} <span class="muted">({{ r.citation }})</span></div><span class="status tone-{{ r.tone }}">{{ r.status_label }}</span></li>{% endfor %}</ul>
     <ul class="small muted" data-testid="insurance-info">
       {% for line in chk.info %}<li>{{ line }}</li>{% endfor %}
-      <li>Question for counsel: Does § 5312 apply to this community, given when it was created?</li>
     </ul>
   </details>
 </section>

@@ -23,6 +23,10 @@ class Kind(models.TextChoices):
     SEARCH_EMPTY = "search_empty", "Search with no results"
     SEARCH_OPENED = "search_opened", "Search with a result opened"
     SEARCH_RESULT = "search_result", "Result opened, by type"
+    # Owner setup steps (D-SETUP-FUNNEL, owner 2026-12-22): name is the step's
+    # key; once per step and visit.
+    SETUP_OPENED = "setup_opened", "Setup step opened"
+    SETUP_PASSED = "setup_passed", "Setup step passed"
 
 
 class DailyCount(models.Model):
