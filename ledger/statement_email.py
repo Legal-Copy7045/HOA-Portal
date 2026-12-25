@@ -166,7 +166,15 @@ def month_line(account: Account, *, year: int, month: int, term: Term | None = N
     from payments import bank_status
 
     plan = payment_plans.kept_plan(account.lot_id, account.pk)
-    later, nxt = payment_plans.not_due_yet(plan) if plan is not None else (0, None)
+    coming = max(bank_status.all_processing_cents(account.lot_id), 0)
+    later, nxt, to_plan = 0, None, 0
+    if plan is not None:
+        later, nxt = payment_plans.not_due_yet(plan)
+        to_plan = payment_plans.on_the_way(plan) if coming else 0
+    due = max(owed - later, 0)
+    if to_plan:
+        # What pays the plan's later installments early leaves the rest as due as before.
+        later, nxt = payment_plans.not_due_yet(plan, coming=to_plan)
     plan_text = ""
     if nxt is not None:
         day = nxt["installment"].due_on
@@ -174,14 +182,8 @@ def month_line(account: Account, *, year: int, month: int, term: Term | None = N
             f" Your next payment plan installment of "
             f"{format_cents(nxt['installment'].amount_cents)} is due {day:%B %-d, %Y}."
         )
-    due = max(owed - later, 0)
     if due == 0:
         return MonthLine("Nothing is due now." + plan_text)
-    coming = max(bank_status.all_processing_cents(account.lot_id), 0)
-    # What pays the plan's later installments early leaves the rest as due as before.
-    to_plan = payment_plans.on_the_way(plan) if plan is not None and coming else 0
-    if to_plan:
-        later = payment_plans.not_due_yet(plan, coming=to_plan)[0]
     rest = max(owed - coming - later, 0)
     if coming and not rest:
         return MonthLine(

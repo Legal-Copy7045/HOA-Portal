@@ -2032,6 +2032,7 @@
   "late_fee_suspended": {uses: 1, reason: "late fees suspended"}
   "late_fee_suspended_lots": {uses: 1, reason: "late fees suspended"}
   "not_due_yet": {uses: 1, reason: "amounts of a plan the caller already read, for the same home's statement"}
+  "on_the_way": {uses: 1, reason: "what bank payments on their way pay of a plan the caller already read, same home"}
   "paid_cents": {uses: 1, reason: "payment plan progress"}
   "plan_for_case": {uses: 1, reason: "payment plan of a case"}
   "plan_kept": {uses: 1, reason: "payment plan kept"}

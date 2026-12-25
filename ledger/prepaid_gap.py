@@ -102,8 +102,12 @@ def only_the_rise_is_open(entry, on: datetime.date) -> bool:
         joint = together.setdefault(then, {})
         for m, cents in months.items():
             joint[m] = joint.get(m, 0) + cents
+    # From each month on: one paid in part long ago takes nothing from the later ones.
     return any(
-        _rise_since(entry.period, m, then, dues) >= open_cents for then, m in together.items()
+        _rise_since(entry.period, {m: c for m, c in months.items() if m >= first}, then, dues)
+        >= open_cents
+        for then, months in together.items()
+        for first in months
     )
 
 

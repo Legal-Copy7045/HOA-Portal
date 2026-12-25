@@ -395,3 +395,14 @@ def test_an_automatic_payment_of_a_plans_charge_leaves_a_new_fee_to_pay(h, monke
     monkeypatch.setattr(autopay, "statement_line", lambda account: ("Paid automatically.", left))
     monkeypatch.setattr(autopay, "shortfall", lambda lot_id: {"pays": pays})
     assert _line(h).to_pay_cents == 1000
+
+
+def test_an_installment_already_on_its_way_is_not_announced_as_the_next_one(h, monkeypatch):
+    from ledger import payment_plans
+
+    plan, total = _plan(h, TODAY() + datetime.timedelta(days=10))
+    first = payment_plans.schedule(plan)[0]["cumulative_cents"]
+    assert payment_plans.not_due_yet(plan)[1]["cumulative_cents"] == first
+    later, nxt = payment_plans.not_due_yet(plan, coming=first)
+    assert later == total - first
+    assert nxt is None or nxt["cumulative_cents"] > first

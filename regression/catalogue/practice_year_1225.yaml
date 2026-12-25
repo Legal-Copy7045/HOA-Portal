@@ -1,7 +1,7 @@
 # D-PRACTICE-YEAR (2026-12-25): what the practice first year found (#653, #654, #655, #674).
 - feature: "The statement email never asks for money already coming: a bank payment on its way, an automatic payment, or later installments of a payment plan being kept; a missed installment or paused automatic payments ask for everything as before"
   since: "0.189.7"
-  match: ["^unit:payments/tests/test_autopay_statement_words.py::test_(only_|nothing_|a_paused)", "^unit:ledger/tests/test_reminders_and_statements.py::test_(plain_|a_payment_on|only_the_rest|a_kept|a_plan_with|the_amount_line|a_statement_sent|the_line_names|a_plan_and|the_resale|the_last_inst|a_payment_toward|an_automatic)"]
+  match: ["^unit:payments/tests/test_autopay_statement_words.py::test_(only_|nothing_|a_paused)", "^unit:ledger/tests/test_reminders_and_statements.py::test_(plain_|a_payment_on|only_the_rest|a_kept|a_plan_with|the_amount_line|a_statement_sent|the_line_names|a_plan_and|the_resale|the_last_inst|a_payment_toward|an_installment|an_automatic)"]
 - feature: "A friendly reminder reaches an owner without a login who chose email, never with a pay code; it leaves out money on its way, a planned second try and debt a formal notice asks for"
   since: "0.189.7"
   match: ["^unit:ledger/tests/test_reminders_and_statements.py::test_(an_owner|the_reminder|a_reminder|a_failed|a_charge|a_login|a_new_charge|a_payment_for|a_month_an)", "^unit:payments/tests/test_autopay_posted_late.py::test_(a_friendly|without_an|money_already|a_month_that)", "^unit:ledger/tests/test_collection_auto.py::test_an_automatic_payment", "^unit:payments/tests/test_autopay_statement_words.py::test_(a_planned|a_second)"]
@@ -25,7 +25,7 @@
   match: ["^unit:ledger/tests/test_anomalies.py::test_(a_vendors_next|a_retyped|an_agreed)", "^unit:accounts/tests/test_rollout.py::test_the_weekly_email_stops", "^unit:comms/tests/test_owner_comms_083.py::test_the_my_item_names_emails"]
 - feature: "No late fee on a month paid ahead that is short only by a later raise; the difference is still owed, and any other shortfall is late as before"
   since: "0.189.7"
-  match: ["^unit:ledger/tests/test_prepaid_gap.py::test_(no_late|two_payments|paying_part|a_month_short|a_payment_after|an_owner_who|a_reversed|posting_late|a_year_paid|months_before_the_payment|money_from)"]
+  match: ["^unit:ledger/tests/test_prepaid_gap.py::test_(no_late|two_payments|an_old_cheaper|paying_part|a_month_short|a_payment_after|an_owner_who|a_reversed|posting_late|a_year_paid|months_before_the_payment|money_from)"]
 - feature: "Formal collection notices count their days from the end of the go-live grace period, for today's and former owners; the Collections page says so; a home the previous manager gave notice keeps its place"
   since: "0.189.7"
   match: ["^unit:ledger/tests/test_go_live_grace.py::test_(notice_days|an_opening_balance_counts|a_charge_the_grace|the_friendly|the_wait|no_grace_period_counts|a_home_already|a_former_owners|the_collections_page_says|a_small_charge)"]

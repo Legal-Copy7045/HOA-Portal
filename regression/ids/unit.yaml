@@ -27677,3 +27677,5 @@ UNIT-55479: "ledger/tests/test_prepaid_gap.py::test_two_payments_ahead_that_pay_
 UNIT-55480: "ledger/tests/test_first_year_tax.py::test_missing_months_over_new_year_name_both_years"
 UNIT-55481: "accounts/tests/test_invite_last_days.py::test_a_reminder_queued_twice_goes_once_and_its_link_stays_good"
 UNIT-55482: "accounts/tests/test_invite_last_days.py::test_another_address_that_bounces_does_not_stop_the_reminder"
+UNIT-55483: "ledger/tests/test_prepaid_gap.py::test_an_old_cheaper_month_takes_nothing_from_payments_made_together"
+UNIT-55484: "ledger/tests/test_reminders_and_statements.py::test_an_installment_already_on_its_way_is_not_announced_as_the_next_one"

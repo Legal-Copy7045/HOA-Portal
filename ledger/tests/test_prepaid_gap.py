@@ -321,6 +321,20 @@ def test_two_payments_ahead_that_pay_a_month_together_count_as_one(w):
     assert _late(w["lot"], 2028, 2) == []  # $1.00 is open, the raise
 
 
+def test_an_old_cheaper_month_takes_nothing_from_payments_made_together(w):
+    _late_rules()
+    lot = LotFactory(street_address="46 Lakeview Way")
+    make_member(lots=[lot], since=D(2024, 1, 1))
+    _amount(3500, D(2027, 11, 1))
+    _amount(4000, D(2027, 12, 1))
+    _post((2027, 11))
+    _pay_ahead(w, 9500, lot=lot, reference="first")  # November, January, half of February
+    _pay_ahead(w, 2000, lot=lot, reference="second")
+    _amount(4100, D(2028, 2, 1))
+    _post((2028, 1), (2028, 2))
+    assert _late(lot, 2028, 2) == []
+
+
 def test_a_payment_after_the_raise_that_clears_an_older_month_is_short_as_before(w):
     """The amount on the day it was paid counts, not the one of the oldest month it pays."""
     _late_rules()

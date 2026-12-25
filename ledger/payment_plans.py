@@ -641,8 +641,9 @@ def not_due_yet(
     asked = max(
         (r["cumulative_cents"] for r in rows if r["installment"].due_on <= today), default=0
     )
-    later = [r for r in rows if r["installment"].due_on > today and r["status"] != "met"]
-    left = max(plan.total_cents - max(paid + coming, asked), 0)
+    paid += coming
+    later = [r for r in rows if r["installment"].due_on > today and r["cumulative_cents"] > paid]
+    left = max(plan.total_cents - max(paid, asked), 0)
     return left, later[0] if later else None
 
 

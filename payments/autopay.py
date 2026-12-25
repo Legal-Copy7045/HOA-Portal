@@ -3894,10 +3894,9 @@ def shortfall(lot_id: int) -> dict | None:
     kind, when, base, surcharge, due_on = nxt
     open_now = [v for v in allocation.open_charges(lot_id, account=account.pk) if not v.reversed]
     installments = [v for v in open_now if v.entry.kind == "special_assess"]
-    one_time = bank_status.one_time_processing(lot_id)
-    every = bank_status.all_on_the_way(lot_id)
+    pending = bank_status.all_on_the_way(lot_id)  # as in ``owed``, automatic ones too
 
-    def still_open(views, pending=one_time) -> int:
+    def still_open(views) -> int:
         """Open on ``views`` once the bank payments on their way are applied: what one of
         them pays, the next automatic payment does not (catch-up #321)."""
         total = sum(v.open_cents for v in views)
@@ -3953,7 +3952,7 @@ def shortfall(lot_id: int) -> dict | None:
         # Whether any of what stays is late already: this month's charge, which the next
         # payment collects, never makes the rest "past due" (catch-up #321).
         "late": any(
-            v.due_on < _today() and still_open([v], every) > 0
+            v.due_on < _today() and still_open([v]) > 0
             for v in open_now
             if v.entry.pk not in {c.entry.pk for c in [*collected, *with_usual]}
         ),
