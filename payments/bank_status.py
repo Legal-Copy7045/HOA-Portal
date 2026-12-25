@@ -25,7 +25,7 @@ from django.conf import settings
 from core.money import format_cents
 from core.scoping import internal
 from core.site_name import short_name
-from payments.models import AutopayAttempt, CheckoutState, PendingCheckout
+from payments.models import AutopayAttempt, CheckoutState, Method, PendingCheckout
 
 
 def _on_current_account(rows, lot_id: int):
@@ -78,6 +78,78 @@ def all_on_the_way(lot_id: int) -> list[tuple[int, list]]:
     late once they arrive (catch-up #321). Never shown per payer."""
     rows = _on_current_account(PendingCheckout.objects.unscoped("autopay shortfall"), lot_id)
     return list(rows.order_by("created_at", "id").values_list("base_cents", "charge_ids"))
+
+
+def paid_in_time(entry, open_cents: int, late_from, on) -> bool:
+    """Whether bank payments the owners sent before ``late_from`` pay all of
+    ``open_cents`` of this charge, although they had not cleared by ``on``: an owner
+    pays on the day they send it (owner's rule for late fees, 2026-12-25). A payment
+    that fails or comes back pays nothing, so the fee follows then."""
+    from django.db.models import Sum
+    from django.utils import timezone
+
+    from ledger import allocation
+    from ledger.models import PaymentApplication
+    from payments.models import StripePayment
+
+    sent = [
+        c
+        for c in PendingCheckout.objects.unscoped("late fees: sent in time")
+        .filter(
+            lot_id=entry.lot_id,
+            account_id=entry.account_id,
+            state__in=(CheckoutState.PROCESSING, CheckoutState.PAID),
+        )
+        .order_by("created_at", "id")
+        if timezone.localdate(c.created_at) < late_from
+    ]
+    if not sent:
+        return False
+    # Cleared since ``on`` (a month looked at after its end), and not come back.
+    entries = StripePayment.objects.unscoped("late fees: cleared later").filter(
+        checkout__in=[c.pk for c in sent], entry__posted_on__gt=on
+    )
+    paid = 0
+    if left := allocation.load_book(entry.lot_id).remaining(entry.pk):
+        waiting = [
+            (c.base_cents, c.charge_ids) for c in sent if c.state == CheckoutState.PROCESSING
+        ]
+        if not waiting:
+            return False
+        account = entry.account_id or allocation.ALL
+        credit = allocation.on_the_way_to(entry.lot_id, waiting, [], account=account)
+        paid = allocation.on_the_way_to(entry.lot_id, waiting, [entry.pk], account=account) - credit
+        if paid < left:
+            return False
+    paid += (
+        PaymentApplication.objects.filter(
+            charge_id=entry.pk, source_id__in=entries.values("entry_id"), effective_on__gt=on
+        ).aggregate(cents=Sum("amount_cents"))["cents"]
+        or 0
+    )
+    return paid >= open_cents
+
+
+def fell_through(entry, late_from) -> bool:
+    """Whether a bank payment sent before ``late_from`` held this charge's late fee and
+    then failed, or cleared and came back."""
+    from django.utils import timezone
+
+    from payments.models import EventKind, StripeEvent
+
+    rows = PendingCheckout.objects.unscoped("late fees: failed since").filter(
+        lot_id=entry.lot_id, account_id=entry.account_id, method=Method.BANK
+    )
+    sent = [c for c in rows if timezone.localdate(c.created_at) < late_from]
+    if any(
+        c.state == CheckoutState.FAILED and timezone.localdate(c.state_changed_at) >= late_from
+        for c in sent
+    ):
+        return True
+    returned = StripeEvent.objects.unscoped("late fees: came back since").filter(
+        kind=EventKind.RETURNED, payment__checkout__in=[c.pk for c in sent]
+    )
+    return any(timezone.localdate(e.seen_at) >= late_from for e in returned)
 
 
 def processing(user, lot_id: int, since=None) -> list[dict]:

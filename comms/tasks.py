@@ -335,6 +335,19 @@ def mail_statements(timestamp: int) -> str | int:
     return statement_autosend.run()
 
 
+@schedule.local("41 9 * * 1-5")  # working days (community time)
+@app.task(queue="maintenance", queueing_lock="owner_notices")
+def owner_notices(timestamp: int) -> int:
+    """The standard budget and board meeting notices, only while the board's
+    standing approval is in force (D-NOTICE-AUTO)."""
+    from comms import notice_auto
+    from core import environment
+
+    if environment.paused("owner_notices"):  # the test box (D132)
+        return 0
+    return notice_auto.run()
+
+
 @app.periodic(cron="*/5 * * * *")  # every 5 minutes: a send a stopped worker left
 @app.task(queue="maintenance", queueing_lock="resume_print_mail_sends")
 def resume_print_mail_sends(timestamp: int) -> int:

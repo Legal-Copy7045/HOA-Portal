@@ -46,9 +46,8 @@ from governance.models import (
 )
 from governance.models_agenda import TOPIC_OPEN_STATES
 from operations import standing, standing_acts
-from operations.standing_specs import MEETINGS
+from operations.standing_specs import MEETINGS, NOTICES
 
-NOTICES = "notices"  # the automation that sends the standard notice itself
 APPROVE_DAYS = 7  # for a board member to approve the notice before the last day to mail it
 # Sending these freezes a draft people may still be changing: a person sends them.
 NOT_BY_ITSELF = ("budget",)
@@ -80,6 +79,13 @@ def _upcoming(days: int, now: datetime.datetime) -> list[Meeting]:
 def _notices() -> standing.State | None:
     """The automation that drafts and sends the notices, while it is on."""
     return standing.in_force(NOTICES)
+
+
+def _sent_for_us(meeting: Meeting) -> bool:
+    """That automation looks after this meeting's notice: not of one the manager called."""
+    from comms import notice_auto
+
+    return _notices() is not None and notice_auto.called_by_board(meeting)
 
 
 def days_ahead(st: standing.State) -> int:
@@ -255,8 +261,8 @@ def run(now: datetime.datetime | None = None) -> dict:
         near = _upcoming(days_ahead(st), now)
         for meeting in near[:1]:  # what waits goes on the next meeting, not the one after
             done["items"] += _try(_fill, meeting, st)
-        if _notices() is None:
-            for meeting in _upcoming(_notice_days(st), now):
+        for meeting in _upcoming(_notice_days(st), now):
+            if not _sent_for_us(meeting):
                 done["notices"] += _try(_draft_notice, meeting, st)
         for meeting in near:  # last: it needs the file store
             done["packets"] += _try(_build, meeting, st)
@@ -296,7 +302,7 @@ def _notice_missing(meeting: Meeting) -> str:
     from governance import services
 
     st = on()
-    if st is None or _notices() is not None or meeting.notice_sent_at:
+    if st is None or _sent_for_us(meeting) or meeting.notice_sent_at:
         return ""
     late = timezone.localdate() + datetime.timedelta(days=_notice_days(st))
     if timezone.localdate(meeting.starts_at) > late or services.notice_status(meeting) is not None:

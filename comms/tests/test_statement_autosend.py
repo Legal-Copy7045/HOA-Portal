@@ -644,3 +644,12 @@ def test_the_invoice_names_who_set_it_up_not_who_lowered_a_limit(s, settings, mo
     assert go() == StatementRun.QUEUED
     run_sends(batch())
     assert Invoice.objects.get().entered_by == s["board"]
+
+
+def test_a_home_on_hold_is_held_back(s):
+    """A bankruptcy: a person decides whether to write (D-COLLECT-AUTO)."""
+    from ledger import collection_holds
+
+    on(s)
+    collection_holds.place(s["lot_a"], reason="bankruptcy", actor=s["board2"])
+    held(s, s["lot_a"], "on hold")

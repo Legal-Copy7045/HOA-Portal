@@ -325,6 +325,8 @@
   "_items_of": {uses: 1, reason: "Activity log: loads the agenda item an event's record belongs to, only to check whether it is a private item of the viewer's own matter; nothing from it is shown"}
   "_meeting_of": {uses: 1, reason: "Activity log: loads the agenda item or decision an event's record belongs to, only to find its meeting and whether it is private (L-3); nothing from it is shown"}
   "_withhold": {uses: 3, reason: "Activity log loads each event's record (and, for a live-meeting event, whether the agenda item it names is private) only to check whether the viewer may read it or is recused; nothing from it is shown, and withheld rows lose their person and details"}
+"comms/auto_mail.py":
+  "failed": {uses: 1, reason: "automatic mailings: tells the automation whose mailing the worker could not send; nothing shown"}
 "comms/background_kinds.py":
   "owner_communication": {uses: 1, reason: "owner communication run"}
 "comms/board_digest.py":
@@ -504,6 +506,11 @@
 "comms/models.py":
   "_inbox_scope": {uses: 1, reason: "inbox scope: moved to ARC"}
   "_staff_hidden": {uses: 3, reason: "inbox: paper ballot items are hidden from staff and the board (only the teller reads them, D-AMEND-PAPER card 4), and an email whose document or file is a paper of the reader's own private matter; ids only"}
+"comms/notice_auto.py":
+  "_drafted": {uses: 1, reason: "automatic notices: which sources somebody drafted a notice for already; ids only"}
+  "_last": {uses: 1, reason: "automatic notices: what the portal did last with one budget or meeting; no home in it"}
+  "_meetings": {uses: 1, reason: "automatic notices: the board meetings whose notice is due, for the daily job and its tasks"}
+  "recent": {uses: 1, reason: "automatic notices: last six for the Automations page; kind, cost and reason, no home"}
 "comms/notify.py":
   "_wants_digest": {uses: 1, reason: "digest preferences"}
   "board_digest_modes": {uses: 1, reason: "board digest preferences"}
@@ -574,6 +581,7 @@
   "mark_held_mailed": {uses: 1, reason: "marks a held statement as mailed by hand, after its own mail.print check"}
   "none_sent": {uses: 1, reason: "Counts only: whether the service finished one mailing and sent none of it; the caller already holds the mailing after its own permission check"}
   "none_went": {uses: 1, reason: "whether DocuPost mailed no letter of this one mailing; the caller already found the mailing for this user, yes or no only"}
+  "on_hold": {uses: 1, reason: "collection notice: whether the letter in this mailing is for a home on hold; refused, nothing shown"}
   "open_pieces": {uses: 1, reason: "service pieces"}
   "piece_rows": {uses: 1, reason: "service pieces"}
   "poll": {uses: 2, reason: "service status; service settlement"}
@@ -1763,9 +1771,28 @@
   "taken": {uses: 1, reason: "check numbers in use"}
 "ledger/collect_views.py":
   "notice_emailed_message": {uses: 1, reason: "notice emailed count"}
+"ledger/collection_auto.py":
+  "_asked": {uses: 1, reason: "automatic collection: homes with an open billing question are left to a person; ids only"}
+  "_first_days": {uses: 1, reason: "automatic collection: which cases have a first notice, for homes already due; ids and days only"}
+  "_first_mailed_on": {uses: 1, reason: "automatic collection: the day one case's first notice was mailed; a date, nothing shown"}
+  "_last_steps": {uses: 1, reason: "automatic collection: the newest record per home, joined to the scoped timelines a page shows"}
+  "_mail": {uses: 1, reason: "automatic collection: the letter the job made a moment ago, kept with its record"}
+  "_plan_waits": {uses: 1, reason: "automatic collection: homes with a plan waiting are left to a person; ids only"}
+  "_said_spread": {uses: 1, reason: "automatic collection: whether the board heard already that notices are spread out; yes or no"}
+  "_sent_by_hand": {uses: 1, reason: "automatic collection: whether one notice ever went through PostGrid by hand; yes or no"}
+  "_spread": {uses: 1, reason: "automatic collection: how many notices went out today; a count"}
+  "_week_after_reminder": {uses: 1, reason: "automatic collection: the day each home's last reminder went, so the first notice waits a week; dates only"}
+  "board_homes": {uses: 1, reason: "automatic collection: board members' own homes are left to a person; ids only"}
+  "failed": {uses: 1, reason: "automatic collection: whether PostGrid may still print a stopped letter, for the board's email, which names no home"}
+  "recent": {uses: 1, reason: "automatic collection: last eight for the Automations page; the page names no home"}
+  "record": {uses: 1, reason: "automatic collection: whether the newest record says the same already; nothing shown"}
+  "stopped": {uses: 1, reason: "automatic collection: whether the newest record is a stopped day; its reason names no home"}
 "ledger/collection_costs.py":
   "charge": {uses: 1, reason: "collection mailing cost"}
   "existing": {uses: 1, reason: "collection mailing cost"}
+"ledger/collection_holds.py":
+  "_newest": {uses: 1, reason: "collection holds: the newest row per home; callers show it only on a page scoped to that home"}
+  "in_force": {uses: 1, reason: "collection holds: one home's newest row, checked before a letter or a fee whoever asks"}
 "ledger/collection_policy.py":
   "_former_owners_address": {uses: 1, reason: "The mailing address of the case's own former owners, for the referral packet the board makes; never another home's"}
   "_letter": {uses: 1, reason: "timeline letter"}
@@ -1872,6 +1899,11 @@
   "candidates": {uses: 1, reason: "interest candidates"}
   "post_interest": {uses: 1, reason: "the accounts the month's interest is posted to, to leave out the board member's own"}
   "recent_postings": {uses: 1, reason: "interest list"}
+"ledger/late_fee_auto.py":
+  "_posted": {uses: 1, reason: "automatic late fees: homes charged this month, counted against the board's limit"}
+  "_typed": {uses: 1, reason: "automatic late fees: fees a person typed lately, so none is charged twice; ids and days only"}
+  "panel": {uses: 1, reason: "automatic late fees: what stopped the month and which homes wait, joined to the late list"}
+  "recent": {uses: 1, reason: "automatic late fees: last six for the Automations page; no home named"}
 "ledger/legal.py":
   "events": {uses: 1, reason: "legal timeline"}
   "is_with_counsel": {uses: 1, reason: "legal check"}
@@ -2318,8 +2350,10 @@
   "all_processing_cents": {uses: 1, reason: "autopay shortfall: a sum of one home's payments on the way, never per payer"}
   "email_failed": {uses: 1, reason: "bank payment emails"}
   "email_returned": {uses: 1, reason: "bank payment emails"}
+  "fell_through": {uses: 2, reason: "late fees: whether a bank payment on this charge's own account failed or came back; answers yes or no"}
   "one_time_processing": {uses: 1, reason: "autopay on the way: the current account's processing one-time payments (amount and chosen charges), never shown"}
   "one_time_processing_cents": {uses: 1, reason: "year-ahead limit"}
+  "paid_in_time": {uses: 2, reason: "late fees: bank payments on this charge's own account sent before it was late; answers yes or no"}
 "payments/checkout.py":
   "_from_payment_intent": {uses: 1, reason: "checkout state"}
   "_payer_account": {uses: 1, reason: "payer account"}

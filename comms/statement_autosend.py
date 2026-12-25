@@ -29,7 +29,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
-from comms import mailhold, paper_statements, papermail, print_mail, service_send
+from comms import auto_mail, mailhold, paper_statements, papermail, print_mail, service_send
 from comms.models import (
     HeldStatement,
     Mailing,
@@ -56,28 +56,6 @@ class Stopped(Exception):
 # --- When it may run --------------------------------------------------------------------
 
 
-def _live_wanted() -> bool:
-    """A test key counts only where nothing real is mailed (the test site)."""
-    from core import environment
-
-    return environment.is_production()
-
-
-def _service_problem() -> str:
-    if not print_mail.feature_on():
-        return "the print and mail service is switched off"
-    if print_mail.provider() != print_mail.POSTGRID:
-        return "the board chose another print and mail service than PostGrid"
-    if mailhold.paper_refused(not print_mail.test_mode()):
-        return "outgoing mail is on hold"
-    ok, _why = print_mail.configured()
-    if not ok:
-        return "PostGrid isn't connected"
-    if print_mail.test_mode() and _live_wanted():
-        return "PostGrid has a test key, which mails nothing"
-    return ""
-
-
 def _batches():
     """A period's statement batches PostGrid took, newest first."""
     with system_access("paper statement batches"):
@@ -90,31 +68,21 @@ def _batches():
             .exclude(mailing__statement_period=paper_statements.OPENING)
             .select_related("mailing")
         )
-        return list((rows.filter(live=True) if _live_wanted() else rows).order_by("-sent_at"))
+        return list(
+            (rows.filter(live=True) if auto_mail.live_wanted() else rows).order_by("-sent_at")
+        )
 
 
 def not_ready() -> str:
     """Why the board can't approve it yet, or ""."""
-    problem = _service_problem()
-    if problem:
-        return f"{problem[:1].upper()}{problem[1:]}."
+    if problem := auto_mail.not_ready():
+        return problem
     if not any(b.sent_by_id for b in _batches()):
         return (
             "Send one batch of statements through PostGrid yourselves first and look at what "
             "arrives. Then the portal can take over."
         )
     return ""
-
-
-def refuse_own(actor, action: str, request) -> None:
-    """D65: a board member with a disclosed interest in PostGrid takes no step on
-    what it may be paid."""
-    from operations import service_topups
-
-    try:
-        service_topups._refuse_own(actor, "postgrid", action, request)
-    except service_topups.TopUpError as exc:
-        raise standing.StandingError(str(exc)) from exc
 
 
 def failed(send) -> None:
@@ -275,7 +243,7 @@ def run(today: datetime.date | None = None) -> str:
         return "nothing"
     row = approval.approval
     try:
-        problem = _service_problem()
+        problem = auto_mail.service_problem()
         if problem:
             raise Stopped(problem)
         if not row.category.active:

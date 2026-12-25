@@ -21,6 +21,9 @@ ONE_JOURNAL = "one_journal"  # D-ONE-APPROVER, and the three below
 ONE_CHARGEBACK = "one_chargeback"
 ONE_LETTER = "one_letter"
 PLANS = "standard_plans"
+COLLECTION = "collection_notices"  # D-COLLECT-AUTO
+LATE_FEES = "late_fees"  # D-LATE-FEE-AUTO
+NOTICES = "notices"  # D-NOTICE-AUTO
 
 register(
     Spec(
@@ -123,7 +126,7 @@ register(
             ),
         ),
         not_ready="comms.statement_autosend.not_ready",
-        refuse="comms.statement_autosend.refuse_own",
+        refuse="comms.auto_mail.refuse_own",
         recent="comms.statement_autosend.recent",
     )
 )
@@ -363,5 +366,106 @@ register(
         ),
         check="operations.one_approver.check_plan",
         recent="operations.one_approver.recent_plans",
+    )
+)
+register(
+    Spec(
+        COLLECTION,
+        title="Send the first two collection notices",
+        does="On working days, the portal takes the collection policy's reminder email, first "
+        "notice and second notice when each is due. Notices go on paper through PostGrid, with "
+        "a copy by email.",
+        exceptions="The final notice and everything after it, a home on hold or on a payment plan, "
+        "one with an open billing question or a payment on its way, and a board member's own home.",
+        asks="sending the first two collection notices by itself",
+        anchor_page="collections",
+        anchor="overdue",
+        expense_line=True,
+        limits=(
+            Limit(
+                "day_notices",
+                "The most notices in one day",
+                unit="notices",
+                help="With more due, the longest due go first, the rest on the next working days.",
+                default=5,
+            ),
+            Limit(
+                "owed_cents",
+                "Leave a home to a person when it owes more than",
+                default=1_000_00,
+                tolerance=True,
+            ),
+            Limit("batch_cents", "The most one mailed notice may cost", default=20_00),
+            Limit(
+                "bank_days",
+                "The oldest the bank information may be",
+                unit="days",
+                help="So nobody who has just paid gets a letter.",
+                default=3,
+            ),
+        ),
+        not_ready="ledger.collection_auto.not_ready",
+        refuse="comms.auto_mail.refuse_own",
+        recent="ledger.collection_auto.recent",
+    )
+)
+register(
+    Spec(
+        LATE_FEES,
+        title="Post the late fees",
+        does="After the grace period, the portal adds the board's late fee to each home whose "
+        "charge is still unpaid, once a month.",
+        exceptions="A waiver, a home on hold, and one with a payment on its way or a bank deposit "
+        "that may be theirs.",
+        asks="posting late fees by itself",
+        anchor_page="ledger_home",
+        anchor="late-this-month",
+        limits=(
+            Limit("fee_cents", "The most one late fee may be"),
+            Limit(
+                "homes",
+                "The most homes in one month",
+                unit="homes",
+                help="With more than this late, none is posted and the board is told.",
+                default=20,
+            ),
+            Limit(
+                "bank_days",
+                "The oldest the bank information may be",
+                unit="days",
+                help="So nobody who has just paid is charged.",
+                default=3,
+            ),
+        ),
+        not_ready="ledger.late_fee_auto.not_ready",
+        recent="ledger.late_fee_auto.recent",
+    )
+)
+register(
+    Spec(
+        NOTICES,
+        title="Send the standard budget and board meeting notices",
+        does="Once the board adopted the budget, or put a board meeting on the calendar, the "
+        "portal sends the standard notice by email and paper together.",
+        exceptions="A notice whose wording somebody changed, the proposed budget, and every notice "
+        "of an annual or special owners' meeting.",
+        asks="sending the standard budget and board meeting notices by itself",
+        anchor_page="owner_communications",
+        anchor="notices",
+        expense_line=True,
+        limits=(
+            Limit("batch_cents", "The most one notice may cost to mail"),
+            Limit(
+                "days_ahead",
+                "Send a board meeting's notice this long before it",
+                unit="days",
+                help="At least the days your governing documents ask for.",
+                default=14,
+            ),
+        ),
+        not_ready="comms.notice_auto.not_ready",
+        refuse="comms.auto_mail.refuse_own",
+        recent="comms.notice_auto.recent",
+        check="comms.notice_auto.check_limits",
     )
 )
