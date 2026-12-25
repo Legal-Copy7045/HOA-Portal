@@ -222,6 +222,7 @@ def test_an_older_claim_form_never_undoes_a_newer_change(client, w):
         ("Check 1042, May 3 2026", "Check 1099, May 9 2026", False),
         ("", "Check 1042", True),
         ("First part", "first  part", True),
+        ("Check 1042, claim 887766", "1042", True),
     ],
 )
 def test_another_check_of_the_same_amount_is_other_money(w, typed, bank_says, same):
@@ -346,6 +347,19 @@ def test_a_cloudflare_bill_that_never_gets_its_period_is_said(svc_w, monkeypatch
     si.enter_all()
     rule.refresh_from_db()
     assert not rule.trouble  # entered by hand, as it asked
+
+
+def test_one_typed_invoice_answers_for_one_month_without_a_period(svc_w, monkeypatch):
+    october = datetime.date(2026, 10, 1)
+    _bill("cloudflare", month=october, dollars="5.00")
+    _bill("cloudflare", dollars="7.00")
+    rule = _rule(svc_w, "cloudflare", first_month=october)
+    _typed(svc_w, rule.vendor, day=svc.NOV + datetime.timedelta(days=1), cents=500)
+    late = si._last_day(svc.NOV) + si.NO_PERIOD_AFTER + datetime.timedelta(days=1)
+    monkeypatch.setattr(si.timezone, "localdate", lambda *a: late)
+    si.enter_all()
+    rule.refresh_from_db()
+    assert "November" in rule.trouble  # October's own invoice says nothing about November
 
 
 def test_another_vendors_bill_is_never_filed_as_postgrids():

@@ -625,9 +625,9 @@ def _typed_before(claim: InsuranceClaim, amount_cents: int, on, reference: str =
     said = _reference_words(reference)
 
     def another(row) -> bool:
-        """Each one's own number is not in the other: part of a date shared is nothing."""
+        """Neither one's own number is in the other: part of a date shared is nothing."""
         says = _reference_words(row.reference)
-        return bool(said and says and not (said[0] in says and says[0] in said))
+        return bool(said and says and not (said[0] in says or says[0] in said))
 
     near = [r for r in left if abs((r.on - on).days) <= TYPED_DAYS and not another(r)]
     return near[0] if near else None

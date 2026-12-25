@@ -489,6 +489,7 @@ def _enter_waiting(rule: ServiceInvoiceRule) -> int:
     # The lock an uploaded bill is entered under: neither misses the other.
     lock(BillReading, 0)
     entered, trouble, no_period = 0, "", ""
+    typed = set()  # invoices that already answer for an earlier month
     for bill in waiting:
         if _cents(bill) <= 0:
             continue  # nothing charged, or credits covered it
@@ -497,7 +498,9 @@ def _enter_waiting(rule: ServiceInvoiceRule) -> int:
             # One that still has none after that is said, never skipped in silence (#617).
             # Entered by hand since, as it asks: nothing more to say.
             late = timezone.localdate() > _last_day(bill.month) + NO_PERIOD_AFTER
-            if late and not no_period and not look_alikes(bill, [rule.vendor]):
+            mine = [k for k in map(_key, look_alikes(bill, [rule.vendor])) if k not in typed]
+            typed.update(mine[:1])
+            if late and not no_period and not mine:
                 no_period = (
                     f"Cloudflare's {bill.month:%B %Y} bill {NO_PERIOD}, so it can't be "
                     "entered by itself. Enter it by hand on Invoices."
