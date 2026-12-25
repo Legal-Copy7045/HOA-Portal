@@ -23,6 +23,10 @@ Second round, on the fixes above and on 0.188.0 and 0.189.0's latest commits (25
 
 Third round, on those fixes with 0.189.0 joined: 4 low, 5 info. Fixed: SIR-531 and SIR-541 (a refund made before the approval was still asked for), SIR-543 (the page's heading and status still said to make it), SIR-532 and SIR-545, SIR-533 and SIR-546. Left: SIR-542, SIR-544.
 
+CodeRabbit: 16 comments. Four fixed (a reserve part that took the balance below zero in between, the daily check that finished without an answer about a payment, a charge sent again while the opening balance waits, credit let go after a refund of another amount), the rest are in #744.
+
+Fourth round, on those four: 2 low, 7 info. Fixed: SIR-551 and SIR-561 (a refund already made could still be approved), SIR-553 and SIR-564 (the reserve step stops at once when nothing is owed). Left: SIR-552, SIR-554, SIR-562, SIR-563, SIR-565.
+
 ## Left for the catch-up releases (#744)
 
 SIR-542 (a refund Stripe still calls pending is asked for again after 3 days), SIR-544, SIR-502, SIR-505, SIR-507, SIR-508, SIR-509, EXP-003.

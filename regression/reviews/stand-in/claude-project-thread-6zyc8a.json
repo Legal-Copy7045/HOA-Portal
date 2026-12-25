@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-6zyc8a",
- "reviewed_commit": "da626459caf8852735654a8a2569fb4cd86fbf69",
- "reviewed_at": "2026-12-25 13:52 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "5ed6503520a74cbbf2c8ef423475c422a9944bbf",
+ "reviewed_at": "2026-12-25 16:21 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 5,
+ "passes": 2,
  "findings": [
   {
    "id": "BUG-001",
@@ -371,6 +371,109 @@
    "line": 718,
    "outcome": "fixed",
    "note": "The board is emailed only when the hold was lifted by that press"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "After a restore the automatic collection notices can go out a second time",
+   "file": "payments/restore_catchup.py",
+   "line": 200,
+   "outcome": "catch-up",
+   "note": "Every email that lifts the hold now says to look at waiting letters; the full fix is left",
+   "issue": "#746"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "A month posted during the restore hold never gets its statements",
+   "file": "core/restored.py",
+   "line": 147,
+   "outcome": "fixed",
+   "note": "Queued again when the hold is lifted"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "A failed local backup before an update leaves its unfinished folder on the disk",
+   "file": "infra/poc/backup.sh",
+   "line": 91,
+   "outcome": "catch-up",
+   "note": "The next release's backup script cleans up after itself",
+   "issue": "#746"
+  },
+  {
+   "id": "SIR-804",
+   "severity": "low",
+   "title": "An owner who bought and sold again can read the previous seller's set-aside notice",
+   "file": "compliance/models.py",
+   "line": 81,
+   "outcome": "catch-up",
+   "note": "Rare: needs a late sale, a notice in the gap and a second sale",
+   "issue": "#746"
+  },
+  {
+   "id": "SIR-805",
+   "severity": "info",
+   "title": "Two reminder jobs are not held after a restore",
+   "file": "core/restored.py",
+   "line": 41,
+   "outcome": "catch-up",
+   "note": "Owner setup and signature reminders; the texts now say most",
+   "issue": "#746"
+  },
+  {
+   "id": "SIR-806",
+   "severity": "info",
+   "title": "Two texts still say any failed backup stops the update",
+   "file": "infra/poc/update-portal.sh",
+   "line": 282,
+   "outcome": "fixed",
+   "note": "Both say that a failed off-site copy only warns"
+  },
+  {
+   "id": "SIR-807",
+   "severity": "low",
+   "title": "Resuming with payments missing sends statements that do not show them, without a warning",
+   "file": "payments/restore_catchup.py",
+   "line": 274,
+   "outcome": "fixed",
+   "note": "The page and the board's email warn about statements too"
+  },
+  {
+   "id": "SIR-808",
+   "severity": "low",
+   "title": "Two of the emails that lift the hold say nothing about letters already sent",
+   "file": "payments/restore_catchup.py",
+   "line": 180,
+   "outcome": "fixed",
+   "note": "One shared sentence in every email that lifts the hold"
+  },
+  {
+   "id": "SIR-809",
+   "severity": "info",
+   "title": "The help text said statements can never go twice",
+   "file": "payments/restore_catchup.py",
+   "line": 250,
+   "outcome": "fixed",
+   "note": "Reworded"
+  },
+  {
+   "id": "SIR-810",
+   "severity": "info",
+   "title": "Two manuals still say all scheduled emails to owners wait",
+   "file": "docs/manual/operations.md",
+   "line": 67,
+   "outcome": "fixed",
+   "note": "Both say most other scheduled emails"
+  },
+  {
+   "id": "SIR-811",
+   "severity": "info",
+   "title": "A first owner's own month would start the whole month's statement run",
+   "file": "core/restored.py",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "Left out"
   }
  ]
 }

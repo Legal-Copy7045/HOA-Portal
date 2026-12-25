@@ -15,6 +15,10 @@ Diff-scoped security review (bugs, claims, exposure) and the line-level logic pa
 - **BUG-004, SIR-701 (medium):** three guard tests would have failed.
 - The low points about the restore hold (texts, payment plans, messages, telling the board after three hours without an answer), the rain watch, volunteer turns, board photos and the approval message.
 
+## Last rounds, on the release joined with 0.189.0 and 0.189.1
+
+Two more fresh reads: 0 critical, 0 high, 0 medium, 6 low, 5 info. Fixed: a month posted while a restore holds the jobs now gets its statements afterwards; every email that lifts the hold warns about letters and statements already sent; the server notes and manuals say what is really held. Left: SIR-801, SIR-803, SIR-804, SIR-805.
+
 ## Left for the catch-up releases (#746)
 
 SIR-505, BUG-005, SEC-002, SEC-004, EXP-003, SIR-608, SIR-612 (all low or info).

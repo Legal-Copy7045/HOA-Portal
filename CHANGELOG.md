@@ -60,7 +60,7 @@ Corrections for the first import of owners, for homes that are sold, and for the
 - When a home is sold, the seller's open architectural requests close as withdrawn, and the committee gets one email.
 - When a home is sold with a violation notice open, the notice goes back to Reported without a date and the board is told. The new owner sees nothing until the board presses Send notice.
 - When a home is sold, a volunteer turn the seller still held opens again and the backup list is asked. The seller's answers, guests and volunteer slots for coming events stop counting.
-- After a restore from a backup, automatic payments, late fees, reminders and scheduled emails to owners wait until the portal has checked which online payments were made since that backup. With none missing they resume by themselves; otherwise the board gets the list and a sysadmin presses Resume automatic jobs.
+- After a restore from a backup, automatic payments, late fees, reminders and most scheduled emails to owners wait until the portal has checked which online payments were made since that backup. With none missing they resume by themselves; otherwise the board gets the list and a sysadmin presses Resume automatic jobs.
 - An update that changes the database takes a backup first, by itself.
 - Owner accounts and the draft budget say when a month was posted at the old amount, and when a home's monthly charge was reversed and not charged again.
 
@@ -109,7 +109,7 @@ Corrections to payments and the books before owners pay through the portal. Auto
 - Bank payments returned after they were recorded, and refunds made while the portal was offline, are picked up more reliably.
 - A bank statement uploaded twice can't add its lines twice: lines that came in since the preview are marked and unchecked.
 - A refund paid by check is taken back only by voiding the check, never by reversing its entry.
-- A refund already made at Stripe is never asked for a second time. My items and the request's page say to cancel the request instead.
+- A refund that Stripe shows as made is not asked for a second time. My items and the request's page say to cancel the request instead.
 - The time limit of the assessment lien reads four years, as in the Uniform Planned Community Act, instead of three.
 
 ### Security
