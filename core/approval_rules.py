@@ -642,6 +642,18 @@ _ENTRIES: tuple[Entry, ...] = (
         note="Any board member turns one off, or lowers a limit, at once. A tolerance within the "
         "approved limit is set by the offices on Board permissions.",
     ),
+    # D-ONE-APPROVER (owner 2026-12-24): operations.one_approver.
+    _entry(
+        "automation.one_approver",
+        A_MONEY,
+        "Let one board member finish small things, or a standard payment plan take effect",
+        "One person quietly taking the second approval away.",
+        approvers=OTHER,
+        fresh=True,
+        decision="D-ONE-APPROVER",
+        note="Journal entries, charge-backs, board letters and payment plans, each with its own "
+        "switch and limits on Automations. Any board member turns one off at once.",
+    ),
     _entry(
         "service.topup",
         A_MONEY,
@@ -885,6 +897,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         was_always_two=True,
         decision="0.54.0",
+        note="The board can let one board member finish a small one, on Automations.",
     ),
     _entry(
         "ledger.chargeback",
@@ -895,6 +908,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         was_always_two=True,
         decision="0.54.0",
+        note="The board can let one board member finish a small one, on Automations.",
     ),
     _entry(
         "ledger.interfund",
@@ -946,6 +960,7 @@ _ENTRIES: tuple[Entry, ...] = (
         "Lenient terms for oneself or a friend.",
         approvers=OTHER,
         decision="D76",
+        note="The board can let a plan within its standard terms start without this (Automations).",
     ),
     _entry(
         "ledger.opening_import",
@@ -1108,6 +1123,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         setup=True,
         decision="D-LETTERS",
+        note="The board can let the writer agree it alone, on Automations.",
     ),
     _entry(
         "live.dispute",
@@ -1427,6 +1443,7 @@ _WAITED_ATTR = "_approval_rule_waited"
 # ``refusal`` without its ``actor`` (None there means the step is decided).
 _NOT_SAID = object()
 BASIS_RULE, BASIS_SETUP, BASIS_SOLE, BASIS_ESCALATED = "rule", "setup_mode", "sole_board", "after"
+BASIS_STANDING = "standing"  # small enough, as the board approved (operations.one_approver)
 
 
 def _escalated(key: str, started_at) -> bool:
@@ -1505,12 +1522,15 @@ def _rule_fresh_missing(key: str, request) -> bool:
     return request is not None and not is_fresh(key, request)
 
 
-def alone(key: str, actor, request, *, amount_cents=None, started_at=None) -> str:
+def alone(
+    key: str, actor, request, *, amount_cents=None, started_at=None, within_limit=False
+) -> str:
     """Whether ``actor`` may complete this step without a second person:
     the row lets the starter approve ("rule": after the row's notice when it
     runs from the start, and with a fresh check), or a fallback
     applies. Own matters (D65) are refused by the callers before this, at
-    every value."""
+    every value. ``within_limit``: the board lets one board member finish one this
+    small (``operations.one_approver``), always with a fresh check."""
     if (
         starter_may_approve(key, amount_cents)
         and actor is not None
@@ -1519,21 +1539,30 @@ def alone(key: str, actor, request, *, amount_cents=None, started_at=None) -> st
         and not _rule_fresh_missing(key, request)
     ):
         return BASIS_RULE
-    return fallback(key, actor, request, started_at=started_at)
+    basis = fallback(key, actor, request, started_at=started_at)
+    if not basis and within_limit and _board(actor) and request is not None:
+        return BASIS_STANDING if _fresh_any(request) else ""
+    return basis
 
 
-def finish_alone(key: str, actor, request, *, words: str, error, started_at=None) -> str:
+def finish_alone(
+    key: str, actor, request, *, words: str, error, started_at=None, within_limit=False
+) -> str:
     """The starter presses Approve on their own waiting step: the basis on which
     the row lets them finish it alone, or ``error`` with ``refusal``'s words. The
     check is always asked, also where the row says "one board member" with its own
     check off (D181, as ``starter_alone``)."""
-    basis = alone(key, actor, request, started_at=started_at)
+    basis = alone(key, actor, request, started_at=started_at, within_limit=within_limit)
     if not basis:
-        raise error(refusal(key, words, request=request, started_at=started_at))
+        raise error(
+            refusal(key, words, request=request, started_at=started_at, within_limit=within_limit)
+        )
     return basis
 
 
-def starter_could_finish(key: str, actor, *, started_at=None, amount_cents=None) -> bool:
+def starter_could_finish(
+    key: str, actor, *, started_at=None, amount_cents=None, within_limit=False
+) -> bool:
     """For a page: whether the one who started this step could complete it
     alone now, so it offers them the button (a fresh check, when needed, is
     asked on the click). False shows "Waiting for another board member"
@@ -1542,17 +1571,21 @@ def starter_could_finish(key: str, actor, *, started_at=None, amount_cents=None)
         return False
     if starter_may_approve(key, amount_cents) and not notice_waiting(key, started_at, amount_cents):
         return True
+    if within_limit and _board(actor):
+        return True
     return could_fall_back(key, actor, started_at=started_at)
 
 
-def decide_offered(key: str, user, starter_id, *, started_at=None, amount_cents=None) -> bool:
+def decide_offered(
+    key: str, user, starter_id, *, started_at=None, amount_cents=None, within_limit=False
+) -> bool:
     """For a page: whether to show ``user`` the button that decides a step
     ``starter_id`` started: always for anybody else (the page has checked the
     permission and own matters), and for the starter when they could finish it
     alone. A missing check never hides the button: pressing it asks for the
     check and then finishes the step (D-CHECK-ASKED)."""
     return starter_id != getattr(user, "pk", None) or starter_could_finish(
-        key, user, started_at=started_at, amount_cents=amount_cents
+        key, user, started_at=started_at, amount_cents=amount_cents, within_limit=within_limit
     )
 
 
@@ -1692,11 +1725,10 @@ def _tell_alone(key: str, actor, basis: str) -> None:
     the transaction commits. Never fails the step."""
     from core import delayed
 
-    how = (
-        "as the approval rule allows (one board member)"
-        if basis == BASIS_RULE
-        else "after the approval rule's waiting days"
-    )
+    how = {
+        BASIS_RULE: "as the approval rule allows (one board member)",
+        BASIS_STANDING: "within the limit the board approved on Automations",
+    }.get(basis, "after the approval rule's waiting days")
     subject = f"Done by one person: {REGISTRY[key].name}"
     body = (
         f'{_name(actor)} completed "{REGISTRY[key].name}" alone, {how}. It is recorded '
@@ -1752,6 +1784,7 @@ def refusal(
     amount_cents=None,
     starter=True,
     actor=_NOT_SAID,
+    within_limit=False,
 ) -> str:
     """``words`` (why another person is needed), plus how the row's
     own value or fallbacks help when one could apply: the notice's end, the
@@ -1784,6 +1817,12 @@ def refusal(
                 request=request,
                 seconds=fresh_seconds(key, request),
             )
+    if within_limit and _board(getattr(request, "user", None)) and not _fresh_any(request):
+        return fresh_resume.offer(
+            f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to finish "
+            "it alone: it is within the limit the board approved.",
+            request=request,
+        )
     e = REGISTRY[key]
     waited = getattr(request, _WAITED_ATTR, None) == key
     if waited or (

@@ -50,6 +50,28 @@ def monthly_assessments_check(timestamp: int) -> bool:
     return autopost.check_and_alert()
 
 
+@schedule.local("35 7 1 * *")  # the 1st of each month (community time)
+@app.task(queue="email", queueing_lock="learned_rules")
+def learned_rules(timestamp: int) -> int:
+    """Tell the board which bank line rules the portal started last month
+    (D-LEARN-RULES); nothing in a month without one."""
+    from core import environment
+    from ledger.books import learned_rules as rules
+
+    if environment.paused(rules.JOB):  # the test box (D132)
+        return 0
+    return rules.send_summary()
+
+
+@schedule.local("40 5 * * *")  # each morning (community time)
+@app.task(queue="maintenance", queueing_lock="draft_next_budget")
+def draft_next_budget(timestamp: int) -> bool:
+    """Draft next year's budget on its day, once the board turned it on (D-AUTO-BUDGET)."""
+    from ledger import auto_budget
+
+    return auto_budget.run() is not None
+
+
 @schedule.local("33 4 * * *")  # daily, 04:33 community time
 @app.task(queue="maintenance", queueing_lock="own_era_check")
 def own_era_check(timestamp: int) -> int:

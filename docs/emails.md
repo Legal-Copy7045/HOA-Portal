@@ -224,3 +224,10 @@ Status: **changed** = rewritten in 0.60.0 (this inventory's branch); **specific*
 | Email | Trigger | To | Subject | What it says | Code | Status |
 |---|---|---|---|---|---|---|
 | Paper statements were not mailed (D-STATEMENT-AUTO) | the month's automatic statement batch stopped | the board | `[OCF] The paper statements for <month> were not mailed` | why, that they can be sent or printed by hand, link to Paper mail | `comms/statement_autosend.py:_tell_board` | new |
+
+## Added with the automations (D-AUTOMATIONS)
+
+| Email | Trigger | To | Subject | What it says | Code | Status |
+|---|---|---|---|---|---|---|
+| Your request arrived (D-ROUTINE-ANSWERS) | an owner's request comes in while "Requests acknowledged" is on | the person who asked, at their sign-in address | `[OCF] Request #N received` | that a person answers it and by when; for a general question, up to five documents every owner may open; the request's link | `governance/routine_answers.py:received` | specific |
+| Paper statements the portal didn't send (D-STATEMENT-AUTO) | the automation did not mail a month's statements | the board | `The paper statements for <month> were not mailed` | why, what to do, link to Paper mail | `comms/statement_autosend.py:_tell_board` | specific |

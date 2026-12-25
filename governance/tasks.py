@@ -84,6 +84,16 @@ def vote_deadline_reminders(timestamp: int) -> int:
     return window.send_reminders()
 
 
+@schedule.local("5 5 * * *")  # each morning (community time)
+@app.task(queue="maintenance", queueing_lock="prepare_meetings")
+def prepare_meetings(timestamp: int) -> int:
+    """Fill the next board meeting's agenda, draft its notice and build its packet, once
+    the board turned it on (D-MEETING-PREP). Sends nothing to owners."""
+    from governance import meeting_prep
+
+    return sum(meeting_prep.run().values())
+
+
 @app.periodic(cron="*/15 * * * *")  # every fifteen minutes
 @app.task(queue="maintenance", queueing_lock="board_agenda")
 def board_agenda(timestamp: int) -> int:

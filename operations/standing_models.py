@@ -143,3 +143,23 @@ class RoutineBillApproval(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Invoice #{self.invoice_id} under standing approval #{self.approval_id}"
+
+
+class StandingAct(AppendOnlyModel):
+    """What an automation did once: the thing by ``key`` (its kind and number), so it
+    is never done again after a person undid it, and is listed on the page."""
+
+    approval = models.ForeignKey(StandingApproval, on_delete=models.PROTECT, related_name="acts")
+    kind = models.CharField(max_length=30)  # the approval's: unique with the key
+    key = models.CharField(max_length=60)
+    detail = models.JSONField(default=dict, blank=True)  # numbers only, never a name
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["kind", "key"], name="standing_act_once"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind}: {self.key}"

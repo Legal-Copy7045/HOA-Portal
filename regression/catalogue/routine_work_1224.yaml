@@ -1,0 +1,35 @@
+# D-MEETING-PREP (owner 2026-12-24).
+- feature: "The portal prepares each board meeting once the board turned it on: it fills the agenda, drafts the notice and builds the packet, and lists missing papers in My items; it sends, votes on and approves nothing"
+  since: "0.187.0"
+  docs: docs/manual/board.md
+  match: ["^unit:governance/tests/test_meeting_prep\\.py::", "^manual:the portal prepares a real board meeting"]
+# D-LEARN-RULES (owner 2026-12-24).
+- feature: "The portal starts a narrow rule for a bank line people booked the same way several times, once the board turned it on, and emails the board each month's new rules"
+  since: "0.187.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_learned_rules\\.py::"]
+# D-ARC-CHECK-IN (owner 2026-12-24).
+- feature: "A home change request with every required item starts its review by itself once the board turned it on; one with something missing waits and My items says what"
+  since: "0.187.0"
+  docs: docs/manual/board.md
+  match: ["^unit:arc/tests/test_check_in\\.py::", "^manual:a complete home change request goes straight to review"]
+# D-ROUTINE-ANSWERS (owner 2026-12-24).
+- feature: "An owner's request is acknowledged at once, with documents about it the owner may already open, once the board turned it on; the request stays open with its date"
+  since: "0.187.0"
+  docs: docs/manual/board.md
+  match: ["^unit:governance/tests/test_routine_answers\\.py::", "^manual:an owner reads the acknowledgment of a request"]
+# D-AUTO-BUDGET (owner 2026-12-24).
+- feature: "The portal drafts next year's budget on its day from this year's budget, spending and contracts, once the board turned it on; the board adopts it"
+  since: "0.187.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_auto_budget\\.py::", "^manual:the portal's draft budget is read by the Treasurer"]
+# D-TEST-IS-DRILL (owner 2026-12-24).
+- feature: "The quarterly recovery test counts as the restore drill once the board says so; a failed or late one still shows"
+  since: "0.187.0"
+  docs: docs/manual/board.md
+  match: ["^unit:core/tests/test_restore_test_drill\\.py::"]
+# D-ONE-APPROVER (owner 2026-12-24).
+- feature: "One board member may finish a small journal entry, a small charge-back or a letter, and a standard payment plan needs no approval, once the board turned each on; always within the limits, with a fresh check and never on their own home"
+  since: "0.187.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_one_approver\\.py::", "^manual:one board member finishes a small charge-back"]

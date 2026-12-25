@@ -549,3 +549,21 @@ words: bank payment check match invoice paid statement line unmatched wrong amou
 3. If it paid one of the invoices shown, choose the button that names it. For part of a larger invoice, say why and record a part payment.
 4. If it wasn't for a bill, choose [[Code it to an expense line]].
 To take back a wrong one, open the invoice and undo the payment there.
+
+### Let the portal book bank lines it has seen before
+for: community.manage_rules
+page: automations
+feature: books
+words: automatic automatically bank line rule learn code coding category repeat same way monthly list
+1. Open [[Automations]] and find Learn how to book bank lines.
+2. Set how many times people must have booked a line the same way, and the most one line may be. Propose it. Another board member approves it.
+3. The portal then starts the rule by itself, and emails the board the month's new rules.
+4. To end one that is wrong, press End beside it on [[Bank categories and rules]].
+
+### Have next year's budget drafted
+for: community.manage_rules
+page: automations
+words: automatic automatically draft next year budget contracts spending before fiscal year
+1. Open [[Automations]] and find Draft next year's budget.
+2. Choose how many days before the fiscal year to draft it, and propose it. Another board member approves it.
+3. My items tells you when the draft is there. Change what is wrong, then put it before the board.

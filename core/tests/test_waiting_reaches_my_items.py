@@ -55,6 +55,7 @@ SURFACED = {
     "invoice.approve": 'inline:can(user, "invoice.approve")',
     "service.topup": "operations.service_topups.my_items",
     "automation.turn_on": "operations.standing.my_items",
+    "automation.one_approver": "operations.standing.my_items",
     # 2026-12-12 sweep: a draft contract and an estimate waited unseen.
     "contract.approve": "operations.spending.approval_items",
     "workorder.estimate": "operations.spending.approval_items",

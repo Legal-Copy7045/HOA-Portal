@@ -87,5 +87,13 @@ features:
   automations_1224.yaml@0.185.0: ["Let the portal handle routine bills by itself", "Check a bank payment the portal couldn't match", "Approve an invoice"]
   statement_autosend_1224.yaml@0.186.0: ["Have the paper statements mailed by themselves"]
   vendor_chase_1224.yaml@0.186.0: ["Let the portal ask vendors for certificates and W-9s"]
+  routine_work_1224.yaml@0.187.0:
+    - "Have the portal prepare board meetings"
+    - "Let the portal book bank lines it has seen before"
+    - "Let complete home change requests go straight to review"
+    - "Acknowledge owners' requests at once"
+    - "Have next year's budget drafted"
+    - "Count the recovery test as the restore drill"
+    - "Let one board member finish small things"
   claim_credit.yaml@0.188.0: ["Get paid back for something you bought", "Pay back an expense claim"]
   claim_requests.yaml@0.188.0: ["Get paid back for something you bought", "Pay back an expense claim", "Approve an expense claim"]

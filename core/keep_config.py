@@ -252,7 +252,7 @@ _RESET = {
         VendorRequirement VendorTerms VendorFileDisposal WorkOrderSend DeclarationsReading
         BillReading DisbursementRegisterSignature ServiceInvoiceRule ServiceInvoice
         ServiceBilling ServiceTopUpRule ServiceTopUpStep ServiceTopUp CertificateCheck
-        StandingApproval StandingApprovalStep RoutineBillApproval
+        StandingApproval StandingApprovalStep StandingAct RoutineBillApproval
         ExpenseLineChange
         VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
         VolunteerBackup VolunteerTermsAcceptance VolunteerNotice
