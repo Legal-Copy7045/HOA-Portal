@@ -48,6 +48,7 @@ Checks, budget figures, emails and letters, and recovery. A check that the bank 
 - A backup and a restore work while the web site or the background worker is stopped.
 - A restore no longer ends with a false mismatch on Records integrity.
 - An update that changes the database goes on when only the off-site copy of its backup fails.
+- An update that changes the database takes its backup first even when the web site is stopped. Only a stopped database prevents it.
 
 ## 0.189.2 — 2026-12-25
 

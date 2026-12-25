@@ -239,3 +239,35 @@ def test_an_update_goes_on_when_its_backup_is_whole_here():
     assert "--keep) KEEP_MARK=1; HERE_IS_ENOUGH=1 ;;" in text
     assert "--before-update) HERE_IS_ENOUGH=1 ;;" in text  # never a KEEP mark: those pile up
     assert 'backup.sh" --before-update' in (POC / "update-portal.sh").read_text()
+
+
+@pytest.mark.parametrize(
+    ("down", "backup", "outcome"),
+    [
+        ("", 0, "Backup before the update: 2027-01-01T0200Z"),
+        ("", 1, "STOPPED 18 backup-failed"),
+        ("web", 0, "Backup before the update: 2027-01-01T0200Z"),
+        ("web", 1, "failed while the web site is not running; going on"),
+        ("postgres", 0, "the database is not running, so no backup can be taken first"),
+    ],
+    ids=["all_up", "failed", "web_down", "web_down_and_failed", "database_down"],
+)
+def test_the_backup_before_an_update_runs_with_the_web_site_down(tmp_path, down, backup, outcome):
+    """Only a stopped database skips it, and a portal that is down can still be repaired."""
+    text = (POC / "update-portal.sh").read_text()
+    start = text.index('if [ -z "${PREVIEW:-}" ] && [ "$AHEAD" -eq 0 ] && [ "${HOA_UPDATE_BACKUP')
+    block = text[start : text.index('[ -n "${PREVIEW:-}" ] || [ "$AHEAD" -eq 1 ] || g merge')]
+    script = tmp_path / "infra/poc/backup.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text(f"echo 'Backup done: /backups/2027-01-01T0200Z'; exit {backup}\n")
+    stubs = f"""set -euo pipefail
+APP_DIR={tmp_path}; AHEAD=0; TARGET=new
+g() {{ echo core/migrations/0099_x.py; }}
+stop() {{ echo "STOPPED $1 $2"; exit "$1"; }}
+services_not_ready() {{ for s in "$@"; do if [ "$s" = "{down}" ]; then echo "$s"; fi; done; }}
+"""
+    done = _bash(stubs + block + "echo WENT ON", tmp_path / "bin")
+    assert outcome in done.stdout, done.stdout + done.stderr
+    stopped = not down and backup
+    assert done.returncode == (18 if stopped else 0)
+    assert ("WENT ON" in done.stdout) is not bool(stopped)
