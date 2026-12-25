@@ -207,6 +207,7 @@ def paper_mail(request):
         .filter(status="scheduled", starts_at__gte=timezone.now() - datetime.timedelta(days=1))
         .order_by("starts_at")
     )
+    statements = paper_statements.status()
     return render(
         request,
         "comms/paper_mail.html",
@@ -226,9 +227,10 @@ def paper_mail(request):
             "homes": _homes(request.user),
             "settings": papermail.settings(),
             "bounced": _bounced(),
-            "statements": paper_statements.status(),
+            "statements": statements,
             "auto": statement_autosend.panel(
-                any(m.closing is None and m.kind == "statement" for m in mailings)
+                any(m.closing is None and m.kind == "statement" for m in mailings),
+                (statements or {}).get("batch"),
             ),
         },
     )

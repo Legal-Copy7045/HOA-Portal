@@ -150,6 +150,16 @@ def test_in_production_a_test_key_does_not_count(s, monkeypatch):
     assert statement_autosend.run() == StatementRun.STOPPED and not letters(s)
 
 
+def test_a_test_key_put_in_before_the_letters_go_stops_the_send(s, monkeypatch):
+    from core import environment
+
+    on(s)
+    assert go() == StatementRun.QUEUED
+    monkeypatch.setattr(environment, "is_production", lambda: True)
+    run_sends(batch())
+    assert not letters(s) and statement_autosend.trouble() is not None
+
+
 def test_a_batch_from_before_it_was_turned_on_is_left_to_people(s):
     monthly_run()
     turn_on(
