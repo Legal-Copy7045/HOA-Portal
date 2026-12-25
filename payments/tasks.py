@@ -42,14 +42,27 @@ def daily_sync(timestamp: int) -> int:
     disputes and returns on recorded payments; Stripe balance and
     payouts; then the reconciliation. (Bank payments still processing are
     asked about every 15 minutes, ``poll_open_checkouts``.)"""
+    from core.failed_work import run_all
     from payments import refund_requests, services, sync
 
-    count = services.end_sold_accounts() + sync.poll_recorded()
-    refund_requests.remind()  # approved refunds not made (D-REFUND-REQUEST)
-    sync.sync_balance()
-    count += sync.poll_missed_refunds()  # before the reconciliation: see there
-    sync.reconcile()
-    return count
+    def balance_refunds_and_reconcile() -> int:
+        # One step: the reconciliation reads the balance lines and says how far the next look
+        # back goes, so there is none when Stripe gave no balance or no list of refunds and
+        # disputes (poll_missed_refunds).
+        sync.sync_balance()
+        count = sync.poll_missed_refunds()
+        sync.reconcile()
+        return count
+
+    ended, polled, _reminded, refunds = run_all(
+        (
+            services.end_sold_accounts,
+            sync.poll_recorded,
+            refund_requests.remind,  # approved refunds not made (D-REFUND-REQUEST)
+            balance_refunds_and_reconcile,
+        )
+    )
+    return ended + polled + refunds
 
 
 @app.periodic(cron="13 * * * *")  # hourly; charges only on the dues due day

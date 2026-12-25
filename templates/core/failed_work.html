@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Failed work · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% sysadmin_url %}">{% if technical %}System administration{% else %}Task history{% endif %}</a> / Failed work</div>
+  <div class="page-head"><div><h1>Failed work</h1>
+    <p class="subtitle">What the portal does by itself and could not finish. Where it is safe, the portal tries again before it asks you. Run it again skips whatever was already sent or charged.</p></div>
+    {% if technical %}<div class="actions"><a class="btn secondary" href="{% url 'error_reports' %}">Error reports</a></div>{% endif %}</div>
+  <section class="card" id="needs-someone"><h2>Needs someone</h2>
+    {% if open %}<ul class="list">{% for item in open %}<li data-testid="failed-open"><div class="grow"><div class="title">{{ item.title }}</div>
+      <div class="small">{{ item.effect }}</div>
+      <div class="small"><strong>What to do:</strong> {{ item.step|place_links:request.user }}</div>
+      <div class="small muted">Since {{ item.row.first_at|date:"M j, g:i A" }}{% if technical %}. Technical: {{ item.row.source }} {{ item.row.key }}, failed {{ item.row.count }} time{{ item.row.count|pluralize }}, last {{ item.row.last_at|date:"M j, g:i A" }}{% endif %}</div></div>
+      <div class="decide-row">{% if item.can_run %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="row" value="{{ item.row.pk }}"><input type="hidden" name="do" value="again"><button type="submit" class="small">Run it again<span class="sr-only">: {{ item.title }}</span></button></form>{% endif %}
+        {% if item.url %}<a class="btn small secondary" href="{{ item.url }}">Open the page<span class="sr-only"> for {{ item.title }}</span></a>{% endif %}
+        <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="row" value="{{ item.row.pk }}"><input type="hidden" name="do" value="close"><button type="submit" class="small secondary">Dealt with<span class="sr-only">: {{ item.title }}</span></button></form></div></li>{% endfor %}</ul>
+    {% else %}<p data-testid="failed-none">Nothing needs you.</p>{% endif %}
+  </section>
+  {% if trying %}<section class="card" id="trying"><h2>The portal is trying again</h2>
+    <ul class="list">{% for item in trying %}<li data-testid="failed-trying"><div class="grow"><div class="title">{{ item.title }}</div><div class="small">{{ item.effect }}</div><div class="small muted">{{ item.row.last_at|date:"M j, g:i A" }}. {% if item.row.next_try_at %}Next try after {{ item.row.next_try_at|date:"g:i A" }}.{% else %}It is running, or waits for its next time.{% endif %}</div></div></li>{% endfor %}</ul>
+  </section>{% endif %}
+  {% if ended %}<section class="card" id="lately"><h2>The last two weeks</h2>
+    <ul class="list">{% for item in ended %}<li data-testid="failed-ended"><div class="grow"><div class="title">{{ item.title }}</div><div class="small muted">{{ item.row.first_at|date:"M j, g:i A" }}. {{ item.how }}{% if item.row.ended_by %} ({{ item.row.ended_by|person_name }}){% endif %}, {{ item.row.ended_at|date:"M j, g:i A" }}.</div></div></li>{% endfor %}</ul>
+  </section>{% endif %}
+{% endblock %}

@@ -148,6 +148,7 @@ def test_no_deadline_means_no_reminder(w):
 
 def test_one_requests_failure_never_stops_the_next(w, monkeypatch):
     first, second = submitted(w), submitted(w)
+    mailed = len(mail.outbox)
     real = review_emails._remind
 
     def one_fails(req, today):
@@ -156,7 +157,9 @@ def test_one_requests_failure_never_stops_the_next(w, monkeypatch):
         return real(req, today)
 
     monkeypatch.setattr(review_emails, "_remind", one_fails)
-    assert _days_left(second, 10) == 1
+    with pytest.raises(RuntimeError, match="1 review reminder"):  # the job is tried again
+        _days_left(second, 10)
+    assert len(mail.outbox) == mailed + 1
 
 
 def test_reviewers_and_board_are_told_of_an_approval_by_the_deadline(w, monkeypatch):

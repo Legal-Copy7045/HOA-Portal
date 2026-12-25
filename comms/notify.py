@@ -418,18 +418,22 @@ def still_visible(user, link: str) -> bool:
     return bool(check(user, int(pk)))
 
 
-def send_digests() -> int:
+def send_digests(until: datetime.datetime | None = None) -> int:
     """One email per person with updates held since their last digest, sent
     only when there is something new they can still open. Held updates they
     can no longer see (access ended, record out of scope) are dropped
-    without an email; nobody gets an empty summary."""
+    without an email; nobody gets an empty summary. One refused address never
+    stops the others: its updates stay, and it raises after the loop. ``until``: only updates
+    from before then, so a later try of the same week writes to nobody twice."""
     from comms.models import DigestItem
 
-    sent = 0
+    sent = failures = 0
     with system_access("weekly digest"):
-        user_ids = set(DigestItem.objects.values_list("user_id", flat=True))
-        for user_id in user_ids:
-            items = list(DigestItem.objects.filter(user_id=user_id).select_related("user"))
+        waiting = DigestItem.objects.all()
+        if until is not None:
+            waiting = waiting.filter(created_at__lte=until)
+        for user_id in set(waiting.values_list("user_id", flat=True)):
+            items = list(waiting.filter(user_id=user_id).select_related("user"))
             if not items:
                 continue
             user = items[0].user
@@ -446,10 +450,16 @@ def send_digests() -> int:
                 )
                 from core.email import DIGEST, mail_kind
 
-                with mail_kind(DIGEST):
-                    send_mail(f"[{short_name()}] Your weekly summary", body, None, [user.email])
+                try:
+                    with mail_kind(DIGEST):
+                        send_mail(f"[{short_name()}] Your weekly summary", body, None, [user.email])
+                except Exception:
+                    failures += 1
+                    continue
                 sent += 1
             DigestItem.objects.filter(pk__in=[i.pk for i in items]).delete()
+    if failures:
+        raise RuntimeError(f"{failures} weekly summary email(s) failed; they will be retried")
     return sent
 
 

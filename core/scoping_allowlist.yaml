@@ -2195,6 +2195,16 @@
 "ledger/stages.py":
   "_batch_state": {uses: 1, reason: "stage tracker"}
   "_budget_state": {uses: 1, reason: "budget stage"}
+"ledger/statement_again.py":
+  "_refused": {uses: 1, reason: "The worker reads which address hashes of one home's statement email were refused and which went"}
+  "_sent_by_hand": {uses: 1, reason: "Whether the board has emailed this home's statement since, so the portal does not repeat it"}
+  "_tell": {uses: 1, reason: "Which homes the board was already told of this month, account ids only"}
+  "_unclear_lately": {uses: 1, reason: "The worker reads address hashes whose last try had no clear answer, to wait a day"}
+  "_unreached": {uses: 1, reason: "Whether anything of one home's statement went, so the board is told only of homes nobody was reached in"}
+  "bounced": {uses: 1, reason: "The worker finds the home a bounced statement email was for, by the email's own reference"}
+  "on_paper_already": {uses: 1, reason: "Person ids on the letters of one home's statement, so nobody gets a second one"}
+  "returned": {uses: 1, reason: "Address hashes that bounced a statement since it was sent, no person or home"}
+  "run": {uses: 1, reason: "The worker lists the last days' statement emails of every home to repeat the refused ones"}
 "ledger/statement_checks.py":
   "_rose": {uses: 1, reason: "The sum of one account's entries, for the worker to compare; only whether it jumped is kept"}
   "_with_attorney": {uses: 1, reason: "automatic statements: whether a home on the batch has a case with the attorney (its statement waits)"}

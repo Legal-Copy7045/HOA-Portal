@@ -338,6 +338,16 @@ def background_resume(timestamp: int) -> int:
     return background.resume_stalled()
 
 
+@app.periodic(cron="*/5 * * * *")
+@app.task(queue="maintenance", queueing_lock="failed_work_sweep")
+def failed_work_sweep(timestamp: int) -> bool:
+    """D-FAILED-WORK: what failed, was cut off or never started is run again where that is
+    safe; the board is told of the rest."""
+    from core import failed_work
+
+    return failed_work.sweep()
+
+
 @app.periodic(cron="*/10 * * * *")
 @app.task(queue="maintenance", queueing_lock="prune_presence")
 def prune_presence(timestamp: int) -> int:

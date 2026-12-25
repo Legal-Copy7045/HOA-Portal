@@ -142,7 +142,7 @@ def run_reminders(today: datetime.date | None = None) -> int:
     from comms import bounces
 
     today = today or timezone.localdate()
-    sent = 0
+    sent = broken = 0
     for req in _open_approved():
         try:
             due = next_reminder_on(req)
@@ -170,7 +170,9 @@ def run_reminders(today: datetime.date | None = None) -> int:
             )
         except Exception:  # one request's failure never stops the rest
             logger.exception("arc.completion_reminder_failed", extra={"request_id": req.pk})
-            continue
+            broken += 1
+    if broken:  # run again for these only (D-FAILED-WORK)
+        raise RuntimeError(f"{broken} completion reminder(s) failed")
     return sent
 
 

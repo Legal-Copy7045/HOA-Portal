@@ -497,6 +497,7 @@ PAGE_NAMES = {
     "community_guide": "Community guide",
     "emergency_sheet": "Emergency sheet",
     "error_reports": "Error reports",
+    "failed_work": "Failed work",
     "helper_insights": "Helper insights",
     "incidents": "Incidents",
     "interfund_loans": "Loans between funds",

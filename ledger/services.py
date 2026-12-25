@@ -876,6 +876,13 @@ def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> i
     return created
 
 
+def statement_bounced(about: str) -> None:
+    """A monthly statement's email bounced (``comms.bounces``): the owner's goes on paper."""
+    from ledger import statement_again
+
+    statement_again.bounced(about)
+
+
 _ACCOUNT_NUMBER = re.compile(r"\d{9,}")
 
 

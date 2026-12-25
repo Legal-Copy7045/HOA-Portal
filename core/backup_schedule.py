@@ -468,6 +468,16 @@ def _request(kind: str, then=None) -> bool:
     return True
 
 
+def request_again() -> bool:
+    """The scheduled backup failed: ask for it once more (``core.failed_work``). False while
+    another server task runs or the server's agent doesn't answer."""
+    if HostTask.objects.filter(state__in=HostTask.ACTIVE).exists() or not host_tasks.agent_ok(
+        timezone.now()
+    ):
+        return False
+    return _request(HostTask.Kind.BACKUP)
+
+
 # --- The time of day, in words -------------------------------------------------------------
 
 # Friendlier names for the zones a US community is likely to use; any other

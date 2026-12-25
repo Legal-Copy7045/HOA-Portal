@@ -166,7 +166,10 @@ def test_return_of_a_partly_refunded_payment_becomes_a_board_item_and_polling_go
 def test_a_return_is_marked_seen_only_with_its_reversal(client, w, books):
     ch = _bank_payment(client, w, [w["c2"]])
     w["fake"].take_back(ch)
-    with mock.patch("ledger.services.reverse_entry", side_effect=RuntimeError("database away")):
+    with (
+        mock.patch("ledger.services.reverse_entry", side_effect=RuntimeError("database away")),
+        pytest.raises(RuntimeError, match="1 payment"),  # run again (D-FAILED-WORK)
+    ):
         sync.poll_recorded()
     with system_access("t"):
         assert not StripeEvent.objects.filter(kind="returned").exists()

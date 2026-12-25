@@ -654,7 +654,7 @@ def test_a_failed_statement_email_for_a_past_month_mails_that_month(
         mock.patch("ledger.statement_send.send") as mailed,
         django_capture_on_commit_callbacks(execute=True),
     ):
-        statement_email._mail_after_failed_email(account, year=past.year, month=past.month)
+        statement_email.mail_instead(account, f"{past:%Y-%m}")
     assert mailed.call_args.kwargs["period"] == f"{past.year:04d}-{past.month:02d}"
 
 

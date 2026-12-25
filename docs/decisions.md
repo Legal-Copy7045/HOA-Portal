@@ -5619,3 +5619,34 @@ Issues #678, #679, #682 and #683, found by a read-only check against the Act and
 - **Paper ballots** keep "the first ballot received counts" and now say that an online ballot cast before the teller checks the paper one counts, which is what the portal does.
 
 **Left as they were, for the owner or the association's lawyer**: whether homes with no owner count in amendment majorities (D175); a consent called unanimous with a director left out for their own matter; an earlier ARC approval after a size correction; the notice of a candidates' session; a vote cast before a recusal; a former officer signing in the office's place. Not built: the notice and 30 days for capital spending (§ 5303(b)).
+
+## D-FAILED-WORK. What fails is tried again, and otherwise told to the board (owner, 2026-12-25)
+
+**Asked**: "Any failed process should report to the board that it failed, and have the ability to cleanly recover", and the same morning "I want to err more on automation and simplicity, ease of use, over absolute security".
+
+**Before**: a background job that failed was shown to the sysadmins only. A job cut off by a restart stayed "running" for ever and could block later ones. A daily or monthly run the server slept through was simply missed.
+
+**Decision**: one list, `core/failed_work_kinds.py`, says for each background job, page run, server task and health check what its failure means and how it recovers, and a test fails for a new one without an entry. `core/failed_work.py` follows it every five minutes:
+
+- Where running again is safe, because the job marks each thing it finishes, the portal runs it again after 10, 30 and 90 minutes. Anything that writes to people waits for the daytime.
+- A job a restart cut off is freed and run again. A daily, weekly or monthly run that never started starts late, once.
+- Only then is the board told: an item in My items and one email for everything new, at most one an hour. The Failed work page has the button or the steps. What recovered by itself is listed there and nowhere else.
+- What people could get twice (a committee's announcement, an urgent text) is never run again by itself or by the button. The page says who to check and where.
+- When no worker runs, the server's health timer still tells the board. When email is what failed, My items has it.
+
+**One person presses.** Running again repeats what was already allowed, with the same amounts and people, so there is no second approval and no passkey check. This includes a backup, which a board member can otherwise not start.
+
+**A new run, not the old one.** Running a job again starts a new job with the same arguments, copied unread: a few jobs read their own count of tries as "sent before". What waits for its turn for more than three hours is told as well.
+
+**A statement email refused for everyone in a home** is sent again for six days (D-REACH). Then the board gets one item with the number of homes and sends those statements from each home's account.
+
+**After a restore** nothing runs again by itself for a day, nor while the automatic jobs wait for the payments made since the backup: the portal's marks of what it sent and charged are then those of the backup. The board presses, after a look, once the jobs have resumed.
+
+**Trade-off**: a failure is told up to two and a half hours after it happened, or later when it waits for the morning, in exchange for silence when it repairs itself. The words are for the job, not the cause; the cause stays in Error reports, for the sysadmin.
+
+- **A month's statement is not lost while mail is down.** What the email service refused is sent again five times a day for six days, only to the people it was refused for. After that, or at once when the address itself was refused, the board gets one item a month with the number of homes. An owner without a sign-in is not emailed again, because their letter was prepared the first time.
+- **A statement that bounces goes on paper the same month**, once, to the owner whose email it was, with a sign-in or without one, also while Bounced email is off. Marked as spam is no letter: it arrived. A household member's bounce makes none.
+
+**Trade-off**: the statement sent again shows the balance of that day, not of the first try.
+
+**Not changed**: a former owner's statement keeps its own rules.

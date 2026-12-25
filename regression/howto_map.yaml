@@ -118,3 +118,5 @@ features:
   leftovers_0188.yaml@0.189.8: nothing_to_do
   law_order.yaml@0.190.0: nothing_to_do
   governance_check_1225.yaml@0.191.0: ["Report a violation and send the notice", "Respond to a violation notice"]
+  failed_work_1225.yaml@0.192.0: ["Run something again that did not finish"]
+  statement_again_1225.yaml@0.192.0: nothing_to_do
