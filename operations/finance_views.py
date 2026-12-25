@@ -11,7 +11,7 @@ from django.views.decorators.http import require_POST
 
 from community.models import CommonArea
 from core import approval_rules, conflicts, features, phones, policy
-from core.money import MoneyField
+from core.money import MoneyField, format_cents
 from core.workflow import WorkflowError
 from documents import add_document, add_places, attachments
 from documents.services import DocumentError
@@ -240,8 +240,9 @@ class EstimateForm(forms.Form):
 
 class PaymentForm(forms.Form):
     paid_on = _date(initial=timezone.localdate)
-    method = forms.ChoiceField(
-        choices=[c for c in PaymentMethod.choices if c[0] != PaymentMethod.CREDIT]
+    method = forms.ChoiceField(  # none picked: one press never marks a bill paid (#696)
+        choices=[("", "Choose how it was paid")]
+        + [c for c in PaymentMethod.choices if c[0] != PaymentMethod.CREDIT]
     )
     amount_cents = MoneyField(label="Amount ($)")
     reference = forms.CharField(
@@ -726,7 +727,6 @@ def invoices(request):
                 messages.warning(request, hint)
             return redirect("invoice_detail", pk=inv.pk)
     from core.lists import csv_response, filter_list, paginate, wants_csv
-    from core.money import format_cents
 
     state = request.GET.get("state", "")
     rows = Invoice.objects.select_related("vendor", "category")
@@ -883,8 +883,12 @@ def invoice_action(request, pk, action):
         elif action == "pay":
             form = PaymentForm(request.POST)
             if not form.is_valid():
-                raise services.OperationsError("Check the payment details.")
+                raise services.OperationsError(
+                    "Nothing was recorded: check the payment's date, amount and how it was paid."
+                )
             services.record_payment(inv, actor=request.user, request=request, **form.cleaned_data)
+            paid = format_cents(form.cleaned_data["amount_cents"])
+            messages.success(request, f"Payment of {paid} recorded.")
         elif action == "attach":
             policy.require(request.user, "invoice.enter")
             attachments.attach(inv, request.FILES["file"], actor=request.user, request=request)

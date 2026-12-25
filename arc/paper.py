@@ -244,6 +244,10 @@ def from_inbox(email) -> ArcPaperScan | None:
         # Quarantined, not an allowed type, or not scanned clean: never filed.
         _audit_unmatched(email, "no_clean_file", 1)
         return None
+    if inbox.lost_photo(email):
+        # A page nobody can see may hold a signature: a person looks, as for a ballot.
+        _audit_unmatched(email, "unread_file", 1)
+        return None
     req = None
     if ref.kind == PaperFormKind.REQUEST:
         with system_access("arc paper request"):
@@ -512,6 +516,7 @@ def confirm(scan: ArcPaperScan, actor, rows: list[Row], *, request=None) -> ArcP
         )
     checked = _check_rows(req, rows)
     with transaction.atomic():
+        signoffs.hold_answers(req)
         _lock_unchecked(scan)
         evidence = _copy_evidence(scan, req, actor, request)
         responses, flagged, recorded = [], [], []

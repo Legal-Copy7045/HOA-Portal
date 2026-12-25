@@ -107,10 +107,12 @@ def record(
     the statement that shows it. Sets the books' start date when none is
     set yet. Refused once the account is locked."""
     from documents.services import DocumentError
+    from documents.validation import convert_ahead
 
     require(actor, "books.setup")
     if balance_cents is None:
         raise BooksError("Enter the opening balance.")
+    convert_ahead(evidence)  # a slow photo never holds the books' lock
     with transaction.atomic():
         # Read under the books' lock: a start set, a bank import or a close
         # meanwhile is seen here.

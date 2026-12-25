@@ -202,6 +202,8 @@ def test_a_days_later_line_counts_also_from_a_statement_file(w):
     _sync_balance(w, monday, 1000)
     line = TransactionInfo("file:1", monday, 500, "DEPOSIT", "")
     services.store_lines(w["conn"], [line], source="csv", actor=w["board"])
+    assert services.feed_balance(w["conn"], monday) is None  # part 41: until the next one
+    _sync_balance(w, monday + DAY, 1500)
     assert services.feed_balance(w["conn"], monday) == 1500
 
 
@@ -587,6 +589,10 @@ def test_a_line_put_back_before_the_balance_does_not_hide_a_later_one(w):
     _day_line(w, "file:again", 500, "DEPOSIT")
     _sync_balance(w, datetime.date(2026, 3, 9), 1000)
     _day_line(w, "file:other", 500, "DEPOSIT")
+    assert (
+        services.feed_balance(w["conn"], datetime.date(2026, 3, 9)) is None
+    )  # part 41: until the next one
+    _sync_balance(w, datetime.date(2026, 3, 9) + DAY, 1500)
     assert services.feed_balance(w["conn"], datetime.date(2026, 3, 9)) == 1500
 
 
@@ -616,6 +622,10 @@ def test_another_line_of_the_same_amount_counts_after_a_wrong_file(w):
     _sync_balance(w, datetime.date(2026, 3, 9), 1000)
     undo()
     _day_line(w, "file:real", 500, "DUES LOT 12")
+    assert (
+        services.feed_balance(w["conn"], datetime.date(2026, 3, 9)) is None
+    )  # part 41: until the next one
+    _sync_balance(w, datetime.date(2026, 3, 9) + DAY, 1500)
     assert services.feed_balance(w["conn"], datetime.date(2026, 3, 9)) == 1500
 
 

@@ -1153,7 +1153,7 @@ def test_a_failed_pay_code_bank_payment_emails_the_homes_owners(client, on, monk
     monkeypatch.setattr("comms.texts.owner_logins", lambda *ids: {41, 42})
     monkeypatch.setattr(
         "comms.texts.payment_event",
-        lambda about, *, user_ids, key: texted.append((about, set(user_ids))),
+        lambda about, *, user_ids, key, **kw: texted.append((about, set(user_ids))),
     )
     _open(client, _code(on))
     client.post(reverse("pay_guest"), {"method": "bank"})

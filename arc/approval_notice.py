@@ -313,16 +313,41 @@ def _ownerships(lot_ids) -> dict[int, list[dict]]:
     return out
 
 
-def _still(rows, decision, today=None) -> list[int]:
+def _still(rows, req, decision, today=None) -> list[int]:
+    today = today or timezone.localdate()
     then = _active_on(rows, timezone.localdate(decision.decided_at))
-    now = set(_active_on(rows, today or timezone.localdate()))
-    return [p for p in then if p in now]
+    now = set(_active_on(rows, today))
+    return [p for p in then if p in now and _their_time(p, rows, req, today)]
+
+
+def _their_time(person_id, rows, req, today) -> bool:
+    """Whether the request was made in this person's own time in the home, so
+    they may open it: somebody who bought the home while it was in review
+    can't (``ArcRequest.scope_for_owner``), and is never told of it."""
+    if person_id == req.applicant_id:
+        return True
+    made = timezone.localdate(req.created_at)
+    if any(
+        r["person_id"] == person_id
+        and r["start_date"] < made
+        and (r["end_date"] is None or r["end_date"] > today)
+        for r in rows
+    ):
+        return True
+    # A deed recorded since, or a sale on the day itself: the scoping's rule.
+    from arc.models import ArcRequest
+    from community.models import Person
+    from core.policy import community_roles_of
+
+    with system_access("ARC approval: owners when the request was made"):
+        roles = community_roles_of(Person.objects.get(pk=person_id))
+        return ArcRequest.scope_for_owner(ArcRequest.objects.filter(pk=req.pk), roles).exists()
 
 
 def owners_still(req, decision) -> list[int]:
-    """The people who owned the home when the approval was decided and
-    still own it today (a new owner is never reminded)."""
-    return _still(_ownerships([req.lot_id]).get(req.lot_id, []), decision)
+    """The people who owned the home when the request was made and when it was
+    decided, and still own it today (a new owner is never told or reminded)."""
+    return _still(_ownerships([req.lot_id]).get(req.lot_id, []), req, decision)
 
 
 def sold(req, decision) -> bool:
@@ -554,7 +579,7 @@ def collect(*, request_ids=None, lot_ids=None, today=None) -> list[Waiting]:
         req = reqs[n.decision.request_id]
         if (req.pk, n.text) in acked:
             continue
-        owners = _still(owners_by_lot.get(req.lot_id, []), n.decision, today)
+        owners = _still(owners_by_lot.get(req.lot_id, []), req, n.decision, today)
         if not owners:
             continue  # sold: nobody who owned it then still does
         staged.append((req, n, owners))
@@ -1098,9 +1123,16 @@ def my_items(user) -> list:
         return out
     found = collect()  # one query when nothing waits
     if owner and found:
-        owned = set(roles_for(user).owned_lot_ids)
+        from arc.models import ArcRequest
+
+        roles = roles_for(user)
+        owned = set(roles.owned_lot_ids)
+        mine = [w.req.pk for w in found if w.req.lot_id in owned]
+        if mine:  # never one from before they bought the home: they can't open it
+            rows = ArcRequest.objects.unscoped("ARC approvals: my own").filter(pk__in=mine)
+            mine = set(ArcRequest.scope_for_owner(rows, roles).values_list("pk", flat=True))
         for w in found:
-            if w.req.lot_id not in owned or not owns_lot(user, w.req):
+            if w.req.pk not in mine or not owns_lot(user, w.req):
                 continue
             out.append(
                 Item(

@@ -395,6 +395,7 @@ def record_recorded(
     number and the recorded copy. The Declaration amendments take effect
     on that date."""
     from documents import services as documents
+    from documents.validation import convert_ahead
     from governance.amendment_paper import _hold_ballot
 
     require(actor, "vote.manage")
@@ -402,6 +403,7 @@ def record_recorded(
     instrument = single_line(instrument or "")[:MAX_INSTRUMENT]
     if not instrument:
         raise RecordError("Give the recorder's instrument number (and book and page, if any).")
+    convert_ahead(uploaded)  # before the ballot is locked
     with documents.keeps_infected(actor, request), transaction.atomic():
         _hold_ballot(ballot.pk)
         _ready(ballot)

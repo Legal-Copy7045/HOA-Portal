@@ -134,6 +134,7 @@ wait_healthy() {
   done
   compose_now >/dev/null 2>&1 || true
   # Never web or the worker on a half-restored database (restore-portal.sh first).
+  keep_running_version  # made again without it, web and worker would call themselves "dev"
   half_restored || "${COMPOSE[@]}" up -d --wait --wait-timeout "$WAIT_SECONDS" >/dev/null 2>&1 || true
   cloudflared_edge_only >/dev/null 2>&1 || true
   egress_firewall_refresh >/dev/null 2>&1 || true

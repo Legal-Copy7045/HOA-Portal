@@ -1353,9 +1353,12 @@ def add_owner_files(
     from django.contrib import messages
 
     from documents import attachments
+    from documents.validation import convert_ahead
 
     require(actor, "arc.submit")
     check_plain_label(label)
+    uploads = list(uploads)
+    convert_ahead(*uploads[: attachments.MAX_FILES_PER_UPLOAD])  # before the lock
     with transaction.atomic(), system_access("add files to arc draft"):
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in OWNER_EDIT_STATES:
@@ -2961,8 +2964,11 @@ def add_permit_files(
     attachments. Outside the states where the committee asked for the permit,
     only while the board's rules require one."""
     from documents import attachments
+    from documents.validation import convert_ahead
 
     require(actor, "arc.submit")
+    uploads = list(uploads)
+    convert_ahead(*uploads[: attachments.MAX_FILES_PER_UPLOAD])  # before the lock
     with transaction.atomic(), system_access("add permit to arc request"):
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in PERMIT_UPLOAD_STATES:

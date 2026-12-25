@@ -1,0 +1,100 @@
+{
+ "branch": "part-42",
+ "reviewed_commit": "83410db645717a10c21806da73d54e398eb03d29",
+ "reviewed_at": "2026-12-25 05:03 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-4795",
+   "severity": "medium",
+   "title": "A board member's email reply to the appeal notice is posted to the owner as the board's public reply",
+   "file": "comms/inbox.py",
+   "line": 287,
+   "outcome": "fixed",
+   "note": "Such a reply waits for the board member to confirm it in the portal (tested)."
+  },
+  {
+   "id": "SIR-4796",
+   "severity": "low",
+   "title": "Two same-day file lines, one in the bank's balance and one not, are never settled and raise a false alert",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 343,
+   "outcome": "fixed",
+   "note": "Each part of the day's unsure lines is looked at, up to 32 ways; the anomaly check uses the same (tested)."
+  },
+  {
+   "id": "SIR-4797",
+   "severity": "low",
+   "title": "A returned payment can still be matched into another account after its month closed, and the new undo rule then locks the mistake in",
+   "file": "ledger/books/close.py",
+   "line": 432,
+   "outcome": "fixed",
+   "note": "A match is judged from where the returned payment is now, in both directions (tested)."
+  },
+  {
+   "id": "SIR-4798",
+   "severity": "low",
+   "title": "A household member who paid never gets the returned or failed payment text once the home is sold",
+   "file": "comms/texts.py",
+   "line": 216,
+   "outcome": "fixed",
+   "note": "A household member who could pay until the sale is texted as their email goes (tested)."
+  },
+  {
+   "id": "SIR-4799",
+   "severity": "low",
+   "title": "A retried 'you don't need to come' email can go to someone who has since signed up again",
+   "file": "operations/volunteer_calls.py",
+   "line": 577,
+   "outcome": "fixed",
+   "note": "A late try says nothing when they are coming again, or the request or shift is off (tested)."
+  },
+  {
+   "id": "SIR-4800",
+   "severity": "medium",
+   "title": "Two scanned acknowledgments confirmed at the same moment leave the request stuck with the neighbors",
+   "file": "arc/signoffs.py",
+   "line": 1554,
+   "outcome": "fixed",
+   "note": "The request is held before an answer is recorded, so the later of two sends it on (order tested)."
+  },
+  {
+   "id": "SIR-4801",
+   "severity": "medium",
+   "title": "catch_up_part42.yaml is not registered, so the catalogue guard test fails",
+   "file": "regression/catalogue/catch_up_part42.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "All three catalogue files are in the map."
+  },
+  {
+   "id": "SIR-4802",
+   "severity": "medium",
+   "title": "Matching a returned payment to a line of the main account still moves it inside a closed month, and now can't be undone",
+   "file": "ledger/books/close.py",
+   "line": 421,
+   "outcome": "fixed",
+   "note": "As SIR-4797."
+  },
+  {
+   "id": "SIR-4803",
+   "severity": "low",
+   "title": "Treasurer handover sheet prints 'balance from not sure yet'",
+   "file": "ledger/books/journal.py",
+   "line": 596,
+   "outcome": "fixed",
+   "note": "The handover sheet says it isn't sure."
+  },
+  {
+   "id": "SIR-4804",
+   "severity": "low",
+   "title": "A photo with an owner's meeting topic is still converted while the home is locked",
+   "file": "governance/agenda.py",
+   "line": 3812,
+   "outcome": "fixed",
+   "note": "The photo is converted before the home is locked (tested)."
+  }
+ ]
+}

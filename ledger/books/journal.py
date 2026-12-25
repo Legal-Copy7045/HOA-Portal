@@ -554,6 +554,10 @@ class AccountRec:
     unhandled: int
 
     @property
+    def bank_unsure(self) -> bool:
+        return self.bank_cents is None and self.bank_source == UNSURE
+
+    @property
     def adjusted_bank(self) -> int | None:
         if self.bank_cents is None:
             return None
@@ -580,13 +584,16 @@ class AccountRec:
         }
 
 
+UNSURE = "not sure yet"  # in place of the source (``bankfeeds.services.balance_on``)
+
+
 def bank_balance(connection, on: datetime.date) -> tuple[int | None, str]:
     """The bank's balance at the end of ``on`` and where it came from."""
-    from ledger.bankfeeds.services import feed_balance, live_balances
+    from ledger.bankfeeds.services import balance_on, live_balances
 
-    cents = feed_balance(connection, on)
+    cents, unsure = balance_on(connection, on)
     if cents is None:
-        return None, ""
+        return None, UNSURE if unsure else ""
     row = (
         live_balances()
         .filter(connection=connection, as_of__gte=on)

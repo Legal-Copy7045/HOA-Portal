@@ -3924,6 +3924,23 @@ def _budget_dues(budget: Budget) -> tuple[int | None, str, datetime.date]:
     return amount, cite, start
 
 
+def _budget_rejection_line(budget: Budget) -> str:
+    """The owners' right to reject it, with its last day (68 Pa.C.S. § 5303(b)); nothing
+    once that day has passed."""
+    from governance.opcal import REJECTION_DAYS
+
+    until = budget.adopted_on + datetime.timedelta(days=REJECTION_DAYS)
+    if until < timezone.localdate():
+        return ""
+    cast = rule("vote.budget_rejection_basis") == "cast"
+    of = "of the ballots cast" if cast else "of all homes that can vote"
+    return (
+        f"Owners may reject this budget until {until:%B} {until.day}, {until.year}, by a vote of "
+        f"{rule('vote.budget_rejection_percent')}% {of} "
+        "(68 Pa.C.S. § 5303(b)). Without such a vote it stands.\n\n"
+    )
+
+
 def budget_notice_values(budget: Budget, stage: str) -> dict:
     """The budget notice's facts and default wording for a paper copy (D55),
     the same figures as the notice email. The caller checks ``mail.print``."""
@@ -3992,6 +4009,7 @@ def budget_notice_values(budget: Budget, stage: str) -> dict:
                 else ""
             )
             + ("{where_it_goes}\n\n" if where else "")
+            + _budget_rejection_line(budget)
             + "You can read the details online (sign in first): {budget_link}\n\n"
             "If you have questions, please contact {contact}."
         )

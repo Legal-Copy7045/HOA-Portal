@@ -435,19 +435,30 @@ def withdraw_removed_affected(req: ArcRequest, lot_ids, *, actor, request=None) 
     return count
 
 
+def hold_answers(req) -> None:
+    """One at a time per request, until the transaction ends: of two answers recorded in the
+    same moment the later one sees the earlier, so the last one sends the request on. First
+    in a transaction that records one and then sends it on."""
+    from core import locks
+
+    locks.lock(ArcRequest, req.pk)
+
+
 def submit_if_acknowledged(req: ArcRequest) -> bool:
     """Once nothing is waiting, a request awaiting acknowledgements goes to
     the board, and the applicant is told."""
     from arc.services import ARC, _waiting_acknowledgements
     from core.workflow import WorkflowError
 
-    req.refresh_from_db()
-    if req.state != ArcState.NEIGHBORS or _waiting_acknowledgements(req):
-        return False
-    try:
-        ARC.apply(req, "acknowledged", actor=SYSTEM)
-    except WorkflowError:
-        return False  # another answer arriving at the same moment already sent it on
+    with transaction.atomic():
+        hold_answers(req)
+        req.refresh_from_db()
+        if req.state != ArcState.NEIGHBORS or _waiting_acknowledgements(req):
+            return False
+        try:
+            ARC.apply(req, "acknowledged", actor=SYSTEM)
+        except WorkflowError:
+            return False  # sent on already
     with system_access("applicant email"):
         user = getattr(req.applicant, "user", None)
     if user is not None and user.is_active and user.email:
@@ -800,6 +811,7 @@ def respond(
             channel=channel,
             recorded_by=None if actor in (None, SYSTEM) else actor,
             evidence_attachment_id=evidence_attachment_id,
+            ask_round=locked.ask_round,
         )
         # The link is single-use: it stops working once answered. A paper
         # form entered after an answer in the portal (another owner of the
@@ -969,9 +981,12 @@ def _objecting_answer(signoff: SignoffRequest, answers, marked: set[int]):
     for a in reversed(answers):
         if a.channel in (SignoffChannel.PORTAL, SignoffChannel.LINK):
             return None
-        if signoff.sent_at and a.created_at < signoff.sent_at:
+        if a.ask_round is not None:
+            if a.ask_round != signoff.ask_round:
+                return None  # about the project before it changed
+        elif signoff.sent_at and a.created_at < signoff.sent_at:
             return None  # from before the neighbors were asked again
-        if (
+        elif (
             not signoff.sent_at
             and signoff.ask_round > 1
             and a is not answers[-1]
@@ -1267,9 +1282,13 @@ def signoff_form_pdf(
         left = {"not_with_this_copy": FILES_NOT_ENCLOSED}
         return draw(left if neighbor_files(req).exists() else {})
     files = form_files.gather(req)
-    if files.printed:
+    while files.printed:
         form = draw(_form_files_words(files), attachments=True)
         whole = form_files.behind(form, files, reference=reference.text)
+        now = form_files.still(req, files)
+        if now is not files:  # a file was removed or blocked meanwhile: again without it
+            files = now
+            continue
         if whole is not None:
             form_files.record(req, files, actor=actor, request=request)
             return whole
@@ -1505,6 +1524,7 @@ def confirm_proposal(
         raise SignoffError("The form this was read from was removed from the request.")
     objects = proposal.position == PROPOSAL_OBJECTION_MARKED
     with transaction.atomic():
+        hold_answers(reading.arc_request)
         # One answer per signature: a second click at the same moment waits here.
         locked = SignoffProposal.objects.select_for_update().get(pk=proposal.pk)
         if locked.state != "pending":
@@ -1521,11 +1541,16 @@ def confirm_proposal(
             hold=True,
         )
         SignoffProposal.objects.filter(pk=proposal.pk).update(
-            signoff=signoff, state="confirmed", decided_by=actor
+            signoff=signoff,
+            state="confirmed",
+            decided_by=actor,
+            # As corrected: the objection mark is matched to its signer by name.
+            signer_name=response.signer_name,
         )
-    proposal.signoff = signoff
-    # Only now, so the emails know of an objection on the form.
-    pass_on(signoff, response, objects=objects)
+        proposal.signoff = signoff
+        # Only now, so the emails know of an objection on the form; saved with the
+        # answer, so the request never stays with the neighbors.
+        pass_on(signoff, response, objects=objects)
     if objects:
         record_event(
             "arc.signoff_objection_marked",

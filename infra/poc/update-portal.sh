@@ -104,7 +104,8 @@ fi
 
 # One update at a time, the agent's or one started by hand: a second would move the
 # checkout under the first, which then takes the other's release for its own.
-exec 7<"$APP_DIR/.git"
+update_lock="$(root_lock_file update "$APP_DIR/.git")" || exit 1
+exec 7<"$update_lock"
 flock -n 7 || stop 16 update-running "Another update of the portal is still running; nothing was changed."
 ! half_restored || stop 17 half-restored "Refusing: $(half_restored_words)"
 

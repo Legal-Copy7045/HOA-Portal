@@ -754,7 +754,9 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "reason_form": reason_form or ReasonForm(),
             "key_ready": vendor_crypto.configured(),
             "submitted": rnd.status == RoundStatus.SUBMITTED,
-            "seen": vo.approved_version(rnd) if rnd.status == RoundStatus.SUBMITTED else "",
+            "seen": vo.approved_version(rnd, shown=True)
+            if rnd.status == RoundStatus.SUBMITTED
+            else "",
             "without_form": direct,
             "work_type": dict(VendorType.choices).get(vtype, ""),
             "vendor_types": VendorType.choices,

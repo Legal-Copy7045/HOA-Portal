@@ -276,9 +276,10 @@ def take_upload(uploaded, *, allowed: set[str] | None = None, max_pixels: int = 
         uploaded.seek(0)
         stem = os.path.basename(uploaded.name).rsplit(".", 1)[0] or "photo"
         if found in heic.KINDS:
-            uploaded = SimpleUploadedFile(
-                f"{stem}.jpg", _converted(uploaded, max_pixels), "image/jpeg"
-            )
+            jpeg = getattr(uploaded, AHEAD, None) or _converted(uploaded, max_pixels)
+            if isinstance(jpeg, UploadRejected):
+                raise jpeg
+            uploaded = SimpleUploadedFile(f"{stem}.jpg", jpeg, "image/jpeg")
         elif ext in heic.EXTENSIONS:
             real = {"jpeg": "jpg", "png": "png"}.get(found)
             if real not in allowed:
@@ -287,6 +288,28 @@ def take_upload(uploaded, *, allowed: set[str] | None = None, max_pixels: int = 
                 raise refused
             uploaded.name = f"{stem}.{real}"
     return uploaded, check_upload(uploaded, allowed=allowed)
+
+
+AHEAD = "converted_ahead"  # on an upload: its JPEG, or why there is none
+
+
+def convert_ahead(*uploads) -> None:
+    """Convert the HEIC and WebP photos among ``uploads`` now, for a caller about
+    to take a lock: ``take_upload`` then answers at once, with the JPEG or the
+    refusal. Nothing else is checked here."""
+    for uploaded in uploads:
+        if not uploaded or _extension(uploaded) not in heic.EXTENSIONS | {"jpg", "jpeg", "png"}:
+            continue
+        try:
+            _check_size(uploaded)
+            uploaded.seek(0)
+            if heic.sniff(uploaded.read(16)) not in heic.KINDS:
+                continue
+            setattr(uploaded, AHEAD, _converted(uploaded, heic.MAX_PIXELS))
+        except UploadRejected as exc:
+            setattr(uploaded, AHEAD, exc)
+        finally:
+            uploaded.seek(0)
 
 
 def _converted(uploaded, max_pixels: int) -> bytes:

@@ -738,6 +738,8 @@ class SignoffResponse(AppendOnlyModel, SigningCapacityFields):
     )
     # The scanned form this came from, if any (an attachment on the ARC request).
     evidence_attachment_id = models.PositiveBigIntegerField(null=True, blank=True)
+    # SignoffRequest.ask_round it answered; None on answers from before this was kept.
+    ask_round = models.PositiveSmallIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

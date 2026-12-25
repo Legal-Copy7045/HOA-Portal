@@ -26,7 +26,7 @@
       <tbody>{% for r in rows %}<tr>
         <td class="cell-title">{{ r.setup.connection.label }}</td>
         <td class="num" data-label="Books">{{ r.rec.book_cents|cents }}</td>
-        <td class="num" data-label="Bank">{% if r.rec.bank_cents is None %}<span class="muted">No balance yet</span>{% else %}{{ r.rec.bank_cents|cents }}{% endif %}</td>
+        <td class="num" data-label="Bank">{% if r.rec.bank_cents is None %}<span class="muted">{% if r.rec.bank_unsure %}Not sure yet: a line from a statement file may already be in the bank's balance{% else %}No balance yet{% endif %}</span>{% else %}{{ r.rec.bank_cents|cents }}{% endif %}</td>
         <td class="num" data-label="Difference">{% if r.rec.difference is None %}-{% elif r.rec.difference %}<span class="status tone-warning">{{ r.rec.difference|cents }}</span>{% else %}<span class="status tone-success">Balances</span>{% endif %}</td>
         <td data-label="Open">{% if can_view_books %}<a href="{{ r.url }}">Reconcile this account</a>{% endif %}</td>
       </tr>{% endfor %}</tbody>

@@ -717,7 +717,13 @@ def handover_paragraphs(fiscal_year: int | None = None) -> list[tuple[str, str]]
                 pdf.plain(
                     f"  {s.connection.institution_name or 'Bank'}; chart account {s.gl_account}"
                     + ("; primary operating account" if s.is_primary else "")
-                    + (f"; balance from {source}" if source else "")
+                    + (
+                        "; not sure yet whether the bank's balance has a line of a statement file"
+                        if source == journal.UNSURE
+                        else f"; balance from {source}"
+                        if source
+                        else ""
+                    )
                 ),
             )
         )

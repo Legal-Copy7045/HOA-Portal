@@ -3828,6 +3828,10 @@ def request_topic(
     title = single_line(title)[:200]
     if not title:
         raise AgendaError("Give your topic a short title.")
+    if file is not None:
+        from documents.validation import convert_ahead
+
+        convert_ahead(file)  # before the home is locked
     with transaction.atomic():
         from community.models import Lot
 

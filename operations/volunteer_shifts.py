@@ -32,6 +32,7 @@ from core import policy
 from core.locks import lock
 from core.scoping import system_access
 from operations import volunteering as vol
+from operations.tasks import send_volunteer_replaced
 from operations.volunteering import VolunteerError
 from operations.volunteering_models import (
     ActivityKind,
@@ -134,7 +135,8 @@ def _make_room(shift, actor, request) -> None:
     for place in [p for p in places if p.pk not in here][: max(over, 0)]:
         _end(place, actor)
         _audit("volunteer.shift_place_ended", shift, actor, request)
-        transaction.on_commit(lambda pid=place.person_id: _tell_replaced(shift, pid))
+        # Kept with the change itself: a worker that stops can't lose it (#622).
+        send_volunteer_replaced.defer(kind="shift", record_id=shift.pk, person_id=place.person_id)
 
 
 def summary(activities) -> dict[int, dict]:
@@ -616,6 +618,11 @@ def _tell_taken_off(shift, person_id) -> None:
 
 
 def _tell_replaced(shift, person_id) -> None:
+    # A later try: too late to say, canceled, or signed up again since.
+    if starts_at(shift) <= timezone.now() or shift.canceled_at is not None:
+        return
+    if any(p.person_id == person_id for p in _filling(people_on(shift))):
+        return
     vol._send(
         vol._emails_of([person_id], also_off=True),
         f"You're off a shift: {shift.activity.title}",

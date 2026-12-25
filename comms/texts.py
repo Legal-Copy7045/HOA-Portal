@@ -126,7 +126,9 @@ def daytime(now: datetime.datetime | None = None) -> bool:
 # --- Queueing ------------------------------------------------------------------------
 
 
-def _queue(user_ids, *, kind: str, about: str, key: str, expires_at, due=None) -> int:
+def _queue(
+    user_ids, *, kind: str, about: str, key: str, expires_at, due=None, account_id=None
+) -> int:
     from community.services import text_numbers
 
     if not sms.available() or not sms.can_send():
@@ -136,7 +138,13 @@ def _queue(user_ids, *, kind: str, about: str, key: str, expires_at, due=None) -
         _row, created = TextMessage.objects.unscoped("texts: queue").get_or_create(
             user_id=user_id,
             key=key,
-            defaults={"kind": kind, "about": about, "due_on": due, "expires_at": expires_at},
+            defaults={
+                "kind": kind,
+                "about": about,
+                "due_on": due,
+                "expires_at": expires_at,
+                "account_id": account_id,
+            },
         )
         made += created
     if made:
@@ -154,10 +162,11 @@ def _wake_worker() -> None:
         send_texts.defer()
 
 
-def payment_event(about: str, *, user_ids, key: str) -> int:
+def payment_event(about: str, *, user_ids, key: str, account_id: int | None = None) -> int:
     """Queue a payment text to those of ``user_ids`` who chose them. Called
     beside the email, inside the payment's own transaction: a problem here is
-    logged and never touches the payment."""
+    logged and never touches the payment. ``account_id``: the account the
+    payment is on, checked again at the send."""
     try:
         with transaction.atomic():
             return _queue(
@@ -166,6 +175,7 @@ def payment_event(about: str, *, user_ids, key: str) -> int:
                 about=about,
                 key=key,
                 expires_at=timezone.now() + PAYMENT_LIFE,
+                account_id=account_id,
             )
     except Exception as exc:  # the payment and its email stand
         logger.warning("texts.not_queued", extra={"exc_type": type(exc).__name__})
@@ -185,6 +195,32 @@ def owner_logins(lot_id: int, account_id: int) -> set[int]:
             .values_list("person__user_id", flat=True)
         )
     return owners | household_logins(account_id)
+
+
+def _on_account(user_id: int, account_id: int) -> bool:
+    """Whether this login is still a household member of the account, or an
+    owner on it (to its sale, for the payment the seller made): a link to
+    another home is not enough."""
+    from django.db.models import F, Q
+
+    from community.models import AccountContact, ContactKind, Ownership
+
+    with system_access("payment text: still on the account"):
+        # A household member who could pay until the sale, as its email goes (payer_emails).
+        until_the_sale = AccountContact.objects.filter(
+            account_id=account_id,
+            person__user_id=user_id,
+            kind=ContactKind.AUTHORIZED,
+            end_date__gte=F("account__closed_on"),
+        )
+        owner = Ownership.objects.filter(account_id=account_id, person__user_id=user_id).filter(
+            Q(end_date__isnull=True)
+            | Q(end_date__gt=timezone.localdate())
+            | Q(end_date__gte=F("account__closed_on"))
+        )
+        if owner.exists() or until_the_sale.exists():
+            return True
+    return user_id in household_logins(account_id)
 
 
 def household_logins(account_id: int) -> set[int]:
@@ -342,6 +378,8 @@ def _still_wanted(row: TextMessage) -> str:
 
     number = text_numbers(row.kind, [row.user_id]).get(row.user_id, "")
     if not number:
+        return ""
+    if row.kind == PAYMENTS and row.account_id and not _on_account(row.user_id, row.account_id):
         return ""
     if row.kind == DUES:
         from community.rules import rule

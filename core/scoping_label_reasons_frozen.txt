@@ -647,7 +647,6 @@ community/transfer_flow.py :: service_items :: 1
 community/transfer_flow.py :: settlement :: 1
 community/transfer_flow.py :: summary :: 1
 community/vendor_review_photos.py :: _decide_photo :: 2
-community/vendor_review_photos.py :: add_photo :: 3
 community/vendor_review_photos.py :: decide_photo :: 1
 community/vendor_review_photos.py :: photo_count :: 1
 community/vendor_review_photos.py :: photos_of :: 1

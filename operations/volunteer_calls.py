@@ -35,6 +35,7 @@ from core import policy
 from core.policy import SYSTEM
 from core.scoping import system_access
 from operations import volunteering as vol
+from operations.tasks import send_volunteer_replaced
 from operations.volunteer_shifts import clock
 from operations.volunteering import VolunteerError
 from operations.volunteering_models import (
@@ -478,7 +479,8 @@ def _make_room(call, actor, request) -> None:
             target=call,
             metadata={"activity_id": call.activity_id, "call_id": call.pk},
         )
-        transaction.on_commit(lambda pid=a.person_id: _tell_replaced(call, pid))
+        # Kept with the change itself: a worker that stops can't lose it (#622).
+        send_volunteer_replaced.defer(kind="call", record_id=call.pk, person_id=a.person_id)
 
 
 def cancel(call, *, note="", actor, request=None) -> VolunteerCall:
@@ -573,6 +575,11 @@ def _tell_canceled(call, person_ids) -> None:
 
 
 def _tell_replaced(call, person_id) -> None:
+    # A later try: too late to say, called off, or coming again since.
+    if _begun(call) or call.state != CallState.OPEN:
+        return
+    if any(a.person_id == person_id for a in coming(call)):
+        return
     vol._send(
         vol._emails_of([person_id], also_off=True),
         f"You don't need to come: {call.activity.title}, {when(call)}",

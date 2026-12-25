@@ -1725,6 +1725,12 @@ def _once(activity, turn, kind) -> bool:
     return True
 
 
+def _told_together(turn) -> bool:
+    """The missed turn was told before the backup list and the committee each had
+    a record of their own: both were told."""
+    return VolunteerNotice.objects.filter(turn=turn, kind="not_done").exists()
+
+
 def _record_notice(activity, turn, kind) -> bool:
     """Record a notice; False when it was already sent."""
     try:
@@ -1851,8 +1857,11 @@ def _send_reminders(today=None) -> int:
                 sent += 1
             late = (today - turn.ends_on).days
             # Never on the last day itself, when the holder still has it.
-            if late >= max(activity.late_days, 1) and _once(activity, turn, "not_done"):
+            missed = late >= max(activity.late_days, 1) and not _told_together(turn)
+            # Each its own record, so one that failed is tried again.
+            if missed and _once(activity, turn, "not_done_backups"):
                 _tell_backups_missed(turn)
+            if missed and _once(activity, turn, "not_done_committee"):
                 _send(
                     runner_emails(activity),
                     f"Not marked done: {activity.title}, {_when(turn)}",

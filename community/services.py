@@ -4088,6 +4088,10 @@ def request_account_change(
     owner_change = action in (AccountChangeAction.ADD_OWNER, AccountChangeAction.REMOVE_OWNER)
     if owner_change and deed is None:
         raise CommunityError("Attach a copy of the recorded deed.")
+    if owner_change:
+        from documents.validation import convert_ahead
+
+        convert_ahead(deed)  # before the account is locked
     with transaction.atomic(), system_access("request account change"):
         Account.objects.select_for_update().filter(pk=account.pk).exists()
         pending = AccountChangeRequest.objects.filter(account=account, state="pending")

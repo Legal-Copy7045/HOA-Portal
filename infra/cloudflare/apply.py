@@ -1276,31 +1276,61 @@ def write_rollback(path: str, state: dict) -> None:
 
 def _rollback_ingress(saved: dict, now: dict, hosts) -> dict:
     """The tunnel's configuration with the portal hostnames' rules as saved and every
-    other rule as it is today: a route another service got since stays. In the saved
-    order, because the first rule that matches is used; a new route stays before the rules
-    it is before today, so a wildcard after it doesn't take it over."""
+    other rule as it is today, in today's order: a route another service got since stays.
+    The first rule that matches is used, so each portal rule goes back before the rules it
+    was before, and before any wildcard that would take its hostname (#619)."""
     was, rules = saved.get("ingress") or [], now.get("ingress") or []
     if not rules:
         return saved
+
+    def key(rule):
+        return rule.get("hostname"), rule.get("path")
+
+    def takes(rule, host) -> bool:
+        """A rule for every hostname, or a wildcard this one falls under."""
+        name = rule.get("hostname") or ""
+        return not name or (name.startswith("*.") and host.endswith(name[1:]))
+
     others = [r for r in rules if r.get("hostname") not in hosts]
     catch_all = [r for r in others if not r.get("hostname") and not r.get("path")]
-    rest = [r for r in others if r not in catch_all]
-    ordered = []
-    for old in was:
-        if old.get("hostname") in hosts:
-            ordered.append(old)
+    ordered = [r for r in others if r not in catch_all]
+    for i in range(len(was) - 1, -1, -1):  # from the last, so they keep their own order
+        old = was[i]
+        if old.get("hostname") not in hosts:
             continue
-        key = (old.get("hostname"), old.get("path"))
-        same = next((r for r in rest if (r.get("hostname"), r.get("path")) == key), None)
-        if same is not None:
-            rest.remove(same)
-            ordered.append(same)
-    for new in rest:
-        after = rules[rules.index(new) + 1 :]
-        at = next((i for i, r in enumerate(ordered) if r in after), len(ordered))
-        ordered.insert(at, new)
+        earlier, later = {key(r) for r in was[:i]}, {key(r) for r in was[i + 1 :]}
+        places = [
+            at
+            for at, r in enumerate(ordered)
+            if key(r) in later
+            or (
+                r.get("hostname") not in hosts
+                and key(r) not in earlier
+                and takes(r, old["hostname"])
+            )
+        ]
+        ordered.insert(min(places, default=len(ordered)), old)
     end = catch_all[-1:] or [{"service": "http_status:404"}]
     return {**now, "ingress": [*ordered, *end]}
+
+
+def _earlier_rollbacks(path, zone: str, state: dict) -> list[Path]:
+    """The rollback files beside ``path`` of earlier cutover runs of the same tunnel and
+    names, oldest first: another portal's file is no way back for this one (#619)."""
+
+    def names(data) -> set:
+        return {r.get("name") for r in data.get("records") or []} | set(data.get("created") or [])
+
+    out = []
+    for found in sorted(Path(path).parent.glob(f"cloudflare-rollback-{zone}-*.json")):
+        try:
+            data = json.loads(found.read_text())
+            same = data.get("tunnel_id") == state.get("tunnel_id") and names(data) & names(state)
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+        if same:
+            out.append(found)
+    return out
 
 
 def rollback_plan(cf, args) -> list[Item]:
@@ -1319,8 +1349,15 @@ def rollback_plan(cf, args) -> list[Item]:
             f"the rules of {', '.join(hosts) or 'the portal'} as saved; every other route stays"
         )
 
+        path = f"/accounts/{account_id}/cfd_tunnel/{tid}/configurations"
+        try:
+            cf.get(path)  # before DNS goes back: a tunnel that can't be read stops it all
+        except ApiError as exc:
+            if not exc.denied:
+                raise
+            ing.status = "unreadable"
+
         def apply_ingress():
-            path = f"/accounts/{account_id}/cfd_tunnel/{tid}/configurations"
             now = (cf.get(path) or {}).get("config") or {}
             cf.call("PUT", path, {"config": _rollback_ingress(data["ingress"], now, hosts)})
 
@@ -1544,7 +1581,7 @@ def main(argv=None, transport=urllib_transport, fetch=default_fetch) -> int:
         # A run that changes nothing has nothing to put back, and a file of it would
         # look like the way back while it holds the state after the cutover.
         if changes:
-            earlier = sorted(Path(path).parent.glob(f"cloudflare-rollback-{args.zone}-*.json"))
+            earlier = _earlier_rollbacks(path, args.zone, state)
             write_rollback(path, state)
             print(f"rollback file written: {path} (mode 600; --rollback {path} --apply restores)")
             if earlier:

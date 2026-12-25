@@ -341,7 +341,10 @@ def _staff_match(parsed: Parsed, person, staff, out: Match, *, now=None) -> Matc
     obj, user = staff
     own = own_staff_address(parsed.sender_address, person)
     too_many = recent_landed(inbox.address_hash(parsed.sender_address), now) >= inbox.RATE_PER_HOUR
-    if not own or not parsed.auth.checked or too_many:
+    # The appeal notice goes to the board alone and says nothing of the owner reading a
+    # reply: whoever wrote one decides in the portal whether it goes on the thread.
+    to_board = (getattr(out.outgoing, "about", "") or "").startswith("arc_appeal:")
+    if not own or not parsed.auth.checked or too_many or to_board:
         out.hold = InboxHold.STAFF_CONFIRM
         return out
     out.user, out.internal, out.subject = user, False, obj

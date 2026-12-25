@@ -415,7 +415,8 @@ def confirm(line: BankTransaction, *, kind: str, object_id: int, actor, request=
             raise BankFeedError("That item does not match this bank line's amount and date.")
         from ledger.books.close import refuse_match_into_closed
 
-        refuse_match_into_closed(line, item.on, error=BankFeedError)  # D70
+        returned = int(object_id) if kind == "returned" else 0
+        refuse_match_into_closed(line, item.on, returned=returned, error=BankFeedError)  # D70
         match = BankMatch.objects.create(
             transaction=line,
             kind=kind,

@@ -95,7 +95,10 @@ def email_receipt(payment) -> None:
         from comms import texts  # D-TEXT-CHOICES: only if they chose payment texts
 
         texts.payment_event(
-            "payment_received", user_ids=[user.pk], key=f"payment:{payment.pk}:received"
+            "payment_received",
+            user_ids=[user.pk],
+            key=f"payment:{payment.pk}:received",
+            account_id=payment.checkout.account_id,
         )
     else:
         # A statement pay-code payment (D-PAY-CODE): nobody signed in, so the

@@ -270,6 +270,7 @@ def capital_project_detail(request, pk):
             "links": links,
             "changes": changes,
             "approvals": approvals,
+            "owners_told_by": cp.owners_may_reject_until(project),
             "events": project.events.select_related("by"),
             "files": attachments.attachments_for(project),
             "steps": cp.available_steps(project, user),

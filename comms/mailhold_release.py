@@ -972,6 +972,34 @@ def _send_email(content: dict) -> bool:
         return bool(message.send())
 
 
+def _gets_urgent(number: str) -> bool:
+    from comms.sms import normalize_number
+    from community.services import sms_recipients
+
+    return any(_normalized(normalize_number, raw) == number for raw in sms_recipients())
+
+
+def _text_problem(person, number: str, *, urgent: bool) -> str:
+    """Why a held text may not go to its person now, or ""."""
+    from comms.sms import normalize_number
+    from community.services import gets_urgent_texts
+
+    if person is None:
+        return "not_on_register"
+    if not _current(person):
+        return "not_current"
+    contact = _contact(person)
+    # sms_opt_in is urgent notices alone; an account alert goes to a person
+    # with any kind of text on (D-TEXT-CHOICES).
+    if contact is None or not (contact.sms_opt_in if urgent else contact.wants_texts):
+        return "no_consent"
+    if urgent and not gets_urgent_texts(person):
+        return "not_current"
+    if _normalized(normalize_number, contact.sms_number) != number:
+        return "number_changed"
+    return ""
+
+
 def _hold_came_back(release) -> bool:
     """The hold is on, or was switched on again after this decision (D178:
     the rest of the release then stops for good). Mail opened once more is a
@@ -1015,26 +1043,14 @@ def _release_one(release, held, payload) -> tuple[str, str]:
         return ("released", "") if sent else ("skipped", "not_sent")
     if held.channel == "text":
         from comms import sms
-        from community.services import gets_urgent_texts
 
-        if person is None:
-            return "skipped", "not_on_register"
-        if not _current(person):
-            return "skipped", "not_current"
-        contact = _contact(person)
         urgent = content.get("urgent", sms.is_urgent(content["body"]))
-        # sms_opt_in is urgent notices alone; an account alert goes to a person
-        # with any kind of text on (D-TEXT-CHOICES).
-        if contact is None or not (contact.sms_opt_in if urgent else contact.wants_texts):
-            return "skipped", "no_consent"
-        if urgent and not gets_urgent_texts(person):
-            return "skipped", "not_current"
-        try:
-            same = sms.normalize_number(contact.sms_number) == content["to"]
-        except Exception:
-            same = False
-        if not same:
-            return "skipped", "number_changed"
+        # An urgent notice goes once to each number: whoever shares it and
+        # still gets them is enough.
+        if not (urgent and _gets_urgent(content["to"])):
+            problem = _text_problem(person, content["to"], urgent=urgent)
+            if problem:
+                return "skipped", problem
         result = sms.provider().send(content["to"], content["body"])
         # An urgent one says so: the month's count of urgent texts goes by it.
         return ("released", "urgent" * urgent) if result.ok else ("skipped", "not_sent")
