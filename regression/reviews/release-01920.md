@@ -2,7 +2,7 @@
 
 Diff-scoped security review (bugs, claims, exposure) and the line-level logic pass of failed work (D-FAILED-WORK) and statements sent again (D-REACH), on 0.191.0. The owner approved this review for this release, although other reviews are paused. The claims part checked the 16 security claims the change touches, not all 53.
 
-**Counts:** critical 0, high 0, medium 5 (three points, two of them found twice), low 14. All 16 claims held. bandit and pip-audit found nothing but the one accepted advisory.
+**Counts:** critical 0, high 0, medium 5 (three points, two of them found twice), low 15 (one from the second read of the fixes on the joined version). All 16 claims held. bandit and pip-audit found nothing but the one accepted advisory.
 
 ## Fixed in this release
 
@@ -15,7 +15,7 @@ Diff-scoped security review (bugs, claims, exposure) and the line-level logic pa
 
 ## Left for later (#766)
 
-BUG-003, BUG-005, BUG-006, EXP-002, SIR-504, SIR-506, SIR-507, all low.
+BUG-003, BUG-005, BUG-006, EXP-002, SIR-504, SIR-506, SIR-507 and, from the second read of the fixes, SIR-509. All low.
 
 ## Not tried
 

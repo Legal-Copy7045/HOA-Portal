@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-re8pzr",
- "reviewed_commit": "c44d02f432c8c5c1473c138c32c10edbf35915ac",
- "reviewed_at": "2026-12-25 22:19 UTC",
+ "reviewed_commit": "cc996f7ad3837ffc72b335fb1c57ef65e11cef26",
+ "reviewed_at": "2026-12-25 23:28 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 1,
+ "passes": 2,
  "findings": [
   {
    "id": "BUG-001",
@@ -183,6 +183,16 @@
    "line": 244,
    "outcome": "fixed",
    "note": "in the review fixes of 0.192.0"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A statement letter still waiting to be made ignores a bankruptcy hold placed meanwhile",
+   "file": "ledger/statement_email.py",
+   "line": 602,
+   "outcome": "catch-up",
+   "note": "low: a hold placed in the minutes a letter is waiting; a person still prints it",
+   "issue": "#766"
   }
  ]
 }
