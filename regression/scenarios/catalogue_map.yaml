@@ -100,6 +100,7 @@ not_persona:
   analytics_077.yaml: server_or_deployment
   backup_now_0520.yaml: server_or_deployment
   backup_signin_060.yaml: server_or_deployment
+  safety_backup_offsite.yaml: server_or_deployment  # what the server does before a restore; who may restore is unchanged
   browser_ops_136.yaml: server_or_deployment
   clarity_mask_079.yaml: server_or_deployment
   clarity_signup.yaml: server_or_deployment
