@@ -253,10 +253,11 @@ def _solve(c: _Charge, key: str, prices: dict[str, int]) -> int:
     return max(min(max(prices[key], low), high), 0)
 
 
-def _go_through(limits: dict) -> tuple[list[MailPrice], Question | None]:
+def _go_through(limits: dict, rows=None, set_at=None) -> tuple[list[MailPrice], Question | None]:
     """Every charge in order: the prices it teaches that are not kept yet, and what is
     still unanswered."""
-    rows, set_at = _rows(), _rules_set_at()
+    if rows is None:
+        rows, set_at = _rows(), _rules_set_at()
     kept = {(r.charge_id, r.key) for r in rows if r.charge_id}
     new: list[MailPrice] = []
     asked: Question | None = None
@@ -359,11 +360,15 @@ def approve(prices: dict[str, int], *, actor, request=None) -> None:
 
 
 def page() -> dict | None:
-    """The prices on Print and mail service; None when another service is chosen."""
-    if not _learns():
+    """The prices on Print and mail service; None when another service is chosen or the
+    feature is off."""
+    from comms import print_mail
+
+    if not print_mail.feature_on() or not _learns():
         return None
     rows, set_at = _rows(), _rules_set_at()
-    now, approved, asked = _in_force(rows, set_at), _approved(rows, set_at), question()
+    now, approved, limits = _in_force(rows, set_at), _approved(rows, set_at), _tolerances()
+    asked = _go_through(limits, rows, set_at)[1] if limits is not None else None
     return {
         "rows": [
             {
@@ -376,7 +381,7 @@ def page() -> dict | None:
             for k, label in KEYS.items()
         ],
         "question": asked,
-        "learns": _tolerances() is not None,
+        "learns": limits is not None,
     }
 
 
