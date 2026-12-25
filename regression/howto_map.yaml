@@ -78,4 +78,3 @@ features:
   email_documents_1224.yaml@0.181.0: ["Turn an emailed bill or ARC request into a filled-in form", "Have emailed documents read when they arrive"]
   heic_photos_1224.yaml@0.182.0: nothing_to_do
   claude_connector.yaml@0.190: ["Connect Claude to the portal"]
-  claude_connector.yaml@0.191: ["Connect Claude to the portal"]

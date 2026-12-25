@@ -16,10 +16,10 @@
   docs: docs/claude/security.md
   match: ["^unit:accounts/tests/test_connector\\.py::test_(mcp_without|handshake_list|the_2026_revision|unknown_methods|a_browser_from|get_on_mcp|calls_are_rate|tools_show_only|every_tool_names|a_switched_off_page|my_profile_links|odd_requests|a_long_list|the_privacy_policy_names)", "^scenarios:scenarios: claude_connector_scenarios::", "^manual:claude connector answers"]
 - feature: "Claude connector reads (release B): the portal's search without people or the neighbor directory, the ARC queue and one request (recused reviewers see the number and status only), violations, owner requests, inspections, meetings (no executive sessions for owners), elections, homes past due and unpaid vendor bills; each tool needs its page's permission, reads through the page's scoping, stops at 50 rows and never shows an email address or phone number"
-  since: "0.191"
+  since: "0.190"
   docs: docs/claude/security.md
   match: ["^unit:accounts/tests/test_connector_reads\\.py::test_(every_release_b|a_cut_address|a_common_word|past_due_names|an_answered|the_board_is_told|search_leaves_out_homes|phone_numbers_are_masked|dates_and_amounts|an_arc_number_is_read|violations_show|owner_requests_list|meetings_list|search_leaves|arc_request_refuses|money_tools|through_mcp)"]
 - feature: "System administration, Claude connections: sysadmins only (system.connector_review) see who has Claude connected, when and how much, and end a connection (the member is emailed); 404 while the connector is off"
-  since: "0.191"
+  since: "0.190"
   docs: docs/claude/security.md
   match: ["^unit:accounts/tests/test_connector_reads\\.py::test_(a_connection_that_already_stopped|the_dashboard_card_is_gone|the_sysadmin_sees|only_sysadmins_open|the_claude_connections_page|the_sysadmin_dashboard_has|fresh_check_is_not)"]
