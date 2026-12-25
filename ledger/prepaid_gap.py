@@ -75,14 +75,17 @@ def gap_for(account, today: datetime.date | None = None) -> Gap | None:
     from ledger.models import EntryKind, LedgerEntry
     from payments import autopay, bank_status
 
-    if account is None or account.closed_on is not None:
+    if account is None:
+        return None
+    today = today or timezone.localdate()
+    closes = account.closed_on
+    if closes is not None and closes <= today:
         return None
     credit = allocation.unapplied_credit(account.lot_id, account=account.pk)
     if credit <= 0:
         return None
     # A bank payment on its way is paid ahead too once it posts (#653).
     credit += max(bank_status.all_processing_cents(account.lot_id), 0)
-    today = today or timezone.localdate()
     st = autopay.state(account.pk)
     yearly_on = None
     if st.status == autopay.ON:
@@ -99,6 +102,8 @@ def gap_for(account, today: datetime.date | None = None) -> Gap | None:
     if first := go_live.first_charge_on():
         month = max(month, first.replace(day=1))  # nothing is charged before it
     for _ in range(MONTHS_AHEAD):
+        if closes is not None and month.replace(day=day) >= closes:
+            return None  # a planned sale: the buyers' charges from that day on
         if f"{month:%Y-%m}" not in posted:
             if yearly_on is not None and month >= yearly_on.replace(day=1):
                 return None  # the yearly payment pays from here

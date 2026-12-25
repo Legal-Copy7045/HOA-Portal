@@ -823,7 +823,8 @@ def _email_body(p: Plan, *, has_login: bool = True, code_lines=()) -> str:
 def _month_line(p: Plan, owed: int):
     """What to do about today's statement (``statement_email.month_line``), or None for a
     past period, a former owner's account or nothing owed."""
-    if owed <= 0 or p.period != CURRENT or p.account.closed_on is not None:
+    closed = p.account.closed_on
+    if owed <= 0 or p.period != CURRENT or (closed and closed <= timezone.localdate()):
         return None
     from ledger.statement_email import month_line
 

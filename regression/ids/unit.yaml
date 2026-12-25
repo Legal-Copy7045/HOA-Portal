@@ -26837,3 +26837,4 @@ UNIT-54101: "ledger/tests/test_reminders_and_statements.py::test_a_kept_plan_rea
 UNIT-54102: "ledger/tests/test_reminders_and_statements.py::test_a_login_with_no_way_in_yet_reads_what_somebody_without_one_reads"
 UNIT-54103: "payments/tests/test_autopay_statement_words.py::test_a_planned_second_try_never_hides_an_older_debt"
 UNIT-54104: "ledger/tests/test_first_year_tax.py::test_a_failed_test_on_part_of_the_year_names_no_other_form"
+UNIT-54105: "ledger/tests/test_prepaid_gap.py::test_a_planned_sale_ends_the_months_that_count"

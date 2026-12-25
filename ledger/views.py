@@ -377,7 +377,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         # Automatic payments (D46): payers only, feature on.
         a["autopay"] = autopay_for_payer(request.user, lot) if online else None
         # #674: money paid ahead that runs short because the monthly amount rose.
-        a["prepaid_gap"] = prepaid_gap.line_for_home(lot.pk)
+        a["prepaid_gap"] = prepaid_gap.line_for_home(lot.pk) if statement.balance < 0 else ""
         # The go-live grace period's line (owner, 2026-12-01).
         a["grace"] = go_live.owner_line(lot.pk)
         # G3 (owner 2026-12-21): before the portal's first charge, nothing is

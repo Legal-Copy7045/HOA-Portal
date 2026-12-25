@@ -204,3 +204,15 @@ def test_a_bank_payment_on_its_way_already_fills_it(w, monkeypatch):
     _amount(4100, D(2028, 1, 1))
     monkeypatch.setattr(bank_status, "all_processing_cents", lambda lot_id: 300)
     assert _gap(w) is None
+
+
+def test_a_planned_sale_ends_the_months_that_count(w):
+    _pay_ahead(w, 12000)
+    _amount(4100, D(2028, 1, 1))
+    with system_access("t"):
+        Account.objects.filter(pk=w["account"].pk).update(closed_on=D(2028, 4, 15))
+        w["account"].refresh_from_db()
+        assert _gap(w).due_on == D(2028, 3, 1)  # still theirs until then
+        Account.objects.filter(pk=w["account"].pk).update(closed_on=D(2028, 2, 15))
+        w["account"].refresh_from_db()
+    assert _gap(w) is None
