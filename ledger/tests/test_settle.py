@@ -613,6 +613,8 @@ def test_other_words_beside_the_vendors_name_wait_once(w):
     after = bill(w, number="B-2")
     line(w, text=text, day=20)
     assert settle.settle_waiting() == 1 and state(after) == "paid"
+    short = settle._words("ZELLE TO AMY LEE BRAMBLEWICK LAWNS")
+    assert settle._others(short, [w["lawns"].name])
 
 
 @pytest.mark.parametrize(

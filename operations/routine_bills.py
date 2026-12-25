@@ -177,6 +177,8 @@ def _unlike_the_bill(invoice) -> str:
     bill = (bills.bill_view(invoice) or {}).get("bill")
     if bill is None:
         return "the portal didn't read its bill itself"
+    if bill.document_kind != "bill" or bill.already_paid:
+        return "it may be a quote, a statement or a bill already paid"
     if bill.total_cents != invoice.amount_cents:
         return "the amount entered isn't the one read on the bill"
     number = (bill.invoice_number or "").strip().casefold()

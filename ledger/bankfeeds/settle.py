@@ -173,7 +173,26 @@ _COMMON_WORDS = frozenset(
 
 # Words around a name in a bank line that name nobody.
 _FILLER = frozenset(
-    ["account", "acct", "date", "descr", "entry", "from", "invoice", "invoices", "memo", "number"]
+    [
+        "account",
+        "acct",
+        "and",
+        "com",
+        "date",
+        "des",
+        "descr",
+        "entry",
+        "for",
+        "from",
+        "indn",
+        "inv",
+        "invoice",
+        "invoices",
+        "memo",
+        "number",
+        "the",
+        "usa",
+    ]
 )
 
 
@@ -287,7 +306,7 @@ def _others(line_words: list[str], names: list[str]) -> bool:
     last = line_words[-1] if line_words else ""
     return any(
         w.isalpha()
-        and len(w) >= 4
+        and len(w) >= 3  # "Amy Lee"
         and w not in known
         and not (w == last and any(k.startswith(w) for k in known))
         for w in line_words
