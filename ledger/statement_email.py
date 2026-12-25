@@ -373,6 +373,11 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
 
     term = term or charge_term()
     period = f"{year:04d}-{month:02d}"
+
+    def bankruptcy() -> bool:
+        hold = collection_holds.in_force(account.lot_id)
+        return hold is not None and hold.reason == HoldReason.BANKRUPTCY
+
     # One moment for who gets it and what it says: a sale recorded between the
     # two would send one owner's balance to the other (CodeRabbit sweep).
     with no_sale_meanwhile(account.lot_id):
@@ -381,8 +386,7 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
         if account.pk != current_account_id(account.lot_id):
             return 0  # sold since the run began: former owners get their own statement
         lock(CollectionHold, account.lot_id)  # a hold placed since the run began counts
-        hold = collection_holds.in_force(account.lot_id)
-        if hold is not None and hold.reason == HoldReason.BANKRUPTCY:
+        if bankruptcy():
             return 0
         people = recipients(account)
         if not people:
@@ -430,6 +434,9 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
             message.portal_buttons = pay_codes.email_buttons(code_lines)
         # No names or numbers in the file name.
         message.attach(f"statement-{period}.pdf", pdf, "application/pdf")
+        if bankruptcy():  # placed while the statement was made, or since the last email
+            no_login_failed = 0  # nor by mail in its place
+            break
         try:
             with mail_about(ABOUT, marker.pk):
                 message.send()

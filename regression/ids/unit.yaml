@@ -27764,3 +27764,7 @@ UNIT-56190: "comms/tests/test_statement_autosend.py::test_a_lowered_limit_while_
 UNIT-56191: "ledger/tests/test_late_fee_auto.py::test_a_fee_typed_for_a_month_posted_late_is_not_charged_again[weeks after it]"
 UNIT-56192: "ledger/tests/test_late_fee_auto.py::test_a_fee_typed_for_a_month_posted_late_is_not_charged_again[posted six weeks late]"
 UNIT-56193: "ledger/tests/test_late_fee_auto.py::test_one_typed_fee_spares_one_of_two_late_months"
+UNIT-56194: "operations/tests/test_co_owner_claims.py::test_declining_an_item_is_never_left_to_someone_who_may_only_approve"
+UNIT-56195: "ledger/tests/test_collection_auto.py::test_a_bankruptcy_hold_placed_while_the_statement_is_made_stops_its_email"
+UNIT-56196: "ledger/tests/test_late_fee_auto.py::test_a_hold_ends_the_day_before_the_sale[0-False]"
+UNIT-56197: "ledger/tests/test_late_fee_auto.py::test_a_hold_ends_the_day_before_the_sale[1-True]"

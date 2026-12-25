@@ -20,7 +20,11 @@ Diff-scoped review of the follow-ups for collection notices, late fees, automati
 - **SIR-801 (low):** one typed fee could spare two months when one of them was posted late. It counts for one, the oldest still to be charged, until the calendar month turns; the rest is in catch-up #759.
 - **SIR-802 (low):** that entry on My items is never shown to a board member for their own home.
 
+- **CodeRabbit:** a statement email asks again for a bankruptcy hold right before each email goes. A hold ends the day before the sale, not on it. When a decision on an expense request declines an item, another board member counts only if they could decline too.
+
 ## Left
+
+- **CodeRabbit, minor points:** five filed as catch-up #759 (points 5 to 9), two answered as no change.
 
 - **SIR-506 (low):** a bank payment returned about two months later doesn't bring its month back to Late this month. Filed as catch-up #759.
 - **SEC-002 (info, older code):** the refusal to mail a held notice is worded differently for a bankruptcy. Only the sole board member could read it about their own home. Filed as catch-up #759.

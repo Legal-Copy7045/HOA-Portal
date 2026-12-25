@@ -349,3 +349,14 @@ def test_declining_is_never_left_to_someone_who_may_only_approve(w):  # noqa: F8
         rb.approve(claim, actor=w.spouse)
     rb.decline(claim, note="Not ours", actor=w.spouse)
     assert rb.state(claim)["status"] == "declined"
+
+
+def test_declining_an_item_is_never_left_to_someone_who_may_only_approve(w, tools):  # noqa: F811
+    req = _request(w, tools, who="member", cents=(400_000, 200_000))
+    _decide(w, req)
+    assert cr.state(req)["status"] == "awaiting"
+    _reserved(w, "reimbursement.approve")
+    with pytest.raises(rb.ReimbursementError, match=WORDS):
+        _decide(w, req, who="spouse")
+    _decide(w, req, who="spouse", declined=(1,))
+    assert rb.state(cr.items(req)[1])["status"] == "declined"

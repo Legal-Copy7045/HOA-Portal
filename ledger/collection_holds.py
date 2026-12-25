@@ -121,8 +121,10 @@ class PastHolds:
     def _ended(self, row) -> datetime.date | None:
         """When a hold nobody lifted ended: at the sale, except a bankruptcy's (``bankrupt``)."""
         if row.account_id is None:
-            return self._bought(row)
-        return None if row.reason == HoldReason.BANKRUPTCY else row.account.closed_on
+            sold = self._bought(row)
+        else:
+            sold = None if row.reason == HoldReason.BANKRUPTCY else row.account.closed_on
+        return sold and sold - datetime.timedelta(days=1)  # the last day before the sale
 
     @staticmethod
     def _bought(row) -> datetime.date | None:
