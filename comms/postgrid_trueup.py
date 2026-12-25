@@ -23,6 +23,10 @@ force at most, so none is counted twice. The difference from their estimates:
   true-up is recorded without it and ``journal_problem`` says why;
 * the same: recorded, nothing to post.
 
+While PostGrid's bank charges settle by themselves (D-USE-CHARGES), a mailing already
+charged counts at its share of the charge, a higher bill within the board's tolerance is
+authorized by it, and a lower one needs no journal entry: the charge corrects the books.
+
 A bill is entered once (by its number; without one, by its dates; append-only
 ``PostGridTrueUp``); a mistake is put right with ``reverse`` (a new row, amounts
 negated), after which its mailings are free and it may be entered again.
@@ -50,7 +54,6 @@ BILL_FILES = {"pdf", "csv"}
 # it, so a mailing sent up to this many days before a bill's first day is offered
 # as on it. The person checks.
 EARLY_DAYS = 3
-NOT_OWED = ("rejected", "void")
 MAX_DAYS = 366
 
 
@@ -125,34 +128,39 @@ def open_pieces() -> list[Piece]:
     paid by somebody else (no invoice), or whose invoice was rejected or voided:
     its estimate is not in the books, so a bill for it counts in full."""
     from documents import board_letters
+    from operations import use_charges
 
     covered = Covered()
     with system_access("postgrid true-up"):
+        mailings = list(
+            ProviderMailing.objects.filter(
+                provider="postgrid", live=True, invoice__isnull=False
+            ).select_related("invoice__category")
+        )
+        letters = board_letters.live_service_events()
+        owed = use_charges.now_owed(row.invoice for row in [*mailings, *letters])
         found = [
             Piece(
                 f"m{row.pk}",
                 row.sent_at,
-                row.estimated_cents,
+                owed[row.invoice_id],
                 f"Paper mail {row.mailing_id}, {row.pieces_count} "
                 f"piece{'' if row.pieces_count == 1 else 's'}",
                 row.invoice.category,
             )
-            for row in ProviderMailing.objects.filter(
-                provider="postgrid", live=True, invoice__isnull=False
-            )
-            .exclude(invoice__state__in=NOT_OWED)
-            .select_related("invoice__category")
+            for row in mailings
+            if owed[row.invoice_id] is not None
         ]
         found += [
             Piece(
                 f"l{e.pk}",
                 e.at,
-                e.estimated_cents,
+                owed[e.invoice_id],
                 f"Board letter L-{e.letter_id}",
                 e.invoice.category,
             )
-            for e in board_letters.live_service_events()
-            if e.invoice.state not in NOT_OWED
+            for e in letters
+            if owed[e.invoice_id] is not None
         ]
     return sorted((p for p in found if not covered.has(p.key, p.at)), key=lambda p: (p.at, p.key))
 
@@ -339,8 +347,12 @@ def record(
                 from operations import bills
 
                 bills.note_warnings(invoice, set(warnings), actor=actor, request=request)
+            else:
+                invoice = _within_tolerance(invoice, estimate, bill_cents, request)
         journal, problem = None, ""
-        if difference < 0:
+        if difference < 0 and _charge_settles():
+            problem = CHARGE_CORRECTS
+        elif difference < 0:
             journal, problem = _prepare_journal(
                 number or (f"{month:%Y-%m}" if whole else dates),
                 chosen,
@@ -401,6 +413,38 @@ def record(
         },
     )
     return row
+
+
+CHARGE_CORRECTS = (
+    "No adjusting entry is needed: the bank charge settles PostGrid's invoices for what it took."
+)
+
+
+def _charge_settles():
+    """The board's approval that settles PostGrid's bank charges, or None."""
+    from comms import print_mail
+    from operations import use_charges
+    from operations.models import Vendor
+
+    vendor = Vendor.objects.filter(name__iexact=print_mail.PROVIDER_NAMES["postgrid"]).first()
+    return use_charges.in_force(vendor.pk) if vendor is not None else None
+
+
+def _within_tolerance(invoice, estimate: int, bill_cents: int, request):
+    """A bill as far above its estimates as a charge may be needs no other approval."""
+    from operations import authorize, use_charges
+
+    st = _charge_settles()
+    if (
+        st is None
+        or bill_cents > st.limits["charge_cents"]
+        or not use_charges.tolerance(st.limits).allows(estimate, bill_cents)
+        or not authorize.approval_carries(st.approval, invoice)
+    ):
+        return invoice
+    return authorize.authorize(
+        invoice, standing=st.approval, estimated_cents=invoice.amount_cents, request=request
+    )
 
 
 def _expense_account(pieces: list[Piece]) -> str:
