@@ -15,6 +15,13 @@ The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and 
 - **BUG-004 (low, older):** minutes of a postponed meeting include a written consent adopted up to the day it was held.
 - **SEC-001 (low):** a change of the decision day on vote records is taken back, because Verify would have shown another day than records already made.
 
+## Second round, on the version rebuilt on 0.179.2
+
+The same three reviewers read the rebuilt change (`29bbcb67..`): critical 0, high 0, medium 0, low 2 (both fixed). The 25 claims it can affect held.
+
+- **BUG-101 (low):** a consent could be in no meeting's minutes while a postponed meeting was still to be held. Only meetings that were held count as the one before.
+- **EXP-101 (low):** the audit log also watches a backup key put back from a recovery kit, from the next backup on.
+
 ## Left for a catch-up (#595)
 
 - **SIR-508 (low):** the PDF record of a decision keeps the planned day of a postponed meeting until the day is stored with the record.

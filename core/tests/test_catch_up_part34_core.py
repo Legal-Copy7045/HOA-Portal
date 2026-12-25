@@ -157,7 +157,8 @@ def test_no_off_site_storage_means_no_off_site_clean_up(monkeypatch, capsys):
     monkeypatch.setattr(offsite, "configured", lambda: False)
     monkeypatch.setattr(offsite, "listed", lambda *a: pytest.fail("nothing to list"))
     call_command("prune_offsite_backups")
-    assert "nothing to remove" in capsys.readouterr().out
+    # Task history keeps only the lines that start this way (infra/poc/host-tasks.sh).
+    assert capsys.readouterr().out.startswith("Off-site: not set up, nothing to remove")
 
 
 # --- A server task's result ----------------------------------------------------------------
@@ -178,11 +179,13 @@ def test_a_lock_held_elsewhere_is_not_waited_for():
             assert mine is False
         with locks.held_alone("t.lock", 6) as mine:
             assert mine is True
-    for _ in range(100):  # gone with the connection, once the server has seen it close
+    # Gone with the connection, once Postgres has seen it close.
+    deadline = time.monotonic() + 10
+    while True:
         with locks.held_alone("t.lock", 5) as mine:
-            if mine:
+            if mine or time.monotonic() > deadline:
                 break
-        time.sleep(0.1)
+        time.sleep(0.05)
     assert mine is True
 
 

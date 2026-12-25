@@ -18,3 +18,14 @@ The review ran on 2026-12-24. Independent read-only reviewers (bugs, claims and 
 - **EXP-004, EXP-005 (low):** the portal's own page is recorded as the portal's, and it stops entering bills in the name of someone who left the board.
 - **SIR-603, SIR-704 (low):** a "paid plan" answer counts only for the Gemini key the page asked about.
 - **SIR-503, SIR-504, SIR-506 to SIR-510, SIR-702, SIR-703, SIR-706, SIR-707 (low):** a held bill is entered only for the amount shown, and an uploaded file keeps its place when a vendor is chosen, an email is sent or a page is left.
+
+## Final round, on top of 0.178.0
+
+Two fresh reviewers read the release rebuilt on 0.178.0, with the small points of CodeRabbit's review corrected. **Counts:** critical 0, high 0, medium 1, low 5 reports of 4 faults, info 1.
+
+- **SIR-801 (medium):** a Cloudflare bill whose charges stopped early in its period now becomes final, so its invoice is entered.
+- **EXP-003, SIR-001 (low):** a drawn font no longer brings along pictures of later pages, and keeps the ones its letters use.
+- **SIR-002 (low):** another or unclear payee on PostGrid's bill is shown and reaches the approver.
+- **SIR-003 (low):** a work order still opens when its added quote was given another place meanwhile.
+- **SIR-803 (low):** a renamed vendor waiting for approval stays chosen.
+- Left for a catch-up release (#617): SIR-004, and what remains of CodeRabbit's points.

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-og9zjj",
- "reviewed_commit": "45972c086597611e4ed55c6f6653ce0ab38134fd",
- "reviewed_at": "2026-12-24 04:18 UTC",
+ "reviewed_commit": "c2c2090065c4fb9cd75a086113a08c14a6836aa8",
+ "reviewed_at": "2026-12-24 09:29 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -77,12 +77,13 @@
    "severity": "low",
    "title": "The 15-page cut of a PDF can still contain content of the later pages",
    "file": "documents/pdf_cut.py",
-   "line": 70,
+   "line": 102,
    "outcome": "fixed",
    "history": [
-    "fixed: Pictures and patterns a page never draws are left out; tested"
+    "fixed: Pictures and patterns a page never draws are left out; tested",
+    "fixed: Pictures, patterns and masks a page never draws are left out; tested"
    ],
-   "note": "Pictures, patterns and masks a page never draws are left out; tested"
+   "note": "Fonts are cut to the ones a page names, and a drawn font's own list is cut like a picture's."
   },
   {
    "id": "EXP-004",
@@ -248,6 +249,61 @@
    "line": 504,
    "outcome": "fixed",
    "note": "An upload that is gone is ignored; tested"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The page cut still sends a later page's drawing when a drawn (Type 3) font lists the file's shared resources",
+   "file": "documents/pdf_cut.py",
+   "line": 104,
+   "outcome": "fixed",
+   "note": "A drawn font's own list is cut to what its letters use; without one, what they use is kept."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Payment-change cautions on an uploaded PostGrid bill never reach the approver: another or unclear payee still gives none",
+   "file": "comms/papermail_views.py",
+   "line": 1136,
+   "outcome": "fixed",
+   "note": "Another or unclear payee is shown on the page and reaches the approver."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Assigning a vendor from an open page ends in a 404 when its added quote was since given another place",
+   "file": "operations/finance_views.py",
+   "line": 504,
+   "outcome": "fixed",
+   "note": "The quote is kept with the page only while its place is still a quote."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "info",
+   "title": "A held bill the service later lowers to zero can't be closed when nothing looks like it any more",
+   "file": "operations/service_invoices.py",
+   "line": 552,
+   "outcome": "catch-up",
+   "note": "Rare: credits lower a held bill to zero and its look-alike is voided.",
+   "issue": "#617"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "medium",
+   "title": "A Cloudflare bill whose charges stopped early in its period is never marked final, so its invoice is never entered",
+   "file": "core/service_bills.py",
+   "line": 392,
+   "outcome": "fixed",
+   "note": "The month before is asked for as well when the last 30 days hold no charge."
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "A waiting vendor that was renamed is not offered, and saving its expense line adds a second vendor",
+   "file": "templates/core/ops/service_costs.html",
+   "line": 62,
+   "outcome": "fixed",
+   "note": "A vendor waiting for approval stays chosen, whatever its name."
   }
  ]
 }

@@ -374,10 +374,10 @@ services:
   # D-SCAN-READER: OCRmyPDF, Tesseract and Ghostscript, apart from the worker
   # and its keys. No network, no setting or secret (never app-env), no
   # database: the worker hands it a file over the socket in the shared
-  # folder and gets text or a picture back (core/pdf_reader.py). `init` ends
-  # programs left behind; `alone` stops any that outlive the last reading. A start
-  # waits a while for its health like the others', but only the web site, the worker
-  # and the database can fail an update.
+  # folder and gets text or a picture back (core/pdf_reader.py). `init` clears
+  # away programs that have ended; `alone` stops any that outlive the last
+  # reading. A start waits a while for its health like the others', but only the
+  # web site, the worker and the database can fail an update.
   scan-reader:
     <<: *app
     command: ["python", "-m", "core.pdf_reader", "serve", "alone"]

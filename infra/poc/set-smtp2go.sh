@@ -36,6 +36,7 @@ image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 KEYS=(EMAIL_PROVIDER SMTP2GO_API_KEY SMTP2GO_REGION DEFAULT_FROM_EMAIL)
 
 restart() {
+  keep_running_version
   "${COMPOSE[@]}" up -d --wait --wait-timeout 180 web worker >/dev/null
 }
 

@@ -195,3 +195,92 @@ def test_the_manager_reads_the_board_packet_too(seats):
     manager = make_member(roles=[policy.MANAGER])
     assert {manager, seats[0], seats[2]} <= packet_sections.readers()
     assert seats[0] in packet_sections.readers(seats[0])
+
+
+def test_the_managers_own_private_item_is_withheld_from_their_packet(seats):
+    """0.179.6 rebuilt review, SIR-701, SIR-705: words, vote record, minutes."""
+    from community.tests.factories import make_member
+    from core import policy
+    from governance import minutes_withheld
+    from governance.models import MeetingPacket
+    from governance.models_live import MinutesWithheld
+    from governance.tests.test_live_meeting_090 import _meeting
+
+    item, _decision = _private_own(seats)
+    meeting = _meeting(seats[0])
+    manager = make_member(roles=[policy.MANAGER], lots=[seats[2].test_lot])
+    with system_access("t"):
+        AgendaItem.objects.filter(pk=item.pk).update(
+            meeting=meeting, description="Fictional words about the home"
+        )
+        from governance import packets
+
+        packets.build_packet(meeting, variant="board", actor=seats[0])
+        own = packet_sections.recused_members(meeting)
+        assert own[manager] == {item.pk} and seats[0] not in own
+        assert MeetingPacket.objects.filter(
+            meeting=meeting, variant="recused", member=manager
+        ).exists()
+        assert not packets.rebuild_for_new_recusals(meeting.pk)
+        assert packets.rebuild_for_new_recusals(meeting.pk, made_private=True)
+        _other, paper = _attached(seats)
+        minutes_withheld.withhold_from_recused(meeting, paper)
+        assert MinutesWithheld.objects.filter(document=paper, member=manager).exists()
+        # A public item stays in the manager's copy, as on its page.
+        AgendaItem.objects.filter(pk=item.pk).update(private=False)
+        assert manager not in packet_sections.recused_members(meeting)
+
+
+def test_a_paper_added_to_an_item_makes_the_packet_again(
+    seats, django_capture_on_commit_callbacks, monkeypatch
+):
+    """0.179.6 rebuilt review, SIR-704."""
+    from governance import packets
+    from governance.tests.test_live_meeting_090 import _meeting
+
+    with system_access("t"):
+        item = AgendaItem.objects.create(
+            title="Fictional topic",
+            created_by=seats[0],
+            meeting=_meeting(seats[0]),
+            state="proposed",
+        )
+    asked = []
+    monkeypatch.setattr(
+        packets,
+        "rebuild_for_new_recusals",
+        lambda pk, made_private: asked.append((pk, made_private)),
+    )
+    for private in (False, True):  # made private: a copy someone has can still hold it
+        with django_capture_on_commit_callbacks(execute=True):
+            agenda.update_item(
+                item,
+                title=item.title,
+                description="",
+                motion_text="",
+                needs_decision=False,
+                private=private,
+                private_topic="legal",
+                actor=seats[0],
+            )
+    assert asked == [(item.meeting_id, False), (item.meeting_id, True)]
+
+
+def test_a_builder_kept_from_the_draft_minutes_still_offers_them_to_the_board(seats):
+    """0.179.6 second look, SIR-851: their own copy alone leaves the draft out."""
+    from governance import packets
+    from governance.models import MeetingPacket
+    from governance.models_live import MinutesWithheld
+    from governance.tests.test_live_meeting_090 import _meeting
+
+    _item, paper = _attached(seats)
+    meeting = _meeting(seats[0])
+    with system_access("t"):
+        _item.documents.clear()
+        Document.objects.filter(pk=paper.pk).update(category="minutes")
+        MinutesWithheld.objects.create(document=paper, member=seats[2])
+        assert paper in packets.minutes_choices(seats[2])
+        packet = packets.build_packet(meeting, variant="board", minutes_id=paper.pk, actor=seats[2])
+        assert paper.pk in set(packet.items.values_list("document_id", flat=True))
+        copy = MeetingPacket.objects.get(meeting=meeting, variant="recused", member=seats[2])
+        assert paper.pk not in set(copy.items.values_list("document_id", flat=True))

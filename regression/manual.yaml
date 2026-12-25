@@ -2654,7 +2654,7 @@
   steps: "Test site; a board member and an owner login; a desktop and a phone; light and dark."
   last: "not done yet"
 - key: "service costs read real bills"
-  check: "Outside service costs, Read the bills now, then open the page again after a minute: Twilio's and Amazon's figures for last month match their own billing pages to the cent, and Cloudflare's matches its billable usage page. Each row's Last read is now. Pressing the button again the same day leaves Amazon's Last read as it was (MAN-1520)."
+  check: "Outside service costs, Read the bills now, then open the page again after a minute: Twilio's and Amazon's figures for last month match their own billing pages to the cent, and Cloudflare's matches its billable usage page. Each row's Last read is now (Amazon's only if it was last read more than 24 hours ago). Pressing the button again the same day leaves Amazon's Last read as it was (MAN-1520)."
   steps: "Production with Twilio and Amazon SES connected, ce:GetCostAndUsage on the portal's IAM user and a Cloudflare Billing: Read token saved; the providers' own billing pages open beside it."
   last: "not done yet"
 - key: "real vendor bills read into draft invoices"

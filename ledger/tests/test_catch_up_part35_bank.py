@@ -413,6 +413,35 @@ def test_a_line_left_out_stays_out_when_the_month_reopens(client, w):
     assert not left_out.include and imp.lines.filter(include=True).count() == files.HOMES - 1
 
 
+def test_a_line_unticked_while_its_month_was_closed_stays_out(w):
+    imp = _import(w, _csv((2026, 10)))
+    closed = _close_month(10)
+    imports.recheck_closed_months(imp)
+    left_out = imp.lines.first()
+    keep = imp.lines.exclude(pk=left_out.pk).values_list("pk", flat=True)
+    imports.set_included(imp, keep, actor=w["board"])
+    _reopen(w, closed)
+    assert imports.recheck_closed_months(imp) == 0
+    left_out.refresh_from_db()
+    assert not left_out.include
+    assert imp.lines.filter(problem="", include=True).count() == files.HOMES - 1
+
+
+def test_a_line_the_feed_has_word_for_word_is_never_taken_by_another(w):
+    """Two lines of one day and amount; the feed brings the second one."""
+    day = "2026-10-05"
+    csv = f"Date,Description,Amount\n{day},FIRST,5.00\n{day},SECOND,5.00\n".encode()
+    closed = _close_month(10)
+    imp = _import(w, csv)
+    line = TransactionInfo("sfin:1", datetime.date(2026, 10, 5), 500, "SECOND", "")
+    services.store_lines(w["conn"], [line], source="simplefin", actor=w["board"])
+    _reopen(w, closed)
+    assert imports.recheck_closed_months(imp) == 1
+    first, second = imp.lines.order_by("row")
+    assert first.include and first.duplicate_of is None
+    assert not second.include and second.duplicate_kind == "same"
+
+
 def test_a_page_opened_while_the_import_finishes_shows_it_finished(client, w, monkeypatch):
     imp = _import(w, _csv((2026, 10)))
 
@@ -609,6 +638,20 @@ def test_a_request_closed_meanwhile_is_never_the_reason_of_a_reversal(w):
     with pytest.raises(BankFeedError, match="was just closed"):
         reversal.reverse(batch, reason="Wrong file", actor=w["board"], from_request=req)
     assert not reversal.is_reversed(batch)
+
+
+def test_reversing_from_a_page_whose_request_was_refused_since_does_nothing(client, w):
+    imp, batch, req = _requested(w)
+    url = reverse("bank_import_review", args=[imp.pk])
+    client.force_login(w["board"])
+    assert f'name="request" value="{req.pk}"' in client.get(url).content.decode()
+    reversal.decide(req, reason="It is the right statement", actor=w["manager"])
+    form = {"action": "reverse", "reason": "The wrong month", "request": req.pk}
+    page = client.post(url, form, follow=True).content.decode()
+    assert "was just closed" in page and not reversal.is_reversed(batch)
+    # Read again, the page has no open request: the board may still reverse.
+    client.post(url, {"action": "reverse", "reason": "The wrong month"})
+    assert reversal.is_reversed(batch)
 
 
 def test_a_refused_request_is_not_shown_as_waiting_on_bank_feed(client, w):

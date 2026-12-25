@@ -114,12 +114,14 @@ def attachment_choices(user, variant: str, *, own_matters: bool = False):
     )
 
 
-def minutes_choices(user, *, own_matters: bool = False):
+def minutes_choices(user):
+    """Minutes the builder may offer for approval. Also a draft withheld from the builder as
+    their own matter: the others approve it, and the builder's own copy leaves it out."""
     from governance.certified_minutes import document_ids
     from governance.vote_record import record_document_ids
 
     return (
-        attachment_choices(user, PacketVariant.BOARD, own_matters=own_matters)
+        attachment_choices(user, PacketVariant.BOARD, own_matters=True)
         .filter(category=Category.MINUTES)
         # Neither a vote record nor a certified copy is a meeting's minutes.
         .exclude(pk__in=record_document_ids())
@@ -753,7 +755,7 @@ def build_packet(
     if variant == PacketVariant.BOARD:
         minutes_doc = None
         if minutes_id:
-            minutes_doc = minutes_choices(actor, own_matters=rebuild).filter(pk=minutes_id).first()
+            minutes_doc = minutes_choices(actor).filter(pk=minutes_id).first()
             if minutes_doc is None:
                 raise PacketError("Choose minutes from the Minutes documents.")
     else:
@@ -941,12 +943,13 @@ def _closed_to(ids: set[int], *, also=None) -> dict:
     return {user: shut for user, shut in found.items() if shut}
 
 
-def rebuild_for_new_recusals(meeting_id) -> bool:
+def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
     """0.90.0 review C-9: a member recused (D65) from an item after the board
     packet was built has no copy of their own yet, so the full packet would
     still reach them: rebuild it now with the earlier build's choices (its
     builder, attachments and minutes), which makes their copy and hides the
-    full packet from them. Whether it rebuilt."""
+    full packet from them. ``made_private``: an item was just made private, so a copy
+    someone already has can still hold it. Whether it rebuilt."""
     import logging
 
     from governance import packet_sections
@@ -973,6 +976,7 @@ def rebuild_for_new_recusals(meeting_id) -> bool:
     closed = _closed_to({r.document_id for r in rows}, also=latest.built_by)
     # A copy that still lists a paper withheld since is made again too.
     stale = any((user.pk, doc) in held for user, docs in closed.items() for doc in docs)
+    stale = stale or bool(made_private and recused)
     if not stale and all(user.pk in have for user in [*recused, *closed]):
         return False
     minutes = next((r.document_id for r in rows if r.role == "minutes"), None)

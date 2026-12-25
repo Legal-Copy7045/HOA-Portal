@@ -74,7 +74,7 @@ def clean_scan(monkeypatch):
 @pytest.fixture
 def key(monkeypatch):
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
-    monkeypatch.setattr(ai, "paid_key", lambda: True)
+    monkeypatch.setattr(ai, "paid_key", lambda *a: True)
 
 
 def put(actor, *, answer=None, place="", file=None, **kw):
@@ -300,25 +300,43 @@ def test_a_later_pages_picture_is_not_sent_along():
     masks = DictionaryObject({NameObject("/GsFirst"): masked(b"/InMask Do")})
     masks[NameObject("/GsLate")] = masked(b"% LATE-PAGE-MASK")
     pictures[NameObject("/InMask")] = stream(b"% IN-MASK", BBox=box, **form)
+    fonts = DictionaryObject()
+    for name in ("First", "Late"):  # a font can be drawn, letter by letter
+        glyphs = DictionaryObject(
+            {NameObject("/a"): stream(f"% {name.upper()}-PAGE-FONT".encode())}
+        )
+        fonts[NameObject(f"/F{name}")] = DictionaryObject(
+            {NameObject("/Subtype"): NameObject("/Type3"), NameObject("/CharProcs"): glyphs}
+        )
     lists = {NameObject("/XObject"): pictures, NameObject("/ExtGState"): masks}
+    lists[NameObject("/Font")] = fonts
     shared = writer._add_object(DictionaryObject(lists))
+    # One drawn font names the file's whole list, the other has none of its own.
+    pictures[NameObject("/Glyph")] = stream(b"% GLYPH", BBox=box, **form)
+    fonts["/FFirst"][NameObject("/Resources")] = shared
+    letters = DictionaryObject({NameObject("/b"): stream(b"/Glyph Do")})
+    fonts[NameObject("/FBare")] = DictionaryObject(
+        {NameObject("/Subtype"): NameObject("/Type3"), NameObject("/CharProcs"): letters}
+    )
     for number in range(adding.READ_PAGES + 1):
         page = writer.add_blank_page(72, 72)
         page[NameObject("/Resources")] = shared
         last = number == adding.READ_PAGES
         page[NameObject("/Contents")] = stream(
-            b"/GsLate gs /Late Do" if last else b"/GsFirst gs /Fir#73t Do"
+            b"/GsLate gs /FLate 9 Tf /Late Do"
+            if last
+            else b"/GsFirst gs /FFirst 9 Tf /FBare 9 Tf /Fir#73t Do"
         )
     out = io.BytesIO()
     writer.write(out)
     assert b"LATE-PAGE" in out.getvalue()
     sent = adding.first_pages(out.getvalue(), adding.READ_PAGES)
-    assert b"LATE-PAGE" not in sent
+    assert b"LATE-PAGE" not in sent and b"FIRST-PAGE-FONT" in sent
     kept = PdfReader(io.BytesIO(sent)).pages[0]["/Resources"]["/XObject"]
-    assert set(kept) == {"/First", "/Inner", "/InMask"}
+    assert set(kept) == {"/First", "/Inner", "/InMask", "/Glyph"}
 
 
-def test_the_request_treats_the_file_as_material(monkeypatch):
+def test_the_request_treats_the_file_as_material(key, monkeypatch):
     sent = {}
 
     def fake(parts, schema, **kw):
@@ -792,6 +810,12 @@ def test_a_quote_stays_with_its_work_order_when_the_vendor_is_assigned(client, b
     assert r.url == f"{url}?added={added.pk}#estimate"
     wo.refresh_from_db()
     assert wo.vendor == vendor
+    # Given another place meanwhile, it is left out, and the page still opens.
+    AddedDocument.objects.filter(pk=added.pk).update(place="contract")
+    assert client.post(url, {"vendor": vendor.pk, "added": added.pk}).url == f"{url}#estimate"
+    r = client.post(reverse("work_order_send", args=[wo.pk]), {"added": added.pk})
+    assert r.url == f"{url}#send"
+    AddedDocument.objects.filter(pk=added.pk).update(place="quote")
     # Sent next: the quote is still there. Once it is gone, the vendor can still be changed.
     r = client.post(reverse("work_order_send", args=[wo.pk]), {"added": added.pk})
     assert r.url == f"{url}?added={added.pk}#send"
@@ -1137,10 +1161,10 @@ def test_a_pdf_statement_that_cannot_be_read_says_so_before_the_import(client, b
     client.force_login(board)
     assert "added-no-reader" in client.get(url).content.decode()  # no key at all
     monkeypatch.setattr(ai, "api_key", lambda: "test-key-not-real")
-    monkeypatch.setattr(ai, "paid_key", lambda: False)
+    monkeypatch.setattr(ai, "paid_key", lambda *_: False)
     page = client.get(url).content.decode()
     assert "added-no-reader" in page and "CSV or Excel" in page and "added-choice" not in page
-    monkeypatch.setattr(ai, "paid_key", lambda: True)
+    monkeypatch.setattr(ai, "paid_key", lambda *_: True)
     page = client.get(url).content.decode()
     assert "added-no-reader" not in page and "added-choice" in page
 
@@ -1220,3 +1244,23 @@ def test_no_upload_goes_out_on_a_key_nobody_confirmed(client, manager, monkeypat
     client.force_login(manager)
     page = client.get(reverse("add_document")).content.decode()
     assert "ai-notice" not in page and "paid Google plan" in page
+
+
+def test_a_paper_is_sent_with_the_key_that_was_checked(monkeypatch):
+    """A key changed in between, whose plan nobody confirmed, gets nothing."""
+    sent = []
+    monkeypatch.setattr(ai, "only_on_a_paid_key", lambda: "checked-key-not-real")
+    monkeypatch.setattr(ai, "api_key", lambda: "later-key-not-real")
+    monkeypatch.setattr(ai, "_generate_json", lambda *a, key, **kw: sent.append(key) or {})
+    ai.sort_document(text="A letter")
+    assert sent == ["checked-key-not-real"]
+
+
+def test_the_pdf_cutter_gets_no_setting_of_the_portals(monkeypatch):
+    from documents import pdf_cut
+
+    monkeypatch.setenv("DJANGO_SECRET_KEY", "test-value-not-real")
+    monkeypatch.delenv("LD_LIBRARY_PATH", raising=False)
+    assert pdf_cut._env() == {}
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/pretend/lib")
+    assert pdf_cut._env() == {"LD_LIBRARY_PATH": "/pretend/lib"}

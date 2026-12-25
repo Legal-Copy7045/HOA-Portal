@@ -213,7 +213,13 @@ def _without_details(jpeg: bytes) -> bytes:
 
 def _strip(root) -> None:
     """Take out of everything ``root`` leads to what a page doesn't draw."""
-    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, StreamObject
+    from pypdf.generic import (
+        ArrayObject,
+        DictionaryObject,
+        NameObject,
+        NullObject,
+        StreamObject,
+    )
 
     waiting, seen = [(root, False)], set()
     while waiting:
@@ -229,8 +235,10 @@ def _strip(root) -> None:
             if key in one and not named:
                 del one[NameObject(key)]
         if isinstance(one, StreamObject):
-            packed = one.get("/Filter")
-            packed = list(packed) if isinstance(packed, ArrayObject) else [packed]
+            # .get() doesn't follow a reference, and a filter may be named by one
+            packed = one.get("/Filter", NullObject()).get_object()
+            packed = packed if isinstance(packed, ArrayObject) else [packed]
+            packed = [name.get_object() for name in packed]
             if packed == ["/DCTDecode"]:
                 one._data = _without_details(one._data)
         waiting += [(one.raw_get(key), key in NAMED) for key in one]

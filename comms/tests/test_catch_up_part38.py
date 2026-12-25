@@ -82,3 +82,24 @@ def test_a_mailing_docupost_refused_is_never_called_mailed_by_looking_one_letter
         print_mail.mark_checked(piece, actor=d["board"])
         assert not MailingEvent.objects.unscoped("t").filter(mailing=mailing).exists()
         assert print_mail.none_sent(mailing)  # a person prints and marks it
+
+
+@pytest.mark.parametrize("statements", [True, False])
+def test_only_statements_are_said_to_stay_open_for_refused_letters(d, statements):  # noqa: F811
+    """0.179.6 rebuilt review, SIR-702: a notice is marked mailed after its last letter."""
+    from django.urls import reverse
+
+    from governance.tests.test_live_meeting_090 import _client
+
+    with mock.patch.object(print_mail, "partial_ok", return_value=statements):
+        mailing = _two_letters(d)
+        _sent_docupost(d, mailing)
+        for n, letter in enumerate(d["dp"].letters.values()):
+            error = {"code": docupost.UNCERTAIN if n == 0 else "x", "message": "x"}
+            letter.update({"status": "failed", "cost": None, "error": error})
+            letter.pop("delivery", None)
+        print_mail.poll()
+        page = _client(d["board"]).get(reverse("paper_mail_detail", args=[mailing.pk]))
+    assert page.context["service"]["none_went"] is statements
+    words = page.content.decode()
+    assert ("stays open for the letters DocuPost refused" in words) is statements

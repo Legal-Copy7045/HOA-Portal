@@ -745,7 +745,8 @@ def readers(builder=None) -> set:
 
 def recused_members(meeting) -> dict:
     """{user: {item ids}} for each serving board member with a login whose
-    own matter (D65) is on this meeting's agenda: they get their own copy
+    own matter (D65) is on this meeting's agenda, and the manager whose own a
+    private item is, as the item's page has it (0.179.6): they get their own copy
     without those items' details (coordinator's decision, 0.90.0)."""
     from governance import agenda
 
@@ -759,6 +760,11 @@ def recused_members(meeting) -> dict:
         own = {item.pk for item in items if agenda._is_own(person, item)}
         if own:
             out[person.user] = own
+    serving = {p.user for p in agenda.serving_people() if p.user_id is not None}
+    for user in readers() - serving if items else ():
+        own = {item.pk for item in items if agenda.withheld_from(user, item)}
+        if own:
+            out[user] = own
     return out
 
 
