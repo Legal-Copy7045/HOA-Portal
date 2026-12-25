@@ -339,7 +339,7 @@ def test_bank_payment_processes_then_succeeds(client, w):
     checkout = _start(client, w, "bank")
     pi_id, _ = w["fake"].pay(checkout.session_id, bank=True, status="processing")
     page = _return(client, checkout)
-    assert b"bank payment is processing" in page.content
+    assert f"bank payment for {w['lot'].label} is processing" in page.content.decode()
     assert _refresh(checkout).state == CheckoutState.PROCESSING
     assert ledger.balance(w["lot"].pk) == 15_000
     sync.poll_processing()

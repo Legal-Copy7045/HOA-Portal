@@ -90,13 +90,19 @@ def progress(user, *, create: bool = False):
 
 
 def finished_at(user):
-    """When this login's person finished the owner setup steps, or None (one query)."""
-    with system_access("owner setup: progress"):
-        return (
-            OwnerSetupProgress.objects.filter(person__user=user, finished_at__isnull=False)
-            .values_list("finished_at", flat=True)
-            .first()
-        )
+    """When this login's person finished the owner setup steps, or None (one
+    query a page)."""
+    from core import request_cache
+
+    def read():
+        with system_access("owner setup: progress"):
+            return (
+                OwnerSetupProgress.objects.filter(person__user=user, finished_at__isnull=False)
+                .values_list("finished_at", flat=True)
+                .first()
+            )
+
+    return request_cache.remember(f"owner_setup.finished_at:{user.pk}", read)
 
 
 def due(user) -> bool:

@@ -151,13 +151,6 @@ ELSEWHERE = (
         "rule-books.auto_match",
         "bank_feeds",
     ),
-    (
-        "Accept neighbors' answers read from a scanned form",
-        "arc.signoff_auto_confirm",
-        "community_settings",
-        "rule-arc.signoff_auto_confirm",
-        "",
-    ),
     ("Post the assessments", "dues.auto_post", "community_settings", "rule-dues.auto_post", ""),
 )
 

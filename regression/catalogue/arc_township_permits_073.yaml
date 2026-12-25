@@ -23,9 +23,9 @@
 - feature: "Reviewers see 'Permit required' or 'Permit on file' on the list and the request; a full approval (approve, approve with conditions, also on appeal) is refused while a required permit is not on file, with a plain message; approve pending permit, deny and send back stay open; a permit for one kind does not cover another; matching votes work as before"
   since: "0.75.0"
   match: ["^unit:arc/tests/test_permit_required.py::test_(reviewers_see|full_approval_is_refused|pending_permit_deny|a_permit_for_one_kind|matching_votes_work|an_appeal_cannot)", "^manual:reviewer sees permit required"]
-- feature: "A deemed approval with a required permit not on file is recorded as approved pending the township permit (never a full approval); with the permit on file, or none required, it is full as before"
+- feature: "A deemed approval with a required permit not on file is recorded as approved pending the township permit (never a full approval); with a permit uploaded it waits for one committee member to check it (D-ARC-LOOK); with none uploaded and none required it is full"
   since: "0.75.0"
-  match: ["^unit:arc/tests/test_permit_required.py::test_deemed_approval", "^manual:deemed approval pending a required permit"]
+  match: ["^unit:arc/tests/test_permit_required.py::test_(deemed_approval|a_permit_nobody_looked|a_permit_that_does_not_match_goes|the_owner_is_told_to_wait)", "^manual:deemed approval pending a required permit"]
 - feature: "Permits uploaded before the first conditional approval count at once so the owner can send them straight away; after a returned permit only newer ones count; every upload stays on record"
   since: "0.75.0"
   match: ["^unit:arc/tests/test_permit_required.py::test_(permits_uploaded_before|after_a_return)"]

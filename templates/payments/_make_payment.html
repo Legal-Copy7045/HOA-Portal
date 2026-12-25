@@ -15,7 +15,7 @@
   {% if mp.option == "pay" %}
   <section class="make-payment-form" data-testid="one-time" aria-labelledby="{{ mp.anchor }}-pay">
     <h4 id="{{ mp.anchor }}-pay">One-time payment</h4>
-    {% if mp.error %}<div class="alert danger" role="alert">{% icon "alert" %}<div>{{ mp.error }}</div></div>{% endif %}
+    {% if mp.error %}<div class="alert danger swap-anchor"{% if not mp.quote %} id="{{ mp.anchor }}-choose"{% endif %} role="alert">{% icon "alert" %}<div>{{ mp.error }}</div></div>{% endif %}
     {% for b in mp.processing %}<p class="alert warning bank-processing-note" role="note" data-testid="pay-processing-note">{% icon "alert" %}<span>A bank payment of <strong>{{ b.amount_cents|cents }}</strong> for this home is already on its way (started {{ b.started|date:"M j" }}). The amount due does not include it yet, so check before paying again: you don't need to pay it twice.</span></p>{% endfor %}
     {# Owner 2026-12-15: the amount step no longer names the saved bank (it read as the payment method); the next step offers it with Remove. Only when nothing can be paid (no next step) does this line stay, so it can still be removed. #}
     {% if not mp.quote and mp.limit_cents <= 0 and mp.saved_bank.usable %}<p class="small saved-bank" data-testid="saved-bank">Saved bank: <strong>{{ mp.saved_bank.label }}</strong>. <button type="submit" form="{{ mp.anchor }}-remove-bank" class="link" data-testid="saved-bank-remove">Remove saved bank</button></p>{% endif %}
@@ -23,7 +23,7 @@
     {% elif not mp.quote %}
     {# The amount step, cleaned up (owner 2026-12-15, "it's a bit all over the place"): one line that says where the account stands and the most that can be paid, the amount box under its label with one short hint, the fee note, then on to the ways to pay. #}
     <p data-testid="pay-limit">{% if mp.due_cents > 0 %}Balance due: <strong>{{ mp.due_cents|cents }}</strong>. You can pay any amount up to {{ mp.limit_cents|cents }}.{% else %}Nothing is due now{% if mp.credit_cents > 0 %}: you have a <strong>{{ mp.credit_cents|cents }} credit</strong>{% endif %}{% if mp.processing_cents > 0 %}{% if mp.credit_cents > 0 %}, and{% else %}:{% endif %} {{ mp.processing_cents|cents }} in bank payments is still on its way{% endif %}. You can pay ahead, up to <strong>{{ mp.limit_cents|cents }}</strong>.{% endif %}</p>
-    <form method="post" action="{% url 'pay_online' mp.lot.pk %}#{{ mp.anchor }}">{% csrf_token %}
+    <form method="post" action="{% url 'pay_online' mp.lot.pk %}#{{ mp.anchor }}-choose">{% csrf_token %}
       <div class="field"><label for="{{ mp.anchor }}-amount">Amount ($)</label><input id="{{ mp.anchor }}-amount" class="amount-input" name="amount" inputmode="decimal" value="{{ mp.amount }}" placeholder="0.00" aria-describedby="{{ mp.anchor }}-amount-help">
         <p class="help" id="{{ mp.anchor }}-amount-help">Open charges are paid first, oldest first; the rest becomes credit for future {% term "terms" %}{% if mp.monthly_cents %} ({{ mp.monthly_cents|cents }} a month){% endif %}.</p></div>
       <p class="small">{% if mp.surcharge_bp %}Bank account and debit card: no fee. Credit card: surcharge {{ mp.surcharge_text }}, never more than our cost of accepting it. You see each total on the next step.{% else %}No fee by bank account or card. You see the total on the next step.{% endif %}</p>
@@ -31,7 +31,7 @@
     </form>
     {% if mp.open_charges %}
     <details{% if mp.choose %} open{% endif %}><summary>Pay only some charges</summary>
-      <form method="post" action="{% url 'pay_online' mp.lot.pk %}#{{ mp.anchor }}">{% csrf_token %}
+      <form method="post" action="{% url 'pay_online' mp.lot.pk %}#{{ mp.anchor }}-choose">{% csrf_token %}
         <fieldset class="pay-charges"><legend>Open charges</legend>
           {% for c in mp.open_charges %}<div class="pay-charge"><input type="checkbox" name="charge" value="{{ c.entry.pk }}" id="{{ mp.anchor }}-charge-{{ c.entry.pk }}"{% if c.entry.pk in mp.chosen %} checked{% endif %}> <label for="{{ mp.anchor }}-charge-{{ c.entry.pk }}">{{ c.title }} <span class="muted small">({{ c.label }}, due {{ c.due_on|short_date }})</span>: <strong>{{ c.open_cents|cents }}</strong></label></div>{% endfor %}
         </fieldset>
@@ -39,7 +39,7 @@
       </form>
     </details>{% endif %}
     {% else %}
-    <h4>Choose how to pay {{ mp.base_text }}</h4>
+    <h4 class="swap-anchor" id="{{ mp.anchor }}-choose">Choose how to pay {{ mp.base_text }}</h4>
     {% if mp.paying_all %}<p class="small" data-testid="paying-all">This pays everything open on your account{% if mp.open_charges|length > 1 %} ({{ mp.open_charges|length }} charges){% endif %}. <a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}&amp;choose=1#{{ mp.anchor }}" data-pay-swap>Pay only some charges</a></p>
     {% elif not mp.quote.charge_ids %}<p class="small">Any open charges are paid first, oldest first; the rest is a credit on your account for future {% term "terms" %}.</p>{% endif %}
     <p class="small" data-testid="surcharge-disclosure">{{ mp.disclosure }}</p>

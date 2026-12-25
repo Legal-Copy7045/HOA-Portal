@@ -45,7 +45,8 @@ def test_the_wizard_visit_holds_the_item_back_and_the_next_sign_in_shows_it(clie
             finished_at=timezone.now() - datetime.timedelta(hours=checklist.HOLD_HOURS, minutes=1)
         )
     assert not checklist.first_visit(owner)
-    assert "Finish setting up · " in client.get(reverse("home")).content.decode()
+    # Its name after the setup steps said "all set" (#670).
+    assert "More to set up · " in client.get(reverse("home")).content.decode()
 
 
 def test_no_wizard_no_hold():

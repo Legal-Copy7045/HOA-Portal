@@ -199,7 +199,8 @@ def test_the_printed_letter_has_no_signup_text(_defer, board):
     data, n = rollout.print_letters([person.pk], actor=board)
     text = pdf_text(data)
     assert n == 1 and "{signup}" not in text
-    assert "Homeowner Account" not in text and "Activate your Account" not in text
+    assert "Your personal activation code is on the next page" in text
+    assert "Activate your Account" not in text
 
 
 def test_the_board_preview_shows_where_the_button_goes(board):
@@ -287,7 +288,7 @@ def test_the_default_wording_is_short_and_warm_with_the_assessment(board):
     assert subject == "Welcome to the neighborhood!"
     assert paras[0] == "Dear Warm Owner,"
     text = " ".join(paras)
-    assert f"welcome home to {lot.street_address}!" in text and "due on day" in text
+    assert f"welcome home to {lot.street_address}!" in text and "due on the" in text
     assert "{" not in text
     # Owner 2026-12-02: a letter that mentions the owner portal states its
     # address, printed without the scheme or "www.".

@@ -449,9 +449,12 @@ def _wording(words: _Words) -> dict:
         out[f"letter.{kind}.certified"] = _yes(f"{title}: certified mail", t.certified, "Yes", "No")
     for kind, title in (
         (welcome_letter.OWNER, "Welcome letter"),
+        (welcome_letter.LAUNCH, "First letter for owners already here"),
         (welcome_letter.HOUSEHOLD, "Welcome letter for household members and tenants"),
     ):
-        subject, body, _version_row = welcome_letter.current(kind)
+        # Owners already here get the board's welcome letter until it saves theirs.
+        sent = welcome_letter.launch_or_owner() if kind == welcome_letter.LAUNCH else kind
+        subject, body, _version_row = welcome_letter.current(sent)
         out[f"welcome.{kind}"] = words(title, f"{subject}\n{body}")
     out["arc_approval"] = words("ARC approval wording", approval_notice.current_text())
     terms = VolunteerTerms.objects.order_by("-version").first()

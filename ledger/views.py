@@ -2490,7 +2490,7 @@ def letters_settings(request):
     if request.method == "POST":
         section = request.POST.get("section")
         try:
-            if section in ("welcome", "welcome_household"):
+            if section in ("welcome", "welcome_launch", "welcome_household"):
                 from community import welcome_letter
 
                 try:
@@ -2499,11 +2499,10 @@ def letters_settings(request):
                         body=request.POST.get("body", ""),
                         actor=request.user,
                         request=request,
-                        kind=(
-                            welcome_letter.HOUSEHOLD
-                            if section == "welcome_household"
-                            else welcome_letter.OWNER
-                        ),
+                        kind={
+                            "welcome_household": welcome_letter.HOUSEHOLD,
+                            "welcome_launch": welcome_letter.LAUNCH,
+                        }.get(section, welcome_letter.OWNER),
                     )
                 except welcome_letter.WelcomeLetterError as exc:
                     raise services.LedgerError(str(exc)) from exc
@@ -2559,11 +2558,18 @@ def _welcome_context() -> dict:
 
     subject, body, version = welcome_letter.current()
     h_subject, h_body, h_version = welcome_letter.current(welcome_letter.HOUSEHOLD)
+    l_subject, l_body, l_version = welcome_letter.current(welcome_letter.LAUNCH)
     return {
         "welcome_subject": subject,
         "welcome_body": body,
         "welcome_version": version,
         "welcome_history": welcome_letter.history(),
+        "launch_subject": l_subject,
+        "launch_body": l_body,
+        "launch_version": l_version,
+        "launch_history": welcome_letter.history(kind=welcome_letter.LAUNCH),
+        # Until it is saved, the board's own welcome letter goes to them too.
+        "launch_uses_welcome": welcome_letter.launch_or_owner() != welcome_letter.LAUNCH,
         "household_subject": h_subject,
         "household_body": h_body,
         "household_version": h_version,
@@ -2579,11 +2585,9 @@ def welcome_letter_preview(request):
     from community import welcome_letter
 
     policy.require(request.user, "letters.manage")
-    kind = (
-        welcome_letter.HOUSEHOLD
-        if request.GET.get("kind") == welcome_letter.HOUSEHOLD
-        else welcome_letter.OWNER
-    )
+    kind = request.GET.get("kind")
+    if kind not in welcome_letter.KINDS:
+        kind = welcome_letter.OWNER
     response = pdf_response(
         welcome_letter.preview_pdf(request.user, kind), "welcome-letter-sample.pdf"
     )

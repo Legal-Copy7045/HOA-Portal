@@ -12,7 +12,7 @@
   {% if number %}
   <div class="wizard-progress" data-testid="wizard-progress">
     <span class="small muted"{% clarity_unmask %}>Step {{ number }} of {{ count }}</span>
-    <ol class="wizard-dots" aria-hidden="true">{% for s in steps %}<li class="{% if forloop.counter < number %}done{% elif forloop.counter == number %}current{% endif %}"></li>{% endfor %}</ol>
+    <ol class="wizard-dots" aria-hidden="true">{% for s in before %}<li class="done"></li>{% endfor %}{% for s in steps %}<li class="{% if forloop.counter < own_number %}done{% elif forloop.counter == own_number %}current{% endif %}"></li>{% endfor %}</ol>
   </div>
   {% endif %}
   {% block step %}{% endblock %}

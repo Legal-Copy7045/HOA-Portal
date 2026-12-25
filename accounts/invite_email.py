@@ -136,6 +136,10 @@ def _sign_up(link: str, small: str, verify: str) -> str:
 def _letter(person, lot, kind: str, link: str, small: str, verify: str, sample: bool) -> dict:
     from community import welcome_letter
 
+    if kind == OWNER:  # owners already here when the portal opened (#664)
+        kind = (
+            welcome_letter.sample_kind() if sample else welcome_letter.invitation_kind(person, lot)
+        )
     subject, paras = welcome_letter.rendered(
         None if sample else person, None if sample else lot, signup=_MARK, kind=kind
     )

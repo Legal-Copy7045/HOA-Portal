@@ -74,7 +74,7 @@ def test_the_owner_gets_the_welcome_letter_with_name_home_dues_and_one_link(boar
     text = message.body
     assert text.startswith("Dear Test Homeowner,\n\n")
     assert "welcome home to 124 Makebelieve Creek Drive!" in text
-    assert "a monthly assessment of $40.00, due on day 1 of each month" in text
+    assert "a monthly assessment of $40.00, due on the 1st of each month" in text
     assert "You can now activate your Homeowner Account on our portal:" in text
     assert "This link works once and expires on " in text
     assert "Next you choose how you sign in; no password needed." in text

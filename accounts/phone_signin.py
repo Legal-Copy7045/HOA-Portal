@@ -483,6 +483,22 @@ def _send(
     )
 
 
+def last_code_was_a_text(row: PhoneSignIn) -> bool:
+    """Whether the code that last confirmed this number went out by text, not by a call."""
+    from audit.models import AuditEvent
+
+    if row.last_verified_at is None:
+        return False
+    sent = AuditEvent.objects.filter(
+        action="phone_signin.code_sent",
+        target_type=User._meta.label_lower,
+        target_id=str(row.user_id),
+        occurred_at__lte=row.last_verified_at,
+    ).order_by("-occurred_at", "-pk")
+    event = sent.first()
+    return event is not None and event.metadata.get("channel") == SMS
+
+
 def _check(
     user, number: str, code: str, *, request, purpose: str, answered: list | None = None
 ) -> bool:

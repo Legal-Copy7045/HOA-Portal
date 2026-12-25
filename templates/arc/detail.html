@@ -12,7 +12,7 @@
       {% workflow_stages obj %}
       {% if signoff_objection_notice %}{% include "arc/_objection_notice.html" %}{% endif %}
       {% if can_decide or can_decide_appeal %}{% include "arc/_decision_panel.html" %}{% endif %}
-      {% if not approval_top %}{% if actions or own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}{% endif %}
+      {% if not approval_top and not checklist %}{% if actions or own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}{% endif %}
     </div>
     <div class="item-main" data-testid="item-main">
       {# D-APPEAL-CLEAR (owner 2026-12-24): the appeal comes first, full width. #}
@@ -23,7 +23,7 @@
         {% if changes_comments %}<div class="notice">{{ changes_comments|linebreaks }}</div>{% endif %}
         {% if resubmit_by %}<p class="small muted">If it is not sent again by {{ resubmit_by|date:"M j, Y" }}, it is withdrawn. Everything you sent before is kept.</p>{% endif %}
         {% if can_resubmit %}<div class="form-actions">{% if can_edit %}<a class="btn secondary" href="{% url 'arc_edit' obj.pk %}">{% icon "pencil" %} Revise the details</a>{% endif %}
-          <form method="post" action="{% url 'arc_action' obj.pk 'resubmit' %}">{% csrf_token %}<button type="submit">Send it again</button></form></div>
+          <form method="post" action="{% url 'arc_action' obj.pk 'resubmit' %}" data-needs-files-added>{% csrf_token %}<button type="submit">Send it again</button></form></div>
           <p class="help">You can add new plans or photos below first. Earlier versions are kept.{% if obj.neighbors_again %} Your neighbors will be asked to look at it again.{% endif %}</p>{% endif %}
       </section>
       {% endif %}
@@ -35,19 +35,21 @@
             <div class="small muted">{% if checklist.has_files %}{{ files|length }} added. You can add more.{% else %}A drawing or plot plan, and photos of where the work will be.{% endif %}</div>
             <form method="post" action="{% url 'arc_attach' obj.pk %}" enctype="multipart/form-data" class="upload-form">{% csrf_token %}
               <input type="hidden" name="back" value="add-files">
-              <label for="af">Choose files</label><input id="af" type="file" name="file" accept="image/*,.heic,.heif,application/pdf" multiple required aria-describedby="af-help">{% include "partials/upload_errors.html" with area="upload-files" %}
+              <label for="af">Choose files</label><input id="af" data-added-separately type="file" name="file" accept="image/*,.heic,.heif,application/pdf" multiple required aria-describedby="af-help">{% include "partials/upload_errors.html" with area="upload-files" %}
               <p class="help" id="af-help">PDFs or photos (iPhone HEIC photos too). You can pick several at once, or take a photo with your phone. Every file is kept.</p>
               <button type="submit" class="secondary small">Add files</button></form></div></li>
           <li class="{% if not checklist.neighbors_waiting %}done{% endif %}"><span class="check" aria-hidden="true">{% if not checklist.neighbors_waiting %}{% icon "check" %}{% else %}3{% endif %}</span><div class="grow"><div class="title">Neighbors</div>
             {% if checklist.neighbors_waiting %}<div class="small muted">{{ checklist.neighbors_waiting }} neighbor{{ checklist.neighbors_waiting|pluralize }} will be asked to look at your project and acknowledge it (<a href="#signoffs">see the list</a>). They can comment, but they don't decide.</div>
-              {% if checklist.send and checklist.send.action == "request_acknowledgements" %}<form method="post" action="{% url 'arc_action' obj.pk 'request_acknowledgements' %}">{% csrf_token %}<button type="submit">{% icon "email" %} Send to my neighbors</button></form>{% endif %}
+              {% if checklist.send and checklist.send.action == "request_acknowledgements" %}<form method="post" action="{% url 'arc_action' obj.pk 'request_acknowledgements' %}" data-needs-files-added>{% csrf_token %}<button type="submit">{% icon "email" %} Send to my neighbors</button></form>{% endif %}
             {% else %}<div class="small muted">No neighbors need to be asked.</div>{% endif %}</div></li>
           <li><span class="check" aria-hidden="true">4</span><div class="grow"><div class="title">Submit to the committee</div>
-            {% if checklist.send and checklist.send.action == "submit" %}<div class="small muted">It is checked for everything it needs, then the committee reviews it. We'll email you when there's a decision.</div><form method="post" action="{% url 'arc_action' obj.pk 'submit' %}">{% csrf_token %}<button type="submit">Submit for review</button></form>
+            {% if checklist.send and checklist.send.action == "submit" %}<div class="small muted">It is checked for everything it needs, then the committee reviews it. We'll email you when there's a decision.</div><form method="post" action="{% url 'arc_action' obj.pk 'submit' %}" data-needs-files-added>{% csrf_token %}<button type="submit">Submit for review</button></form>
             {% elif checklist.neighbors_waiting %}<div class="small muted">This happens automatically once your neighbors have responded.</div>
             {% else %}<button type="button" class="btn" disabled aria-describedby="send-why">Submit for review</button><p class="help" id="send-why">{{ checklist.blocked_reason|default:"Not possible right now." }}</p>{% endif %}</div></li>
         </ol>
       </section>
+      {# Withdraw comes after the steps that send the request (#661). #}
+      {% if not approval_top %}{% if actions or own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}{% endif %}
       {% endif %}
       <section class="card prose">{{ obj.description|linebreaks }}
         {% include "arc/_permit_flag.html" with permit=obj.permit_summary reviewer=staff_permit_view %}
@@ -81,11 +83,11 @@
       {% if not actions and not own_matter %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
       {% if approval_notice and not approval_top %}{% include "arc/_approval_notice.html" %}{% endif %}
       <section class="card" id="arc-files" data-testid="arc-files"><h3>Plans and photos{% if files %} ({{ files|length }}){% endif %}</h3>
-        {% if files %}<ul class="list files">{% for f in files %}<li>{% if f.thumbnail %}<a href="{% url 'arc_file' obj.pk f.pk %}" class="thumb"><img src="{% url 'arc_file' obj.pk f.pk %}?view=thumb" alt="" loading="lazy" width="56" height="56"></a>{% else %}{% icon "file" %}{% endif %}<div class="grow"><a href="{% url 'arc_file' obj.pk f.pk %}">{{ f.original_filename }}</a><div class="small muted">{{ f.uploaded_at|date:"M j, Y" }}{% if f.label %} · {{ f.label }}{% endif %}</div></div>{% if can_remove_files %}<form method="post" action="{% url 'arc_file_remove' obj.pk f.pk %}" data-confirm="Remove {{ f.original_filename }} from your request? It is kept on record, but no longer shown to anyone or sent with your request.">{% csrf_token %}<button type="submit" class="secondary small" data-testid="arc-file-remove" aria-label="Remove {{ f.original_filename }}">Remove</button></form>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="muted small">None yet.</p>{% endif %}
+        {% if files %}<ul class="list files">{% for f in files %}<li>{% if f.thumbnail %}<a href="{% url 'arc_file' obj.pk f.pk %}" class="thumb" aria-label="Open {{ f.original_filename }}"><img src="{% url 'arc_file' obj.pk f.pk %}?view=thumb" alt="" loading="lazy" width="56" height="56"></a>{% else %}{% icon "file" %}{% endif %}<div class="grow"><a href="{% url 'arc_file' obj.pk f.pk %}">{{ f.original_filename }}</a><div class="small muted">{{ f.uploaded_at|date:"M j, Y" }}{% if f.label %} · {{ f.label }}{% endif %}</div></div>{% if can_remove_files %}<form method="post" action="{% url 'arc_file_remove' obj.pk f.pk %}" data-confirm="Remove {{ f.original_filename }} from your request? It is kept on record, but no longer shown to anyone or sent with your request.">{% csrf_token %}<button type="submit" class="secondary small" data-testid="arc-file-remove" aria-label="Remove {{ f.original_filename }}">Remove</button></form>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="muted small">None yet.</p>{% endif %}
         {% if can_remove_files and files %}<p class="help">Uploaded the wrong file? Remove it while your request is a draft.</p>{% endif %}
         {% if removed_files %}<details class="small" data-testid="arc-removed-files"><summary>Removed from the draft ({{ removed_files|length }})</summary><ul class="small muted">{% for r in removed_files %}<li>{{ r.attachment.original_filename }} · removed {{ r.removed_at|date:"M j, Y" }}</li>{% endfor %}</ul><p class="small muted">Kept on record; not shown or sent with the request.</p></details>{% endif %}
         {% if not checklist %}{% include "partials/upload_errors.html" with area="upload-files" %}{% endif %}
-        {% if can_attach and not checklist %}<details class="panel" data-testid="arc-more-options"{% if owner_view %} open{% endif %}><summary>{% if owner_view %}Add files{% else %}More options: add files{% endif %}</summary><div class="panel-body"><form method="post" action="{% url 'arc_attach' obj.pk %}" enctype="multipart/form-data">{% csrf_token %}<label for="af2">Add files</label><input id="af2" type="file" name="file" accept="image/*,.heic,.heif,application/pdf" multiple required><label for="af2-label">Description (optional)</label><input id="af2-label" name="label" maxlength="200"><p class="help">PDFs or photos (iPhone HEIC photos too); you can pick several at once. Every file is kept, including earlier versions.</p><button type="submit" class="secondary small">Add files</button></form></div></details>{% endif %}
+        {% if can_attach and not checklist %}<details class="panel" data-testid="arc-more-options"{% if owner_view %} open{% endif %}><summary>{% if owner_view %}Add files{% else %}More options: add files{% endif %}</summary><div class="panel-body"><form method="post" action="{% url 'arc_attach' obj.pk %}" enctype="multipart/form-data">{% csrf_token %}<label for="af2">Add files</label><input id="af2" data-added-separately type="file" name="file" accept="image/*,.heic,.heif,application/pdf" multiple required><label for="af2-label">Description (optional)</label><input id="af2-label" name="label" maxlength="200"><p class="help">PDFs or photos (iPhone HEIC photos too); you can pick several at once. Every file is kept, including earlier versions.</p><button type="submit" class="secondary small">Add files</button></form></div></details>{% endif %}
       </section>
       {% if show_permit_section and not permit_top %}{% include "arc/_permit_section.html" %}{% endif %}
       {% if size_items %}<section class="card" id="size" data-testid="arc-size-section"><h3>Size for the township permit rule</h3>
@@ -96,6 +98,7 @@
       <details class="panel fold" data-testid="fold-history"><summary>History ({{ history|length }})</summary><div class="panel-body">{% include "partials/workflow.html" with obj=obj actions=None blocked_steps=None %}</div></details>
     </aside>
   </div>
+  <p class="alert warning" role="alert" id="photo-not-added" data-unsent-note hidden>{% icon "alert" %}<span>The file you chose hasn't been added yet, so nothing was sent. <button type="button" class="small" data-unsent-add>Add it now</button> <button type="button" class="small secondary" data-unsent-drop>Send without it</button></span></p>
   {% url "timeline_arc" obj.pk as history_url %}{% include "partials/timeline_link.html" with url=history_url what="request" %}
 {% endblock %}
-{% block extra_body %}<script src="{% static 'js/forms.js' %}"></script>{% endblock %}
+{% block extra_body %}<script src="{% static 'js/forms.js' %}"></script><script src="{% static 'js/unsent-files.js' %}"></script>{% endblock %}

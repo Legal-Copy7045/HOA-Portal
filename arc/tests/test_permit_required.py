@@ -340,14 +340,73 @@ def test_deemed_approval_without_the_permit_stands_pending_the_permit(w, kinds):
     assert final.outcome == ArcState.APPROVED
 
 
-def test_deemed_approval_is_full_when_the_permit_is_on_file_or_not_required(w, kinds):
-    with_permit = _req(w, ["Fence"])
-    _upload(with_permit, w["owner"])
-    without_rule = _req(w, ["Paint"])
-    assert services.apply_deemed_approvals(timezone.localdate() + timedelta(days=60)) == 2
-    for req in (with_permit, without_rule):
-        req.refresh_from_db()
-        assert req.state == ArcState.APPROVED
+def test_deemed_approval_is_full_when_no_permit_is_required(w, kinds):
+    req = _req(w, ["Paint"])
+    assert services.apply_deemed_approvals(timezone.localdate() + timedelta(days=60)) == 1
+    req.refresh_from_db()
+    assert req.state == ArcState.APPROVED
+
+
+def _deemed_with_a_permit(w):
+    req = _req(w, ["Fence"])
+    _upload(req, w["owner"])
+    assert services.apply_deemed_approvals(timezone.localdate() + timedelta(days=60)) == 1
+    req.refresh_from_db()
+    return req, Decision.objects.get(request=req)
+
+
+def test_a_permit_nobody_looked_at_waits_when_the_review_time_runs_out(client, w, kinds):
+    """Owner 2026-12-25: a person looks at every uploaded document (D-ARC-LOOK)."""
+    req, decision = _deemed_with_a_permit(w)
+    assert req.state == ArcState.PERMIT_REVIEW
+    assert decision.deemed and decision.outcome == ArcState.APPROVED_PENDING_PERMIT
+    assert "Check the permit" in _page(client, w["reviewer"], req)
+    # Asked once more, nothing changes: only a person goes on from here.
+    assert services.apply_deemed_approvals(timezone.localdate() + timedelta(days=90)) == 0
+    # One member, one press, no second approval.
+    final = services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
+    req.refresh_from_db()
+    assert final.outcome == req.state == ArcState.APPROVED and not final.deemed
+
+
+def test_a_permit_that_does_not_match_goes_back_after_the_time_ran_out(client, w, kinds):
+    req, _decision = _deemed_with_a_permit(w)
+    services.decide_permit(
+        req, outcome="returned", reasons="It is for another home.", actor=w["reviewer"]
+    )
+    req.refresh_from_db()
+    assert req.state == ArcState.APPROVED_PENDING_PERMIT
+    assert services.permit_gap(req) == ["Fence"]
+    page = _page(client, w["owner"], req)
+    ask = page.split('data-testid="arc-permit-ask"')[1].split("</p>")[0]
+    assert "before it can decide." in ask and services.PERMIT_TO_CHECK not in ask
+    assert "Do not start the work yet" in page and "you may start the work" not in page
+    # Sent back, so the owner is asked for the permit, not told to wait for a check (SIR-504).
+    from arc import approval_notice, notify
+
+    with system_access("test"):
+        decision = Decision.objects.get(request=req, outcome=ArcState.APPROVED_PENDING_PERMIT)
+        notice = approval_notice.notice_for(decision)
+        _s, reminder = approval_notice._reminder_email(req, decision, notice, attached=True)
+        _subject, late_email = notify.decision_email(decision, req)
+    assert "press Submit all Permits" in reminder and "press Submit all Permits" in page
+    assert "You don't need to upload it again" not in late_email
+
+
+def test_the_owner_is_told_to_wait_for_the_check_not_to_upload_again(w, kinds):
+    from arc import approval_notice, notify
+    from core.tests.pdftext import pdf_text
+
+    req, decision = _deemed_with_a_permit(w)
+    with system_access("test"):
+        letter = " ".join(pdf_text(services.decision_letter(req, decision)).split())
+        _subject, body = notify.decision_email(decision, req)
+        notice = approval_notice.notice_for(decision)
+        _s, reminder = approval_notice._reminder_email(req, decision, notice, attached=True)
+    assert "Do not start the work yet" in reminder and "may start" not in reminder
+    assert "Do not start any work yet: a committee member checks" in letter
+    assert "upload the township permit(s) named above" not in letter
+    assert "You don't need to upload it again" in body and "get the township permit" not in body
 
 
 # --- Permits uploaded earlier count -------------------------------------------------------

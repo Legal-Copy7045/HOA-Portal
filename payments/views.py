@@ -751,6 +751,7 @@ def autopay_return(request, pk):
     """Where Stripe sends the payer back: only a hint to check now. The
     session id must be the one stored on this person's set-up."""
     from community.terms import term_text
+    from ledger import go_live
     from payments import autopay as auto
     from payments.models import AutopaySetup, SetupState
 
@@ -783,6 +784,13 @@ def autopay_return(request, pk):
                 request,
                 term_text(
                     "Automatic payments are set up. Each monthly {term} is paid on its due day."
+                )
+                # The first date again, while it is still ahead (#671); not for a home with a
+                # sale on record, which may close before it.
+                + (
+                    f" {first}"
+                    if setup.account.closed_on is None and (first := go_live.autopay_words())
+                    else ""
                 ),
             )
     elif state == SetupState.WAITING:

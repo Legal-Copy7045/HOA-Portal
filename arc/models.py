@@ -759,7 +759,7 @@ class SignoffResponse(AppendOnlyModel, SigningCapacityFields):
 
 class ScanReading(models.Model):
     """One automatic reading of an uploaded signed form. Its proposals wait
-    for a person to confirm, unless the board switched on automatic confirming."""
+    for a person to confirm (D-ARC-LOOK)."""
 
     arc_request = models.ForeignKey(ArcRequest, on_delete=models.PROTECT, related_name="+")
     attachment_id = models.PositiveBigIntegerField()

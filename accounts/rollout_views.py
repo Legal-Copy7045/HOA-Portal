@@ -10,6 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts import rollout, services
 from accounts.board_views import invitation_rows
+from community import welcome_letter
 from core import features, policy
 
 
@@ -89,6 +90,7 @@ def rollout_page(request):
         # Owner 2026-12-01: the welcome letter opens every invitation; a link
         # to its wording for whoever may edit it.
         "can_edit_welcome": policy.can(request.user, "letters.manage"),
+        "welcome_anchor": welcome_letter.editor_anchor(),
         "to_mail": rollout.letters_to_mail()
         if features.enabled("paper_invitations", request)
         else [],

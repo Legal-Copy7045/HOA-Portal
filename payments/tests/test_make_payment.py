@@ -24,6 +24,7 @@ from payments import checkout as flow
 from payments.models import AutopaySetup, CheckoutState, PendingCheckout, SetupState
 from payments.tests.test_autopay import _enrol as enrol_monthly
 from payments.tests.test_autopay import _fresh
+from payments.tests.test_autopay import _start as start_autopay
 from payments.tests.test_stripe import _contact
 
 pytestmark = pytest.mark.django_db
@@ -144,6 +145,8 @@ def test_nothing_due_allows_up_to_a_year_and_refuses_more(client, aw):
     page = client.post(url, {"amount": "2400.01"}).content.decode()
     assert "You can pay up to $2,400.00 online: a year of assessments ahead." in page
     assert "Choose how to pay" not in page
+    # The form goes to #...-choose: the reason has that id, so the page opens at it (#671).
+    assert page.split('role="alert"')[0].rsplit("<div", 1)[1].count('-choose"') == 1
     # The checkout checks again on the server.
     response = client.post(
         reverse("pay_checkout", args=[aw["lot"].pk]), {"method": "bank", "amount": "2400.01"}
@@ -637,3 +640,19 @@ def test_line_for_contacts_view_only_sees_no_buttons(client, aw):
     tenant = _contact(aw["lot"], "tenant")
     _line_text, page = _line(client, tenant)
     assert 'data-testid="autopay-line"' not in page
+
+
+def test_the_first_automatic_payment_is_not_promised_for_a_home_being_sold(client, aw, monkeypatch):
+    from community.models import Account
+    from ledger import go_live
+
+    setup = start_autopay(client, aw, "card")
+    aw["fake"].complete_setup(setup.session_id)
+    monkeypatch.setattr(go_live, "autopay_words", lambda *a: "First automatic payment: soon.")
+    url = reverse("autopay_return", args=[setup.pk])
+    assert "First automatic payment: soon." in client.get(url, follow=True).content.decode()
+    with system_access("test"):
+        Account.objects.filter(pk=setup.account_id).update(closed_on=timezone.localdate())
+    messages = [str(m) for m in client.get(url).wsgi_request._messages]
+    assert any("Automatic payments are set up" in m for m in messages)
+    assert not any("First automatic payment" in m for m in messages)

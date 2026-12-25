@@ -11,7 +11,7 @@
     {% for p in welcome_letter.paragraphs %}<p>{{ p|linebreaksbr }}</p>{% endfor %}
   </section>{% endif %}
   <section class="card">
-    <div class="card-head"><h2>Your steps</h2><span class="small muted">{{ checklist.done }} of {{ checklist.total }} done</span></div>
+    <div class="card-head"><h2>{% if checklist.name == "More to set up" %}More to set up{% else %}Your steps{% endif %}</h2><span class="small muted">{{ checklist.done }} of {{ checklist.total }} done</span></div>
     <progress class="checklist-progress" max="{{ checklist.total }}" value="{{ checklist.done }}" aria-label="Steps done">{{ checklist.percent }}%</progress>
     {% include "community/_checklist.html" with compact=False %}
     {% if on_dashboard %}<form method="post" action="{% url 'getting_started' %}" class="inline">{% csrf_token %}<button type="submit" name="action" value="hide_all" class="small link">Take this list off my dashboard</button></form>{% endif %}

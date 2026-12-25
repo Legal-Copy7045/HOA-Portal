@@ -298,6 +298,7 @@ _SPECS = [
     _spec("invite.letters_mailed", "Printed invitation letters recorded as mailed", "count"),
     # The formal welcome letter (owner 2026-12-01, D157).
     _spec("welcome.letter_saved", "Welcome letter wording saved"),
+    _spec("welcome.launch_letter_saved", "First letter for owners already here saved"),
     _spec("welcome.household_letter_saved", "Household welcome letter wording saved"),
     _spec(
         "welcome.letter_sent", "Welcome letter emailed to a new owner", "person_id", "lot_id", "how"

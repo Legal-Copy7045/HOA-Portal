@@ -1223,10 +1223,12 @@ def letters_pdf(letters: list[dict]) -> bytes:
             salutation=names,
             person=person,
             lot=lot,
+            signup=welcome_letter.CODE_ON_NEXT_PAGE,
+            kind=welcome_letter.invitation_kind(person, lot),
         )
+        # No "get these by email" box (#664): its QR code came before the one that
+        # activates the account, and led to a sign-in the owner doesn't have yet.
         paras += pdf.letter_closing()
-        # "Prefer to get these by email?" (owner 2026-12-02).
-        paras += pdf.prefer_email_box("invitation")
         paras.append(("pagebreak", ""))
         paras += getting_started_paragraphs(letter, lot)
     return pdf.render(paras, title="Invitation letters")

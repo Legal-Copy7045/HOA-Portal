@@ -43,9 +43,8 @@ TITLE = pdf.PE_TITLE  # owner 2026-12-07: save the association money
 # classified "box" (PREFER_EMAIL_KINDS) or "no box" with its reason
 # (POST_ONLY_KINDS) in core/pdf.py.
 MODULE_KINDS = {
-    "accounts/rollout.py": {"invitation"},
     "accounts/services.py": {"email_request"},
-    "community/welcome_letter.py": {"invitation", "welcome_after_sale"},
+    "community/welcome_letter.py": {"welcome_after_sale"},
     "ledger/letters.py": {"statement", "delinquency_notice", "payment_plan"},
     "compliance/services.py": {"violation_notice"},
     "arc/services.py": {"arc_decision"},
@@ -98,8 +97,13 @@ def _box_after_signature(data: bytes) -> bool:
 # --- The one rule ---------------------------------------------------------------------------
 
 
+# Mailed, but its one QR code is the activation code's (#664, D-LAUNCH-LETTER).
+NO_BOX = {"accounts/rollout.py"}
+
+
 def test_every_mailed_generator_is_classified_and_calls_the_helper():
-    assert set(MODULE_KINDS) >= MAILED, sorted(MAILED - set(MODULE_KINDS))
+    assert set(MODULE_KINDS) >= MAILED - NO_BOX, sorted(MAILED - NO_BOX - set(MODULE_KINDS))
+    assert not set(MODULE_KINDS) & NO_BOX
     for rel, kinds in MODULE_KINDS.items():
         for kind in kinds:
             assert kind in pdf.PREFER_EMAIL_KINDS or kind in pdf.POST_ONLY_KINDS, (rel, kind)
@@ -209,9 +213,7 @@ def test_box_letters_carry_the_box(_defer, base):
     board = make_member(board=True, lots=[LotFactory(street_address="1 Alpha Way")])
     person, lot = _paper_owner(board)
     docs = {}
-    data, _n = rollout.print_letters([person.pk], actor=board)
-    docs["invitation"] = data
-    docs["welcome preview"] = welcome_letter.preview_pdf(board)
+    data_invitation, _n = rollout.print_letters([person.pk], actor=board)
     docs["email request"] = accounts.email_request_letters_pdf(
         [{"person": person, "lot": lot, "status": "no_email"}]
     )
@@ -223,9 +225,11 @@ def test_box_letters_carry_the_box(_defer, base):
         if "statement" not in label:  # a statement is not signed
             # Owner request (0.90.0): below the letter, after the signature.
             assert _box_after_signature(data), label
-    # The invitation: the box is on page 1 (the letter), which stays one page.
-    first, second = _pages(docs["invitation"])
-    assert TITLE in first and TITLE not in second
+    # The invitation carries the activation code, so its one QR code is that one (#664).
+    first, second = _pages(data_invitation)
+    assert TITLE not in first + second
+    assert "activation code is on the next page" in " ".join(first.split())
+    assert not _has_box(welcome_letter.preview_pdf(board))
 
 
 def test_post_only_letters_have_no_box(base):

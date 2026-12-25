@@ -685,6 +685,7 @@
   "forget_old_codes": {uses: 1, reason: "the daily clean-up deletes used and expired codes over a day old; it returns a count"}
   "start_verification": {uses: 3, reason: "the hourly limit counts codes per login and per number across logins; then this login's own earlier codes, and its new one when the text was refused, stop working"}
   "stop": {uses: 1, reason: "the signed-in login's own waiting code stops working when it turns texts off"}
+  "turn_on_with_signin_number": {uses: 2, reason: "text alerts: the login's own sign-in phone, and its own waiting codes used up"}
 "comms/social.py":
   "_bring_rows": {uses: 1, reason: "bring list"}
   "_claimed": {uses: 1, reason: "bring list: claimed"}
@@ -893,7 +894,7 @@
   "uncounted_homes": {uses: 1, reason: "homes without an owner"}
 "community/owner_setup.py":
   "board_rows": {uses: 1, reason: "owner setup: the board's table on Invitations (invite.send), steps done only"}
-  "finished_at": {uses: 1, reason: "the signed-in login's own owner setup progress row (person__user=user), only its finished time"}
+  "finished_at.read": {uses: 1, reason: "the signed-in login's own owner setup progress row (person__user=user), only its finished time"}
   "homes": {uses: 1, reason: "owner setup: the signed-in owner's own homes"}
   "household_autopay": {uses: 1, reason: "owner setup: whether the owner's own home already has autopay, first name and method kind only"}
   "mark": {uses: 1, reason: "owner setup: the signed-in owner's own progress row"}
@@ -1106,10 +1107,12 @@
   "_sale_money": {uses: 1, reason: "sellers' credits on the home page"}
 "community/welcome_letter.py":
   "_documents": {uses: 1, reason: "welcome letter documents"}
+  "already_here": {uses: 1, reason: "welcome letter: since when its person owns the home, and whether the home had an earlier owner"}
   "current": {uses: 1, reason: "welcome letter wording"}
   "history": {uses: 1, reason: "welcome letter history"}
   "home_for": {uses: 1, reason: "welcome letter: the person's own home"}
   "kind_for": {uses: 1, reason: "welcome letter: owner of record?"}
+  "sample_kind": {uses: 1, reason: "welcome letter, for the board's preview and links: counts only, how many owners without a login have owned their home for a while and how many are new"}
   "save": {uses: 1, reason: "welcome letter save"}
   "values": {uses: 1, reason: "welcome letter owners"}
 "compliance/services.py":

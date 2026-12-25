@@ -55,7 +55,7 @@ def test_one_time_forms_post_back_to_the_panel(client, aw):
     client.force_login(aw["owner"])
     lot = aw["lot"]
     page = client.get(reverse("my_account"), {"option": "pay", "home": lot.pk}).content.decode()
-    action = reverse("pay_online", args=[lot.pk]) + "#" + hub.anchor(lot.pk)
+    action = reverse("pay_online", args=[lot.pk]) + "#" + hub.anchor(lot.pk) + "-choose"
     assert page.count(f'action="{action}"') == 2  # the amount, and some charges
 
 

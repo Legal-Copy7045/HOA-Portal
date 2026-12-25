@@ -497,6 +497,9 @@ def next_sign_in(user) -> str:
     return f"sign in with {first}, then the code we text you"
 
 
+SETUP_STEPS_DONE = "setup_steps_done"
+
+
 def finish_setup(request, done_message: str):
     """Ends the guided setup in this session and sends the person on: the
     notices choice if due, else the welcome page or the dashboard. Callers
@@ -509,6 +512,8 @@ def finish_setup(request, done_message: str):
     from community import owner_setup
 
     if owner_setup.due(request.user):
+        # Their steps count on from the three just done (#670).
+        request.session[SETUP_STEPS_DONE] = 3
         return redirect("owner_setup")
     # D44: owners on the deed who have not chosen yet are asked once how they
     # want official notices (only now, with the authenticator in place).

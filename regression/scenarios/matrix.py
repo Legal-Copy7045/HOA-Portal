@@ -3257,12 +3257,6 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
         "(the window's edge is unit-tested: test_the_card_shows_only_in_the_first_days)",
     },
     # --- governance area part A (B084, fork a) ---
-    "arc.acknowledgements": {
-        "rule:arc.signoff_auto_confirm": (
-            "acknowledgments read from scanned forms by Gemini (needs the AI key): no persona "
-            "step differs; arc/tests/test_signoff_reading covers it"
-        ),
-    },
     "arc.two_votes": {
         # 0.108 (D-ARC-RETURN): each value and branch is walked in arc/tests.
         "rule:arc.return_votes_required": "how many matching send-back or pending-permit votes "

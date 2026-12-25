@@ -260,7 +260,7 @@ def test_pay_from_saved_bank_confirm_then_debit(client, w, django_capture_on_com
     # No Stripe page: no new Checkout Session for this payment.
     assert len([c for c in w["fake"].posts() if c["path"] == "/v1/checkout/sessions"]) == 1
     page = client.get(response["Location"]).content.decode()
-    assert "bank payment is processing" in page
+    assert f"bank payment for {w['lot'].label} is processing" in page
     assert ledger.balance(w["lot"].pk) == 5_000
     pi = w["fake"].intents[checkout.payment_intent_id]
     w["fake"].settle_ach(pi["id"])
