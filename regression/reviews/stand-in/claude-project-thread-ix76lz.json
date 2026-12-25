@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-ix76lz",
- "reviewed_commit": "92b6e5e4a35bef147ea4069f695ca702fa4483e9",
- "reviewed_at": "2026-12-25 17:38 UTC",
+ "reviewed_commit": "51a046e277b89756d650739679d573391a4f8d92",
+ "reviewed_at": "2026-12-25 18:02 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -184,6 +184,24 @@
    "outcome": "catch-up",
    "note": "Only after a missed daily run",
    "issue": "#751"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "A web site that was up when the backup started, but not when it failed, lets the update migrate with no backup",
+   "file": "infra/poc/update-portal.sh",
+   "line": 297,
+   "outcome": "fixed",
+   "note": "e58a2d59"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "info",
+   "title": "The deployment reference and the script's own comment still say a failed backup always stops the update",
+   "file": "infra/poc/update-portal.sh",
+   "line": 285,
+   "outcome": "fixed",
+   "note": "e58a2d59"
   }
  ]
 }
