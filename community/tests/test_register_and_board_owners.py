@@ -60,7 +60,9 @@ def test_import_creates_lots_people_and_joint_owners(tmp_path):
 def test_import_links_the_first_officer_by_email(tmp_path):
     officer = make_member(board=True, email="officer@example.com")
     with system_access("t"):
-        Person.objects.filter(user=officer).update(email="officer@example.com")
+        Person.objects.filter(user=officer).update(
+            email="officer@example.com", display_name="Officer Name"
+        )
     path = _csv(tmp_path, "7,112 Example Lane,Officer Name,OFFICER@example.com,2018-01-05,sole\n")
     call_command("import_register", path, "--commit", stdout=StringIO())
     roles = policy.roles_for(officer)
