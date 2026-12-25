@@ -138,6 +138,34 @@ _REVIEW_SHAPES = {  # nosec B105 - fictional test values
     "webhook_letters": "hook wh" + "sec_abcdefghijkl",
     "ipv4": "client 203.0.113.45 port 51000",
     "ipv6": "client 2001:db8::1 port 51000",
+    # CodeRabbit sweep: a quoted name in JSON-style output.
+    "json_quoted_name": '{"smtp_pass": "Pa55word!"}',  # nosec B105
+    "single_quoted_name": "{'api_key': 'hunter2'}",  # nosec B105
+    # Release 0.158 review (#457 EXP-003, SEC-003).
+    "escaped_json": r"{\"smtp_pass\": \"Pa55word! hunter2\"}",  # nosec B105
+    "twice_escaped_json": r"{\\\"token\\\": \\\"x hunter2\\\"}",  # nosec B105
+    "escaped_quote_in_value": r'{"api_key": "ab\"cd hunter2"}',  # nosec B105
+    "escaped_quote_in_escaped_json": r"{\"api_key\": \"ab\\\"cd hunter2\", \"x\": 1}",  # nosec B105
+    "ends_in_a_backslash": 'SMTP_KEY="correct hunter2 \\',  # nosec B105
+    "quoted_after_a_start": 'SMTP_PASS=ab"c hunter2"d',  # nosec B105
+    "quoted_after_escaped": r'{\"smtp_pass\": \"ab\""c hunter2"}',  # nosec B105
+    "quote_escaped_outside": r"SMTP_PASS='it'\''s hunter2'",  # nosec B105
+    "space_escaped": r"SMTP_PASS=ab\ hunter2",  # nosec B105
+    "two_quoted_together": "SMTP_PASS=\"ab\"'c hunter2'",  # nosec B105
+    "quote_never_closed": 'SMTP_PASS="ab hunter2 and more',  # nosec B105
+    # CodeRabbit on 0.170 (#527): a name of any length, and what the reading limit cut.
+    "very_long_name": "A" * 70 + "_KEY hunter2",  # nosec B105
+    "after_a_mixed_case_name": "set apiKEY DB_PASS hunter2",  # nosec B105
+    # CodeRabbit on 0.171.2 (#537): the first name's value is itself a name.
+    "two_names_in_a_row": "A" * 70 + "_KEY DB_PASS hunter2",  # nosec B105
+    "three_names_in_a_row": "S3_KEY DB_PASS SMTP_TOKEN hunter2",  # nosec B105
+    "names_in_a_row_with_a_phrase": "S3_KEY DB_PASSWORD SMTP_TOKEN correct horse hunter2",
+    "a_value_that_looks_like_a_name": "DB_PASS MYKEYhunter2",  # nosec B105
+    "very_long_ending": "KEY_" + "A" * 70 + " hunter2",  # nosec B105
+    "address_cut_before_its_at": "\x1b[0m" * 995
+    + "get https://bob:"
+    + "hunter2" * 9
+    + "@h.example",
 }
 
 
@@ -148,6 +176,45 @@ def test_the_review_shapes_are_hidden(shape):
     assert "[hidden]" in cleaned
     for bad in ("hunter2", "Pa55word", "IOSFODNN7", "wJalr", "abcdefghij", "203.0", "2001:db8"):
         assert bad not in cleaned
+
+
+def test_what_is_joined_on_to_a_closing_quote_is_hidden_too():
+    """0.170.0 review EXP-002: the end of a value with an escaped quote in it showed."""
+    assert update_log.clean_line(r"KEY=\"a\"ZQ done") == "KEY=[hidden] done"
+    for line in ('KEY="a"ZQ done', "KEY='ab'\\''ZQ' done", "KEY='a'\"'\"'Z Q' done"):
+        assert update_log.clean_line(line) == "KEY=[hidden] done", line
+    assert update_log.clean_line("KEY='a'\"Z Q") == "KEY=[hidden]"
+    # 0.177.1 BUG-003, EXP-004, SEC-001: ":", ";" and ")" don't end a word.
+    for value in (
+        '"abc":def',
+        '"ab":"Zq7 tail"',
+        '"ab"cd)Zq7tail',
+        '"ab;cd"ef;Zq7tail',
+        r"\"ab\":Zq",
+        # #597: two backslashes are one, so the quote after them opens a piece.
+        '"abc"' r"\\'Zq tail'",
+        r"abc\\'Zq tail'",
+    ):
+        assert update_log.clean_line(f"API_KEY={value} done") == "API_KEY=[hidden] done", value
+        assert update_log.clean_line(f"api_key: {value} done") == "api_key: [hidden] done", value
+
+
+def test_what_follows_a_hidden_value_still_reads():
+    line = r"{\"smtp_pass\": \"Pa55word!\", \"host\": \"mail\"}"
+    assert update_log.clean_line(line) == r"{\"smtp_pass\": [hidden], \"host\": \"mail\"}"
+    # Pieces written together end at the space after them.
+    assert update_log.clean_line('KEY=ab"c d" then "more"') == 'KEY=[hidden] then "more"'
+    assert update_log.clean_line('{"key": "ab", "host": "m"}') == '{"key": [hidden], "host": "m"}'
+
+
+def test_a_very_long_line_is_cleaned_quickly():
+    """Release 0.158 review (#457 EXP-006): one line can't hold up the agent."""
+    import time
+
+    start = time.process_time()
+    for text in ("token_" * 60000 + "x", "KEY_" * 60000, 'pass="' + "\\" * 200000, "key" * 90000):
+        update_log.clean_line(text)
+    assert time.process_time() - start < 5
 
 
 def test_random_keys_do_not_slip_through_as_paths():

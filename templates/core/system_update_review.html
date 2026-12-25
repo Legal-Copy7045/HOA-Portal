@@ -18,7 +18,8 @@
       {% for r in review.releases %}<div data-testid="release-{{ r.version }}"><h3>{{ r.version }}{% if r.date %} <span class="muted small">· {{ r.date }}</span>{% endif %}</h3>
         {% for b in r.blocks %}{% if b.kind == "heading" %}<h4>{{ b.text }}</h4>
         {% elif b.kind == "list" %}<ul>{% for text, action in b.rows %}<li{% if action %} class="action-line"{% endif %}>{{ text }}</li>{% endfor %}</ul>
-        {% else %}<p>{{ b.text|linebreaksbr }}</p>{% endif %}{% endfor %}</div>{% endfor %}
+        {% else %}<p>{{ b.text|linebreaksbr }}</p>{% endif %}{% endfor %}
+        {% if r.short %}<p class="small muted" data-testid="notes-short">{% if r.blocks %}These notes are shortened. The lines marked Action needed say what has to be done.{% else %}No notes are shown here for this version.{% endif %}{% if review.releases_url %} Read all of them on the <a href="{{ review.releases_url }}" rel="noopener noreferrer" target="_blank">GitHub Releases page</a>.{% endif %}</p>{% endif %}</div>{% endfor %}
     {% else %}
       <p data-testid="notes-missing">Release notes aren't available yet — they appear after the next update check.{% if review.releases_url %} The notes for every release are on the <a href="{{ review.releases_url }}" rel="noopener noreferrer" target="_blank">GitHub Releases page</a>.{% endif %} You can still install.</p>
     {% endif %}
@@ -28,6 +29,7 @@
     <form method="post">{% csrf_token %}
       <input type="hidden" name="latest_version" value="{{ review.latest }}">{% if back %}<input type="hidden" name="next" value="updates">{% endif %}
       <p><label><input type="checkbox" name="confirm_notes" value="yes" data-gate data-testid="confirm-notes"> I've read the release notes for these versions</label></p>
+      {% if scheduled %}{% include "core/partials/busy_now.html" with go="Install now anyway" quieter="or leave it for the time it is scheduled" %}{% else %}{% include "core/partials/busy_now.html" with go="Install now anyway" quieter="or install tonight" %}{% endif %}
       <div class="actions">
         <button type="submit" name="action" value="install_update" data-gated disabled data-testid="install-now">Install now</button>
         {% if not scheduled %}<button type="submit" name="action" value="schedule_update" class="secondary" data-gated disabled data-testid="install-tonight">Install at {{ nightly_hour_label }} tonight</button>{% endif %}

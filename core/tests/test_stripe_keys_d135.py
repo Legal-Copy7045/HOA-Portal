@@ -187,9 +187,9 @@ def test_in_setup_mode_one_board_member_changes_keys_alone(board):
     assert change.approvals_needed == 0
     assert credentials.get("STRIPE_SECRET_KEY") == TEST_2
     assert setup_mode.approved_alone(change)
-    # Live keys are still refused while one person holds every power.
-    with pytest.raises(Exception, match="live"):
-        _save(both, LIVE_1, request=fresh(both))
+    # Live payments still can't be switched on while one person holds every power.
+    with pytest.raises(credentials.CredentialError, match="setup mode"):
+        credentials.save(both, "payments_live", {"PAYMENTS_LIVE_ALLOWED": "true"})
 
 
 def test_with_only_one_board_member_with_mfa_the_change_is_approved_alone(

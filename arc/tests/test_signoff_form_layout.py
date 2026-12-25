@@ -74,7 +74,7 @@ def test_sections_are_kept_together(w):
     by_page = [_runs(p.encode("latin-1")) for p in pages]
     for heading, first in (
         ("Conditions", "In order for this review"),
-        ("Additional information", "Please attach a drawing"),
+        ("Additional information", "The plans and photos uploaded"),
     ):
         page = next(p for p in by_page if heading in p)
         assert any(r.startswith(first) for r in page), heading
@@ -169,9 +169,8 @@ def test_a_form_without_neighbors_has_blank_blocks_and_no_objection(w):
 
 
 def test_files_in_the_portal_are_not_said_to_be_attached_to_the_paper(w):
-    """Owner 2026-12-04 ("Enclosures by letter"): the printed form said files
-    uploaded in the portal were "already attached", but the PDF carries none.
-    It now says they are on file with the request."""
+    """Owner 2026-12-04 ("Enclosures by letter"): a copy without the plans and
+    photos (the mailed one) never says they are attached; it says where they are."""
     text = " ".join(pdf_text(_form(w)).split())
-    assert "already attached" not in text
-    assert "already on file" in text
+    assert "attached" not in text and "Attachment 1" not in text
+    assert "not printed with this copy" in text and "sign in to the owners' portal" in text

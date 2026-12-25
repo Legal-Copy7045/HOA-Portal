@@ -336,7 +336,9 @@ def test_auditor_and_residents_cannot_decide(client, w):
 def test_decision_through_the_page(client, w):
     review = _review(w)
     client.force_login(w["board2"])
-    response = client.post(reverse("vendor_review_decide", args=[review.pk, "approve"]))
+    review.refresh_from_db()
+    url = reverse("vendor_review_decide", args=[review.pk, "approve"])
+    response = client.post(url, {"version": review.latest_revision_id})
     assert response.status_code == 302
     review.refresh_from_db()
     assert review.state == "approved"
@@ -814,10 +816,9 @@ def test_moderation_items_in_my_items_and_decisions_waiting(client, w):
     assert len(mine) == 1 and mine[0].decision == ("vendor_review", review.pk)
     assert [i for i in my_items.items_for(w["owner_b"]) if i.area == "Review moderation"] == []
     assert [i for i in my_items.items_for(w["manager"]) if i.area == "Review moderation"] == []
-    rows = batch_decisions.waiting(w["board2"])
-    assert any(r["kind"] == "vendor_review" for r in rows)
+    row = next(r for r in batch_decisions.waiting(w["board2"]) if r["kind"] == "vendor_review")
     out = batch_decisions.record_all(
-        [batch_decisions.Decision("vendor_review", review.pk, "approve")],
+        [batch_decisions.Decision("vendor_review", review.pk, "approve", "", row["seen"])],
         fresh=True,
         actor=w["board2"],
     )

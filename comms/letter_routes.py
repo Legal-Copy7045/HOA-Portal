@@ -60,6 +60,7 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "accounts/services.py:email_request_letters_pdf": (DOCUMENT, "email_request"),
     "arc/services.py:decision_letter": (DOCUMENT, "arc_decision"),
     "arc/form_pdf.py:draw_form": (DOCUMENT, "arc_signoff_form"),
+    "arc/form_files.py:behind": (PART, "arc_signoff_form"),
     "compliance/services.py:notice_letter": (DOCUMENT, "violation_notice"),
     "ledger/letters.py:notice_pdf": (DOCUMENT, "collection_notice"),
     "ledger/letters.py:payment_plan_pdf": (DOCUMENT, "payment_plan"),
@@ -67,6 +68,8 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "ledger/resale.py:build": (DOCUMENT, "resale_certificate"),
     "ledger/letters.py:_letterhead": (PART, "collection_notice"),
     "ledger/letters.py:_statement_letterhead": (PART, "statement"),
+    "ledger/letters.py:_mailed_top": (PART, "statement"),
+    "ledger/letters.py:_mailed_box": (PART, "statement"),
     # Made only as Paper mail mailings (sent through the service from there).
     "ledger/letters.py:statement_paragraphs": (PAPER_MAIL, "statement"),
     "comms/owner_comms.py:letter_pdf": (PAPER_MAIL, "letter"),
@@ -74,6 +77,7 @@ GENERATORS: dict[str, tuple[str, str]] = {
     # Paper mail itself.
     "comms/papermail.py:_documents_pdf": (MAILER, ""),
     "comms/papermail.py:_letter_pages": (MAILER, ""),
+    "comms/papermail.py:_own_page_part": (MAILER, ""),
     "comms/papermail.py:letters_pdf": (MAILER, ""),
     "comms/papermail.py:_one_letter_pdf": (MAILER, ""),
     "comms/papermail.py:envelopes_pdf": (MAILER, ""),
@@ -110,9 +114,22 @@ GENERATORS: dict[str, tuple[str, str]] = {
         "payment slips with no addressee, printed by the owner or the board",
     ),
     "comms/event_pdf.py:_cover": (NOT_MAILED, "a report"),
+    "core/emergency_sheet.py:render": (
+        NOT_MAILED,
+        "the emergency access sheet: a sysadmin prints it and seals it in an envelope",
+    ),
     "core/report_pdf.py:_cover": (NOT_MAILED, "a report"),
     "core/report_pdf.py:render": (NOT_MAILED, "a report"),
     "documents/esign.py:_certificate": (NOT_MAILED, "a signing certificate"),
+    "documents/verify_certificate.py:make": (
+        NOT_MAILED,
+        "a certificate that whoever checks a signed document downloads from Verify (D-ONE-SHEET)",
+    ),
+    "documents/board_letters.py:_paragraphs": (
+        NOT_MAILED,
+        "a board letter to an outside recipient: after signing, its own page sends the "
+        "signed copy through PostGrid or marks it mailed by hand (D-LETTERS)",
+    ),
     "governance/agenda.py:_render_pdf": (NOT_MAILED, "a meeting agenda"),
     "governance/amendment_copies.py:paragraphs": (
         NOT_MAILED,
@@ -122,6 +139,14 @@ GENERATORS: dict[str, tuple[str, str]] = {
     ),
     "governance/live_minutes.py:_pdf": (NOT_MAILED, "meeting minutes"),
     "governance/attendance_log.py:as_pdf": (NOT_MAILED, "a meeting's attendance log, board only"),
+    "governance/certified_minutes.py:render": (
+        NOT_MAILED,
+        "the certified copy of approved minutes, downloaded for a bank (D-MINUTES-COPY)",
+    ),
+    "governance/vote_record.py:render": (
+        NOT_MAILED,
+        "the board's record of an adopted decision, downloaded from its item",
+    ),
     "ledger/books/itemized.py:paragraphs": (
         NOT_MAILED,
         "a financial report filed in Documents for every owner (G-03)",

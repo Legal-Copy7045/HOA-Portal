@@ -62,11 +62,37 @@ def places(user) -> list[tuple[str, str]]:
     guide = reverse("guide", args=["owners"])
     out = []
     if policy.can(user, "guide.owners"):
-        out.append(("Find your way around", guide + "#finding-your-way-around"))
+        out.append(("Getting around", guide + "#finding-your-way-around"))
         if policy.can(user, "arc.submit"):
-            out.append(("What needs approval", guide + "#ask-for-architectural-approval-arc"))
+            out.append(("Approvals", guide + "#ask-for-architectural-approval-arc"))
     if policy.can(user, "board_committees.view"):
         out.append(("Meet the board", reverse("board_and_committees")))
     if policy.can(user, "document.view_owner"):
         out.append(("Read the rules", reverse("documents")))
     return out
+
+
+def finish_link(user, request=None) -> str:
+    """The Finish setting up list while the dashboard shows that item, else ""."""
+    from django.urls import reverse
+
+    from community import checklist
+
+    try:
+        found = checklist.for_dashboard(user, request)
+    except Exception:  # the card shows its usual places
+        return ""
+    return reverse("getting_started") if checklist.finish_shows(found) else ""
+
+
+def payment_link(user, request=None) -> str:
+    """The Set up payments link while this person could pay a home automatically and
+    hasn't, else "" (owner 2026-12-21: "There needs to be an ability to pay, that's the most
+    important piece": the first chip, never held back, snoozed or hidden by a skipped step;
+    the same link as My items' Set up payments)."""
+    from community import checklist
+
+    try:
+        return checklist.payment_url(user, request)
+    except Exception:  # payments unavailable: the card shows its usual places
+        return ""

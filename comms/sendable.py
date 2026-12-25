@@ -13,7 +13,6 @@ from __future__ import annotations
 import datetime
 
 from django.urls import reverse
-from django.utils import timezone
 
 from comms.document_send import CERTIFIED_RECEIPT, FIRST_CLASS, Document
 from core.scoping import system_access
@@ -72,10 +71,10 @@ def _sold_since(case) -> bool:
     """A collection case opened before the home was sold: its arrears stay
     with the former owners' account (BUG-004), so its notices are never sent
     to the buyers, who are today's owners (review 0.71.0)."""
-    from ledger.accounts import case_account_id
+    from comms import papermail
 
     with system_access("document send: case account"):
-        return case_account_id(case) != _current_account(case.lot_id)
+        return papermail.case_account_closed(case)
 
 
 # --- Violation notice (compliance) ----------------------------------------------------------
@@ -88,15 +87,17 @@ def violation_notice(key: str, user, *, final: bool = False) -> Document | None:
     v = _scoped(Violation, user, _int(key))
     if v is None or v.noticed_at is None:
         return None
-    on = timezone.localdate(v.noticed_at)
+    from community.services import letter_owner_ids
+
     return Document(
         kind="violation_notice",
         key=str(v.pk),
         title="Violation notice",
         filename="violation-notice.pdf",
         lot=_lot(v.lot_id),
-        # The owners of record when the notice went out (SEC-001).
-        people=owners_on(v.lot_id, on),
+        # The owners of record when the notice went out (SEC-001), the same
+        # people its letter names, also on the day of a sale.
+        people=letter_owner_ids(v.lot, v.noticed_at),
         matter=v,
         area="violation",
         permission="violation.manage",
@@ -391,6 +392,8 @@ def invitation(key: str, user, *, final: bool = False) -> Document | None:
         page_url=reverse("rollout"),
         source_url="rollout_letters",
         render=lambda final=False: rollout.invitation_letter_pdf(inv, final=final),
+        after_mailed=lambda _lots, when, by: rollout.letter_went_out(inv, when, by),
+        names_sender=True,
         email_ok=False,
         classes=(FIRST_CLASS,),
     )

@@ -269,6 +269,7 @@ def legal_panel_context(request, case) -> dict:
     """For the collection case page (templatetag legal_panel)."""
     rows = legal.events(case)
     files = list(attachments.attachments_for(case).filter(label__startswith=legal.FILE_LABEL))
+    from comms import papermail
     from core import conflicts
 
     own = conflicts.own_matter(request.user, case)
@@ -279,7 +280,9 @@ def legal_panel_context(request, case) -> dict:
         "files": files,
         "form": LegalForm(),
         "can_record": policy.can(request.user, "legal.record") and not own,
-        "can_post": policy.can(request.user, "legal.post_costs") and not own,
+        "can_post": policy.can(request.user, "legal.post_costs")
+        and not own
+        and not papermail.case_costs_misplaced(case),  # refused when pressed (#490)
         "own_matter": own,
         "release_due": legal.release_due(case),
         "with_counsel": legal.is_with_counsel(case),

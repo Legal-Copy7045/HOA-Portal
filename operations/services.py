@@ -90,17 +90,18 @@ def save_vendor(*, vendor=None, actor, request=None, **fields) -> Vendor:
     before = {k: getattr(vendor, k) for k in PAYEE_FIELDS} if vendor.pk else None
     for key, value in fields.items():
         setattr(vendor, key, value)
-    vendor.save()
     changed = before is not None and any(
         (before[k] or "").strip() != (getattr(vendor, k) or "").strip() for k in PAYEE_FIELDS
     )
-    record_event(
-        "vendor.saved",
-        actor=actor,
-        request=request,
-        target=vendor,
-        metadata={"payee_changed": changed},
-    )
+    with transaction.atomic():  # never a new address without its record
+        vendor.save()
+        record_event(
+            "vendor.saved",
+            actor=None if actor is SYSTEM else actor,
+            request=request,
+            target=vendor,
+            metadata={"payee_changed": changed},
+        )
     return vendor
 
 
@@ -287,10 +288,27 @@ def create_work_order(
 
 
 def set_work_order_vendor(wo: WorkOrder, vendor: Vendor, *, actor, request=None) -> WorkOrder:
+    """Not once the board approved the present vendor's estimate: the approval
+    is of that vendor's price and quote, never another's."""
     require(actor, "workorder.manage")
-    WorkOrder.objects.filter(pk=wo.pk).update(vendor=vendor)
-    wo.vendor = vendor
-    record_event("work_order.vendor_set", actor=actor, request=request, target=wo)
+    from core.locks import lock
+    from operations.spending import approved_estimate
+
+    with transaction.atomic():
+        lock(WorkOrder, wo.pk)  # the estimate's approval takes it too
+        locked = WorkOrder.objects.select_for_update().get(pk=wo.pk)
+        if (
+            locked.vendor_id is not None
+            and locked.vendor_id != vendor.pk
+            and approved_estimate(locked) is not None
+        ):
+            raise OperationsError(
+                "The board approved this vendor's estimate for the work. To use another "
+                "vendor, cancel this work order and make a new one."
+            )
+        WorkOrder.objects.filter(pk=wo.pk).update(vendor=vendor)
+        wo.vendor = vendor
+        record_event("work_order.vendor_set", actor=actor, request=request, target=wo)
     return wo
 
 
@@ -346,8 +364,13 @@ def _contract_period(invoice) -> str:
     """The contract period this invoice is pre-approved for, or "" if it is not."""
     if not invoice.contract_id:
         return ""
-    contract = Contract.objects.get(pk=invoice.contract_id)
+    from core.locks import lock
     from operations.vendor_onboarding import is_active as vendor_is_active
+
+    # One invoice of a contract at a time: two at once would each read the total cap
+    # (and the period) without the other.
+    lock(Contract, invoice.contract_id)
+    contract = Contract.objects.get(pk=invoice.contract_id)
 
     if not vendor_is_active(invoice.vendor_id):
         return ""  # D79: an unapproved vendor's invoice is never pre-approved
@@ -372,12 +395,21 @@ def _contract_period(invoice) -> str:
         spent = contract_spent_cents(contract, exclude_invoice_id=invoice.pk)
         if spent + invoice.amount_cents > contract.total_cap_cents:
             return ""
+    # An invoice over the budget, or over the approved estimate by more than the
+    # rule's percent, needs a person's reason,
+    # so a person approves it.
+    from operations.spending import approval_view
+
+    if approval_view(invoice)["warnings"]:
+        return ""
     period = contract.period_for(invoice.invoice_date)
-    taken = (
-        Invoice.objects.filter(contract=contract, contract_period=period)
-        .exclude(state__in=["void", "rejected"])
-        .exclude(pk=invoice.pk)
-        .exists()
+    others = Invoice.objects.filter(contract=contract).exclude(pk=invoice.pk)
+    others = others.exclude(state__in=["void", "rejected"])
+    # Also one the board has, or approved, itself (a confirmed warning, over the
+    # budget): it holds no contract_period, and its month is still billed.
+    sent = others.filter(contract_period="").exclude(state="draft")
+    taken = others.filter(contract_period=period).exists() or any(
+        contract.period_for(day) == period for day in sent.values_list("invoice_date", flat=True)
     )
     return "" if taken else period
 
@@ -612,7 +644,10 @@ def create_invoice(
     covers_months: int | None = None,
     actor,
     request=None,
+    sender=None,
 ) -> Invoice:
+    """``sender``: whose step caused the bill, kept as the person who entered
+    it (so they never approve it) when the portal itself (SYSTEM) records it."""
     require(actor, "invoice.enter")
     if amount_cents <= 0 or not number.strip():
         raise OperationsError("An invoice needs a number and a positive amount.")
@@ -634,13 +669,13 @@ def create_invoice(
                 fund=fund,
                 covers_from=covers_from,
                 covers_months=covers_months,
-                entered_by=actor,
+                entered_by=sender or actor,
             )
     except IntegrityError as exc:
         raise OperationsError("This vendor already has an invoice with that number.") from exc
     record_event(
         "invoice.entered",
-        actor=actor,
+        actor=None if actor is SYSTEM else actor,
         request=request,
         target=invoice,
         metadata={"amount_cents": amount_cents},
@@ -769,6 +804,11 @@ def approve(invoice: Invoice, *, note: str = "", actor, request=None) -> Invoice
         request=request,
     )
     _vendor_may_be_paid(invoice, actor, request)
+    # The row's fresh check, when the board switched it on, for every
+    # approver, not only one completing it alone (CodeRabbit sweep).
+    from core import approval_rules as _rules
+
+    _rules.require_fresh(INVOICE_RULE, request, error=OperationsError)
     # 0.55 (invoice UX): the invoice file is checked before approval, and an
     # approval over budget, over the contract's total or over the work
     # order's approved estimate says why in its note.
@@ -1021,18 +1061,19 @@ def submit_request(
     return req
 
 
-def _refuse_own_household(actor, person, error) -> None:
+def refuse_own_household(actor, person, error, *, what="email", request=None) -> None:
     """Staff never make an item for themselves or their own household with
-    staff powers (D65): they use the owner paths."""
+    staff powers (D65): they use the owner paths. A caller with a transaction
+    open around the item calls it before, so the audit record stays."""
     from core.policy import roles_for
 
     if roles_for(actor).person_id == person.pk or conflicts.shares_a_home(actor, person):
-        conflicts.audit_refusal(actor, person, area="Inbox", action="new_item")
-        raise error(
+        conflicts.audit_refusal(actor, person, area="Inbox", action="new_item", request=request)
+        words = (
             "This email is about your own home, so you can't make it into an item. "
             "Another board member will need to do it."
         )
-    conflicts.record_own_step(actor, person, area="Inbox", action="new_item", household=True)
+        raise error(words.replace("email", what, 1))
 
 
 def submit_request_for_person(
@@ -1041,7 +1082,8 @@ def submit_request_for_person(
     """The board or the manager makes an owner request from an email to the
     association (Inbox, "Make it a new item", 0.70.0): in the name of the
     person who wrote, for a home they may raise requests for, exactly as if
-    they had asked on the portal. Only from the Inbox's Save button."""
+    they had asked on the portal. Only from the Inbox's Save button and Add a
+    document's letter form, which marks it as filed from a paper letter."""
     from community.models import Person
 
     require(actor, "request.manage")
@@ -1058,7 +1100,8 @@ def submit_request_for_person(
     user = person.user
     if not _may_raise_for(user, lot.pk):
         raise OperationsError("That person cannot raise requests for this home.")
-    _refuse_own_household(actor, person, OperationsError)
+    refuse_own_household(actor, person, OperationsError, request=request)
+    conflicts.record_own_step(actor, person, area="Inbox", action="new_item", household=True)
     if request_type not in RequestType.values:
         raise OperationsError("Choose what type of request this is.")
     subject = " ".join((subject or "").split())[:200]
@@ -1443,9 +1486,11 @@ def request_to_work_order(req: OwnerRequest, *, actor, request=None) -> WorkOrde
             target=req,
             metadata={"work_order_id": wo.pk},
         )
-    if req.state == RequestState.SUBMITTED:
-        OWNER_REQUEST.apply(req, "start", actor=actor, request=request)
-    req.work_order = wo
+        # With the work order, or neither: read under the lock, so a request someone
+        # resolved meanwhile is not started again.
+        if locked.state == RequestState.SUBMITTED:
+            OWNER_REQUEST.apply(locked, "start", actor=actor, request=request)
+    req.refresh_from_db()
     return wo
 
 
@@ -1773,7 +1818,11 @@ def next_due(item: ComplianceItem) -> _dt.date | None:
     return _add_months(item.due_on, step, item.anchor_day) if step else None
 
 
-def save_compliance_item(*, item=None, actor, request=None, **fields) -> ComplianceItem:
+def save_compliance_item(
+    *, item=None, actor, request=None, seen_due_on=None, **fields
+) -> ComplianceItem:
+    """``seen_due_on``: the due date the edit form was opened with. A deadline
+    marked done meanwhile has moved on, and an old form must not move it back."""
     require(actor, "compliance.manage")
     title = " ".join((fields.get("title") or "").split())[:200]
     if not title or not fields.get("due_on"):
@@ -1789,14 +1838,25 @@ def save_compliance_item(*, item=None, actor, request=None, **fields) -> Complia
     if not isinstance(remind, int) or not 0 <= remind <= 365:
         raise OperationsError("Remind between 0 and 365 days before.")
     fields["anchor_day"] = fields["due_on"].day
+    if item is not None and item.due_on == fields["due_on"]:
+        # The date was not touched: a monthly 31st that stands on February 28 goes on
+        # to March 31.
+        fields.pop("anchor_day")
     if item is None:
         item = ComplianceItem.objects.unscoped("save compliance item: compliance items").create(
             **fields
         )
     else:
-        ComplianceItem.objects.unscoped("save compliance item: compliance items").filter(
+        rows = ComplianceItem.objects.unscoped("save compliance item: compliance items").filter(
             pk=item.pk
-        ).update(**fields)
+        )
+        if seen_due_on is not None:
+            # A one-off item marked done keeps its date and leaves the calendar.
+            rows = rows.filter(due_on=seen_due_on, active=True)
+        if not rows.update(**fields):
+            raise OperationsError(
+                "This deadline changed since you opened it. Check its due date and edit it again."
+            )
         item.refresh_from_db()
     record_event("compliance.saved", actor=actor, request=request, target=item)
     return item
@@ -1850,8 +1910,9 @@ def _compliance_subject(fresh) -> str:
     return f"Compliance: {first.title} due {first.due_on:%B} {first.due_on.day}{tail}"[:200]
 
 
-def send_compliance_reminders(on=None) -> int:
-    """Email the board once per due date when an item enters its window."""
+def send_compliance_reminders(on=None, *, again: bool = False) -> int:
+    """Email the board once per due date when an item enters its window (``again``: a
+    later try the same morning). Raises ``MailNotSent`` when the mail service failed."""
     from django.conf import settings
 
     from community.services import board_emails
@@ -1870,14 +1931,20 @@ def send_compliance_reminders(on=None) -> int:
         f"calendar:\n{settings.PORTAL_BASE_URL}/board/compliance/\n\n-- \n{settings.SITE_NAME}"
     )
     from comms.notify import mail_board
+    from core.email import mail_tried
 
-    mail_board(
-        board_emails(),
-        subject=_compliance_subject(fresh),
-        body=body,
-        area="Compliance",
-        due=min(i.due_on for i in fresh),
-    )
+    with mail_tried(again) as counts:
+        mail_board(
+            board_emails(),
+            subject=_compliance_subject(fresh),
+            body=body,
+            area="Compliance",
+            due=min(i.due_on for i in fresh),
+        )
+    if counts.lost:
+        from operations.tasks import MailNotSent
+
+        raise MailNotSent("the deadline reminders could not be emailed")  # not marked
     for i in fresh:
         ComplianceItem.objects.unscoped("send compliance reminders: compliance items").filter(
             pk=i.pk

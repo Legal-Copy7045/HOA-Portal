@@ -72,8 +72,22 @@ def phone_authenticate(request):
     return render(
         request,
         "accounts/phone_authenticate.html",
-        {"sent": sent, "error": error, "channel": stage.state.get("channel") or ""},
+        {
+            "sent": sent,
+            "error": error,
+            "channel": stage.state.get("channel") or "",
+            "test_phone": _signin_test_phone(user),
+        },
     )
+
+
+def _signin_test_phone(user) -> bool:
+    from core.scoping import system_access
+
+    with system_access("phone sign-in"):
+        row = phone_signin.method_of(user)
+    number = row.usable_number() if row is not None else ""
+    return bool(number) and phone_signin.goes_to_test_phone(user, number)
 
 
 def _in_setup(request) -> bool:
@@ -90,6 +104,50 @@ def _ask_fresh(request, next_name: str):
     passkey or app); nothing is changed until then."""
     messages.info(request, phone_signin.WORDS["not_fresh"])
     return redirect(phone_signin.reconfirm_url(request, reverse(next_name)))
+
+
+def _start_change(request, channel: str):
+    """A new number to replace the current one: kept, then the first of two
+    codes goes to the phone they sign in with now, so the next page has the
+    box for it (owner 2026-12-22). A login with a passkey or app confirms
+    with that instead. Raises PhoneSignInError for a number that can't be."""
+    from allauth.account.internal.flows import reauthentication
+
+    phone_signin.keep_change(request, request.POST.get("number", ""), channel)
+    # An earlier form that asked for the re-check and was left never runs
+    # in place of this change.
+    request.session.pop(reauthentication.STATE_SESSION_KEY, None)
+    if not phone_signin._has_strong(request.user) and not phone_signin.reconfirm_sent(request):
+        try:
+            phone_signin.send_reconfirm_code(request.user, channel, request=request)
+        except PhoneSignInError as exc:
+            messages.error(request, str(exc))
+        else:
+            phone_signin.note_reconfirm_sent(request, channel)
+    return redirect(phone_signin.reconfirm_url(request, reverse("mfa_phone_setup")))
+
+
+def _finish_change(request, next_url: str):
+    """Confirmed: send the second code, to the new number, and show its box.
+    The minute between two codes does not apply here (owner 2026-12-22) unless
+    another code went out meanwhile. When it can't go, back to the number, still
+    filled in, with the reason."""
+    kept = phone_signin.kept_change(request)
+    if next_url != reverse("mfa_phone_setup") or not kept:
+        return None
+    try:
+        phone_signin.start_enrolment(
+            request.user, kept["number"], kept.get("channel") or SMS, request=request
+        )
+    except PhoneSignInError as exc:
+        words = (
+            "Press Send me a code in a minute: there is a short wait between two codes."
+            if exc.code == "cooldown"
+            else str(exc)
+        )
+        messages.info(request, f"Thanks, that's confirmed. Your new number is filled in. {words}")
+        return None
+    return redirect("mfa_phone_confirm")
 
 
 def _safe_next(request, value: str) -> str:
@@ -117,7 +175,8 @@ def _resume(request):
 @sensitive_post_parameters("code")
 def phone_reconfirm(request):
     """EXP-003: confirm it's you with a new code to the CURRENT sign-in number
-    before the sign-in phone or an email changes. Shows no number."""
+    before the sign-in phone or an email changes. Shows only its last four digits."""
+    from accounts import recovery
     from core.scoping import system_access
 
     user = request.user
@@ -129,34 +188,48 @@ def phone_reconfirm(request):
     if row is None or not row.usable_number():
         return redirect(next_url)
     error = ""
-    sent = bool(request.session.get("phone_reconfirm_channel"))
-    channel = request.session.get("phone_reconfirm_channel") or ""
+    channel = phone_signin.reconfirm_sent(request)
+    sent = bool(channel)
     if request.method == "POST":
         try:
             if request.POST.get("action") == "send":
                 channel = CALL if request.POST.get("channel") == CALL else SMS
                 phone_signin.send_reconfirm_code(user, channel, request=request)
-                request.session["phone_reconfirm_channel"] = channel
+                phone_signin.note_reconfirm_sent(request, channel)
                 sent = True
             elif request.POST.get("action") == "verify":
                 if phone_signin.check_reconfirm_code(
                     user, request.POST.get("code", ""), request=request
                 ):
-                    request.session.pop("phone_reconfirm_channel", None)
-                    return _resume(request) or redirect(next_url)
+                    request.session.pop(phone_signin.RECONFIRM_SENT_KEY, None)
+                    return (
+                        _resume(request) or _finish_change(request, next_url) or redirect(next_url)
+                    )
                 error = phone_signin.WORDS["wrong_code"]
         except PhoneSignInError as exc:
             error = str(exc)
     return render(
         request,
         "accounts/phone_reconfirm.html",
-        {"sent": sent, "error": error, "channel": channel, "next": next_url},
+        {
+            "sent": sent,
+            "error": error,
+            "channel": channel,
+            "next": next_url,
+            "ends": row.usable_number()[-4:],
+            "recovery_wait": recovery.wait_hours(),
+            # Board and staff logins are refused there: never sign them out to it.
+            "can_recover": recovery.eligible(user),
+            "changing": next_url == reverse("mfa_phone_setup"),
+            "test_phone": phone_signin.goes_to_test_phone(user, row.usable_number()),
+        },
     )
 
 
 @login_required
 @never_cache
 def phone_setup(request):
+    from core import phones
     from core.scoping import system_access
 
     with system_access("phone sign-in page"):
@@ -167,23 +240,17 @@ def phone_setup(request):
     # Owner 2026-12-02: a FIRST sign-in phone needs no fresh check (the code
     # sent to it, the 24-hour wait when the login could already sign in and
     # the notices protect it); changing an existing number still asks.
-    if (
-        request.method == "POST"
-        and not refusal
-        and row is not None
-        and not phone_signin.fresh(request)
-    ):
-        return _ask_fresh(request, "mfa_phone_setup")
     error = ""
+    # Also after the second code went out ("No code? Try again").
+    kept = phone_signin.kept_change(request) or phone_signin.pending(request)
+    channel = request.POST.get("channel") or kept.get("channel")
+    channel = CALL if channel == CALL else SMS
     if request.method == "POST" and not refusal:
-        channel = CALL if request.POST.get("channel") == CALL else SMS
         try:
+            if row is not None and not phone_signin.fresh(request):
+                return _start_change(request, channel)
             phone_signin.start_enrolment(
                 request.user, request.POST.get("number", ""), channel, request=request
-            )
-            messages.info(
-                request,
-                "We're calling you with a code." if channel == CALL else "We've sent you a text.",
             )
             return redirect("mfa_phone_confirm")
         except PhoneSignInError as exc:
@@ -197,7 +264,14 @@ def phone_setup(request):
             "row": row,
             "waiting": bool(row and row.usable_from > timezone.now()),
             # Owner 2026-12-02: start from the number on the person's own record.
-            "suggested": request.POST.get("number", "") or _own_phone(request.user),
+            "suggested": request.POST.get("number", "")
+            or (phones.display(kept["number"]) if kept else "")
+            or _own_phone(request.user),
+            "from_record": not (request.POST.get("number") or kept),
+            "channel": channel,
+            "strong": phone_signin._has_strong(request.user),
+            "ends": row.usable_number()[-4:] if row is not None else "",
+            "confirmed": row is not None and phone_signin.fresh(request),
         },
     )
 
@@ -260,7 +334,16 @@ def phone_confirm(request):
             else:
                 messages.success(request, "Done: next time, we'll send a code to this phone.")
             return redirect("mfa_index")
-    return render(request, "accounts/phone_confirm.html", {"error": error})
+    number = phone_signin.pending_number(request)
+    return render(
+        request,
+        "accounts/phone_confirm.html",
+        {
+            "error": error,
+            "ends": number[-4:],
+            "test_phone": bool(number) and phone_signin.goes_to_test_phone(request.user, number),
+        },
+    )
 
 
 @login_required
@@ -300,7 +383,12 @@ def new_method(request):
             )
         return redirect("mfa_new_method")
     rows = new_methods.pending_for(request.user)
-    return render(request, "accounts/new_method.html", {"rows": rows})
+    wait = new_methods.wait()
+    return render(
+        request,
+        "accounts/new_method.html",
+        {"rows": rows, "wait": new_methods.hours_words(wait) if wait else ""},
+    )
 
 
 @login_required

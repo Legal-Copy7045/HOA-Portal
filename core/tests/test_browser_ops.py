@@ -583,6 +583,25 @@ def test_kit_is_stale_after_a_kek_rotation(client, admin, rf, agent_key):
     assert "Your recovery kit is out of date" in page
 
 
+def test_a_rotation_between_making_and_downloading_the_kit_makes_it_stale(
+    client, admin, rf, agent_key
+):
+    """CodeRabbit sweep: the kit holds the keys read when it was made, so a
+    rotation finished before the download still makes it out of date."""
+    task, _ = _make_kit(admin, rf, agent_key, made=timezone.now() - datetime.timedelta(hours=4))
+    HostTask.objects.create(
+        kind=Kind.ROTATE_KEK,
+        requested_by=admin,
+        state=State.SUCCEEDED,
+        finished_at=timezone.now() - datetime.timedelta(hours=2),
+    )
+    _mfa(client, admin)
+    client.post(reverse("recovery_kit_download", args=[task.pk]), {"format": "txt"})
+    task.refresh_from_db()
+    assert task.downloaded_at is not None
+    assert recovery_kit.status()["state"] == "stale"
+
+
 def test_kit_request_needs_a_strong_passphrase(client, admin, agent_key):
     _mfa(client, admin)
     client.post(reverse("recovery_kit"), {"passphrase": "short", "again": "short"})  # nosec B105 - fictional, too short on purpose

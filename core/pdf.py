@@ -16,7 +16,10 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import dataclasses
+import re
 import textwrap
+import unicodedata
 import zlib
 from dataclasses import dataclass
 
@@ -73,10 +76,11 @@ PARA_SPACE = 5  # the space after a "para" or "subject"
 _FIXED = {"mono", "row", "rowhead"}  # never re-wrapped, cut at the page edge
 # Shapes: line height only (they carry no text).
 _SHAPES = {
-    "gap": 4, "rule": 8, "cut": 14, "box_start": 8, "box_end": 6, "bottom": 0,
-    "space": PARA_SPACE, "itemgap": 6,
+    "gap": 4, "rule": 8, "cut": 14, "box_start": 8, "box_end": 6, "bottom": 0, "keep": 0,
+    "space": PARA_SPACE, "itemgap": 6, "keep_end": 0,
 }  # fmt: skip
 _CAPTION_SIZE, _CAPTION_LEADING = 9.5, 11.5
+_CAPTION_SMALL = 8.5  # under a QR code's large steps
 
 # One page (owner 2026-12-12: "make it fit one page"). A letter that must
 # fit on one sheet is laid out again in a tighter house style when the usual
@@ -87,6 +91,12 @@ _CAPTION_SIZE, _CAPTION_LEADING = 9.5, 11.5
 _TIGHT_STEPS = (
     {"size": 10.0, "lead": 12.5, "small": 8.0, "small_lead": 10.0, "space": 4},
     {"size": BODY_MIN, "lead": 11.75, "small": SMALL_MIN, "small_lead": 9.5, "space": 3},
+)
+# A statement (D-ONE-SHEET): every letter keeps its size, only the lines come closer.
+STATEMENT_STEPS = tuple(
+    {"size": SIZE, "lead": LEADING * k, "small": SIZE - 2, "small_lead": 11 * k}
+    | {"space": PARA_SPACE * k, "table": k}
+    for k in (0.96, 0.92)
 )
 _TIGHT: contextvars.ContextVar[dict | None] = contextvars.ContextVar("pdf_tight", default=None)
 
@@ -103,7 +113,7 @@ def _style(style: str) -> tuple[str, float, float]:
         return font, step["size"] + 3, step["lead"] + 2
     if style == "small":
         return font, step["small"], step["small_lead"]
-    return font, size, lead
+    return font, size, lead * step.get("table", 1)
 
 
 def _shape(style: str) -> float:
@@ -140,10 +150,18 @@ def row_chars(margin: float = 54) -> int:
 ROW_CHARS = row_chars(54)
 
 
+def _composed(text) -> str:
+    """One character for each letter that prints: an accent typed apart joins
+    its letter, so a table row counts what stands on the page."""
+    text = unicodedata.normalize("NFC", str(text or ""))
+    text = text.replace("\u0152", "OE").replace("\u0153", "oe")
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
 def fit_cell(text, width: int) -> str:
     """``text`` in ``width`` characters: whitespace collapsed (a leading
     indent kept), cut at a word where it can with an ellipsis."""
-    raw = str(text or "")
+    raw = _composed(text)
     body = " ".join(raw.split())
     indent = " " * (len(raw) - len(raw.lstrip(" "))) if body else ""
     text = indent + body
@@ -195,7 +213,7 @@ def grid_rows(cells, cols, *, chars: int = ROW_CHARS, max_lines: int = 4) -> lis
     flex = next((i for i, (w, _a) in enumerate(cols) if w is FLEX), None)
     if flex is None:
         return [_grid_line(cells, cols, widths)]
-    words = " ".join(str(cells[flex] or "").split())
+    words = " ".join(_composed(cells[flex]).split())
     lines = textwrap.wrap(words, widths[flex]) or [""]
     if len(lines) > max_lines:
         rest = fit_cell(" ".join(lines[max_lines - 1 :]), widths[flex])
@@ -219,12 +237,28 @@ _WINANSI = {"\u2013": "\x96", "\u2014": "\x97", "\u2018": "\x91", "\u2019": "\x9
 _WINANSI |= {"\u201c": "\x93", "\u201d": "\x94", "\u2022": "\x95", "\u2026": "\x85"}
 
 
+# Letters without an accent to take off, in their plain form.
+_PLAIN = str.maketrans("\u0141\u0142\u0110\u0111\u0126\u0127\u0131", "LlDdHhi")
+
+
+def _printable(c: str) -> str:
+    """One character as the PDF fonts have it: a letter with an accent they
+    lack loses the accent (a name stays readable), anything else is "?"."""
+    c = _WINANSI.get(c, c)
+    if 32 <= ord(c) < 127 or 160 <= ord(c) < 256 or c in _WINANSI.values():
+        return c
+    base, *marks = unicodedata.normalize("NFD", c.translate(_PLAIN))
+    if base.isascii() and base.isalpha() and all(unicodedata.combining(m) for m in marks):
+        return base
+    return "?"
+
+
+def _fold_text(text: str) -> str:
+    return "".join(_printable(c) for c in _composed(text))
+
+
 def _escape(text: str) -> str:
-    text = "".join(_WINANSI.get(c, c) for c in text)
-    safe = "".join(
-        c if (32 <= ord(c) < 127 or 160 <= ord(c) < 256 or c in _WINANSI.values()) else "?"
-        for c in text
-    )
+    safe = _fold_text(text)
     return safe.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
@@ -245,11 +279,17 @@ class QrBlock:
     tuples of real booleans (True = dark), from a QR encoder (core/qr.py).
     Nothing else is accepted, so the drawing is numbers only. The caption is
     ordinary text (escaped; ``**bold**`` allowed, so pass user text through
-    ``plain``)."""
+    ``plain``).
+
+    ``steps``: up to two (what to do, the thing itself) pairs, such as
+    ("Scan, or go to", "example.org/pay"), side by side with the second part
+    large (owner 2026-12-23: the link and the pay code stand out). The first
+    caption line is then the heading above them and the others small below."""
 
     modules: tuple
     caption: tuple = ()
     module_pt: float = 2.0
+    steps: tuple = ()
 
     def __post_init__(self):
         n = len(self.modules) if isinstance(self.modules, tuple) else 0
@@ -262,8 +302,22 @@ class QrBlock:
                 raise ValueError("QR modules must be booleans.")
         if not isinstance(self.caption, tuple) or any(not isinstance(c, str) for c in self.caption):
             raise ValueError("A QR caption is a tuple of strings.")
+        if (
+            not isinstance(self.steps, tuple)
+            or len(self.steps) > 2
+            or any(
+                not isinstance(s, tuple) or len(s) != 2 or any(not isinstance(x, str) for x in s)
+                for s in self.steps
+            )
+        ):
+            raise ValueError("A QR code's steps are up to two pairs of strings.")
         if type(self.module_pt) not in (int, float) or not 1 <= self.module_pt <= 4:
             raise ValueError("Module size must be 1 to 4 points.")
+
+    @property
+    def words(self) -> tuple[str, ...]:
+        """Everything printed beside the code, in reading order."""
+        return (*self.caption[:1], *(" ".join(s) for s in self.steps), *self.caption[1:])
 
     @property
     def side(self) -> float:
@@ -302,6 +356,151 @@ class LogoBlock:
     @property
     def width_pt(self) -> float:
         return min(self.height_pt * self.width_px / self.height_px, 260.0)
+
+
+@dataclass(frozen=True)
+class SignatureBox:
+    """A place for a signature in flowing text (D-ESIGN-ART): ``height`` points
+    high and ``width`` wide at the left margin, a hairline at its foot. With
+    ``logo`` (a ``LogoBlock`` from ``documents.signature_art``) the picture is
+    drawn in it, fitted and resting on the line (the certificate page);
+    without, the box is left empty and ``render_with_spots`` says where it
+    landed, so the signature is stamped there later (a letter sent for
+    signature). ``key`` names the spot; ``line`` False leaves out the rule."""
+
+    key: int = 0
+    logo: LogoBlock | None = None
+    width: float = 200.0
+    height: float = 40.0
+    line: bool = True
+
+    def __post_init__(self):
+        if type(self.key) is not int or not 0 <= self.key <= 999:
+            raise ValueError("A signature spot's key is a small whole number.")
+        if self.logo is not None and not isinstance(self.logo, LogoBlock):
+            raise TypeError("A signature picture is a LogoBlock.")
+        for name, low, high in (("width", 40, 400), ("height", 16, 120)):
+            v = getattr(self, name)
+            if type(v) not in (int, float) or not low <= v <= high:
+                raise ValueError(f"A signature box's {name} is {low} to {high} points.")
+
+
+def signature_picture(width_px: int, height_px: int, rgb: bytes, alpha: bytes, height_pt: float):
+    """A signature picture (D-ESIGN-ART) in the same pixel block as the logo,
+    so the one picture path draws both; made only by
+    ``documents.signature_art.logo_block`` from a PNG Pillow decoded."""
+    return LogoBlock(width_px, height_px, rgb, alpha, height_pt)
+
+
+@dataclass(frozen=True)
+class SignatureCell:
+    """One signer's block for a ``signatures`` paragraph: the empty box for
+    the signature, then the name (bold) and a smaller line under it (the
+    office). Owner 2026-12-21: signatures run across the page. ``stamp``
+    leaves a small line free under the signature, inside the cell's spot,
+    for "Digitally signed ..." (D-ONE-SHEET)."""
+
+    box: SignatureBox
+    name: str
+    line: str = ""
+    stamp: bool = False
+
+    def __post_init__(self):
+        if not isinstance(self.box, SignatureBox):
+            raise TypeError("A signature cell takes a SignatureBox.")
+        if self.box.logo is not None:
+            raise ValueError("A signature cell's box is empty: its picture is stamped later.")
+
+
+@dataclass(frozen=True)
+class SignatureRow:
+    """One row of signature blocks, laid out by ``_lines``: each cell
+    ``width`` points wide with ``gutter`` between, the names and lines
+    already wrapped to the cell."""
+
+    cells: tuple
+    width: float
+    gutter: float
+    names: tuple
+    lines: tuple
+
+    @property
+    def box_height(self) -> float:
+        return max(c.box.height for c in self.cells)
+
+    @property
+    def stamp_height(self) -> float:
+        return SIG_STAMP_H if any(c.stamp for c in self.cells) else 0.0
+
+    @property
+    def height(self) -> float:
+        text = max(
+            len(n) * LEADING + len(t) * _SIG_SMALL_LEAD
+            for n, t in zip(self.names, self.lines, strict=True)
+        )
+        return self.box_height + self.stamp_height + 4 + text + _SIG_ROW_SPACE
+
+
+_SIG_SMALL_LEAD, _SIG_ROW_SPACE, _SIG_GUTTER = 11.0, 12.0, 24.0
+SIG_STAMP_H = 10.0  # the line under a signature that says when it was signed
+
+
+def _signature_rows(cells: list, width: float) -> list:
+    """Signature blocks as many to a row as fit (at least one), wrapping to
+    the next row in order; a lone signer stays at the left margin."""
+    if not cells:
+        return []
+    cell_w = max(c.box.width for c in cells)
+    per_row = max(1, int((width + _SIG_GUTTER) // (cell_w + _SIG_GUTTER)))
+    rows = []
+    for i in range(0, len(cells), per_row):
+        chunk = tuple(cells[i : i + per_row])
+        rows.append(
+            SignatureRow(
+                cells=chunk,
+                width=cell_w,
+                gutter=_SIG_GUTTER,
+                names=tuple(tuple(wrap_text(c.name, SIZE, cell_w, bold=True)) for c in chunk),
+                lines=tuple(
+                    tuple(wrap_text(c.line, SIZE - 2, cell_w)) if c.line else () for c in chunk
+                ),
+            )
+        )
+    return rows
+
+
+def _signature_row_ops(row: SignatureRow, margin: float, top: float) -> list:
+    ops: list[str] = []
+    for i, cell in enumerate(row.cells):
+        x = margin + i * (row.width + row.gutter)
+        bottom = top - row.box_height - 2
+        ops += _signature_box_ops(cell.box, x, bottom, None)
+        y = bottom - 2 - row.stamp_height
+        for text in row.names[i]:
+            y -= LEADING
+            ops += [
+                "BT",
+                f"{_num(x)} {_num(y)} Td",
+                f"/F2 {_num(SIZE)} Tf",
+                f"({_escape(text)}) Tj",
+                "ET",
+            ]
+        for text in row.lines[i]:
+            y -= _SIG_SMALL_LEAD
+            ops += [
+                "BT",
+                f"{_num(x)} {_num(y)} Td",
+                f"/F1 {_num(SIZE - 2)} Tf",
+                f"({_escape(text)}) Tj",
+                "ET",
+            ]
+    return ops
+
+
+def fit_box(logo: LogoBlock, width: float, height: float) -> tuple[float, float]:
+    """The picture's printed size inside width x height, keeping its shape."""
+    scale = min(width / logo.width_px, height / logo.height_px)
+    return logo.width_px * scale, logo.height_px * scale
 
 
 _VECTOR_OPS = {
@@ -367,6 +566,72 @@ _LOGO_MAX_W = 160.0
 _CAP_HEIGHT = 0.718  # Helvetica-Bold's capital height, as a share of the size
 
 
+# The "Go paperless" box (owner 2026-12-23: "leverage the white space but not
+# fill it"). Its code is 0.6 inch wide, the least that scans from a letter's
+# print with a phone; one with many squares is drawn larger, never finer.
+PAPERLESS_TITLE = "Go paperless"
+PAPERLESS_TOP = 134.0  # points from the page's top: level with the recipient
+PAPERLESS_MAX_W = 215.0  # stays about an inch right of the address zone
+_PAPERLESS_CODE = 0.6 * 72
+_PAPERLESS_MODULE = 1.3
+_PAPERLESS_TITLE_PT, _PAPERLESS_PT = 13, 8.5
+
+
+@dataclass(frozen=True)
+class PaperlessBox:
+    """A QR code (``modules``: validated booleans) beside "Go paperless" and
+    what to do without a phone: ``lead`` ("Scan, or write to") and ``where``."""
+
+    modules: tuple
+    lead: str
+    where: str
+
+    def __post_init__(self):
+        QrBlock(self.modules, module_pt=self.module_pt)  # validates the matrix
+        if not isinstance(self.lead, str) or not isinstance(self.where, str):
+            raise TypeError("A paperless box's words are strings.")
+
+    @property
+    def module_pt(self) -> float:
+        return max(_PAPERLESS_CODE / max(len(self.modules), 1), _PAPERLESS_MODULE)
+
+    @property
+    def side(self) -> float:
+        """The code with its quiet zone."""
+        return (len(self.modules) + 8) * self.module_pt
+
+    def words(self) -> tuple[tuple[str, float, str, float], ...]:
+        """(font, size, text, baseline below the first one's top)."""
+        return (
+            ("/F2", _PAPERLESS_TITLE_PT, PAPERLESS_TITLE, 10),
+            ("/F1", _PAPERLESS_PT, self.lead, 23),
+            ("/F1", _PAPERLESS_PT, self.where, 33.5),
+        )
+
+    @property
+    def width(self) -> float:
+        text = max(drawn_width(t, size, font == "/F2") for font, size, t, _y in self.words())
+        return 2 + self.side + 4 + text + 10
+
+    @property
+    def height(self) -> float:
+        return self.side + 2
+
+
+def _paperless_ops(box: PaperlessBox, right: float, top: float) -> list[str]:
+    """The box with its top-right corner at (right, top): a thin rule, no fill."""
+    left = right - box.width
+    rect = f"{_num(left)} {_num(top - box.height)} {_num(box.width)} {_num(box.height)} re"
+    ops = ["q", "0 G", "1 w", rect, "S", "Q"]
+    ops += _qr_symbol_ops(box.modules, box.module_pt, left + 2, top - 1, "0 g")
+    x = left + 2 + box.side + 4
+    first = top - (box.height - 36) / 2
+    for font, size, text, down in box.words():
+        ops += ["BT", f"{font} {_num(size)} Tf", f"{_num(x)} {_num(first - down)} Td"]
+        ops += [f"({_escape(text)}) Tj", "ET"]
+    return ops
+
+
 @dataclass(frozen=True)
 class Letterhead:
     """What ``letterhead()`` returns as the payload of a "letterhead"
@@ -386,6 +651,18 @@ class Letterhead:
     # address) in small type below it; it then takes no room in the flow.
     place: tuple | None = None
     under: tuple = ()
+    # The first page a print-and-mail service puts the addresses on
+    # (D-ONE-SHEET): the logo at the right margin with the name beside it,
+    # ``lines`` (contact lines, then the date and the like) right-aligned under
+    # it, and ``under`` (the return address) at the top left. ``place`` is then
+    # the block's top-right corner.
+    right: bool = False
+    contacts: tuple = ()
+    lines: tuple = ()
+    # A mailed statement's "Go paperless" box below them (owner 2026-12-23).
+    paperless: PaperlessBox | None = None
+    # Printed small at the top of the letter's later pages ("" = nothing).
+    later: str = ""
     # A later page of the same letter (the printed invitation's page 2): its
     # pages are numbered with the letter's, not as a new document.
     continues: bool = False
@@ -393,11 +670,13 @@ class Letterhead:
     def __post_init__(self):
         if not isinstance(self.name, str):
             raise TypeError("A letterhead's name is a string.")
+        if self.paperless is not None and not isinstance(self.paperless, PaperlessBox):
+            raise TypeError("A letterhead's paperless box is a PaperlessBox.")
         if self.logo is not None and not isinstance(self.logo, (LogoBlock, VectorLogo)):
             raise TypeError("A letterhead's logo is a LogoBlock or a VectorLogo.")
         _number(self.height_pt, 8, 120, "Letterhead height")
         _number(self.name_pt, 6, 36, "Letterhead name size")
-        for lines in (self.footer, self.under):
+        for lines in (self.footer, self.under, self.contacts, self.lines):
             if not isinstance(lines, tuple) or any(not isinstance(x, str) for x in lines):
                 raise TypeError("A letterhead's footer and return lines are tuples of strings.")
         if self.place is not None:
@@ -612,6 +891,8 @@ class PlacedLetterhead:
 # association's contact lines with page numbers in the footer.
 
 ADDRESS_SIZE, ADDRESS_LEAD = 11, 13
+# A letterhead line that is not part of the postal address (email, web, telephone).
+_CONTACT_LINE = re.compile(r"@|https?:|www\.|\d{3}[)\s.-]*\d{3}[\s.-]\d{4}", re.I)
 WINDOW_H = 1.125 * 72  # a #10 window's height: the letter goes on below it
 WINDOW_W = 4.4 * 72  # from the address's left edge to past the window's right edge
 _RETURN_SIZE, _RETURN_LEAD = 8.5, 10
@@ -639,7 +920,28 @@ PLAIN_ADDRESS_W = 3.6 * 72
 # copy that is never folded into a window envelope (emailed, downloaded,
 # shown on the portal, enclosures, and a print-and-mail service's copy, which
 # goes behind the service's own address sheet).
-WINDOW, PLAIN = "window", "plain"
+#
+# A third (D-ONE-SHEET, owner 2026-12-23: no second sheet for an address):
+# STAMPED, a letter whose first page a print-and-mail service puts the
+# addresses on. PostGrid prints the return address and the recipient in a zone
+# 3.25 x 2.6 inches, half an inch from the left and 0.2 inch from the top, and
+# covers what is under it (postgrid.readme.io, "Design Guidelines", US letter
+# 8.5 x 11, read 2026-12-23). So the letterhead and the date sit right of the
+# zone and the letter starts below it. The portal's own copy prints both
+# addresses in the zone, the recipient as near Paper mail's window as the zone
+# allows (``window_in_zone``), so the same page can be printed and mailed by hand;
+# ``comms.postgrid`` takes them out of the copy it sends.
+WINDOW, PLAIN, STAMPED = "window", "plain", "stamped"
+ZONE_RIGHT = 3.75 * 72 + 4  # nothing of ours but the addresses left of this...
+ZONE_BOTTOM = 2.85 * 72  # ...and above this (points from the top)
+STAMPED_BODY_TOP = 2.95 * 72
+HEAD_LEFT = 3.95 * 72  # the letterhead's column
+_HEAD_LEAD = 16
+_RETURN_LEFT, _RETURN_TOP = 50.4, 22.0  # where PostGrid prints the return address
+_STAMP_SIZE, _STAMP_LEAD = 9, 12.75
+_STAMP_LEFT_MAX, _STAMP_TOP_MIN, _STAMP_TOP_MAX = 1.25 * 72, 1.7 * 72, 2.3 * 72  # the recipient
+STAMPED_NAME_PT, STAMPED_LOGO_PT, STAMPED_LOGO_W = 13, 40, 110
+LATER_HEAD_H = 22  # the room a later page's small heading takes
 
 
 _LAYOUT: contextvars.ContextVar = contextvars.ContextVar("pdf_layout", default=None)
@@ -652,8 +954,8 @@ def layout(kind: str):
     print-and-mail service copies: no window gap). Outside any block a
     letter is laid out for the window, so a copy that will be mailed is
     never left without its window address."""
-    if kind not in (WINDOW, PLAIN):
-        raise ValueError("A layout is window or plain.")
+    if kind not in (WINDOW, PLAIN, STAMPED):
+        raise ValueError("A layout is window, plain or stamped.")
     token = _LAYOUT.set(kind)
     try:
         yield
@@ -662,7 +964,7 @@ def layout(kind: str):
 
 
 def current_layout() -> str:
-    """WINDOW or PLAIN."""
+    """WINDOW, PLAIN or STAMPED."""
     return _LAYOUT.get() or WINDOW
 
 
@@ -697,6 +999,7 @@ class AddressBlock:
     side_left: float = 0.0
     mode: str = WINDOW
     zone_h: float = WINDOW_H
+    size: float = ADDRESS_SIZE
 
     def __post_init__(self):
         for lines in (self.lines, self.side):
@@ -714,6 +1017,7 @@ class AddressBlock:
         if self.side_left:
             _number(self.side_left, 72, PAGE_W - 72, "Side column")
         _number(self.zone_h, 0, PAGE_H / 2, "Window height")
+        _number(self.size, SMALL_MIN, ADDRESS_SIZE, "Address size")
 
     @property
     def box_height(self) -> float:
@@ -729,9 +1033,9 @@ def _address_ops(block: AddressBlock, top: float, margin: float = HOUSE_MARGIN) 
     x = margin if block.mode == PLAIN else block.left
     y = top - ADDRESS_SIZE
     for line in block.lines:
-        text = fit_text(line, ADDRESS_SIZE, block.width)
+        text = fit_text(line, block.size, block.width)
         if text:
-            ops += ["BT", f"/F1 {ADDRESS_SIZE} Tf", f"{_num(x)} {_num(y)} Td"]
+            ops += ["BT", f"/F1 {_num(block.size)} Tf", f"{_num(x)} {_num(y)} Td"]
             ops += [f"({_escape(text)}) Tj", "ET"]
         y -= ADDRESS_LEAD
     y = top - SIZE
@@ -742,9 +1046,98 @@ def _address_ops(block: AddressBlock, top: float, margin: float = HOUSE_MARGIN) 
     return ops
 
 
+def _right_text(text: str, right: float, y: float, size: float) -> list[str]:
+    """One line ending at ``right``, ``**bold**`` spans allowed."""
+    # A space between two parts counts (``text_width`` drops one at an end).
+    width = sum(
+        text_width(f"{part}|", size, bold) - text_width("|", size, bold)
+        for bold, part in _segments(text)
+    )
+    ops = ["BT", f"{_num(right - width)} {_num(y)} Td"]
+    for bold, part in _segments(text):
+        ops += [f"{'/F2' if bold else '/F1'} {_num(size)} Tf", f"({_escape(part)}) Tj"]
+    return [*ops, "ET"]
+
+
+def _right_name(block: Letterhead) -> tuple[list[str], float]:
+    """The association's name beside the logo at the right, and its size: one
+    line, or two of about the same length; smaller (down to 8 points) before
+    any of it is cut."""
+    logo_w = block.logo_size()[0]
+    room = PAGE_W - HOUSE_MARGIN - HEAD_LEFT - (logo_w + _LOGO_GAP if logo_w else 0)
+    name, size = safe_text(block.name).replace("**", ""), block.name_pt
+    if not name:
+        return [], size
+    words = name.split(" ")
+    if len(words) < 3 and text_width(name, size, True) <= room:
+        return [name], size
+    pairs = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
+    best = min(pairs or [(name,)], key=lambda two: max(text_width(x, size, True) for x in two))
+    while size > 8 and max(text_width(x, size, True) for x in best) > room:
+        size -= 0.5
+    return [fit_text(x, size, room, True) for x in best], size
+
+
+def _right_head_height(block: Letterhead) -> float:
+    """From the top of a right-hand letterhead to the foot of its last line."""
+    h = max(block.height_pt, len(_right_name(block)[0]) * _HEAD_LEAD)
+    if block.contacts:
+        h += 4 + len(block.contacts) * _RETURN_LEAD
+    if block.lines:
+        h += 10 + len(block.lines) * SIDE_LEAD
+    if block.paperless is not None:
+        h = _paperless_top(h) + block.paperless.height
+    return h
+
+
+def _paperless_top(above: float) -> float:
+    """Where the "Go paperless" box starts, from the top of a letterhead whose
+    lines end ``above``: level with the recipient, white space between."""
+    return max(PAPERLESS_TOP - TOP_EDGE, above + 10)
+
+
+def _right_letterhead_ops(block: Letterhead, image: str) -> list[str]:
+    right, top = block.place
+    lw, _lh = block.logo_size()
+    ops: list[str] = []
+    if block.logo is not None:
+        bare = dataclasses.replace(block, name="", place=None, right=False)
+        ops += _letterhead_ops(bare, right - lw, top - block.height_pt, lw, image)
+    names, name_pt = _right_name(block)
+    head_h = max(block.height_pt, len(names) * _HEAD_LEAD)
+    tx = right - (lw + _LOGO_GAP if lw else 0)
+    y = top - head_h / 2 + len(names) * _HEAD_LEAD / 2 - _HEAD_LEAD * 0.75
+    for name in names:
+        ops += _right_text(f"**{name}**", tx, y, name_pt)
+        y -= _HEAD_LEAD
+    y = top - head_h
+    if block.contacts:
+        y -= 4
+        for line in block.contacts:
+            y -= _RETURN_LEAD
+            text = fit_text(line, _RETURN_SIZE, right - HEAD_LEFT)
+            ops += _right_text(text.replace("**", ""), right, y, _RETURN_SIZE)
+    if block.lines:
+        y -= 10
+        for line in block.lines:
+            y -= SIDE_LEAD
+            ops += _right_text(line, right, y + 3, SIZE)
+    if block.paperless is not None:
+        ops += _paperless_ops(block.paperless, right, top - _paperless_top(top - y))
+    x, y = _RETURN_LEFT, PAGE_H - _RETURN_TOP - _STAMP_SIZE
+    for line in block.under:
+        text = fit_text(line, _STAMP_SIZE, ZONE_RIGHT - x)
+        ops += ["BT", f"/F1 {_STAMP_SIZE} Tf", f"{_num(x)} {_num(y)} Td"]
+        ops += [f"({_escape(text)}) Tj", "ET"]
+        y -= _STAMP_LEAD
+    return ops
+
+
 def _placed_letterhead_ops(block: Letterhead, image: str) -> list[str]:
     """A letterhead in the upper window of a double-window envelope, with
-    the return address below it."""
+    the return address below it; or at the right (D-ONE-SHEET)."""
+    if block.right:
+        return _right_letterhead_ops(block, image)
     x, top = block.place
     width = 3.4 * 72
     ops = _letterhead_ops(block, x, top - block.height, width, image)
@@ -804,6 +1197,8 @@ def address_block(lines, *, side=()) -> list:
     clean = tuple(" ".join(str(x).split()) for x in lines if str(x or "").strip())[:6]
     kind = current_layout()
     right = PAGE_W - HOUSE_MARGIN
+    if kind == STAMPED:
+        return [("address", _stamped_address(clean, STAMPED_BODY_TOP))]
     if kind == PLAIN:
         wrapped = _wrap_side(side, right - PLAIN_SIDE_LEFT)
         block = AddressBlock(
@@ -821,6 +1216,104 @@ def address_block(lines, *, side=()) -> list:
         return [("address", AddressBlock(clean, left, top, width, wrapped, sx))]
     out: list = [("address", AddressBlock(clean, left, top, width))]
     return out + [("normal", str(x)) for x in side if str(x or "").strip()]
+
+
+def _stamped_address(lines: tuple, body_top: float) -> AddressBlock:
+    """The recipient inside the zone a print-and-mail service covers: at Paper
+    mail's window when that is inside the zone, in smaller type or on more
+    lines rather than cut (six lines at most: past that the last line that
+    didn't fit is cut). The letter goes on at ``body_top``."""
+    return _stamped_fit(lines, body_top)[0]
+
+
+def _stamped_fit(lines: tuple, body_top: float) -> tuple[AddressBlock, bool]:
+    """``_stamped_address``, and whether a line of it is cut."""
+    window = _envelope_window()
+    left = min(max(float(window["left"]), _RETURN_LEFT), _STAMP_LEFT_MAX)
+    width = ZONE_RIGHT - 4 - left
+    size = float(ADDRESS_SIZE)
+    while size > SMALL_MIN + 1 and any(text_width(x, size) > width for x in lines):
+        size -= 0.5
+    wrapped, spare = [], 6 - len(lines)
+    for x in lines:
+        parts = wrap_text(x, size, width)
+        room = min(len(parts) - 1, spare)
+        spare -= room
+        wrapped += [*parts[:room], " ".join(parts[room:])]
+    words = [word for x in lines for word in x.split()]  # one too long is cut when wrapped
+    cut = any(text_width(x, size) > width for x in (*wrapped, *words))
+    top = min(max(float(window["top"]), _STAMP_TOP_MIN), _STAMP_TOP_MAX)
+    top = min(top, ZONE_BOTTOM - len(wrapped) * ADDRESS_LEAD)
+    zone_h = max(body_top - top - 4, 0)
+    return AddressBlock(tuple(wrapped), left, top, width, zone_h=zone_h, size=size), cut
+
+
+def _stamped_returns(block: Letterhead) -> tuple[str, ...]:
+    """The return address at the top left of a STAMPED letter."""
+    from comms import print_mail
+
+    sender = print_mail.sender_address()
+    if sender is not None:
+        street = [x for x in (sender.line1, sender.line2) if x]
+        lines = (sender.name, *street, f"{sender.city}, {sender.state} {sender.zip}")
+    else:  # one the portal can't read as a US address: as it is written
+        rest = [x for x in block.footer if x != block.name and not _CONTACT_LINE.search(x)]
+        lines = (block.name, *rest)
+    return lines[:4]
+
+
+def stamped_return_lines() -> tuple[str, ...]:
+    """The same lines, for the check of a finished letter (``core.pdf_check``)."""
+    return _stamped_returns(letterhead()[0][1])
+
+
+def _stamped_top(block: Letterhead, *, above, recipient, side, paperless=None) -> list:
+    """The first page a service prints the addresses on (STAMPED)."""
+    contacts = tuple(x for x in block.footer if x != block.name and _CONTACT_LINE.search(x))
+    logo_h = STAMPED_LOGO_PT
+    if block.logo is not None:  # a wide logo leaves room for the name
+        wide = dataclasses.replace(block, height_pt=logo_h).logo_size()[0]
+        logo_h = max(logo_h * min(1, STAMPED_LOGO_W / wide), 8)
+    head = Letterhead(
+        block.name,
+        block.logo,
+        logo_h,
+        STAMPED_NAME_PT,
+        ("",),  # page numbers only: the return address is at the top already
+        (PAGE_W - HOUSE_MARGIN, PAGE_H - TOP_EDGE + 2),
+        _stamped_returns(block),
+        right=True,
+        contacts=contacts[:3],
+        lines=_wrap_side(side, PAGE_W - HOUSE_MARGIN - HEAD_LEFT),
+        paperless=paperless,
+        later=block.later,
+    )
+    top = max(STAMPED_BODY_TOP, TOP_EDGE + _right_head_height(head) + 10)
+    override = _WINDOW_RECIPIENT.get()
+    lines = override if override is not None else recipient
+    clean = tuple(" ".join(str(x).split()) for x in lines if str(x or "").strip())[:6]
+    return [("letterhead", head), ("address", _stamped_address(clean, top)), *above]
+
+
+def address_cut(recipient) -> bool:
+    """Whether the recipient is too long to show whole on a STAMPED letter."""
+    lines = tuple(" ".join(str(x).split()) for x in recipient if str(x or "").strip())[:6]
+    return _stamped_fit(lines, STAMPED_BODY_TOP)[1]
+
+
+def window_in_zone(recipient=()) -> bool:
+    """Whether Paper mail's envelope window shows the recipient where the
+    STAMPED layout prints it (a letter printed and mailed by hand). One of many
+    lines is printed higher than the window to stay in the zone (#537)."""
+    window = _envelope_window()
+    left, top = float(window["left"]), float(window["top"])
+    lines = tuple(" ".join(str(x).split()) for x in recipient if str(x or "").strip())[:6]
+    block = _stamped_address(lines, STAMPED_BODY_TOP)
+    return (
+        _RETURN_LEFT <= left <= _STAMP_LEFT_MAX
+        and _STAMP_TOP_MIN <= top <= _STAMP_TOP_MAX
+        and block.top >= top - ADDRESS_LEAD / 2
+    )
 
 
 def _clamped(value, low: float, high: float, what: str) -> float:
@@ -853,6 +1346,8 @@ def letter_top(
     side=(),
     name: str | None = None,
     footer=None,
+    later: str = "",
+    paperless: PaperlessBox | None = None,
 ) -> list:
     """The top of a mailed or plain document (D180): the letterhead,
     ``above`` (items between the letterhead and the window, such as a
@@ -863,13 +1358,18 @@ def letter_top(
     * window, single: letterhead at the top, ``above``, the recipient at
       Paper mail's window, the side lines to the right of the window;
     * window, double: the letterhead and return address in the upper window;
+    * stamped: the letterhead and the side lines at the right, both
+      addresses in the zone a print-and-mail service prints them in, and
+      ``above`` with the rest below it (D-ONE-SHEET), and the small
+      ``paperless`` box level with the recipient (drawn in this layout only);
     * plain: letterhead, ``above``, the recipient at the left with the side
       lines at the right, and the document straight after."""
-    import re
-
     head = letterhead(name, footer=footer)
     kind = current_layout()
     (_s, block), *_ = head
+    if kind == STAMPED:
+        block = dataclasses.replace(block, later=later)
+        return _stamped_top(block, above=above, recipient=recipient, side=side, paperless=paperless)
     out: list = []
     window = _envelope_window() if kind == WINDOW else {}
     if window.get("double"):
@@ -903,17 +1403,21 @@ def letter_opening(
     before_subject=(),
     name: str | None = None,
     footer=None,
+    later: str = "",
 ) -> list:
     """The top of a house-style letter: the letterhead, the recipient at the
     envelope window (``recipient``: name and address lines; None for a
     letter that is handed over, not mailed), the date and lines such as
     "CERTIFIED AND REGULAR MAIL" (``before_subject``, bold) beside the
-    window (D180), the subject in bold and "Dear ...,". ``date`` is a date
-    or text. Pass user-typed text through ``plain`` first."""
+    window (D180), the subject in bold and "Dear ...,". ``later`` is the small
+    heading of the letter's later pages. ``date`` is a date or text. Pass user-typed
+    text through ``plain`` first."""
     day = date if isinstance(date, str) else long_date(date)
     if recipient is not None:
         side = [day, *(f"**{line}**" for line in before_subject)]
-        out = letter_top(recipient=recipient, side=side, name=name, footer=footer)
+        names = next((str(x) for x in recipient if str(x or "").strip()), "")
+        later = later or " | ".join(x for x in (names, day) if x)
+        out = letter_top(recipient=recipient, side=side, name=name, footer=footer, later=later)
     else:
         out = [*letterhead(name, footer=footer), ("gap", ""), ("normal", day), ("space", "")]
         for line in before_subject:
@@ -958,7 +1462,10 @@ def letter_closing(signature=None, *, closing: str = "Sincerely,") -> list:
     if signature is None:
         signature = signature_lines()
     out: list = [("normal", closing), ("gap", ""), ("gap", ""), ("gap", "")]
-    return out + [("normal", line) for line in signature if str(line).strip()]
+    out += [("normal", line) for line in signature if str(line).strip()]
+    if current_layout() == STAMPED:  # never a page with only this on it
+        return [("keep", ""), *out, ("keep_end", "")]
+    return out
 
 
 # --- "Prefer to get these by email?" (owner 2026-12-02) ---------------------------------
@@ -1006,6 +1513,10 @@ PREFER_EMAIL_GAP = 12  # space above the box
 _PE_SMALL, _PE_BODY = _TEXT["small"][1], SIZE  # the house sizes (9 pt helper, 11 pt address)
 PE_TITLE = "Save the association money: get these notices by email"
 PE_FEE_TITLE = "Avoid the fee: get statements by email"  # D-PAPERFEE
+# Who the box speaks to (``PreferEmailBox.audience``): "" anyone (both
+# routes), or a home where nobody has activated an account.
+PE_NO_ACCOUNT = "no_account"
+PE_AUDIENCES = ("", PE_NO_ACCOUNT)
 _PE_TITLE_SIZE = 12.5
 
 
@@ -1022,8 +1533,15 @@ class PreferEmailBox:
     ``cost`` what one paper letter costs the association ("$1.06"), or ""
     when not known; ``invite`` the printed address where an owner without a
     sign-in enters the code from their invitation letter ("" when printed
-    invitations are off: then they ask the management office). Drawn in the
-    house fonts only."""
+    invitations are off: then they ask the board). Drawn in the house fonts
+    only.
+
+    ``audience`` fits the box to the home it is mailed to (owner 2026-12-20:
+    a nudge must never lead somewhere that can't help): "no_account" when
+    nobody at the home has an active account (none is needed: send the board
+    your email address, ``contact``; D-NOLOGIN), else "" (sign in and choose
+    email, or activate an account first). A "no_account" box has no QR code: the short
+    link only signs in."""
 
     address: str
     modules: tuple = ()
@@ -1034,9 +1552,15 @@ class PreferEmailBox:
     # paper fee, the short lines saying so (comms.paper_fee.box_lines), in
     # bold under the title; () on every other letter.
     fee: tuple = ()
+    audience: str = ""
+    contact: str = ""
+    # On a statement's own first page (D-ONE-SHEET): the same words in fewer lines.
+    compact: bool = False
 
     def __post_init__(self):
-        for name in ("address", "cost", "invite"):
+        if self.audience not in PE_AUDIENCES:
+            raise ValueError("Unknown audience for the prefer-email box.")
+        for name in ("address", "cost", "invite", "contact"):
             if not isinstance(getattr(self, name), str):
                 raise TypeError(f"The {name} is text.")
         if not isinstance(self.fee, tuple) or not all(isinstance(f, str) for f in self.fee):
@@ -1045,45 +1569,89 @@ class PreferEmailBox:
             QrBlock(self.modules, module_pt=self.module_pt)  # validates the matrix
 
     def lines(self) -> tuple[tuple[str, float, str, float], ...]:
-        """(font, size, text, baseline step) from the top, title first."""
+        """(font, size, text, baseline step) from the top, title first: a long
+        contact or portal address goes on to another line, never cut short."""
+        room = PAGE_W - 2 * HOUSE_MARGIN - (self.qr_side + 12 if self.modules else 0)
+        return tuple(
+            (font, size, line, step)
+            for font, size, text, step in self._words()
+            for line in _wrap_whole(text, size, room, font == "/F2")
+        )
+
+    def _words(self) -> tuple[tuple[str, float, str, float], ...]:
         cost = (
             f"Each paper letter costs the association about {self.cost} to print and mail."
             if self.cost
             else "Each paper letter costs the association postage and printing."
         )
         scan = "or scan the code with your phone's camera." if self.modules else ""
-        signup = (
-            f"No sign-in yet? Use your invitation letter's code at {self.invite},"
-            if self.invite
-            else "No sign-in yet? Ask the association's management office for your invitation,"
-        )
         if self.fee:
             out = [("/F2", _PE_TITLE_SIZE, PE_FEE_TITLE, 15)]
             out += [("/F2", _PE_SMALL + 0.5, line, 12.5) for line in self.fee]
             out.append(("/F1", _PE_SMALL, "", 4))
         else:
             out = [("/F2", _PE_TITLE_SIZE, PE_TITLE, 15), ("/F1", _PE_SMALL, cost, 13)]
+        if self.compact:
+            return (*out, *self._compact_lines())
+        if self.audience == PE_NO_ACCOUNT:
+            # Nobody at the home has an active account: the board switches them on
+            # request, no account needed (D-NOLOGIN), so that comes first.
+            out += [
+                ("/F1", _PE_SMALL, "No account needed: send your email address to", 12),
+                ("/F2", _PE_BODY, self.contact or "a board member", 15),
+                ("/F1", _PE_SMALL, "and ask for these by email.", 12),
+            ]
+            if self.invite:
+                out.append(
+                    (
+                        "/F1",
+                        _PE_SMALL,
+                        "Or activate your account with your invitation letter's code at "
+                        f"{self.invite}.",
+                        12,
+                    )
+                )
+            return tuple(out)
         out += [
-            (
-                "/F1",
-                _PE_SMALL,
-                "To switch, sign in and choose email notices at",
-                12,
-            ),
+            ("/F1", _PE_SMALL, "To switch, sign in and choose email notices at", 12),
             ("/F2", _PE_BODY, self.address, 15),
         ]
         if scan:
             out.append(("/F1", _PE_SMALL, scan, 12))
+        signup = (
+            f"No sign-in yet? Use your invitation letter's code at {self.invite},"
+            if self.invite
+            else "No sign-in yet? Ask the board for your invitation,"
+        )
         out += [
             ("/F1", _PE_SMALL, signup, 12),
-            (
-                "/F1",
-                _PE_SMALL,
-                "then choose email notices.",
-                12,
-            ),
+            ("/F1", _PE_SMALL, "then choose email notices.", 12),
         ]
         return tuple(out)
+
+    def _compact_lines(self) -> list:
+        if self.audience == PE_NO_ACCOUNT:
+            who = self.contact or "a board member"
+            words = [
+                f"No account needed: send your email address to {who} and ask for these by email."
+            ]
+            if drawn_width(words[0], _PE_SMALL) > PAGE_W - 2 * HOUSE_MARGIN:
+                words = [
+                    "No account needed: ask for these by email. Send your email address to",
+                    f"{who}.",
+                ]
+            if self.invite:
+                words.append(
+                    f"Or activate your account with your invitation letter's code at {self.invite}."
+                )
+        else:
+            words = [f"To switch, sign in and choose email notices at {self.address}."]
+            words.append(
+                f"No sign-in yet? Use your invitation letter's code at {self.invite} first."
+                if self.invite
+                else "No sign-in yet? Ask the board for your invitation first."
+            )
+        return [("/F1", _PE_SMALL, line, 11.5) for line in words]
 
     @property
     def qr_side(self) -> float:
@@ -1128,6 +1696,12 @@ def _printed(url: str) -> str:
     if host.startswith("www."):
         host = host[4:]
     return host + parts.path.rstrip("/")
+
+
+def short_address(url: str) -> str:
+    """A full portal address as printed on letters ("example.org/pay"):
+    no scheme, no leading "www.", no trailing slash."""
+    return _printed(url)
 
 
 def portal_address() -> str:
@@ -1194,29 +1768,116 @@ def invite_address() -> str:
     return _printed(settings.PORTAL_BASE_URL.rstrip("/") + reverse("invite_code"))
 
 
-def prefer_email_block(kind: str, fee: tuple = ()) -> PreferEmailBox | None:
+def home_audience(lot) -> str:
+    """``PreferEmailBox.audience`` for a letter to one home: "no_account"
+    when no owner of it has an active account (payments.pay_codes.home_has_login, the
+    same test the statement's pay code uses); else "" (both routes: the
+    paper copy may go to a co-owner who has no sign-in, review SIR-502), as
+    when there is no home or the check can't run."""
+    if lot is None:
+        return ""
+    try:
+        from payments.pay_codes import home_has_login
+
+        return "" if home_has_login(getattr(lot, "pk", lot)) else PE_NO_ACCOUNT
+    except Exception:  # never break a letter on the check: both routes
+        return ""
+
+
+def board_contact() -> str:
+    """How an owner reaches the board, as printed: the sign-in help contact,
+    else the letters' contact (Community settings); "" when neither is set."""
+    try:
+        from community.models import CommunityProfile
+
+        profile = CommunityProfile.get()
+    except Exception:
+        return ""
+    return (profile.signin_help_contact or profile.letter_contact or "").strip()
+
+
+def prefer_email_block(
+    kind: str, fee: tuple = (), *, lot=None, qr: bool = True
+) -> PreferEmailBox | None:
     """``fee``: the paper fee lines of a letter that carries the board's fee
-    (D-PAPERFEE, ``comms.paper_fee``); such a letter always gets the box."""
+    (D-PAPERFEE, ``comms.paper_fee``); such a letter always gets the box.
+    ``lot``: the home the letter goes to, which fits the wording to it
+    (``home_audience``). ``qr``: False on a letter that already carries a QR
+    code (a statement's Pay online code: one code per letter, owner
+    2026-12-20)."""
     if not prefers_email(kind):
         return None
     from core.qr import matrix
 
+    audience = home_audience(lot)
     return PreferEmailBox(
         address=prefer_email_address(),
-        modules=matrix(prefer_email_url()),
+        modules=matrix(prefer_email_url()) if qr and audience != PE_NO_ACCOUNT else (),
         cost=letter_cost_words(),
         invite=invite_address(),
         fee=tuple(fee),
+        audience=audience,
+        contact=board_contact() if audience == PE_NO_ACCOUNT else "",
     )
 
 
-def prefer_email_box(kind: str, fee: tuple = ()) -> list:
+def _contact_email() -> str:
+    """The email address in the board's contact, whole or "": never the end of
+    one that has an unusual character before its "@"."""
+    from django.core.exceptions import ValidationError
+    from django.core.validators import validate_email
+
+    for word in board_contact().split():
+        word = word.strip('()<>[],;:."')
+        if "@" in word:
+            try:
+                validate_email(word)
+            except ValidationError:
+                return ""
+            return word
+    return ""
+
+
+def paperless_box(
+    kind: str, *, lot=None, account: str = "", ask_board: bool = False
+) -> PaperlessBox | None:
+    """The "Go paperless" box for a mailed statement's own first page (owner
+    2026-12-23), in place of the prefer-email box, or None when it can't do
+    that box's work: then the letter keeps the full one. A home where nobody
+    has activated an account writes to the board (no account needed, D-NOLOGIN): the code
+    starts that email, with the account number as its subject. Any other home
+    is led to the short link, as by the full box. ``ask_board``: write to the
+    board whoever has an account (a former owner has nothing to choose there)."""
+    if not prefers_email(kind):
+        return None
+    from urllib.parse import quote
+
+    from core.qr import matrix
+
+    if ask_board or home_audience(lot) == PE_NO_ACCOUNT:
+        where, lead = _contact_email(), "Scan, or write to"
+        if not where:
+            return None
+        url = f"mailto:{quote(where, safe='@')}?subject={quote(f'Email {account}'.strip())}"
+    else:
+        where, lead, url = prefer_email_address(), "Scan, or go to", prefer_email_url()
+    # The least correction: fewer, larger squares read better at this size.
+    box = PaperlessBox(matrix(url, error="l"), lead, where)
+    return box if box.width <= PAPERLESS_MAX_W else None
+
+
+def prefer_email_box(
+    kind: str, fee: tuple = (), *, lot=None, qr: bool = True, compact: bool = False
+) -> list:
     """The box as a paragraph for ``render``, or [] for a letter that goes by
     post whatever the owner chose. The generator puts it after the letter's
     signature (owner request, 0.90.0: below the letter, not above it; a
     statement, which is not signed, after its summary); ``render`` draws it
-    where it is put, whole on one page."""
-    box = prefer_email_block(kind, fee)
+    where it is put, whole on one page. ``compact``: in fewer lines, as every
+    letter that starts on its own first page (STAMPED) has it."""
+    box = prefer_email_block(kind, fee, lot=lot, qr=qr)
+    if box is not None and (compact or current_layout() == STAMPED):
+        box = dataclasses.replace(box, compact=True)
     return [] if box is None else [("prefer_email", box)]
 
 
@@ -1248,6 +1909,21 @@ def _prefer_email_ops(box: PreferEmailBox, x: float, top: float, width: float) -
         ops += ["BT", f"{_num(tx)} {_num(y + 3)} Td", f"{font} {_num(size)} Tf"]
         ops += [f"({_escape(text)}) Tj", "ET"]
     return ops
+
+
+def _wrap_whole(text: str, size: float, width: float, bold: bool) -> list[str]:
+    """``text`` on as many lines as it needs, every character kept: a word
+    wider than the line (a very long address) goes on below."""
+    out: list[str] = []
+    for line in _wrap_measured(text, size, width, all_bold=bold, balance=False):
+        while drawn_width(line, size, bold) > width and len(line) > 1:
+            n = len(line) - 1
+            while n > 1 and drawn_width(line[:n], size, bold) > width:
+                n -= 1
+            out.append(line[:n])
+            line = line[n:]
+        out.append(line)
+    return out
 
 
 def _wrap_measured(
@@ -1294,7 +1970,7 @@ def _wrap_measured(
     return out
 
 
-def _resources(blocks: list[Letterhead]) -> tuple[list[LogoBlock], set[tuple[float, float]]]:
+def _resources(blocks: list) -> tuple[list[LogoBlock], set[tuple[float, float]]]:
     """The pictures and opacities the letterheads need, each once."""
     images: list[LogoBlock] = []
     alphas: set[tuple[float, float]] = set()
@@ -1351,6 +2027,17 @@ def _lines(paragraphs: list, width: float = PAGE_W - 2 * MARGIN) -> list[tuple[s
             if not isinstance(text, Letterhead):
                 raise TypeError("A letterhead paragraph takes a Letterhead (pdf.letterhead).")
             out.append((style, text))
+            continue
+        if style == "signature":
+            if not isinstance(text, SignatureBox):
+                raise TypeError("A signature paragraph takes a SignatureBox.")
+            out.append((style, text))
+            continue
+        if style == "signatures":
+            cells = list(text)
+            if not all(isinstance(c, SignatureCell) for c in cells):
+                raise TypeError("A signatures paragraph takes SignatureCells.")
+            out += [("signature_row", row) for row in _signature_rows(cells, width)]
             continue
         if style == "address":
             if not isinstance(text, AddressBlock):
@@ -1417,9 +2104,15 @@ def _height(style: str, payload, width: float) -> float:
         return 0 if payload.place is not None else payload.height + 4
     if style == "address":
         return payload.box_height
+    if style == "signature":
+        return payload.height + 4
+    if style == "signature_row":
+        return payload.height
     if style == "prefer_email":
         return payload.height + PREFER_EMAIL_GAP
     if style == "qr":
+        if payload.steps:
+            return max(payload.side, _steps_height(payload, width)) + 8
         lines = len(_caption(payload, width))
         return max(payload.side, lines * _CAPTION_LEADING + 4) + 8
     if style in _SHAPES:
@@ -1444,9 +2137,96 @@ def _text_ops(style: str, text: str, x: float, y: float) -> list[str]:
     return ops
 
 
+_STEP_GAP = 26  # between two steps side by side
+_STEP_PT, _STEP_MIN_PT = 15, 9
+_STEP_HEAD, _STEP_ROW = 17, 34  # the heading; a step's two lines
+
+
+def _steps_layout(block: QrBlock, width: float) -> tuple[float, bool, list[str]]:
+    """(size of the large words, whether the steps stand side by side, the
+    small lines below) for a QR code with steps: side by side while the large
+    words stay clearly larger than the text, else one under the other."""
+    room = width - block.side - 12
+    gaps = _STEP_GAP * (len(block.steps) - 1)
+
+    def across(size: float) -> float:
+        return gaps + sum(
+            max(drawn_width(a, _CAPTION_SIZE), drawn_width(b, size, True)) for a, b in block.steps
+        )
+
+    size, beside = float(_STEP_PT), True
+    while size > 12 and across(size) > room:
+        size -= 0.5
+    if across(size) > room:
+        size, beside = float(_STEP_PT), False
+        while size > _STEP_MIN_PT and any(
+            drawn_width(b, size, True) > room for _a, b in block.steps
+        ):
+            size -= 0.5
+    small = [w for line in block.caption[1:] for w in _wrap_measured(line, _CAPTION_SMALL, room)]
+    return size, beside, small
+
+
+def _steps_rows(block: QrBlock, width: float, size: float, beside: bool) -> list[list[str]]:
+    """Each step's large words, on more than one line when a very long address
+    needs it (#547): it is typed by hand, so never cut."""
+    if beside:
+        return [[large] for _lead, large in block.steps]
+    room = width - block.side - 12
+    return [_wrap_whole(large, size, room, True) for _lead, large in block.steps]
+
+
+def _rows_height(rows: list[list[str]], size: float, beside: bool) -> float:
+    if beside:
+        return _STEP_ROW
+    return sum(_STEP_ROW + (len(lines) - 1) * (size + 2) for lines in rows)
+
+
+def _steps_height(block: QrBlock, width: float) -> float:
+    size, beside, small = _steps_layout(block, width)
+    rows = _rows_height(_steps_rows(block, width, size, beside), size, beside)
+    return _STEP_HEAD + rows + 6 + len(small) * (_CAPTION_SMALL + 2) + 2
+
+
+def _steps_ops(block: QrBlock, x: float, top: float, width: float) -> list[str]:
+    size, beside, small = _steps_layout(block, width)
+    room = width - block.side - 12
+    ops: list[str] = []
+
+    def say(text: str, left: float, y: float, points: float, bold: bool = False) -> None:
+        ops.extend(["BT", f"{_num(left)} {_num(y)} Td"])
+        for is_bold, part in [(True, text)] if bold else _segments(text):
+            ops.extend(
+                [f"{'/F2' if is_bold else '/F1'} {_num(points)} Tf", f"({_escape(part)}) Tj"]
+            )
+        ops.append("ET")
+
+    if block.caption:
+        say(fit_text(block.caption[0], _CAPTION_SIZE, room), x, top - 11, _CAPTION_SIZE)
+    y, left = top - _STEP_HEAD, x
+    rows = _steps_rows(block, width, size, beside)
+    for (lead, large), lines in zip(block.steps, rows, strict=True):
+        say(lead, left, y - 12, _CAPTION_SIZE)
+        for n, line in enumerate(lines):
+            say(line, left, y - 28 - n * (size + 2), size, True)
+        if beside:
+            left += _STEP_GAP + max(
+                drawn_width(lead, _CAPTION_SIZE), drawn_width(large, size, True)
+            )
+        else:
+            y -= _rows_height([lines], size, beside)
+    y = top - _STEP_HEAD - _rows_height(rows, size, beside) - 6
+    for line in small:
+        y -= _CAPTION_SMALL + 2
+        say(line, x, y + 2, _CAPTION_SMALL)
+    return ops
+
+
 def _qr_ops(block: QrBlock, x: float, top: float, width: float) -> list[str]:
     ops = _qr_symbol_ops(block.modules, block.module_pt, x, top)
     cx = x + block.side + 12
+    if block.steps:
+        return ops + _steps_ops(block, cx, top, width)
     for i, line in enumerate(_caption(block, width)):
         y = top - 11 - i * _CAPTION_LEADING
         ops += ["BT", f"{_num(cx)} {_num(y)} Td"]
@@ -1492,11 +2272,17 @@ def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]
     heights = [_height(s, p, width) if s != "pagebreak" else 0 for s, p in items]
     pages: list[list] = [[]]
     y = start
+    top = start  # where a later page of the current letter starts
+    tables, head = False, None  # a letter with later pages of its own: its tables too
     for i, (style, payload) in enumerate(items):
+        if style == "letterhead" and not payload.continues:
+            top = start - (LATER_HEAD_H if payload.later else 0)
+            tables, head = bool(payload.later), None
         if style == "pagebreak":
             if pages[-1]:
                 pages.append([])
-                y = start
+                heads = i + 1 < len(items) and items[i + 1][0] == "letterhead"
+                y = start if heads else top
             continue
         if style == "bottom":
             # What follows, up to the next page break, ends at the foot of
@@ -1505,8 +2291,32 @@ def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]
             rest = sum(heights[i + 1 : breaks[0] if breaks else len(items)])
             if y - rest < floor and pages[-1]:
                 pages.append([])
-                y = start
+                y = top
             y = min(y, floor + rest)
+            continue
+        if style == "keep":
+            # What follows, up to and with the first signature, is not split
+            # over two pages (a letter's closing and its signature lines).
+            ends = [
+                j
+                for j in range(i + 1, len(items))
+                if items[j][0].startswith("signature") or items[j][0] == "keep_end"
+            ]
+            if tables and ends:
+                # All of a letter's signatures together, when a page can hold them.
+                last = ends[0]
+                while last + 1 < len(items) and items[last + 1][0] == "signature_row":
+                    last += 1
+                if sum(heights[i + 1 : last + 1]) < (top - floor) * 0.8:
+                    ends = [last]
+            if ends and y - sum(heights[i + 1 : ends[0] + 1]) < floor and pages[-1]:
+                # A few lines of the letter go with them (D-ONE-SHEET): never
+                # a page with only a signature on it.
+                carried = _carry_with_signature(pages[-1])
+                if tables and head and items[i + 1][0] in _TABLE:  # the end of a table
+                    carried = [("rowhead", head, 0.0)]
+                pages.append([])
+                y = _put_back(pages[-1], carried, width, top)
             continue
         if style == "address" and payload.mode != PLAIN:
             # The recipient at the envelope window: its top at the window's
@@ -1514,12 +2324,120 @@ def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]
             # plain copy's recipient just flows.
             y = min(y, PAGE_H - payload.top)
         h = heights[i]
-        if y - h < floor and pages[-1]:
+        if tables and style in ("space", "gap") and y - h < floor:
+            continue  # never a page begun by the space after a paragraph
+        if tables and style in ("subheading", "pagebreak", "box_start"):
+            head = None
+            if style == "subheading" and y - _table_start(items, heights, i) < floor and pages[-1]:
+                pages.append([])
+                y = top
+        elif tables and style == "rowhead" and head is None:
+            head = payload
+        if tables and head and style in _TABLE and y - h < floor and pages[-1]:
+            carried = _carry_table(pages[-1], items, i, head)
             pages.append([])
-            y = start
+            y = _put_back(pages[-1], carried, width, top)
+        elif y - h < floor and pages[-1]:
+            carried = _carry_paragraph(pages[-1], items, i) if style == "para" else []
+            pages.append([])
+            y = _put_back(pages[-1], carried, width, start if style == "letterhead" else top)
         y -= h
         pages[-1].append((style, payload, y))
     return pages
+
+
+def _take(page: list, count: int) -> list:
+    """The last ``count`` lines of a page, taken off it; nothing when that
+    would leave it empty."""
+    if count <= 0 or count >= len(page):
+        return []
+    taken = page[-count:]
+    del page[-count:]
+    return taken
+
+
+def _carry_paragraph(page: list, items: list, i: int) -> list:
+    """Lines that move to the next page with line ``i`` of a paragraph, so
+    no line of it stands alone at the foot or the top of a page."""
+    before = 0
+    while (
+        before < len(page)
+        and page[-1 - before][0] == "para"
+        and items[i - before - 1][0] == ("para")
+    ):
+        before += 1
+    after = 1
+    while i + after < len(items) and items[i + after][0] == "para":
+        after += 1
+    if before == 1:
+        return _take(page, 1)
+    if before >= 2 and after == 1:
+        return _take(page, 1 if before >= 3 else before)
+    return []
+
+
+_TABLE = {"row", "rowhead", "note"}
+_TABLE_ROWS = 3  # a table never leaves fewer lines than this on either page
+
+
+def _table_start(items: list, heights: list, i: int) -> float:
+    """The height of a table's heading, its column heads and its first lines
+    (all of a shorter one), which stay on one page."""
+    total, rows = heights[i], 0
+    for j in range(i + 1, len(items)):
+        if items[j][0] not in _TABLE or rows >= _TABLE_ROWS:
+            break
+        total += heights[j]
+        rows += items[j][0] == "row"
+    return total
+
+
+def _carry_table(page: list, items: list, i: int, head: str) -> list:
+    """What goes on top of the next page when a table breaks before line
+    ``i``: its column heads again, then as many lines as it takes for no
+    entry to be cut in two and no page to hold only an end of the table; all
+    of the table when too little of it would stay behind."""
+    after = 0
+    while i + after < len(items) and items[i + after][0] in _TABLE:
+        after += 1
+    count = max(_TABLE_ROWS - after, 0)
+    line = items[i][1] if not count else page[-count][1] if count < len(page) else ""
+    while count < len(page) and line.startswith(" ") and page[-1 - count][0] in _TABLE:
+        count += 1  # a further line of one entry, or a total, stays with what is above it
+        line = page[-count][1]
+    n = 0
+    while n < len(page) and page[-1 - n][0] in _TABLE:
+        n += 1
+    rows = sum(1 for s, _p, _y in page[len(page) - n : len(page) - count] if s == "row")
+    if rows < _TABLE_ROWS and n < len(page) and page[-1 - n][0] == "subheading":
+        return _take(page, n + 1)
+    return [("rowhead", head, 0.0), *_take(page, count)]
+
+
+def _carry_with_signature(page: list) -> list:
+    """The end of the last paragraph on ``page`` (two lines, or all of a
+    paragraph of three or fewer; with a paragraph of one line, the end of the
+    one before it too), to go with a closing and its signatures."""
+    count, lines = 0, 0
+    while lines < 2:
+        space = count
+        while space < len(page) and page[-1 - space][0] in ("space", "gap", "keep"):
+            space += 1
+        run = 0
+        while space + run < len(page) and page[-1 - space - run][0] == "para":
+            run += 1
+        if not run:
+            break
+        taken = run if run <= 3 else 2
+        count, lines = space + taken, lines + taken
+    return _take(page, count)
+
+
+def _put_back(page: list, carried: list, width: float, y: float) -> float:
+    for style, payload, _y in carried:
+        y -= _height(style, payload, width)
+        page.append((style, payload, y))
+    return y
 
 
 def _page_ops(lines: list, margin: float, open_box: float | None, images: dict | None = None):
@@ -1559,6 +2477,10 @@ def _page_ops(lines: list, margin: float, open_box: float | None, images: dict |
                 ops += _letterhead_ops(payload, margin, y + 2, width, image)
         elif style == "address":
             ops += _address_ops(payload, y + payload.box_height, margin)
+        elif style == "signature":
+            ops += _signature_box_ops(payload, margin, y + 2, images.get(id(payload.logo)))
+        elif style == "signature_row":
+            ops += _signature_row_ops(payload, margin, y + payload.height)
         elif style == "prefer_email":
             ops += _prefer_email_ops(payload, margin, y + payload.height, width)
         elif style in ("gap", "space"):
@@ -1571,12 +2493,52 @@ def _page_ops(lines: list, margin: float, open_box: float | None, images: dict |
     return background + ops, None
 
 
+def tidy_step(
+    paragraphs: list, *, margin: float = HOUSE_MARGIN, steps: tuple = _TIGHT_STEPS
+) -> dict | None:
+    """The loosest spacing in which a letter takes fewer pages (D-ONE-SHEET):
+    None (the usual one) unless a little less space saves a whole page, so a
+    few lines never spill onto a page of their own."""
+    pages = page_count(paragraphs, margin=margin)
+    if pages > 1:
+        for step in steps:
+            with tightened(step):
+                if page_count(paragraphs, margin=margin) < pages:
+                    return step
+    return None
+
+
+@contextlib.contextmanager
+def tightened(step: dict | None):
+    """Lay out what is made inside this block in ``step``'s spacing."""
+    token = _TIGHT.set(step)
+    try:
+        yield
+    finally:
+        _TIGHT.reset(token)
+
+
+def tidied(paragraphs: list, *, margin: float = HOUSE_MARGIN):
+    """The spacing a letter on its own first page (STAMPED) is printed in: the
+    loosest that saves a page, for one with tables the lines only. Any other
+    copy, and one whose spacing is already chosen, stays as it is."""
+    paragraphs = list(paragraphs)
+    here = next((p for s, p in paragraphs if s == "letterhead"), None)
+    if _TIGHT.get() is not None or here is None or not getattr(here, "right", False):
+        return contextlib.nullcontext()
+    tables = any(style == "rowhead" for style, _p in paragraphs)
+    steps = STATEMENT_STEPS if tables else _TIGHT_STEPS
+    return tightened(tidy_step(paragraphs, margin=margin, steps=steps))
+
+
 def page_count(paragraphs: list, *, margin: float = HOUSE_MARGIN) -> int:
     """How many pages ``paragraphs`` take (to choose a layout before rendering)."""
     return len(_layout(_lines(paragraphs, PAGE_W - 2 * margin), margin))
 
 
-def _image_names(images: list[LogoBlock], blocks: list[Letterhead]) -> dict:
+def _image_names(images: list[LogoBlock], blocks: list) -> dict:
+    """Each picture's resource name, keyed by the picture (a letterhead's logo,
+    a signature box's or a placed image's picture)."""
     names = {}
     for block in blocks:
         if isinstance(block.logo, LogoBlock):
@@ -1600,11 +2562,21 @@ def render(
     (small text, **bold** allowed), "row" / "rowhead" (compact fixed-width
     table rows); shapes "gap", "rule", "cut" (dashed tear-off line),
     "box_start" / "box_end" (a shaded box around the lines between),
-    "bottom" (what follows ends at the foot of the page) and "qr" with a
+    "bottom" (what follows ends at the foot of the page), "keep" (what follows,
+    with the first signature after it or the "keep_end" that closes it, stays
+    on one page) and "qr" with a
     ``QrBlock`` instead of text. "letterhead" takes what ``letterhead()``
-    returns: the association's logo and name on one line (D126, 0.52.0)."""
+    returns: the association's logo and name on one line (D126, 0.52.0).
+
+    A letter that starts on its own first page (STAMPED) is set a little closer
+    when that saves a page (``tidied``)."""
+    with tidied(paragraphs, margin=margin):
+        return _render(paragraphs, title, margin)
+
+
+def _render(paragraphs: list, title: str, margin: float) -> bytes:
     items = _lines(list(paragraphs), PAGE_W - 2 * margin)
-    blocks = [p for s, p in items if s == "letterhead"]
+    blocks = [p for s, p in items if s in ("letterhead", "signature")]
     images, alphas = _resources(blocks)
     names = _image_names(images, blocks)
     pages = _layout(items, margin)
@@ -1612,8 +2584,64 @@ def render(
     open_box = None
     for page_lines, footer in zip(pages, _footers(pages), strict=True):
         ops, open_box = _page_ops(page_lines, margin, open_box, names)
-        streams.append(ops + _footer_ops(footer, margin))
+        later = _later_ops(page_lines, margin, pages) if footer else []
+        streams.append(ops + later + _footer_ops(footer, margin))
     return _document(streams, PAGE_W, PAGE_H, title, images=images, alphas=alphas)
+
+
+@dataclass(frozen=True)
+class Spot:
+    """Where a ``SignatureBox`` landed: page (1-based) and its box in points
+    from the page's bottom-left corner."""
+
+    key: int
+    page: int
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+def render_with_spots(
+    paragraphs: list, *, title: str = "Letter", margin: float = HOUSE_MARGIN
+) -> tuple[bytes, list[Spot]]:
+    """``render``, and where each empty ``SignatureBox`` landed (the same
+    layout: the spots are read from the pages that were drawn)."""
+    items = _lines(list(paragraphs), PAGE_W - 2 * margin)
+    pages = _layout(items, margin)
+    spots = [
+        Spot(p.key, n, float(margin), float(y + 2), float(p.width), float(p.height))
+        for n, page in enumerate(pages, start=1)
+        for style, p, y in page
+        if style == "signature" and p.logo is None
+    ]
+    spots += [
+        Spot(
+            cell.box.key,
+            n,
+            float(margin + i * (p.width + p.gutter)),
+            float(y + p.height - p.box_height - 2 - p.stamp_height),
+            float(cell.box.width),
+            float(cell.box.height + p.stamp_height),
+        )
+        for n, page in enumerate(pages, start=1)
+        for style, p, y in page
+        if style == "signature_row"
+        for i, cell in enumerate(p.cells)
+    ]
+    spots.sort(key=lambda s: s.key)
+    return render(paragraphs, title=title, margin=margin), spots
+
+
+def _signature_box_ops(box: SignatureBox, x: float, bottom: float, image: str | None) -> list:
+    ops: list[str] = []
+    if box.logo is not None and image:
+        w, h = fit_box(box.logo, box.width, box.height - 2)
+        ops += ["q", f"{_num(w)} 0 0 {_num(h)} {_num(x)} {_num(bottom + 1)} cm", f"{image} Do", "Q"]
+    if box.line:
+        ops += ["q", "0.5 G", "0.5 w", f"{_num(x)} {_num(bottom)} m"]
+        ops += [f"{_num(x + box.width)} {_num(bottom)} l", "S", "Q"]
+    return ops
 
 
 def fit_one_page(
@@ -1647,6 +2675,30 @@ def fit_one_page(
         return render(attempts[-1], title=title, margin=margin)
     finally:
         _TIGHT.reset(token)
+
+
+def _later_ops(page_lines: list, margin: float, pages: list) -> list[str]:
+    """The small heading of a letter's second and later pages."""
+    head = None
+    for page in pages:
+        here = next((p for s, p, _y in page if s == "letterhead"), None)
+        if here is not None and not here.continues:
+            head = here
+        if page is page_lines:
+            break
+    else:
+        return []
+    if head is None or not head.later or here is not None:
+        return []
+    y = PAGE_H - TOP_EDGE - 6
+    return _placed_ops(
+        [
+            Text(margin, y, fit_text(head.later, FOOTER_SIZE, PAGE_W - 2 * margin), FOOTER_SIZE),
+            Line(margin, y - 5, PAGE_W - margin, y - 5),
+        ],
+        PAGE_W,
+        PAGE_H,
+    )
 
 
 def _footers(pages: list) -> list:
@@ -1689,7 +2741,7 @@ def footer_items(lines, number: int, total: int, margin: float = MARGIN) -> list
     association's contact lines (centred, joined by " | ") and, on a
     document of more than one page, "Page x of n" at the right."""
     y = footer_baseline(margin)
-    items: list = [Line(margin, y + 10, PAGE_W - margin, y + 10)]
+    items: list = []
     page = f"Page {number} of {total}" if total > 1 else ""
     room = PAGE_W - 2 * margin - (2 * text_width(page, FOOTER_SIZE) + 24 if page else 0)
     text = fit_text(" | ".join(str(x) for x in lines), FOOTER_SIZE, max(room, 40))
@@ -1697,6 +2749,8 @@ def footer_items(lines, number: int, total: int, margin: float = MARGIN) -> list
         items.append(Text(PAGE_W / 2, y, text, size=FOOTER_SIZE, align="center"))
     if page:
         items.append(Text(PAGE_W - margin, y, page, size=FOOTER_SIZE, align="right"))
+    if items:  # never a line with nothing under it
+        items.insert(0, Line(margin, y + 10, PAGE_W - margin, y + 10))
     return items
 
 
@@ -1714,10 +2768,12 @@ def _document(
     title: str,
     images: list[LogoBlock] | None = None,
     alphas: set | None = None,
+    serif: bool = False,
 ) -> bytes:
     """Assemble pages (each a list of content-stream operators) into a PDF.
     ``images`` are drawn by the operators as ``/Im1``, ``/Im2``...; ``alphas``
-    are the (fill, stroke) opacities a vector logo sets with ``gs``."""
+    are the (fill, stroke) opacities a vector logo sets with ``gs``. ``serif``
+    adds Times (/F5), its bold (/F6) and its italic (/F7)."""
     objects: list[bytes] = []
 
     def add(obj: bytes) -> int:
@@ -1732,6 +2788,14 @@ def _document(
     mono_bold = add(
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>"
     )
+    more = ""
+    if serif:
+        for key, face in (("F5", "Times-Roman"), ("F6", "Times-Bold"), ("F7", "Times-Italic")):
+            extra = add(
+                f"<< /Type /Font /Subtype /Type1 /BaseFont /{face} "
+                "/Encoding /WinAnsiEncoding >>".encode()
+            )
+            more += f" /{key} {extra} 0 R"
     xobjects = ""
     names = []
     for n, logo in enumerate(images or [], start=1):
@@ -1781,7 +2845,7 @@ def _document(
                 (
                     f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox {box} "
                     f"/Resources << /Font << /F1 {font} 0 R /F2 {bold} 0 R /F3 {mono} 0 R "
-                    f"/F4 {mono_bold} 0 R >>{xobjects} >> /Contents {content} 0 R >>"
+                    f"/F4 {mono_bold} 0 R{more} >>{xobjects} >> /Contents {content} 0 R >>"
                 ).encode()
             )
         )
@@ -1906,19 +2970,21 @@ _WIDTHS = {
 
 def safe_text(text: str) -> str:
     """``text`` as it will print: one line, typographic characters kept where
-    the PDF fonts have them, anything else outside Latin-1 replaced by "?"."""
-    text = " ".join(str(text or "").split())
-    text = "".join(_WINANSI.get(c, c) for c in text)
-    return "".join(
-        c if (32 <= ord(c) < 127 or 160 <= ord(c) < 256 or c in _WINANSI.values()) else "?"
-        for c in text
-    )
+    the PDF fonts have them, an accent they lack taken off its letter,
+    anything else outside Latin-1 replaced by "?"."""
+    return _fold_text(" ".join(str(text or "").split()))
 
 
 def text_width(text: str, size: float, bold: bool = False) -> float:
     """Printed width of one line of ``text`` in points."""
     widths = _WIDTHS[bool(bold)]
     return sum(widths.get(c, 556) for c in safe_text(text)) * size / 1000
+
+
+def drawn_width(text: str, size: float, bold: bool = False) -> float:
+    """The width of a text as it stands in a PDF, every space counted."""
+    widths = _WIDTHS[bool(bold)]
+    return sum(widths.get(c, 556) for c in text) * size / 1000
 
 
 def fit_text(text: str, size: float, width: float, bold: bool = False) -> str:
@@ -1943,7 +3009,9 @@ def wrap_text(text: str, size: float, width: float, bold: bool = False) -> list[
             continue
         if current:
             lines.append(current)
-        current = word if text_width(word, size, bold) <= width else fit_text(word, size, width)
+        current = (
+            word if text_width(word, size, bold) <= width else fit_text(word, size, width, bold)
+        )
     if current or not lines:
         lines.append(current)
     return lines
@@ -2008,6 +3076,27 @@ class Rect:
     def __post_init__(self):
         for name in ("x", "y", "w", "h"):
             _real(getattr(self, name), name)
+
+
+@dataclass(frozen=True)
+class PlacedImage:
+    """A picture (``LogoBlock`` pixels) fitted into a w x h box whose
+    bottom-left corner is at (x, y), keeping its shape, resting on the box's
+    foot at its left (D-ESIGN-ART: a signature stamped on a page)."""
+
+    x: float
+    y: float
+    w: float
+    h: float
+    logo: LogoBlock
+
+    def __post_init__(self):
+        for name in ("x", "y", "w", "h"):
+            _real(getattr(self, name), name)
+        if not (4 <= self.w <= 1224 and 4 <= self.h <= 1224):
+            raise ValueError("A picture's box is 4 to 1224 points each way.")
+        if not isinstance(self.logo, LogoBlock):
+            raise TypeError("A placed picture is a LogoBlock.")
 
 
 @dataclass(frozen=True)
@@ -2098,6 +3187,13 @@ def _placed_ops(items, width: float, height: float, images: dict | None = None) 
             ops += _prefer_email_ops(item.box, item.x, item.top, item.width)
         elif isinstance(item, PlacedQr):
             ops += _qr_symbol_ops(item.block.modules, item.block.module_pt, item.x, item.top)
+        elif isinstance(item, PlacedImage):
+            w, h = fit_box(item.logo, item.w, item.h)
+            if not (item.x >= -1 and item.x + w <= width + 1 and -1 <= item.y <= height + 1):
+                raise ValueError("A picture is outside the page.")
+            name = (images or {}).get(id(item.logo), "/Im1")
+            ops += ["q", f"{_num(w)} 0 0 {_num(h)} {_num(item.x)} {_num(item.y)} cm"]
+            ops += [f"{name} Do", "Q"]
         elif isinstance(item, Stroke):
             ops += ["q", f"{_num(item.gray)} G", f"{_num(item.width)} w"]
             ops += [f"{_num(item.x1)} {_num(height - item.y1)} m"]
@@ -2110,7 +3206,7 @@ def _placed_ops(items, width: float, height: float, images: dict | None = None) 
         else:
             raise TypeError(
                 "A placed page holds Text, Line, Rect, Bars, Placed, Stroke, PlacedQr, "
-                "PlacedLetterhead and PlacedPreferEmail items only."
+                "PlacedLetterhead, PlacedPreferEmail and PlacedImage items only."
             )
     return ops
 
@@ -2126,6 +3222,7 @@ def render_placed(
     if not (72 <= width <= 1224 and 72 <= height <= 1224):
         raise ValueError("Unsupported page size.")
     blocks = [i.block for page in pages or [] for i in page if isinstance(i, PlacedLetterhead)]
+    blocks += [i for page in pages or [] for i in page if isinstance(i, PlacedImage)]
     images, alphas = _resources(blocks)
     names = _image_names(images, blocks)
     streams = [_placed_ops(items, width, height, names) for items in (pages or [[]])]
@@ -2134,25 +3231,32 @@ def render_placed(
 
 def _part_blocks(part) -> list:
     kind, payload = part[0], part[1]
+    if kind == "ops":
+        return []
     if kind == "placed":
-        return [i.block for page in payload for i in page if isinstance(i, PlacedLetterhead)]
+        items = [i for page in payload for i in page]
+        heads = [i.block for i in items if isinstance(i, PlacedLetterhead)]
+        return heads + [i for i in items if isinstance(i, PlacedImage)]
     margin = part[2]
-    return [p for s, p in _lines(payload, PAGE_W - 2 * margin) if s == "letterhead"]
+    return [p for s, p in _lines(payload, PAGE_W - 2 * margin) if s in ("letterhead", "signature")]
 
 
 def part_pages(part) -> int:
     """Pages one part of ``render_parts`` takes."""
-    if part[0] == "placed":
+    if part[0] in ("placed", "ops"):
         return len(part[1])
-    return page_count(part[1], margin=part[2])
+    with tidied(part[1], margin=part[2]):
+        return page_count(part[1], margin=part[2])
 
 
 def render_parts(parts: list, *, title: str = "Letter") -> bytes:
     """One US Letter PDF made of parts in order (owner 2026-12-02: a mailed
     letter with its enclosure in one envelope): ("placed", pages) as
     ``render_placed`` takes them, ("flow", paragraphs, margin) as ``render``
-    takes them. Each part keeps its own letterhead, footer and page numbers;
-    an empty placed page is a blank page (duplex padding)."""
+    takes them, ("ops", pages) pages already drawn as content-stream
+    operators (``flow_pages``, ``governance.amendment_booklet``). Each part
+    keeps its own letterhead, footer and page numbers; an empty placed page
+    is a blank page (duplex padding)."""
     if not parts:
         raise ValueError("A document needs at least one part.")
     blocks = [b for part in parts for b in _part_blocks(part)]
@@ -2163,14 +3267,19 @@ def render_parts(parts: list, *, title: str = "Letter") -> bytes:
         if part[0] == "placed":
             streams += [_placed_ops(items, PAGE_W, PAGE_H, names) for items in part[1]]
             continue
+        if part[0] == "ops":
+            streams += [list(page) for page in part[1]]
+            continue
         if part[0] != "flow":
             raise ValueError("Unknown part.")
         margin = part[2]
-        pages = _layout(_lines(part[1], PAGE_W - 2 * margin), margin)
-        open_box = None
-        for page_lines, footer in zip(pages, _footers(pages), strict=True):
-            ops, open_box = _page_ops(page_lines, margin, open_box, names)
-            streams.append(ops + _footer_ops(footer, margin))
+        with tidied(part[1], margin=margin):
+            pages = _layout(_lines(part[1], PAGE_W - 2 * margin), margin)
+            open_box = None
+            for page_lines, footer in zip(pages, _footers(pages), strict=True):
+                ops, open_box = _page_ops(page_lines, margin, open_box, names)
+                later = _later_ops(page_lines, margin, pages) if footer else []
+                streams.append(ops + later + _footer_ops(footer, margin))
     return _document(streams, PAGE_W, PAGE_H, title, images=images, alphas=alphas)
 
 
@@ -2184,3 +3293,40 @@ def render_positioned(pages: list, *, title: str = "Document") -> bytes:
             raise TypeError("A page holds Placed text and Stroke lines only.")
     streams = [_placed_ops(page, PAGE_W, PAGE_H) for page in pages]
     return _document(streams, PAGE_W, PAGE_H, title)
+
+
+# --- Pages drawn by their caller (the amendment booklet, owner 2026-12-21) -----------------
+
+
+def flow_pages(paragraphs: list, *, margin: float = HOUSE_MARGIN) -> list[list[str]]:
+    """``render``'s pages as content-stream operators, with their footers, to
+    join pages a caller draws itself in one ("ops", pages) part. Letterheads
+    are not allowed here (they need the document's pictures)."""
+    if any(style == "letterhead" for style, _ in paragraphs):
+        raise ValueError("flow_pages takes no letterhead.")
+    if any(style == "signature" and box.logo is not None for style, box in paragraphs):
+        raise ValueError("flow_pages takes no signature picture.")
+    pages = _layout(_lines(list(paragraphs), PAGE_W - 2 * margin), margin)
+    out, open_box = [], None
+    for page_lines, footer in zip(pages, _footers(pages), strict=True):
+        ops, open_box = _page_ops(page_lines, margin, open_box, {})
+        out.append(ops + _footer_ops(footer, margin))
+    return out
+
+
+def render_pages(pages: list[list[str]], *, title: str = "Document") -> bytes:
+    """US Letter PDF bytes from pages already drawn as operators (fonts /F1
+    Helvetica, /F2 Helvetica-Bold, /F3 Courier, /F4 Courier-Bold)."""
+    if not pages:
+        raise ValueError("A document needs at least one page.")
+    return _document([list(p) for p in pages], PAGE_W, PAGE_H, title)
+
+
+def escape(text: str) -> str:
+    """``text`` made safe for a PDF string literal (as it will print)."""
+    return _escape(safe_text(text))
+
+
+def qr_ops(block: QrBlock, x: float, top: float) -> list[str]:
+    """A QR code's operators, its quiet zone's top-left at (x, top) from the bottom."""
+    return _qr_symbol_ops(block.modules, block.module_pt, x, top)

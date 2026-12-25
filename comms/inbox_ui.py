@@ -664,7 +664,7 @@ def pending_addresses(user) -> list[dict]:
                 "email_id": proposal.email_id,
                 "mine": action.proposed_by_id == user.pk,
                 "may_decide": policy.can(user, "inbox.save_address_approve")
-                and action.proposed_by_id != user.pk,
+                and delayed.could_agree(action, user),
                 "by": delayed.name(action.proposed_by),
                 "at": action.proposed_at,
             }
@@ -794,6 +794,7 @@ TOPIC_DEFAULT = {
     InboxTopicKind.FINANCE: "request",
     InboxTopicKind.RECORDS: "records",
     InboxTopicKind.GENERAL: "topic",
+    InboxTopicKind.BILLS: "request",
 }
 
 
@@ -839,9 +840,16 @@ def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
     if not text and email.attachments_only:
         text = "(attachments only)"
     subject = " ".join((email.subject or "").split())[:200] or "Email to the association"
-    request_type = "billing" if email.topic_kind == InboxTopicKind.FINANCE else "general"
+    billing = (InboxTopicKind.FINANCE, InboxTopicKind.BILLS)
+    request_type = "billing" if email.topic_kind in billing else "general"
     lot_id = lots[0].pk if len(lots) == 1 else None
     person_id = person.pk if person is not None else None
+    from comms import inbox_documents
+
+    if inbox_documents.sent_on(email):
+        # D-EMAIL-DOC: the board or the manager sent it on for an owner:
+        # never the sender's own name or home.
+        lot_id = person_id = None
     if kind == "arc":
         # 0.71.0: a blank paper application matched by its reference names the
         # home (and the owner) it was printed for. Only a prefill: the person
@@ -853,7 +861,7 @@ def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
         if paper is not None:
             lot_id = paper["lot_id"]
             person_id = person_id or paper["person_id"]
-    return {
+    values = {
         "kind": kind,
         "person": person_id,
         "lot": lot_id,
@@ -861,7 +869,19 @@ def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
         "title": subject,
         "description": text,
         "request_type": request_type,
+        "project_type": "",
     }
+    if kind == "arc":
+        # D-EMAIL-DOC: what was read in the email and its files. The words
+        # stay the sender's own; the home and person only where nothing surer
+        # is known.
+        read = inbox_documents.arc_values(email, actor, lot_id=lot_id)
+        values["title"] = read.get("title") or subject
+        values["project_type"] = read.get("project_type", "")
+        values["lot"] = lot_id or read.get("lot")
+        values["person"] = person_id or read.get("person")
+        values["from_files"] = bool(read)
+    return values
 
 
 def _copy_attachments(email: InboundEmail, obj, actor, request) -> int:
@@ -890,7 +910,7 @@ def _copy_attachments(email: InboundEmail, obj, actor, request) -> int:
                     upload,
                     actor=actor,
                     label="From email",
-                    allowed={"pdf", "png", "jpg", "jpeg"},
+                    allowed={"pdf", "png", "jpg", "jpeg", "docx", "txt"},
                     request=request,
                 )
             copied += 1
@@ -909,7 +929,48 @@ def trusted_people(email: InboundEmail) -> list:
 def make_new_item(email: InboundEmail, kind: str, actor, *, data: dict, request=None):
     """Save the new item the person filled in (the Save button). Returns the
     item. Records ``InboxAction(new_item)``: the email is part of the item
-    from now on (a record, never deleted)."""
+    from now on (a record, never deleted). Once per email: a second press of
+    Save, or two people at once, never make two items."""
+    from comms import inbox_staff_reply
+
+    policy.require(actor, "inbox.act")
+    if kind in NEW_KINDS:
+        policy.require(actor, NEW_KINDS[kind][1])
+        _refuse_own_household(actor, data.get("person") or 0, request)
+    with transaction.atomic():
+        inbox_staff_reply._lock(email.pk)
+        return _make_new_item(email, kind, actor, data=data, request=request)
+
+
+def _refuse_own_household(actor, person_id, request) -> None:
+    """Said before the transaction the item is saved in: refused inside it, the
+    audit's record of the refusal went with it (catch-up #499). The services
+    check again."""
+    from community.models import Person
+    from core import conflicts
+    from core.policy import roles_for
+
+    person = Person.objects.for_user(actor).filter(pk=person_id).first()
+    if person is None:
+        return
+    if roles_for(actor).person_id == person.pk or conflicts.shares_a_home(actor, person):
+        conflicts.audit_refusal(actor, person, area="Inbox", action="new_item", request=request)
+        raise InboxUIError(
+            "This email is about your own home, so you can't make it into an item. "
+            "Another board member will need to do it."
+        )
+
+
+ON_AN_ITEM = "This email is already part of an item."
+
+
+def on_an_item(email: InboundEmail) -> bool:
+    from comms.inbox import current_state
+
+    return current_state(email) == InboxState.ON_THREAD
+
+
+def _make_new_item(email: InboundEmail, kind: str, actor, *, data: dict, request=None):
     from comms.inbox import current_state
     from community.models import Lot, Person
 
@@ -917,8 +978,11 @@ def make_new_item(email: InboundEmail, kind: str, actor, *, data: dict, request=
     if kind not in NEW_KINDS:
         raise InboxUIError("Choose the type of item.")
     policy.require(actor, NEW_KINDS[kind][1])
-    if current_state(email) == InboxState.JUNK_DELETED:
+    state = current_state(email)
+    if state == InboxState.JUNK_DELETED:
         raise InboxUIError("This email was deleted.")
+    if state == InboxState.ON_THREAD:
+        raise InboxUIError(ON_AN_ITEM)
     person = Person.objects.for_user(actor).filter(pk=data.get("person") or 0).first()
     if person is None:
         raise InboxUIError("Choose the person this is for.")
@@ -1018,7 +1082,16 @@ def item_url(kind: str, pk) -> str:
 
     from comms.threads import DETAIL_URLS
 
-    name = DETAIL_URLS.get(kind) or {"records_request": "records_request_detail"}.get(kind)
+    name = DETAIL_URLS.get(kind) or {
+        "records_request": "records_request_detail",
+        # D-EMAIL-DOC: what an email's file was filed as.
+        "bill": "invoice_bill",
+        "document": "document_detail",
+        "contract": "contract_detail",
+        "vendor": "renewal_vendor",
+        "policy": "renewal_policy",
+        "bank_import": "bank_import_review",
+    }.get(kind)
     if not name or pk is None:
         return ""
     try:
@@ -1196,6 +1269,7 @@ def settings_context(user) -> dict:
         "topics": list(InboxTopicAddress.objects.all()),
         "topic_kinds": InboxTopicKind.choices,
         "domain": domain,
+        "ai_ready": _ai_ready(),
         "blocks": list(InboxBlockedSender.objects.filter(unblocked_at__isnull=True)),
         # Tags (0.73.0): active first, then archived.
         "tags": sorted(InboxTag.objects.all(), key=lambda t: (not t.active, t.name_key)),
@@ -1211,6 +1285,12 @@ def settings_context(user) -> dict:
         "item_kinds": _rule_item_kinds(),
         "replies": list(InboxSavedReply.objects.all()),
     }
+
+
+def _ai_ready() -> bool:
+    from documents.add_document import ai_ready
+
+    return ai_ready()
 
 
 def _rule_item_kinds() -> list[tuple[str, str]]:
@@ -1280,6 +1360,23 @@ def _reply_local() -> str:
 LOCAL_PART_CHARS = set("abcdefghijklmnopqrstuvwxyz0123456789.-_")
 
 
+def set_topic_reading(topic: InboxTopicAddress, *, on: bool, actor, request=None):
+    """D-EMAIL-DOC: whether mail sent to this address from now on is read by
+    the AI service (comms.inbox_documents). Mail already here is not."""
+    policy.require(actor, "inbox.configure")
+    if bool(topic.read_since) == on:
+        return topic
+    if on and not _ai_ready():
+        raise InboxUIError(
+            "Reading needs a Gemini key on a paid Google plan: confirm it on Outside service "
+            "costs first."
+        )
+    topic.read_since = timezone.now() if on else None
+    topic.save(update_fields=["read_since"])
+    _audit_topic(topic, actor, request)
+    return topic
+
+
 def add_topic(*, local_part: str, kind: str, label: str = "", actor, request=None):
 
     policy.require(actor, "inbox.configure")
@@ -1323,6 +1420,7 @@ def _audit_topic(topic, actor, request) -> None:
             "kind": topic.kind,
             "active": topic.active,
             "arc_reviewers_see": topic.arc_reviewers_see,
+            "read_by_ai": bool(topic.read_since),
         },
     )
 
@@ -1340,7 +1438,7 @@ def published_topics() -> list[tuple[str, str]]:
         return []
     return [
         (f"{t.local_part}@{domain}", t.label or t.get_kind_display())
-        for t in InboxTopicAddress.objects.filter(active=True)
+        for t in InboxTopicAddress.objects.filter(active=True).exclude(kind=InboxTopicKind.BILLS)
     ]
 
 
@@ -1394,7 +1492,8 @@ def _purge_pending(user) -> list[dict]:
                 "months": r.months,
                 "by": delayed.name(r.actor),
                 "lapses": delayed.expires_at(pending),
-                "may_decide": policy.can(user, "inbox.purge_approve") and r.actor_id != user.pk,
+                "may_decide": policy.can(user, "inbox.purge_approve")
+                and delayed.could_agree(pending, user),
             }
         )
     return out
@@ -1411,6 +1510,7 @@ def register_delayed() -> None:
             area="Inbox",
             agree_needs_fresh=True,
             rule_key=SAVE_ADDRESS_RULE,
+            agree_permission="inbox.save_address_approve",
         ),
     )
     from comms import inbox_receive

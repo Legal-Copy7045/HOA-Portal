@@ -203,12 +203,12 @@ def pay_saved_bank(request, lot_id):
 @login_required
 @require_POST
 def saved_bank_remove(request, lot_id):
-    """A payer of the account removes its saved bank (D-SAVED-BANK)."""
+    """A payer of the account removes its saved bank (D-SAVED-BANK), also
+    while online payments are off or unavailable (catch-up #399)."""
     from payments import saved_bank
 
     policy.require(request.user, "payments.pay")
-    _available_or_404()
-    lot = _lot_for_payer(request, lot_id)
+    lot = _lot_for_payer(request, lot_id)  # also while online payments are off (#482)
     try:
         saved_bank.remove(request.user, lot, request=request)
     except saved_bank.SavedBankError as exc:
@@ -233,6 +233,23 @@ def _own_checkout(request, pk) -> PendingCheckout:
     return checkout
 
 
+def _went_through(checkout) -> bool:
+    """The cancel address is only a hint too: the payment may have been made in
+    another tab, so Stripe is asked before "nothing was charged" (#399). True also
+    when there was no answer: the payment's own page then says it is waiting."""
+    if checkout.state in (CheckoutState.OPEN, CheckoutState.PROCESSING):
+        flow.check(checkout)
+        checkout.refresh_from_db()
+        if getattr(checkout, "not_answered", False):
+            return True
+    return checkout.state in (
+        CheckoutState.PAID,
+        CheckoutState.PROCESSING,
+        CheckoutState.MISMATCH,
+        CheckoutState.UNREACHABLE,  # its own page says it was not found
+    )
+
+
 @login_required
 def pay_return(request, pk):
     """Where Stripe sends the payer back. Only a hint to check now: the
@@ -242,7 +259,7 @@ def pay_return(request, pk):
     _available_or_404()
     checkout = _own_checkout(request, pk)
     session_id = request.GET.get("session_id", "")
-    if request.GET.get("cancelled"):
+    if request.GET.get("cancelled") and not _went_through(checkout):
         messages.info(request, "Payment canceled. Nothing was charged.")
         # Back to the one-time payment it came from, at the panel (2026-12-02).
         return redirect(hub.option_url(checkout.lot_id, hub.PAY))
@@ -314,19 +331,19 @@ def refund_receipt(request, pk):
     )
     payment = event.payment
     roles = policy.roles_for(request.user)
-    if not policy.can(request.user, "finance.view"):
-        from ledger.accounts import current_account_id
-
-        # As payment_receipt: only the people of the account it was paid on
-        # (D-OWN-ERA), never a buyer for the seller's refund (SEC-001).
-        if (
-            payment.lot_id not in roles.account_lot_ids
-            or payment.entry.account_id != current_account_id(payment.lot_id)
-        ):
-            raise Http404
     entry = recorded_entry(event)
     if entry is None:
         raise Http404
+    if not policy.can(request.user, "finance.view"):
+        from ledger.accounts import current_account_id
+
+        # Only the people of the account the refund is on (D-OWN-ERA), never a buyer
+        # for the seller's refund (SEC-001). A moved payment's refund is on the account
+        # it was moved to, not the one it was paid on (stand-in SIR-952).
+        if payment.lot_id not in roles.account_lot_ids or entry.account_id != current_account_id(
+            payment.lot_id
+        ):
+            raise Http404
     record_event(
         "payments.refund_receipt_downloaded",
         actor=request.user,
@@ -432,9 +449,61 @@ def online_payments(request):
             "disclosure": fees.disclosure(),
             "surcharge_bp": fees.surcharge_bp(),
             "autopay": _autopay_board(request),
+            "autopay_pause": _autopay_pause_card(request),
             "differences": differences.page(request.user),
         },
     )
+
+
+def _autopay_pause_card(request) -> dict | None:
+    """G6: pause or resume every automatic payment (autopay on only)."""
+    from core import features
+    from payments import autopay_pause
+
+    if not features.enabled("autopay", request):
+        return None
+    return autopay_pause.board_context(request)
+
+
+@login_required
+@require_POST
+def autopay_pause_all(request):
+    """G6 (go-live plan, owner 2026-12-21): one board member pauses every
+    automatic payment at once; resuming waits for a second board member."""
+    from core import delayed, features
+    from payments import autopay_pause
+
+    policy.require(request.user, autopay_pause.PERMISSION)
+    action = request.POST.get("action", "")
+    # Nothing to pause with automatic payments off (release stand-in
+    # SIR-004); a resume already asked for can still be finished.
+    if action == "pause" and not features.enabled("autopay", request):
+        raise Http404
+    try:
+        if action == "pause":
+            autopay_pause.pause(
+                actor=request.user, request=request, reason=request.POST.get("reason", "")
+            )
+            messages.success(
+                request,
+                "Every automatic payment is paused: nothing new is charged automatically. "
+                "The board has been told.",
+            )
+        elif action == "resume":
+            proposal = autopay_pause.propose_resume(actor=request.user, request=request)
+            if delayed.state(proposal).state == delayed.APPLIED:
+                messages.success(request, "Automatic payments resumed. The board has been told.")
+            else:
+                messages.success(
+                    request,
+                    "Asked. Automatic payments resume when a different board member agrees; "
+                    "the board has been told.",
+                )
+        else:
+            raise Http404
+    except autopay_pause.PauseError as exc:
+        messages.error(request, str(exc))
+    return redirect(reverse("online_payments") + "#autopay-pause")
 
 
 @login_required
@@ -692,12 +761,14 @@ def autopay_return(request, pk):
     if setup.user_id != request.user.pk or setup.lot_id not in flow.payable_lot_ids(request.user):
         raise Http404
     session_id = request.GET.get("session_id", "")
-    if request.GET.get("cancelled"):
-        messages.info(request, "Nothing was set up.")
-        return redirect(_wizard_back(request, setup, None) or _setup_back(setup))
     if session_id and session_id != setup.session_id:
         raise Http404
     state = auto.check_setup(setup)
+    # Only a hint too: it may have been finished in another tab (catch-up #399).
+    done = state in (SetupState.DONE, SetupState.WAITING) or getattr(setup, "not_answered", False)
+    if request.GET.get("cancelled") and not done:
+        messages.info(request, "Nothing was set up.")
+        return redirect(_wizard_back(request, setup, None) or _setup_back(setup))
     if state == SetupState.DONE:
         if setup.schedule == auto.ANNUAL:
             messages.success(
@@ -722,6 +793,12 @@ def autopay_return(request, pk):
         )
     elif state == SetupState.OPEN:
         messages.info(request, "Waiting for the payment provider. Refresh My account in a minute.")
+    elif setup.schedule == auto.ANNUAL and setup.account.closed_on is not None:
+        messages.error(
+            request,
+            "A sale of this home is on record, so a yearly payment can't be set up. Nothing "
+            "was saved. You can set up monthly payments until the sale.",
+        )
     else:
         messages.error(request, "Automatic payments were not set up. Nothing was saved.")
     return redirect(_wizard_back(request, setup, state) or _setup_back(setup))
@@ -770,7 +847,7 @@ def autopay_cancel(request, lot_id):
     from payments import autopay as auto
 
     policy.require(request.user, "payments.pay")
-    lot = _autopay_lot(request, lot_id)
+    lot = _lot_for_payer(request, lot_id)  # also while online payments are off (#482)
     try:
         auto.cancel(request.user, lot, request=request)
     except auto.AutopayError as exc:
@@ -903,9 +980,7 @@ def refund_request_new(request, pk):
     payment = get_object_or_404(
         StripePayment.objects.for_user(request.user).select_related("lot", "entry"), pk=pk
     )
-    from core import conflicts
-
-    own = conflicts.own_matter(request.user, payment.lot)
+    own = refund_requests.own_payment(request.user, payment)
     room = refund_requests.limits(payment)
     error = ""
     amount_text = request.POST.get("amount", "") if request.method == "POST" else ""

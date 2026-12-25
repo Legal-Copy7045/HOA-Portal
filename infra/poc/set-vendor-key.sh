@@ -28,6 +28,7 @@ APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
 source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 
 ROTATE=0
 case "${1:-}" in
@@ -65,7 +66,10 @@ else
 fi
 unset NEW_KEY current
 echo "==> Restarting the portal"
-bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null
+bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null || {
+  echo "The portal did not start (above). The new key is kept in .env (the old one, if any, is in VENDOR_DOCUMENT_KEY_FALLBACKS); once the cause is fixed, run this script with --rotate." >&2
+  exit 1
+}
 echo "==> Checking the key (a test value is encrypted and opened; nothing is shown)"
 CHECK=(python manage.py check_vendor_key)
 [ "$ROTATE" -eq 1 ] && CHECK+=(--reencrypt)

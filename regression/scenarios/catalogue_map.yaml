@@ -12,16 +12,48 @@
 #   production switch, sole board member, welcome invitation) are walked in
 #   test_walks_087.py, so BASELINE_MAX is 0 and nothing may be added.
 not_persona:
+  activate_wording.yaml: layout_or_wording  # 0.171.4 owners activate an account, words only (D-ACTIVATE): the invitation and activation scenarios walk the pages themselves
   stand_in_review.yaml: tooling  # 0.142.0 our own review in Aikido's place and CodeRabbit on release PRs (D-STAND-IN): CI tooling, no role involved
   ui_checks_0110.yaml: layout_or_wording  # 0.110.0 email vs paper mail icons and words, walk layout rules, one-off spacing guard and walk gate: the same for every role; the walk runs each rule per role (D-MAIL-ICONS, D-WALK-GATE)
   privacy_terms_exact.yaml: tooling  # 0.131.0 private-terms check on main denies only exact real values (PR 216): CI tooling, no role involved
   walk_nightly_0113.yaml: tooling  # 0.113.0 a release walks only what it changes, the whole walk nightly, the morning list (D-WALK-NIGHTLY)
   walk_lows_01202.yaml: tooling  # 0.120.2 low walk findings listed not stopping, a failed flow retried once alone, the weekly whole-suite list script (D-WALK-LOWS)
+  nightly_walk_20261222.yaml: tooling  # 0.156.0 nightly walk rule fix: a button beside taller text is not a wrapped row; no role involved
   timing_failures.yaml: tooling  # D-TIMING: a test passing when retried alone or a flow failing from timing does not block a release; flaky issues across runs; no role involved
   everyday_term_0137.yaml: layout_or_wording  # 0.137.0 everyday name for the monthly charge (D-EVERYDAY-TERM): wording owners read; the board sets it through the existing rules (governing rule permissions walked by the settings functions)
   ci_mirror.yaml: tooling  # D-MIRROR: CI pulls Docker Hub images through mirror.gcr.io with a Docker Hub fallback; no role sees it
   aikido_followups_20261218.yaml: layout_or_wording  # Aikido follow-ups promised for the catch-up (2026-12-18): synonym learning counts only kept questions; member claims named as owed to members in the vendor statement and year-end package (wording and a background job, nothing a role does differently)
   catch_up_20261219.yaml: layout_or_wording  # Catch-up fixes (2026-12-19): nightly walk Community guide edit icon and Cancel buttons; Acorn scrub number words, carried conversation dropped on a feature switch or mode flip, portal-only answers while the AI is down, board notices and the voting extension email kept until sent (background sends and wording, nothing a role does differently)
+  catch_up_20261220.yaml: layout_or_wording  # Second catch-up batch: volunteering race and done-turn fixes (the volunteer.run/take_part scenarios cover the roles), refund failure item, Acorn plain lines, inspection reminder marks and records PDF wording (background sends and wording, nothing a role does differently)
+  catch_up_part17.yaml: tooling  # catch-up batch 2 part 17: one count on the Invitations page, tested in accounts, no new page or role flow
+  catch_up_20261221.yaml: layout_or_wording  # Catch-up part 4: volunteering race and done-turn fixes (the volunteer.run/take_part scenarios cover the roles), inspection reminder marks and records PDF wording, weather and rain watch reads, voting window waits, system administration links (background work and wording, nothing a role does differently)
+  nightly_walk_20261220.yaml: tooling  # Nightly walk 2026-12-20 fixes: the walk's covered-heading rule skips headings nobody sees; System administration links skip the old redirecting address (walk tooling and links, the same for every role)
+  catch_up_part19.yaml: tooling  # catch-up batch 2 part 19 (architectural requests, documents, file store, meetings and votes): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part20.yaml: tooling  # catch-up batch 2 part 20 (people, background jobs, server side, off-site backups, forms): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part22.yaml: tooling  # catch-up part 22 (older issues of 0.144 to 0.164: sign-in timing, Helper insights, inspections, letters): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part21.yaml: tooling  # catch-up part 21 (leftovers of 0.158 to 0.164: live payments off, texts, letters, lockout): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part18.yaml: tooling  # catch-up batch 2 part 18 (0.160 review leftovers): a lock and two CI cache rules, tested in their own areas
+  cr_sweep_part1.yaml: tooling  # CodeRabbit whole-repo sweep fixes part 1 (security, catch-up batch 2): review-fix bundle, each fix tested in its own area (cross-owner, recusal and audit checks there), no new page or role flow
+  catch_up_part10.yaml: tooling  # catch-up batch 2 parts 10 and 11 (account closing dates, yearly payments, fresh checks, pay codes in statement emails and canceling them): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part12.yaml: tooling  # catch-up batch 2 part 12 (board letter sends, signing, 0.158 review leftovers): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part13.yaml: tooling  # catch-up batch 2 parts 13 and 16 (0.159 to 0.161 review leftovers, go-live leftovers, Cloudflare rules): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part26.yaml: tooling  # catch-up part 26 (the check a refusal asks for, empty expense lists): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part28.yaml: tooling  # catch-up part 28 (what 0.171.0 to 0.171.2 left): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part29.yaml: tooling  # catch-up part 29 (what 0.171.3 to 0.171.5 left): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part30.yaml: tooling  # catch-up part 30 (what 0.171.5 left): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part31.yaml: tooling  # catch-up part 31 (the last open points of the catch-up issues): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part24.yaml: tooling  # catch-up part 24 (refund own matters, assistant street names, held balances, retry dates; #510, #511): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part23.yaml: tooling  # catch-up part 23 (emergency sheet, drafted motions, refused agenda forms; #495, #507): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part25.yaml: tooling  # catch-up part 25 (server update rechecks, voting links audit, stuck automatic payments, refund checks; #503, #512, #515, #516, #520, #522): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part14.yaml: tooling  # catch-up batch 2 part 14 (0.151 to 0.154 review leftovers): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part15.yaml: tooling  # catch-up batch 2 part 15 (sign-in, push and CI leftovers): review-fix bundle, each fix tested in its own area, no new page or role flow
+  cr_sweep_part2.yaml: tooling  # CodeRabbit whole-repo sweep fixes part 2 (infra and backup, money, reports; catch-up batch 2): review-fix bundle, each fix tested in its own area, no new page or role flow
+  cr_sweep_part8.yaml: tooling  # CodeRabbit whole-repo sweep fixes part 8 (owner notices, digests, print and mail, the inbox): review-fix bundle, each fix tested in its own area, no new page or role flow
+  cr_sweep_part5.yaml: tooling  # CodeRabbit whole-repo sweep fixes part 5 (sign-in security, no-login pages, meetings, vendor checks and onboarding): review-fix bundle, each fix tested in its own area, no new page or role flow
+  cr_sweep_part6.yaml: tooling  # CodeRabbit whole-repo sweep fixes part 6 (automatic payments, refunds, statements, collections, tax forms and vendor spending): review-fix bundle, each fix tested in its own area, no new page or role flow
+  cr_sweep_part9.yaml: tooling  # CodeRabbit whole-repo sweep fixes part 9 (server and Cloudflare scripts): review-fix bundle, each fix tested in its own area, no new page or role flow
+  cr_sweep_part7.yaml: tooling  # CodeRabbit whole-repo sweep fixes part 7 (the books, budgets, the forecast, former owners and investments): review-fix bundle, each fix tested in its own area, no new page or role flow
+  leftovers_527.yaml: tooling  # leftovers of 0.170 (#527): review-fix bundle, each fix tested in its own area, no new page or role flow
   actions_first_1218.yaml: layout_or_wording  # actions-first page order and Recent online transactions (0.140.0): sections moved up, presentation only, no permission changes; the list stays board and staff only (payments tests)
   aikido_last.yaml: tooling  # D-AIKIDO-LAST: CI fails while Aikido has the last word on a pull request; no role sees it
   walk_layout_20261218.yaml: layout_or_wording  # the 2026-12-17 full check's walkthrough layout failures fixed: the same pages for every role, layout only
@@ -56,6 +88,8 @@ not_persona:
   server_secrets_rollback_0841.yaml: server_or_deployment
   setup_polish_084.yaml: layout_or_wording
   clamav_reload.yaml: server_or_deployment
+  tunnel_guard.yaml: server_or_deployment  # D-TUNNEL-GUARD: the server's image guard and the sysadmin-only tunnel card (permissions unchanged, tested in core/tests/test_tunnel_guard.py)
+  server_updates.yaml: server_or_deployment  # D-UPDATES: the weekly host update and the sysadmin-only Server software panel (permissions unchanged, tested in core/tests/test_server_updates.py)
   install_progress_b083.yaml: server_or_deployment
   persona_suite_084.yaml: tooling
   accounting_scenarios.yaml: tooling
@@ -68,6 +102,7 @@ not_persona:
   backup_signin_060.yaml: server_or_deployment
   browser_ops_136.yaml: server_or_deployment
   clarity_mask_079.yaml: server_or_deployment
+  clarity_signup.yaml: server_or_deployment
   cloudflare_edge.yaml: server_or_deployment
   config_transfer_065.yaml: server_or_deployment
   decisions_keys_d134.yaml: server_or_deployment
@@ -75,6 +110,7 @@ not_persona:
   demo_mode_045.yaml: tooling
   dr_kit_137.yaml: server_or_deployment
   egress_046.yaml: server_or_deployment
+  email_backup.yaml: server_or_deployment  # D-EMAIL-BACKUP: which service carries an email, nothing a role does differently; only sysadmins see it (tested in comms/tests/test_email_backup.py)
   email_relay.yaml: server_or_deployment
   exposure_fixes_057.yaml: tooling
   finance_words_d_terms.yaml: layout_or_wording
@@ -99,6 +135,7 @@ not_persona:
   integration_040.yaml: tooling
   integration_048.yaml: tooling
   keys_044.yaml: server_or_deployment
+  live_key_early_1222.yaml: server_or_deployment  # a live Stripe key saved before live payments are allowed (D-LIVE-KEY-EARLY): the sysadmin's Keys and connections page as before, no permission change; that owners cannot pay with it is in payments/tests/test_live_key_early.py
   keys_split.yaml: server_or_deployment
   layout_046.yaml: layout_or_wording
   layout_forms_b062.yaml: layout_or_wording
@@ -108,6 +145,7 @@ not_persona:
   matrix_060.yaml: tooling
   menu_043.yaml: layout_or_wording
   menu_d145.yaml: layout_or_wording
+  letters_menu_1222.yaml: layout_or_wording
   menus_d_menus.yaml: layout_or_wording
   menus_invitations_help_069.yaml: layout_or_wording
   mode_switch_058.yaml: layout_or_wording
@@ -142,6 +180,13 @@ not_persona:
   update_card_0721.yaml: layout_or_wording
   update_log_080.yaml: server_or_deployment
   auto_install_097.yaml: server_or_deployment  # D-AUTOINSTALL: one sysadmin switch on test systems; sysadmin-only and refused for other roles in core/tests/test_auto_install.py
+  catch_up_part32.yaml: layout_or_wording  # Catch-up part 32: the sign-in check asked at once, decided steps that say so, statement pages, weather words and server scripts; who may decide what is unchanged (the approval-rule variants cover it)
+  catch_up_part33.yaml: layout_or_wording  # Catch-up parts 33 + 34: corrections of steps that exist. Who counts as able to approve a vendor is tested in operations/tests/test_vendor_not_added.py, who may send the minutes on paper in governance/tests/test_catch_up_part19_governance.py
+  catch_up_part35.yaml: server_or_deployment  # Catch-up part 35: bank feeds, server scripts and the later points of 0.175.0; closing a reversal request uses the two existing permissions (ledger/tests/test_catch_up_part35_bank.py)
+  catch_up_part36.yaml: server_or_deployment  # Catch-up part 36: server scripts, retried emails and races; no new permission (payers stopping their own payments: payments/tests/test_catch_up_part36.py)
+  catch_up_part37.yaml: server_or_deployment  # Catch-up part 37: withheld private items, vendor approvals and server scripts; narrower than before, no new permission (governance/tests/test_catch_up_part37.py)
+  catch_up_part38.yaml: server_or_deployment  # Catch-up part 38: ended pay codes, own-matter disposals and one-person steps; narrower than before, no new permission (documents/tests/test_catch_up_part38.py)
+  check_asked.yaml: tooling  # D-CHECK-ASKED: the button that asks for the check, tested on each page in core/tests/test_check_asked.py
   sysadmin_dashboard.yaml: layout_or_wording  # D-SYSADMIN: presentation only; who opens each area is unchanged, tested in core/tests/test_sysadmin_dashboard.py and the URL matrix
   update_notes_141.yaml: layout_or_wording
   us_english_063.yaml: layout_or_wording
@@ -157,5 +202,7 @@ not_persona:
   walkthrough_phone_067.yaml: tooling
   walkthrough_words_068.yaml: tooling
   weekly_full_check.yaml: tooling
+  no_counsel_asides.yaml: layout_or_wording
+  busy_warning_1223.yaml: tooling  # D-BUSY: a warning on the sysadmin pages that restart the portal; who may restart is unchanged and walked by the server tasks
   where_you_are_068.yaml: layout_or_wording
 baseline_b083: []

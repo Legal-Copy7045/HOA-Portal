@@ -1,0 +1,16 @@
+{# D-ESIGN-ART: choose the signature picture (inside a form). with_none: offer "typed name only"; with_save: the "save for next time" tick. #}
+<fieldset class="signature-pick" data-signature-pick data-testid="signature-pick">
+  <legend>Your signature</legend>
+  <div class="signature-options">
+    {% if saved_picture and not hide_saved %}<label class="signature-option"><input type="radio" name="picture" value="saved"{% if picture_default == "saved" %} checked{% endif %}><span class="signature-label">My saved signature</span><img class="signature-img" src="{% url 'signature_picture' saved_picture.pk %}" alt="Your saved signature"></label>{% endif %}
+    {% for key, label in picture_styles %}<label class="signature-option"><input type="radio" name="picture" value="{{ key }}"{% if picture_default == key %} checked{% endif %}><span class="signature-label">{{ label }}</span><img class="signature-img" src="{% url 'signature_style_preview' key %}" alt="Your name in {{ label|lower }}" loading="lazy"></label>{% endfor %}
+    <label class="signature-option" data-signature-draw-option hidden><input type="radio" name="picture" value="drawn"><span class="signature-label">Draw it</span><span class="small muted">With your finger, a stylus or the mouse</span></label>
+    {% if with_none %}<label class="signature-option"><input type="radio" name="picture" value="none"><span class="signature-label">Typed name only</span><span class="small muted">No picture: your typed name is shown instead</span></label>{% endif %}
+  </div>
+  <div class="signature-pad" data-signature-pad hidden>
+    <canvas width="600" height="200" aria-label="Signature pad: draw your signature here"></canvas>
+    <div class="form-actions"><button type="button" class="secondary" data-signature-clear>Clear</button><span class="small muted">Sign across the box. Only the lines you draw are sent.</span></div>
+    <input type="hidden" name="strokes" value="">
+  </div>
+  {% if with_save %}<label class="checkbox"><input type="checkbox" name="save_picture" checked> Save it as my signature for next time (you can change it on My profile)</label>{% endif %}
+</fieldset>

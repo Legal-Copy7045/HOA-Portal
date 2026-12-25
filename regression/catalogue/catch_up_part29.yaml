@@ -1,0 +1,6 @@
+- feature: "One home's or a former owner's statement mailed on its own is the letter: no page before it says it is enclosed; its first page carries the address, the amount due and how to pay (a yearly summary asks for nothing) (D-STATEMENT-ALONE)"
+  since: "0.172.2"
+  match: ["^unit:comms/tests/test_catch_up_part29\\.py::", "^unit:ledger/tests/test_statement_send\\.py::", "^unit:ledger/tests/test_former_owners\\.py::"]
+- feature: "Pages that offer an account after a payment by code mention automatic payments only while they are on, and voting emails say to sign in and promise no second check"
+  since: "0.172.2"
+  match: ["^unit:payments/tests/test_pay_codes\\.py::test_automatic_payments_are_offered", "^unit:governance/tests/test_ballot_links\\.py::test_formal_votes"]

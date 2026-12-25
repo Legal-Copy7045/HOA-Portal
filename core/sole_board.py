@@ -38,7 +38,9 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import datetime
+from urllib.parse import urlencode
 
+from django.urls import reverse
 from django.utils import timezone
 
 from core import policy
@@ -385,4 +387,15 @@ def banner(request) -> dict | None:
         return None
     from core import fresh_mfa
 
-    return {"text": BANNER, "fresh": fresh_mfa.is_fresh(request)}
+    fresh = fresh_mfa.is_fresh(request)
+    # Steps on their own home's matter are shown switched off until the check.
+    back = request.get_full_path() if request.method == "GET" else "/"
+    match = getattr(request, "resolver_match", None)  # no link back to the check itself
+    asking = str(getattr(match, "url_name", "")).startswith("mfa_reauthenticate")
+    return {
+        "text": BANNER,
+        "fresh": fresh,
+        "confirm_url": ""
+        if fresh or asking or fresh_mfa._switched(request)
+        else f"{reverse('sole_board')}?{urlencode({'confirm': back})}",
+    }

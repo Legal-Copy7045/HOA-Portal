@@ -198,6 +198,7 @@ def inspections(request):
             "due": due,
             "next_due": next((d for d in due), None),
             "findings": svc.open_findings(request.user)[:20],
+            "can_work_order": policy.can(request.user, "workorder.manage"),
             "open_count": svc.open_findings(request.user).count(),
             "spent": spent,
             "year": year,
@@ -379,39 +380,97 @@ def inspection_plan_action(request, pk, action):
     raise Http404
 
 
-def _answers_from_post(request, plan) -> dict:
+def _shown_answer(answer: dict) -> str:
+    """What an item showed when the page was drawn, sent back with it (``svc.merge_answer``)."""
+    return "-".join(svc.field_print(answer.get(name)) for name in svc.ANSWER_FIELDS)
+
+
+def _answers_from_post(request, inspection) -> dict:
     out = {}
-    for item in plan.checklist:
+    for item in svc.checklist_of(inspection):
         key = item["key"]
-        result = request.POST.get(f"r_{key}", "")
-        note = request.POST.get(f"n_{key}", "")
-        if result or note:
-            out[key] = {
-                "result": result,
-                "note": note,
-                "urgent": request.POST.get(f"u_{key}") == "1",
-            }
+        answer = {
+            "result": request.POST.get(f"r_{key}", ""),
+            "note": request.POST.get(f"n_{key}", ""),
+            "urgent": request.POST.get(f"u_{key}") == "1",
+        }
+        shown = request.POST.get(f"s_{key}")
+        if shown is None:
+            changed = bool(answer["result"] or answer["note"].strip())
+        else:  # an emptied note is saved too (#321)
+            changed = shown != _shown_answer(answer)
+            answer["seen"] = dict(zip(svc.ANSWER_FIELDS, shown.split("-"), strict=False))
+        if changed:
+            out[key] = answer
     return out
 
 
+def _left_out(request, inspection) -> list[str]:
+    """What was typed for items that left the checklist since the page was drawn: an
+    inspection the rain watch opened follows its plan until someone begins it."""
+    known = {item["key"] for item in svc.checklist_of(inspection)}
+    out = []
+    for name in request.POST:
+        key = name[2:]
+        if not name.startswith("s_") or key in known or key in VISIT_FIELDS:
+            continue
+        note = request.POST.get(f"n_{key}", "")
+        sent = {
+            "result": request.POST.get(f"r_{key}", ""),
+            "note": note,
+            "urgent": request.POST.get(f"u_{key}") == "1",
+        }
+        if request.POST[name] != _shown_answer(sent) or request.FILES.getlist(f"p_{key}"):
+            out.append(" ".join(note.split())[: svc.NOTE_MAX])
+    return out
+
+
+def _text_from_post(request, name: str) -> str | None:
+    """A text field of the visit, or None when it was left as the page showed it."""
+    value = request.POST.get(name)
+    if value is None or request.POST.get(f"s_{name}") == svc.field_print(value):
+        return None
+    return value
+
+
 PHOTOS_PER_SAVE = 12
+VISIT_FIELDS = ("weather", "summary", "rating")
 
 
 def _save_from_post(request, inspection) -> int:
     """Save the page's answers, then any photos picked with them (per item
     ``p_<key>``, for the visit ``p_``). Returns how many photos were added."""
-    plan = inspection.plan
-    svc.save_answers(
+    left_out = _left_out(request, inspection)
+    saved = svc.save_answers(
         inspection,
         actor=request.user,
-        answers=_answers_from_post(request, plan),
-        weather=request.POST.get("weather", ""),
-        summary=request.POST.get("summary", ""),
-        rating=request.POST.get("rating", ""),
+        answers=_answers_from_post(request, inspection),
+        weather=_text_from_post(request, "weather"),
+        summary=_text_from_post(request, "summary"),
+        rating=_text_from_post(request, "rating") or "",
+        seen={n: request.POST[f"s_{n}"] for n in VISIT_FIELDS if f"s_{n}" in request.POST},
         request=request,
     )
+    if saved.kept_results:
+        # Before the photos: one that is refused must not hide it.
+        messages.warning(
+            request,
+            "Someone else answered this since you opened the page, and their result was kept: "
+            + "; ".join(saved.kept_results)
+            + ". Everything else you entered was saved.",
+        )
+    if left_out:
+        n = len(left_out)
+        notes = "; ".join(f'"{note}"' for note in left_out if note)
+        messages.warning(
+            request,
+            f"The plan's checklist changed since you opened this page, so {n} "
+            f"answer{'s were' if n != 1 else ' was'} not saved, nor any photo with "
+            f"{'them' if n != 1 else 'it'}. Answer the new checklist below."
+            + (f" You had written: {notes}" if notes else ""),
+        )
     picked = []
-    for key in ["", *(i["key"] for i in plan.checklist)]:
+    for key in ["", *(i["key"] for i in svc.checklist_of(inspection))]:
         picked += [(key, f) for f in request.FILES.getlist(f"p_{key}")]
     if len(picked) > PHOTOS_PER_SAVE:
         raise svc.InspectionError(
@@ -421,6 +480,10 @@ def _save_from_post(request, inspection) -> int:
         svc.add_photo(
             inspection, actor=request.user, uploaded=uploaded, item_key=key, request=request
         )
+    if saved.kept_results:
+        raise svc.InspectionError("Look at what was kept, then save or file.")
+    if left_out:
+        raise svc.InspectionError("Look at the new checklist, then save or file.")
     return len(picked)
 
 
@@ -460,11 +523,18 @@ def inspection_detail(request, pk):
     record = (
         getattr(inspection, "record", None) if inspection.state == InspectionState.FILED else None
     )
-    checklist = record.checklist if record else plan.checklist
+    checklist = svc.checklist_of(inspection)
     answers = record.answers if record else inspection.answers
     for item in checklist:
         answer = answers.get(item["key"], {})
-        items.append({**item, **answer, "photos": by_item.get(item["key"], [])})
+        items.append(
+            {
+                **item,
+                **answer,
+                "photos": by_item.get(item["key"], []),
+                "shown": _shown_answer(answer),
+            }
+        )
     answered = sum(1 for i in items if i.get("result"))
     findings = list(
         Finding.objects.filter(inspection=inspection).select_related("work_order", "resolved_by")
@@ -496,16 +566,22 @@ def inspection_detail(request, pk):
             if inspection.state == InspectionState.DRAFT
             else [],
             "may_record": may_record,
+            "may_add": svc.may_record(
+                request.user, plan, filed=inspection.state == InspectionState.FILED
+            ),
+            "shown": {name: svc.field_print(getattr(inspection, name)) for name in VISIT_FIELDS},
             "editable": may_record and inspection.state == InspectionState.DRAFT,
             "can_work_order": policy.can(request.user, "workorder.manage"),
             "can_close": policy.can(request.user, "inspection.finding_close"),
             "can_follow_up": policy.can(request.user, "inspection.plan_manage"),
             "can_violation": policy.can(request.user, "violation.manage"),
+            "owner_cost_source": svc.owner_cost_source(),
             "lots": _lots(request.user) if policy.can(request.user, "violation.manage") else [],
             "spent": spent,
             "rain": svc.inches(inspection.rain_hundredths),
             "results": Result,
             "ratings": Rating.choices,
+            "joined_max": svc.JOINED_MAX,
             "states": FindingState,
         },
     )
@@ -643,6 +719,12 @@ def inspection_records(request):
         with_photos = request.GET.get("photos") == "1"
         if end < start:
             messages.error(request, "The period ends before it starts.")
+            return redirect("inspection_records")
+        if start.year < 1900 or end.year > 2100:  # a mistyped year
+            messages.error(request, "Check the years of the two dates.")
+            return redirect("inspection_records")
+        if end > svc.years_on(start, inspection_pdf.MAX_YEARS):
+            messages.error(request, f"Choose a period of {inspection_pdf.MAX_YEARS} years at most.")
             return redirect("inspection_records")
         data = inspection_pdf.records_pdf(
             picked,

@@ -23,6 +23,8 @@ from core.scoping import ScopedModel, ScopedQuerySet
 
 class ActivityKind(models.TextChoices):
     TURNS = "turns", "Take turns"
+    SHIFTS = "shifts", "Shifts on a set date"
+    ON_CALL = "on_call", "Help when needed"
 
 
 class ActivityState(models.TextChoices):
@@ -45,10 +47,11 @@ class VolunteerActivity(models.Model):
     committee = models.ForeignKey(
         "governance.Committee", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
-    season_start = models.DateField()
-    season_end = models.DateField()
+    # Turns only: shifts have their own days, help when needed has no season.
+    season_start = models.DateField(null=True, blank=True)
+    season_end = models.DateField(null=True, blank=True)
     turn_days = models.PositiveSmallIntegerField(default=7)
-    # Fair share: at most this many turns each until ``fair_share_until``.
+    # Fair share: at most this many turns (or shifts) each until ``fair_share_until``.
     fair_share_max = models.PositiveSmallIntegerField(null=True, blank=True)
     fair_share_until = models.DateField(null=True, blank=True)
     back_out_hours = models.PositiveSmallIntegerField(default=48)
@@ -63,6 +66,12 @@ class VolunteerActivity(models.Model):
     show_names = models.BooleanField(default=True)
     # Nothing marked done for this many days in the season: the board is told.
     safety_net_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Shifts: the calendar event they belong to, so each page links to the other.
+    event = models.ForeignKey(
+        "comms.Event", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # Help when needed: after heavy rain, ask the list for this many helpers (none: never).
+    rain_helpers = models.PositiveSmallIntegerField(null=True, blank=True)
     state = models.CharField(
         max_length=8, choices=ActivityState.choices, default=ActivityState.DRAFT
     )
@@ -81,6 +90,11 @@ class VolunteerActivity(models.Model):
             models.CheckConstraint(
                 condition=models.Q(turn_days__gte=1), name="volunteer_turn_days_positive"
             ),
+            models.CheckConstraint(
+                condition=~models.Q(kind="turns")
+                | models.Q(season_start__isnull=False, season_end__isnull=False),
+                name="volunteer_turns_have_a_season",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -88,6 +102,24 @@ class VolunteerActivity(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Volunteer activities are closed, not deleted.")
+
+    @property
+    def sign_up_label(self) -> str:
+        """The button that opens this activity for a volunteer."""
+        return {
+            ActivityKind.SHIFTS: "Pick a shift",
+            ActivityKind.ON_CALL: "Join the list",
+        }.get(self.kind, "Pick a turn")
+
+    @property
+    def sign_up_words(self) -> str:
+        """What a prepared announcement says about signing up."""
+        return {
+            ActivityKind.SHIFTS: "Pick a shift on the Volunteer page. You can leave it later if "
+            "your plans change.",
+            ActivityKind.ON_CALL: "Join the list on the Volunteer page. We ask the people on it "
+            "when help is needed; you choose each time.",
+        }.get(self.kind, "Pick a turn on the Volunteer page. You can back out or swap later.")
 
     def places_list(self) -> list[str]:
         return [p.strip() for p in self.places.split(",") if p.strip()]
@@ -263,8 +295,9 @@ class VolunteerDone(ScopedAppendOnlyModel):
 
 
 class VolunteerBackup(ScopedModel):
-    """A neighbor on an activity's backup list: asked first when a turn
-    opens late or is missed. Leaving sets ``left_at`` (kept)."""
+    """A neighbor on an activity's list. Turns and shifts: the backup list,
+    asked first when a turn or a place opens late or is missed. Help when
+    needed: the list of helpers itself. Leaving sets ``left_at`` (kept)."""
 
     activity = models.ForeignKey(VolunteerActivity, on_delete=models.PROTECT, related_name="+")
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
@@ -358,3 +391,214 @@ class VolunteerNotice(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"volunteer notice #{self.pk}"
+
+
+# --- Shifts on a set date (D-VOLUNTEER-KINDS, owner 2026-12-22) --------------------------------
+
+
+class VolunteerShift(models.Model):
+    """One shift of an activity: a day, a start and end time, and how many
+    people are needed. Canceled, never deleted."""
+
+    activity = models.ForeignKey(VolunteerActivity, on_delete=models.PROTECT, related_name="+")
+    day = models.DateField()
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    label = models.CharField(max_length=120, blank=True)
+    people_needed = models.PositiveSmallIntegerField(default=1)
+    canceled_at = models.DateTimeField(null=True, blank=True)
+    cancel_note = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["activity", "day", "start_time", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end_time__gt=models.F("start_time")),
+                name="volunteer_shift_time_order",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(people_needed__gte=1), name="volunteer_shift_people_positive"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"shift #{self.pk}"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Shifts are canceled, not deleted.")
+
+
+class VolunteerShiftPlace(ScopedModel):
+    """One person on one shift. Leaving, or being taken off, sets
+    ``left_at`` and who did it (the row is kept)."""
+
+    shift = models.ForeignKey(VolunteerShift, on_delete=models.PROTECT, related_name="+")
+    person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
+    joined_at = models.DateTimeField(default=timezone.now)
+    # The person, or the runner who put them on.
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    # Too late to back out alone: they told the runners they can't make it.
+    asked_off_at = models.DateTimeField(null=True, blank=True)
+    left_at = models.DateTimeField(null=True, blank=True)
+    left_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    objects = ScopedQuerySet.as_manager()
+    scope_person_path = "person"
+
+    class Meta:
+        ordering = ["joined_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["shift", "person"],
+                condition=models.Q(left_at__isnull=True),
+                name="volunteer_shift_place_once",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"shift place #{self.pk}"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Shift places are ended, not deleted.")
+
+
+# --- Help when needed (D-VOLUNTEER-KINDS, owner 2026-12-22) ------------------------------------
+
+
+class CallState(models.TextChoices):
+    OPEN = "open", "Help wanted"
+    DONE = "done", "Done"
+    CANCELED = "canceled", "Canceled"
+
+
+class VolunteerCall(models.Model):
+    """One request for help sent to the people on an activity's list. Its
+    words are shown only to that list and to the people running it."""
+
+    activity = models.ForeignKey(VolunteerActivity, on_delete=models.PROTECT, related_name="+")
+    what = models.CharField(max_length=200)
+    details = models.TextField(max_length=1000, blank=True)
+    place = models.CharField(max_length=200, blank=True)
+    needed_on = models.DateField()
+    needed_time = models.TimeField(null=True, blank=True)
+    helpers_needed = models.PositiveSmallIntegerField(default=1)
+    # Set when the rain watch asked: one request per activity and rainy day.
+    rain_day = models.DateField(null=True, blank=True)
+    state = models.CharField(max_length=8, choices=CallState.choices, default=CallState.OPEN)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    close_note = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["-needed_on", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(helpers_needed__gte=1), name="volunteer_call_helpers_positive"
+            ),
+            models.UniqueConstraint(
+                fields=["activity", "rain_day"], name="volunteer_call_once_per_rain"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"call for help #{self.pk}"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Calls for help are canceled, not deleted.")
+
+
+class VolunteerCallAnswer(ScopedModel):
+    """One helper's current answer to one call: coming or not this time.
+    Changed in place while the call is open; each answer is audited.
+    ``ended_at``: a yes that ended without them saying so (taken off the list,
+    or someone took their place while their login was on hold): no answer of
+    theirs, so they may be asked again (#580)."""
+
+    call = models.ForeignKey(VolunteerCall, on_delete=models.PROTECT, related_name="+")
+    person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
+    coming = models.BooleanField()
+    at = models.DateTimeField(default=timezone.now)
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    objects = ScopedQuerySet.as_manager()
+    scope_person_path = "person"
+
+    class Meta:
+        ordering = ["at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["call", "person"], name="volunteer_call_answer_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"call answer #{self.pk}"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Answers are changed, not deleted.")
+
+
+# --- The work record of a shift or a call ------------------------------------------------------
+
+
+class VolunteerWorkRecord(AppendOnlyModel):
+    """What was done on one shift or one call: the day, the time spent, a
+    note and photos (Attachments on this record). Kept as filed."""
+
+    activity = models.ForeignKey(VolunteerActivity, on_delete=models.PROTECT, related_name="+")
+    shift = models.OneToOneField(
+        VolunteerShift, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    call = models.OneToOneField(
+        VolunteerCall, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    done_on = models.DateField()
+    minutes = models.PositiveSmallIntegerField(null=True, blank=True)
+    note = models.CharField(max_length=1000, blank=True)
+    filed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-done_on", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(shift__isnull=False, call__isnull=True)
+                | models.Q(shift__isnull=True, call__isnull=False),
+                name="volunteer_work_of_one_thing",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"work record #{self.pk}"
+
+
+class VolunteerWorkHelper(ScopedAppendOnlyModel):
+    """Someone who helped, as filed on a work record."""
+
+    record = models.ForeignKey(VolunteerWorkRecord, on_delete=models.PROTECT, related_name="+")
+    person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
+
+    scope_person_path = "person"
+
+    class Meta:
+        ordering = ["record", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["record", "person"], name="volunteer_work_helper_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"work helper #{self.pk}"

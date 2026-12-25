@@ -442,6 +442,23 @@ def test_closed_is_the_first_cure_dismissal_or_upholding_and_owners_count_from_n
     assert mine[late.pk]["opened"] == D(2026, 3, 5)
 
 
+def test_a_sale_recorded_later_keeps_the_sale_days_documents_and_what_was_noticed_since(w):
+    """#527: documents go by the day alone, as the buyer's Documents page does;
+    a violation by the day it was noticed, not the day it was reported."""
+    from core.policy import sale_day_split
+
+    lot, board = w["lot"], w["board"]
+    _document(lot, board, "Sale day survey", SALE)
+    v = _violation(lot, board, "Reported before, noticed after", D(2026, 2, 25), D(2026, 4, 9))
+    with system_access("t"):
+        assert sale_day_split(lot.pk, SALE) is not None
+        Violation.objects.filter(pk=v.pk).update(noticed_at=_at(D(2026, 3, 20)))
+        account = Account.objects.get(lot=lot, closed_on__isnull=True)
+    text = _texts(ys.current_era(lot, account, 2026))
+    assert "Sale day survey" in text and "Reported before, noticed after" in text
+    assert text == _texts(ys.for_owner(w["buyer"], lot, 2026))
+
+
 def test_the_bought_mark_on_jan_1_and_never_on_the_first_account():
     """B-7 (0.91.0 review)."""
     jan1 = ys.Era(None, D(2026, 1, 1), D(2026, 6, 15), D(2026, 1, 1), None)
@@ -478,3 +495,53 @@ def test_the_page_does_not_grow_with_the_years_records(w, client, who, name):
     after = _count(client, url)
     assert after == before
     assert after <= {"board": 230, "buyer": 120}[who]
+
+
+def test_the_sale_days_own_requests_stay_with_whoever_made_them(w):
+    """The sent summary splits the sale day at the moment the transfer was recorded, as
+    the buyer's own pages do."""
+    lot, buyer = w["other"], make_member(email="cy@example.test")
+    today = D(2026, 6, 15)
+    with time_machine.travel(NOW - datetime.timedelta(hours=1), tick=False):
+        _arc(lot, w["neighbor"].person, "Seller porch", today)
+    _arc_at = ArcRequest.objects.unscoped("t").get(title="Seller porch").created_at
+    with (
+        time_machine.travel(NOW + datetime.timedelta(hours=1), tick=False),
+        mock.patch("community.tasks.notify_board.defer"),
+    ):
+        community.transfer_lot(
+            lot,
+            new_owners=[buyer.person],
+            transfer_date=today,
+            contribution={"method": "exempt", "exemption": "other", "exemption_reason": "Test"},
+            actor=SYSTEM,
+        )
+        with system_access("t"):
+            account = Account.objects.get(lot=lot, closed_on__isnull=True)
+        assert _arc_at.date() == account.opened_on
+        assert "Seller porch" not in _texts(ys.current_era(lot, account, 2026))
+
+
+def test_a_home_sold_twice_in_one_day_sends_the_last_buyer_only_their_own_hours(w):
+    """0.177.1 SEC-002, SIR-506: the middle owner's request was in the last buyer's summary."""
+    lot, today = w["other"], D(2026, 6, 15)
+    middle, last = make_member(email="mid@example.test"), make_member(email="last@example.test")
+    for hours, buyer, title in ((1, middle, "Middle porch"), (3, last, "Last porch")):
+        with (
+            time_machine.travel(NOW + datetime.timedelta(hours=hours), tick=False),
+            mock.patch("community.tasks.notify_board.defer"),
+        ):
+            community.transfer_lot(
+                lot,
+                new_owners=[buyer.person],
+                transfer_date=today,
+                contribution={"method": "exempt", "exemption": "other", "exemption_reason": "Test"},
+                actor=SYSTEM,
+            )
+        with time_machine.travel(NOW + datetime.timedelta(hours=hours + 1), tick=False):
+            _arc(lot, buyer.person, title, today)
+    with time_machine.travel(NOW + datetime.timedelta(hours=5), tick=False):
+        with system_access("t"):
+            account = Account.objects.get(lot=lot, closed_on__isnull=True)
+        shown = _texts(ys.current_era(lot, account, 2026))
+    assert "Last porch" in shown and "Middle porch" not in shown

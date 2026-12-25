@@ -1,0 +1,29 @@
+# Catch-up part 24 (2026-12-23): what the reviews of 0.166 left (#510, #511). `since` is set by
+# the release that ships it.
+- feature: "Refund requests: a payment that became the board member's own matter while they asked or approved is refused, and the refusal stays on record (#511)"
+  since: "0.171.1"
+  match: ["^unit:payments/tests/test_refund_requests\\.py::test_nobody_(asks_for|approves)_a_payment_that_became"]
+- feature: "Help assistant: a street named after a counted thing (twelve tall trees court) never leaves for the AI (#511)"
+  since: "0.171.1"
+  match: ["^unit:community/tests/test_assistant_b\\.py::test_a_counted_thing_in_a_street_name"]
+- feature: "Change my name: open until the closing day of a recorded sale (#510)"
+  since: "0.171.1"
+  match: ["^unit:community/tests/test_owner_name_change\\.py::test_an_owner_asks_until"]
+- feature: "Held balances and interest: an amount always with its day, and a month's interest for the accounts open on the posting day (#510)"
+  since: "0.171.1"
+  match: ["^unit:ledger/tests/test_go_live_grace\\.py::test_held_amount_and_day", "^unit:ledger/tests/test_finance_options\\.py::test_the_preview_picks"]
+- feature: "Payments: the second try's date after the board's approval, the yearly payment's email sent again when it failed, and a pay-code start that closes only older pages (#510)"
+  since: "0.171.1"
+  match: ["^unit:payments/tests/test_go_live_autopay\\.py::test_(the_retry_date_is_shown_again|owners_whose_email_failed)", "^unit:payments/tests/test_pay_codes\\.py::test_a_newer_start_is_never_expired"]
+- feature: "Numbers kept from the AI: phone numbers from abroad and grouped account or card numbers, in letter notes, motion drafts and questions to the assistant (#514)"
+  since: "0.171.1"
+  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_an_endless_topic", "^unit:core/tests/test_contact_numbers\\.py::", "^unit:community/tests/test_assistant_b\\.py::test_(numbers_from_abroad|a_question_is_read_as_typed)", "^unit:governance/tests/test_presidents_letter\\.py::test_a_phone_number_written_with"]
+- feature: "Vendor checks: a step on the own vendor's closed check is refused as an own matter, on record (#514)"
+  since: "0.171.1"
+  match: ["^unit:operations/tests/test_payouts\\.py::test_a_step_on_the_own_vendors_closed_check"]
+- feature: "Cloudflare set-up: a cut-off error reply never stops the script from putting the other records back (#522)"
+  since: "0.171.1"
+  match: ["^unit:core/tests/test_cloudflare_cutover\\.py::(test_a_cut_off_error_reply|test_a_reply_of_another_shape)"]
+- feature: "Online payments are always in US dollars, whatever the Stripe account's currency setting (D-USD-ONLY)"
+  since: "0.171.1"
+  match: ["^unit:payments/tests/test_stripe\\.py::test_every_checkout_is_in_us_dollars", "^unit:payments/tests/test_payment_scenarios\\.py::test_a_payment_shown_in_another_currency"]

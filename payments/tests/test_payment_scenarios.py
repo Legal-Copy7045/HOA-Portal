@@ -397,6 +397,25 @@ def test_forged_and_foreign_session_returns_record_nothing(client, w, books):
     _check(books)
 
 
+def test_a_payment_shown_in_another_currency_is_recorded_in_dollars(client, w, books):
+    """A page opened before D-USD-ONLY: Stripe keeps our currency and amount and
+    puts what the payer saw in presentment_details."""
+    checkout = _start(client, w)
+    pi_id, ch_id = w["fake"].pay(checkout.session_id)
+    seen = {"presentment_amount": 14_100, "presentment_currency": "cad"}
+    for item in (
+        w["fake"].sessions[checkout.session_id],
+        w["fake"].intents[pi_id],
+        w["fake"].charges[ch_id],
+    ):
+        item["presentment_details"] = dict(seen)
+    _return(client, checkout)
+    assert _state(checkout) == CheckoutState.PAID
+    (payment,) = _payments()
+    assert payment.entry.amount_cents == -checkout.base_cents
+    _check(books)
+
+
 @pytest.mark.parametrize(
     ("where", "field", "value", "code"),
     [
@@ -544,7 +563,14 @@ def test_payout_missing_from_the_bank_or_not_adding_up_fails_reconciliation(clie
     po_id = w["fake"].payout(list(w["fake"].balance), amount=1)  # does not add up
     sync.sync_balance()
     future = TODAY + datetime.timedelta(days=sync.PAYOUT_BANK_DAYS)
-    _bank_feed(w, [TransactionInfo("other", future, 5_000, "SOMETHING ELSE")])
+    before = TODAY - datetime.timedelta(days=30)
+    _bank_feed(
+        w,
+        [
+            TransactionInfo("earlier", before, 2_500, "SOMETHING BEFORE"),
+            TransactionInfo("other", future, 5_000, "SOMETHING ELSE"),
+        ],
+    )
     run = sync.reconcile()
     codes = {(p["code"], p["id"]) for p in run.problems}
     assert ("payout_does_not_add_up", po_id) in codes

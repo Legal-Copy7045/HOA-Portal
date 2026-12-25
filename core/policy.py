@@ -75,6 +75,12 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "system.view_status": frozenset({SYSADMIN}),
     # Helper insights (D-HELPER-INSIGHTS, owner 2026-12-18): inside System administration.
     "system.helper_insights": frozenset({SYSADMIN}),
+    # D-SERVICE-COSTS (owner 2026-12-22): what the outside services cost, and the
+    # prices typed in there. Figures only: never the books.
+    "system.service_costs": frozenset({BOARD, SYSADMIN}),
+    # D-SIGNIN-EASY (owner 2026-12-21): failed sign-ins (counts) and passwords.
+    "system.signin_insights": frozenset({SYSADMIN}),
+    "system.password_purge": frozenset({SYSADMIN}),
     # Claude connections (D-CONNECTOR): who has Claude connected, and ending one.
     "system.connector_review": frozenset({SYSADMIN}),
     # The email usage counter's daily and monthly limits (0.87.0): a board
@@ -139,6 +145,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "document.view_owner": COMMUNITY,
     "document.view_board": frozenset({BOARD, AUDITOR, MANAGER}),
     "document.manage": frozenset({BOARD, MANAGER}),
+    # D-ADD-DOC (owner 2026-12-22): upload any file and be shown where it
+    # belongs; each form it opens still asks for its own permission.
+    "document.add": frozenset({BOARD, MANAGER}),
     # D194 (reviewer Q3, 2026-12-10): "Goes with the home" is a board decision;
     # the manager sees the state read-only.
     "document.goes_with_home": frozenset({BOARD}),
@@ -201,6 +210,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "followup.view": frozenset({BOARD, MANAGER}),
     "workorder.manage": frozenset({BOARD, MANAGER}),
     "invoice.enter": frozenset({BOARD, MANAGER}),
+    # D-SERVICE-INVOICES (owner 2026-12-22): which expense line an outside service's
+    # monthly bill is entered on; the invoice still goes through approval.
+    "invoice.from_service": frozenset({BOARD}),
     "contract.manage": frozenset({BOARD, MANAGER}),
     "compliance.manage": frozenset({BOARD, MANAGER}),
     # Inspections and upkeep (D-INSPECT, owner 2026-12-18): the board and the
@@ -419,6 +431,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # The board sees the history (who asked, when, the outcome); no owner data.
     "system.run_task": frozenset({SYSADMIN}),
     "system.view_tasks": frozenset({BOARD, SYSADMIN}),
+    # The printed emergency access sheet (D-EMERGENCY-SHEET): a sysadmin
+    # prints it (system.run_task); a sysadmin or a board member, whoever is at
+    # the envelope, confirms that it is there and still right.
+    "system.confirm_emergency_sheet": frozenset({BOARD, SYSADMIN}),
     # --- Keys and connections (D93) ---
     # Entering, testing and removing third-party service keys: sysadmins only
     # (after a fresh passkey or authenticator check). Stripe and SimpleFIN
@@ -674,6 +690,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "esign.send": frozenset({BOARD}),
     "esign.sign": frozenset({BOARD, COMMITTEE_MEMBER}),
     "esign.verify": COMMUNITY | {FORMER_OWNER, COMMITTEE_MEMBER, ARC_REVIEWER, AUDITOR, SYSADMIN},
+    # Board letters (D-LETTERS): letters to people outside the owner list,
+    # written, agreed, signed (esign) and mailed by the board.
+    "letters.view": frozenset({BOARD}),
+    "letters.write": frozenset({BOARD}),
+    "letters.agree": frozenset({BOARD}),
     # Incident response (D108): the board and sysadmins declare and work an
     # incident; the auditor reads it. No owner data on these pages.
     "incident.view": frozenset({BOARD, SYSADMIN, AUDITOR}),
@@ -877,6 +898,9 @@ class Roles:
     # was recorded are the seller's, from it on the buyer's. A day with no
     # entry splits at midnight (the buyer's day).
     era_moments: tuple[tuple[int, datetime.date, datetime.datetime], ...] = ()
+    # (lot_id, start, end, began, ended): the same for each former period, whose
+    # first and last day split at moments of their own (``_former_moments``).
+    former_moments: tuple[tuple, ...] = ()
     # View as a person (test systems only, core.preview): the previewed
     # person, whose own filed requests the preview reads. None otherwise; the
     # viewer stays ``person_id``/``user_id`` (nothing is done as them).
@@ -1059,13 +1083,12 @@ def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
         )
         contacts = _account_contacts(person, on)
         former = _former_ownerships(person, lots | frozenset(contacts["account"]), on)
-        if former["periods"]:
-            moments.update(_sale_recorded_moments(person, former["periods"]))
+        former_moments = _former_moments(person, former["periods"]) if former["periods"] else ()
         contact_days = {(k, v) for k, v in contacts["since"].items() if k not in lots}
         if contact_days:
             # The buyer's household members and view-only contacts split the
             # sale day where the buyer does (0.109.0 review EXP-003).
-            moments.update(_buyer_recorded_moments(contact_days))
+            moments.update(_buyer_recorded_moments(contact_days, last=True))
         committees = _committees(person, on) if (lots or BOARD in groups) else {}
     if contacts["authorized"]:
         groups.add(AUTHORIZED)
@@ -1091,6 +1114,7 @@ def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
         former_periods=tuple(sorted(former["periods"])),
         former_account_ids=frozenset(former["accounts"]),
         era_moments=tuple(sorted((lot, day, at) for (lot, day), at in moments.items())),
+        former_moments=former_moments,
         user_id=user_id,
         committee_ids=frozenset(committees),
         chair_committee_ids=frozenset(k for k, v in committees.items() if v == "chair"),
@@ -1112,13 +1136,18 @@ def _committees(person, on) -> dict[int, str]:
 
 def _account_contacts(person, on) -> dict:
     """Lots where this person is an account contact or tenant, by kind."""
-    from community.models import AccountContact, ContactKind
+    from django.db.models import Q
 
+    from community.models import AccountContact, ContactKind, today
+
+    on = on or today()
     out = {"authorized": set(), "view_only": set(), "tenant": set(), "account": set(), "since": {}}
     rows = (
         AccountContact.objects.filter(person=person)
         .active(on)
-        .filter(account__closed_on__isnull=True)
+        # Open on ``on``: a sale recorded ahead closes the account on its
+        # date, and the contacts keep their roles until then (CodeRabbit sweep).
+        .filter(Q(account__closed_on__isnull=True) | Q(account__closed_on__gt=on))
         .values_list("kind", "account__lot_id", "account__opened_on")
     )
     for kind, lot_id, opened_on in rows:
@@ -1193,37 +1222,80 @@ def _continuous_ownership_starts(person, lots) -> tuple[dict, dict]:
     return since, moments
 
 
-def _sale_recorded_moments(person, periods) -> dict:
-    """(lot, end day) -> when each former period's end was recorded (its first
-    history row with that end date). One query, only for former owners."""
+def _former_moments(person, periods) -> tuple:
+    """(lot, start, end, began, ended) for each former period: where its first
+    and its last day split. ``began`` is when this owner was recorded, on a
+    day somebody else sold on (None: the whole day is theirs, as it is for a
+    home's first owner). ``ended`` is when the next owner was recorded on that
+    day, however the two steps were entered (0.109.0 review EXP-004/BUG-005),
+    or else when this end was. Each period has its own two moments: a home can
+    be sold twice in one day (#512). Two queries, only for former owners."""
+    from django.db.models import Min, Q
+
+    from community.models import Ownership
+
+    recorded = {
+        (r["lot_id"], r["start_date"], r["end_date"]): r["at"]
+        for r in Ownership.history.filter(person_id=person.pk, end_date__isnull=False)
+        .values("lot_id", "start_date", "end_date")
+        .annotate(at=Min("history_date"))
+    }
+    days = {day for _lot, start, end in periods for day in (start, end)}
+    rows: dict[int, list[tuple]] = {}
+    for row in (
+        Ownership.objects.filter(lot_id__in={lot for lot, _start, _end in periods})
+        .filter(Q(start_date__in=days) | Q(end_date__in=days))
+        .values_list("lot_id", "person_id", "account_id", "start_date", "end_date", "created_at")
+    ):
+        rows.setdefault(row[0], []).append(row[1:])
+    out = []
+    for lot_id, start, end in sorted(periods):
+        near = rows.get(lot_id, [])
+        own = [r for r in near if (r[0], r[2], r[3]) == (person.pk, start, end)]
+        account, created = own[0][1], own[0][4]
+        began = None
+        if timezone.localtime(created).date() == start and any(
+            r[3] == start and (r[2] < start or (r[1] != account and r[4] < created)) for r in near
+        ):
+            began = created
+        buyers = [
+            r[4]
+            for r in near
+            if r[2] == end
+            and timezone.localtime(r[4]).date() == end
+            and (start < end or (r[1] != account and r[4] > created))
+        ]
+        at = min(buyers, default=None) or recorded.get((lot_id, start, end))
+        out.append((lot_id, start, end, began, _split_moment(end, at) if at is not None else None))
+    return tuple(out)
+
+
+def sale_day_split(
+    lot_id: int, day: datetime.date, *, last: bool = False
+) -> datetime.datetime | None:
+    """When the sale of a home on ``day`` was recorded, if on the day itself:
+    before it the day is the seller's, from it the buyer's. With no buyer
+    recorded that day, when the seller's end was recorded (as
+    ``_former_moments``). None when no ownership ended on ``day``. ``last``: for a home
+    sold twice that day, when the sale to the owner who stayed was recorded."""
     from django.db.models import Min
 
     from community.models import Ownership
 
-    rows = (
-        Ownership.history.filter(person_id=person.pk, end_date__isnull=False)
-        .values("lot_id", "start_date", "end_date")
-        .annotate(at=Min("history_date"))
-    )
-    recorded = {(r["lot_id"], r["start_date"], r["end_date"]): r["at"] for r in rows}
-    # One split per sale day for both sides (0.109.0 review EXP-004/BUG-005):
-    # where the buyer was recorded on the sale day, the seller's day ends
-    # when the buyer's begins, however the two steps were entered.
-    buyers = _buyer_recorded_moments({(lot_id, end) for lot_id, _start, end in periods})
-    out = {}
-    for lot_id, start, end in periods:
-        if (lot_id, end) in buyers:
-            out[(lot_id, end)] = buyers[(lot_id, end)]
-            continue
-        at = recorded.get((lot_id, start, end))
-        if at is not None:
-            out[(lot_id, end)] = _split_moment(end, at)
-    return out
+    split = _buyer_recorded_moments({(lot_id, day)}, last=last).get((lot_id, day))
+    if split is not None:
+        return split
+    ended = Ownership.objects.filter(lot_id=lot_id, end_date=day).values_list("pk", flat=True)
+    at = Ownership.history.filter(id__in=list(ended), end_date=day).aggregate(
+        at=Min("history_date")
+    )["at"]
+    return _split_moment(day, at) if at is not None else None
 
 
-def _buyer_recorded_moments(days) -> dict:
-    """(lot, day) -> when the first ownership starting that day was recorded,
-    for days some other ownership of the lot ended on (a sale) and the buyer
+def _buyer_recorded_moments(days, *, last: bool = False) -> dict:
+    """(lot, day) -> when the first ownership starting that day was recorded
+    (``last``: the first of those that outlast the day, for a home sold twice
+    on it), for days some other ownership of the lot ended on (a sale) and the buyer
     was recorded on the day itself. One query."""
     from django.db.models import Q
 
@@ -1240,7 +1312,12 @@ def _buyer_recorded_moments(days) -> dict:
     for lot_id, start, end, created in rows.values_list(
         "lot_id", "start_date", "end_date", "created_at"
     ):
-        if (lot_id, start) in days and timezone.localtime(created).date() == start:
+        sold_at_once = last and end == start  # not the owner this contact came with
+        if (
+            (lot_id, start) in days
+            and timezone.localtime(created).date() == start
+            and not sold_at_once
+        ):
             key = (lot_id, start)
             starts[key] = min(created, starts.get(key, created))
         if end is not None and (lot_id, end) in days:

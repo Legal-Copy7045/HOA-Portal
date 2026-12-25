@@ -44,6 +44,7 @@ from dataclasses import dataclass
 
 from django.utils import timezone
 
+from core import contact_numbers
 from core.money import format_cents
 from core.scoping import system_access
 
@@ -630,22 +631,67 @@ def reserve_minimum_cents() -> int | None:
     return None
 
 
+RESERVE_START = "Reserve fund at the start of the year"
+
+
+def _reserve_brought_in(y: Years, r: dict, imported: bool = False) -> list[dict]:
+    """What the reserve held when the books started inside the year, nothing included.
+    ``imported``: months before that are listed too, and are in this figure already."""
+    from ledger.books import funds
+
+    start = funds.books_start()
+    if start is None or not y.start <= start <= y.end:
+        return []
+    label = f"Reserve fund when the books started, {day(start)}"
+    if imported:
+        label += " (what came in and went out in the year before that day is already in it)"
+    return [_item("reserve_brought_in", label, money(r["brought_in"]), "money")]
+
+
+def _before_the_books(y: Years) -> bool:
+    """The year ended before the portal's books started."""
+    from ledger import insights
+
+    start = insights.go_live()  # the first month they cover
+    return start is not None and start > y.end
+
+
 def reserves(y: Years) -> list[dict]:
-    from ledger.books import statements
+    from ledger.books import funds, statements
 
     s = _year_span(y)
     if s.history:
         out, closing = _reserves_history(y, s)
+    elif _before_the_books(y):
+        # Nothing says what the fund held: never "$0.00" (#520 SIR-703).
+        # The balance they opened with can be this year's last day's.
+        opened = funds.books_start()
+        closing = None
+        if opened is not None and opened <= y.end:
+            closing = statements.reserve_activity(y.start, y.end)["closing"]
+        out = [
+            _item(key, label, money(closing), "money")
+            if key == "reserve_end" and closing is not None
+            else _item(key, label, "Not kept in the portal", "text")
+            for key, label in (
+                ("reserve_start", "Reserve fund at the start of the year"),
+                ("reserve_end", "Reserve fund at the end of the year"),
+                ("reserve_added", "Added to reserves (transfers)"),
+                ("reserve_interest", "Reserve interest and other income"),
+                ("reserve_spent", "Spent from reserves"),
+            )
+        ]
     else:
         r = statements.reserve_activity(y.start, y.end)
         closing = r["closing"]
+        brought_in = _reserve_brought_in(y, r)
         out = [
-            _item(
-                "reserve_start",
-                "Reserve fund at the start of the year",
-                money(r["opening"]),
-                "money",
-            ),
+            # Before the books started the portal kept no balance: never $0.00 as the
+            # start, but what the reserve held when they started (0.170.0 review BUG-002).
+            _item("reserve_start", RESERVE_START, "Not kept in the portal", "text")
+            if brought_in
+            else _item("reserve_start", RESERVE_START, money(r["opening"]), "money"),
+            *brought_in,
             _item(
                 "reserve_end", "Reserve fund at the end of the year", money(r["closing"]), "money"
             ),
@@ -686,12 +732,15 @@ def _reserves_history(y: Years, s: Span) -> tuple[list[dict], int | None]:
     hist = _historic_months()
     before = hist.get((y.start - datetime.timedelta(days=1)).replace(day=1))
     opening = before.closing.get("reserve") if before is not None else None
+    brought_in: list[dict] = []
     if s.combined:
         r = statements.reserve_activity(y.start, y.end)
         closing = r["closing"]
         flows = (r["transfers_in"], r["income"], r["expenses"])
-        if opening is None and s.books_from == y.start:
-            opening = r["opening"]
+        if opening is None:
+            brought_in = _reserve_brought_in(y, r, imported=bool(s.months))
+            if s.books_from == y.start and not brought_in:
+                opening = r["opening"]
     else:
         closing = s.months[-1].closing.get("reserve")
         flows = (0, 0, 0)
@@ -712,7 +761,8 @@ def _reserves_history(y: Years, s: Span) -> tuple[list[dict], int | None]:
         return _item(key, label, money(cents), "money", note)
 
     out = [
-        balance("reserve_start", "Reserve fund at the start of the year", opening, "opening"),
+        balance("reserve_start", RESERVE_START, opening, "opening"),
+        *brought_in,
         (
             _item("reserve_end", "Reserve fund at the end of the year", money(closing), "money")
             if s.combined
@@ -1216,6 +1266,32 @@ COLLECTORS = {
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 _LONG_DIGITS = re.compile(r"\d{7,}")
+# A phone number written with spaces, dots, dashes or brackets ((610) 555-1234, (610)555-1234,
+# 610.555.1234, +1 610 555 1234), which a digit run alone misses (CodeRabbit sweep). A US area
+# code and exchange start with 2 to 9, so figures ("125 000 1234") are no phone number.
+# Other numbers from abroad, cards and accounts: core.contact_numbers (#514).
+_PHONE = re.compile(
+    r"(?<![\d$])(?:\+?1[\s.-]?)?"
+    r"(?:\([2-9]\d{2}\)|\(?[2-9]\d{2}\)?(?:\s?[\u2010-\u2015-]|[\s.]))\s?"
+    r"[2-9]\d{2}(?:\s?[\u2010-\u2015-]\s?|[\s.])\d{4}(?!\d)"
+)
+# A phone number from abroad says so with its plus sign and country code (+44 20 7946 0958).
+_PHONE_ABROAD = re.compile(r"(?<![\w+])\+\s?[1-9]\d{0,2}(?:[\s().-]{0,3}\d){6,12}(?!\d)")
+# Digits in groups count as an account number only after a word that says so: figures are
+# written in groups too. The number is on one line, the word above it or before it. A dollar sign
+# in between, or a figure's comma or decimals, means money.
+_ACCOUNT = re.compile(
+    r"\b(?:accounts?|accts?|a/c|routing|aba|iban|cards?)\b[^\d$]{0,30}"
+    r"(?P<number>\d{2,}(?:(?:[^\S\r\n]?[-\u2010-\u2015][^\S\r\n]?|[^\S\r\n])\d{2,})+)(?!\d|[.,]\d|%)",
+    re.I,
+)
+_YEAR = r"(?:19|20)\d{2}"
+_DASH = r"\s?[-\u2010-\u2015]\s?"
+_WHEN = (
+    rf"(?:{_YEAR}{_DASH}\d{{2}}{_DASH}\d{{2}}|\d{{2}}{_DASH}\d{{2}}{_DASH}{_YEAR}"
+    rf"|{_YEAR}{_DASH}\d{{2}}|{_YEAR})"
+)
+_YEARS_OR_DATE = re.compile(rf"{_WHEN}(?:\D+{_WHEN})*")
 
 
 def personal_terms() -> dict[str, set[str]]:
@@ -1264,9 +1340,27 @@ def find_personal(text: str, terms: dict[str, set[str]] | None = None) -> list[s
         found.append("a person's name")
     if any(f" {_words(a).strip()} " in folded for a in terms["addresses"]):
         found.append("a home's address")
-    if _LONG_DIGITS.search(text.replace(",", "").replace(".", " ")) and not _money_only(text):
+    if (
+        _LONG_DIGITS.search(text.replace(",", "").replace(".", " ")) and not _money_only(text)
+    ) or any(
+        (
+            _PHONE.search(text),
+            _PHONE_ABROAD.search(text),
+            _grouped_account(text),  # a refusal only, so it may be the wider reading of the two
+            contact_numbers.spans(text),
+        )
+    ):
         found.append("an account or phone number")
     return found
+
+
+def _grouped_account(text: str) -> bool:
+    """An account, routing or card number written in groups ("Account 1234 5678"); years and
+    dates after such a word ("reserve account 2026-2027") are not one."""
+    return any(
+        sum(c.isdigit() for c in m["number"]) >= 7 and not _YEARS_OR_DATE.fullmatch(m["number"])
+        for m in _ACCOUNT.finditer(text)
+    )
 
 
 def _money_only(text: str) -> bool:

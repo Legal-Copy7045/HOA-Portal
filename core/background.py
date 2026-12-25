@@ -62,6 +62,16 @@ class RunError(Exception):
     """A failure with a message the person can act on (plain words)."""
 
 
+class TryLater(Exception):
+    """An outside service did not take the work: run it again in ``minutes``.
+    The work keeps in ``run.params`` what is left (ids only) and how many
+    times it has waited; ``done`` starts again from nothing."""
+
+    def __init__(self, message: str, *, minutes: int):
+        super().__init__(message)
+        self.minutes = minutes
+
+
 @dataclass(frozen=True)
 class Kind:
     name: str
@@ -74,6 +84,9 @@ class Kind:
     # time (bulk emails go on the email queue, one batch after another).
     queue: str = ""
     lock: str = ""
+    # Carries out what was already approved: it goes on when the login of the
+    # person who started it is switched off meanwhile.
+    for_portal: bool = False
 
 
 KINDS: dict[str, Kind] = {}
@@ -88,12 +101,15 @@ def register(
     resumable: bool = True,
     queue: str = "",
     lock: str = "",
+    for_portal: bool = False,
 ):
     """Register ``func(run, progress)`` as the work for ``name``. It returns
     a plain message (or ``(message, result_url)``) when it finishes."""
 
     def wrap(func):
-        KINDS[name] = Kind(name, label, permission, func, waiting_for, resumable, queue, lock)
+        KINDS[name] = Kind(
+            name, label, permission, func, waiting_for, resumable, queue, lock, for_portal
+        )
         return func
 
     return wrap
@@ -178,7 +194,7 @@ def start(
     return run, created
 
 
-def _defer(run_id: int) -> None:
+def _defer(run_id: int, *, minutes: int = 0) -> None:
     from core.models import BackgroundRun
     from core.tasks import background_run
 
@@ -189,6 +205,8 @@ def _defer(run_id: int) -> None:
         options["queue"] = kind.queue
     if kind is not None and kind.lock:
         options["lock"] = kind.lock
+    if minutes:
+        options["schedule_in"] = {"minutes": minutes}
     job_id = background_run.configure(**options).defer(run_id=run_id)
     BackgroundRun.objects.filter(pk=run_id).update(job_id=job_id)
 
@@ -213,6 +231,14 @@ def latest(name: str, key_prefix: str = ""):
     if key_prefix:
         qs = qs.filter(key__startswith=f"{name}:{key_prefix}")
     return qs.first()
+
+
+def find(name: str, key: str):
+    """The run started with exactly ``key`` (``latest`` takes a prefix, where
+    "1" also finds "10")."""
+    from core.models import BackgroundRun
+
+    return BackgroundRun.objects.filter(kind=name, key=f"{name}:{key}"[:200]).first()
 
 
 def may_watch(user, run) -> bool:
@@ -279,7 +305,7 @@ def execute(run_id: int) -> str:
         run.updated_at = now
         run.save(update_fields=["state", "attempts", "started_at", "updated_at"])
     actor = run.requested_by
-    if actor is None or not actor.is_active:
+    if not kind.for_portal and (actor is None or not actor.is_active):
         _finish(
             run, BackgroundRun.State.FAILED, error="The person who asked can no longer sign in."
         )
@@ -289,6 +315,14 @@ def execute(run_id: int) -> str:
         out = kind.func(run, progress)
     except RunError as exc:
         _finish(run, BackgroundRun.State.FAILED, error=str(exc) or GENERAL_FAILURE)
+        return run.state
+    except TryLater as exc:
+        run.state = BackgroundRun.State.QUEUED
+        # Waiting is not a lost worker: it never uses up the restarts.
+        BackgroundRun.objects.filter(pk=run.pk).update(
+            state=run.state, done=0, attempts=0, step=str(exc)[:200], updated_at=timezone.now()
+        )
+        _defer(run.pk, minutes=exc.minutes)
         return run.state
     except Exception as exc:
         from django.core.exceptions import PermissionDenied
@@ -313,7 +347,8 @@ def execute(run_id: int) -> str:
     return run.state
 
 
-def _finish(run, state, *, message: str = "", error: str = "", url: str = "") -> None:
+def _finish(run, state, *, message: str = "", error: str = "", url: str = "", rows=None) -> bool:
+    """``rows``: the run only as it was last seen (default: whatever it is now)."""
     from core.models import BackgroundRun
 
     now = timezone.now()
@@ -321,14 +356,17 @@ def _finish(run, state, *, message: str = "", error: str = "", url: str = "") ->
     run.result_url, run.finished_at, run.updated_at = url[:300], now, now
     if state == BackgroundRun.State.DONE and run.total:
         run.done = run.total
-    BackgroundRun.objects.filter(pk=run.pk).update(
-        state=run.state,
-        message=run.message,
-        error=run.error,
-        result_url=run.result_url,
-        finished_at=now,
-        updated_at=now,
-        done=run.done,
+    rows = BackgroundRun.objects.filter(pk=run.pk) if rows is None else rows
+    return bool(
+        rows.update(
+            state=run.state,
+            message=run.message,
+            error=run.error,
+            result_url=run.result_url,
+            finished_at=now,
+            updated_at=now,
+            done=run.done,
+        )
     )
 
 
@@ -350,12 +388,16 @@ def resume_stalled(now: datetime.datetime | None = None) -> int:
     )
     for run in list(stalled) + [r for r in lost if not _job_waiting(r)]:
         kind = KINDS.get(run.kind)
+        # Only while it is still as it was found: a worker may have finished it since.
+        as_seen = BackgroundRun.objects.filter(
+            pk=run.pk, state=run.state, updated_at=run.updated_at
+        )
         if kind is None or not kind.resumable or run.attempts >= MAX_ATTEMPTS:
-            _finish(run, BackgroundRun.State.FAILED, error=RESTART_FAILURE)
+            if not _finish(run, BackgroundRun.State.FAILED, error=RESTART_FAILURE, rows=as_seen):
+                continue
         else:
-            BackgroundRun.objects.filter(pk=run.pk).update(
-                state=BackgroundRun.State.QUEUED, updated_at=now
-            )
+            if not as_seen.update(state=BackgroundRun.State.QUEUED, updated_at=now):
+                continue
             transaction.on_commit(lambda pk=run.pk: _defer(pk))
         touched += 1
     return touched

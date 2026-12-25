@@ -172,7 +172,7 @@ def test_bounce_script_tests_outgoing_email_and_switches_a_refused_verp_sender_o
     assert "exec -T worker python manage.py check_bounce_mailbox" in text
     after = text.split("exec -T worker python manage.py check_bounce_mailbox", 1)[1]
     assert "test-email.sh" in after
-    assert 'env_restore_keys .env "$BACKUP" BOUNCE_RETURN_PATH' in after
+    assert 'env_undo .env "$BACKUP" "return address (BOUNCE_RETURN_PATH)"' in after
 
 
 def test_vendor_key_script_removes_its_env_copy(tmp_path):
@@ -304,6 +304,9 @@ def test_every_app_service_runs_with_production_settings_on_the_server():
     overlay = Path("docker-compose.tunnel.yml").read_text()
     services = re.findall(r"\n  ([a-z][a-z-]*):\n    <<: \*app\n", base)
     assert {"web", "worker", "migrate", "keys-rewrap"} <= set(services)
+    # The scan reader runs no Django and gets no setting at all (test_pdf_reader.py).
+    services.remove("scan-reader")
+    assert "\n  scan-reader:\n" not in overlay
     for name in services:
         block = overlay.split(f"\n  {name}:\n", 1)
         assert len(block) == 2, f"{name} missing from the tunnel overlay"
@@ -320,4 +323,48 @@ def test_ses_script_never_puts_the_secret_on_a_command_line():
     assert "unset SECRET" in text and '$SECRET" https' not in text and "curl" not in text
     assert "exec -T worker python manage.py check_ses --server" in text
     assert text.index("check_ses") < text.index('test-email.sh"')
-    assert 'env_restore_keys .env "$BACKUP" "${KEYS[@]}"' in text
+    assert 'env_undo .env "$BACKUP" "email settings" "${KEYS[@]}"' in text
+
+
+@needs_bash
+def test_settings_are_never_taken_out_when_their_copy_cannot_be_read(tmp_path):
+    """Catch-up #524: a copy that is gone made the keys look as if they were never there."""
+    env = tmp_path / ".env"
+    env.write_text("BOUNCE_IMAP_HOST=old.example.org\n")
+    gone = tmp_path / ".env.before-bounce"
+    result = _lib('env_restore_keys "$1" "$2" BOUNCE_IMAP_HOST', str(env), str(gone))
+    assert result.returncode == 1
+    assert env.read_text() == "BOUNCE_IMAP_HOST=old.example.org\n"
+
+
+@needs_bash
+def test_an_undo_says_what_is_true(tmp_path):
+    """Catch-up #516 (SIR-703): back in the file, or kept and named."""
+    env = tmp_path / ".env"
+    env.write_text("USPS_USER=old\n")
+    script = (
+        'b="$(env_backup "$1" usps)"; env_update "$1" USPS_USER new; '
+        'env_undo "$1" "$b" "USPS settings" USPS_USER'
+    )
+    done = _lib(script, str(env))
+    assert done.returncode == 0 and "previous USPS settings are back" in done.stderr
+    assert env.read_text() == "USPS_USER=old\n"
+    done = _lib(
+        'b="$(env_backup "$1" usps)"; env_update "$1" USPS_USER new; '
+        "env_restore_keys() { return 1; }; "
+        'env_undo "$1" "$b" "USPS settings" USPS_USER',
+        str(env),
+    )
+    assert done.returncode == 1 and "could NOT be put back" in done.stderr
+    (kept,) = tmp_path.glob(".env.kept-*")
+    assert str(kept) in done.stderr and "USPS_USER=old" in kept.read_text()
+    assert kept.stat().st_mode & 0o777 == 0o600
+    # A copy that is gone is never named as kept.
+    lost = _lib('env_undo "$1" "$2" "USPS settings" USPS_USER', str(env), str(tmp_path / "gone"))
+    assert lost.returncode == 1 and "is gone" in lost.stderr and "kept" not in lost.stderr
+
+
+def test_every_set_script_uses_the_undo_that_says_what_is_true():
+    for name in ("ses", "smtp2go", "bounce-mailbox", "stripe-key", "usps", "portal-address"):
+        text = (POC / f"set-{name}.sh").read_text()
+        assert "env_undo " in text and "env_restore_keys " not in text, name

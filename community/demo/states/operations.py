@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import datetime
 
-from operations.demo_files import attach_sample_invoice
+from operations.demo_files import attach_sample_invoice, sample_bill
 
 # Invoice number -> state after seeding (PP-101/GL-55/PP-102/GL-56 come from
 # the first part: paid, approved, waiting for its first approval, draft).
@@ -116,6 +116,9 @@ def seed(c) -> None:
     )
     ops.approve_contract(old, note="Approved (demo)", actor=pres)
     old.refresh_from_db()
+    if len(ops.contract_approvers(old)) < ops.contract_approvals_required(old):
+        ops.approve_contract(old, note="Approved (demo)", actor=treas)
+        old.refresh_from_db()
     ops.end_contract(old, ends_on=datetime.date(c.t.year - 1, 12, 31), actor=manager)
 
     # Invoices.
@@ -152,11 +155,18 @@ def seed(c) -> None:
     ops.INVOICE.apply(inv, "void", actor=manager, note="Entered twice (demo).")
     inv = invoice(pond, "PP-104", 30000, "5100")
     inv = ops.approve(inv, note="Approved (demo)", actor=pres)
+    if ops.approvals_required(inv) > 1:
+        inv = ops.approve(inv, note="Approved (demo)", actor=treas)
     ops.record_payment(
         inv, paid_on=c.t, method="check", amount_cents=10000, reference="1002", actor=manager
     )
     mowing = Contract.objects.get(title="Common area mowing (demo)")
     invoice(green, "GL-M1", 85000, "5200", contract=mowing)
+
+    # An uploaded bill nobody has checked yet, asking for payment elsewhere.
+    green.address = "PO Box 100, Nowhere, PA 19000"
+    green.save(update_fields=["address"])
+    sample_bill(green, number="GL-64", day=c.t.replace(day=1), actor=manager)
 
     # Tasks and deadlines: open (first part), done, dropped, overdue.
     ops.create_task(title="Renew the D&O policy (demo)", due_date=c.days(-3), actor=manager)

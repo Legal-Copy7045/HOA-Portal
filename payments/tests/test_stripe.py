@@ -192,6 +192,15 @@ def test_debit_and_bank_sessions_have_no_fee(client, w):
     assert len(keys) == 2
 
 
+def test_every_checkout_is_in_us_dollars_whatever_the_stripe_account_says(client, w):
+    """Left out, Stripe follows the account's Adaptive Pricing setting (D-USD-ONLY)."""
+    for method in ("credit", "debit", "bank"):
+        _start(client, w, method)
+    bodies = [c["body"] for c in w["fake"].posts() if c["path"] == "/v1/checkout/sessions"]
+    assert [b["adaptive_pricing"] for b in bodies] == [{"enabled": "false"}] * 3
+    assert {i["price_data"]["currency"] for b in bodies for i in b["line_items"]} == {"usd"}
+
+
 def test_pay_page_shows_each_fee_and_total_before_redirecting(client, w):
     client.force_login(w["owner"])
     page = client.post(
@@ -412,12 +421,14 @@ def test_credit_card_on_a_no_fee_session_is_absorbed_and_only_counted(client, w,
 
 def test_the_portal_has_no_way_to_write_refunds():
     """The Stripe key is restricted (refunds read-only); the code posts only
-    Checkout Sessions, and for automatic payments (D46) Customers,
-    off-session PaymentIntents and detaching a PaymentMethod. Never a refund."""
+    Checkout Sessions (and expires an unpaid one, catch-up #331), and for
+    automatic payments (D46) Customers, off-session PaymentIntents and
+    detaching a PaymentMethod. Never a refund."""
     root = pathlib.Path(__file__).resolve().parents[1]
     code = "\n".join(p.read_text() for p in root.glob("*.py"))
     assert re.findall(r'post\(\s*f?"(/v1/[^"]+)"', code) == [
         "/v1/checkout/sessions",
+        "/v1/checkout/sessions/{check_id(session_id)}/expire",
         "/v1/customers",
         "/v1/payment_intents",
         "/v1/payment_methods/{check_id(pm_id)}/detach",

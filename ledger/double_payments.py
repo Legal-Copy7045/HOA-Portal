@@ -112,7 +112,7 @@ def flags() -> list[Flag]:
         EntryKind,
         LedgerEntry,
     )
-    from payments.models import StripePayment
+    from payments.services import online_entry_ids
 
     w = window()
     if w is None:
@@ -138,11 +138,8 @@ def flags() -> list[Flag]:
         if not groups:
             return []
         accounts = {a for a, _m in groups}
-        portal = set(
-            StripePayment.objects.filter(
-                entry_id__in=[p.pk for v in groups.values() for p in v]
-            ).values_list("entry_id", flat=True)
-        )
+        # The copy of a moved online payment came through the portal too (stand-in SIR-983).
+        portal = online_entry_ids()
         month_start = first.replace(day=1)
         charges: dict[tuple[int, str], int] = defaultdict(int)
         for account_id, posted_on, cents in LedgerEntry.objects.filter(
@@ -203,8 +200,7 @@ def flags() -> list[Flag]:
             .values_list("account_id", "s")
         ):
             balances[account_id] = total or 0
-    out = []
-    used: set[int] = set()  # each refund resolves one flagged month only
+    over = []  # the months paid clearly too much
     for (account_id, month), entries in sorted(groups.items(), key=lambda kv: kv[0][1]):
         if (account_id, month) in checked:
             continue
@@ -216,10 +212,13 @@ def flags() -> list[Flag]:
         monthly = dues.amount_for(y, m) or min(-e.amount_cents for e in entries)
         if 10 * excess < SHARE_TENTHS * monthly:
             continue
-        refund = _refund_for(refunds.get(account_id, []), entries, excess, used)
-        if refund is not None:
-            used.add(refund)
-            continue  # refunded: that month's excess went back to the owner
+        over.append((account_id, month, entries, excess, (paid, owed, owed_before, monthly)))
+    refunded = _refunded(over, refunds)
+    out = []
+    for account_id, month, entries, _excess, figures in over:
+        paid, owed, owed_before, monthly = figures
+        if (account_id, month) in refunded:
+            continue  # that month's excess went back to the owner
         kinds = ["portal" if e.pk in portal else "outside" for e in entries]
         reasons = []
         if "portal" in kinds and "outside" in kinds:
@@ -257,17 +256,34 @@ def _same_amount_reasons(amounts: list[int]) -> list[str]:
     return [f"{n} payments of {format_cents(a)}" for n, a in repeated]
 
 
-def _refund_for(refunds: list, entries: list, excess: int, used: set[int]) -> int | None:
-    """The first standing refund, not already matched to another month,
-    posted on or after the month's last flagged payment and covering at
-    least the excess (BUG-005). A refund for something else, a smaller
-    one or a reversed one leaves the flag up."""
-    latest = max(e.posted_on for e in entries)
-    for refund_id, posted_on, cents in refunds:
-        if refund_id in used or posted_on < latest or cents < excess:
-            continue
-        return refund_id
-    return None
+def _refunded(over: list, refunds: dict) -> set[tuple[int, str]]:
+    """The months whose excess a standing refund gave back: one posted on or
+    after the month's last flagged payment and covering at least the excess
+    (BUG-005), each refund for one month only. Paired so that as many months
+    as possible find one: a large refund is left for the month that needs it
+    (catch-up #399). A refund for something else, a smaller one or a reversed
+    one leaves the flag up."""
+    fits = {}
+    for account_id, month, entries, excess, _figures in over:
+        latest = max(e.posted_on for e in entries)
+        fits[(account_id, month)] = [
+            refund_id
+            for refund_id, posted_on, cents in refunds.get(account_id, [])
+            if posted_on >= latest and cents >= excess
+        ]
+    taken: dict[int, tuple[int, str]] = {}  # refund: the month it gave back
+
+    def place(key, seen: set[int]) -> bool:
+        for refund_id in fits[key]:
+            if refund_id in seen:
+                continue
+            seen.add(refund_id)
+            if refund_id not in taken or place(taken[refund_id], seen):
+                taken[refund_id] = key
+                return True
+        return False
+
+    return {key for key in fits if place(key, set())}
 
 
 def count_for(user) -> int:

@@ -142,6 +142,12 @@ def _norm_number(text: str) -> str:
     return s.lstrip("0") or s
 
 
+def normalized_number(text: str) -> str:
+    """An invoice number as the duplicate checks compare it (also used while a
+    bill is being entered, operations.bills)."""
+    return _norm_number(text)
+
+
 def _one_apart(a: str, b: str) -> bool:
     """Levenshtein distance at most one (both at least 4 characters)."""
     if min(len(a), len(b)) < 4 or abs(len(a) - len(b)) > 1:
@@ -203,6 +209,9 @@ def _duplicate_invoices(since, today, names) -> list[Found]:
                     inv.amount_cents,
                     inv,
                     subject_id=inv.entered_by_id,
+                    # Whoever entered the earlier one is a party too (D65;
+                    # CodeRabbit sweep): neither dismisses it.
+                    other_id=other.entered_by_id,
                     severity="danger" if same_number and same_amount else "warning",
                 )
             )
@@ -239,6 +248,7 @@ def _duplicates_across_vendors(recent, live, names) -> list[Found]:
                     inv.amount_cents,
                     inv,
                     subject_id=inv.entered_by_id,
+                    other_id=other.entered_by_id,
                     severity="danger",
                 )
             )
@@ -685,7 +695,7 @@ def _split_claims(since, names) -> list[Found]:
 def _bank_balances(since) -> list[Found]:
     from django.db.models import Sum
 
-    from ledger.bankfeeds.services import live_balances, live_lines
+    from ledger.bankfeeds.services import closing_cents, live_balances, live_lines
     from ledger.models import BankConnection
 
     out = []
@@ -693,7 +703,7 @@ def _bank_balances(since) -> list[Found]:
         latest: dict = {}
         # Voided lines and a reversed import's balances count nowhere (BUG-005).
         for b in live_balances().filter(connection=conn).order_by("as_of", "recorded_at", "id"):
-            latest[b.as_of] = b.balance_cents
+            latest[b.as_of] = b
         days = sorted(latest)
         for prev, cur in itertools.pairwise(days):
             if cur < since:
@@ -704,7 +714,7 @@ def _bank_balances(since) -> list[Found]:
                 .aggregate(s=Sum("amount_cents"))["s"]
                 or 0
             )
-            moved = latest[cur] - latest[prev]
+            moved = closing_cents(latest[cur]) - closing_cents(latest[prev])
             if moved != lines:
                 out.append(
                     Found(
@@ -850,11 +860,12 @@ def _self_approved(since, names, changes, creators) -> list[Found]:
 def _new_vendors_without_w9(since, names, creators) -> list[Found]:
     """An invoice approved or paid for a vendor added within
     ``anomaly.new_vendor_days`` before the invoice was entered, while no W-9
-    is on file. Expense reimbursements (paid to the claimant through the
+    is on file. Left out: a vendor the board approved for work that asks for no
+    W-9 (an online service, a utility), and expense reimbursements (paid to the claimant through the
     system payee) are left out. Names no home: the vendor's creator and the
     invoice's entrant are its parties."""
     from operations.models import Invoice, ReimbursementInvoice
-    from operations.vendor_onboarding import w9_on_file
+    from operations.vendor_onboarding import not_asked, w9_on_file
 
     days = rule("anomaly.new_vendor_days") or 0
     if days <= 0:
@@ -872,7 +883,7 @@ def _new_vendors_without_w9(since, names, creators) -> list[Found]:
         if not 0 <= age <= days:
             continue
         if vendor.pk not in w9:
-            w9[vendor.pk] = w9_on_file(vendor)
+            w9[vendor.pk] = w9_on_file(vendor) or "w9" in not_asked(vendor)
         if w9[vendor.pk]:
             continue
         creator = creators.get(vendor.pk)

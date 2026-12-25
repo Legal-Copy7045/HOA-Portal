@@ -11,7 +11,8 @@
   {% for w in warnings %}<div class="alert warning" role="status">{% icon "alert" %}<div>{{ w }}</div></div>{% endfor %}
   <div class="split">
     <div>
-      <h2>What the vendor {% if submitted %}submitted{% else %}has entered so far{% endif %}</h2>
+      {% if without_form %}<div class="alert info" role="status" data-testid="without-form">{% icon "info" %}<div>Sent for approval without the vendor form, as: {{ work_type }}. {% if answers.conflict != "no" %}The vendor hasn't answered the conflict-of-interest question. {% endif %}It hasn't accepted the vendor terms.</div></div>
+      <h2>What we have on this vendor</h2>{% else %}<h2>What the vendor {% if submitted %}submitted{% else %}has entered so far{% endif %}</h2>{% endif %}
       <dl class="facts">
         {% if rnd.mode == "full" %}
         <dt>Legal name</dt><dd>{{ answers.legal_name|default:"—" }}</dd>
@@ -53,13 +54,14 @@
     <aside>
       {% if submitted and can_decide %}<section class="card"><h3>Decide</h3>
         {% if approval_refusal %}<p class="small muted">{{ approval_refusal }}</p>{% else %}
-        <form method="post" action="{% url 'vendor_onboarding_action' rnd.pk 'approve' %}">{% csrf_token %}<label for="note">Note (optional)</label><input id="note" name="note" maxlength="2000"><div class="form-actions"><button type="submit">Approve for the board</button></div></form>{% endif %}
-        <form method="post" action="{% url 'vendor_onboarding_action' rnd.pk 'return' %}">{% csrf_token %}<label for="reason-r">What should the vendor change?</label><textarea id="reason-r" name="reason" rows="3" maxlength="2000" required></textarea><div class="form-actions"><button type="submit" class="secondary">Return to the vendor</button></div></form>
+        <form method="post" action="{% url 'vendor_onboarding_action' rnd.pk 'approve' %}">{% csrf_token %}<input type="hidden" name="seen" value="{{ seen }}">{% if own_request %}<p class="small muted" data-testid="approve-alone">You added this vendor or sent it for approval. You may approve it alone: you confirm it's you when you press Approve.</p>{% endif %}<label for="note">Note (optional)</label><input id="note" name="note" maxlength="2000"><div class="form-actions"><button type="submit">Approve for the board</button></div></form>{% endif %}
+        <form method="post" action="{% url 'vendor_onboarding_action' rnd.pk 'return' %}">{% csrf_token %}<label for="reason-r">{% if without_form %}To ask for the form instead, say what the vendor should send{% else %}What should the vendor change?{% endif %}</label><textarea id="reason-r" name="reason" rows="3" maxlength="2000" required></textarea>{% if without_form %}<label for="vt">Type of work: it decides which documents the form asks for</label><select id="vt" name="vendor_type">{% for v, l in vendor_types %}<option value="{{ v }}"{% if v == sent_type %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% endif %}<div class="form-actions"><button type="submit" class="secondary">{% if without_form %}Send the vendor the form{% else %}Return to the vendor{% endif %}</button></div></form>
         <form method="post" action="{% url 'vendor_onboarding_action' rnd.pk 'decline' %}">{% csrf_token %}<label for="reason-d">Reason for declining</label><textarea id="reason-d" name="reason" rows="2" maxlength="2000" required></textarea><div class="form-actions"><button type="submit" class="danger">Decline</button></div></form>
       </section>{% endif %}
       {% if can_invite and editable %}<section class="card"><h3>The vendor's link</h3>
         <form method="post" action="{% url 'vendor_onboarding_action' rnd.pk 'resend' %}">{% csrf_token %}<p class="small muted">Sends a new link to {{ vendor.email }}; the old one stops working.</p><div class="form-actions"><button type="submit" class="secondary">Send a new link</button></div></form>
         <form method="post" action="{% url 'vendor_onboarding_action' rnd.pk 'cancel' %}">{% csrf_token %}<div class="form-actions"><button type="submit" class="secondary">Cancel this request</button></div></form>
+        {% if may_skip_form %}<p class="small">No insurance or W-9 needed, as for an online service? <a href="{% url 'vendor_detail' vendor.pk %}#no-form">Continue without the form</a>.</p>{% endif %}
       </section>{% endif %}
       {% if can_invite %}<section class="card"><h3>Conflict of interest</h3>
         <p class="small muted">People linked here cannot approve this vendor or its invoices.</p>

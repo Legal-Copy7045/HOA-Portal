@@ -32,9 +32,11 @@ source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 [ -f .env ] || { echo "No .env in $APP_DIR." >&2; exit 1; }
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 KEYS=(EMAIL_PROVIDER SMTP2GO_API_KEY SMTP2GO_REGION DEFAULT_FROM_EMAIL)
 
 restart() {
+  keep_running_version
   "${COMPOSE[@]}" up -d --wait --wait-timeout 180 web worker >/dev/null
 }
 
@@ -105,8 +107,9 @@ env_update .env EMAIL_PROVIDER smtp2go SMTP2GO_API_KEY "$KEY" SMTP2GO_REGION "$R
 unset KEY
 
 undo() {
-  env_restore_keys .env "$BACKUP" "${KEYS[@]}"
-  echo "$1 The previous email settings are back in .env (nothing else in it was changed); restarting." >&2
+  echo "$1" >&2
+  env_undo .env "$BACKUP" "email settings" "${KEYS[@]}" || true
+  echo "Restarting." >&2
   restart || true
   exit 1
 }

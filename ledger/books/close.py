@@ -275,6 +275,17 @@ def record_note(
     )
     if check_key == "late_fees":
         needs = False  # a board decision not to charge the fee
+    alone = ""
+    if money and not needs and check_key != "late_fees":
+        # The closer's own note is enough: always with a check, and recorded (#589).
+        alone = approval_rules.starter_alone(
+            RULE,
+            actor,
+            request,
+            is_starter=True,
+            error=BooksError,
+            words="Another board member must agree with a difference you note.",
+        )
     with transaction.atomic():
         note = ExceptionNote.objects.create(
             period=period[:8],
@@ -285,6 +296,10 @@ def record_note(
             needs_agreement=needs,
             recorded_by=actor,
         )
+        if alone:
+            approval_rules.record_alone(
+                RULE, actor, request, "books.difference_note", note, basis=alone
+            )
     record_event(
         "books.exception_noted",
         actor=actor,
@@ -412,6 +427,20 @@ def refuse_match_into_closed(line, item_on, *, error=ValueError) -> None:
             "That item is in a closed month: it stays in the primary account. Post a "
             "correction in the open month instead."
         )
+
+
+def undo_moves_closed_item(match) -> bool:
+    """Undoing a match puts its item back in the primary account. An item of a
+    closed month would move there after its reports were closed (D70)."""
+    from ledger.bankfeeds.matching import item_date
+
+    p = funds.primary()
+    if p is None or match.transaction.connection_id == p.connection_id:
+        return False
+    if funds.setup_for(match.transaction.connection_id) is None:
+        return False  # an account not in the books: the item is in the primary one already
+    on = item_date(match.kind, match.object_id)
+    return on is not None and periods.is_closed(on)
 
 
 # --- The month checks ---------------------------------------------------------------------------
@@ -982,8 +1011,8 @@ def _reversal_check(start: datetime.date, end: datetime.date) -> Check:
         "No statement import reversal is waiting",
         True,
         "Every requested reversal of an imported statement is decided.",
-        help="A board member reverses the import (or the request stands) on the import's "
-        "page; then the right statement is imported.",
+        help="A board member reverses the import, or refuses the request, on the import's "
+        "page. After a reversal the right statement is imported.",
     )
     for req in open_requests():
         b = req.batch
@@ -1243,14 +1272,24 @@ def evaluate_year(fiscal_year: int) -> Evaluation:
 def close_month(key: str, *, actor, how=CloseHow.MANUAL, request=None) -> PeriodClose:
     if actor is not SYSTEM:
         require(actor, "books.close")
-    ev = evaluate_month(key)
-    if not ev.ended:
-        raise BooksError("A month can close only after it has ended.")
-    if not ev.passed:
-        raise BooksError(f"{ev.blocking} exception(s) must be resolved before {ev.label} closes.")
-    close = periods.close_period(
-        kind=PeriodKind.MONTH, key=key, summary=ev.summary(), how=how, actor=actor, request=request
-    )
+    with transaction.atomic():
+        # Before the checks, so a match undone meanwhile never closes with them.
+        periods.lock_books()
+        ev = evaluate_month(key)
+        if not ev.ended:
+            raise BooksError("A month can close only after it has ended.")
+        if not ev.passed:
+            raise BooksError(
+                f"{ev.blocking} exception(s) must be resolved before {ev.label} closes."
+            )
+        close = periods.close_period(
+            kind=PeriodKind.MONTH,
+            key=key,
+            summary=ev.summary(),
+            how=how,
+            actor=actor,
+            request=request,
+        )
     # Finance review F7: the month's figures as they closed, for the
     # "Closed months are unchanged" check.
     from ledger.books import closed_figures
@@ -1267,21 +1306,28 @@ def close_month(key: str, *, actor, how=CloseHow.MANUAL, request=None) -> Period
 def close_year(fiscal_year: int, *, actor, how=CloseHow.MANUAL, request=None) -> PeriodClose:
     if actor is not SYSTEM:
         require(actor, "books.close")
-    ev = evaluate_year(fiscal_year)
-    if not ev.ended:
-        raise BooksError("A year can close only after it has ended.")
-    if not ev.passed:
-        raise BooksError(f"{ev.blocking} exception(s) must be resolved before the year closes.")
-    from ledger.books import basis as basis_mod
-    from ledger.books import statements
+    with transaction.atomic():
+        periods.lock_books()
+        ev = evaluate_year(fiscal_year)
+        if not ev.ended:
+            raise BooksError("A year can close only after it has ended.")
+        if not ev.passed:
+            raise BooksError(f"{ev.blocking} exception(s) must be resolved before the year closes.")
+        from ledger.books import basis as basis_mod
+        from ledger.books import statements
 
-    summary = ev.summary()
-    # The year keeps the basis it closed on (D138): its statements stay as issued.
-    summary["basis"] = basis_mod.official_basis(fiscal_year)
-    summary["annual_accounting"] = statements.annual_accounting(fiscal_year)
-    close = periods.close_period(
-        kind=PeriodKind.YEAR, key=ev.period, summary=summary, how=how, actor=actor, request=request
-    )
+        summary = ev.summary()
+        # The year keeps the basis it closed on (D138): its statements stay as issued.
+        summary["basis"] = basis_mod.official_basis(fiscal_year)
+        summary["annual_accounting"] = statements.annual_accounting(fiscal_year)
+        close = periods.close_period(
+            kind=PeriodKind.YEAR,
+            key=ev.period,
+            summary=summary,
+            how=how,
+            actor=actor,
+            request=request,
+        )
     from ledger.books import package, tax
 
     tax.ensure_deadlines(actor=SYSTEM, fiscal_year=fiscal_year)

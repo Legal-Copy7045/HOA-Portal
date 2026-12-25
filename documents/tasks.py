@@ -23,6 +23,15 @@ def scan_sweep(timestamp: int) -> int:
     return scan_queue.sweep()
 
 
+@schedule.local("47 2 * * *")  # nightly, 02:47 community time
+@app.task(queue="maintenance", queueing_lock="added_documents_purge")
+def added_documents_purge(timestamp: int) -> int:
+    """Delete files from Add a document that nobody filed within 7 days (D-ADD-DOC)."""
+    from documents import add_document
+
+    return add_document.purge()
+
+
 # Renewals and records retention (D72).
 
 
@@ -63,8 +72,18 @@ def esign_daily(timestamp: int) -> int:
     their standing acknowledgements, and complete any fully signed envelope
     whose completion did not run."""
     from core.features import enabled
-    from documents import esign
+    from documents import esign, esign_place
 
+    esign_place.purge()  # also while the feature is off
     if not enabled("esign"):
         return 0
     return esign.complete_due() + esign.standing_sweep() + esign.send_reminders()
+
+
+@app.task(queue="default")
+def draw_signing_page(page_id: int) -> str:
+    """Draw one page of a PDF for the page where signatures are placed
+    (D-ESIGN-PLACE). Someone is waiting for it."""
+    from documents import esign_place
+
+    return esign_place.draw(page_id)

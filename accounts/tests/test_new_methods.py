@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime
 import time
+from unittest import mock
 
 import pytest
 from allauth.mfa.models import Authenticator
@@ -127,6 +128,34 @@ def test_the_sign_in_phone_is_texted_when_texts_are_set_up(client, fake, feature
     assert sent and sent[0][0] == NUMBER and "was added to your sign-in" in sent[0][1]
 
 
+@pytest.mark.parametrize("hours,words", [(48, "48 hours"), (0, "")])
+def test_the_email_and_page_say_the_wait_the_board_set(
+    client, fake, feature_on, monkeypatch, hours, words
+):
+    """Catch-up #416 SIR-901, SIR-911, SIR-912: never a fixed 24 hours, and with no wait
+    nothing about waiting or canceling."""
+    monkeypatch.setattr(new_methods, "wait", lambda: datetime.timedelta(hours=hours))
+    texts = []
+    real = phone_signin.notify_change
+    monkeypatch.setattr(
+        phone_signin,
+        "notify_change",
+        lambda *a, **k: (texts.append(k["what_words"]), real(*a, **k)),
+    )
+    owner = _phone_owner_signed_in(client)
+    mail.outbox.clear()
+    _activate_totp(client)
+    body = [m for m in mail.outbox if owner.email in m.to][-1].body
+    page = client.get(reverse("mfa_new_method")).content.decode()
+    assert "24 hours" not in body + page + texts[0]
+    if words:
+        assert "It can be used from" in body and reverse("mfa_new_method") in body
+        assert f"it works after {words}" in texts[0] and f"works only after {words}" in page
+    else:
+        assert "It works from now on" in body and reverse("mfa_new_method") not in body
+        assert "works after" not in texts[0] and "0 hours" not in body + page
+
+
 def test_a_waiting_app_cannot_be_used_to_sign_in(client, fake, feature_on):
     owner = _phone_owner_signed_in(client)
     _response, secret = _activate_totp(client)
@@ -179,6 +208,21 @@ def test_a_waiting_app_never_makes_a_check_fresh(client, fake, feature_on):
     session.save()
     response = client.get(reverse("home"))
     assert fresh_mfa.is_fresh(response.wsgi_request) is False
+
+
+def test_my_items_gives_the_first_start_of_several_waiting_methods(client, fake, feature_on):
+    """Stand-in SIR-6054: it gave the newest one's start, after the other already works."""
+    from core import my_items
+
+    owner = _phone_owner_signed_in(client)
+    _activate_totp(client)
+    hold = _held(owner).get()
+    later = mock.Mock(active_from=hold.active_from + datetime.timedelta(hours=11))
+    with mock.patch.object(new_methods, "pending_for", return_value=[later, hold]):
+        item = next(i for i in my_items._signin_items(owner) if "waiting" in str(i))
+    assert "2 new sign-in methods are waiting" in str(item)
+    assert new_methods.when_words(hold.active_from) in str(item)
+    assert new_methods.when_words(later.active_from) not in str(item)
 
 
 def test_the_owner_cancels_a_waiting_app_from_a_phone_code_session(client, fake, feature_on):
@@ -415,19 +459,17 @@ def test_changing_the_sign_in_phone_needs_a_new_code_to_the_current_number(
     fake.sent.clear()
     response = client.post(reverse("mfa_phone_setup"), {"number": "215-555-0143", "channel": "sms"})
     assert reverse("mfa_phone_reconfirm") in response["Location"]
-    assert fake.sent == []  # nothing sent to the new number
-    # The check: a code to the CURRENT number.
-    client.post(reverse("mfa_phone_reconfirm"), {"action": "send", "channel": "sms"})
+    # The check: a code to the CURRENT number, sent at once (owner 2026-12-22);
+    # nothing to the new number.
     assert fake.sent == [(NUMBER, "sms")]
     response = client.post(
         reverse("mfa_phone_reconfirm"),
         {"action": "verify", "code": CODE, "next": reverse("mfa_phone_setup")},
     )
-    assert response["Location"] == reverse("mfa_phone_setup")
-    assert AuditEvent.objects.filter(action="phone_signin.reconfirmed").exists()
-    _cool_down()
-    response = client.post(reverse("mfa_phone_setup"), {"number": "215-555-0143", "channel": "sms"})
+    # Confirmed: the second code goes to the new number at once (owner 2026-12-22).
     assert response["Location"] == reverse("mfa_phone_confirm")
+    assert AuditEvent.objects.filter(action="phone_signin.reconfirmed").exists()
+    assert fake.sent[-1][0] == "+12155550143"
 
 
 def test_a_stale_reconfirmation_is_asked_again(client, fake, feature_on):
@@ -522,3 +564,38 @@ def test_people_without_phone_codes_change_emails_as_before(client):
 
     with system_access("t"):
         assert ContactMethod.objects.filter(value="x.extra@example.com").exists()
+
+
+@pytest.mark.parametrize("adding", [True, False])
+def test_adding_and_removing_a_method_take_turns_on_the_login(rf, monkeypatch, adding):
+    """CodeRabbit sweep (signin-security F011): the hold of a new method is read under
+    the same lock the removal of another one takes."""
+    from django.db import connection
+    from django.http import HttpResponse
+    from django.test.utils import CaptureQueriesContext
+
+    from accounts import mfa_views
+
+    monkeypatch.setattr(mfa_views, "_fresh_for_elevated", lambda *a, **kw: None)
+    wrapped = mfa_views._guarded(lambda request: HttpResponse("ok"), adding=adding)
+    request = rf.post("/")
+    request.user = make_member()
+    with CaptureQueriesContext(connection) as queries:
+        assert wrapped(request).status_code == 200
+    assert any("FOR UPDATE" in q["sql"] for q in queries)
+    request = rf.get("/")
+    request.user = make_member()
+    with CaptureQueriesContext(connection) as queries:
+        wrapped(request)
+    assert not any("FOR UPDATE" in q["sql"] for q in queries)
+
+
+@pytest.mark.parametrize("hours, said", [(1, "after 1 hour)"), (0, "with now, so it")])
+def test_the_last_method_stays_in_the_words_of_the_boards_wait(monkeypatch, hours, said):
+    """#503 SIR-502: the refusal always said 24 hours."""
+    from accounts import mfa_views
+
+    monkeypatch.setattr(new_methods, "wait", lambda: datetime.timedelta(hours=hours))
+    monkeypatch.setattr(new_methods, "needs_hold", lambda _request, _user: True)
+    words = mfa_views.last_one(mock.Mock())
+    assert said in words and "24" not in words

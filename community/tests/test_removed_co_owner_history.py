@@ -53,3 +53,38 @@ def test_removed_co_owner_does_not_see_checks_written_after_they_left(client):
     assert "7781" not in html
     assert "9 Far Road" not in html
     assert check.number == "7781"
+
+
+def test_a_removed_co_owner_keeps_their_end_date_after_the_others_sell():
+    """CodeRabbit sweep (community-ai-1): once the remaining owner sells, the
+    shared account goes dormant; the co-owner removed earlier still sees
+    only their own time, while the seller (on it when it closed) sees the
+    later entries on it."""
+    from community.account_views import _former_period
+
+    lot = LotFactory()
+    stays = make_member(lots=[lot])
+    removed = make_member()
+    services.record_ownership(
+        person=removed.person, lot=lot, start_date=days_ago(400), actor=SYSTEM
+    )
+    board = make_member(board=True)
+    with system_access("t"):
+        ownership = Ownership.objects.get(person=removed.person, lot=lot)
+    with mock.patch("community.tasks.notify_board.defer"):
+        services.end_ownership(ownership, end_date=days_ago(60), actor=SYSTEM)
+    ledger.record_payment(
+        lot=lot, amount_cents=7000, received_on=days_ago(20), reference="301", actor=board
+    )
+    buyer = services.record_person(display_name="Buyer", actor=SYSTEM)
+    services.transfer_lot(lot, new_owners=[buyer], transfer_date=days_ago(10), actor=SYSTEM)
+
+    def period_of(user):
+        roles = policy.roles_for(user)
+        ((lot_id, start, end),) = [p for p in roles.former_periods if p[0] == lot.pk]
+        return _former_period(roles, lot_id, start, end)
+
+    theirs = period_of(removed)
+    assert theirs["dormant"] is False
+    assert all(e.amount_cents != -7000 for e in theirs["statement"].entries)
+    assert period_of(stays)["dormant"] is True

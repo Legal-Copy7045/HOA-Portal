@@ -24,7 +24,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.models import AuditEvent
-from community.models import Role
+from community.models import ContactProfile, Role
 from community.tests.factories import make_member
 from core import approval_rules, fresh_mfa
 from core.append_only import AppendOnlyError
@@ -32,6 +32,7 @@ from core.models import ApprovalRuleUse
 from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import services as ledger
+from ledger.models import LedgerEntry
 from payments import refund_requests, sync
 from payments.models import (
     AlertKind,
@@ -564,3 +565,365 @@ def test_a_failure_telling_the_owners_never_undoes_the_recorded_refund(
         alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
     assert alert.resolved_at is not None
     assert AuditEvent.objects.filter(action="payments.refund_owners_not_told").exists()
+
+
+def test_a_payment_moved_since_the_approval_is_left_to_the_board(r, monkeypatch):
+    """Stand-in SIR-515 (catch-up #326): approved on one account, the payment has since
+    moved to another; it is never recorded there by itself (no credit check, the wrong
+    owners told), the board gets its "Refund to record" item."""
+    from types import SimpleNamespace
+
+    req = _ask(r)
+    refund_requests.approve(req, actor=r["board2"])
+    monkeypatch.setattr(
+        ledger, "live_copy", lambda entry: SimpleNamespace(account_id=req.account_id + 1000)
+    )
+    _refund_at_stripe(r, 5_000)
+    sync.poll_recent_refunds()
+    assert refund_requests.status(req) == "approved"
+    with system_access("t"):
+        alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
+    assert alert.resolved_at is None and "moved to another account" in alert.detail
+
+
+def test_a_payment_that_moves_while_its_refund_is_recorded_is_left_to_the_board(r):
+    """CodeRabbit on PR 463: the approved account is checked again under the payment's lock."""
+    req = _ask(r)
+    with system_access("t"):
+        payment = req.payment
+        before = LedgerEntry.objects.count()
+    with pytest.raises(ledger.LedgerError, match="moved to another account"):
+        ledger.record_online_refund(
+            payment=payment.entry,
+            amount_cents=100,
+            refund_id="re_test000463",
+            actor=SYSTEM,
+            approved_account_id=req.account_id + 1000,
+        )
+    with system_access("t"):
+        assert LedgerEntry.objects.count() == before
+
+
+# --- A payment moved to another account (catch-up #462 SIR-954) ---------------------------
+
+
+def test_a_moved_payment_is_refunded_from_the_account_it_is_on_now(r):
+    from payments.tests.test_refund_receipt import _moved_to_the_buyer
+
+    _buyer, copy = _moved_to_the_buyer(r, r["payment"])
+    room = refund_requests.limits(r["payment"])
+    assert room["why"] == ""
+    # The buyer's account holds the moved $100 and owes nothing of the seller's.
+    assert room["credit_cents"] == -ledger.balance(r["lot"].pk, account=copy.account_id)
+    req = _ask(r)
+    assert req.account_id == copy.account_id
+    refund_requests.approve(req, actor=r["board2"])
+    _refund_at_stripe(r, 5_000)
+    assert sync.poll_recent_refunds() == 1
+    assert refund_requests.status(req) == "recorded"
+    with system_access("t"):
+        entry = RefundStep.objects.get(request=req, kind=RefundStepKind.RECORDED).entry
+    assert entry.account_id == copy.account_id
+
+
+def test_a_request_is_not_approved_once_its_payment_has_moved(r):
+    from payments.tests.test_refund_receipt import _moved_to_the_buyer
+
+    req = _ask(r)
+    _moved_to_the_buyer(r, r["payment"])
+    with pytest.raises(RefundRequestError, match="moved to another account"):
+        refund_requests.approve(req, actor=r["board2"])
+    assert refund_requests.status(req) == "waiting"
+
+
+def test_nobody_asks_for_a_refund_on_the_account_their_own_home_now_holds(r):
+    """The account the payment moved to is an own matter too (D65, D87)."""
+    from payments.tests.test_refund_receipt import _moved_to_the_buyer
+
+    _buyer, copy = _moved_to_the_buyer(r, r["payment"])
+    with mock.patch("payments.refund_requests.conflicts.refuse") as refuse:
+        refund_requests._refuse_own(r["board"], r["payment"], "refund_request", None)
+    asked = {(type(c.args[1]).__name__, c.args[1].pk) for c in refuse.call_args_list}
+    assert ("Account", copy.account_id) in asked
+    assert ("Account", r["payment"].entry.account_id) in asked
+
+
+def test_a_payment_reversed_for_good_cannot_be_refunded(r):
+    ledger.reverse_entry(r["payment"].entry, reason="Entered in error", actor=r["board"])
+    with pytest.raises(RefundRequestError, match="reversed on the account"):
+        _ask(r)
+
+
+def test_the_first_payer_never_decides_a_moved_payments_refund(r):
+    """Stand-in SIR-4001: the money goes back to the seller's own card, so a seller on the
+    board neither approves, refuses nor cancels it, whoever's account it is on now."""
+    from community.models import SeatType
+    from community.services import record_board_seat
+    from payments.tests.test_refund_receipt import _moved_to_the_buyer
+
+    _moved_to_the_buyer(r, r["payment"])
+    with system_access("t"):
+        seller = type(r["owner"]).objects.get(pk=r["owner"].pk)
+        record_board_seat(
+            person=seller.person,
+            seat_type=SeatType.OWNER_ELECTED,
+            term_start=timezone.localdate() - datetime.timedelta(days=30),
+            actor=SYSTEM,
+        )
+    seller = type(seller).objects.get(pk=seller.pk)
+    with pytest.raises((RefundRequestError, PermissionDenied)):
+        _ask(r, actor=seller)
+    req = _ask(r)
+    assert refund_requests.describe(req, seller)["can_approve"] is False
+    for step, words in (
+        (refund_requests.approve, {}),
+        (refund_requests.refuse, {"note": "No"}),
+    ):
+        with pytest.raises((RefundRequestError, PermissionDenied)):
+            step(req, actor=seller, **words)
+    assert refund_requests.status(req) == "waiting"
+    refund_requests.approve(req, actor=r["board2"])
+    with pytest.raises((RefundRequestError, PermissionDenied)):
+        refund_requests.cancel(req, note="No", actor=seller)
+    assert refund_requests.status(req) == "approved"
+
+
+def test_whoever_paid_never_asks_for_or_approves_the_refund(r):
+    """Stand-in SIR-4601: a payer no longer on the deed or the account is refused too."""
+    from core import conflicts
+
+    payer = make_member(board=True)
+    payment = StripePayment.objects.unscoped("t").select_related("checkout").get()
+    assert not conflicts.is_own(payer, payment)
+    payment.checkout.user = payer
+    assert conflicts.is_own(payer, payment)
+    with pytest.raises(RefundRequestError):
+        refund_requests.propose(payment, account_cents=5_000, reason=REASON, actor=payer)
+
+
+def test_an_account_the_payment_only_passed_through_counts_too(r):
+    """Release 0.166 review SEC-003: moved twice, the account in the middle was missed."""
+    from community.models import Account
+    from ledger.models import LedgerEntry
+    from payments.tests.test_refund_receipt import _moved_to_the_buyer
+
+    payment = r["payment"]
+    _buyer, copy = _moved_to_the_buyer(r, payment)
+    with system_access("t"):
+        ledger.reverse_entry(copy, reason="Moved back", actor=r["board"])
+        LedgerEntry.objects.create(
+            lot_id=copy.lot_id,
+            account_id=payment.entry.account_id,
+            posted_on=copy.posted_on,
+            kind=copy.kind,
+            amount_cents=copy.amount_cents,
+            description=copy.description,
+            reference=copy.reference,
+            moved_from=copy,
+        )
+        assert payment.every_account_id() == {payment.entry.account_id, copy.account_id}
+        assert Account.objects.get(pk=copy.account_id) in refund_requests._matters(payment)
+
+
+def test_the_page_offers_the_refund_on_the_copy_a_payment_is_now(client, r):
+    """Stand-in SIR-4003: the first entry is reversed, so only the copy carries the link."""
+    from payments.tests.test_refund_receipt import _moved_to_the_buyer
+
+    _buyer, copy = _moved_to_the_buyer(r, r["payment"])
+    found = refund_requests.refundable_entry_ids(r["lot"].pk)
+    assert found[copy.pk] == r["payment"].pk
+    client.force_login(r["board"])
+    page = client.get(reverse("lot_ledger", args=[r["lot"].pk])).content.decode()
+    assert reverse("refund_request_new", args=[r["payment"].pk]) in page
+
+
+def test_the_page_offers_no_refund_form_to_whoever_paid(client, r):
+    """Stand-in SIR-5955: the form was shown, then refused."""
+    url = reverse("refund_request_new", args=[r["payment"].pk])
+    client.force_login(r["board"])
+    assert 'name="amount"' in client.get(url).content.decode()
+    with system_access("t"):
+        type(r["payment"].checkout).objects.filter(pk=r["payment"].checkout_id).update(
+            user=r["board"]
+        )
+    assert 'name="amount"' not in client.get(url).content.decode()
+
+
+def test_the_new_owners_never_read_the_sellers_payment(r, django_capture_on_commit_callbacks):
+    """Stand-in SIR-4004: they hear of the refund on their account; the payer hears of
+    their own payment, without a line on an account that isn't theirs."""
+    from payments.tests.test_refund_receipt import _moved_to_the_buyer
+
+    buyer, _copy = _moved_to_the_buyer(r, r["payment"])
+    with system_access("t"):  # the buyer chose email for notices
+        ContactProfile.objects.update_or_create(
+            person=buyer.person, defaults={"electronic_notice_consent": True}
+        )
+    req = _ask(r)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        assert refund_requests.tell_owners(req, r["payment"], refund_cents=5_000) == 2
+    sent = {m.to[0]: m.body for m in mail.outbox}
+    number = r["payment"].receipt_number
+    assert number in sent[r["owner"].email] and "portal shows" not in sent[r["owner"].email]
+    assert number not in sent[buyer.email] and "$100.00" not in sent[buyer.email]
+    assert "$50.00" in sent[buyer.email] and "portal shows" in sent[buyer.email]
+    # Release 0.166 review SIR-513: never the payer's card surcharge.
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        refund_requests.tell_owners(req, r["payment"], refund_cents=5_150)
+    sent = {m.to[0]: m.body for m in mail.outbox}
+    assert "$51.50" in sent[r["owner"].email]
+    assert "$50.00" in sent[buyer.email] and "$51.50" not in sent[buyer.email]
+
+
+def test_a_refund_that_failed_can_be_made_again(r):
+    """CodeRabbit sweep, payments F025: it went on counting as refunded."""
+    from payments import refund_receipts
+    from payments.models import EventKind, RefundState, StripeEvent
+    from payments.services import refund_portions
+
+    full = refund_requests.limits(r["payment"])["left_cents"]
+    _refund_at_stripe(r, 10_000)
+    sync.poll_recent_refunds()
+    assert refund_requests.limits(r["payment"])["left_cents"] == 0
+    with system_access("t"):
+        event = StripeEvent.objects.get(kind=EventKind.REFUND_SEEN)
+        refund_receipts.note_status(r["payment"], event.stripe_id, RefundState.FAILED, "6789")
+        assert refund_portions(r["payment"]) == []
+    assert refund_requests.limits(r["payment"])["left_cents"] == full == 10_000
+
+
+def test_a_failed_refunds_surcharge_is_put_back_in_the_books(client, w):
+    """On the day it failed, never by changing the day it was seen."""
+    from payments import refund_receipts
+    from payments.models import EventKind, RefundState, StripeEvent
+    from payments.services import journal_items
+
+    _paid(client, w, "credit", funding="credit")
+    payment = _payment()
+    assert payment.surcharge_cents
+    w["fake"].refunds[payment.charge_id] = [
+        {"id": "re_test_fail1", "amount": payment.total_cents, "status": "pending"}
+    ]
+    sync.poll_recent_refunds()
+    today = timezone.localdate()
+
+    def refunds():
+        return [x[2] for x in journal_items(today, today)["surcharge_refunds"]]
+
+    assert refunds() == [payment.surcharge_cents]
+    with system_access("t"):
+        event = StripeEvent.objects.get(kind=EventKind.REFUND_SEEN)
+        refund_receipts.note_status(payment, event.stripe_id, RefundState.FAILED, "4242")
+    assert refunds() == [payment.surcharge_cents, -payment.surcharge_cents]
+
+
+def test_a_later_failure_never_moves_an_earlier_refunds_surcharge(client, w):
+    """The surcharge part of a refund already in the books was worked out again."""
+    from payments import refund_receipts
+    from payments.models import RefundState
+    from payments.services import refund_portions
+
+    _paid(client, w, "credit", funding="credit")
+    payment = _payment()
+    third = payment.total_cents // 3
+    rows = [{"id": "re_test_a", "amount": third, "status": "succeeded"}]
+    w["fake"].refunds[payment.charge_id] = rows
+    sync.poll_recent_refunds()
+    rows.append({"id": "re_test_b", "amount": payment.total_cents - third, "status": "succeeded"})
+    sync.poll_recent_refunds()
+    with system_access("t"):
+        before = {ev.stripe_id: part for ev, part, _base in refund_portions(payment)}
+        refund_receipts.note_status(payment, "re_test_a", RefundState.FAILED, "4242")
+        after = {ev.stripe_id: part for ev, part, _base in refund_portions(payment)}
+    assert sum(before.values()) == payment.surcharge_cents
+    assert after == {"re_test_b": before["re_test_b"]}
+
+
+def test_a_refund_made_again_is_split_knowing_the_first_one_failed(client, w):
+    """Both arrive in one check, listed newest first, as Stripe does."""
+    from payments.services import refund_portions
+
+    _paid(client, w, "credit", funding="credit")
+    payment = _payment()
+    first = {"id": "re_test_a", "amount": payment.total_cents, "status": "succeeded"}
+    w["fake"].refunds[payment.charge_id] = [first]
+    sync.poll_recent_refunds()
+    again = {"id": "re_test_b", "amount": payment.total_cents, "status": "succeeded"}
+    w["fake"].refunds[payment.charge_id] = [again, {**first, "status": "failed"}]
+    sync.poll_recent_refunds()
+    with system_access("t"):
+        [(event, part, base)] = refund_portions(payment)
+    assert event.stripe_id == "re_test_b"
+    assert (part, base) == (payment.surcharge_cents, payment.total_cents - payment.surcharge_cents)
+
+
+def _own_once_locked(r, monkeypatch):
+    """The payment moves to the actor's own account while the step waits for its locks."""
+    real_lock, real_matters, moved = (
+        refund_requests._lock_account_credit,
+        refund_requests._matters,
+        [],
+    )
+    monkeypatch.setattr(
+        refund_requests,
+        "_lock_account_credit",
+        lambda lot_id: moved.append(1) or real_lock(lot_id),
+    )
+    with system_access("t"):
+        mine = r["board"].person.ownerships.first().lot
+    monkeypatch.setattr(
+        refund_requests,
+        "_matters",
+        lambda payment: [*real_matters(payment), *([mine] if moved else [])],
+    )
+
+
+def _refusals():
+    with system_access("t"):
+        return AuditEvent.objects.filter(action__contains="own_matter").count()
+
+
+def test_nobody_asks_for_a_payment_that_became_their_own_meanwhile(r, monkeypatch):
+    """#511: with one approver enough, the request approved itself."""
+    from community.tests.factories import LotFactory
+
+    r["board"] = make_member(board=True, lots=[LotFactory()])
+    before = _refusals()
+    _own_once_locked(r, monkeypatch)
+    with pytest.raises(RefundRequestError):
+        _ask(r)
+    with system_access("t"):
+        assert not RefundRequest.objects.exists()
+    assert _refusals() == before + 1  # the refusal stays on record
+
+
+def test_nobody_approves_a_payment_that_became_their_own_meanwhile(r, monkeypatch):
+    from community.tests.factories import LotFactory
+
+    req = _ask(r)
+    r["board"] = make_member(board=True, lots=[LotFactory()])
+    _own_once_locked(r, monkeypatch)
+    with pytest.raises(RefundRequestError):
+        refund_requests.approve(req, actor=r["board"])
+    assert refund_requests.status(req) == "waiting"
+    # Nor is it asked of them (0.171.1 review SIR-533).
+    assert not refund_requests.describe(req, r["board"])["can_approve"]
+    assert not [i for i in refund_requests.board_items(r["board"]) if "refund for" in i.title]
+
+
+def test_a_decided_request_says_so_even_to_the_owner_it_is_about(r):
+    """#589: a board member whose own home it is heard "your own matter" about a request that
+    was long decided."""
+    req = _ask(r)
+    refund_requests.refuse(req, note="Not agreed", actor=r["board2"])
+    owner_board = make_member(board=True, lots=[r["lot"]])
+    for step in (
+        lambda: refund_requests.approve(req, actor=owner_board, request=fresh(owner_board)),
+        lambda: refund_requests.refuse(req, note="No thanks", actor=owner_board),
+    ):
+        with pytest.raises(RefundRequestError, match="already decided"):
+            step()
+    with pytest.raises(RefundRequestError, match="Only an approved"):
+        refund_requests.cancel(req, note="Not needed", actor=owner_board)

@@ -90,15 +90,19 @@ def clean_where(value) -> str:
 
 
 def _on(meeting):
+    """The day whose homes count: the planned one, as on the live page, the
+    screens and the owners' quorum."""
     return timezone.localtime(meeting.starts_at).date()
 
 
-def _roles(person_id: int, homes: list[dict], on) -> str:
+def _roles(person_id: int, homes: list[dict], meeting) -> str:
     """The person's roles on the day, for the log: owner, household member,
     tenant, board, manager, committee; "guest" when none."""
     from community.models import BoardSeat, Role, RoleAssignment
+    from governance import live_meeting
     from governance.models import CommitteeMembership
 
+    on = live_meeting.board_day(meeting)  # the board and roles as in the minutes
     out = []
     ties = {h["tie"] for h in homes}
     if "owner" in ties:
@@ -135,6 +139,15 @@ def is_in(meeting, person_id) -> bool:
     return last is not None and last.kind == AttendanceKind.JOINED
 
 
+def where_in(meeting, person_id) -> str | None:
+    """Where someone's open visit is ("online", "room", "phone", or "" for
+    another way in), or None when they are not in."""
+    last = _last(meeting, person_id)
+    if last is None or last.kind != AttendanceKind.JOINED:
+        return None
+    return last.where or ""
+
+
 def log_join(meeting, person_id, how, *, where="", actor, request=None, own=True, at=None):
     """Record that someone joined, unless they are already in. ``own``: the
     person did it on their own device (their device kind is kept); the
@@ -155,7 +168,7 @@ def log_join(meeting, person_id, how, *, where="", actor, request=None, own=True
             how=how,
             where=clean_where(where),
             device=device_of(request) if own else "",
-            role=_roles(person_id, homes, on)[:80],
+            role=_roles(person_id, homes, meeting)[:80],
             homes=[{"lot_id": h["lot_id"], "label": h["label"], "tie": h["tie"]} for h in homes],
             recorded_by=actor,
         )
@@ -283,6 +296,49 @@ def present_ids(meeting) -> set[int]:
             last[pid].kind == AttendanceKind.LEFT and last[pid].how == AttendanceHow.NOT_PRESENT
         )
     }
+
+
+def not_present_ids(meeting) -> set[int]:
+    """People whose latest line is the chair's "Not present": left out of
+    every presence source (CodeRabbit sweep: a device check-in brought them
+    back into the quorum)."""
+    last: dict[int, AttendanceEvent] = {}
+    for e in (
+        AttendanceEvent.objects.unscoped("not present ids: attendance events")
+        .filter(meeting=meeting)
+        .order_by("at", "pk")
+    ):
+        last[e.person_id] = e
+    return {
+        pid
+        for pid, e in last.items()
+        if e.kind == AttendanceKind.LEFT and e.how == AttendanceHow.NOT_PRESENT
+    }
+
+
+def first_joins(meeting) -> list[dict]:
+    """Everyone present (``present_ids``), with when and where they first
+    joined, in arrival order: for a committee's minutes (review SIR-518)."""
+    present = present_ids(meeting)
+    first: dict[int, AttendanceEvent] = {}
+    for e in (
+        AttendanceEvent.objects.unscoped("first joins: attendance events")
+        .filter(meeting=meeting, kind=AttendanceKind.JOINED, person_id__in=present)
+        .order_by("at", "pk")
+    ):
+        first.setdefault(e.person_id, e)
+    with system_access("attendance log: names, for the minutes"):
+        names = dict(Person.objects.filter(pk__in=list(first)).values_list("pk", "display_name"))
+    return [
+        {
+            "person_id": pid,
+            "name": names.get(pid, ""),
+            "at": e.at,
+            "how": e.how,
+            "where": e.where,
+        }
+        for pid, e in first.items()
+    ]
 
 
 def own_ids(meeting) -> set[int]:

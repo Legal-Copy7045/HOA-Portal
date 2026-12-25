@@ -1,3 +1,4 @@
+import datetime
 import json
 
 import pytest
@@ -154,3 +155,105 @@ def test_on_a_phone_people_shares_the_row_with_the_other_tabs():
         if line.startswith("@media (max-width: 640px)") and ".subnav-row" in line
     ]
     assert phone and ".subnav-row > .subnav { display: contents; }" in phone[0]
+
+
+def test_a_sale_recorded_ahead_keeps_the_homes_contacts_until_its_date(board_user):
+    """CodeRabbit sweep (signin-security): ending the last ownership on a
+    future date closes the account on that date; an authorized contact
+    keeps their role until then."""
+    import datetime
+
+    from community.services import add_account_contact
+    from core import policy
+
+    owner, lot = PersonFactory(), LotFactory()
+    ownership = record_ownership(person=owner, lot=lot, start_date=days_ago(30), actor=board_user)
+    contact = make_member()
+    person = contact.person
+    add_account_contact(
+        ownership.account,
+        person=person,
+        kind="authorized",
+        start_date=days_ago(20),
+        actor=board_user,
+    )
+    later = today() + datetime.timedelta(days=10)
+    end_ownership(ownership, end_date=later, actor=board_user)
+    policy.invalidate_roles(contact)
+    assert lot.pk in policy.roles_for(contact).account_lot_ids
+    assert lot.pk not in policy.roles_for(contact, later).account_lot_ids
+
+
+def test_a_continuing_household_keeps_its_contacts_and_tenants(board_user):
+    """CodeRabbit sweep (community-ai-2): re-recording the same household
+    (adding a spouse) keeps the account and its authorized contacts."""
+    from unittest import mock
+
+    from community.services import add_account_contact
+    from core import policy
+
+    owner, spouse, lot = PersonFactory(), PersonFactory(), LotFactory()
+    ownership = record_ownership(person=owner, lot=lot, start_date=days_ago(30), actor=board_user)
+    contact = make_member()
+    add_account_contact(
+        ownership.account,
+        person=contact.person,
+        kind="authorized",
+        start_date=days_ago(20),
+        actor=board_user,
+    )
+    with mock.patch("community.tasks.notify_board.defer"):
+        transfer_lot(lot, new_owners=[owner, spouse], transfer_date=today(), actor=board_user)
+    policy.invalidate_roles(contact)
+    assert lot.pk in policy.roles_for(contact).account_lot_ids
+    # A contact who joins the deed is an owner from then on, no longer also a
+    # contact: leaving the deed later ends their access (stand-in SIR-507).
+    from community.models import AccountContact
+
+    with mock.patch("community.tasks.notify_board.defer"):
+        transfer_lot(
+            lot,
+            new_owners=[owner, spouse, contact.person],
+            transfer_date=today(),
+            actor=board_user,
+        )
+    rows = AccountContact.objects.unscoped("t").filter(person=contact.person)
+    assert not rows.filter(end_date__isnull=True).exists()
+
+
+@pytest.mark.parametrize("how", ["transfer", "end_ownership", "brought forward"])
+def test_a_co_owner_who_was_a_contact_keeps_no_access_after_leaving_the_deed(board_user, how):
+    """Release 0.158 review BUG-001: put on the deed while their contact row
+    was open, then left out of a continuing transfer: no access is left."""
+    from unittest import mock
+
+    from community.models import AccountContact
+    from community.services import add_account_contact
+    from core import policy
+
+    owner, lot = PersonFactory(), LotFactory()
+    ownership = record_ownership(person=owner, lot=lot, start_date=days_ago(30), actor=board_user)
+    leaver = make_member()
+    add_account_contact(
+        ownership.account,
+        person=leaver.person,
+        kind="authorized",
+        start_date=days_ago(20),
+        actor=board_user,
+    )
+    deed = record_ownership(
+        person=leaver.person, lot=lot, start_date=days_ago(10), actor=board_user
+    )
+    with mock.patch("community.tasks.notify_board.defer"):
+        if how == "transfer":
+            transfer_lot(lot, new_owners=[owner], transfer_date=today(), actor=board_user)
+        else:
+            if how == "brought forward":
+                later = today() + datetime.timedelta(days=30)
+                end_ownership(deed, end_date=later, actor=board_user)
+                deed.refresh_from_db()
+            end_ownership(deed, end_date=today(), actor=board_user)
+    policy.invalidate_roles(leaver)
+    assert lot.pk not in policy.roles_for(leaver).account_lot_ids
+    rows = AccountContact.objects.unscoped("t").filter(person=leaver.person)
+    assert rows.exists() and not rows.filter(end_date__isnull=True).exists()

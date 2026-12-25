@@ -1,0 +1,138 @@
+{
+ "branch": "claude/project-thread-o6bfdy",
+ "reviewed_commit": "b3e93b61ae76a72497a50c014d6e5fc92b7c6f1e",
+ "reviewed_at": "2026-12-23 08:16 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A signed letter can't be sent in PostGrid's test mode until an expense line exists",
+   "file": "templates/documents/letters/detail.html",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "the form shows in test mode, which invoices nothing; test added"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "info",
+   "title": "A long recipient line is still cut with '...' when the address already has many lines",
+   "file": "core/pdf.py",
+   "line": 1106,
+   "outcome": "catch-up",
+   "note": "six lines at most; the docstring says so",
+   "issue": "#533"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "info",
+   "title": "The public certificate address receives a posted file, on local disk if large, before the per-client limit",
+   "file": "documents/public_verify_views.py",
+   "line": 51,
+   "outcome": "fixed",
+   "note": "limits before the body is read, as on the Verify page; test added"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "Claim CLM-001 does not name the public certificate or the signing times it shows",
+   "file": "regression/claims.yaml",
+   "line": 5,
+   "outcome": "fixed",
+   "note": "the claim names the certificate"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "A tiny PDF makes the new page-number pattern run for minutes and blocks a web process",
+   "file": "documents/esign_pdf.py",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "spaces only, never line breaks; test added"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The no-sign-in certificate address reads the request body before its per-client limit",
+   "file": "documents/public_verify_views.py",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "same as SEC-001"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A second press of Approve on a disbursement, or an approval above the amount, is promised a solo finish that is then refused",
+   "file": "core/approval_rules.py",
+   "line": 1670,
+   "outcome": "fixed",
+   "note": "refusals use the amount the caller decided with, and none is offered to somebody who approved already; test added"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "After 'no match' from the certificate address, the page's own form posts to the certificate address and calls a genuine file 'No match'",
+   "file": "templates/documents/esign/public_verify.html",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "the form always goes to the Verify page; test added"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "With no expense line, a PostGrid test-mode send is hidden although the service needs no expense line for it",
+   "file": "templates/documents/letters/detail.html",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "same as BUG-001, Paper mail too"
+  },
+  {
+   "id": "SIR-2701",
+   "severity": "low",
+   "title": "A mixed-case name before a capitals name now uses up the match, so the real value shows",
+   "file": "core/log_clean.py",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "a name starts where it did before; test added"
+  },
+  {
+   "id": "SIR-2751",
+   "severity": "low",
+   "title": "A line over 4000 characters without spaces is now shown as just [hidden]",
+   "file": "core/log_clean.py",
+   "line": 107,
+   "outcome": "fixed",
+   "note": "only a web address at the cut is hidden"
+  },
+  {
+   "id": "SIR-2752",
+   "severity": "info",
+   "title": "Ordinary words after a mixed-case name ending in capitals are now hidden",
+   "file": "core/log_clean.py",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "the start of a name is as before"
+  },
+  {
+   "id": "SIR-561",
+   "severity": "low",
+   "title": "Settlement: a second press by a sole board member (or in setup mode) is sent to the passkey check, then refused again",
+   "file": "operations/insurance_claims.py",
+   "line": 441,
+   "outcome": "catch-up",
+   "note": "older than this change",
+   "issue": "#533"
+  },
+  {
+   "id": "SIR-562",
+   "severity": "low",
+   "title": "Change order: one approval given without a fresh check can never be completed alone by the same person",
+   "file": "operations/capital_projects.py",
+   "line": 656,
+   "outcome": "catch-up",
+   "note": "older than this change",
+   "issue": "#533"
+  }
+ ]
+}

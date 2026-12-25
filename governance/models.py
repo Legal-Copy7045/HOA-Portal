@@ -1521,6 +1521,7 @@ from governance.models_live import (  # noqa: E402, F401  # noqa: E402, F401
     AttendanceKind,
     AttendancePing,
     AttendanceWhere,
+    CertifiedMinutes,
     CheckInHow,
     DisputeOutcome,
     LiveBallot,

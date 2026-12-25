@@ -532,3 +532,35 @@ def test_the_notice_says_who_must_agree_as_the_rules_stand(
     if not second:
         assert "the same board member may approve it" in owner_text
         assert "A board member must approve or decline it" in board_text
+
+
+def test_the_proposer_can_approve_when_the_rule_allows_one_person(client, world, monkeypatch):
+    """CodeRabbit sweep (signin-security F013): with the approval rule set to one
+    person, the page offers the proposer Approve beside Withdraw (never Decline)."""
+    from core import approval_rules
+
+    row = world["row"]
+    _fresh_client(client, world["a"])
+    client.post(
+        reverse("recovery_shorten", args=[row.pk]),
+        {"identity_check": IdentityCheck.PHONE_ON_FILE, "identity_note": NOTE, "reason": REASON},
+    )
+    proposal = RecoveryShortening.objects.unscoped("t").get()
+    decide = reverse("recovery_shorten_decide", args=[row.pk, proposal.pk])
+    monkeypatch.setattr(approval_rules, "starter_could_finish", lambda *a, **kw: False)
+    assert "Approve the shorter wait" not in client.get(decide).content.decode()
+    monkeypatch.setattr(approval_rules, "starter_could_finish", lambda *a, **kw: True)
+    page = client.get(decide).content.decode()
+    assert "Approve the shorter wait" in page and "Withdraw my proposal" in page
+    assert 'value="decline"' not in page
+    # The recovery page and the stage strip say the same (#446 SIR-543).
+    from accounts import stages
+
+    detail = reverse("recovery_board", args=[row.pk])
+    assert "Approve or withdraw it" in client.get(detail).content.decode()
+    assert stages._shorten_who(row, world["a"]).startswith("You:")
+    assert stages._shorten_who(row, world["b"]).startswith("Another board member")
+    monkeypatch.setattr(approval_rules, "starter_could_finish", lambda *a, **kw: False)
+    page = client.get(detail).content.decode()
+    assert ">Withdraw it</a>" in page and "Waiting for a second board member." in page
+    assert stages._shorten_who(row, world["a"]).startswith("Another board member")

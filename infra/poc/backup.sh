@@ -77,10 +77,30 @@ if [ ! -f "$KEY_FILE" ]; then
   echo ">>> Copy it somewhere safe and offline now (password manager or printed)."
   echo ">>> Without it, these backups cannot be restored."
 fi
+# Watch the key as harden-host.sh does: that skips a key not made yet, and one put
+# back from a recovery kit comes after it.
+AUDIT_RULES="${HOA_AUDIT_RULES:-/etc/audit/rules.d/hoa-portal.rules}"
+if [ -f "$AUDIT_RULES" ] && ! grep -q 'hoa_backup_key$' "$AUDIT_RULES"; then
+  echo "-w $KEY_FILE -p rwa -k hoa_backup_key" >>"$AUDIT_RULES"
+  if ! augenrules --load >/dev/null 2>&1; then
+    sed -i '/hoa_backup_key$/d' "$AUDIT_RULES"  # the next backup tries again
+    echo "The audit log does not watch the backup key yet." >&2
+  fi
+fi
 
-STAMP="$(date -u +%Y-%m-%dT%H%MZ)"
-DEST="$BACKUP_ROOT/$STAMP"
-mkdir -p "$DEST"
+mkdir -p "$BACKUP_ROOT"
+# A folder of its own: two backups in one minute would share a name, and the
+# second would write over the first (even one marked to be kept).
+for _ in $(seq 1 30); do
+  STAMP="$(date -u +%Y-%m-%dT%H%MZ)"
+  DEST="$BACKUP_ROOT/$STAMP"
+  mkdir "$DEST" 2>/dev/null && break
+  [ -e "$DEST" ] || { echo "Could not make the backup folder $DEST." >&2; exit 1; }
+  echo "==> A backup of this minute is already there; waiting for the next minute"
+  DEST=""
+  sleep "${BACKUP_RETRY_SECONDS:-5}"
+done
+[ -n "$DEST" ] || { echo "Another backup keeps this minute's folder; nothing was written." >&2; exit 1; }
 chmod 700 "$BACKUP_ROOT" "$DEST"
 encrypt() { openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$KEY_FILE"; }
 
@@ -141,9 +161,11 @@ du -sh "$DEST" | awk '{print "    size: "$1}'
 # read inside the worker, D-KEYS) or, as before, with BACKUP_S3_ in .env.
 if "${COMPOSE[@]}" exec -T worker python manage.py offsite_configured >/dev/null 2>&1; then
   echo "==> Copying off-site"
+  # KEEP goes first: a safety backup is never there without its mark.
   # APP_VERSION is a label only (which code made the backup), not covered
   # by the keyed checksum; the restore drill shows it sanitised.
-  for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256 APP_VERSION MANIFEST.json; do
+  # HMAC-SHA256 goes last: a copy counts as whole once it is there (core/offsite.py).
+  for f in KEEP APP_VERSION MANIFEST.json db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do
     [ -f "$DEST/$f" ] || continue
     "${COMPOSE[@]}" exec -T worker python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f"
   done

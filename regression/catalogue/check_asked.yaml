@@ -1,0 +1,3 @@
+- feature: "An approval button is never hidden because the passkey or app check is old: whoever may finish their own step alone sees it, and pressing it asks for the check and finishes the step (D-CHECK-ASKED)"
+  since: "0.172.3"
+  match: ["^unit:core/tests/test_check_asked\\.py::test_"]

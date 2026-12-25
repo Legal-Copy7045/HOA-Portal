@@ -221,3 +221,77 @@ def test_a_board_member_on_that_account_cannot_confirm_their_own_payment(w):
             line, lot_id=owner["lot"].pk, account_id=owner["account"].pk, actor=owner["user"]
         )
     assert not active_matches().exists()
+
+
+def test_a_board_member_never_confirms_a_match_on_their_own_account(w):
+    """CodeRabbit sweep (payments): own matters on the existing-deposit
+    branch too, where no payment is recorded."""
+    owner = w["owners"][0]
+    payment = ledger_services.record_payment(
+        lot=owner["lot"],
+        amount_cents=4000,
+        received_on=datetime.date(2026, 10, 4),
+        actor=w["manager"],
+    )
+    acc.create_deposit(
+        entry_ids=[payment.pk], deposited_on=datetime.date(2026, 10, 4), actor=w["board"]
+    )
+    co_owner_on_board = make_member(board=True, lots=[owner["lot"]])
+    s = next(x for x in _owner_suggestions(w) if x["hint"].why == "name")
+    with pytest.raises(BankFeedError):
+        owner_hints.confirm(
+            s["line"],
+            lot_id=owner["lot"].pk,
+            account_id=owner["account"].pk,
+            actor=co_owner_on_board,
+        )
+    assert not AuditEvent.objects.filter(action="bank_feed.owner_match_confirmed").exists()
+
+
+def test_a_line_matched_meanwhile_is_refused_before_the_own_matter_step(w, monkeypatch):
+    """#456: a sole board member's solo approval is recorded by that step."""
+    from ledger.bankfeeds import matching
+
+    s = next(x for x in _owner_suggestions(w) if x["hint"].why == "address")
+    owner = w["owners"][6]
+    asked = []
+    monkeypatch.setattr(ledger_services, "_refuse_own", lambda *args, **kwargs: asked.append(1))
+    monkeypatch.setattr(matching, "_taken", lambda: ({s["line"].pk}, set()))
+    with pytest.raises(BankFeedError, match="already matched"):
+        owner_hints.confirm(
+            s["line"], lot_id=owner["lot"].pk, account_id=owner["account"].pk, actor=w["board"]
+        )
+    assert asked == []
+
+
+def test_a_payment_already_recorded_is_deposited_never_credited_twice(w):
+    """CodeRabbit sweep, payments F008: the manager had recorded the payment but made no
+    deposit yet; confirming the bank line credited the owner a second time."""
+    owner = w["owners"][0]
+
+    def record(day):
+        return ledger_services.record_payment(
+            lot=owner["lot"],
+            amount_cents=4000,
+            received_on=datetime.date(2026, 10, day),
+            actor=w["manager"],
+        )
+
+    first = record(4)
+    s = next(x for x in _owner_suggestions(w) if x["hint"].why == "name")
+
+    def confirm():
+        return owner_hints.confirm(
+            s["line"], lot_id=owner["lot"].pk, account_id=owner["account"].pk, actor=w["board"]
+        )
+
+    second = record(5)
+    with pytest.raises(owner_hints.BankFeedError, match="2 payments of this amount"):
+        confirm()
+    ledger_services.reverse_entry(second, reason="Entered twice", actor=w["board"])
+    match = confirm()
+    with system_access("test"):
+        assert LedgerEntry.objects.filter(kind="payment", reversed_by=None).get() == first
+        from ledger.models import DepositItem
+
+        assert DepositItem.objects.get(batch_id=match.object_id).entry_id == first.pk

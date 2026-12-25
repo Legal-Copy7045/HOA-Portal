@@ -1,0 +1,207 @@
+{
+ "branch": "one-sheet-part2",
+ "reviewed_commit": "f04313901b8c0ac7c14d13703c0a6c21651059e3",
+ "reviewed_at": "2026-12-23 06:52 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The statement check reads a different PDF from the one that is mailed",
+   "file": "comms/print_mail.py",
+   "line": 447,
+   "outcome": "fixed",
+   "note": "The finished copy is read in the send loop right before it is handed over; a bad one is held, or stops an everyone-or-nobody mailing (test_the_very_copy_that_is_mailed_is_checked)."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A combined mailing with a document that has no address place can never go through PostGrid once it carries a statement",
+   "file": "comms/print_mail.py",
+   "line": 450,
+   "outcome": "fixed",
+   "note": "The address must fit only when the statement is alone in its envelope; behind another document PostGrid's address page is used."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "One held statement stops a whole delinquency or mixed combined mailing, against what the page promises",
+   "file": "comms/print_mail.py",
+   "line": 470,
+   "outcome": "fixed",
+   "note": "A held statement in an everyone-or-nobody mailing has its own words (nothing was sent, print it or mark it not sent), and the page says so beforehand."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A held statement marked as mailed by hand never gets the paper statement fee printed on it",
+   "file": "comms/print_mail.py",
+   "line": 486,
+   "outcome": "fixed",
+   "note": "Marking it mailed by hand charges the paper fee once, by the same rules (paper_fee.on_held_mailed)."
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "The hand-printed copy of a held statement has no pay code, and tells the owner to use one they never got",
+   "file": "comms/papermail_views.py",
+   "line": 574,
+   "outcome": "fixed",
+   "note": "A held statement prints as the mailed copy, with its pay code, until it is marked."
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "A retry can hold back a statement PostGrid may already have taken",
+   "file": "comms/print_mail.py",
+   "line": 868,
+   "outcome": "fixed",
+   "note": "A letter the service was already asked for is never held (Progress.asked_for); an error in making a letter pauses or stops the send as before."
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "Combined envelopes are packed and priced as if no address page is ever added",
+   "file": "comms/combine.py",
+   "line": 289,
+   "outcome": "fixed",
+   "note": "Each envelope knows whether its first document gets an address page: counted in sheets and price."
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "A statement sent from a collection case goes without the check",
+   "file": "comms/print_mail.py",
+   "line": 438,
+   "outcome": "fixed",
+   "note": "A collection case's statement and notices are checked too."
+  },
+  {
+   "id": "SIR-009",
+   "severity": "low",
+   "title": "A home's account page keeps saying a held statement was not sent after it was mailed by hand",
+   "file": "templates/ledger/lot.html",
+   "line": 53,
+   "outcome": "fixed",
+   "note": "The home's account page shows Mailed by hand and the date."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The statement check reads a draft copy, not the copy that is mailed",
+   "file": "comms/print_mail.py",
+   "line": 442,
+   "outcome": "fixed",
+   "note": "The finished copy is read in the send loop right before it is handed over; a bad one is held, or stops an everyone-or-nobody mailing (test_the_very_copy_that_is_mailed_is_checked)."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The two new models are not classified for the demo reseed, so a CI test fails",
+   "file": "core/keep_config.py",
+   "line": 224,
+   "outcome": "fixed",
+   "note": "Both models reset with the demo data."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "The new manual check has no ID, so a CI test fails",
+   "file": "regression/manual.yaml",
+   "line": 2597,
+   "outcome": "fixed",
+   "note": "MAN-1523 added to the IDs."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A held statement printed to mail by hand never carries the home's pay code",
+   "file": "comms/papermail.py",
+   "line": 1204,
+   "outcome": "fixed",
+   "note": "A held statement prints as the mailed copy, with its pay code, until it is marked."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A held statement says the paper fee was added, but the fee is never charged",
+   "file": "comms/paper_fee.py",
+   "line": 396,
+   "outcome": "fixed",
+   "note": "Marking it mailed by hand charges the paper fee once, by the same rules (paper_fee.on_held_mailed)."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Statements mailed from a collection case skip the check",
+   "file": "comms/print_mail.py",
+   "line": 430,
+   "outcome": "fixed",
+   "note": "A collection case's statement and notices are checked too."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Amount due and how to pay are checked only for a statement batch",
+   "file": "comms/print_mail.py",
+   "line": 448,
+   "outcome": "fixed",
+   "note": "A statement alone in a combined envelope or from a case gets every check; the docs say which tests an enclosed one gets."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A held statement in an all-or-nothing mailing gives contradicting instructions and blocks the send for good",
+   "file": "comms/print_mail.py",
+   "line": 424,
+   "outcome": "fixed",
+   "note": "A held statement in an everyone-or-nobody mailing has its own words (nothing was sent, print it or mark it not sent), and the page says so beforehand."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Combining ignores PostGrid's address page when the first document leaves no place for the addresses",
+   "file": "comms/combine.py",
+   "line": 289,
+   "outcome": "fixed",
+   "note": "Each envelope knows whether its first document gets an address page: counted in sheets and price."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The home's account page still says a statement was not sent after it was mailed by hand",
+   "file": "comms/paper_statements.py",
+   "line": 571,
+   "outcome": "fixed",
+   "note": "The home's account page shows Mailed by hand and the date."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The page tells people to correct the address of a statement held for its layout",
+   "file": "templates/comms/_paper_service.html",
+   "line": 22,
+   "outcome": "fixed",
+   "note": "Address advice only where the address is the reason."
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A long contact is cut off in the short 'by email' box, and the check does not see it",
+   "file": "core/pdf.py",
+   "line": 1476,
+   "outcome": "fixed",
+   "note": "A long contact gets its own line; tested."
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The twelve-month limit and 'no covering page' hold only for statement batches, not for one home's mailed statement",
+   "file": "docs/manual/board.md",
+   "line": 351,
+   "outcome": "fixed",
+   "note": "The three documents say a statement of a batch."
+  }
+ ]
+}

@@ -32,6 +32,7 @@ feed or a statement import.
 from __future__ import annotations
 
 import datetime
+import hashlib
 from dataclasses import dataclass, field
 
 from django.db import transaction
@@ -143,7 +144,16 @@ class Plan:
     def key(self) -> str:
         """What the board saw: a change since stops the confirmation."""
         closings = ",".join(f"{f}={self.closings.get(f)}" for f in FUND_ORDER)
-        return f"{getattr(self.batch, 'pk', '')}|{self.last_month}|{closings}|{self.old_start}"
+        # What each account opens with now, never the division proposed: that
+        # may still be edited when asking. Digested: the key is kept short.
+        now = ",".join(
+            f"{a.setup.connection_id}:{a.setup.fund}:{a.current}"
+            for a in sorted(self.accounts, key=lambda a: a.setup.connection_id)
+        )
+        held = hashlib.sha256(now.encode()).hexdigest()[:16]
+        return (
+            f"{getattr(self.batch, 'pk', '')}|{self.last_month}|{closings}|{self.old_start}|{held}"
+        )
 
 
 RULE = "books.start_history"  # its approval rule (D181, core.approval_rules)
@@ -191,6 +201,7 @@ def _posted_between(after: datetime.date, through: datetime.date) -> int:
     (what a later start would leave before it)."""
     from ledger.books.models import GLEntry, InvoiceAccrual, OpeningCorrection
     from ledger.models import BankTransaction, DepositBatch, DisbursementCheck, LedgerEntry
+    from ledger.models_adjustments import JournalDecision, Outcome
     from operations.models import InvoicePayment
 
     with system_access("books: start from history"):
@@ -205,6 +216,9 @@ def _posted_between(after: datetime.date, through: datetime.date) -> int:
                 BankTransaction.objects.filter(posted_on__gt=after, posted_on__lte=through),
                 OpeningCorrection.objects.filter(posted_on__gt=after, posted_on__lte=through),
                 InvoiceAccrual.objects.filter(posted_on__gt=after, posted_on__lte=through),
+                JournalDecision.objects.filter(
+                    outcome=Outcome.APPROVED, posted_on__gt=after, posted_on__lte=through
+                ),
             )
         )
 
@@ -292,8 +306,11 @@ def plan(split: dict[int, int] | None = None) -> Plan:
             )
             closing = 0
         row = FundRow(fund, closings.get(fund))
+        # A division the board already made that adds up to the closing is kept.
+        held = [s.opening_balance_cents for s in mine]
+        kept = not out.start_moves and None not in held and sum(held) == closing
         for i, s in enumerate(mine):
-            new = closing if i == 0 else 0
+            new = held[i] if kept else closing if i == 0 else 0
             if split is not None and s.connection_id in split:
                 new = int(split[s.connection_id])
             row.accounts.append(AccountRow(s, s.opening_balance_cents, new))

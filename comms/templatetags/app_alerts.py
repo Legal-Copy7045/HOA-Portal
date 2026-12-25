@@ -1,7 +1,7 @@
 """{% app_alerts_panel %}: the push settings on My profile (Milestone 4;
 "Install the app" left the page in 0.88.0, owner 2026-12-08);
-{% text_alerts_panel %}: the opt-in urgent texts, under Phone in "How we
-reach you" (D44). Only the signed-in login's own state."""
+{% text_alerts_panel %}: the opt-in urgent texts, in "Contact
+details" (D44). Only the signed-in login's own state."""
 
 from django import template
 
@@ -20,6 +20,7 @@ def app_alerts_panel(context):
     out["push_devices"] = push.device_count(user)
     if out["push_on"]:
         out["vapid_public_key"] = push.public_key()
+        out["push_marks"] = " ".join(push.device_marks(user))
     return out
 
 
@@ -29,19 +30,43 @@ def text_alerts_panel(context):
     shows the number field, and the number must be proved with a texted code
     (comms.sms). Nothing about texts shows while the "sms" feature is off,
     except a number still stored, which can always be removed (R2-008)."""
-    from comms import sms
-    from community.services import sms_settings
+    from comms import sms, text_info
+    from community.services import sms_settings, text_choices
     from core import policy
 
     request = context["request"]
     user = request.user
     out = {"request": request, "csrf_token": context.get("csrf_token")}
     out["sms_on"] = sms.available(request) and policy.can(user, "sms.opt_in")
-    number, opted_in = sms_settings(user)
+    number, _urgent = sms_settings(user)
     out["sms_number"] = sms.masked(number) if number else ""
-    out["sms_opted_in"] = opted_in
+    out["texts_wanted"] = any((text_choices(user) or {}).values())
     if out["sms_on"]:
-        out["sms_pending"] = None if opted_in else sms.pending(user)
+        # Also while texts are on: the code for a changed number.
+        out["sms_pending"] = sms.pending(user)
+        out["note"] = request.session.pop(sms.NOTE_KEY, None)
         out["sms_ready"] = sms.can_send()
-        out["stop_note"] = sms.STOP_NOTE
+        out["text_from"] = text_info.shown_number() if out["sms_ready"] else ""
     return out
+
+
+@register.simple_tag(takes_context=True)
+def text_choices_panel(context):
+    """The switches in My profile's Email and text updates card: one per kind
+    of text, only for the signed-in owner and only while texts are on."""
+    from comms import sms, text_info, texts
+    from community.services import sms_settings, text_choices
+    from core import policy
+
+    user = context["request"].user
+    if not (sms.available(context["request"]) and policy.can(user, "sms.opt_in")):
+        return {"show_text_choices": False}
+    chosen = text_choices(user)
+    ready = sms.can_send()
+    return {
+        "show_text_choices": True,
+        "texts_ready": ready,
+        "text_from": text_info.shown_number() if ready else "",
+        "sms_number": sms.masked(sms_settings(user)[0]),
+        "text_choices": texts.switches(chosen) if chosen is not None else None,
+    }

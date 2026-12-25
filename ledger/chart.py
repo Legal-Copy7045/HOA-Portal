@@ -735,7 +735,10 @@ def update(
     keeping its current name is never refused for it (a name another page
     gave it); ``stored_name`` as for :func:`add`."""
     require(actor, "books.manage")
+    from ledger.books import periods
+
     with transaction.atomic():
+        periods.lock_books()  # before the chart's lock, as every path takes them
         locks.lock(ChartAccount, 0)
         account = ChartAccount.objects.select_for_update().get(pk=account.pk)
         kind = kind or account.kind
@@ -880,11 +883,13 @@ def merge(source: ChartAccount, target: ChartAccount, *, actor, request=None) ->
     earlier records (journal lines, historic mappings) report under
     ``target``. No record is edited; ``source`` is retired, never deleted."""
     require(actor, "books.manage")
+    from ledger.books import periods
     from ledger.books.models import BankAccountSetup
     from operations import services as ops
     from operations.models import ExpenseCategory
 
     with transaction.atomic():
+        periods.lock_books()  # before the chart's lock, as every path takes them
         locks.lock(ChartAccount, 0)
         source = ChartAccount.objects.select_for_update().get(pk=source.pk)
         target = ChartAccount.objects.select_for_update().get(pk=target.pk)
@@ -956,7 +961,9 @@ def merge(source: ChartAccount, target: ChartAccount, *, actor, request=None) ->
                 )
         for label in source_labels:
             _write_through(label, target.label, actor=actor, request=request, expense=False)
-        if target.parent_id == source.pk:
+        if _is_under(target, source):
+            # Out of the source's branch first, however deep: the source's
+            # children move under it, and one of them may hold it.
             target.parent = source.parent if source.parent_id != target.pk else None
             target.updated_by, target.updated_at = _user(actor), timezone.now()
             target.save()
@@ -978,6 +985,19 @@ def merge(source: ChartAccount, target: ChartAccount, *, actor, request=None) ->
             into_name=target.name[:80],
         )
     return target
+
+
+def _is_under(account: ChartAccount, above: ChartAccount) -> bool:
+    """Is ``account`` anywhere below ``above`` in the chart?"""
+    parents = dict(ChartAccount.objects.values_list("pk", "parent_id"))
+    seen: set[int] = set()
+    at = parents.get(account.pk)
+    while at is not None and at not in seen:
+        if at == above.pk:
+            return True
+        seen.add(at)
+        at = parents.get(at)
+    return False
 
 
 def role_of(account: ChartAccount) -> str:
@@ -1143,8 +1163,12 @@ def claim(
     label = norm(label)
     if not label:
         raise ChartError("Give the account its number and name.")
-    sync()
+    from ledger.books import periods
+
     with transaction.atomic():
+        if previous and norm(previous) != label:
+            periods.lock_books()  # a rename may change the owner ledger's accounts
+        sync()
         locks.lock(ChartAccount, 0)
         index = _index()
         found = index.get(label)

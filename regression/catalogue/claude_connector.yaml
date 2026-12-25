@@ -1,25 +1,25 @@
 # The Claude connector (D-CONNECTOR, owner 2026-12-21). `match` runs over "<stage>:<check>".
 - feature: "Claude connector off by default: every connector address answers 404 while it is off; turning it on needs a second board member (its own notice kind); switching it off ends every connection"
-  since: "0.151"
+  since: "0.190"
   docs: docs/claude/security.md
   match: ["^unit:accounts/tests/test_connector\\.py::test_(every_connector_address|turning_it_on|switching_it_off)", "^unit:core/tests/test_features\\.py::test_defaults"]
 - feature: "Claude connector sign-in: pre-registered public client per board member made with a fresh check; consent page signed in with a fresh check; PKCE S256; only Claude's own callbacks (never redirected to another); resource bound to this portal's /mcp; no dynamic registration; owners and sysadmins without a seat refused"
-  since: "0.151"
+  since: "0.190"
   docs: docs/claude/security.md
   match: ["^unit:accounts/tests/test_connector\\.py::test_(metadata_names|owners_and_sysadmins|making_a_client|the_consent_page|another_members|only_claudes|a_bad_request|saying_no|only_board_seat)", "^manual:claude connector connects"]
 - feature: "Claude connector tokens: one-time 60-second codes checked with the PKCE verifier; 15-minute access tokens stored as hashes; refresh tokens rotated and reuse ends the connection; 7 days and 24 hours idle; a seat that ends, a new client ID, Disconnect and the revocation endpoint end it; the board is emailed on each connection; never a token in the address"
-  since: "0.151"
+  since: "0.190"
   docs: docs/claude/security.md
-  match: ["^unit:accounts/tests/test_connector\\.py::test_(the_whole_flow|a_code_works|an_expired|refresh_rotates|a_connection_ends|a_token_in_the|a_board_seat|a_new_client|disconnect_reaches|revocation_endpoint|signing_out_everywhere|no_client_id_or_connection|the_consent_page_refuses|a_code_allowed_before|a_password_change_ends|signing_out_everywhere_is_recorded|only_a_question|a_quiet_connection)"]
+  match: ["^unit:accounts/tests/test_connector\\.py::test_(the_whole_flow|a_code_works|an_expired|refresh_rotates|a_connection_ends|a_token_in_the|a_board_seat|a_new_client|disconnect_reaches|revocation_endpoint|signing_out_everywhere|no_client_id_or_connection|the_consent_page_refuses|a_code_allowed_before|a_password_change_ends|signing_out_everywhere_is_recorded|only_a_question|a_quiet_connection|any_earlier_refresh|a_removed_password|a_state_too_long)"]
 - feature: "Claude connector MCP endpoint: 401 with the metadata address, the handshake and the 2026-07-28 revision, a fixed read-only tool allowlist (board_needs, my_items, calendar) each naming its page and permission, unknown methods, tools and arguments refused, Origin checked, no stream, rate limited, results only what the member's own pages show; every call audited by tool name and count only"
-  since: "0.151"
+  since: "0.190"
   docs: docs/claude/security.md
-  match: ["^unit:accounts/tests/test_connector\\.py::test_(mcp_without|handshake_list|the_2026_revision|unknown_methods|a_browser_from|get_on_mcp|calls_are_rate|tools_show_only|every_tool_names|a_switched_off_page|my_profile_links)", "^scenarios:scenarios: claude_connector_scenarios::", "^manual:claude connector answers"]
+  match: ["^unit:accounts/tests/test_connector\\.py::test_(mcp_without|handshake_list|the_2026_revision|unknown_methods|a_browser_from|get_on_mcp|calls_are_rate|tools_show_only|every_tool_names|a_switched_off_page|my_profile_links|odd_requests|a_long_list|the_privacy_policy_names)", "^scenarios:scenarios: claude_connector_scenarios::", "^manual:claude connector answers"]
 - feature: "Claude connector reads (release B): the portal's search without people or the neighbor directory, the ARC queue and one request (recused reviewers see the number and status only), violations, owner requests, inspections, meetings (no executive sessions for owners), elections, homes past due and unpaid vendor bills; each tool needs its page's permission, reads through the page's scoping, stops at 50 rows and never shows an email address or phone number"
-  since: "0.151"
+  since: "0.191"
   docs: docs/claude/security.md
   match: ["^unit:accounts/tests/test_connector_reads\\.py::test_(every_release_b|search_leaves_out_homes|phone_numbers_are_masked|dates_and_amounts|an_arc_number_is_read|violations_show|owner_requests_list|meetings_list|search_leaves|arc_request_refuses|money_tools|through_mcp)"]
 - feature: "System administration, Claude connections: sysadmins only (system.connector_review) see who has Claude connected, when and how much, and end a connection (the member is emailed); 404 while the connector is off"
-  since: "0.151"
+  since: "0.191"
   docs: docs/claude/security.md
   match: ["^unit:accounts/tests/test_connector_reads\\.py::test_(a_connection_that_already_stopped|the_dashboard_card_is_gone|the_sysadmin_sees|only_sysadmins_open|the_claude_connections_page|the_sysadmin_dashboard_has|fresh_check_is_not)"]

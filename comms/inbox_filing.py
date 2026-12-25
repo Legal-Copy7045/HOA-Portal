@@ -555,12 +555,14 @@ def _to_thread(email, actor, kind, obj, *, confirmed: bool = False, request, tag
 
 
 def _to_related(email, actor, kind, obj, *, request, tags=()) -> None:
-    from comms import inbox
+    from comms import inbox, inbox_staff_reply
 
-    with system_access("inbox file under"):
+    with transaction.atomic(), system_access("inbox file under"):
         email = InboundEmail.objects.for_user(actor).filter(pk=email.pk).first()
         if email is None:
             raise FilingError("Not found.")
+        # As every add and delete: one step at a time on an email.
+        inbox_staff_reply._lock(email.pk)
         state = inbox.current_state(email)
         if state == InboxState.JUNK_DELETED:
             raise FilingError("This email was deleted as junk.")
@@ -568,20 +570,19 @@ def _to_related(email, actor, kind, obj, *, request, tags=()) -> None:
             email=email, kind=InboxActionKind.FILE_UNDER, subject_kind=kind, subject_id=obj.pk
         ).exists():
             raise FilingError("Already filed under this item.")
-        with transaction.atomic():
-            action = InboxAction.objects.create(
-                email=email,
-                kind=InboxActionKind.FILE_UNDER,
-                actor=actor,
-                # An email already on a thread stays "part of an item".
-                state="" if state == InboxState.ON_THREAD else InboxState.FILED,
-                subject_kind=kind,
-                subject_id=obj.pk,
-            )
-            if tags:
-                from comms import inbox_tags
+        action = InboxAction.objects.create(
+            email=email,
+            kind=InboxActionKind.FILE_UNDER,
+            actor=actor,
+            # An email already on a thread stays "part of an item".
+            state="" if state == InboxState.ON_THREAD else InboxState.FILED,
+            subject_kind=kind,
+            subject_id=obj.pk,
+        )
+        if tags:
+            from comms import inbox_tags
 
-                inbox_tags.attach(action, tags)
+            inbox_tags.attach(action, tags)
     metadata = {"email_id": email.pk, "kind": kind, "object_id": obj.pk}
     if tags:
         metadata["tag_ids"] = ",".join(str(t.pk) for t in sorted(tags, key=lambda t: t.pk))

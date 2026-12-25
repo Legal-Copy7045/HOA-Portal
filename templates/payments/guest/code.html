@@ -4,8 +4,13 @@
 {% block content %}
   <h1>Pay without signing in</h1>
   {% if limited %}<div class="alert danger" role="alert">{% icon "alert" %}<span>Too many tries from here. Wait an hour, or sign in to pay.</span></div>
+  {% elif signed_up %}
+  {# Only for a real code that an owner's sign-up ended (owner 2026-12-24): payments/pay_codes.py ended_by_sign_up. #}
+  <div class="alert info" role="status">{% icon "info" %}<span>This pay code has ended because an owner of the home now has an account here. Sign in to see what is due and pay.</span></div>
+  <div class="form-actions"><a class="btn block" href="{% url 'account_login' %}?next={% url 'pay_start' %}">Sign in to pay</a></div>
+  <p class="muted">Not the owner who has the account? Ask them to pay, or ask the association for an invitation to your own account.</p>
   {% else %}
-  <p>Type the pay code from your latest paper statement. It has 16 letters and numbers in groups of four; dashes and spaces don't matter.</p>
+  <p>Type the pay code from your latest statement.</p>
   <form method="post" novalidate>{% csrf_token %}
     <div class="field{% if error %} has-error{% endif %}">
       <label for="id_code">Pay code</label>
@@ -14,7 +19,6 @@
     </div>
     <div class="form-actions"><button type="submit" class="block">Continue</button></div>
   </form>
-  <p class="small muted">The code only lets you pay your home's amount due. Each statement comes with a new code.</p>
   {% endif %}
-  <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a></div>
+  {% if not signed_up or limited %}<div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a></div>{% endif %}
 {% endblock %}

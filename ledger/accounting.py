@@ -20,7 +20,6 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from audit.services import record_event
-from comms.notify import send_now
 from community.models import Lot
 from community.rules import rule
 from community.terms import term_text
@@ -323,9 +322,34 @@ def _guard_closed_months(before: dict[str, str], after: dict[str, str], actor) -
         )
 
 
-def save_setup(*, gl_accounts: str, opening_cash_cents: int, opening_cash_on, actor, request=None):
+def start_mark(setup: AccountingSetup) -> str:
+    """The books' start and opening cash a page was drawn with, for its form to send back."""
+    return f"{setup.opening_cash_on or ''}|{setup.opening_cash_cents}"
+
+
+@transaction.atomic
+def save_setup(
+    *,
+    gl_accounts: str,
+    opening_cash_cents: int,
+    opening_cash_on,
+    actor,
+    request=None,
+    start_seen: str = "",
+):
+    """``start_seen``: the ``start_mark`` the form was drawn with. A start someone else
+    recorded meanwhile is never undone by an older page (0.170.0 review SIR-502)."""
+    from ledger.books import periods
+
     require(actor, "accounting.manage")
-    setup = AccountingSetup.get()
+    # The books' lock before the chart's, as everywhere (``chart.claim``), and before
+    # the start is compared: another save may have changed it while this one waited.
+    setup = periods.lock_books()
+    if start_seen and start_seen != start_mark(setup):
+        raise AccountingError(
+            "The books' start or opening balance changed after this page was opened. "
+            "Open Setup again from the tabs above, then make your change again."
+        )
     if (
         int(opening_cash_cents) != setup.opening_cash_cents
         or opening_cash_on != setup.opening_cash_on
@@ -1433,12 +1457,13 @@ def send_courtesy_reminders(*, today=None) -> int:
             }
             if not emails:
                 continue
-            CourtesyReminder.objects.create(lot=lot, period=period, amount_cents=owed)
-            from ledger.collection_policy import reminder_email
+            owed = go_live.amount_to_ask(lot.pk, today, account=CURRENT)
+            from ledger.collection_policy import CollectionPolicyError, send_courtesy_email
 
-            subject, body = reminder_email(lot, owed, today)
-            send_now(emails, subject=subject, body=body)
-            sent += 1
+            try:
+                sent += bool(send_courtesy_email(lot, emails, owed, today))
+            except CollectionPolicyError:  # sent by hand meanwhile
+                continue
     if sent:
         record_event("collections.courtesy_sent", actor=None, metadata={"count": sent})
     return sent
@@ -1491,7 +1516,8 @@ def letter_due_on(case: CollectionCase) -> datetime.date | None:
 def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[bytes, str]:
     """The next notice in the sequence, as a PDF to print and mail; logged,
     and the case moves to the matching step. A copy is emailed to the owners
-    who accepted email notice (D153)."""
+    who accepted email notice (D153). Never from a case opened before the home
+    was sold: it is about the previous owner's account."""
     from ledger import letters, notice_email
     from ledger.services import COLLECTION, past_due
 
@@ -1510,6 +1536,20 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
     with transaction.atomic():
         # Locked so a double-click cannot record the same letter twice (BUG-013).
         case = CollectionCase.objects.unscoped("letter").select_for_update().get(pk=case.pk)
+        if case.state in ("closed", "referred"):
+            raise AccountingError("This case is closed or referred.")
+        if case.state == "payment_plan":
+            raise AccountingError(
+                "This home is on a payment plan: no notice goes out while the plan stands."
+            )
+        from ledger.collection_policy import is_sellers_case
+
+        if is_sellers_case(case):
+            raise AccountingError(
+                "This home was sold since the case was opened, so its notice would go to the new "
+                "owners. Write to the former owners from Former owners still owing, on the "
+                "Collections page, and close this case or refer it once it can be."
+            )
         kind = next_letter(case)
         if kind is None:
             raise AccountingError("All three notices have been generated; the board decides next.")
@@ -1526,9 +1566,11 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
 
         if go_live.past_due_not_held(case.lot_id, account=CURRENT) <= 0:
             raise AccountingError(
-                f"Nothing past due is due a notice: {go_live.notice_words()}. "
+                "Nothing past due is due a notice: "
+                f"{go_live.notice_words(case.lot_id, account=CURRENT)}. "
                 "No new notice until then."
             )
+        owed = go_live.amount_to_ask(case.lot_id, account=CURRENT)  # as the letter says
         data = letters.notice_pdf(case.lot, kind)
         # A copy by email to the owners who accepted email notice (D153)
         # and, for collection letters only, to every other owner's email on
@@ -1558,6 +1600,7 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
 
 def letters_due(today=None) -> list[dict]:
     """Open cases whose next notice is due (for the collections page and My items)."""
+
     today = today or timezone.localdate()
     out = []
     with system_access("letters due"):
@@ -1566,9 +1609,11 @@ def letters_due(today=None) -> list[dict]:
                 state__in=("closed", "referred", "payment_plan")
             ).select_related("lot")
         )
+    from ledger.collection_policy import is_sellers_case
+
     for case in cases:
         kind = next_letter(case)
         due = letter_due_on(case)
-        if kind and due and due <= today:
+        if kind and due and due <= today and not is_sellers_case(case):
             out.append({"case": case, "kind": kind, "due_on": due})
     return out

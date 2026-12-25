@@ -59,6 +59,7 @@ import hmac
 import imaplib
 import logging
 import re
+import secrets
 import ssl
 from dataclasses import dataclass
 
@@ -94,11 +95,26 @@ KIND_CODES = {
 CODE_KINDS = {v: k for k, v in KIND_CODES.items()}
 NO_ADDRESS = "0" * 16
 TOKEN_RE = re.compile(
-    r"(?<![0-9a-z])([nsdbao])([0-9a-z]{5,9})\.([0-9a-f]{16})\.([0-9a-f]{16})(?![0-9a-z])"
+    r"(?<![0-9a-z])([nsdbao])([0-9a-z]{5,13})\.([0-9a-f]{16})\.([0-9a-f]{16})(?![0-9a-z])"
 )
 STATUS_RE = re.compile(r"(?<![0-9.])([245])\.(\d{1,3})\.(\d{1,3})(?![0-9.])")
 SMTP_RE = re.compile(r"(?<![0-9])(55[0-4]|45[0-2])[ -]")
-ADDRESS_RE = re.compile(r"[^\s<>;,\"']+@[^\s<>;,\"']+")
+# Delimiters between candidate addresses: split once (linear), then look for
+# "@" in each piece, instead of an unanchored search that rescans every
+# suffix of a long piece without one (quadratic; CodeRabbit sweep).
+_ADDRESS_SPLIT = re.compile(r"[\s<>;,\"']+")
+_ADDRESS_MAX = 320  # RFC 5321: 64 + 1 + 255
+
+
+def addresses_in(text: str) -> list[str]:
+    """The address-shaped pieces of ``text``, in order, in linear time."""
+    return [
+        piece
+        for piece in _ADDRESS_SPLIT.split(text or "")
+        if 0 < piece.find("@") < len(piece) - 1 and len(piece) <= _ADDRESS_MAX
+    ]
+
+
 FAILURE_SUBJECTS = (
     "undeliver",
     "delivery status notification (failure)",
@@ -116,6 +132,7 @@ FAILURE_WORDS = {
     "tls": "the mail server's certificate did not check out",
     "protocol": "the mail server answered in a way the portal did not expect",
     "folder": "the folder to read was not found",
+    "storage": "the portal could not save an email (its file storage or database)",
 }
 
 
@@ -191,12 +208,15 @@ def address_hash(address: str) -> str:
     return hmac.new(_hash_key(), value, hashlib.sha256).hexdigest()
 
 
+_DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+_CHANCE = 4
+
+
 def _b36(number: int) -> str:
-    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
     out = ""
     while True:
         number, r = divmod(number, 36)
-        out = digits[r] + out
+        out = _DIGITS[r] + out
         if not number:
             return out
 
@@ -210,7 +230,10 @@ def make_ref(kind: str, recipients, *, now=None) -> str:
     first 16 characters of that address's hash; with several, zeros (the
     bounce report names the failed one)."""
     code = KIND_CODES.get(kind, "o")
-    stamp = _b36(int((now or timezone.now()).timestamp()))
+    # Four characters by chance after the time: two emails in one second are two (#523).
+    stamp = _b36(int((now or timezone.now()).timestamp())) + "".join(
+        secrets.choice(_DIGITS) for _ in range(_CHANCE)
+    )
     recipients = [r for r in (recipients or []) if r]
     addr = address_hash(recipients[0])[:16] if len(recipients) == 1 else NO_ADDRESS
     payload = f"{code}{stamp}.{addr}"
@@ -234,7 +257,9 @@ def read_ref(text: str, *, now=None) -> Ref | None:
         if not hmac.compare_digest(_sign(f"{code}{stamp}.{addr}"), sig):
             continue
         try:
-            sent = datetime.datetime.fromtimestamp(int(stamp, 36), tz=datetime.UTC)
+            # An older token is the time alone, six characters.
+            seconds = stamp[:-_CHANCE] if len(stamp) >= 10 else stamp
+            sent = datetime.datetime.fromtimestamp(int(seconds, 36), tz=datetime.UTC)
         except (ValueError, OverflowError, OSError):
             continue
         if sent > now + datetime.timedelta(days=1):
@@ -313,8 +338,8 @@ def _status_blocks(part) -> list:
 def _address_of(field: str) -> str:
     """'rfc822; someone@example.org' -> the address (lower-case)."""
     value = (field or "").split(";", 1)[-1].strip().strip("<>")
-    m = ADDRESS_RE.search(value)
-    return m.group(0).lower() if m else ""
+    found = addresses_in(value)
+    return found[0].lower() if found else ""
 
 
 def _walk(msg):
@@ -402,7 +427,7 @@ def _parse(raw: bytes, *, now=None) -> list[Parsed]:
         if not code and not any(s in subject for s in FAILURE_SUBJECTS):
             return []  # an auto-reply or ordinary mail, not a bounce
         x_failed = _text(msg.get("X-Failed-Recipients", ""))
-        addresses = [a.lower() for a in ADDRESS_RE.findall(x_failed)][:10]
+        addresses = [a.lower() for a in addresses_in(x_failed)][:10]
         status = code or "4.0.0"  # a failure we cannot classify counts as soft
         failed = [(a, status) for a in addresses] or [("", status)]
 

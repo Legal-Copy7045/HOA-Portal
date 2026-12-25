@@ -37,7 +37,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from core import fresh_mfa, phones, policy
 from core.money import parse_cents
-from core.net import client_ip
+from core.net import client_ip, network_of
 from operations import vendor_crypto
 from operations import vendor_onboarding as vo
 from operations.models import (
@@ -172,7 +172,7 @@ def start(request, token):
     """Swap the emailed token for a short session and leave the URL bar."""
     if request.user.is_authenticated:
         return _neutral(request, status=400, signed_in=True)
-    ip = client_ip(request) or "-"
+    ip = network_of(client_ip(request) or "-")
     if limited("open_ip", ip) or limited("open_token", hashlib.sha256(token.encode()).hexdigest()):
         return _too_many(request)
     link = vo.find_open_link(token)
@@ -371,6 +371,8 @@ def _initial(rnd: OnboardingRound) -> dict:
     for key in ("coi_gl_amount_cents", "coi_auto_amount_cents"):
         if out.get(key):
             out[key] = f"{int(out[key]) // 100:,}"
+    if out.get("terms_accepted") and out.get("terms_version") != vo.current_terms()[0]:
+        out["terms_accepted"] = False  # an earlier version's: they read the new one first
     return out
 
 
@@ -415,20 +417,42 @@ def form(request):
     if rnd is None:
         return _neutral(request)
     if request.method == "POST":
-        if limited("post_ip", client_ip(request) or "-") or limited("post_round", str(rnd.pk)):
+        if limited("post_ip", network_of(client_ip(request) or "-")) or limited(
+            "post_round", str(rnd.pk)
+        ):
             return _too_many(request)
-        form = VendorInfoForm(request.POST, rnd=rnd)
+        # The box counts for the terms this page showed, never for a version the
+        # board made since: then the rest is saved and the new terms are shown.
+        version = vo.current_terms()[0]
+        posted = request.POST.copy()
+        stale = bool(posted.get("terms_accepted")) and posted.get("terms_version") != str(version)
+        if stale:
+            del posted["terms_accepted"]
+        form = VendorInfoForm(posted, rnd=rnd)
         if form.is_valid():
             data = dict(form.cleaned_data)
             if "terms_accepted" in data:
-                data["terms_version"] = vo.current_terms()[0] if data["terms_accepted"] else -1
+                data["terms_version"] = version if data["terms_accepted"] else -1
             try:
                 vo.save_answers(rnd, data)
             except vo.OnboardingError as exc:
                 form.add_error(None, str(exc))
             else:
+                if stale:
+                    messages.warning(
+                        request,
+                        "Saved, except the vendor terms: the association changed them while "
+                        "this page was open. Please read them again and check the box.",
+                    )
+                    return redirect("vendor_onboarding_form")
                 messages.success(request, "Saved. You can come back to this page until you submit.")
                 return redirect("vendor_onboarding_form")
+        if stale:
+            messages.warning(
+                request,
+                "The association changed the vendor terms while this page was open. Please "
+                "read them again and check the box.",
+            )
         return render(
             request, "operations/onboarding/public_form.html", _form_context(request, rnd, form)
         )
@@ -446,6 +470,15 @@ def upload(request):
     (core.uploads.limit_uploads), then CSRF is checked."""
     from core.uploads import limit_uploads
 
+    # Who and how often come first: nothing of the file is read for a browser that
+    # didn't open the link, or one over the limit (catch-up #316 EXP-002).
+    rnd = _session_round(request)
+    if rnd is None:
+        return _neutral(request)
+    if limited("post_ip", network_of(client_ip(request) or "-")) or limited(
+        "post_round", str(rnd.pk)
+    ):
+        return _too_many(request)
     ok = limit_uploads(request, vo.MAX_FILE_BYTES)
     return _upload_checked(request, ok)
 
@@ -455,8 +488,6 @@ def _upload_checked(request, ok):
     rnd = _session_round(request)
     if rnd is None:
         return _neutral(request)
-    if limited("post_ip", client_ip(request) or "-") or limited("post_round", str(rnd.pk)):
-        return _too_many(request)
     if not ok or getattr(request, "upload_too_large", False):
         messages.error(
             request, f"Files must be {vo.MAX_FILE_BYTES // (1024 * 1024)} MB or smaller."
@@ -483,7 +514,9 @@ def submit(request):
     rnd = _session_round(request)
     if rnd is None:
         return _neutral(request)
-    if limited("post_ip", client_ip(request) or "-") or limited("post_round", str(rnd.pk)):
+    if limited("post_ip", network_of(client_ip(request) or "-")) or limited(
+        "post_round", str(rnd.pk)
+    ):
         return _too_many(request)
     try:
         vo.submit(rnd, request=request)
@@ -561,33 +594,63 @@ def invite(request):
     return _render_list(request, form, status=400)
 
 
-def _coverage_warnings(answers: dict) -> list[str]:
-    from community.rules import rule
+def _changed_since(rnd, answers) -> list[str]:
+    """Sent without the form, the approval takes the vendor's record as it is
+    then: say what is no longer as sent."""
+    if rnd.status != RoundStatus.SUBMITTED:
+        return []
+    return [
+        f"Changed since it was sent: the {words} now {now}."
+        for words, now in vo.changed_since(rnd, answers)
+    ]
 
+
+def _same_name(rnd) -> list[str]:
+    """The same vendor added again would leave a recorded conflict behind."""
+    if rnd.status not in OPEN_ROUND_STATES:
+        return []
     out = []
-    for key, rule_key, label in (
-        ("coi_gl_amount_cents", "vendor.min_general_liability_cents", "General liability"),
-        ("coi_auto_amount_cents", "vendor.min_auto_liability_cents", "Auto liability"),
-    ):
-        minimum = rule(rule_key)
-        have = answers.get(key)
-        if minimum and have and int(have) < minimum:
-            from core.money import format_cents
-
-            out.append(
-                f"{label} limit {format_cents(int(have))} is below the board's minimum "
-                f"{format_cents(minimum)}."
+    for other in vo.same_name(rnd.vendor):
+        text = f"There is another vendor with this name: {other.name} (added "
+        day = timezone.localtime(other.created_at)
+        text += f"{day:%b} {day.day}, {day.year})."
+        if vo.conflicted_person_ids(other.pk) - vo.conflicted_person_ids(rnd.vendor_id):
+            text += (
+                " It has a conflict of interest on record that this one doesn't: link the "
+                "same people here if it is the same business."
             )
-    today = timezone.localdate()
-    for key, label in (
-        ("coi_gl_expires", "General liability"),
-        ("coi_auto_expires", "Auto liability"),
-        ("workers_comp_expires", "Workers' compensation"),
-    ):
-        d = vo._date(answers.get(key))
-        if d and d < today:
-            out.append(f"{label} certificate has expired ({d:%b %-d, %Y}).")
+        out.append(text)
     return out
+
+
+def _new_type(rnd, profile, vtype) -> list[str]:
+    """The approval changes the type of work of a vendor in use, and so what it
+    must send. One without a type yet is asked for everything until then."""
+    if rnd.status not in OPEN_ROUND_STATES or rnd.mode != RoundMode.FULL:
+        return []
+    new = dict(VendorType.choices).get(vtype, vtype)
+    if profile is None:
+        items = vo.required_items(vtype, (rnd.answers or {}).get("entity_type", ""))
+        needed = "; ".join(vo.ITEMS[k].label for k in items) or "no documents"
+        return [f"Approving this records the type of work as {new}, which asks for: {needed}."]
+    if not vo.changes_type(profile, vtype):
+        return []
+    return [
+        f"Approving this changes the type of work from {profile.get_vendor_type_display()} to "
+        f"{new}, and with it which documents the vendor must send."
+    ]
+
+
+def _earlier_refusal(rnd) -> list[str]:
+    """Sent on without the form after the board returned or declined it: say so."""
+    said = vo.earlier_refusal(rnd)
+    if said is None:
+        return []
+    day = timezone.localtime(said.created_at)
+    return [
+        f"The board already said no to this vendor: {said.get_decision_display().lower()} "
+        f"on {day:%b} {day.day}, {day.year}. Reason: {said.reason}"
+    ]
 
 
 @login_required
@@ -598,11 +661,24 @@ def review(request, pk):
     return _render_review(request, rnd)
 
 
+def _why_not_approve(request, rnd) -> str | None:
+    """Shown beside the buttons, not the answer to what was sent."""
+    from core import fresh_resume
+
+    if not policy.can(request.user, "vendor.onboarding_approve"):
+        return None
+    with fresh_resume.shown_only(request):
+        return vo.approval_refusal(rnd, request.user, request, shown=True)
+
+
 def _render_review(request, rnd, *, reason_form=None, status=200):
     submission = vo.latest_submission(rnd)
     answers = (submission.answers if submission and rnd.status != RoundStatus.DRAFT else None) or (
         rnd.answers or {}
     )
+    direct = vo.without_form(submission)
+    if direct and rnd.status == RoundStatus.RETURNED:
+        answers, direct = rnd.answers or {}, False  # the vendor's own from here on
     profile = vo.profile_of(rnd.vendor)
     files = []
     snap_ids = {f["id"] for f in (submission.files if submission else [])}
@@ -631,7 +707,7 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
         conflict_people = list(Person.objects.filter(pk__in=conflicted))
         all_people = list(Person.objects.order_by("display_name").only("pk", "display_name"))
     entity = answers.get("entity_type", "")
-    vtype = profile.vendor_type if profile else VendorType.OTHER
+    vtype = answers.get("vendor_type") if direct else vo.round_vendor_type(rnd)
     return render(
         request,
         "operations/onboarding/review.html",
@@ -657,13 +733,15 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "needed": vo.approvals_needed(),
             "files": files,
             "links": rnd.links.order_by("-created_at"),
-            "warnings": _coverage_warnings(answers),
+            "warnings": [w for part in vo.coverage_gaps(answers) for w in part]
+            + ([*_earlier_refusal(rnd), *_changed_since(rnd, answers)] if direct else [])
+            + _new_type(rnd, profile, vtype)
+            + _same_name(rnd),
             "missing": vo.missing(rnd)
             if rnd.status in (RoundStatus.DRAFT, RoundStatus.RETURNED)
             else [],
-            "approval_refusal": vo.approval_refusal(rnd, user, request)
-            if policy.can(user, "vendor.onboarding_approve")
-            else None,
+            "approval_refusal": _why_not_approve(request, rnd),
+            "own_request": rnd.created_by_id == user.pk or vo.started_by(rnd, user),
             "can_decide": policy.can(user, "vendor.onboarding_approve"),
             "can_invite": policy.can(user, "vendor.onboarding_invite"),
             "possible_people": vo.possible_conflict_people(answers.get("conflict_details", "")),
@@ -672,6 +750,14 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "reason_form": reason_form or ReasonForm(),
             "key_ready": vendor_crypto.configured(),
             "submitted": rnd.status == RoundStatus.SUBMITTED,
+            "seen": vo.approved_version(rnd) if rnd.status == RoundStatus.SUBMITTED else "",
+            "without_form": direct,
+            "work_type": dict(VendorType.choices).get(vtype, ""),
+            "vendor_types": VendorType.choices,
+            "sent_type": vtype,
+            "may_skip_form": rnd.status in (RoundStatus.DRAFT, RoundStatus.RETURNED)
+            and not (profile and profile.approved_at)
+            and bool(vo.no_form_types()),
             "editable": rnd.status in (RoundStatus.DRAFT, RoundStatus.RETURNED),
             "open": rnd.status in OPEN_ROUND_STATES,
         },
@@ -687,7 +773,13 @@ def action(request, pk, action):
     reason_form = ReasonForm(request.POST)
     try:
         if action == "approve":
-            vo.approve(rnd, actor=request.user, note=request.POST.get("note", ""), request=request)
+            vo.approve(
+                rnd,
+                actor=request.user,
+                note=request.POST.get("note", ""),
+                request=request,
+                seen=request.POST.get("seen", ""),
+            )
             rnd.refresh_from_db()
             messages.success(
                 request,
@@ -698,13 +790,21 @@ def action(request, pk, action):
         elif action in ("return", "decline"):
             if not reason_form.is_valid():
                 raise vo.OnboardingError("Give a reason.")
-            fn = vo.return_to_vendor if action == "return" else vo.decline
-            fn(rnd, reason=reason_form.cleaned_data["reason"], actor=request.user, request=request)
+            said = {"reason": reason_form.cleaned_data["reason"]}
+            if action == "return":
+                kind = request.POST.get("vendor_type", "")
+                vo.return_to_vendor(
+                    rnd, vendor_type=kind, actor=request.user, request=request, **said
+                )
+            else:
+                vo.decline(rnd, actor=request.user, request=request, **said)
             messages.success(
                 request,
                 "Returned: the vendor gets a new link with your reason."
                 if action == "return"
-                else "Declined. The vendor stays inactive.",
+                else "Declined. The vendor stays inactive."
+                if not vo.is_active(rnd.vendor)
+                else "Declined. The vendor stays active, as it was before.",
             )
         elif action == "resend":
             vo.resend_link(rnd, actor=request.user, request=request)
@@ -842,7 +942,14 @@ def _render_vendor(request, vendor, error="", status=200, w9_form=None):
             "active": vo.is_active(vendor),
             # Vendor tax forms (0.55).
             "tin_masked": vo.masked_tin_for(vendor, request.user),
-            "needs_w9": vo.needs_w9(vendor),
+            "remit_address": vo.remit_address(vendor, profile) if profile else "",
+            # Shown for a vendor nobody chases too: the 1099 list links here.
+            "needs_w9": vo.needs_w9(vendor)
+            or (
+                profile is not None
+                and not vo.w9_on_file(vendor)
+                and vo.eligible_for_1099(vendor) is None
+            ),
             "w9_requested": vo.w9_requested(vendor),
             "w9_form": w9_form or W9RecordForm(),
             "may_record_w9": bool(profile is None or profile.approved_at),
@@ -865,6 +972,22 @@ def vendor_action(request, pk, action):
             rnd = vo.request_w9(vendor, actor=request.user, request=request)
             messages.success(request, f"W-9 request emailed to {vendor.email}.")
             return redirect("vendor_onboarding_vendor", pk=vendor.pk)
+        elif action == "drop":
+            vo.drop_vendor(vendor, actor=request.user, request=request)
+            messages.success(
+                request, f"{vendor.name} is not being added. Its record stays on the list."
+            )
+            return redirect("vendor_detail", pk=vendor.pk)
+        elif action == "complete" and request.POST.get("without_form"):
+            rnd = vo.submit_without_form(
+                vendor,
+                vendor_type=request.POST.get("vendor_type", ""),
+                address=request.POST.get("address", ""),
+                actor=request.user,
+                request=request,
+            )
+            messages.success(request, "Sent to the board for approval. No form is needed.")
+            return redirect("vendor_onboarding_review", pk=rnd.pk)
         elif action == "complete":
             rnd = vo.complete_onboarding(
                 vendor,
@@ -981,7 +1104,6 @@ def requirements(request):
             "w9_revision": vo.CURRENT_W9_REVISION,
             "citation_1099": vo.CITATION_1099,
             "preparer_caveat": vo.PREPARER_CAVEAT,
-            "counsel_caveat": vo.COUNSEL_CAVEAT,
         },
         status=400 if error else 200,
     )

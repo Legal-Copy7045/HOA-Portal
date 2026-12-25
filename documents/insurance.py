@@ -548,7 +548,6 @@ SILENT = (
     "Declaration, the Bylaws, the board or a lender set minimums, you can note them and the "
     "portal will point out any policy below them."
 )
-COUNSEL_QUESTION = "Does § 5312 apply to this community, given when it was created?"
 # A required coverage the Act asks for with none in force: § 5312(c) asks for
 # notice to every owner whenever it is not maintained, lapsed or never bought.
 NOT_MAINTAINED = (
@@ -766,14 +765,20 @@ def _property_found(policies) -> Found:
     return found
 
 
+def _own_kind(p: InsurancePolicy, policy_kind: str, line_kind: str) -> bool:
+    lines = [x for x in p.coverage_lines.all() if x.kind == line_kind]
+    return p.kind == policy_kind and not (lines and all(_excluded(x) for x in lines))
+
+
 def _covers(p: InsurancePolicy, coverage: str) -> bool:
     """Whether a policy carries the coverage (for the lapse check and the
     policy terms). A package with no lines may carry property (unknown, never
     a lapse); a package with no general liability line carries liability
-    through its main limit (B-2)."""
+    through its main limit (B-2). A policy of the coverage's own kind carries
+    it unless its line for it says excluded, as in ``best``."""
     if coverage == "property":
         return (
-            p.kind == PolicyKind.PROPERTY
+            _own_kind(p, PolicyKind.PROPERTY, LineKind.PROPERTY_BLANKET)
             or package_without_lines(p)
             or any(
                 (x.kind == LineKind.PROPERTY_BLANKET and not _excluded(x))
@@ -782,7 +787,7 @@ def _covers(p: InsurancePolicy, coverage: str) -> bool:
             )
         )
     return (
-        p.kind == PolicyKind.GENERAL_LIABILITY
+        _own_kind(p, PolicyKind.GENERAL_LIABILITY, LineKind.GL_OCCURRENCE)
         or package_without_gl(p)
         or any(
             x.kind == LineKind.GL_OCCURRENCE and not _excluded(x) for x in p.coverage_lines.all()

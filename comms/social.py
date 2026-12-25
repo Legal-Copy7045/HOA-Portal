@@ -325,6 +325,10 @@ def cancel_event(event: Event, *, actor, request=None) -> Event:
         from community.reservations import flag_event_cancelled
 
         flag_event_cancelled(event, request=request)
+        from operations.volunteer_shifts import event_canceled
+
+        # The runners of its volunteer shifts are told (D-VOLUNTEER-KINDS).
+        transaction.on_commit(lambda: event_canceled(event))
     return event
 
 
@@ -336,15 +340,16 @@ def _tell_going_cancelled(event: Event) -> None:
         return
     from core.site_name import short_name
 
+    committee = event_committee(event)  # also a committee-only event from before 0.73.0
     link = settings.PORTAL_BASE_URL + reverse("event_detail", args=[event.pk])
     subject = f"[{short_name()}] Canceled: {single_line(event.title)}"[:200]
     body = (
-        f"The {event.hosted_by.name} committee has canceled {single_line(event.title)}, "
+        f"The {committee.name} committee has canceled {single_line(event.title)}, "
         "an event you said you were going to. We're sorry for the change.\n\n"
         f"See the details (sign in first):\n{link}\n\n-- \n"
         f"{settings.SITE_NAME}"
     )
-    _send_from_committee(event.hosted_by, [(e, None) for e in emails], subject, body)
+    _send_from_committee(committee, [(e, None) for e in emails], subject, body)
 
 
 def hosted_events(committee, *, upcoming_only: bool = True):

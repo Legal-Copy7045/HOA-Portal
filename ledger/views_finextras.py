@@ -34,7 +34,9 @@ def _date(value):
 
 def _cents(value, what="the amount"):
     try:
-        return parse_cents((value or "").replace("$", "").replace(",", "").strip())
+        # parse_cents takes a leading "$" and real thousands separators;
+        # "12,50" is refused, never read as 1250 (CodeRabbit sweep).
+        return parse_cents((value or "").strip())
     except ValueError as exc:
         raise ValueError(f"Check {what} (dollars, e.g. 1250.00).") from exc
 
@@ -158,13 +160,9 @@ def interfund_loan(request, pk):
             "decision": loan.decision if status not in ("waiting",) else None,
             "can_decide": status == "waiting"
             and policy.can(user, "interfund.approve")
-            and (
-                loan.proposed_by_id != user.pk
-                # Its approval rule (D181): the proposer alone after the notice.
-                or (
-                    approval_rules.starter_may_approve(interfund.RULE)
-                    and not approval_rules.notice_waiting(interfund.RULE, loan.proposed_at)
-                )
+            # Its approval rule (D181): the proposer too, where they may finish it alone.
+            and approval_rules.decide_offered(
+                interfund.RULE, user, loan.proposed_by_id, started_at=loan.proposed_at
             ),
             "can_withdraw": status == "waiting" and loan.proposed_by_id == user.pk,
             "can_move": can_move,

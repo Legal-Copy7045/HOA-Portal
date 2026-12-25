@@ -86,27 +86,77 @@ def _pdf_pictures(data: bytes):
             yield image.data
 
 
-def qr_texts(data: bytes, content_type: str) -> list[str]:
-    """The QR texts found in one file; [] when none, or on any problem."""
-    if not data or len(data) > MAX_BYTES:
-        return []
+def _pdf_within_limits(data: bytes) -> bool:
+    """Every picture of the PDF is one ``_pdf_pictures`` gives, and every page
+    has one: a code drawn on the page (the portal's own forms, saved instead
+    of printed) is not read (stand-in SIR-6154)."""
+    from pypdf import PdfReader
+
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted or len(reader.pages) > MAX_PDF_PAGES:
+            return False
+        counts = [len(page.images) for page in reader.pages]
+    except Exception as exc:  # a damaged page: the codes on the others are still read (#522)
+        logger.info("arc.paper_qr_page_failed", extra={"exc_type": type(exc).__name__})
+        return False
+    return all(counts) and sum(counts) <= MAX_PDF_IMAGES
+
+
+def is_one_page(data: bytes, content_type: str) -> bool:
+    """A picture, or a PDF of one page: it can hold one home's paper only."""
+    if content_type in IMAGE_TYPES:
+        return True
+    if content_type != PDF_TYPE:
+        return False
+    from pypdf import PdfReader
+
+    try:
+        return len(PdfReader(io.BytesIO(data)).pages) == 1
+    except Exception:  # damaged: nobody knows
+        return False
+
+
+def read_texts(data: bytes, content_type: str) -> tuple[list[str], bool]:
+    """(QR texts, whether all of the file was looked at). False: damaged,
+    encrypted, too large, longer than the limits above or of another kind, so a
+    code may have been missed."""
+    if not data:
+        return [], True
+    if len(data) > MAX_BYTES:
+        return [], False
     texts: list[str] = []
+    whole = True
     try:
         if content_type in IMAGE_TYPES:
             picture = _open_picture(data)
+            whole = picture is not None
             if picture is not None:
                 texts += _decode_picture(picture)
         elif content_type == PDF_TYPE:
+            whole = _pdf_within_limits(data)
             for raw in _pdf_pictures(data):
                 try:
                     picture = _open_picture(raw)
-                    if picture is not None:
+                    if picture is None:
+                        whole = False
+                    else:
                         texts += _decode_picture(picture)
                 except Exception as exc:  # one bad picture: try the next
+                    whole = False
                     logger.info("arc.paper_qr_image_failed", extra={"exc_type": type(exc).__name__})
                 if len(texts) >= MAX_RESULTS:
+                    whole = False
                     break
+        else:
+            whole = False  # a file of another kind is not looked at
     except Exception as exc:
         # A damaged or hostile file never stops the Inbox: no result.
+        whole = False
         logger.info("arc.paper_qr_failed", extra={"exc_type": type(exc).__name__})
-    return texts[:MAX_RESULTS]
+    return texts[:MAX_RESULTS], whole
+
+
+def qr_texts(data: bytes, content_type: str) -> list[str]:
+    """The QR texts found in one file; [] when none, or on any problem."""
+    return read_texts(data, content_type)[0]

@@ -35,7 +35,15 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # 0.141.0 board +1 (D-AMEND): My items reads the open amendment ballots once.
 # D-INSPECT board and manager +1: My items reads the inspection plans this
 # person records (operations.inspections.my_items), once per request.
-BUDGET = {"board": 212, "manager": 96}
+# D-LETTERS board +1: My items reads the board letters waiting on this
+# person (documents.board_letters.my_items), once per request.
+# 0.152.0 board +2: My items' Set up payments entry costs 2 queries per request,
+# never per letter (215 with D-LETTERS above).
+# 0.164.0 both +1: whether a failed send may have left a letter with the service.
+# 0.165.0 board +1: My items reads the newest printed emergency sheet (D-EMERGENCY-SHEET).
+# D-BILL-READER both +1: the Invoices count includes uploaded bills not yet entered.
+# D-SERVICE-INVOICES board +1: My items asks whether the board chose to enter a service's bills.
+BUDGET = {"board": 219, "manager": 98}
 
 
 @pytest.fixture(autouse=True)

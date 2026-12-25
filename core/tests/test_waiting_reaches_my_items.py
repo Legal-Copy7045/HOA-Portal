@@ -82,7 +82,12 @@ SURFACED = {
     "ledger.petty_cash_count": "ledger.petty_cash.board_items",
     "owner_comms.approve": "comms.owner_comms.my_items",
     "owner_comms.prelaunch": "comms.owner_comms.my_items",
+    "board_letters.agree": "documents.board_letters.my_items",  # D-LETTERS
     "inbox.purge": "core.delayed.board_items",
+    # D-GOLIVE-SIGNUP: each is a core.delayed proposal the other board members agree to.
+    "mail_hold.signups_open": "core.delayed.board_items",
+    "ledger.opening_import": "core.delayed.board_items",
+    "payments.autopay_resume": "core.delayed.board_items",
     "inbox.address": "core.delayed.board_items",
     "thread.anonymity_off": "core.delayed.board_items",
     "committee.sender_name": "inline:_committee_sender_items(user)",

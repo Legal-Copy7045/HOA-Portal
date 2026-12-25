@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import re
 
 from django import template
 
@@ -16,6 +17,14 @@ def signin_contact() -> str:
 
     profile = CommunityProfile.objects.filter(pk=1).only("signin_help_contact").first()
     return profile.signin_help_contact if profile else ""
+
+
+@register.simple_tag
+def email_trouble() -> bool:
+    """The portal's email failed in the last half hour: said to everyone (#407)."""
+    from accounts import later_mail
+
+    return later_mail.trouble()
 
 
 def _plural(n: int, word: str) -> str:
@@ -114,7 +123,7 @@ def backup_reminder_state(context) -> dict:
 @register.simple_tag
 def signup_links() -> dict:
     """The sign-in page's ways in besides signing in (D-OWNER-SETUP):
-    "Have an invite code?" while printed invitation letters are on."""
+    "Have an activation code?" while printed invitation letters are on."""
     from core import features
 
     try:
@@ -125,3 +134,54 @@ def signup_links() -> dict:
 
     # D-PAY-CODE: the "Pay here" link while statement pay codes work.
     return {"invite_code": letters, "pay_code": pay_codes.enabled()}
+
+
+_BARE_EMAIL = re.compile(r"[^@\s<>\"']+@[^@\s<>\"']+\.[^@\s<>\"']+")
+
+
+@register.filter
+def is_bare_email(value) -> bool:
+    """The help contact is just an address (so a mailto link fits); a contact such
+    as "board@example.org or (555) 010-0142" stays plain text (stand-in SIR-510)."""
+    return bool(_BARE_EMAIL.fullmatch(str(value or "").strip()))
+
+
+@register.simple_tag(takes_context=True)
+def remember_device_days(context) -> int:
+    """Owner 2026-12-21: days to offer remembering this device (0: no offer)."""
+    from accounts import owner_session
+
+    return owner_session.offer(context.get("request"))
+
+
+@register.simple_tag(takes_context=True)
+def passkey_prompt(context) -> str:
+    """ "passkey" to ask to add a passkey on this device, "passkey_backup" for that with the
+    backup question as the fallback where the device can't make a passkey, "backup" to ask
+    a board or staff login for a second method, or "" (accounts.passkey_nudge)."""
+    from accounts import passkey_nudge
+
+    request = context.get("request")
+    if request is None or not getattr(request.user, "is_authenticated", False):
+        return ""
+    if passkey_nudge.on_security_pages(request):
+        # Owner 2026-12-22: never on Sign-in and security, which has its own
+        # Add a passkey (and lists the passkeys the login has).
+        return ""
+    if passkey_nudge.offered(request):
+        # The passkey question shows only where the device can make one
+        # (static/js/passkey-ask.js); elsewhere a login that needs a backup sees that.
+        return "passkey_backup" if passkey_nudge.needs_backup(request.user) else "passkey"
+    if passkey_nudge.needs_backup(request.user):
+        return "backup"
+    return ""
+
+
+@register.simple_tag(takes_context=True)
+def has_passkey(context) -> bool:
+    """Whether the signed-in login already has a passkey (read only while the
+    passkey question shows): it then says the passkey may be on another device."""
+    from accounts import passkey_nudge
+
+    request = context.get("request")
+    return bool(request is not None and passkey_nudge.has_passkey(request.user))

@@ -58,7 +58,9 @@ KEEP_MONTHS_MIN, KEEP_MONTHS_MAX, KEEP_MONTHS_DEFAULT = 6, 84, 24
 # ``mail_about(thread_about(kind), pk)``), and areas whose replies are held as
 # "Replies cannot vote or answer".
 THREAD_ABOUT_PREFIX = "thread."
-VOTE_ABOUTS = frozenset({"ballot", "vote_reminder", "vote", "neighbor_ack", "acknowledgement"})
+VOTE_ABOUTS = frozenset(
+    {"ballot", "vote_reminder", "vote_cast", "vote", "neighbor_ack", "acknowledgement"}
+)
 
 
 class InboxError(ValueError):
@@ -455,6 +457,15 @@ def released_files(email: InboundEmail) -> list:
     with system_access("inbox paper form files"):
         files = list(email.attachments.filter(quarantined=False).order_by("pk"))
         return [a for a in files if inbox_receive.downloadable(a)]
+
+
+def lost_photo(email: InboundEmail) -> bool:
+    """A photo in the email was not kept because it could not be checked,
+    read or converted (D-HEIC): nobody knows what was on it."""
+    from documents import heic
+
+    with system_access("inbox photo not kept"):
+        return email.attachments.filter(quarantine_reason__in=heic.NOT_KEPT).exists()
 
 
 def file_on_arc_request(email: InboundEmail, arc_request_id: int) -> InboxAction:

@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from core import conflicts, policy, setup_mode
+from core import approval_rules, conflicts, policy
 from ledger import capital_contribution as cc
 from ledger.models import CapitalContribution, CapitalContributionEntry
 
@@ -33,6 +33,11 @@ def capital_contribution_detail(request, pk):
         .select_related("entry")
         .order_by("id")
     ]
+    may_decide = (
+        status == "awaiting"
+        and policy.can(request.user, "capital_contribution.decide")
+        and not conflicts.bars_decision(request.user, c)
+    )
     return render(
         request,
         "ledger/capital_contribution_detail.html",
@@ -45,11 +50,14 @@ def capital_contribution_detail(request, pk):
             "exemption_words": dict(cc.REGISTRY[cc.EXEMPTIONS_RULE].choices).get(c.exemption, ""),
             "decision": getattr(c, "decision", None) if status != "awaiting" else None,
             "entries": entries,
-            "can_decide": status == "awaiting"
-            and policy.can(request.user, "capital_contribution.decide")
-            and not own["own_matter"],
-            "recorded_by_you": c.recorded_by_id == request.user.pk,
-            "alone_possible": setup_mode.on(),
+            "can_decide": may_decide
+            and approval_rules.decide_offered(
+                cc.RULE, request.user, c.recorded_by_id, started_at=c.created_at
+            ),
+            "recorded_by_you": may_decide and c.recorded_by_id == request.user.pk,
+            "alone_possible": approval_rules.starter_could_finish(
+                cc.RULE, request.user, started_at=c.created_at
+            ),
         },
     )
 

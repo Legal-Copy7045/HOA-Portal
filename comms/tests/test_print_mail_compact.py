@@ -1,6 +1,7 @@
-"""Print-and-mail letters with less paper (D180, owner 2026-12-08): PostGrid
-and Click2Mail add their own address sheet in front and our letter is laid
-out plain (no window gap), its enclosed statement plain too; letters go on
+"""Print-and-mail letters with less paper (D180, owner 2026-12-08): Click2Mail
+adds its own address sheet in front and our letter is laid out plain (no
+window gap); PostGrid prints the addresses on the letter's own first page
+(D-ONE-SHEET); letters go on
 both sides of the sheet unless the board switches it off. Test keys and
 staging only; fake transports; fictional data."""
 
@@ -71,25 +72,20 @@ def test_new_settings_print_on_both_sides():
     assert print_mail.double_sided_default() is True
 
 
-def test_postgrid_gets_its_address_sheet_both_sides_and_a_plain_letter(w):
+def test_postgrid_gets_the_letter_with_the_addresses_on_it_both_sides(w):
     _, _, mailing = _case_copy(w)
     result = print_mail.send(mailing, actor=w["board"], category=w["postage"])
     (call,) = w["fake"].letters()
     fields = _fields(call)
-    assert fields["addressPlacement"] == "insert_blank_page"
+    assert fields["addressPlacement"] == "top_first_page"
     assert fields["doubleSided"] == "true"
     row = ProviderMailing.objects.unscoped("t").get(pk=result.provider_mailing.pk)
     assert row.double_sided is True
-    # Our letter is plain (owner 2026-12-08): the recipient at the margin
-    # under the letterhead, the letter starting well above the window line.
+    # The letter starts right below the place PostGrid prints the addresses in.
     data = _pdf(call)
     first = _runs(data, 0)
-    street = [(x, y) for x, y, t in first if t.startswith("1 Alpha Way")]
-    assert street and street[0][0] == pytest.approx(pdf.HOUSE_MARGIN)
-    assert pdf.PAGE_H - street[0][1] < 1.5 * 72
     dear = [y for _x, y, t in first if t.startswith("Dear ")]
-    window_bottom = float(PaperMailSettings.get().address_top_in) * 72 + pdf.WINDOW_H
-    assert dear and pdf.PAGE_H - dear[0] < window_bottom - 36
+    assert dear and pdf.ZONE_BOTTOM < pdf.PAGE_H - dear[0] < pdf.ZONE_BOTTOM + 60
     # The statement behind it is plain too.
     reader = PdfReader(io.BytesIO(data))
     assert len(reader.pages) == 2
@@ -112,11 +108,11 @@ def test_a_person_can_still_choose_one_side_for_one_mailing(w):
     assert _fields(w["fake"].letters()[0])["doubleSided"] == "false"
 
 
-def test_the_estimate_counts_the_address_sheet(w, settings):
+def test_the_estimate_counts_no_address_sheet(w, settings):
     _live(w, settings)
     _, _, mailing = _case_copy(w)
     result = print_mail.send(mailing, actor=w["board"], category=w["postage"])
-    assert result.estimated_cents == 106 + 2 * 10  # letter, statement and the address sheet
+    assert result.estimated_cents == 106 + 10  # the letter and its statement
 
 
 def test_sheets_per_piece():
@@ -160,7 +156,7 @@ def test_the_settings_page_and_the_send_form_show_the_defaults(w, client):
     _, _, mailing = _case_copy(w)
     detail = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
     assert re.search(r'name="double_sided" value="1" checked', detail)
-    assert "adds its own address page and USPS barcode" in detail
+    assert "with both addresses on its first page" in detail
     # Owners never see Paper mail settings.
     client.force_login(w["owner_a"])
     assert client.get(reverse("paper_mail_settings")).status_code in (403, 404)

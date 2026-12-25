@@ -423,14 +423,18 @@ def reverse(
 # --- Deciding -----------------------------------------------------------------------------------
 
 
+def _refuse_decided(entry) -> None:
+    if JournalDecision.objects.filter(entry_id=entry.pk).exists():
+        raise JournalError("This entry is already decided.")
+
+
 def _decide(entry, outcome, note, actor, request, *, alone="") -> JournalDecision:
     from core import approval_rules
 
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(JournalEntry, entry.pk)
-        if JournalDecision.objects.filter(entry_id=entry.pk).exists():
-            raise JournalError("This entry is already decided.")
+        _refuse_decided(entry)
         posted_on = None
         if outcome == Outcome.APPROVED:
             _refuse_date(entry.entry_on)
@@ -468,12 +472,30 @@ def _decide(entry, outcome, note, actor, request, *, alone="") -> JournalDecisio
 def approve(entry: JournalEntry, *, note: str = "", actor, request=None) -> JournalDecision:
     """A board member other than the one who entered it approves."""
     require(actor, ACTION)
+    from core import approval_rules
+
+    _refuse_decided(entry)  # before any check that couldn't help (#556)
+    alone = ""
     if entry.entered_by_id == getattr(actor, "pk", None):
-        raise JournalError("A different board member must approve an entry you entered.")
-    conflicts.refuse(
-        actor, entry, area="books", action="journal_approve", request=request, error=JournalError
-    )
-    return _decide(entry, Outcome.APPROVED, note, actor, request)
+        # As when it was entered: its approval rule may let one person finish it.
+        alone = approval_rules.finish_alone(
+            RULE,
+            actor,
+            request,
+            words="A different board member must approve an entry you entered.",
+            error=JournalError,
+            started_at=entry.entered_at,
+        )
+    if not alone:  # an entry's only own matter is who entered it, checked above
+        conflicts.refuse(
+            actor,
+            entry,
+            area="books",
+            action="journal_approve",
+            request=request,
+            error=JournalError,
+        )
+    return _decide(entry, Outcome.APPROVED, note, actor, request, alone=alone)
 
 
 def refuse(entry: JournalEntry, *, note: str, actor, request=None) -> JournalDecision:

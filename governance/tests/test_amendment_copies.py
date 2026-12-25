@@ -350,3 +350,37 @@ def test_a_proxy_holders_copy_never_says_before_your_ownership(w):
     assert "by someone else" in proxy and "before your ownership" not in proxy
     owner = " ".join(str(p) for p in amendment_copies.paragraphs(ballot, lot, **fill))
     assert "before your ownership" in owner
+
+
+def test_a_recovered_copy_belongs_to_the_owner_who_made_it(
+    w, client, monkeypatch, django_capture_on_commit_callbacks
+):
+    """CodeRabbit sweep (governance): when a later co-owner's copy failed
+    and an earlier owner makes it again, the copy (with the earlier owner's
+    view of the home) is the earlier owner's: never emailed to or opened by
+    the newcomer."""
+    from community.models import Lot
+
+    ballot, (first, second) = _two(w)
+    owner = w["owners"][0]
+    lot = Lot.objects.unscoped("t").get(pk=_home(owner))
+    _cast(ballot, owner, {first.pk: "for"}, django_capture_on_commit_callbacks)
+    newcomer = make_member()
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=2), tick=True):
+        community.record_ownership(
+            person=_person(newcomer), lot=lot, start_date=timezone.localdate(), actor=SYSTEM
+        )
+
+        def broken(*args, **kwargs):
+            raise RuntimeError("renderer down")
+
+        monkeypatch.setattr(amendment_copies, "_render", broken)
+        with django_capture_on_commit_callbacks(execute=True):
+            amendments.cast(ballot, lot_id=lot.pk, choices={second.pk: "against"}, actor=newcomer)
+        monkeypatch.undo()
+        mail.outbox.clear()
+        with django_capture_on_commit_callbacks(execute=True):
+            copy = amendment_copies.make(ballot, lot_id=lot.pk, actor=owner)
+        assert copy.cast_by_id == owner.pk
+        assert [m.to for m in mail.outbox if m.attachments] == [[owner.email]]
+        assert not amendment_copies.may_open(copy, newcomer)

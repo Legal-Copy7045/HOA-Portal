@@ -117,6 +117,18 @@ variants:
   owner_comms.prelaunch:
     persona: "board member"
     variant: "Send an announcement past the pre-launch message hold: nothing can be changed (fixed at two board members, each with a fresh check); the page shows the row with no other choice, the writer is refused, and one approval sends nothing."
+  mail_hold.signups_open:
+    persona: "board member"
+    variant: "Open owner sign-ups while the pre-launch message hold is on: set Who approves to 'one board member'; the one who asks opens sign-ups alone, recorded, and an owner's sign-in code arrives while a statement stays held."
+  ledger.opening_import:
+    persona: "board member"
+    variant: "Post opening balances: set Who approves to 'one board member'; the one who checked the file posts it alone, recorded."
+  payments.autopay_resume:
+    persona: "board member"
+    variant: "Resume automatic payments after the board paused them all: set Who approves to 'one board member'; the one who asks resumes them alone, recorded."
+  board_letters.agree:
+    persona: "board member"
+    variant: "Agree the wording of a board letter: set Who approves to 'one board member'; the writer agrees their own version alone, recorded."
   vendor.activate:
     persona: "board member"
     variant: "Activate a vendor (onboarding): set Who approves to 'one board member'; the one who started it completes it alone, recorded."

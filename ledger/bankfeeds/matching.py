@@ -136,7 +136,8 @@ def _check_number_in(line: BankTransaction, label: str) -> bool:
     import re
 
     number = label.split("#", 1)[1].split(" ", 1)[0].lstrip("0")
-    return any(d.lstrip("0") == number for d in re.findall(r"[0-9]+", line.description or ""))
+    text = f"{line.description or ''} {getattr(line, 'check_number', '') or ''}"
+    return any(d.lstrip("0") == number for d in re.findall(r"[0-9]+", text))
 
 
 def _tokens(text: str) -> list[str]:
@@ -322,6 +323,24 @@ def confirm(line: BankTransaction, *, kind: str, object_id: int, actor, request=
     return match
 
 
+def item_date(kind: str, object_id: int) -> datetime.date | None:
+    """The cash book's date of a matched item, as ``_open_items`` reads it."""
+    from core.scoping import system_access
+    from ledger.models import DisbursementCheck, LedgerEntry
+    from operations.models import InvoicePayment
+    from payments.models import StripePayout
+
+    model, field = {
+        "deposit": (DepositBatch, "deposited_on"),
+        "payment": (InvoicePayment, "paid_on"),
+        "returned": (LedgerEntry, "posted_on"),
+        "payout": (StripePayout, "arrival_date"),
+        "check": (DisbursementCheck, "issued_on"),
+    }[kind]
+    with system_access("bank matching: the matched item's date"):
+        return model.objects.filter(pk=object_id).values_list(field, flat=True).first()
+
+
 def undo(match: BankMatch, *, actor, request=None) -> BankMatch:
     require(actor, "bank_feed.match")
     with transaction.atomic():
@@ -330,10 +349,13 @@ def undo(match: BankMatch, *, actor, request=None) -> BankMatch:
             raise BankFeedError("This match is already undone.")
         if ReconciledItem.objects.filter(kind=match.kind, object_id=match.object_id).exists():
             raise BankFeedError("This item is on a reconciled statement; the match stays.")
+        from ledger.books.close import undo_moves_closed_item
         from ledger.books.periods import is_closed
 
         if is_closed(match.transaction.posted_on):
             raise BankFeedError("This bank line is in a closed month; the match stays.")
+        if undo_moves_closed_item(match):
+            raise BankFeedError("The matched item is in a closed month; the match stays.")
         reversal = BankMatch.objects.create(
             transaction_id=match.transaction_id,
             kind=match.kind,

@@ -195,6 +195,28 @@ def _deposit_for(line, account_id: int):
     return None
 
 
+def _payment_for(line, account_id: int):
+    """The payment of the line's amount already recorded on ``account_id`` near
+    its date and not deposited yet: its receipt is this line, never a second
+    credit. More than one: a person says which."""
+    from ledger import accounting as acc
+    from ledger.bankfeeds import matching
+
+    found = [
+        e
+        for e in acc.undeposited_payments()
+        if e.account_id == account_id
+        and -e.amount_cents == line.amount_cents
+        and abs((line.posted_on - e.posted_on).days) <= matching.DEPOSIT_DAYS
+    ]
+    if len(found) > 1:
+        raise BankFeedError(
+            f"{len(found)} payments of this amount are already recorded on this account and "
+            "not deposited yet. Put the right one in a deposit first, then match this line."
+        )
+    return found[0] if found else None
+
+
 def confirm(line, *, lot_id: int, account_id: int, actor, request=None):
     """A board member confirms an owner suggestion (one click). Returns the
     ``BankMatch``."""
@@ -202,6 +224,7 @@ def confirm(line, *, lot_id: int, account_id: int, actor, request=None):
     from ledger import accounting as acc
     from ledger import services as ledger
     from ledger.bankfeeds import matching
+    from ledger.bankfeeds import services as bank_services
     from ledger.books.close import refuse_match_into_closed
     from ledger.models import AccountingSetup, BankMatch
 
@@ -211,27 +234,50 @@ def confirm(line, *, lot_id: int, account_id: int, actor, request=None):
     )
     if hint is None:
         raise BankFeedError("This bank line does not name that owner's account.")
-    with transaction.atomic():
-        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
-        taken_lines, _taken_items = matching._taken()
-        if line.pk in taken_lines:
+
+    def refuse_taken():
+        if bank_services.is_voided(line.pk):
+            # Its statement import was taken back since the page was opened (#399).
+            raise BankFeedError(bank_services.VOIDED_LINE)
+        if line.pk in matching._taken()[0]:
             raise BankFeedError("This bank line is already matched.")
         refuse_match_into_closed(line, line.posted_on, error=BankFeedError)
+
+    # Before the own-matter step, which records a sole board member's (#456).
+    refuse_taken()
+    # Own matters (D65, D87) on both branches, also when a deposit is
+    # already there and no payment is recorded (CodeRabbit sweep).
+    with system_access("own matter: owner suggestion"):
+        own_lot = Lot.objects.get(pk=lot_id)
+    try:
+        ledger._refuse_own(actor, own_lot, "record_payment", request)
+        ledger._refuse_own_account(actor, account_id, "record_payment", request)
+    except ledger.LedgerError as exc:
+        raise BankFeedError(str(exc)) from exc
+    with transaction.atomic():
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+        refuse_taken()
         existing = _deposit_for(line, account_id)
         if existing is not None:
+            # The deposit's own date too: one of a closed month stays in the
+            # account it was in (D70, catch-up #399).
+            refuse_match_into_closed(line, existing.on, error=BankFeedError)
             deposit_id, recorded = existing.object_id, False
         else:
-            with system_access("bank matching: owner payment"):
-                lot = Lot.objects.get(pk=lot_id)
-            entry = ledger.record_payment(
-                lot=lot,
-                amount_cents=line.amount_cents,
-                received_on=line.posted_on,
-                method="bank",
-                account_id=account_id,
-                actor=actor,
-                request=request,
-            )
+            entry = _payment_for(line, account_id)
+            recorded = entry is None
+            if entry is None:
+                with system_access("bank matching: owner payment"):
+                    lot = Lot.objects.get(pk=lot_id)
+                entry = ledger.record_payment(
+                    lot=lot,
+                    amount_cents=line.amount_cents,
+                    received_on=line.posted_on,
+                    method="bank",
+                    account_id=account_id,
+                    actor=actor,
+                    request=request,
+                )
             deposit = acc.create_deposit(
                 entry_ids=[entry.pk],
                 deposited_on=line.posted_on,
@@ -239,7 +285,7 @@ def confirm(line, *, lot_id: int, account_id: int, actor, request=None):
                 actor=actor,
                 request=request,
             )
-            deposit_id, recorded = deposit.pk, True
+            deposit_id = deposit.pk
         match = BankMatch.objects.create(
             transaction=line, kind="deposit", object_id=deposit_id, confirmed_by=actor
         )

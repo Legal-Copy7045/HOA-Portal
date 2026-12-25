@@ -264,8 +264,11 @@ def test_import_fills_blank_topics_only(board):
         "switch_off": ["fireworks", "trash_day"],
     }
     done = cg.import_answers(json.dumps(data).encode(), actor=board)
-    assert done == {"filled": 1, "kept": 2, "added": 1, "off": 1, "skipped": 1}
+    # A topic filled from the file and listed as switched off comes in switched off with its
+    # answers (how an export writes one, catch-up #328 SIR-509).
+    assert done == {"filled": 1, "kept": 1, "added": 1, "off": 2, "skipped": 1}
     assert cg.current()["trash_day"].values == {"pickup_day": "Tuesday"}
+    assert cg.current()["trash_day"].switched_off
     assert cg.current()["water"].values["company_or_authority"] == "Board's own words"
     assert cg.get_item("fireworks").switched_off
     again = cg.import_answers(json.dumps(data).encode(), actor=board)
@@ -287,7 +290,8 @@ def _fill_for_export(board):
     )
     cg.switch("fireworks", off=True, actor=board)
     cg.save_topic("water", values={"company_or_authority": "Lakeview Water"}, actor=board)
-    cg.switch("water", off=True, actor=board)  # switched off after filling: off, not a topic
+    # Switched off after filling: off, and its answers kept in the export (catch-up #328).
+    cg.switch("water", off=True, actor=board)
 
 
 def test_export_holds_every_answer_in_the_import_format(board):
@@ -295,19 +299,21 @@ def test_export_holds_every_answer_in_the_import_format(board):
     gone = cg.save_answer(None, question="Old question?", answer="Old answer.", actor=board)
     cg.remove_answer(gone.key, actor=board)
     data = cg.export_answers(actor=board)
-    assert set(data) == {"topics", "answers", "switch_off"}
+    assert set(data) == {"version", "topics", "answers", "switch_off"}
     trash = data["topics"]["trash_day"]
     assert trash["values"] == {"Pickup day": "Tuesday", "Hauler": "Hillcrest Disposal"}
     assert trash["runner"] == "Lakeview Township"
     assert trash["link"] == "https://hillcrest.example"
     assert trash["note"] == "Bins out by 6 AM."
     assert trash["checked_on"] == timezone.localdate().isoformat()
-    assert list(data["topics"]) == ["trash_day"]  # blank and switched-off topics are left out
+    # Blank topics are left out; a switched-off one with answers keeps them (SIR-509).
+    assert list(data["topics"]) == ["trash_day", "water"]
+    assert data["topics"]["water"]["values"] == {"Company or authority": "Lakeview Water"}
     assert [a["question"] for a in data["answers"]] == ["Who plows the streets?"]
     assert data["answers"][0]["wordings"] == ["who plows", "snow plow"]
     assert data["switch_off"] == ["fireworks", "water"]
     event = AuditEvent.objects.filter(action="community_guide.exported").get()
-    assert event.metadata == {"topics": 1, "answers": 1, "off": 2}
+    assert event.metadata == {"topics": 2, "answers": 1, "off": 2}
 
 
 def test_an_export_imported_into_an_empty_guide_gives_the_same_guide(board):
@@ -317,7 +323,7 @@ def test_an_export_imported_into_an_empty_guide_gives_the_same_guide(board):
         transaction.set_rollback(True)
     assert not GuideEntry.objects.exists()
     done = cg.import_answers(json.dumps(first).encode(), actor=board)
-    assert done == {"filled": 1, "kept": 0, "added": 1, "off": 2, "skipped": 0}
+    assert done == {"filled": 2, "kept": 0, "added": 1, "off": 2, "skipped": 0}
     assert cg.export_answers(actor=board) == first
     # Importing it again over the same guide changes nothing.
     again = cg.import_answers(json.dumps(first).encode(), actor=board)
@@ -497,3 +503,93 @@ def test_feature_off_closes_every_page(client, board):
     ):
         assert client.get(reverse(name)).status_code == 404
     assert b"help-tile-community-guide" not in client.get(reverse("help")).content
+
+
+# --- Catch-up #328 / #331 (0.146 reviews) -----------------------------------------------------
+
+
+def test_two_answers_to_one_question_both_come_back(board):
+    with transaction.atomic():
+        cg.save_answer(
+            None, question="Who plows?", answer="The township, on its roads.", actor=board
+        )
+        cg.save_answer(
+            None, question="Who plows?", answer="The HOA's contractor, on the lanes.", actor=board
+        )
+        first = cg.export_answers(actor=board)
+        transaction.set_rollback(True)
+    done = cg.import_answers(json.dumps(first).encode(), actor=board)
+    assert done["added"] == 2
+    assert cg.export_answers(actor=board)["answers"] == first["answers"]
+    assert cg.import_answers(json.dumps(first).encode(), actor=board)["added"] == 0
+
+
+def test_the_largest_guide_the_forms_allow_exports_a_file_the_import_takes(client, board):
+    """CodeRabbit on 0.146: 100 answers of 2,000 characters made a file over the old
+    200 KB import limit."""
+    client.force_login(board)
+    with transaction.atomic():
+        for n in range(100):
+            cg.save_answer(None, question=f"Question {n}?", answer="x" * cg.MAX_NOTE, actor=board)
+        raw = client.get(reverse("community_guide_export")).content
+        transaction.set_rollback(True)
+    assert 200_000 < len(raw) <= cg.MAX_IMPORT_BYTES
+    assert cg.import_answers(raw, actor=board)["added"] == 100
+
+
+def test_an_older_export_never_brings_back_old_wording(board):
+    """SIR-531: a question the guide already answers keeps the board's wording now."""
+    entry = cg.save_answer(None, question="Who plows?", answer="The township.", actor=board)
+    old = cg.export_answers(actor=board)
+    cg.save_answer(entry.key, question="Who plows?", answer="The township, by 7 AM.", actor=board)
+    done = cg.import_answers(json.dumps(old).encode(), actor=board)
+    assert done["added"] == 0
+    answers = cg.export_answers(actor=board)["answers"]
+    assert [a["answer"] for a in answers] == ["The township, by 7 AM."]
+
+
+def test_an_import_holds_the_topics_while_it_runs(board):
+    """Catch-up #464: a topic saved meanwhile waits for the import, so it is never switched
+    off with the newer answers hidden; each change takes the lock before it reads."""
+    from unittest import mock
+
+    taken = []
+    real_topics, real_answers, real_now = cg._topics_lock, cg._answers_lock, cg.current
+
+    def note(name, real):
+        def call(*a, **kw):
+            taken.append(name)
+            return real(*a, **kw)
+
+        return call
+
+    with (
+        mock.patch.object(cg, "_topics_lock", note("topics", real_topics)),
+        mock.patch.object(cg, "_answers_lock", note("answers", real_answers)),
+        mock.patch.object(cg, "current", note("read", real_now)),
+    ):
+        cg.import_answers(b'{"topics": {}, "answers": [], "switch_off": []}', actor=board)
+        assert taken[:3] == ["topics", "answers", "read"]
+        key = cg.topics()[0].key
+        taken.clear()
+        cg.switch(key, off=True, actor=board)
+        assert taken[:2] == ["topics", "read"]
+        taken.clear()
+        cg.save_topic(key, values={}, note="Tuesdays", actor=board)
+        assert taken[:2] == ["topics", "read"]
+
+
+def test_a_question_past_its_keeping_time_is_no_gap(board):
+    """Catch-up #412: the daily purge may not have run yet; Helper insights never offers it."""
+    from community.rules import rule
+
+    keep = int(rule("assistant.keep_days") or 0)
+    row = AssistantQuestion.objects.create(
+        audience="resident", text="When is the farmers market?", outcome="not_found"
+    )
+    assert any("farmers market" in g.question for g in cg.gaps())
+    AssistantQuestion.objects.filter(pk=row.pk).update(
+        asked_at=timezone.now() - datetime.timedelta(days=keep, hours=1)
+    )
+    old = timezone.now() - datetime.timedelta(days=keep + 30)
+    assert not any("farmers market" in g.question for g in cg.gaps(since=old))

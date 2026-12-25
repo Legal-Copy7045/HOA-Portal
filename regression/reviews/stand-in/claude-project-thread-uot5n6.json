@@ -1,0 +1,909 @@
+{
+ "branch": "claude/project-thread-uot5n6",
+ "reviewed_commit": "6117ef9c6310d186b39fc26cdd955ad3941500f1",
+ "reviewed_at": "2026-12-22 16:31 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-1001",
+   "severity": "medium",
+   "title": "A sale recorded ahead that falls through can no longer be undone: the home's own owners are refused until the called-off day",
+   "file": "community/services.py",
+   "line": 675,
+   "outcome": "fixed",
+   "note": "Fixed in part 10 with a test"
+  },
+  {
+   "id": "SIR-1002",
+   "severity": "low",
+   "title": "A yearly try closed as not_sent holds its months for a payer who has since switched to monthly, so the month is never charged",
+   "file": "payments/autopay.py",
+   "line": 1132,
+   "outcome": "fixed",
+   "note": "Fixed in part 10 with a test"
+  },
+  {
+   "id": "SIR-1003",
+   "severity": "low",
+   "title": "The sign-ups lock-order fix does not cover Make this the production site",
+   "file": "comms/mailhold.py",
+   "line": 740,
+   "outcome": "fixed",
+   "note": "Fixed in part 10 with a test"
+  },
+  {
+   "id": "SIR-1501",
+   "severity": "medium",
+   "title": "A sale recorded ahead that falls through can no longer be taken back: the sellers are refused their own account",
+   "file": "community/services.py",
+   "line": 675,
+   "outcome": "fixed",
+   "note": "Fixed in part 10 with a test"
+  },
+  {
+   "id": "SIR-1502",
+   "severity": "medium",
+   "title": "Undoing a merge when the kept person already co-owned the home restores the duplicate with no end date, past a recorded sale",
+   "file": "community/merges.py",
+   "line": 637,
+   "outcome": "fixed",
+   "note": "Fixed in part 10 with a test"
+  },
+  {
+   "id": "SIR-1503",
+   "severity": "medium",
+   "title": "A yearly payment waiting for the board when a sale is recorded can still be approved but is never charged, and its months are skipped silently",
+   "file": "payments/autopay.py",
+   "line": 1403,
+   "outcome": "fixed",
+   "note": "Fixed in part 10 with a test"
+  },
+  {
+   "id": "SIR-1504",
+   "severity": "low",
+   "title": "A check too old for an approval rule's own window still does not ask again when agreeing to a proposal",
+   "file": "core/delayed.py",
+   "line": 431,
+   "outcome": "fixed",
+   "note": "Fixed in part 10 with a test"
+  },
+  {
+   "id": "SIR-1505",
+   "severity": "low",
+   "title": "Getting started tells a seller to set up automatic payments that are already on, once a sale is recorded ahead",
+   "file": "community/checklist.py",
+   "line": 557,
+   "outcome": "fixed",
+   "note": "Fixed in part 10 with a test"
+  },
+  {
+   "id": "SIR-1506",
+   "severity": "low",
+   "title": "With a sale ahead, failed and paused automatic payments tell the seller to set up the payment method again, which is refused",
+   "file": "payments/autopay.py",
+   "line": 521,
+   "outcome": "fixed",
+   "note": "Fixed in part 10 with a test"
+  },
+  {
+   "id": "SIR-1507",
+   "severity": "low",
+   "title": "A seller with a sale on record can switch to yearly payments, which are never made",
+   "file": "payments/autopay.py",
+   "line": 884,
+   "outcome": "fixed",
+   "note": "Fixed in part 10 with a test"
+  },
+  {
+   "id": "SIR-1508",
+   "severity": "low",
+   "title": "The next-payment date leaves out last month's charge window that is still open",
+   "file": "payments/autopay.py",
+   "line": 2425,
+   "outcome": "fixed",
+   "note": "Fixed in part 10 with a test"
+  },
+  {
+   "id": "SIR-1509",
+   "severity": "low",
+   "title": "A yearly charge closed unsent counts a month that is not due yet when automatic payments are off",
+   "file": "payments/autopay.py",
+   "line": 2275,
+   "outcome": "fixed",
+   "note": "Fixed in part 10 with a test"
+  },
+  {
+   "id": "SIR-1510",
+   "severity": "low",
+   "title": "The restore drill can never pass by the runbook's own 'if the portal is down' path",
+   "file": "infra/poc/restore-drill.sh",
+   "line": 181,
+   "outcome": "fixed",
+   "note": "Fixed in part 10 with a test"
+  },
+  {
+   "id": "SIR-1511",
+   "severity": "low",
+   "title": "Notes about proposals that were rolled back are still shown when a step's fresh check goes stale",
+   "file": "community/setup_views.py",
+   "line": 1528,
+   "outcome": "fixed",
+   "note": "Fixed in part 10 with a test"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "medium",
+   "title": "A sale dated today emails the seller's yearly payment to the buyer, and the seller is never told",
+   "file": "payments/autopay_review.py",
+   "line": 353,
+   "outcome": "fixed",
+   "note": "The sale email goes to the owners and payer of the account that was sold, before autopay ends; test_a_sale_today_tells_the_seller_never_the_buyer"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "medium",
+   "title": "SIR-1002 fix incomplete: a yearly try that was declined still holds twelve months after the payer switches to monthly",
+   "file": "payments/autopay.py",
+   "line": 1152,
+   "outcome": "fixed",
+   "note": "Only a payer still paying yearly has months held by a declined try, and no new try is promised after a switch to monthly; tested"
+  },
+  {
+   "id": "SIR-1103",
+   "severity": "low",
+   "title": "The sale email promises that each month is paid automatically when automatic payments are off or paused",
+   "file": "payments/autopay_review.py",
+   "line": 329,
+   "outcome": "fixed",
+   "note": "The email promises monthly payments only while they are on"
+  },
+  {
+   "id": "SIR-1104",
+   "severity": "low",
+   "title": "SIR-1503 fix incomplete: a yearly payment approved but not charged yet is still dropped silently by a sale",
+   "file": "payments/autopay.py",
+   "line": 1070,
+   "outcome": "fixed",
+   "note": "An approved, unmade yearly payment alerts the board and emails the payer once; tested"
+  },
+  {
+   "id": "SIR-1105",
+   "severity": "low",
+   "title": "SIR-1508 fix incomplete: a payment for last month is shown today, but its amount and the 'Autopay won't clear this' note use this month",
+   "file": "payments/autopay.py",
+   "line": 2546,
+   "outcome": "fixed",
+   "note": "The due day travels with the shown date, so amounts and months follow the due day; tested"
+  },
+  {
+   "id": "SIR-1601",
+   "severity": "medium",
+   "title": "A yearly payment closed by a sale dated today or earlier is announced to the buyer, never to the seller",
+   "file": "payments/autopay.py",
+   "line": 1073,
+   "outcome": "fixed",
+   "note": "The sale email goes to the owners and payer of the account that was sold, before autopay ends; test_a_sale_today_tells_the_seller_never_the_buyer"
+  },
+  {
+   "id": "SIR-1602",
+   "severity": "medium",
+   "title": "A yearly try closed as not_sent holds its months for a payer who has since switched to monthly, so the month is never charged (still so for an ordinary soft decline)",
+   "file": "payments/autopay.py",
+   "line": 1155,
+   "outcome": "fixed",
+   "note": "Only a payer still paying yearly has months held by a declined try, and no new try is promised after a switch to monthly; tested"
+  },
+  {
+   "id": "SIR-1603",
+   "severity": "low",
+   "title": "A yearly payment the board approved just before a sale is recorded is still never charged and nobody is told",
+   "file": "payments/autopay_review.py",
+   "line": 298,
+   "outcome": "fixed",
+   "note": "An approved, unmade yearly payment alerts the board and emails the payer once; tested"
+  },
+  {
+   "id": "SIR-1604",
+   "severity": "low",
+   "title": "A yearly set-up started before a sale is recorded still finishes as yearly after it",
+   "file": "payments/autopay.py",
+   "line": 766,
+   "outcome": "fixed",
+   "note": "A yearly set-up finished after a sale is recorded starts nothing; tested"
+  },
+  {
+   "id": "SIR-1605",
+   "severity": "low",
+   "title": "The next yearly payment shown in early January for last December's charge covers the wrong twelve months and amount",
+   "file": "payments/autopay.py",
+   "line": 2546,
+   "outcome": "fixed",
+   "note": "The due day travels with the shown date, so amounts and months follow the due day; tested"
+  },
+  {
+   "id": "SIR-1606",
+   "severity": "low",
+   "title": "The next-payment date leaves out last month's charge window that is still open (a yearly payer's bridge month)",
+   "file": "payments/autopay.py",
+   "line": 2432,
+   "outcome": "fixed",
+   "note": "The due day travels with the shown date, so amounts and months follow the due day; tested"
+  },
+  {
+   "id": "SIR-1607",
+   "severity": "low",
+   "title": "Make this the production site fails with a server error when the hold is switched on at the same moment",
+   "file": "comms/mailhold.py",
+   "line": 726,
+   "outcome": "fixed",
+   "note": "ensure_on returns False when the hold is on already; tested"
+  },
+  {
+   "id": "SIR-1201",
+   "severity": "medium",
+   "title": "A yearly payment still waiting for the board when automatic payments are off is no longer closed by a sale, and the buyer is then emailed about it",
+   "file": "payments/autopay_review.py",
+   "line": 312,
+   "outcome": "fixed",
+   "note": "A sale closes a waiting yearly review also with autopay off, without an email; tested"
+  },
+  {
+   "id": "SIR-1202",
+   "severity": "medium",
+   "title": "The sale email also goes to co-owners who left the account long ago",
+   "file": "payments/autopay.py",
+   "line": 1774,
+   "outcome": "fixed",
+   "note": "payer_emails takes only owners who hold the account to its end; tested"
+  },
+  {
+   "id": "SIR-1203",
+   "severity": "low",
+   "title": "An approved yearly payment is still charged after the payer was told it will not be, when the recorded sale falls through",
+   "file": "payments/autopay_review.py",
+   "line": 324,
+   "outcome": "fixed",
+   "note": "Once the payer was told, the approved year counts as closed even if the sale falls through; its months are paid monthly; tested"
+  },
+  {
+   "id": "SIR-1204",
+   "severity": "low",
+   "title": "SIR-1102 fix incomplete: the failure email still promises a second try of a yearly payment that is not tried again",
+   "file": "payments/autopay.py",
+   "line": 1720,
+   "outcome": "fixed",
+   "note": "The failure email promises a second try only when that year is still tried again; tested"
+  },
+  {
+   "id": "SIR-1205",
+   "severity": "low",
+   "title": "SIR-1103 fix incomplete: the sale email promises monthly automatic payments while the board has paused all of them",
+   "file": "payments/autopay_review.py",
+   "line": 364,
+   "outcome": "fixed",
+   "note": "No monthly promise while the board has paused all; tested"
+  },
+  {
+   "id": "SIR-1701",
+   "severity": "medium",
+   "title": "SIR-1601 fix incomplete: a yearly review left waiting after automatic payments are turned off is no longer closed by a sale, and its expiry email goes to the buyer",
+   "file": "payments/autopay_review.py",
+   "line": 313,
+   "outcome": "fixed",
+   "note": "A sale closes a waiting yearly review also with autopay off, without an email; tested"
+  },
+  {
+   "id": "SIR-1702",
+   "severity": "medium",
+   "title": "The sale email also goes to a co-owner who left the deed long before the sale",
+   "file": "payments/autopay.py",
+   "line": 1774,
+   "outcome": "fixed",
+   "note": "payer_emails takes only owners who hold the account to its end; tested"
+  },
+  {
+   "id": "SIR-1703",
+   "severity": "medium",
+   "title": "An approved yearly payment is charged after its payer was told it will not be, when the planned sale falls through",
+   "file": "payments/autopay_review.py",
+   "line": 324,
+   "outcome": "fixed",
+   "note": "Once the payer was told, the approved year counts as closed even if the sale falls through; its months are paid monthly; tested"
+  },
+  {
+   "id": "SIR-1704",
+   "severity": "medium",
+   "title": "SIR-1601 fix incomplete: a seller's failed automatic payment and undecided monthly review are still emailed to the buyer",
+   "file": "payments/autopay.py",
+   "line": 1785,
+   "outcome": "fixed",
+   "note": "Failure, expiry and decline emails go to the people of the payment's own account; tested"
+  },
+  {
+   "id": "SIR-1705",
+   "severity": "low",
+   "title": "A sale tells the payer and the board about an approved yearly payment that had already been dropped for another reason",
+   "file": "payments/autopay_review.py",
+   "line": 325,
+   "outcome": "fixed",
+   "note": "The sale notice needs a yearly payer and the same enrolment; tested"
+  },
+  {
+   "id": "SIR-1706",
+   "severity": "low",
+   "title": "SIR-1102 fix incomplete: the failure email still promises a second try of a yearly payment that is never made",
+   "file": "payments/autopay.py",
+   "line": 1720,
+   "outcome": "fixed",
+   "note": "The failure email promises a second try only when that year is still tried again; tested"
+  },
+  {
+   "id": "SIR-1707",
+   "severity": "low",
+   "title": "A yearly bank set-up waiting for verification is dropped by a recorded sale and the payer is never told",
+   "file": "payments/autopay.py",
+   "line": 767,
+   "outcome": "fixed",
+   "note": "The person who set it up is emailed and the return page says why; tested"
+  },
+  {
+   "id": "SIR-1251",
+   "severity": "medium",
+   "title": "A co-owner whose ownership has not begun yet is emailed the household's payment failures and reviews",
+   "file": "payments/autopay.py",
+   "line": 1794,
+   "outcome": "fixed",
+   "note": "Only owners who have started are emailed; tested"
+  },
+  {
+   "id": "SIR-1252",
+   "severity": "low",
+   "title": "SIR-1703 fix incomplete: a yearly payment its payer was told will not be charged can still be charged by the normal run when it now fits under the review limit",
+   "file": "payments/autopay.py",
+   "line": 1907,
+   "outcome": "fixed",
+   "note": "_charge refuses a year a sale stopped, whatever it costs; tested"
+  },
+  {
+   "id": "SIR-1253",
+   "severity": "low",
+   "title": "The failure email asks for a full year's payment now when that year is no longer paid (sale on record, or switched to monthly)",
+   "file": "payments/autopay.py",
+   "line": 1818,
+   "outcome": "fixed",
+   "note": "The email says the months are paid on their own instead; tested"
+  },
+  {
+   "id": "SIR-1254",
+   "severity": "low",
+   "title": "A yearly payment approved under an earlier set-up is dropped on a same-day new set-up, but still holds its twelve months, so none is charged",
+   "file": "payments/autopay.py",
+   "line": 2036,
+   "outcome": "fixed",
+   "note": "A review of a cancelled set-up holds no months; tested"
+  },
+  {
+   "id": "SIR-1255",
+   "severity": "low",
+   "title": "SIR-1705 fix incomplete: the sale email about a waiting yearly payment still goes to a payer who no longer pays yearly",
+   "file": "payments/autopay_review.py",
+   "line": 350,
+   "outcome": "fixed",
+   "note": "The sale email needs a yearly payer and the same set-up; tested"
+  },
+  {
+   "id": "SIR-1751",
+   "severity": "medium",
+   "title": "SIR-1704/SIR-1706 fix incomplete: a failed monthly payment still promises the seller a second try that is never made",
+   "file": "payments/autopay.py",
+   "line": 1760,
+   "outcome": "fixed",
+   "note": "A second try is promised only when retry_due would make it; after a sale the board gets an alert; tested"
+  },
+  {
+   "id": "SIR-1752",
+   "severity": "medium",
+   "title": "Payment emails now go to a co-owner whose ownership has not begun yet",
+   "file": "payments/autopay.py",
+   "line": 1796,
+   "outcome": "fixed",
+   "note": "Only owners who have started are emailed; tested"
+  },
+  {
+   "id": "SIR-1753",
+   "severity": "low",
+   "title": "The failure email for a year that is no longer paid asks for the whole year while its months are charged monthly",
+   "file": "payments/autopay.py",
+   "line": 1834,
+   "outcome": "fixed",
+   "note": "The email says the months are paid on their own instead; tested"
+  },
+  {
+   "id": "SIR-1754",
+   "severity": "low",
+   "title": "SIR-1703 fix incomplete: a stopped year is still charged when its amount is no longer above the review limit",
+   "file": "payments/autopay.py",
+   "line": 1477,
+   "outcome": "fixed",
+   "note": "_charge refuses a year a sale stopped, whatever it costs; tested"
+  },
+  {
+   "id": "SIR-1755",
+   "severity": "low",
+   "title": "A year closed by a sale while it waited for the board is still shown as the next yearly payment after the sale falls through",
+   "file": "payments/autopay.py",
+   "line": 2600,
+   "outcome": "fixed",
+   "note": "stopped_years includes years closed by a sale while waiting; tested"
+  },
+  {
+   "id": "SIR-1756",
+   "severity": "low",
+   "title": "SIR-1705 fix incomplete: the sale email is still sent for a waiting yearly payment of an earlier enrolment",
+   "file": "payments/autopay_review.py",
+   "line": 356,
+   "outcome": "fixed",
+   "note": "The sale email needs a yearly payer and the same set-up; tested"
+  },
+  {
+   "id": "SIR-1757",
+   "severity": "low",
+   "title": "The 'yearly payments were not set up' email goes to someone who may no longer pay for the home",
+   "file": "payments/autopay.py",
+   "line": 796,
+   "outcome": "fixed",
+   "note": "Only someone who can still pay for the home is emailed"
+  },
+  {
+   "id": "SIR-2001",
+   "severity": "low",
+   "title": "Merging duplicate records or re-recording the same household ends a home's pay codes though nobody left",
+   "file": "payments/pay_codes.py",
+   "line": 237,
+   "outcome": "fixed",
+   "note": "Codes stay when the same person is recorded again, a duplicate is merged or a contact had not started; tested"
+  },
+  {
+   "id": "SIR-2002",
+   "severity": "low",
+   "title": "The PDF attached to an email that carries a pay code says the code is only on a mailed statement",
+   "file": "ledger/letters.py",
+   "line": 289,
+   "outcome": "fixed",
+   "note": "The PDF says: the pay code from your latest statement or statement email"
+  },
+  {
+   "id": "SIR-2003",
+   "severity": "low",
+   "title": "The board's Pay codes card overstates how many codes work",
+   "file": "payments/pay_codes.py",
+   "line": 284,
+   "outcome": "fixed",
+   "note": "Counts only codes that open the pay page now, none while the feature is off; tested"
+  },
+  {
+   "id": "SIR-2501",
+   "severity": "medium",
+   "title": "The entry page's words changed but the test that asserts the old words did not, so the unit suite fails",
+   "file": "payments/tests/test_pay_codes.py",
+   "line": 660,
+   "outcome": "fixed",
+   "note": "The test follows the new wording"
+  },
+  {
+   "id": "SIR-2502",
+   "severity": "low",
+   "title": "Codes end as 'someone left' when nobody left: re-recording the same household, or merging a duplicate person",
+   "file": "community/services.py",
+   "line": 469,
+   "outcome": "fixed",
+   "note": "Codes stay when the same person is recorded again, a duplicate is merged or a contact had not started; tested"
+  },
+  {
+   "id": "SIR-2503",
+   "severity": "low",
+   "title": "The count of working pay codes includes codes that no longer work",
+   "file": "payments/pay_codes.py",
+   "line": 284,
+   "outcome": "fixed",
+   "note": "Counts only codes that open the pay page now, none while the feature is off; tested"
+  },
+  {
+   "id": "SIR-2504",
+   "severity": "low",
+   "title": "Canceling codes leaves an already started payment page payable, and a start at the same moment can slip past",
+   "file": "payments/pay_codes.py",
+   "line": 248,
+   "outcome": "fixed",
+   "note": "revoke takes start's lock; a payment page already open stays payable for a day: it only pays the home's own amount due"
+  },
+  {
+   "id": "SIR-2505",
+   "severity": "low",
+   "title": "The PDF attached to an email with a pay code says the code is on a mailed statement and sends the reader to the board",
+   "file": "ledger/letters.py",
+   "line": 289,
+   "outcome": "fixed",
+   "note": "The PDF says: the pay code from your latest statement or statement email"
+  },
+  {
+   "id": "SIR-2506",
+   "severity": "info",
+   "title": "Claim text and catalogue still describe pay codes as only on mailed statements",
+   "file": "regression/claims.yaml",
+   "line": 5,
+   "outcome": "fixed",
+   "note": "Claim and catalogue say mailed or emailed"
+  },
+  {
+   "id": "SIR-2051",
+   "severity": "low",
+   "title": "Merging the record of someone who really left makes the home's ended pay codes work again",
+   "file": "payments/pay_codes.py",
+   "line": 269,
+   "outcome": "fixed",
+   "note": "A merged record counts as the one kept, which must still be on the account; tested"
+  },
+  {
+   "id": "SIR-2052",
+   "severity": "low",
+   "title": "A household member with no login is told to set up an account through a link that only works for owners",
+   "file": "payments/pay_codes.py",
+   "line": 224,
+   "outcome": "fixed",
+   "note": "The email also says to ask for an invitation when one's name isn't on the page; tested"
+  },
+  {
+   "id": "SIR-2053",
+   "severity": "info",
+   "title": "revoke takes the pay code's lock after the home's row lock, the reverse of start's order",
+   "file": "payments/pay_codes.py",
+   "line": 306,
+   "outcome": "fixed",
+   "note": "revoke no longer takes start's lock"
+  },
+  {
+   "id": "SIR-2551",
+   "severity": "low",
+   "title": "Canceling codes inside a sale and starting a payment take their locks in opposite order (deadlock, 500 page)",
+   "file": "payments/pay_codes.py",
+   "line": 306,
+   "outcome": "fixed",
+   "note": "revoke no longer takes start's lock"
+  },
+  {
+   "id": "SIR-2552",
+   "severity": "low",
+   "title": "Merging the record of someone who really left makes the codes they saw work again",
+   "file": "payments/pay_codes.py",
+   "line": 269,
+   "outcome": "fixed",
+   "note": "A merged record counts as the one kept, which must still be on the account; tested"
+  },
+  {
+   "id": "SIR-2553",
+   "severity": "low",
+   "title": "'Set up my account' is sent to people the page it opens cannot sign up",
+   "file": "payments/pay_codes.py",
+   "line": 224,
+   "outcome": "fixed",
+   "note": "The email also says to ask for an invitation when one's name isn't on the page; tested"
+  },
+  {
+   "id": "SIR-2554",
+   "severity": "low",
+   "title": "The second co-owner's 'Set up my account' button stops working once the first one has signed up",
+   "file": "payments/guest_views.py",
+   "line": 63,
+   "outcome": "fixed",
+   "note": "A dead Set up my account link says how to get an account; tested"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A seller with a sale recorded ahead is charged early for the buyer's special assessment installment",
+   "file": "payments/autopay.py",
+   "line": 1361,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "A yearly bank payment that is returned still holds its twelve months, so they are never charged automatically again",
+   "file": "payments/autopay.py",
+   "line": 1163,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "medium",
+   "title": "A sale dated before an already recorded later sale puts its buyer on the later buyer's account",
+   "file": "community/services.py",
+   "line": 690,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "After automatic payments are turned off, a failed yearly payment's email says each month is paid on its own",
+   "file": "payments/autopay.py",
+   "line": 1859,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "Several readers still take 'no closing date' as 'open today', so a planned sale gives them the wrong account",
+   "file": "ledger/letters.py",
+   "line": 142,
+   "outcome": "catch-up",
+   "note": "statement and payment slips fixed here; the other readers are older and low",
+   "issue": "#468"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A pay code stopped by an owner's sign-up works again if that owner's sign-in methods are later reset",
+   "file": "payments/pay_codes.py",
+   "line": 259,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "The 'nobody else can act' warning misses household contacts once a sale is recorded ahead",
+   "file": "core/conflicts.py",
+   "line": 478,
+   "outcome": "catch-up",
+   "note": "statement and payment slips fixed here; the other readers are older and low",
+   "issue": "#468"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "With a sale recorded ahead, the seller's statement and payment slips carry the buyer's account number",
+   "file": "ledger/letters.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A removed contact or co-owner who set up yearly autopay is emailed that the home is being sold, with the amount",
+   "file": "payments/autopay_review.py",
+   "line": 449,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Correcting a wrong email address leaves the pay codes already emailed to it working",
+   "file": "payments/pay_codes.py",
+   "line": 303,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-3501",
+   "severity": "medium",
+   "title": "Emails still say \"The quickest way to pay is online\" before the first portal charge, though the portal refuses the payment",
+   "file": "payments/services.py",
+   "line": 293,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-3502",
+   "severity": "low",
+   "title": "The no-login statement email promises \"pay online\" when the portal takes no online payment",
+   "file": "ledger/statement_email.py",
+   "line": 217,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-3503",
+   "severity": "low",
+   "title": "Covering letters say to pay online now while the enclosed statement says from which day",
+   "file": "ledger/statement_send.py",
+   "line": 640,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-3504",
+   "severity": "low",
+   "title": "A pay code mailed before the first portal charge can run out before the day the statement says to pay from",
+   "file": "payments/pay_codes.py",
+   "line": 161,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-3505",
+   "severity": "low",
+   "title": "Owner accounts says no monthly amount is set when the first portal charge is more than three months ahead",
+   "file": "ledger/views.py",
+   "line": 682,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-3506",
+   "severity": "low",
+   "title": "Several pages still treat a home with a sale recorded ahead as already sold, so its contacts lose access early and seller papers show the wrong account number",
+   "file": "ledger/letters.py",
+   "line": 142,
+   "outcome": "catch-up",
+   "note": "statement and payment slips fixed here; the other readers are older and low",
+   "issue": "#468"
+  },
+  {
+   "id": "SIR-3507",
+   "severity": "low",
+   "title": "A second try is still dropped when the due day moves earlier after automatic payments were set up again the same day",
+   "file": "payments/autopay.py",
+   "line": 2086,
+   "outcome": "catch-up",
+   "note": "low, needs a due day kept on the attempt",
+   "issue": "#468"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "BUG-002 fix incomplete: a returned yearly bank payment the board had approved still holds its twelve months",
+   "file": "payments/autopay.py",
+   "line": 1219,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "BUG-003 fix incomplete: a transfer dated in a gap with no owner still joins the later buyers' account",
+   "file": "community/services.py",
+   "line": 553,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A contact who pays yearly is no longer told that a sale recorded for today stopped the payment",
+   "file": "payments/autopay_review.py",
+   "line": 451,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "SIR-3503 fix incomplete: payment slips and invitation letters still offer paying online now before the first portal charge",
+   "file": "ledger/payment_slips.py",
+   "line": 102,
+   "outcome": "catch-up",
+   "note": "sign-up letter, welcome letter, slips and Help still to follow; the release note names only what changed",
+   "issue": "#468"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Every working pay code answers with a server error: the new sign-up check reads owners without scoping",
+   "file": "payments/pay_codes.py",
+   "line": 376,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "0.161 BUG-002 fix incomplete: a returned yearly payment the board had approved still holds its twelve months",
+   "file": "payments/autopay.py",
+   "line": 1222,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Adding a first email on record cancels the pay codes already mailed to the home",
+   "file": "community/services.py",
+   "line": 2663,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "0.161 SIR-3501 to SIR-3503 fix incomplete: the sign-up letter, welcome letter, payment slips and help still offer paying online now before the first portal charge",
+   "file": "accounts/rollout.py",
+   "line": 983,
+   "outcome": "catch-up",
+   "note": "sign-up letter, welcome letter, slips and Help still to follow; the release note names only what changed",
+   "issue": "#468"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "0.161 EXP-001 fix leaves out the contact who pays: after a sale dated today nobody may be told that the yearly payment is stopped",
+   "file": "payments/autopay_review.py",
+   "line": 451,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "0.161 BUG-003 fix incomplete: with no owner on the transfer date, a sale before one already recorded still joins the later buyers' account",
+   "file": "community/services.py",
+   "line": 558,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Post the monthly dues: the new first-charge note is shown when that month is already posted, and hides that no amount is set",
+   "file": "templates/ledger/home.html",
+   "line": 37,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Two #446 fixes were taken out again, so both problems are open with nothing in the repository tracking them",
+   "file": "governance/live_meeting.py",
+   "line": 1028,
+   "outcome": "catch-up",
+   "note": "moved out on purpose to stay under 100 files; tracked there and on #446",
+   "issue": "#468"
+  },
+  {
+   "id": "SIR-3508",
+   "severity": "low",
+   "title": "BUG-003 fix incomplete: after a planned sale falls through, an earlier-dated sale still lands on the fallen-through buyers' account, and is refused when a capital contribution is set",
+   "file": "community/services.py",
+   "line": 768,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-551",
+   "severity": "medium",
+   "title": "SIR-502 fix incomplete: a board-approved yearly payment that was declined still holds its twelve months after the payer sets up a new payment method",
+   "file": "payments/autopay.py",
+   "line": 1228,
+   "outcome": "fixed",
+   "note": "fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-651",
+   "severity": "low",
+   "title": "A board-approved yearly payment that will still be tried again no longer holds its months once the payer updates the payment method: a month is charged on its own first, then the year",
+   "file": "payments/autopay.py",
+   "line": 1228,
+   "outcome": "catch-up",
+   "note": "low; no money twice",
+   "issue": "#468"
+  },
+  {
+   "id": "SIR-652",
+   "severity": "low",
+   "title": "The exclusion meant for approved yearly payments also drops reviews that are waiting or were declined, so months the board is still deciding, or refused, are charged monthly",
+   "file": "payments/autopay.py",
+   "line": 1227,
+   "outcome": "catch-up",
+   "note": "low; no money twice",
+   "issue": "#468"
+  }
+ ]
+}

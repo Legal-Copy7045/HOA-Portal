@@ -226,29 +226,32 @@ def _later_if_passed(
     *,
     latest: datetime.date,
     latest_why: str,
+    needs_notice: bool = False,
 ) -> None:
     """A required meeting (the budget or annual meeting) whose proposed day has passed with no
-    meeting yet moves to the first meeting weekday that still gives owners their notice
+    meeting yet (or, for the annual meeting, ``needs_notice``, comes too soon to notice) moves
+    to the first meeting weekday that still gives owners their notice
     (0.94.0 review BUG-004, catch-up #301), so a board starting mid-year can still put it on
     the calendar here; past ``latest`` it stays past, saying why. A confirmed line is left."""
     from governance.models import BaseCalendarEntry
 
-    if ln.on >= today:
+    first = today + datetime.timedelta(days=notice_days())
+    if ln.on >= (first if needs_notice else today):
         return
     if BaseCalendarEntry.objects.filter(fiscal_year=fiscal_year, key=ln.key).exists():
         return
     if _existing(ln, plan) is not None:
         return  # held on its day from the Meetings page (review SIR-011)
-    first = today + datetime.timedelta(days=notice_days())
+    passed = "has passed" if ln.on < today else "is too soon to give owners their notice"
     later = first + datetime.timedelta(days=(weekday - first.weekday()) % 7)
     if later > latest:
         ln.note = (
-            f"{ln.note} Its day ({_when(ln.on)}) has passed and it can no longer be held "
+            f"{ln.note} Its day ({_when(ln.on)}) {passed} and it can no longer be held "
             f"with {notice_days()} days' notice by {_when(latest)}: {latest_why}"
         ).strip()
         return
     ln.note = (
-        f"{ln.note} Its proposed day ({_when(ln.on)}) has passed: this is the first "
+        f"{ln.note} Its proposed day ({_when(ln.on)}) {passed}: this is the first "
         f"meeting day that still gives owners {notice_days()} days' notice."
     ).strip()
     ln.on = later
@@ -341,22 +344,32 @@ def plan(
     # later (0.94.0 review BUG-005, catch-up #302): a changed budget-days rule or cadence would
     # otherwise hand the budget to another line and offer a second budget meeting.
     confirmed = _confirmed_budget(fiscal_year, budget_title)
+    kept_on = None
     if confirmed is not None:
+        # The meeting's real day and time when it stands (moved on the Meetings page since,
+        # stand-in SIR-516), else the confirmed day.
+        kept = _held(fiscal_year, confirmed.key, MeetingKind.BOARD, start, end)
+        kept_on, kept_at = kept if kept else (confirmed.due_on, at)
         host = next((ln for ln in regular if ln.key == confirmed.key), None)
-        if host is None and confirmed.key != "budget":
-            # Its regular line is gone from the cadence: keep it as it was confirmed.
+        if host is None:
+            # Its regular line is gone from the cadence, or it is the standalone budget line
+            # that changed rules would now put on another day: keep it as it was confirmed,
+            # at its meeting's own day and start time (catch-up #325, CodeRabbit on 0.145).
             host = Line(
                 key=confirmed.key,
                 kind="meeting",
                 title=budget_title,
-                on=confirmed.due_on,
+                on=kept_on,
                 citation="",
                 source="recorded",
                 meeting_kind=MeetingKind.BOARD,
-                starts=at,
+                starts=kept_at,
             )
             regular.append(host)
-            regular.sort(key=lambda ln: ln.on)
+        elif kept:
+            # Still a regular line: shown on its meeting's real day (stand-in SIR-505).
+            host.on, host.starts = kept
+        regular.sort(key=lambda ln: ln.on)
     elif "budget" not in overrides:
         host = next(
             # By the proposed day, so moving a meeting never hands the budget to
@@ -372,10 +385,10 @@ def plan(
     if host is not None:
         host.title = budget_title
         host.note = budget_note
-        if confirmed is not None and confirmed.due_on > deadline:
+        if kept_on is not None and kept_on > deadline:
             # Kept as confirmed (#302), but the rule now asks for an earlier day (SIR-017).
             host.note = (
-                f"Confirmed for {_when(confirmed.due_on)}, which is now later than the "
+                f"Confirmed for {_when(kept_on)}, which is now later than the "
                 f"{int(days or 30)} days before the fiscal year starts on {_when(next_start)} "
                 "that the rule asks for: move the meeting from the Meetings page."
             )
@@ -508,6 +521,7 @@ def plan(
                 weekday,
                 latest=end,
                 latest_why="hold it from the Meetings page as soon as you can.",
+                needs_notice=True,
             )
             day = annual.on
             annual.title = f"Annual owners' meeting {day.year}"
@@ -668,6 +682,8 @@ def check_overrides(
 ) -> None:
     """Moved meetings must keep the Act's timing: the annual meeting late
     enough to give the § 5308(a) notice, the budget meeting before the year."""
+    from governance.models import MeetingKind
+
     next_start, _end = fy_bounds(fiscal_year + 1)
     start, end = fy_bounds(fiscal_year)
     # The line that adopts the budget: "budget", or the regular meeting hosting it.
@@ -689,6 +705,12 @@ def check_overrides(
             raise PlanError("Two meetings can't be moved to the same day.")
         days_on[day] = key
         if key == "annual":
+            standing = _held(fiscal_year, "annual", MeetingKind.ANNUAL, start, end)
+            if standing is not None and standing[0] != day:
+                raise PlanError(
+                    f"The annual meeting is already on the calendar for {_when(standing[0])}. "
+                    "Move it on its own page, then come back for its notice."
+                )
             notice = notice_days()
             if day - datetime.timedelta(days=notice) < today:
                 raise PlanError(
@@ -729,12 +751,24 @@ def confirm(
     today = today or timezone.localdate()
     if fiscal_year not in choosable_years(today):
         raise PlanError("Choose this fiscal year or the next.")
-    overrides = overrides or {}
+    # A date changed on a meeting that is not being added changes nothing, so no deadline
+    # is saved from it either.
+    overrides = {key: when for key, when in (overrides or {}).items() if key in set(keys)}
     check_overrides(fiscal_year, overrides, today)
     proposed = plan(fiscal_year, overrides=overrides, today=today)
     chosen = [ln for ln in proposed.open_lines if ln.key in set(keys)]
     if not chosen:
         raise PlanError("Check at least one line that is not on the calendar yet.")
+    for ln in chosen:
+        if (
+            ln.key == "annual"
+            and ln.existing is None
+            and ln.on - datetime.timedelta(days=notice_days()) < today
+        ):
+            raise PlanError(
+                f"The annual meeting on {_when(ln.on)} leaves less than {notice_days()} days' "
+                f"notice to every owner ({ACT} § 5308(a)): choose a later day."
+            )
     needs_place = any(ln.kind == "meeting" and ln.existing is None for ln in chosen)
     if needs_place and not (location.strip() or join_url.strip()):
         raise PlanError("Give the meetings a place, a link to join online, or both.")

@@ -48,6 +48,7 @@ from ledger.bankfeeds.simplefin import SimpleFINError
 from ledger.bankfeeds.stripe_fa import StripeFAError
 from ledger.models import (
     FEED_PROVIDERS,
+    BankBalance,
     BankConnection,
     BankConnectionStatus,
     BankProvider,
@@ -297,9 +298,13 @@ def map_account(
     one. One SimpleFIN account feeds at most one association account."""
     require(actor, "bank_feed.connect")
     source = sf.feed
-    if source is None or source.removed_at is not None:
-        raise BankFeedError("That account's bank connection was removed.")
     with transaction.atomic():
+        # The lock a removal takes: an account is never linked to a connection
+        # that is being removed.
+        if source is not None:
+            source = FeedConnection.objects.select_for_update(no_key=True).get(pk=source.pk)
+        if source is None or source.removed_at is not None:
+            raise BankFeedError("That account's bank connection was removed.")
         if mapped(source).filter(external_account_id=sf.external_id).exists():
             raise BankFeedError("That account already feeds an association account.")
         if connection is not None:
@@ -459,6 +464,16 @@ def sync(conn=None, *, actor, request=None, source: FeedConnection | None = None
     return total
 
 
+def _still_fed(conns, source) -> list[BankConnection]:
+    """The accounts still fed as they were when the bank was asked, locked and
+    read again. The answer takes seconds: an account whose feed was stopped, or
+    which was linked to another bank account meanwhile, gets none of it."""
+    asked = {c.pk: c.external_account_id for c in conns}
+    fed = mapped(source).filter(pk__in=asked).values("pk")
+    rows = BankConnection.objects.select_for_update(of=("self",)).filter(pk__in=fed).order_by("pk")
+    return [c for c in rows if c.external_account_id == asked[c.pk]]
+
+
 def _sync_one(source: FeedConnection, *, actor, request=None) -> dict:
     _refuse_demo(source)
     conns = list(mapped(source))
@@ -470,6 +485,7 @@ def _sync_one(source: FeedConnection, *, actor, request=None) -> dict:
     _budget(FetchKind.SYNC, actor, source)
     today = timezone.localdate()
     start, end = _window_start(conns, today), today + datetime.timedelta(days=1)
+    asked_at = timezone.now()
     try:
         snap = _fetch(
             source,
@@ -480,11 +496,14 @@ def _sync_one(source: FeedConnection, *, actor, request=None) -> dict:
         )
     except FEED_ERRORS as exc:
         _failed(FetchKind.SYNC, exc, actor, source, window_start=start, window_end=end)
+        with transaction.atomic():
+            conns = _still_fed(conns, source)
+            for c in conns:
+                c.last_error_status = exc.status
+                if exc.needs_reauth:
+                    c.status = BankConnectionStatus.NEEDS_REAUTH
+                c.save(update_fields=["last_error_status", "status"])
         for c in conns:
-            c.last_error_status = exc.status
-            if exc.needs_reauth:
-                c.status = BankConnectionStatus.NEEDS_REAUTH
-            c.save(update_fields=["last_error_status", "status"])
             record_event(
                 "bank_feed.sync_failed",
                 actor=_user(actor),
@@ -498,6 +517,7 @@ def _sync_one(source: FeedConnection, *, actor, request=None) -> dict:
     by_id = {a.external_id: a for a in snap.accounts}
     results, missing, new_total, pending, skipped, covered = {}, 0, 0, 0, 0, 0
     with transaction.atomic():
+        conns = _still_fed(conns, source)
         for c in conns:
             account = by_id.get(c.external_account_id)
             if account is None:
@@ -507,7 +527,19 @@ def _sync_one(source: FeedConnection, *, actor, request=None) -> dict:
                 continue
             lines, dropped = _drop_file_duplicates(c, account.lines, start)
             new, seen = _services().store_lines(c, lines, source=kind, actor=actor)
-            if account.balance_cents is not None and account.balance_on is not None:
+            # One stored while the bank was answering stands: this one may be older, and
+            # the lines just stored count on top of it (closing_cents).
+            newer = BankBalance.objects.filter(
+                connection=c,
+                as_of=account.balance_on,
+                source__in=FEED_SOURCES,
+                recorded_at__gt=asked_at,
+            )
+            if (
+                account.balance_cents is not None
+                and account.balance_on is not None
+                and not newer.exists()
+            ):
                 _services().store_balance(
                     c, BalanceInfo(account.balance_on, account.balance_cents), kind
                 )

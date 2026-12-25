@@ -344,8 +344,13 @@ def test_owner_payments_keep_working_when_reopened(b1, b2, settings):
         setup_mode.refuse_real_money("disbursement_check")
     from core.credentials import CredentialError
 
-    with pytest.raises(CredentialError):
-        setup_mode.refuse_live_keys("stripe", {"STRIPE_SECRET_KEY": "rk_" + "live_TESTONLY000"})
+    # A new live key could change where owners' payments go: refused with live
+    # payments on, and off too, so switching them off first is no way round.
+    live = {"STRIPE_SECRET_KEY": "rk_" + "live_TESTONLY000"}
+    for allowed in ("true", "false"):
+        settings.PAYMENTS_LIVE_ALLOWED_ENV = allowed
+        with pytest.raises(CredentialError, match="Setup mode was reopened"):
+            setup_mode.refuse_live_keys("stripe", live)
 
 
 def test_a_fresh_install_still_holds_owner_payments(settings):

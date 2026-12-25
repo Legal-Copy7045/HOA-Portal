@@ -288,7 +288,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "arc.request",
         "ARC",
         "ARC request: owners apply, others 404, reviewers open it, applicant recused, manager never decides",
-        ("arc_approval_ack.yaml",),
+        ("arc_approval_ack.yaml", "heic_photos_1224.yaml"),
         (
             "sole_owner",
             "joint_a",
@@ -410,6 +410,21 @@ FUNCTIONS: tuple[Function, ...] = (
         ),
     ),
     F(
+        "documents.add",
+        "Documents",
+        "Add a document: board and manager upload, a suggestion, a filled-in form; nobody else "
+        "sees the upload",
+        ("add_document.yaml",),
+        _ACTORS,
+    ),
+    F(
+        "documents.by_email",
+        "Documents",
+        "An emailed bill: board and manager open its form filled in; nobody else can",
+        ("email_documents_1224.yaml",),
+        _ACTORS,
+    ),
+    F(
         "document.visibility",
         "Documents",
         "A home's document for that home and the board side only; board documents for the board side only",
@@ -484,6 +499,13 @@ FUNCTIONS: tuple[Function, ...] = (
         "Finance",
         "Invoice: board/manager enter, board approves (two above the rule), entrant never",
         ("invoice_spending_055.yaml", "operations.yaml"),
+        (*_BOARD, "manager", "auditor", "sysadmin", "sole_owner", "tenant", "committee_chair"),
+    ),
+    F(
+        "invoice.bill",
+        "Finance",
+        "Uploaded bill: board/manager check it into one draft, the board approves; nobody else",
+        ("bill_reader_1222.yaml", "typed_invoice_warnings_1223.yaml"),
         (*_BOARD, "manager", "auditor", "sysadmin", "sole_owner", "tenant", "committee_chair"),
     ),
     F(
@@ -608,7 +630,7 @@ FUNCTIONS: tuple[Function, ...] = (
     F(
         "announcement.mailed",
         "Notices",
-        "0.83.0: a mailed announcement: the email has the full text and a link, no attachment; paper homes get the letter; the portal offers a PDF",
+        "0.83.0: a mailed announcement: the email has the full text and a link, no attachment; paper homes get the letter; the portal offers a PDF, and the writer can preview the letters first",
         ("owner_comms_083.yaml", "streamline_community.yaml"),
         (
             "sole_owner",
@@ -631,7 +653,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "mail.prelaunch_hold",
         "Notices",
         "D173: on production while held, only board and sysadmins get mail; held never sent later; only a board member opens it; testers play no part",
-        ("mail_hold_173.yaml", "prelaunch_send.yaml"),
+        ("mail_hold_173.yaml", "prelaunch_send.yaml", "golive_signup.yaml"),
         (
             *_BOARD,
             "sysadmin",
@@ -983,6 +1005,7 @@ FUNCTIONS: tuple[Function, ...] = (
         (
             "combined_mailings.yaml",
             "send_progress_071.yaml",
+            "own_page_mail_1223.yaml",
         ),
         (*_WITH_MFA, "anonymous", "paper_no_login", "sole_no_login"),
     ),
@@ -1228,6 +1251,14 @@ FUNCTIONS += (
         ALL,
     ),
     F(
+        "ops.emergency_sheet",
+        "Operations",
+        "The printed emergency access sheet: only the sysadmin prints it; the sysadmin or a "
+        "board member confirms it is in the envelope; nobody else sees it",
+        ("emergency_sheet_1222.yaml",),
+        ALL,
+    ),
+    F(
         "ops.provider_tests",
         "Operations",
         "Provider test history: the sysadmin's",
@@ -1273,7 +1304,7 @@ FUNCTIONS += (
         "dashboards.activity",
         "Dashboards",
         "What happened per role; the auditor's read-only start",
-        ("dashboard_plain.yaml", "dashboards_069.yaml"),
+        ("dashboard_plain.yaml", "dashboards_069.yaml", "sent_list_1222.yaml"),
         ALL,
     ),
     F(
@@ -1822,7 +1853,7 @@ FUNCTIONS += (
         "arc.acknowledgements",
         "ARC",
         "0.62.0/D142: affected homes are asked to acknowledge; neighbors answer and sign as owner of the home asked",
-        ("arc_affected_acknowledgements_062.yaml",),
+        ("arc_affected_acknowledgements_062.yaml", "arc_paper_files_1224.yaml"),
     ),
     F(
         "arc.multiple_choices",
@@ -1872,7 +1903,15 @@ FUNCTIONS += (
         "items, publishing, owners' topics",
         # review_fixes_0850.yaml: the 0.85.0 review fixes; its auditor case (M1) is
         # walked here (test_b_auditor_gets_404_on_an_open_meetings_executive_session_minutes).
-        ("board_agenda.yaml", "review_fixes_0850.yaml", "record_sources_091.yaml"),
+        (
+            "board_agenda.yaml",
+            "review_fixes_0850.yaml",
+            "record_sources_091.yaml",
+            "vote_record_1222.yaml",
+            "minutes_offices_1223.yaml",
+            "certified_minutes_1223.yaml",
+            "motion_draft_1222.yaml",
+        ),
         (*SIGNED_IN, "anonymous"),
     ),
     F(
@@ -1893,6 +1932,10 @@ FUNCTIONS += (
             "live_bring_forward.yaml",
             "live_now.yaml",
             "live_one_agenda.yaml",
+            # Meetings and amendment voting fixes (owner 2026-12-20/21): owners' and
+            # committee meetings live, the join page, bring forward, word it as a motion;
+            # the amendment booklet and form checks are in governance/tests.
+            "meeting_fixes_1220.yaml",
         ),
         (*_BOARD, "manager", "sole_owner", "joint_a"),
     ),
@@ -1931,17 +1974,24 @@ FUNCTIONS += (
         "Governance",
         "E-signatures: the board sends from the send page, each signer signs only their own slot "
         "(name, consent, fingerprint), decline/replace/cancel/remind, certified PDF; everyone else "
-        "404, no session to sign-in",
-        ("esign.yaml",),
+        "404, no session to sign-in; signature pictures and board letters (D-ESIGN-ART, "
+        "D-LETTERS: board only, everyone else 404)",
+        (
+            "esign.yaml",
+            "esign_letters_1221.yaml",
+            "one_sheet_1223.yaml",
+            "esign_place_1222.yaml",
+        ),
         # variants: esign switch on/off (every page 404 when off)
         ALL,
     ),
     F(
         "esign.verify",
         "Governance",
-        "Verify a signed document: every signed-in persona checks a copy (nothing stored); the "
-        "signers are shown to the board only; a changed copy is not genuine",
-        ("esign.yaml",),
+        "Verify a signed document: every signed-in persona checks a copy (nothing stored); a "
+        "completed signing's code shows its signers to everyone who may verify; a changed copy "
+        "is not genuine",
+        ("esign.yaml", "one_sheet_1223.yaml"),
         ALL,
     ),
     F(
@@ -1978,7 +2028,7 @@ FUNCTIONS += (
         "Setup wizard Governing documents: the board lists them for owners, reading needs the "
         "Gemini key and runs on the worker, a board member confirms, edits or rejects each "
         "proposal (append-only, audited without text); everyone else 403",
-        ("governing_docs_048.yaml",),
+        ("governing_docs_048.yaml", "scan_text.yaml"),
         # variants: Gemini key absent/present
         ALL,
     ),
@@ -2399,7 +2449,7 @@ FUNCTIONS += (
         "Ask Acorn (AI help assistant): residents, the board and the manager ask and get "
         "an answer quoted from the documents; What people asked is the board's (no names); "
         "everyone else is refused",
-        ("help_assistant.yaml",),
+        ("help_assistant.yaml", "assistant_howtos.yaml"),
         (
             *_BOARD,
             "manager",
@@ -2478,6 +2528,57 @@ FUNCTIONS += (
         "costs, as counts only; everyone else is refused",
         ("helper_insights.yaml",),
         ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
+# D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights (test_signin_insights_scenarios.py)
+FUNCTIONS += (
+    F(
+        "sysadmin.signin_insights",
+        "Staff",
+        "Sign-in insights and removing passwords: the sysadmin sees failed sign-ins as counts "
+        "and who still has a password (homeowners as a count); everyone else is refused",
+        ("owner_setup_wizard.yaml",),
+        ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
+# D-SERVICE-COSTS (owner 2026-12-22): Outside service costs (test_service_costs_scenarios.py)
+FUNCTIONS += (
+    F(
+        "sysadmin.service_costs",
+        "Staff",
+        "Outside service costs: the board and the sysadmin see what each outside service costs "
+        "and type in a fixed price, which never enters the books; only the board has a real "
+        "monthly bill entered as an invoice; everyone else is refused",
+        ("service_costs.yaml", "service_invoices.yaml"),
+        ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
+# D-SETUP-FUNNEL, D-COMPARE (owner 2026-12-22): test_setup_totals_compare_scenarios.py
+FUNCTIONS += (
+    F(
+        "board.owner_setup_totals",
+        "Board",
+        "Owner setup totals on Site use: the board sees who finishes and who leaves as counts "
+        "with nobody named; everyone else is refused",
+        ("setup_funnel.yaml",),
+        (
+            "president",
+            "treasurer",
+            "sysadmin",
+            "manager",
+            "auditor",
+            "sole_owner",
+            "phone_only",
+            "anonymous",
+        ),
+    ),
+    F(
+        "board.compare_portals",
+        "Board",
+        "Compare portals: the board or a sysadmin saves this portal's settings file and compares "
+        "another's with it, which changes nothing; everyone else is refused",
+        ("compare_portals.yaml",),
+        ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )
 # 0.95.0: the Act 115 of 2022 meeting rules (test_meeting_statute_095.py)
@@ -2574,6 +2675,46 @@ FUNCTIONS += (
         "Community",
         "Volunteering: the activity's committee and the board assign a turn; another "
         "committee, owners, the manager and the auditor are refused",
+        ("volunteering.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "committee_chair",
+            "committee_member",
+            "other_committee",
+            "sole_owner",
+            "anonymous",
+        ),
+    ),
+    # D-VOLUNTEER-KINDS (owner 2026-12-22): shifts and help when needed.
+    F(
+        "volunteer.shift_and_call",
+        "Community",
+        "Volunteering: owners, household members and tenants sign up for a shift, join a list "
+        "and answer a request for help; the manager, the auditor, the sysadmin, view-only "
+        "contacts and former owners are refused",
+        ("volunteering.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "sysadmin",
+            "committee_chair",
+            "other_committee",
+            "sole_owner",
+            "tenant",
+            "authorized",
+            "view_only",
+            "former_owner",
+            "anonymous",
+        ),
+    ),
+    F(
+        "volunteer.run_kinds",
+        "Community",
+        "Volunteering: the activity's committee and the board add a shift and ask the list for "
+        "help; another committee, owners, the manager and the auditor are refused",
         ("volunteering.yaml",),
         (
             *_BOARD,
@@ -2868,7 +3009,7 @@ MODULES: dict[str, tuple[str, ...]] = {
     "help.getting_started": ("community/checklist.py",),
     "payments.how_to_pay_variants": ("payments/services.py", "payments/costs.py"),
     # --- governance area part A (B084, fork a) ---
-    "arc.acknowledgements": ("arc/signoffs.py", "arc/signoff_views.py"),
+    "arc.acknowledgements": ("arc/signoffs.py", "arc/signoff_views.py", "arc/form_files.py"),
     "arc.multiple_choices": ("arc/choices.py", "arc/views.py"),
     "arc.paper_inbox": ("arc/paper.py", "arc/paper_views.py"),
     "arc.two_votes": ("arc/services.py", "arc/views.py"),
@@ -2887,6 +3028,12 @@ MODULES: dict[str, tuple[str, ...]] = {
     "board.actions": ("documents/renewals.py", "core/decisions.py"),
     # --- end part B ---
     # --- governance area part C (B084, fork c) ---
+    "documents.add": (
+        "documents/add_document.py",
+        "documents/add_places.py",
+        "documents/add_views.py",
+    ),
+    "documents.by_email": ("comms/inbox_documents.py", "comms/inbox_views.py"),
     "esign.envelope": ("documents/esign.py", "documents/esign_views.py"),
     "esign.seal": ("documents/esign_seal.py", "core/credentials.py", "core/keys_views.py"),
     "board.annual_letter_flow": (
@@ -2920,6 +3067,11 @@ _PRELAUNCH_ONLY = (
     "takes the same path either way (test_prelaunch_send)"
 )
 NOT_VARIANTS: dict[str, dict[str, str]] = {
+    # D-LETTER-TYPES: both types of board letter share one list.
+    "board.annual_letter_flow": {
+        "feature:esign": "only offers the other type of board letter beside New letter; the "
+        "annual letter's own steps are the same either way (governance/tests/test_letter_types.py)",
+    },
     # D-FEES: the check fee only adds one sentence to the check lines; its
     # wording is checked in ledger/tests/test_fees_and_fines.py.
     "payments.how_to_pay_variants": {
@@ -3054,6 +3206,8 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
         "list (unit-tested in test_tax_form_choice)",
         "rule:tax.nonresidential_lots": "the Form 1120-H 85% test, not the 1099 list "
         "(unit-tested in test_tax_form_choice)",
+        "rule:tax.1099_rent_categories": "which expense codes count as rents on 1099-MISC "
+        "(unit-tested in test_1099_list)",
         "rule:tax.1099_misc_categories": "which expense codes count for 1099-MISC; saving it is "
         "walked in test_found_bugs_ops_vendors.py (fixed in 0.85.0)",
     },
@@ -3525,6 +3679,16 @@ DECISIONS: dict[str, Decision] = {
         _NOT_WALKED,
         ("records_request.submit",),
     ),
+    "documents.add": D(
+        tuple(k for k in _ACTORS if k not in (*_BOARD, "manager")),
+        "No login of their own (sole_no_login, paper_no_login, household_no_login, vendor)",
+        ("document.add",),
+    ),
+    "documents.by_email": D(
+        tuple(k for k in _ACTORS if k not in (*_BOARD, "manager")),
+        "No login of their own (sole_no_login, paper_no_login, household_no_login, vendor)",
+        ("document.add",),
+    ),
     "document.visibility": D(
         (
             "sole_owner",
@@ -3608,6 +3772,11 @@ DECISIONS: dict[str, Decision] = {
         ("auditor", "sysadmin", "sole_owner", "tenant", "committee_chair"),
         _NOT_WALKED,
         ("invoice.approve", "invoice.enter"),
+    ),
+    "invoice.bill": D(
+        ("auditor", "sysadmin", "sole_owner", "tenant", "committee_chair"),
+        _NOT_WALKED,
+        ("invoice.enter",),
     ),
     "disbursement.board_member_payee": D(
         ("manager",),
@@ -4524,6 +4693,40 @@ DECISIONS.update(
             ),
             _OPS_ALL_WALKED,
             ("system.run_task",),
+        ),
+        "ops.emergency_sheet": D(
+            (
+                "manager",
+                "auditor",
+                "arc_reviewer",
+                "committee_chair",
+                "committee_member",
+                "other_committee",
+                "sole_owner",
+                "joint_a",
+                "joint_b",
+                "mixed_sole",
+                "mixed_joint",
+                "two_lots",
+                "sole_no_login",
+                "phone_only",
+                "paper_owner",
+                "paper_no_login",
+                "autopay_owner",
+                "credit_owner",
+                "arrears_owner",
+                "buyer",
+                "former_owner",
+                "tenant",
+                "authorized",
+                "view_only",
+                "household_no_login",
+                "unenrolled",
+                "vendor",
+                "anonymous",
+            ),
+            _OPS_ALL_WALKED,
+            ("system.view_tasks", "system.run_task", "system.confirm_emergency_sheet"),
         ),
         "ops.provider_tests": D(
             (
@@ -6040,6 +6243,28 @@ DECISIONS["volunteer.run"] = D(
     "sole_owner or with no community pages); no login of their own is sent to sign in like "
     "anonymous",
     ("volunteer.run", "volunteer.view_all"),
+    equivalent=(
+        (
+            "grant:volunteer.run:sole_owner",
+            "Assigning also needs membership of the activity's committee (volunteering.runs) or a board seat, and the runner pages need volunteer.view_all: the owner is refused either way, and the sole_owner scenario asserts it (catch-up #309)",
+        ),
+    ),
+)
+DECISIONS["volunteer.shift_and_call"] = D(
+    ("manager", "auditor", "sysadmin", "view_only", "former_owner", "anonymous"),
+    "Same permission and people as volunteer.take_turn",
+    ("volunteer.take_part",),
+)
+DECISIONS["volunteer.run_kinds"] = D(
+    ("manager", "auditor", "other_committee", "sole_owner", "anonymous"),
+    "Same permission and people as volunteer.run",
+    ("volunteer.run", "volunteer.view_all"),
+    equivalent=(
+        (
+            "grant:volunteer.run:sole_owner",
+            "As for volunteer.run: assigning also needs the activity's committee or a board seat, and the runner pages need volunteer.view_all, so the owner is refused either way (catch-up #548)",
+        ),
+    ),
 )
 # D-CONNECTOR (owner 2026-12-21): the Claude connector, board seat holders only.
 DECISIONS["board.claude_connector"] = D(
@@ -6052,4 +6277,27 @@ DECISIONS["sysadmin.helper_insights"] = D(
     ("president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
     ("system.helper_insights",),
+)
+# D-SERVICE-COSTS (owner 2026-12-22): Outside service costs, the board's and the sysadmin's.
+DECISIONS["sysadmin.service_costs"] = D(
+    ("manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("system.service_costs", "invoice.from_service"),
+)
+# D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights and removing passwords, sysadmins only.
+DECISIONS["sysadmin.signin_insights"] = D(
+    ("president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("system.signin_insights", "system.password_purge"),
+)
+# D-SETUP-FUNNEL and D-COMPARE (owner 2026-12-22): the board's, and the board's or a sysadmin's.
+DECISIONS["board.owner_setup_totals"] = D(
+    ("sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("analytics.view",),
+)
+DECISIONS["board.compare_portals"] = D(
+    ("manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("config.export",),
 )

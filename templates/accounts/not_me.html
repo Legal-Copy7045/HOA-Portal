@@ -5,13 +5,13 @@
   {# D-OWNER-SETUP: the "This wasn't me" link in the set-up email. #}
   <h1>This wasn't me</h1>
   {% if invalid %}
-    <p>This link doesn't work any more. If an account was set up with your email address and it wasn't you, contact the board.</p>
+    <p>This link doesn't work any more. If an account was activated with your email address and it wasn't you, contact the board.</p>
   {% elif done %}
     {% if locked %}<div class="alert success" role="status">{% icon "check" %}<span>The account is locked. Nobody can sign in to it now, and the board has been told.</span></div>
     {% else %}<div class="alert info" role="status">{% icon "info" %}<span>The board has been told and will check this account now.</span></div>{% endif %}
-    <p>The board will contact you and help you set up your account again.</p>
+    <p>The board will contact you and help you activate your account again.</p>
   {% else %}
-    <p>If an account was set up with your email address and it wasn't you, lock it now. Nobody will be able to sign in to it, and the board will be told so they can sort it out with you.</p>
+    <p>If an account was activated with your email address and it wasn't you, lock it now. Nobody will be able to sign in to it, and the board will be told so they can sort it out with you.</p>
     <form method="post">{% csrf_token %}
       <div class="form-actions"><button type="submit" class="danger block">Lock the account</button></div>
     </form>

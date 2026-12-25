@@ -23,20 +23,20 @@
       {% send_document "arc_signoff_form" obj.pk compact=True %}
       <a class="btn secondary" href="{% url 'arc_signoff_form' obj.pk %}">{% icon "download" %} Print a paper form</a>
     </div>
-    <p class="small muted">{% if obj.state == "neighbors" %}Email goes to neighbors with a portal login: they review and answer online. Mail sends the paper form to each waiting neighbor's home. {% endif %}A neighbor who doesn't use the portal can sign the paper form instead.</p>
+    <p class="small muted">{% if obj.state == "neighbors" %}Email goes to neighbors with a portal login: they review and answer online. Mail sends the paper form, without the plans and photos, to each waiting neighbor's home. {% endif %}A neighbor who doesn't use the portal can sign the paper form instead.{% if signoff_has_plans %} The form you print has the plans and photos after it; <a href="{% url 'arc_signoff_form' obj.pk %}?files=0" data-testid="signoff-form-alone">print the form without them</a> to save paper.{% endif %}</p>
     <details class="panel"{% for m in messages %}{% if "upload-signed-form" in m.extra_tags %} open{% endif %}{% endfor %}><summary>More options</summary><div class="panel-body">
       <h3>Ask another homeowner</h3>
       <form method="post" action="{% url 'arc_signoff_action' obj.pk 'add_lot' %}" class="inline-form">{% csrf_token %}<div class="grow"><label for="signoff-lot">Homeowner's address</label>{% include "partials/home_picker.html" with name="lot" id="signoff-lot" required=True placeholder="Type part of an address" %}</div><button type="submit" class="secondary small">Add</button></form>
       <p class="small muted">Their name and address come from the association's records. If they have a portal login they are emailed a link to sign in and review; otherwise use the paper form.{% if not signoff_staff %} You can add up to {{ signoff_max_extra }} homes yourself.{% endif %}</p>
       <h3>Upload a signed paper form</h3>
       <p class="small">Print the form, have the neighbor sign it, then upload a scan or photo.</p>
-      <form method="post" action="{% url 'arc_signoff_action' obj.pk 'upload_form' %}" enctype="multipart/form-data" class="inline-form" id="signed-form-upload">{% csrf_token %}<input type="file" name="file" accept="image/*,application/pdf" required aria-label="Signed form (scan or photo)"><button type="submit" class="secondary small">Upload</button></form>{% include "partials/upload_errors.html" with area="upload-signed-form" %}
+      <form method="post" action="{% url 'arc_signoff_action' obj.pk 'upload_form' %}" enctype="multipart/form-data" class="inline-form" id="signed-form-upload">{% csrf_token %}<input type="file" name="file" accept="image/*,.heic,.heif,application/pdf" required aria-label="Signed form (scan or photo)"><button type="submit" class="secondary small">Upload</button></form>{% include "partials/upload_errors.html" with area="upload-signed-form" %}
       <p class="small muted">A PDF or photo of the signed form. {% if signoff_has_reader %}The board or manager can then have it read automatically.{% else %}The board or manager enters the answers from it.{% endif %}</p>
       {% if signoff_board and signoff_neighbors %}<form method="post" action="{% url 'arc_signoff_action' obj.pk 'prepare' %}">{% csrf_token %}<button type="submit" class="secondary small">{% icon "users" %} Re-add the home's neighbors</button></form>{% endif %}
     </div></details>
   {% endif %}
   {% if signoff_staff %}
-    {% if signoff_forms %}<h3>Signed forms</h3><ul class="list">{% for f in signoff_forms %}<li><a class="grow" href="{% url 'arc_file' obj.pk f.pk %}">{{ f.original_filename }}</a><span class="small muted">{{ f.uploaded_at|date:"M j" }}</span>
+    {% if signoff_forms %}<h3>Signed forms</h3>{% include "core/_gemini_papers.html" %}<ul class="list">{% for f in signoff_forms %}<li><a class="grow" href="{% url 'arc_file' obj.pk f.pk %}">{{ f.original_filename }}</a><span class="small muted">{{ f.uploaded_at|date:"M j" }}</span>
       {% if signoff_has_reader %}<form method="post" action="{% url 'arc_signoff_action' obj.pk 'read_form' %}">{% csrf_token %}<input type="hidden" name="attachment" value="{{ f.pk }}"><button type="submit" class="secondary small">Read automatically</button></form>{% endif %}</li>{% endfor %}</ul>{% endif %}
     {% for r in signoff_readings %}{% if r.state != "done" %}<p class="small muted">Reading {{ r.created_at|date:"M j, g:i A" }}: {% if r.state == "failed" %}failed ({{ r.error }}){% else %}in progress{% endif %}</p>{% endif %}{% endfor %}
     {% if signoff_proposals %}<h3>Read from the scanned form: please check</h3>

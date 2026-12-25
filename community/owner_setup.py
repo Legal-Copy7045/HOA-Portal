@@ -89,6 +89,16 @@ def progress(user, *, create: bool = False):
     return row
 
 
+def finished_at(user):
+    """When this login's person finished the owner setup steps, or None (one query)."""
+    with system_access("owner setup: progress"):
+        return (
+            OwnerSetupProgress.objects.filter(person__user=user, finished_at__isnull=False)
+            .values_list("finished_at", flat=True)
+            .first()
+        )
+
+
 def due(user) -> bool:
     """Send this login to the wizard after sign-in setup: an owner on the
     deed who has not finished (or skipped through) it."""
@@ -124,6 +134,9 @@ def mark(user, step: str, *, request=None) -> None:
         request=request,
         metadata={"person_id": locked.person_id, "step": step},
     )
+    from analytics.recorder import note_setup
+
+    note_setup(request, step, passed=True)
 
 
 def next_step(step: str, request=None) -> str:
@@ -160,13 +173,16 @@ def homes(user) -> list:
         ]
 
 
-def texts_offered(request) -> bool:
+def texts_offered(request, *, practice: bool = False) -> bool:
     """Urgent texts show only while the board has them on AND a provider is
-    connected (owner 2026-12-19)."""
+    connected (owner 2026-12-19). A practice run shows what a new owner would
+    see, whatever the board member's own permissions (catch-up #331)."""
     from comms import sms
 
     try:
-        return sms.available(request) and sms.can_send() and policy.can(request.user, "sms.opt_in")
+        if not (sms.available(request) and sms.can_send()):
+            return False
+        return practice or policy.can(request.user, "sms.opt_in")
     except Exception:  # a missing provider never breaks the step
         return False
 

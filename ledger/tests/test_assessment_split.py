@@ -64,8 +64,8 @@ def _cat(code, name):
     return ExpenseCategory.objects.get_or_create(code=code, defaults={"name": name})[0]
 
 
-def _steve_budget(w, *, capital=0):
-    """Steve's draft in miniature: operating expenses $5,800, a $384 reserve
+def _owner_budget(w, *, capital=0):
+    """The owner's draft in miniature: operating expenses $5,800, a $384 reserve
     line and $1,960 of other income, the assessment income line at the need
     (balanced). Here 4 homes: need $4,224 / 48 = $88.00 against $100 today."""
     actor = w["manager"]
@@ -142,7 +142,7 @@ def _parts_add_up(s):
 
 
 def test_the_need_counts_all_the_budgets_other_income_and_the_parts_add_up(w):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     bv.set_keep_current(budget, False, actor=w["board"])
     s = budget_prep.assessment_split(budget)
     # Owner 2026-12-15: the reserve contribution is the rest, never part of
@@ -158,7 +158,7 @@ def test_the_need_counts_all_the_budgets_other_income_and_the_parts_add_up(w):
 
 
 def test_keeping_todays_amount_is_the_default_and_only_the_reserve_moves(w):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     assert budget.keep_current_assessment is True
     s = budget_prep.assessment_split(budget)
     assert s["kept"] and s["needed_monthly_cents"] == 8000
@@ -193,7 +193,7 @@ def test_keeping_todays_amount_is_the_default_and_only_the_reserve_moves(w):
     assert dues.preview_for_budget(budget) is None
 
 
-def test_steves_figures_for_44_homes(clock):
+def test_the_owners_figures_for_44_homes(clock):
     """Owner's check: $5,800 of operating expenses, no other income, 44 homes,
     $40 today: $10.99 operating (rounded up, always covered) and $29.01 the
     reserve contribution; $15,320 a year to the reserve; balances to zero."""
@@ -243,7 +243,7 @@ def test_steves_figures_for_44_homes(clock):
 
 
 def test_rounding_up_goes_to_the_reserve_and_the_parts_still_add_up(w):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     bv.set_keep_current(budget, False, actor=w["board"])
     line = budget.lines.get(name="Insurance")
     bv.save_line(line, annual_cents=100100, actor=w["manager"])  # need $80.03 -> $81
@@ -262,7 +262,7 @@ def test_rounding_up_goes_to_the_reserve_and_the_parts_still_add_up(w):
 
 
 def test_the_reserve_plan_is_compared(w, monkeypatch):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
 
     class Plan:
         needed_contribution_cents = 200000
@@ -282,7 +282,7 @@ def test_the_reserve_plan_is_compared(w, monkeypatch):
 
 
 def test_reserve_bound_capital_contributions_never_lower_the_operating_share(w):
-    budget = _steve_budget(w, capital=96000)
+    budget = _owner_budget(w, capital=96000)
     bv.set_keep_current(budget, False, actor=w["board"])
     s = budget_prep.assessment_split(budget)
     assert s["capital_cents"] == 96000
@@ -302,7 +302,7 @@ def test_an_old_operating_setting_never_lowers_the_operating_share(w):
     GoverningRule.objects.update_or_create(
         key="resale.capital_contribution_fund", defaults={"value": "operating"}
     )
-    budget = _steve_budget(w, capital=96000)
+    budget = _owner_budget(w, capital=96000)
     bv.set_keep_current(budget, False, actor=w["board"])
     s = budget_prep.assessment_split(budget)
     assert s["monthly_cents"] == 8000
@@ -320,7 +320,7 @@ def test_the_historic_capital_account_becomes_a_capital_line():
 
 
 def test_adoption_keeping_todays_amount_adopts_a_balanced_budget(w):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     # Not until Balance to Zero has put the kept amount into the lines.
     with pytest.raises(ledger.LedgerError, match="Balance to Zero"):
         ledger.adopt_budget(budget, actor=w["board"])
@@ -347,7 +347,7 @@ def test_adoption_keeping_todays_amount_adopts_a_balanced_budget(w):
 
 
 def test_adoption_with_the_box_unticked_lowers_the_amount(w):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     bv.set_keep_current(budget, False, actor=w["board"])
     ledger.adopt_budget(budget, actor=w["board"])
     assert AssessmentRate.objects.get(budget=budget).amount_cents == 8000
@@ -355,7 +355,7 @@ def test_adoption_with_the_box_unticked_lowers_the_amount(w):
 
 
 def test_the_choice_is_part_of_what_the_board_adopts(w):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     bv.balance_to_zero(budget, actor=w["manager"])
     ticked = bv.fingerprint(budget)
     bv.set_keep_current(budget, False, actor=w["board"])
@@ -369,7 +369,7 @@ def test_the_choice_is_part_of_what_the_board_adopts(w):
 
 
 def test_only_the_board_sets_the_box_and_it_is_audited(w, client):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     with pytest.raises(PermissionDenied):
         bv.set_keep_current(budget, False, actor=w["manager"])
     with pytest.raises(PermissionDenied):
@@ -392,7 +392,7 @@ def test_only_the_board_sets_the_box_and_it_is_audited(w, client):
 
 
 def test_an_adopted_budgets_box_cannot_change(w):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     bv.balance_to_zero(budget, actor=w["manager"])
     ledger.adopt_budget(budget, actor=w["board"])
     with pytest.raises(bv.BudgetError):
@@ -403,7 +403,7 @@ def test_an_adopted_budgets_box_cannot_change(w):
 
 
 def test_the_budget_page_shows_the_split_and_the_box(w, client):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     client.force_login(w["board"])
     page = client.get(reverse("budget_detail", args=[budget.pk])).content.decode()
     assert 'data-testid="assessment-split"' in page
@@ -420,7 +420,7 @@ def test_the_budget_page_shows_the_split_and_the_box(w, client):
 
 
 def test_the_board_pack_uses_the_same_figures(w):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     split = budget_prep.assessment_split(budget)
     rows = packet_sections.assessment_effect_rows(split)
     text = " ".join(" ".join(str(x) for x in r[1:]) if len(r) > 2 else str(r[1]) for r in rows)
@@ -431,7 +431,7 @@ def test_the_board_pack_uses_the_same_figures(w):
 
 
 def test_the_notice_says_where_the_money_goes(w):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     _subject, body, _facts = ledger.budget_notice_wording(budget, "proposed")
     assert "$80.00 pays for running the community" in body
     assert "$20.00 goes into the reserve fund" in body
@@ -442,7 +442,7 @@ def test_the_notice_says_where_the_money_goes(w):
 
 
 def test_owners_see_the_split_of_the_budget_they_can_see(w, client):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     owner = w["owners"][0]
     client.force_login(owner)
     page = client.get(reverse("owner_budget")).content.decode()
@@ -455,7 +455,7 @@ def test_owners_see_the_split_of_the_budget_they_can_see(w, client):
 
 
 def test_owners_never_see_a_split_of_an_amount_they_do_not_pay(w, client):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     bv.balance_to_zero(budget, actor=w["manager"])
     ledger.adopt_budget(budget, actor=w["board"])
     # Scene: a different amount scheduled for January (as a system step; a
@@ -473,7 +473,7 @@ def test_owners_never_see_a_split_of_an_amount_they_do_not_pay(w, client):
 
 
 def test_spending_far_below_last_years_actuals_is_flagged(w, monkeypatch, client):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     from ledger import insights
 
     def progress(year):
@@ -488,7 +488,7 @@ def test_spending_far_below_last_years_actuals_is_flagged(w, monkeypatch, client
 
 
 def test_the_budget_table_lists_income_first_and_the_reserve_last(w):
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     report = ledger.budget_vs_actual(budget)
     grid = budget_grid.lines(report, datetime.date(2026, 11, 30))
     kinds = [(r["line"].kind, bool(r["line"].role)) for r in grid["rows"]]
@@ -515,7 +515,7 @@ def test_the_box_takes_its_row_lock_in_its_own_transaction(w, monkeypatch):
 
     from ledger.models import Budget
 
-    budget = _steve_budget(w)
+    budget = _owner_budget(w)
     outside = len(connection.atomic_blocks)
     seen = []
     real = Budget.objects.select_for_update

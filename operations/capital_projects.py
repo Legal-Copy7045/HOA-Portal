@@ -27,6 +27,8 @@ it yet (their figures are by account and fund, 0.40.0).
 
 from __future__ import annotations
 
+import hashlib
+
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -105,6 +107,11 @@ def _threshold() -> int:
     return rule("capital.second_approval_cents") or 0
 
 
+def rule_amount(cents: int) -> int | None:
+    """The amount the approval rules weigh, None while no threshold is set."""
+    return abs(cents) if _threshold() else None
+
+
 def projects_for_reserve_component(component_id: int) -> int:
     """How many capital projects (any state) are linked to a reserve
     component: the reserve plan keeps such a component (archive, never
@@ -114,6 +121,7 @@ def projects_for_reserve_component(component_id: int) -> int:
 
 RULE = "capital.approve"  # approval rules (D181, core.approval_rules)
 CHANGE_RULE = "capital.change_order"
+OPEN_FOR_CHANGES = (ProjectState.APPROVED, ProjectState.IN_PROGRESS)
 
 
 def approvals_needed(amount_cents: int, key: str = RULE) -> int:
@@ -312,6 +320,20 @@ EDITABLE = (
 def update(project: CapitalProject, *, actor, request=None, **fields) -> CapitalProject:
     """Details, the owner summary toggle, progress, and (while planned) the budget."""
     require(actor, "capital_project.manage")
+    with transaction.atomic():
+        # As it stands now: a budget typed while the board approves the project is refused.
+        project = _locked(project)
+        return _update(project, actor=actor, request=request, fields=fields)
+
+
+def _locked(project: CapitalProject) -> CapitalProject:
+    """The caller's project read again under its row lock (inside a transaction)."""
+    CapitalProject.objects.select_for_update().get(pk=project.pk)
+    project.refresh_from_db()
+    return project
+
+
+def _update(project: CapitalProject, *, actor, request, fields) -> CapitalProject:
     if project.state == ProjectState.CANCELLED:
         raise ProjectError("A canceled project is kept as it is.")
     changed = []
@@ -385,9 +407,16 @@ def current_approvals(project: CapitalProject):
     )
 
 
-def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
+def approved_version(project: CapitalProject) -> str:
+    """What an approval is of: the budget and the resolution."""
+    text = f"{project.budget_cents}/{project.resolution_ref}"
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def approve(project: CapitalProject, *, actor, request=None, seen: str = "") -> CapitalProject:
     """One board member's approval; the project is approved once it has the
-    number it needs (two different members at or above the threshold)."""
+    number it needs (two different members at or above the threshold).
+    ``seen``: the ``approved_version`` on the page they decided on."""
     require(
         actor,
         "capital_project.approve",
@@ -403,6 +432,11 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
         project = CapitalProject.objects.select_for_update().get(pk=project.pk)
         if project.state != ProjectState.PLANNED:
             raise ProjectError("Only a planned project can be approved.")
+        if seen and seen != approved_version(project):
+            raise ProjectError(
+                "The budget or the resolution changed after this page opened: read the project "
+                "again, then decide."
+            )
         if not project.required_approvals or not project.resolution_ref:
             raise ProjectError("Send it for approval with the board resolution first.")
         from core import approval_rules
@@ -413,12 +447,17 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
         # project no longer approves it alone below the amount, unless its
         # approval rule is set to one board member.
         proposer = project.created_by_id == actor.pk and approval_rules.needs_second(
-            RULE, abs(project.budget_cents) if _threshold() else None
+            RULE, rule_amount(project.budget_cents)
         )
         if proposer and not alone:
             raise ProjectError(
                 approval_rules.refusal(
-                    RULE, "You created this project; a different board member must approve it."
+                    RULE,
+                    "You created this project; a different board member must approve it.",
+                    request=request,
+                    started_at=project.created_at,
+                    actor=actor,
+                    amount_cents=rule_amount(project.budget_cents),
                 )
             )
         # The row set to one board member: its creator approves alone, with a
@@ -428,13 +467,20 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
             actor,
             request,
             is_starter=project.created_by_id == actor.pk and not alone,
-            amount_cents=abs(project.budget_cents) if _threshold() else None,
+            amount_cents=rule_amount(project.budget_cents),
             error=ProjectError,
             words="You created this project; a different board member must approve it.",
         )
         if current_approvals(project).filter(approver=actor).exists() and not alone:
             raise ProjectError(
-                approval_rules.refusal(RULE, "You have already approved this project.")
+                approval_rules.refusal(
+                    RULE,
+                    "You have already approved this project.",
+                    request=request,
+                    started_at=project.created_at,
+                    starter=False,
+                    actor=actor,
+                )
             )
         if not current_approvals(project).filter(approver=actor).exists():
             try:
@@ -553,7 +599,7 @@ def propose_change(
 ) -> ChangeOrder:
     require(actor, "capital_project.manage")
     project.refresh_from_db()
-    if project.state not in (ProjectState.APPROVED, ProjectState.IN_PROGRESS):
+    if project.state not in OPEN_FOR_CHANGES:
         raise ProjectError(
             "Change orders are for approved projects; change a planned project's budget."
         )
@@ -588,19 +634,39 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
         raise ProjectError("Approve or decline.")
     from core import approval_rules
 
+    mine = co.decisions.filter(by=actor)
+    # Approved before, when it needed a second: one acting alone finishes it (#533 SIR-562);
+    # anybody else is refused before any sign-in check that couldn't help.
+    again = decision == ChangeOrderDecision.APPROVE and mine.filter(decision=decision).exists()
+    if again and not approval_rules.fallback(CHANGE_RULE, actor, request, started_at=co.created_at):
+        raise ProjectError(
+            approval_rules.refusal(
+                CHANGE_RULE,
+                "You have already decided this change order.",
+                request=request,
+                started_at=co.created_at,
+                starter=False,
+                actor=actor if change_order_status(co) == "pending" else None,
+            )
+        )
     if decision == ChangeOrderDecision.APPROVE:
         # Its approval rule's fresh check (D181; off unless the board sets it).
         approval_rules.require_fresh(CHANGE_RULE, request, error=ProjectError)
-    starter_ok = approval_rules.starter_may_approve(
-        CHANGE_RULE, abs(co.amount_cents) if _threshold() else None
-    )
+    starter_ok = approval_rules.starter_may_approve(CHANGE_RULE, rule_amount(co.amount_cents))
     alone = decision == ChangeOrderDecision.APPROVE and (
         approval_rules.fallback(CHANGE_RULE, actor, request, started_at=co.created_at)
     )
     if co.proposed_by_id == actor.pk and not alone and not starter_ok:
         raise ProjectError(
             approval_rules.refusal(
-                CHANGE_RULE, "Another board member decides a change order you proposed."
+                CHANGE_RULE,
+                "Another board member decides a change order you proposed.",
+                request=request,
+                started_at=co.created_at,
+                actor=actor
+                if decision == ChangeOrderDecision.APPROVE and change_order_status(co) == "pending"
+                else None,
+                amount_cents=rule_amount(co.amount_cents),
             )
         )
     by_rule = approval_rules.starter_alone(
@@ -610,7 +676,7 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
         is_starter=decision == ChangeOrderDecision.APPROVE
         and co.proposed_by_id == actor.pk
         and not alone,
-        amount_cents=abs(co.amount_cents) if _threshold() else None,
+        amount_cents=rule_amount(co.amount_cents),
         error=ProjectError,
         words="Another board member decides a change order you proposed.",
     )
@@ -622,13 +688,23 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
         CapitalProject.objects.select_for_update().filter(pk=co.project_id).exists()
         if change_order_status(co) != "pending":
             raise ProjectError("This change order is already decided.")
-        if co.project.state not in (ProjectState.APPROVED, ProjectState.IN_PROGRESS):
+        project = CapitalProject.objects.get(pk=co.project_id)
+        if project.state not in OPEN_FOR_CHANGES:
             raise ProjectError("The project is no longer open for changes.")
+        if (
+            decision == ChangeOrderDecision.APPROVE
+            and figures(project)["budget"] + co.amount_cents < 0
+        ):
+            raise ProjectError(
+                "With the changes approved since it was proposed, this one would take the "
+                "budget below zero. Decline it and propose another amount."
+            )
         try:
             with transaction.atomic():
-                ChangeOrderDecision.objects.create(
-                    change_order=co, decision=decision, by=actor, note=note.strip()
-                )
+                if not again:
+                    ChangeOrderDecision.objects.create(
+                        change_order=co, decision=decision, by=actor, note=note.strip()
+                    )
                 if alone and (
                     change_order_status(co) == "pending" or co.proposed_by_id == actor.pk
                 ):
@@ -673,6 +749,22 @@ def link(
     require(actor, "capital_project.manage")
     if kind not in LINK_MODELS:
         raise ProjectError("Choose what to link.")
+    from core.locks import lock
+
+    with transaction.atomic():
+        # One link of a record at a time, whichever project it goes to.
+        lock("capital_project_link", f"{kind}:{object_id}")
+        return _link(
+            _locked(project),
+            kind=kind,
+            object_id=object_id,
+            committed_cents=committed_cents,
+            actor=actor,
+            request=request,
+        )
+
+
+def _link(project, *, kind, object_id, committed_cents, actor, request) -> CapitalProjectLink:
     if project.state == ProjectState.CANCELLED:
         raise ProjectError("A canceled project is kept as it is.")
     obj = LINK_MODELS[kind].objects.filter(pk=object_id).first()
@@ -736,6 +828,7 @@ def unlink(row: CapitalProjectLink, *, actor, request=None) -> CapitalProjectLin
 def my_items(user) -> list:
     from django.urls import reverse
 
+    from core import approval_rules
     from core.my_items import Item
 
     if not can(user, "capital_project.approve"):
@@ -756,6 +849,7 @@ def my_items(user) -> list:
                 nav="capital_projects",
                 icon="wrench",
                 decision=("capital_project", project.pk),
+                seen=approved_version(project),
             )
         )
     for co in (
@@ -766,9 +860,12 @@ def my_items(user) -> list:
         .select_related("project")
         .prefetch_related("decisions")
     ):
-        if change_order_status(co) != "pending" or any(
+        if change_order_status(co) != "pending":
+            continue
+        # Theirs again when they may finish alone what they approved (0.171.5 review).
+        if any(
             d.by_id == user.pk for d in co.decisions.all()
-        ):
+        ) and not approval_rules.could_fall_back(CHANGE_RULE, user, started_at=co.created_at):
             continue
         sign = "+" if co.amount_cents > 0 else "-"
         out.append(

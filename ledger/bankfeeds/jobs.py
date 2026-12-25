@@ -32,17 +32,27 @@ VERBS = {REFRESH: "Reading the account list", SYNC: "Syncing"}
 LABELS = {REFRESH: "Account list read", SYNC: "Sync"}
 RESULT_MINUTES = 60  # how long the page shows a finished job's result
 STALE_MINUTES = 10  # asked this long ago and not done: the worker may be stopped
-_KEY = "bank_feed:job:{feed}"
+_KEY = "bank_feed:job:{feed}:{action}"
 
 
-def _key(feed_id: int) -> str:
-    return _KEY.format(feed=int(feed_id))
+def _key(feed_id: int, action: str) -> str:
+    return _KEY.format(feed=int(feed_id), action=action)
 
 
 def _feed():
     from ledger.bankfeeds import feed
 
     return feed
+
+
+def _held(feed_id: int, action: str) -> dict | None:
+    """What is remembered of this action's last request, one per action."""
+    return cache.get(_key(feed_id, action))
+
+
+def _stale(found: dict) -> bool:
+    age = timezone.now() - found["at"]
+    return bool(found.get("waiting")) and age > datetime.timedelta(minutes=STALE_MINUTES)
 
 
 def ask(
@@ -76,11 +86,11 @@ def ask(
         from ledger.bankfeeds.simplefin import SimpleFINError
 
         raise SimpleFINError("too_many")
-    found = shown(source)
-    if found and found["waiting"] and not found["stale"]:
+    found = _held(source.pk, action)
+    if found and found["waiting"] and not _stale(found):
         return source  # already asked; the worker is on it
     cache.set(
-        _key(source.pk),
+        _key(source.pk, action),
         {"waiting": True, "action": action, "at": timezone.now(), "feed_id": source.pk},
         RESULT_MINUTES * 60,
     )
@@ -100,9 +110,13 @@ def ask(
     def queue():
         from ledger.tasks import bank_feed_run
 
-        bank_feed_run.defer(
-            action=action, actor_id=actor_id, feed_id=feed_id, connection_id=conn_id
-        )
+        try:
+            bank_feed_run.defer(
+                action=action, actor_id=actor_id, feed_id=feed_id, connection_id=conn_id
+            )
+        except Exception:
+            cache.delete(_key(feed_id, action))  # nothing is queued: the next press asks again
+            raise
 
     transaction.on_commit(queue)
     return source
@@ -144,7 +158,7 @@ def run(action: str, actor_id: int, feed_id: int, connection_id: int | None = No
     except PermissionDenied:
         words = "Nothing was done: you no longer have the right to do this."
     cache.set(
-        _key(feed_id),
+        _key(feed_id, action),
         {
             "waiting": False,
             "action": action,
@@ -159,17 +173,16 @@ def run(action: str, actor_id: int, feed_id: int, connection_id: int | None = No
 
 
 def shown(source: FeedConnection | None) -> dict | None:
-    """The connection's newest queued Refresh or Sync, for the page: waiting
-    (stale when the worker has not answered in STALE_MINUTES) or its result."""
+    """The connection's Refresh or Sync for the page: the newest one still
+    waiting, else the newest (stale when the worker has not answered in
+    STALE_MINUTES, or its result)."""
     if source is None:
         return None
-    found = cache.get(_key(source.pk))
-    if not found:
+    held = [h for a in ACTIONS if (h := _held(source.pk, a))]
+    if not held:
         return None
-    at = found.get("at") or timezone.now()
-    stale = bool(found.get("waiting")) and (
-        timezone.now() - at > datetime.timedelta(minutes=STALE_MINUTES)
-    )
+    found = max(held, key=lambda h: (bool(h.get("waiting")) and not _stale(h), h["at"]))
+    stale = _stale(found)
     action = found.get("action", SYNC)
     return {
         **found,

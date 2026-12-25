@@ -397,6 +397,32 @@ def test_gone_devices_are_removed(client, w, push_on, status):
     assert not PushSubscription.objects.unscoped("t").exists()
 
 
+def test_a_job_queued_before_the_board_switched_push_off_sends_nothing(client, w, push_on):
+    """Catch-up #441 F002."""
+    client.force_login(w["owner"])
+    _subscribe(client)
+    FeatureSetting.objects.filter(key="push").update(enabled=False)
+    fake = FakeSender()
+    with mock.patch("comms.push.sender", return_value=fake):
+        counts = push.deliver([w["owner"].pk], title="Update", path="/my-items/")
+    assert fake.sent == [] and counts == {"sent": 0, "failed": 0, "removed": 0}
+    assert PushSubscription.objects.unscoped("t").count() == 1  # kept for a later re-enable
+
+
+def test_the_profile_names_only_the_logins_own_devices(client, w, push_on):
+    """Catch-up #441 F003, F005: the page can tell its own browser from one saved for
+    someone else, or for nobody after a key change."""
+    import hashlib
+
+    mark = hashlib.sha256(ENDPOINT.encode()).hexdigest()
+    client.force_login(w["owner"])
+    _subscribe(client)
+    page = client.get(reverse("my_profile")).content.decode()
+    assert f'data-mine="{mark}"' in page and ENDPOINT not in page
+    client.force_login(w["other"])
+    assert mark not in client.get(reverse("my_profile")).content.decode()
+
+
 def test_other_failures_keep_the_device(client, w, push_on):
     client.force_login(w["owner"])
     _subscribe(client)

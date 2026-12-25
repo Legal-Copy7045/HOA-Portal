@@ -178,10 +178,16 @@ def on_procrastinate_ready(app) -> None:
 ABOUT_ITEMS: dict[str, tuple[str, str]] = {
     "arc_decision": ("arc.Decision", "request"),
     "arc_ack": ("arc.Decision", "request"),  # D-ARC-ACK: approval reminders
+    "arc_request": ("arc.ArcRequest", ""),  # D-SENT-LIST: the other ARC emails
+    "arc_completion": ("arc.ArcRequest", ""),  # is the project finished?
+    "arc_return": ("comms.AfterCommitSend", "target"),  # sent back, or a permit asked for
     "arc_signoff": ("arc.SignoffRequest", "arc_request"),  # 0.109.0: neighbor asks
+    "arc_signoff_closed": ("arc.SignoffRequest", "arc_request"),  # told it went on without them
+    "agenda_topic": ("governance.TopicRequest", ""),  # D-SENT-LIST
     "meeting_notice": ("governance.Meeting", ""),
     "presidents_letter": ("governance.PublishedLetter", "letter"),
     "work_order": ("operations.WorkOrder", ""),
+    "autopay_lapsed": ("payments.PaymentAlert", ""),  # #510
 }
 # Background jobs that send mail about one record: task name -> (keyword
 # argument holding its id, model, path to the underlying item).
@@ -622,6 +628,7 @@ class TestersOnlyBackend(RedirectingBackend):
                 logger.warning("email.not_tagged", extra={"exc_type": type(exc).__name__})
                 tagged = rewritten
             tagged.portal_intended = intended
+            tagged.portal_subject = str(message.subject or "")
             tagged.to, tagged.cc, tagged.bcc = [target], [], []
             tagged.reply_to = portal_reply_to(message)
             # The last word: nothing but the one allowed address is handed on.
@@ -703,6 +710,8 @@ def sms_target(number: str) -> str:
 
 
 def wrap_sms(inner):
+    from dataclasses import replace
+
     from comms.sms import SendResult, SmsProvider
 
     class TestersSmsProvider(SmsProvider):
@@ -717,8 +726,12 @@ def wrap_sms(inner):
             target = sms_target(to)
             if not target:
                 logger.info("testmail.sms_dropped", extra={"count": 1})
-                return SendResult(ok=False)
-            return self.inner.send(target, "[TEST] " + body)
+                return SendResult(ok=False, reason="no_test_phone")
+            result = self.inner.send(target, "[TEST] " + body)
+            return replace(result, redirected=target != to)
+
+        def refusal(self, ref: str) -> str | None:
+            return self.inner.refusal(ref)
 
     return TestersSmsProvider()
 

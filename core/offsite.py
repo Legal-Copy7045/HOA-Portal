@@ -10,14 +10,22 @@ store's error code only, never messages, keys or URLs.
 from __future__ import annotations
 
 import contextlib
+import datetime
+import hashlib
 import re
 import uuid
+
+from django.db import transaction
+from django.utils import timezone
 
 PREFIX = "backups/"
 NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,120}")
 # backup.sh names files "<YYYY-MM-DDTHHMMZ>-<file>".
 STAMP_RE = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{4}Z)-")
 BACKUP_FILES = ("db.dump.enc", "files.tar.enc", "SHA256SUMS", "HMAC-SHA256")
+EXTRA_FILES = ("APP_VERSION", "MANIFEST.json")
+# On a safety backup taken before a restore: never removed by the retention counts.
+KEEP_FILE = "KEEP"
 
 
 class OffsiteError(Exception):
@@ -44,6 +52,49 @@ def bucket() -> str:
     # On a new server, before the database is back, only the recovery kit's
     # copy in .env names the bucket (D137, BACKUP_S3_READ_*).
     return _setting("BACKUP_S3_BUCKET") or _setting("BACKUP_S3_READ_BUCKET")
+
+
+LOCK_BEAT = "offsite_lock"
+LOCK_FOR = "offsite_lock_for_"  # + which bucket the proof is of
+LOCK_UNPROVEN = "offsite_lock_unproven"  # the last check could not tell
+
+
+def lock_place() -> str:
+    """The storage in use, as a proof names it. Taken before a check starts:
+    the settings may change while it runs."""
+    where = f"{endpoint()}|{bucket()}"
+    return LOCK_FOR + hashlib.sha256(where.encode()).hexdigest()[:12]
+
+
+def record_lock_check(locked: bool | None, place: str) -> None:
+    """Keep the result of a lock check of ``place`` (``lock_place``): proven, not
+    locked, or (None) one that could not tell, which leaves the last proof and
+    says so. The day and the place are written together, one check at a time."""
+    from core.locks import lock
+    from core.models import Heartbeat
+
+    now = timezone.now()
+    if locked is None:
+        Heartbeat.objects.update_or_create(name=LOCK_UNPROVEN, defaults={"at": now})
+        return
+    with transaction.atomic():
+        lock(Heartbeat, LOCK_BEAT)
+        Heartbeat.objects.filter(name__startswith=LOCK_BEAT).delete()
+        if locked:
+            for name in (LOCK_BEAT, place):
+                Heartbeat.objects.create(name=name, at=now)
+
+
+def lock_proof() -> tuple[datetime.datetime | None, bool]:
+    """(when this bucket's lock was last proven, whether a later check could
+    not tell). A proof of another bucket, used before, counts for nothing; one
+    from before the bucket was kept with it (0.171.3) counts."""
+    from core.models import Heartbeat
+
+    beats = dict(Heartbeat.objects.filter(name__startswith=LOCK_BEAT).values_list("name", "at"))
+    of = [name for name in beats if name.startswith(LOCK_FOR)]
+    at = beats.get(LOCK_BEAT) if not of or lock_place() in of else None
+    return at, LOCK_UNPROVEN in beats
 
 
 def endpoint() -> str:
@@ -161,6 +212,19 @@ def push(name: str, stream) -> int:
 
 def stamps(read_only: bool = False) -> list[str]:
     """Stamps of complete backups (all four files present), oldest first."""
+    return stamps_and_kept(read_only)[0]
+
+
+def stamps_and_kept(read_only: bool = False) -> tuple[list[str], frozenset[str]]:
+    """The complete backups' stamps, oldest first, and those of them that are
+    safety backups (``KEEP_FILE``)."""
+    whole, kept, _parts = listed(read_only)
+    return whole, kept
+
+
+def listed(read_only: bool = False) -> tuple[list[str], frozenset[str], list[str]]:
+    """``stamps_and_kept``, and the stamps of which only a part is there: a removal or an
+    upload that stopped half way. One marked as a safety backup is never among those."""
     client = _reader(read_only)
     found: dict[str, set[str]] = {}
     try:
@@ -174,7 +238,15 @@ def stamps(read_only: bool = False) -> list[str]:
                     found.setdefault(match.group(1), set()).add(name[match.end() :])
     except Exception as exc:
         raise OffsiteError(f"Off-site listing failed: {_code(exc)}") from exc
-    return sorted(s for s, files in found.items() if set(BACKUP_FILES) <= files)
+    whole = sorted(s for s, files in found.items() if set(BACKUP_FILES) <= files)
+    parts = sorted(
+        s
+        for s, files in found.items()
+        if not set(BACKUP_FILES) <= files
+        and KEEP_FILE not in files
+        and files & {*BACKUP_FILES, *EXTRA_FILES}
+    )
+    return whole, frozenset(s for s in whole if KEEP_FILE in found[s]), parts
 
 
 def reachable() -> None:
@@ -189,13 +261,18 @@ def reachable() -> None:
 
 
 def inventory(
-    known_versions: dict[str, str] | None = None, limit: int = 60, read_only: bool = False
+    known_versions: dict[str, str] | None = None,
+    limit: int = 60,
+    read_only: bool = False,
+    older: list[str] | None = None,
 ) -> list[dict]:
-    """Complete backups in the bucket, newest first (at most ``limit``), for
+    """Complete backups in the bucket, newest first (at most ``limit``, and
+    every safety backup), for
     Backups -> Restore from a backup (D98): stamp, total size in KB and the
     release label from its APP_VERSION object (fetched once per backup; the
     ones already known are passed in). The label is not covered by the keyed
-    checksum: it is shown cleaned and checked again before a restore."""
+    checksum: it is shown cleaned and checked again before a restore.
+    ``older`` collects the stamps past the limit, which Backup schedule counts (#590)."""
     import io
 
     client = _reader(read_only)
@@ -215,7 +292,10 @@ def inventory(
     known = known_versions or {}
     rows = []
     complete = sorted((s for s, f in found.items() if set(BACKUP_FILES) <= set(f)), reverse=True)
-    for stamp in complete[:limit]:
+    # A safety backup is listed however old, as on the server (review SIR-704).
+    if older is not None:
+        older += [s for s in complete[limit:] if KEEP_FILE not in found[s]]
+    for stamp in complete[:limit] + [s for s in complete[limit:] if KEEP_FILE in found[s]]:
         files = found[stamp]
         version = known.get(stamp, "")
         if not version and "APP_VERSION" in files:
@@ -224,7 +304,14 @@ def inventory(
                 fetch(f"{stamp}-APP_VERSION", buf, read_only=read_only)
             version = re.sub(r"[^a-z0-9.-]", "", buf.getvalue()[:64].decode("ascii", "ignore"))
         size_kb = sum(size for name, size in files.items() if name in BACKUP_FILES) // 1024
-        rows.append({"stamp": stamp, "size_kb": size_kb, "version": version[:48]})
+        rows.append(
+            {
+                "stamp": stamp,
+                "size_kb": size_kb,
+                "version": version[:48],
+                "kept": KEEP_FILE in files,
+            }
+        )
     return rows
 
 
@@ -248,16 +335,40 @@ def lock_probe() -> bool:
         client.put_object(Bucket=bucket_name, Key=key, Body=b"lock probe: no data\n")
     except Exception as exc:
         raise OffsiteError(f"Could not write to the bucket: {_code(exc)}") from exc
-    # A refusal is what a lock should do; either way, check what survived.
-    with contextlib.suppress(Exception):
+    refused = ""
+    # A refusal naming a lock is what a lock should do; any other failure
+    # (the network, a wrong key) proves nothing (CodeRabbit sweep). Either
+    # way, check what survived.
+    try:
         client.delete_object(Bucket=bucket_name, Key=key)
+    except Exception as exc:
+        refused = _code(exc)
+        if not _refused_by_lock(refused):
+            raise OffsiteError(
+                f"Could not test the lock: the delete failed for another reason ({refused})."
+            ) from exc
     try:
         client.head_object(Bucket=bucket_name, Key=key)
     except Exception as exc:
         if _code(exc) in {"404", "NoSuchKey", "NotFound"}:
             return False
         raise OffsiteError(f"Could not check the probe file: {_code(exc)}") from exc
+    if refused in _NO_REASON:
+        # The same answer comes from the key's own rights, which can also differ from folder
+        # to folder (#520): only a number of days the bucket reports shows a lock.
+        from core import credential_checks
+
+        if not credential_checks.lock_state(client, bucket_name).startswith("on: "):
+            raise OffsiteError(
+                "Could not test the lock: the delete was refused without a reason, and that can "
+                "be a lock or only this key's rights. The bucket reports no number of days it "
+                "keeps files. Look at the bucket's lock rules on the provider's dashboard."
+            )
     return True
+
+
+# Refusals that do not say why: a lock, or a key without the right to delete.
+_NO_REASON = frozenset({"AccessDenied", "403"})
 
 
 # The answers a bucket gives when its lock (or a policy) keeps an object: AWS
@@ -270,19 +381,76 @@ def _refused_by_lock(code: str) -> bool:
     return code in _LOCK_REFUSALS or "Lock" in (code or "")
 
 
+# A store without versions, or a key that may not list them.
+_NO_VERSION_LIST = frozenset({"NotImplemented", "501", "MethodNotAllowed", "AccessDenied", "403"})
+
+
+def _versions(client, key: str) -> list[str | None]:
+    """The stored versions of one object; empty when nothing is stored under the
+    name. A bucket with S3 Object Lock keeps versions: deleting the name alone only
+    hides them (and the backup would then never be listed for removal again), so
+    where they can't be listed the object itself says which version it is. ``None``:
+    a store without versions. Any other error is raised, for the next run to retry."""
+    out: list[str | None] = []
+    try:
+        pages = client.get_paginator("list_object_versions").paginate(Bucket=bucket(), Prefix=key)
+        for page in pages:
+            for row in (*page.get("Versions", []), *page.get("DeleteMarkers", [])):
+                if row["Key"] == key:  # "null": stored before the bucket kept versions
+                    out.append(row.get("VersionId") or None)
+    except Exception as exc:
+        if _code(exc) not in _NO_VERSION_LIST:
+            raise
+        return _stored_version(client, key)
+    return out
+
+
+def _stored_version(client, key: str) -> list[str | None]:
+    try:
+        head = client.head_object(Bucket=bucket(), Key=key)
+    except Exception as exc:
+        if _code(exc) in ("404", "NoSuchKey", "NotFound"):
+            return []
+        raise
+    return [head.get("VersionId") or None]
+
+
+def _delete(client, key: str) -> bool | None:
+    """Whether the object is really gone (False: only hidden, still stored; None:
+    there was none)."""
+    gone = None
+    done: set[str | None] = set()
+    # Again until nothing new is found: where the versions can't be listed, only the
+    # newest one shows itself, and deleting it brings the one before into view.
+    while versions := [v for v in _versions(client, key) if v not in done]:
+        for version in versions:
+            which = {"VersionId": version} if version else {}
+            answer = client.delete_object(Bucket=bucket(), Key=key, **which)
+            hidden = not version and isinstance(answer, dict) and answer.get("DeleteMarker")
+            gone = gone is not False and not hidden
+            done.add(version)
+        if None in versions:  # a store without versions: one name, one object
+            break
+    return gone
+
+
 def remove_backup(stamp: str) -> tuple[int, int]:
     """Delete one backup's objects (retention, D118). Returns (removed, refused
-    by the bucket's lock) as 0 or 1 each. A well-formed stamp only; a refusal
-    is left alone."""
+    by the bucket's lock) as 0 or 1 each: a backup still stored behind a
+    delete marker counts as refused. A well-formed stamp only; a refusal is
+    left alone."""
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{4}Z", stamp or ""):
         raise OffsiteError("Bad backup stamp.")
     client = _client()
     removed = refused = 0
-    for name in (*BACKUP_FILES, "APP_VERSION"):
+    for name in (*BACKUP_FILES, *EXTRA_FILES):
         key = f"{PREFIX}{stamp}-{name}"
         try:
-            client.delete_object(Bucket=bucket(), Key=key)
-            removed += 1
+            gone = _delete(client, key)
+            if gone:
+                removed += 1
+            elif gone is False:
+                refused += 1
         except Exception as exc:
             if _refused_by_lock(_code(exc)):
                 refused += 1

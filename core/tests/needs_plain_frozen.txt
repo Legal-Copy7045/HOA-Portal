@@ -26,6 +26,7 @@ comms/inbox_reader.py | re-enter the password on Keys and connections (Associati
 comms/inbox_reader.py | test the connection again on Keys and connections (Association inbox)
 comms/inbox_tags.py | ” is archived: unarchive it in Community settings.
 comms/papermail_views.py | Chosen on Print and mail service.
+comms/postgrid.py | PostGrid could not use the association's return address: check it on L
 comms/postgrid.py | PostGrid refused the API key (wrong or revoked): make a new key in Pos
 comms/postgrid.py | no PostGrid API key is set: a sysadmin enters it on Keys and connectio
 comms/postgrid.py | the saved key does not look like a PostGrid API key (test_sk_... or li
@@ -105,6 +106,9 @@ core/make_production.py | After the switch, enter the live restricted key on Key
 core/management/commands/testcopy_seal.py | No test box public key on Keys and connections.
 core/record_chain.py | Nothing was repaired automatically. Follow the incident response proce
 core/role_map.py | every key and connection change on Keys and connections (pins and swit
+core/service_bills.py | Cloudflare refused the billing token. It needs the account permission 
+core/service_bills.py | Twilio refused the saved keys. Its test credentials can't read a bill;
+core/service_bills.py | {name} refused the saved key. Check it on Keys and connections.
 core/testcopy_tasks.py | Paste the test box's public key on Keys and connections first.
 core/testcopy_tasks.py | Set production's copy-signing key first (on Keys and connections).
 core/views.py | Check the email settings on Keys and connections (see Outgoing email b
@@ -131,7 +135,6 @@ ledger/models.py | No monthly amount is set in Community settings
 ledger/services.py | Set the late fee amount (with its citation) in Community settings firs
 ledger/services.py | Set the monthly {term} amount (with its citation) in Community setting
 ledger/services.py | The document seal could not be applied; nothing was issued. Check the 
-operations/declarations.py | The declarations page is attached. AI reading is off (no AI key on Key
 operations/finance_views.py | The server's vendor document key is not set up, so the form can't be s
 operations/vendor_crypto.py | This document can't be opened with the server's document key. The key 
 operations/vendor_crypto.py | Vendor documents can't be stored or opened: the server's document key 

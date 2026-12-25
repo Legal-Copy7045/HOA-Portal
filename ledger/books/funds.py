@@ -271,7 +271,10 @@ def save_account(
         raise BooksError("Choose the fund this account belongs to.")
     if is_primary and fund != Fund.OPERATING:
         raise BooksError("The primary account (where deposits go) must be an operating account.")
+    from ledger.books import periods
+
     with transaction.atomic():
+        periods.lock_books()
         existing = (
             BankAccountSetup.objects.select_for_update().filter(connection=connection).first()
         )
@@ -299,16 +302,36 @@ def save_account(
         from ledger import chart
 
         try:
-            gl = chart.claim(
+            claimed = chart.claim(
                 gl,
                 kind="asset",
                 fund=fund,
                 previous=existing.gl_account if existing is not None else "",
                 actor=actor,
                 request=request,
-            ).label
+            )
         except chart.ChartError as exc:
             raise BooksError(str(exc)) from exc
+        if claimed.kind != "asset":
+            # A bank account's chart account holds cash (CodeRabbit sweep):
+            # never an income, expense or equity account.
+            raise BooksError(
+                f"{claimed.label} is not an asset account: "
+                "pick or add a cash account for this bank."
+            )
+        gl = claimed.label
+        if (
+            existing is not None
+            and existing.gl_account
+            and chart.canonical(existing.gl_account) != gl
+            and _locked_by_close(books_start())
+        ):
+            # Its opening balance and every match would move there in the closed
+            # figures, while its codings stay (a rename of the account is fine).
+            raise BooksError(
+                "A month is closed: the chart account of a bank account cannot change. Reopen "
+                "the months first, or rename the account in the chart."
+            )
         if is_primary:
             for other in BankAccountSetup.objects.exclude(connection=connection).filter(
                 is_primary=True

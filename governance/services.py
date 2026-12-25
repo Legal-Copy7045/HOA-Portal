@@ -4,7 +4,7 @@ import datetime
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -632,6 +632,11 @@ def upload_minutes(meeting, *, file, title="", actor, request=None):
     return document
 
 
+# The note on a version the agenda's ``publish`` filed itself; a file the board adds says
+# something else.
+REPUBLISHED = "Republished"
+
+
 def minutes_approval(meeting):
     """The board's approval of the meeting's minutes as they stand now (the
     attached document's current version), or None while they are a draft. A
@@ -643,28 +648,42 @@ def minutes_approval(meeting):
     with system_access("minutes approval status"):
         from documents.models import Document
 
-        current = (
+        current, sha256, note = (
             Document.objects.filter(pk=meeting.minutes_document_id)
-            .values_list("current_version_id", flat=True)
+            .values_list("current_version_id", "current_version__sha256", "current_version__note")
             .first()
-        )
+        ) or (None, "", "")
     if current is None:
         return None
+    same = Q(version_id=current)
+    if note == REPUBLISHED:  # the very file the board approved, put back by the portal (#590)
+        same |= Q(version__sha256=sha256)
     return (
         MinutesApproval.objects.filter(
-            meeting=meeting, document_id=meeting.minutes_document_id, version_id=current
+            same, meeting=meeting, document_id=meeting.minutes_document_id
         )
         .select_related("recorded_by")
         .first()
     )
 
 
-def approve_minutes(meeting, *, approved_on=None, note="", version_id=None, actor, request=None):
+def approve_minutes(
+    meeting,
+    *,
+    approved_on=None,
+    note="",
+    version_id=None,
+    live_majority=False,
+    actor,
+    request=None,
+):
     """Record that the board approved the meeting's attached minutes: the
     version the board member read (``version_id``, from the form), refused
     if another version has been published since (fixres BUG-006); internal
-    callers may leave it out for the current version. A board decision: the
-    manager may attach drafts but not approve them (SEC-003). Append-only
+    callers may leave it out for the current version. Minutes written at a
+    live meeting are approved by the board's majority there, so only their
+    own publishing step (``live_majority``) records their first approval. A
+    board decision: the manager may attach drafts but not approve them (SEC-003). Append-only
     and audited."""
     from governance.models import MinutesApproval
 
@@ -674,6 +693,14 @@ def approve_minutes(meeting, *, approved_on=None, note="", version_id=None, acto
     from governance import live_meeting
 
     live_meeting.refuse_minutes_with_disputes(meeting, GovernanceError)
+    if not live_majority:
+        from governance.models import LiveMinutes
+
+        if LiveMinutes.objects.filter(meeting=meeting, published_at__isnull=True).exists():
+            raise GovernanceError(
+                "These minutes were written at a live meeting: each board member approves "
+                "them on the meeting's minutes page, and a majority publishes them."
+            )
     with transaction.atomic():
         current = Meeting.objects.select_for_update().get(pk=meeting.pk)
         if not current.minutes_document_id:
@@ -1422,18 +1449,24 @@ def open_vote(vote: Vote, *, opens_at=None, closes_at=None, actor, request=None)
             homes_not_counted=owned_homes.uncounted_homes(),
             rules_citation=f"Quorum: {q_cite or 'no citation'}; pass: {p_cite or 'no citation'}",
         )
-    Vote.objects.filter(pk=vote.pk).update(**fields)
-    record_event(
-        "vote.opened",
-        actor=actor,
-        request=request,
-        target=vote,
-        metadata={"kind": vote.kind, "open_days": _open_days(fields)},
-    )
-    vote.refresh_from_db()
     from governance import vote_documents
 
-    vote_documents.freeze(vote)  # D120: what voters see is fixed now
+    # Together: a vote never opens without the documents it lists.
+    with vote_documents.opened_whole(vote):
+        if not Vote.objects.filter(pk=vote.pk, status=VoteStatus.DRAFT).update(**fields):
+            raise GovernanceError("Only a draft vote can be opened.")
+        record_event(
+            "vote.opened",
+            actor=actor,
+            request=request,
+            target=vote,
+            metadata={"kind": vote.kind, "open_days": _open_days(fields)},
+        )
+        vote.refresh_from_db()
+        try:
+            vote_documents.freeze(vote)  # D120: what voters see is fixed now
+        except vote_documents.VoteDocumentError as exc:
+            raise GovernanceError(str(exc)) from exc
     if vote.kind == VoteKind.FORMAL and not statute_rules.on_amendment_ballot(vote):
         # A question of an amendment ballot: the ballot sends one email per
         # owner and one letter per home for all its questions (amendments.py).
@@ -1652,6 +1685,7 @@ def tell_co_owners(
             "home voted is not shown here.\n\n"
             f"{link}\n\n-- \n{settings.SITE_NAME}"
         ),
+        about=("vote_cast", target.pk),
     )
     record_event(
         "vote.co_owners_told",

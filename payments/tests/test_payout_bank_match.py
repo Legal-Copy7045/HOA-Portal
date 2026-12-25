@@ -37,7 +37,9 @@ def _deposit(conn, n, cents, days_ago):
 
 @pytest.fixture
 def conn():
-    return bank.add_file_account(display_name="Operating", actor=make_member(board=True))
+    account = bank.add_file_account(display_name="Operating", actor=make_member(board=True))
+    _deposit(account, 0, 25, 60)  # the feed goes back further than any payout here
+    return account
 
 
 def test_no_bank_feed_means_nothing_to_compare():

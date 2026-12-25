@@ -31,6 +31,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import io
+import itertools
 from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -40,6 +41,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from core.policy import SYSTEM, require
+from documents.validation import ARCHIVE_ERRORS
 from ledger.bankfeeds import csvfile, ofx
 from ledger.bankfeeds.base import (
     BalanceInfo,
@@ -100,7 +102,7 @@ def _user(actor):
 def ai_ready() -> bool:
     from core import ai
 
-    return bool(ai.api_key())
+    return ai.papers_ready()
 
 
 @dataclass
@@ -180,32 +182,58 @@ def _cell_text(value) -> str:
             exact = Decimal(repr(value))
         except InvalidOperation:
             return ""
+        if abs(exact) >= 10**20:  # no money: a long number typed as one
+            return format(exact, "f") if exact.is_finite() and exact.adjusted() < 60 else ""
         cents = exact.quantize(Decimal("0.01"))
         return format(cents if abs(exact - cents) < Decimal("0.00000001") else exact, "f")
     return str(value)[:500]
 
 
-def xlsx_rows(data: bytes) -> list[list[str]]:
-    """The first sheet's rows as text (header first), capped."""
-    import zipfile
+# What a damaged workbook raises; broken XML is a SyntaxError.
+_NOT_A_WORKBOOK = (
+    *ARCHIVE_ERRORS,
+    KeyError,
+    IndexError,
+    TypeError,
+    AttributeError,
+    SyntaxError,
+    ArithmeticError,
+)
+_UNREADABLE = "The file is not a readable Excel workbook."
+EXCEL_ROWS = 1_048_576  # the most a real sheet has; a made-up row number stops here
+HEAD_ROWS = 100
+
+
+def xlsx_rows(data: bytes, *, head: bool = False) -> list[list[str]]:
+    """The first sheet's rows as text (header first), capped. ``head``: only
+    the first line that isn't blank, looked for near the top."""
 
     from openpyxl import load_workbook
 
     try:
         book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-    except (zipfile.BadZipFile, KeyError, ValueError, OSError, TypeError) as exc:
-        raise BankFeedError("The file is not a readable Excel workbook.") from exc
+    except _NOT_A_WORKBOOK as exc:
+        raise BankFeedError(_UNREADABLE) from exc
     try:
         sheet = book.worksheets[0] if book.worksheets else None
         if sheet is None:
             raise BankFeedError("The workbook has no sheet.")
         rows: list[list[str]] = []
-        for raw in sheet.iter_rows(values_only=True, max_col=MAX_COLUMNS):
+        most = HEAD_ROWS if head else EXCEL_ROWS
+        for raw in sheet.iter_rows(values_only=True, max_row=most, max_col=MAX_COLUMNS):
             if len(rows) > MAX_ROWS:
                 raise BankFeedError("The file has too many lines.")
+            if not any(v is not None for v in raw):
+                continue
             cells = [_cell_text(v) for v in raw[:MAX_COLUMNS]]
             if any(c.strip() for c in cells):
                 rows.append(cells)
+                if head:
+                    return rows
+    except _NOT_A_WORKBOOK as exc:
+        if isinstance(exc, BankFeedError):
+            raise
+        raise BankFeedError(_UNREADABLE) from exc
     finally:
         book.close()
     if len(rows) < 2:
@@ -499,18 +527,16 @@ def parse_pdf_reading(result: dict) -> dict:
 # --- Preview -----------------------------------------------------------------------------
 
 
-def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> None:
-    """Replace the draft lines and flag duplicates (D123, owner 2026-11-29).
+def _repeats(conn, lines) -> list[tuple[int | None, str]]:
+    """For each line, the line already in the account it repeats and how
+    ("same", "possible" or "") (D123, owner 2026-11-29).
 
     A duplicate is the same bank id, or the same account, posted date,
     amount, description and check number, counted: two identical $40 lines
     on one day in the file and one already in the books give one duplicate
     and one new line. The same amount and text on another date is never a
     duplicate. A line with the same date and amount as a SimpleFIN line
-    whose text differs is a *possible* duplicate. Duplicates start unticked
-    and are shown; a person decides each one."""
-    imp.lines.all().delete()
-    conn = imp.connection
+    whose text differs is a *possible* duplicate."""
     existing = BankTransaction.objects.filter(connection=conn, void__isnull=True)
     by_id = dict(
         existing.filter(bank_id__in=[x.bank_id for x in lines]).values_list("bank_id", "pk")
@@ -536,9 +562,8 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
                 return pk
         return None
 
-    rows, dups = [], 0
+    out: list[tuple[int | None, str]] = []
     for x in lines:
-        kind = ""
         dup = by_id.get(x.bank_id)
         if dup is not None and dup in taken:
             dup = None
@@ -547,11 +572,22 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
         else:
             key = (x.posted_on, x.amount_cents, x.description.casefold(), x.check_number)
             dup = take(by_text[key])
-        if dup is not None:
-            kind = "same"
-        else:
+        out.append((dup, "same" if dup is not None else ""))
+    # Only then the possible ones: a feed line that another line repeats exactly is
+    # never taken by one that only has its date and amount.
+    for i, x in enumerate(lines):
+        if out[i][0] is None:
             dup = take(by_feed[(x.posted_on, x.amount_cents)])
-            kind = "possible" if dup is not None else ""
+            out[i] = (dup, "possible" if dup is not None else "")
+    return out
+
+
+def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> None:
+    """Replace the draft lines and flag duplicates (``_repeats``). They start
+    unticked and are shown; a person decides each one."""
+    imp.lines.all().delete()
+    rows, dups = [], 0
+    for x, (dup, kind) in zip(lines, _repeats(imp.connection, lines), strict=True):
         dups += dup is not None
         closed = _closed_problem(x.posted_on)
         rows.append(
@@ -578,24 +614,56 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
     imp.save(update_fields=["status", "skipped", "duplicates", "mapping"])
 
 
-def _recheck_closed_months(imp: StatementImport) -> None:
+REOPENED = (
+    "A month in this statement was reopened: its lines are checked now. Check them, then import."
+)
+CLOSED_MONTH = "In a closed month: the board reopens it first (Month and year close)"
+
+
+def recheck_closed_months(imp: StatementImport) -> int:
     """A month may have closed since the preview was built (BUG-010): its
-    lines get the closed-month problem now, so the preview shows which ones
-    and the commit is refused until they are unticked."""
+    ticked lines get the closed-month problem now, so the preview shows which ones
+    and the commit is refused until they are unticked. One reopened since
+    loses the problem, and its lines left out for it are ticked again unless
+    they repeat a line that is here by now; returns how many."""
+    ticked = 0
     with transaction.atomic():
         imp = _open(imp)
-        for line in imp.lines.filter(problem=""):
+        reopened = [
+            line
+            for line in imp.lines.filter(problem=CLOSED_MONTH)
+            if not _closed_problem(line.posted_on)
+        ]
+        found = {}
+        if any(not line.include and line.duplicate_of_id is None for line in reopened):
+            every = list(imp.lines.all())
+            found = {x.pk: r for x, r in zip(every, _repeats(imp.connection, every), strict=True)}
+        for line in reopened:
+            line.problem = ""
+            if not line.include and line.duplicate_of_id is None:
+                # Lines may have come in since the preview was built.
+                line.duplicate_of_id, line.duplicate_kind = found[line.pk]
+                if line.duplicate_of_id is None:
+                    line.include = True
+                    ticked += 1
+                else:
+                    imp.duplicates += 1
+                    imp.save(update_fields=["duplicates"])
+            line.save(update_fields=["problem", "include", "duplicate_of", "duplicate_kind"])
+        # One a person left out stays as they left it, also once the month reopens.
+        for line in imp.lines.filter(problem="", include=True):
             problem = _closed_problem(line.posted_on)
             if problem:
                 line.problem = problem
                 line.save(update_fields=["problem"])
+    return ticked
 
 
 def _closed_problem(day: datetime.date) -> str:
     from ledger.books.periods import is_closed
 
     if is_closed(day):
-        return "In a closed month: the board reopens it first (Month and year close)"
+        return CLOSED_MONTH
     return ""
 
 
@@ -703,6 +771,13 @@ def start(
         raise BankFeedError("Choose a CSV, Excel (.xlsx), OFX, QFX or PDF statement.")
     if upload.size > MAX_BYTES[ext]:
         raise BankFeedError("The file is too large for a bank statement.")
+    from core import ai
+
+    if ext == "pdf" and ai.papers_stopped():
+        raise BankFeedError(
+            f"{ai.NOT_CONFIRMED} Until then, download the statement as CSV or Excel from the "
+            "bank's website and import that."
+        )
     if ext == "pdf" and not ai_ready():
         raise BankFeedError(
             "Reading a PDF statement needs the Gemini key: a sysadmin adds it on "
@@ -745,8 +820,8 @@ def start(
     try:
         _read(imp, actor=actor)
     except BankFeedError:
-        if kind != ImportKind.CSV and kind != ImportKind.XLSX:
-            discard(imp, actor=actor, request=request)
+        # Nothing in it can be read, so no unfinished import is left behind.
+        discard(imp, actor=actor, request=request)
         raise
     return StatementImport.objects.get(pk=imp.pk)
 
@@ -800,7 +875,7 @@ def queue_read(imp: StatementImport, *, actor):
 def read_run(imp: StatementImport):
     from core import background
 
-    return background.latest(READ_RUN, str(imp.pk)) if imp.kind == ImportKind.PDF else None
+    return background.find(READ_RUN, str(imp.pk)) if imp.kind == ImportKind.PDF else None
 
 
 def read_on_worker(imp: StatementImport, *, actor) -> str:
@@ -827,6 +902,8 @@ def _read(imp: StatementImport, *, actor) -> None:
         try:
             reading = parse_pdf_reading(ai.read_bank_statement(file_bytes(imp)))
         except ai.AIError as exc:
+            if ai.papers_stopped():
+                raise BankFeedError(f"{exc} Until then, import a CSV or Excel file.") from exc
             raise BankFeedError(f"{exc} Try again, or import a CSV or Excel file instead.") from exc
         if not reading["lines"]:
             raise BankFeedError("No transactions could be read from the PDF.")
@@ -908,7 +985,11 @@ def set_included(imp: StatementImport, line_ids, *, actor) -> None:
             include = line.pk in wanted
             if include != line.include:
                 line.include = include
-                line.save(update_fields=["include"])
+                # Left out by a person, not by the closed month: it stays out when
+                # the month reopens (recheck_closed_months).
+                if not include and line.problem == CLOSED_MONTH:
+                    line.problem = ""
+                line.save(update_fields=["include", "problem"])
 
 
 def set_figures(
@@ -934,7 +1015,10 @@ def set_figures(
                 problem = "Outside the statement period"
             else:
                 problem = ""
-            problem = problem or _closed_problem(line.posted_on)
+            # Only a line that would be imported: one a person left out stays out
+            # when its month reopens (recheck_closed_months).
+            if not problem and (line.include or line.problem == CLOSED_MONTH):
+                problem = _closed_problem(line.posted_on)
             if problem != line.problem:
                 line.problem = problem
                 line.include = line.include and not problem
@@ -1025,11 +1109,13 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
     """A person confirms the preview: the included lines are stored as one
     append-only batch. Warnings (wrong period, overlap, mostly duplicates,
     dates read one of two ways) must be confirmed explicitly."""
+    from documents.add_document import record_saved
     from ledger.bankfeeds import services
     from ledger.bankfeeds.models import ImportBatch
 
     require(actor, "bank_feed.import")
-    _recheck_closed_months(imp)
+    if recheck_closed_months(imp):
+        raise BankFeedError(REOPENED)
     with transaction.atomic():
         # The lock month close takes: no month closes while the lines go in.
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
@@ -1101,6 +1187,7 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
         imp.committed_at = timezone.now()
         imp.new_lines = new
         imp.save(update_fields=["status", "committed_by", "committed_at", "new_lines"])
+        record_saved(imp, actor=_user(actor), request=request)
     if new:
         services._apply_coding_rules()
     record_event(
@@ -1121,6 +1208,19 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
     return {"new": new, "seen": seen, "skipped": imp.skipped, "duplicates": imp.duplicates}
 
 
+def _oldest_first(rows) -> bool | None:
+    """Whether the file lists its lines oldest first. Lines all of one day say
+    nothing by their dates: their running balance decides, or nothing does."""
+    if rows[0].posted_on != rows[-1].posted_on:
+        return rows[0].posted_on < rows[-1].posted_on
+    if any(r.balance_cents is None for r in rows):
+        return None
+    pairs = list(itertools.pairwise(rows))
+    down = all(a.balance_cents + b.amount_cents == b.balance_cents for a, b in pairs)
+    up = all(b.balance_cents + a.amount_cents == a.balance_cents for a, b in pairs)
+    return down if down != up else None
+
+
 def _closing_balance(imp: StatementImport, lines) -> BalanceInfo | None:
     """The balance the statement shows at its end: a PDF's or OFX's closing
     balance; for CSV and Excel the balance column of the last day's last
@@ -1132,7 +1232,9 @@ def _closing_balance(imp: StatementImport, lines) -> BalanceInfo | None:
     if not with_balance or len(rows) < 2:
         return None
     last_day = max(r.posted_on for r in rows)
-    ascending = rows[0].posted_on <= rows[-1].posted_on
+    ascending = _oldest_first(rows)
+    if ascending is None:
+        return None
     edge = rows[-1] if ascending else rows[0]
     if edge.posted_on != last_day or edge.balance_cents is None:
         return None

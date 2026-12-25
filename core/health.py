@@ -163,7 +163,7 @@ def _errors():
 def _email():
     from django.core.cache import cache
 
-    from comms import email_api
+    from comms import email_api, email_backup
     from core.email import FAILURE_CACHE_KEY
 
     api = email_api.selected()
@@ -172,9 +172,12 @@ def _email():
     via = f" (through {api.LABEL})" if api is not None else ""
     failed = cache.get(FAILURE_CACHE_KEY)
     if not failed:
+        problem = email_backup.health_problem()
+        if problem:
+            return False, problem
         return True, f"No send failures in the last day{via}"
     when, kind = failed
-    words = api.FAILURE_WORDS.get(kind) if api is not None else ""
+    words = email_api.failure_words(kind)
     return (
         False,
         f"Sending failed at {when[:16].replace('T', ' ')} UTC: "
@@ -187,11 +190,7 @@ def _backups():
     from core.models import Heartbeat
 
     beats = dict(Heartbeat.objects.filter(name__startswith="backup_").values_list("name", "at"))
-    beats.update(
-        Heartbeat.objects.filter(name__in=["offsite_lock", RESTORE_DRILL_BEAT]).values_list(
-            "name", "at"
-        )
-    )
+    beats.update(Heartbeat.objects.filter(name=RESTORE_DRILL_BEAT).values_list("name", "at"))
     now = timezone.now()
     production = settings.DEPLOYMENT_STAGE == "production"
 
@@ -222,8 +221,10 @@ def _backups():
     if remote is None or remote > BACKUP_STALE_HOURS:
         when = "never" if remote is None else f"{remote} hours ago"
         return False, f"Last backup {local} h ago, but off-site copy {when}"
-    lock = beats.get("offsite_lock")
+    lock, unproven = offsite.lock_proof()
     locked = f"lock verified {timezone.localdate(lock):%b %-d}" if lock else "lock not verified"
+    if unproven:
+        locked += " (the last check could not tell)"
     detail = f"Last backup {local} h ago; off-site {remote} h ago, {locked}; {drill}"
     if production and drill_late:
         return False, (
@@ -425,6 +426,24 @@ EGRESS_PROBLEMS = {
 }
 
 
+def _tunnel_software():
+    """The tunnel connector's version and health (D-TUNNEL-GUARD): connected,
+    not held back from a new version, and not near the end of Cloudflare's
+    one-year support (core/tunnel_status.py)."""
+    from core import tunnel_status
+
+    return tunnel_status.check()
+
+
+def _server_updates():
+    """The server's own software (D-UPDATES): the guarded weekly update of
+    Docker and Falco, Ubuntu's automatic security updates and the service
+    images (core/updates_panel.py)."""
+    from core import updates_panel
+
+    return updates_panel.check()
+
+
 def _egress_firewall():
     """The outbound firewall for the containers (D101): the VM agent reports
     hoa-egress-firewall's state each minute (like the tunnel network, D91).
@@ -533,6 +552,8 @@ CHECKS = [
     ("record_chain", "Records integrity", _record_chain),
     ("memory", "Server memory", _memory),
     ("tunnel_network", "Tunnel network", _tunnel_network),
+    ("tunnel_software", "Tunnel software", _tunnel_software),
+    ("server_updates", "Server updates", _server_updates),
     ("egress_firewall", "Outbound firewall", _egress_firewall),
     ("reboot_required", "Server restart", _reboot_required),
     ("connections", "Database connections", _connections),
@@ -556,9 +577,11 @@ def clear(key: str) -> None:
     if key not in CLEARABLE:
         raise ValueError("That check cannot be cleared.")
     if key == "email":
+        from comms import email_backup
         from core.email import clear_failure
 
         clear_failure()
+        email_backup.clear()
     elif key == "jobs":
         from core import job_health
 
@@ -651,12 +674,16 @@ def _transition(r: Result, state: str) -> None:
 def alert(results: list[Result], *, now=None) -> int:
     """Email the sysadmins about changes. Returns the number of emails sent.
     Each start of a failure and each recovery is also kept on the incident
-    timeline, as is every alert email (D74)."""
+    timeline, as is every alert email (D74).
+
+    News whose email reached nobody because sending failed is sent again on
+    the next run: a problem has no ``last_alerted_at`` until its email went,
+    and a recovery keeps ``since`` until its own did."""
     from core import ops_timeline
     from core.models import AlertState
 
     now = now or timezone.now()
-    news = []
+    news, states, again = [], [], True
     for r in results:
         state, _ = AlertState.objects.get_or_create(name=r.key)
         if not r.ok:
@@ -669,15 +696,23 @@ def alert(results: list[Result], *, now=None) -> int:
                     news.extend(_error_lines(now))
                 elif r.key in DETAIL_LINES:
                     news.extend(DETAIL_LINES[r.key]())
+                again = again and state.failing and state.last_alerted_at is None
                 state.last_alerted_at = now
+                states.append(state)
             if not state.failing:
                 state.since = now
                 _transition(r, "problem")
             state.failing = True
         elif state.failing:
             news.append(f"RECOVERED  {r.label}: {r.detail}")
+            again = False
             state.failing, state.since = False, None
+            states.append(state)
             _transition(r, "recovered")
+        elif state.since is not None:  # recovered, but the email saying so failed
+            news.append(f"RECOVERED  {r.label}: {r.detail}")
+            state.since = None
+            states.append(state)
         state.save()
     if not news:
         return 0
@@ -689,8 +724,19 @@ def alert(results: list[Result], *, now=None) -> int:
     )
     subject = f"[{short_name()}] Health: {news[0].split(':')[0].strip()}"
     sent = 0
-    for address in recipients:
-        sent += send_mail(subject, body, None, [address], fail_silently=True)
+    from core.email import mail_audience
+
+    with mail_audience(recipients):  # D-SENT-LIST
+        for address in recipients:
+            sent += send_mail(subject, body, None, [address], fail_silently=True)
+    if recipients and not sent:
+        for state in states:
+            # Only what brings the news back, and only while it is still that news:
+            # another run may have noted a recovery meanwhile (#522).
+            again_fields = {"last_alerted_at": None} if state.failing else {"since": now}
+            AlertState.objects.filter(pk=state.pk, failing=state.failing).update(**again_fields)
+        if again:  # the first failure is on the timeline already
+            return 0
     headline = news[0].split(":")[0].strip()
     problems = sum(1 for line in news if line.startswith("PROBLEM"))
     recovered = sum(1 for line in news if line.startswith("RECOVERED"))
@@ -703,7 +749,7 @@ def alert(results: list[Result], *, now=None) -> int:
         state="info" if sent else "problem",
         count=sent,
     )
-    return len(recipients)
+    return sent
 
 
 def record_server_error(now=None) -> None:

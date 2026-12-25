@@ -1,0 +1,81 @@
+# What the help assistant has no how-to for, and why (D-ASSISTANT-HOWTO). Checked by
+# community/tests/test_howtos.py, so a new page, switch or feature can't ship without someone
+# deciding whether people need to be guided through it.
+#
+# The how-tos are community/howto_files/*.txt. A new page or switch: write a how-to for it, or
+# list it here with a reason in a few words.
+
+# Menu pages and overview pages without a how-to of their own.
+pages:
+  home: The dashboard, where everyone starts
+  help: Help itself
+  association_hub: An overview of links
+  publish_hub: An overview of links
+  property_hub: An overview of links
+  our_community: An overview of links
+  my_committees: The member's committees, read only
+  community_projects: Projects the board shares, read only
+  elections: Under Votes and surveys, covered there
+  votes: Under Votes and surveys, covered there
+  accounting: An overview of links, its pages have their own
+  reports: A list of downloads
+  payment_plans: Covered by "Set up a payment plan", from Collections
+  retention: Covered by "Dispose of old records or place a legal hold"
+  setup_home: Covered by "Go through the setup guide"
+  arc_neighbors: Covered by "Set up ARC project types and home neighbors"
+  arc_approval_wording: Covered by "Set up ARC project types and home neighbors"
+  server_approval_rules: Covered by "Change who has to approve something"
+  paper_mail_settings: One form of settings, reached from Paper mail
+  reservation_settings: One form of settings
+  clarity_settings: One form of settings
+  interest: Posts by itself each month
+  finance_insights: Charts to read
+  finance_duties: A list to read
+  board_activity: Covered by "See everything that happened in the portal"
+  sysadmin_activity: A list to read
+  board_permissions: A list to read
+  books_coding: Covered by "Match and code bank lines"
+  demo_data: Test portals only
+
+# Optional switches without a how-to that needs them.
+switches:
+  faq: Answers to read
+  owner_help: Help pages to read
+  compliance: Covered by "Track a task or deadline"
+  finance_insights: Charts to read
+  usps_tracking: Works by itself
+  bounce_tracking: Works by itself
+  inbox: The Inbox how-to works with or without it
+  statement_pay_codes: Works by itself, on statements
+  phone_signin: Covered by "Add a passkey or change how you sign in"
+  stronger_signin: A reminder that shows by itself
+  overdue_interest: Posts by itself each month
+  collections_legal: Steps for the board and its attorney, on the case
+  owner_finance_dashboard: Changes what a page shows
+  summary_paper: Works by itself
+  acorn_seasonal: How the helper looks
+  acorn_night_cap: How the helper looks
+
+# Features added since `from`, by the regression catalogue file that lists them and the version it
+# says (file.yaml@version): the titles of the how-tos that guide people through it, or one reason:
+#   nothing_to_do: people do nothing new or different (a fix, wording, tooling, the server)
+#   guide_only: read about in the Help guide or a How it works page, no steps to follow
+# A file under not_persona in regression/scenarios/catalogue_map.yaml needs no line here.
+from: "0.175.1"
+features:
+  assistant_howtos.yaml@0.175.1: guide_only
+  assistant_howtos.yaml@0.177.1: guide_only
+  assistant_howtos.yaml@0.180.0: guide_only
+  certified_minutes_1223.yaml@0.175.1: ["Finish and approve the minutes", "Get a certified copy of the minutes for a bank"]
+  own_page_mail_1223.yaml@0.176.0: nothing_to_do
+  bill_reader_1222.yaml@0.178.0: ["Upload a vendor's bill"]
+  typed_invoice_warnings_1223.yaml@0.178.0: ["Enter an invoice"]
+  service_costs.yaml@0.178.0: ["See what the outside services cost", "Confirm that the Gemini key is on a paid plan"]
+  service_costs.yaml@0.179.7: ["Confirm that the Gemini key is on a paid plan"]
+  add_document.yaml@0.179.0: ["Add any document and let the portal sort it"]
+  service_invoices.yaml@0.179.0: ["Have a service's monthly bill entered as an invoice"]
+  arc_paper_files_1224.yaml@0.182.0: ["Get the neighbors' answers on an ARC request"]
+  email_documents_1224.yaml@0.181.0: ["Turn an emailed bill or ARC request into a filled-in form", "Have emailed documents read when they arrive"]
+  heic_photos_1224.yaml@0.182.0: nothing_to_do
+  claude_connector.yaml@0.190: ["Connect Claude to the portal"]
+  claude_connector.yaml@0.191: ["Connect Claude to the portal"]

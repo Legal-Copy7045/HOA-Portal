@@ -126,11 +126,15 @@ def plan(
 
 
 def hold_since() -> datetime.date | None:
-    """The date the oldest active legal hold was placed, or None."""
+    """The date the oldest active legal hold was placed, or None: here or in UTC (the
+    backups' stamps), whichever is earlier, so none made since is ever missed."""
     from documents import retention
 
     placed = [h.placed_at for h in retention.active_holds()]
-    return timezone.localtime(min(placed)).date() if placed else None
+    if not placed:
+        return None
+    first = min(placed)
+    return min(timezone.localtime(first).date(), first.astimezone(datetime.UTC).date())
 
 
 def restore_active() -> bool:
@@ -147,6 +151,17 @@ def plan_for(where: str, stamps: list[str], kept_marked=frozenset()) -> list[str
         stamps, counts(where), kept_marked=frozenset(kept_marked), hold_since=hold_since()
     )
     return remove
+
+
+def unfinished(where: str, stamps: list[str], parts: list[str], kept_marked=frozenset()):
+    """The partly removed backups (``parts``) to finish: only what the counts would remove
+    had it been whole, so never one a hold covers, a safety backup, or anything as new as
+    the newest whole ones (it may still be on its way up)."""
+    out = []
+    for part in parts:
+        if part in plan_for(where, [*stamps, part], kept_marked):
+            out.append(part)
+    return out
 
 
 # --- Settings ---------------------------------------------------------------------------
@@ -230,6 +245,7 @@ def save(*, mode, run_at, local: tuple, offsite: tuple, actor, request=None) -> 
                         request,
                         "Keeping fewer backups than the defaults needs a fresh check: confirm "
                         "it's you with your passkey or authenticator app, then save again.",
+                        seconds=approval_rules.fresh_seconds(RULE),
                     )
                 )
             if pending_lowering() is not None:
@@ -356,7 +372,12 @@ def will_keep() -> dict:
     for where in ("local", "offsite"):
         points = list(inv[where])
         stamps = [p.stamp for p in points]
-        kept_marked = frozenset(p.stamp for p in points if p.kept)
+        if where == "offsite":
+            listed = set(stamps)  # the clean-up reads the older copies too (#590)
+            stamps += [s for s in backup_points.older_offsite() if s not in listed]
+        # An off-site copy made before 0.174 carries its mark on the server only.
+        marked = points if where == "local" else [*points, *inv["local"]]
+        kept_marked = frozenset(p.stamp for p in marked if p.kept)
         keep, remove = plan(
             stamps,
             counts(where),
@@ -397,8 +418,12 @@ def run_scheduled(now=None) -> str:
         .first()
     )
     if newest is not None:
-        BackupSchedule.objects.filter(pk=1).update(pruned_after_task_id=newest.pk)
-        if _request(HostTask.Kind.PRUNE_BACKUPS):
+        # The marker moves only with a task asked for (CodeRabbit sweep): a
+        # refused request (another task started) is tried again next time.
+        if _request(
+            HostTask.Kind.PRUNE_BACKUPS,
+            then=lambda: BackupSchedule.objects.filter(pk=1).update(pruned_after_task_id=newest.pk),
+        ):
             return "prune"
         return ""
     if s.mode != BackupSchedule.Mode.DAILY or s.last_scheduled_on == local.date():
@@ -408,19 +433,35 @@ def run_scheduled(now=None) -> str:
     )
     if now < due or now >= due + datetime.timedelta(hours=6):
         return ""
-    BackupSchedule.objects.filter(pk=1).update(last_scheduled_on=local.date())
-    done = last_backup_task()
+
+    def mark():
+        BackupSchedule.objects.filter(pk=1).update(last_scheduled_on=local.date())
+
+    # Only a backup that succeeded counts as "one just ran" (CodeRabbit
+    # sweep): a failed or refused one never stands in for today's.
+    done = (
+        HostTask.objects.filter(kind=HostTask.Kind.BACKUP, state=HostTask.State.SUCCEEDED)
+        .exclude(finished_at__isnull=True)
+        .order_by("-finished_at")
+        .first()
+    )
     if done and now - done.finished_at < RECENT:
+        mark()
         return ""  # one just ran (the server's own timer, or by hand)
-    return "backup" if _request(HostTask.Kind.BACKUP) else ""
+    # Today is marked only together with the task asked for, so a refused
+    # request (another task started meanwhile) is tried again in five minutes.
+    return "backup" if _request(HostTask.Kind.BACKUP, then=mark) else ""
 
 
-def _request(kind: str) -> bool:
+def _request(kind: str, then=None) -> bool:
     """A server task asked for by the portal itself (no person): at most one
-    at a time, refused quietly when another is active."""
+    at a time, refused quietly when another is active. ``then`` runs in the
+    same transaction, only when the task was made."""
     try:
         with transaction.atomic():
             HostTask.objects.create(kind=kind)
+            if then is not None:
+                then()
     except Exception:
         return False
     record_event("system.task_requested", actor=None, metadata={"kind": kind})

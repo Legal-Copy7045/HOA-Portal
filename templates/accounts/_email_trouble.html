@@ -1,0 +1,1 @@
+{% load portal signin %}{% email_trouble as EMAIL_TROUBLE %}{% if EMAIL_TROUBLE %}<div class="alert warning" role="alert" data-testid="email-trouble">{% icon "alert" %}<span>The portal is having trouble sending email right now, so yours may be late or not come at all. Try again in a few minutes, or sign in with a passkey if you have one.</span></div>{% endif %}

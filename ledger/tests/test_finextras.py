@@ -728,3 +728,79 @@ def test_reserve_import_pages_by_role(client, w):
         client.force_login(w[who])
         assert client.get(reverse("reserve_import")).status_code == 403
         assert client.get(reverse("reserve_import_detail", args=[study.pk])).status_code == 403
+
+
+def test_amount_fields_refuse_a_misplaced_comma():
+    """CodeRabbit sweep (ledger-money-2): "12,50" is refused, never read as
+    $1,250.00; real thousands separators and a leading "$" still work."""
+    from ledger.views_finextras import _cents
+
+    with pytest.raises(ValueError):
+        _cents("12,50")
+    assert _cents("$1,250.00") == 125000
+    assert _cents(" 75 ") == 7500
+
+
+def _lines_on(w, day, cents=300000):
+    return (
+        _line(w["rs"], day, -cents, "TRANSFER TO CHECKING"),
+        _line(w["op"], day, cents, "TRANSFER FROM SAVINGS"),
+    )
+
+
+def _close(day):
+    from ledger.books import periods
+
+    periods.close_period(
+        kind=periods.PeriodKind.MONTH,
+        key=periods.month_key(day),
+        summary={},
+        how="manual",
+        actor=SYSTEM,
+    )
+
+
+def test_a_loan_is_owed_when_the_journal_has_it_and_until_it_is_undone(w):
+    """The disclosure of a closed month never differs from that month's journal."""
+    from ledger.books import coding
+
+    october = datetime.date(2026, 10, 20)
+    loan = _propose(w)
+    interfund.approve(loan, actor=w["board2"])
+    out, into = _lines_on(w, october)
+    move = interfund.record_movement(
+        loan, kind="advance", lender_line_id=out.pk, borrower_line_id=into.pk, actor=w["manager"]
+    )
+    assert move.on == october
+    _close(october)
+    coding.uncode(move.lender_entry, reason="Wrong line", actor=w["board"])
+    coding.uncode(move.borrower_entry, reason="Wrong line", actor=w["board"])
+    assert interfund.balance(loan, datetime.date(2026, 10, 31)).outstanding == 300000
+    assert interfund.balance(loan, TODAY).outstanding == 0
+    assert interfund.balance(loan).outstanding == 0
+    # Coded again once October is closed: the movement is in the open month too.
+    again = interfund.record_movement(
+        loan, kind="advance", lender_line_id=out.pk, borrower_line_id=into.pk, actor=w["manager"]
+    )
+    assert again.on == again.lender_entry.posted_on == TODAY
+
+
+def test_a_replenishment_entered_with_an_earlier_date_still_settles_its_receipts(box):
+    def spend(cents):
+        petty_cash.record_receipt(
+            spent_on=TODAY,
+            amount_cents=cents,
+            account=_expense(),
+            paid_to="Store",
+            description="Stamps",
+            actor=box["manager"],
+        )
+
+    spend(1000)
+    petty_cash.replenish(on=TODAY, check_number="1201", actor=box["board"])
+    spend(2500)
+    earlier = TODAY - datetime.timedelta(days=1)
+    petty_cash.replenish(on=earlier, check_number="1200", actor=box["board"])
+    assert petty_cash.expected_cash_cents() == 20000
+    with pytest.raises(petty_cash.PettyCashError, match="No receipts"):
+        petty_cash.replenish(on=TODAY, check_number="1202", actor=box["board"])

@@ -53,6 +53,7 @@ class VendorType(models.TextChoices):
     ATTORNEY = "attorney", "Attorney or law firm"
     SUPPLIER = "supplier", "Supplier (goods only, no work on site)"
     UTILITY = "utility", "Utility or government body"
+    ONLINE = "online", "Online or software service (no work on site)"
     OTHER = "other", "Other services"
 
 

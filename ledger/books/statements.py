@@ -363,6 +363,19 @@ def _line_accounts(line, income: dict) -> list[str]:
     return income.get(line.income_source, [])
 
 
+def _older_contribution(category) -> bool:
+    """Before 0.121 the reserve contribution was a line on its own expense
+    category; spending on the reserve's assets ("Reserve repairs") never is."""
+    from ledger.budget_prep import RESERVE_CODE
+
+    if category is None:
+        return False
+    name = category.name.lower()
+    return category.code.upper() == RESERVE_CODE or (
+        "reserve" in name and any(w in name for w in ("contribution", "transfer", "funding"))
+    )
+
+
 RESERVE_OTHER = "Other transfers to the reserve fund (the November sweep and others)"
 
 
@@ -416,11 +429,7 @@ def budget_vs_actual(
         for line in sorted(lines, key=lambda x: x.income_source == IncomeSource.OTHER):
             planned = line.monthly_cents()[:n]
             months = [0] * n
-            if line.kind == LineKind.EXPENSE and (
-                # The reserve contribution has a role; older budgets name a
-                # category with "reserve" in it.
-                line.role or (line.category and "reserve" in line.category.name.lower())
-            ):
+            if line.kind == LineKind.EXPENSE and (line.role or _older_contribution(line.category)):
                 if contribution is None:
                     found = reserve_due.contribution_by_month(stmt["months"])
                     contribution = found if found is not None else list(transfers)
@@ -511,16 +520,22 @@ def reserve_activity(start: datetime.date, end: datetime.date, basis: str | None
         v for a, v in equity.items() if a not in (funds.TRANSFER_ACCOUNT, funds.INTERFUND_ACCOUNT)
     )
     closing = _fund_balance(fund, end, basis)
+    first = funds.books_start()
+    # The books start inside the period: what the reserve brought in then.
+    brought = (
+        _fund_balance(fund, first, basis) if first is not None and start <= first <= end else 0
+    )
     return {
         "basis": basis,
         "opening": opening,
+        "brought_in": brought,
         "transfers_in": transfers,
         "income": income,
         "expenses": expense,
         "interfund": interfund,
         "other": other,
         "closing": closing,
-        "adds_up": opening + transfers + income - expense + interfund + other == closing,
+        "adds_up": opening + brought + transfers + income - expense + interfund + other == closing,
     }
 
 
@@ -884,6 +899,7 @@ def csv_rows(s: dict) -> list[list[str]]:
     rows += [[], ["Reserve fund activity"]]
     for label, key in (
         ("Opening balance", "opening"),
+        *([("Balance when the books started", "brought_in")] if rs["brought_in"] else []),
         ("Transfers in", "transfers_in"),
         ("Interest and other income", "income"),
         ("Spent from reserves", "expenses"),
@@ -1041,6 +1057,7 @@ def pdf_paragraphs(
     out += [("normal", ""), ("subheading", "Reserve fund activity")]
     for label, key in (
         ("Opening balance", "opening"),
+        *([("Balance when the books started", "brought_in")] if rs["brought_in"] else []),
         ("Transfers in", "transfers_in"),
         ("Interest and other income", "income"),
         ("Spent from reserves", "expenses"),

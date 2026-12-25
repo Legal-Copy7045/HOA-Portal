@@ -1,0 +1,91 @@
+name: Test template
+
+# After a merge (owner 2026-12-22, "Yes, build it"): main's migrated test database, built once and
+# kept in GitHub's cache for every later run on either of the PC's runners or GitHub's, so a pull
+# request restores it (seconds) and applies only its own new migrations. No test suite runs: one
+# test, which makes the template (core/tests/template_db.py). A workflow of its own, not a job of
+# ci.yml: a merge's release and private-terms check never wait for the PC (review SIR-515/520).
+# Never a gate: a fault costs the next run its time only.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only the newest main matters: a later merge stops an older refresh.
+concurrency:
+  group: test-template-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  template:
+    name: test template
+    if: github.ref == 'refs/heads/main' && vars.LOCAL_RUNNER != 'off'  # only main's code by hand too
+    runs-on: [self-hosted, hoa-local]
+    timeout-minutes: 180
+    env:
+      # CI-only throwaway credentials for a disposable database (as ci.yml's test-shard).
+      PGHOST: localhost
+      PGPORT: "55432"
+      PGPASSWORD: ci-superuser
+      POSTGRES_USER: postgres
+      HOA_DB_NAME: hoa
+      HOA_OWNER_DB_USER: hoa_owner
+      HOA_OWNER_DB_PASSWORD: ci-owner
+      HOA_APP_DB_USER: hoa_app
+      HOA_APP_DB_PASSWORD: ci-app
+      DATABASE_URL: postgres://hoa_owner:ci-owner@localhost:55432/hoa
+      DB_APP_ROLE: hoa_app
+      DB_APP_PASSWORD_FOR_TESTS: ci-app
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      HOA_TEST_TEMPLATE_SHARED: regression/out/test-template  # in the checkout: emptied by the next one
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: {python-version: "3.13"}
+      # Not the packages, pip cache or template store a pull request's job can write on the PC:
+      # this copy goes to every later run (0.160.0 review EXP-002). A new environment and an empty
+      # store, in the job's own temporary folder. Python itself still comes from the PC's tool
+      # cache, so this trusts the PC as every job on it does.
+      - run: |
+          python -m venv "$RUNNER_TEMP/template-venv"
+          echo "$RUNNER_TEMP/template-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/template-venv/bin/pip" install --no-cache-dir --require-hashes -r requirements/base.txt -r requirements/dev.txt
+      - name: Throwaway database in memory
+        env:
+          PG_IMAGE: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
+          PG_NAME: hoa-ci-postgres-${{ github.run_id }}
+        run: bash .github/scripts/test_database.sh
+      # The migrated test template (core/tests/template_db.py), 7 to 13 minutes to build: main's last one,
+      # so nothing is built when no migration, model or package changed.
+      - name: Shared test template
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: regression/out/test-template
+          key: test-template-main2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: test-template-main2-
+      - name: Build the template
+        env:
+          HOA_TEST_TEMPLATE_STORE: ${{ runner.temp }}/template-store
+          HOA_TEST_TEMPLATE_STORE_WRITE: "1"  # built from zero, with its manifest (template_db.py)
+        run: pytest -p no:cacheprovider -n 1 "core/tests/test_template_db.py::test_this_workers_copy_has_the_triggers_and_the_grants"
+      - name: Test template changed
+        id: template
+        if: ${{ !cancelled() }}
+        run: if rm regression/out/test-template/.new 2>/dev/null; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Keep the shared test template
+        if: ${{ !cancelled() && steps.template.outputs.changed == 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: regression/out/test-template
+          key: test-template-main2-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Remove the throwaway database
+        if: always()
+        run: |
+          docker rm -f hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
+          docker network rm hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true

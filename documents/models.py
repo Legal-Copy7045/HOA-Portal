@@ -79,7 +79,10 @@ class Folder(models.Model):
 
 
 class DocumentQuerySet(ScopedQuerySet):
-    def for_user(self, user):
+    def for_user(self, user, *, own_matters: bool = False):
+        """``own_matters``: also what is withheld from this member as their own matter
+        (papers of a private agenda item, minutes), for a packet they make for the others;
+        never for what they are shown."""
         from core import policy
 
         if not policy.can(user, "document.view_owner"):
@@ -90,22 +93,38 @@ class DocumentQuerySet(ScopedQuerySet):
                 # The auditor reads board documents but never an executive
                 # session's minutes or packets (owner 2026-12-08).
                 # 0.90.0 review C-1: nor a recused member's packet copy.
-                scoped = scoped.exclude(pk__in=executive_session_document_ids()).exclude(
-                    pk__in=recused_copy_document_ids(user)
-                )
+                for hidden in (executive_session_document_ids(), recused_copy_document_ids(user)):
+                    scoped = scoped.exclude(pk__in=hidden).exclude(pk__in=signed_copies(hidden))
             else:
                 # The board and the manager read the full board packet, not
                 # the auditor's copy of it (0.85.0 review).
-                scoped = scoped.exclude(pk__in=auditor_packet_document_ids())
                 # D197: a member recused from an item reads their own copy,
                 # never the full packet of that meeting; nobody else reads
                 # a member's copy.
-                scoped = (
-                    scoped.exclude(pk__in=recused_copy_document_ids(user))
-                    .exclude(pk__in=packets_with_recused_copy_document_ids(user))
-                    .exclude(pk__in=withheld_minutes_document_ids(user))
-                )
+                for hidden in (
+                    auditor_packet_document_ids(),
+                    recused_copy_document_ids(user),
+                    packets_with_recused_copy_document_ids(user),
+                    *(
+                        ()
+                        if own_matters
+                        else (withheld_minutes_document_ids(user), own_item_document_ids(user))
+                    ),
+                ):
+                    if hidden == set():
+                        continue
+                    scoped = scoped.exclude(pk__in=hidden).exclude(pk__in=signed_copies(hidden))
         return scoped
+
+
+def signed_copies(hidden):
+    """The signed copies of documents this reader may not open, as a
+    subquery (CodeRabbit sweep): a completed signing files a new library
+    document, which keeps its source's per-member restrictions (withheld
+    minutes, a recused member's packet, an executive session's papers)."""
+    from documents.esign_models import SignedDocument
+
+    return SignedDocument.objects.filter(envelope__document_id__in=hidden).values("document_id")
 
 
 def executive_session_document_ids() -> list[int]:
@@ -158,6 +177,12 @@ def executive_session_document_ids() -> list[int]:
         live_private = LiveMinutes.objects.filter(private_document__isnull=False).values_list(
             "private_document_id", flat=True
         )
+        # D-VOTE-RECORD: the PDF record of an executive-session decision.
+        from governance.models_agenda import BoardDecisionRecord
+
+        vote_records = BoardDecisionRecord.objects.filter(
+            result__decision__item__private=True
+        ).values_list("document_id", flat=True)
         return sorted(
             {
                 *minutes,
@@ -167,6 +192,7 @@ def executive_session_document_ids() -> list[int]:
                 *full_packets,
                 *recused,
                 *live_private,
+                *vote_records,
             }
         )
 
@@ -199,6 +225,13 @@ def withheld_minutes_document_ids(user):
     from governance.minutes_withheld import withheld_document_ids
 
     return withheld_document_ids(user)
+
+
+def own_item_document_ids(user) -> set[int]:
+    """Board-only documents of a private agenda item that is this member's own matter (#606)."""
+    from governance.minutes_withheld import own_item_document_ids as ids
+
+    return ids(user)
 
 
 def packets_with_recused_copy_document_ids(user):
@@ -421,7 +454,10 @@ class AttachmentScan(AppendOnlyModel):
 # --- Electronic signatures (D121) -------------------------------------------------------
 # Envelopes, signer slots, signature events and signed documents are
 # append-only; the signed PDF is filed in this library.
+from documents.add_models import *  # noqa: E402, F403
+from documents.board_letter_models import *  # noqa: E402, F403
 from documents.esign_models import *  # noqa: E402, F403
+from documents.esign_place_models import *  # noqa: E402, F403
 from documents.renewal_models import *  # noqa: E402, F403
 
 # --- Documents shared with a records request (owner 2026-12-08, 0.88.0) --------------

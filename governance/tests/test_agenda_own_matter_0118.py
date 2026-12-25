@@ -6,6 +6,8 @@ Fictional data."""
 
 from __future__ import annotations
 
+from unittest import mock
+
 import pytest
 from django.core.exceptions import PermissionDenied
 
@@ -16,7 +18,13 @@ from community.tests.factories import LotFactory, days_ago, make_member
 from core.policy import SYSTEM
 from governance import agenda
 from governance.models import AgendaItem, BoardVote
-from governance.tests.test_board_agenda import _final_notice_case, _item_for, _meeting
+from governance.tests.test_board_agenda import (
+    _final_notice_case,
+    _item_for,
+    _meeting,
+    _started,
+    _votes,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -214,3 +222,70 @@ def test_the_manager_and_owners_cannot_close_a_consent(board, client):
     response = client.post(f"/board/agenda/{item.pk}/", {"action": "consent_to_meeting"})
     assert response.status_code in (403, 404)
     assert agenda._open_consent(item) is not None
+
+
+# --- CodeRabbit governance F005 and F007: decided while a step waited for the item's lock ---------
+
+
+def _policy_item(board):
+    return agenda.add_item(
+        title="Adopt a tree policy",
+        kind="policy",
+        needs_decision=True,
+        motion_text="Resolved: the tree policy.",
+        actor=board[0],
+    )
+
+
+def test_an_item_adopted_meanwhile_is_not_withdrawn_taken_off_or_brought_forward(board):
+    item = _policy_item(board)
+    meeting = _started(_meeting(board[0]))
+    agenda.send(item, path="meeting", meeting=meeting, actor=board[0])
+    stale = AgendaItem.objects.unscoped("t").get(pk=item.pk)
+    agenda.record_meeting_votes(stale, votes=_votes(stale), actor=board[0])
+    old = AgendaItem.objects.unscoped("t").get(pk=item.pk)
+    assert old.state in ("adopted", "recorded")
+    old.state = "sent"  # as each page read it before the vote was recorded
+    with pytest.raises(agenda.AgendaError, match="already closed"):
+        agenda.withdraw_item(old, actor=board[0])
+    with pytest.raises(agenda.AgendaError, match="not waiting"):
+        agenda.remove_from_meeting(old, actor=board[0])
+    other = _started(_meeting(board[0]))
+    old.meeting = _meeting(board[0], days=9)
+    with pytest.raises(agenda.AgendaError, match="has been decided"):
+        agenda.bring_forward(old, other, actor=board[0])
+    assert AgendaItem.objects.unscoped("t").get(pk=item.pk).state in ("adopted", "recorded")
+
+
+def test_the_same_votes_sent_twice_make_one_decision(board):
+    item = _policy_item(board)
+    agenda.send(item, path="meeting", meeting=_started(_meeting(board[0])), actor=board[0])
+    first, second = (AgendaItem.objects.unscoped("t").get(pk=item.pk) for _ in range(2))
+    agenda.record_meeting_votes(first, votes=_votes(first, "object"), actor=board[0])
+    assert first.state == "failed" and second.state == "sent"
+    with pytest.raises(agenda.AgendaError, match="already been decided"):
+        agenda.record_meeting_votes(second, votes=_votes(second), actor=board[1])
+    assert item.decisions.count() == 1
+
+
+def test_an_item_is_not_withdrawn_while_its_live_vote_is_open(board):
+    """0.168.0 SIR-503: closing the vote then adopted the withdrawn item."""
+    from governance import live_meeting
+    from governance.models import TopicRequestState
+
+    item = _policy_item(board)
+    meeting = _started(_meeting(board[0]))
+    agenda.send(item, path="meeting", meeting=meeting, actor=board[0])
+    item.refresh_from_db()
+    open_vote = mock.Mock(item_id=item.pk)
+    with (
+        mock.patch.object(live_meeting, "open_decision", return_value=open_vote),
+        pytest.raises(agenda.AgendaError, match="open at the live meeting"),
+    ):
+        agenda.withdraw_item(item, actor=board[0])
+    with (  # an owner's topic closes the same way
+        mock.patch.object(live_meeting, "open_decision", return_value=open_vote),
+        pytest.raises(agenda.AgendaError, match="open at the live meeting"),
+    ):
+        agenda._lock_topic(mock.Mock(agenda_item=item, state=TopicRequestState.CONSIDERING))
+    assert agenda.withdraw_item(item, actor=board[0]).state == "withdrawn"

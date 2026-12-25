@@ -665,13 +665,10 @@ def test_record_checks_quick_action_is_for_board_and_manager(w, who, shown):
     actions = my_items.quick_actions(w[who])
     html = Template("{% load portal %}{% quick_actions %}").render(Context({"user": w[who]}))
     if shown:
-        assert actions == [
-            {
-                "label": "Record payments received",
-                "url": reverse("record_payments"),
-                "icon": "receipt",
-            }
-        ]
+        # After Add a document (D-ADD-DOC), which the same people have.
+        assert [a["url"] for a in actions] == [reverse("add_document"), reverse("record_payments")]
+        assert actions[1]["label"] == "Record payments received"
+        assert actions[1]["icon"] == "receipt"
         assert f'href="{reverse("record_payments")}"' in html and "Record payments received" in html
     else:
         assert actions == [] and html.strip() == ""

@@ -215,6 +215,9 @@ def test_round_trip_keeps_keys_byte_identical_and_settings(world):
         "bank_feeds": True,
     }
     rule = GoverningRule.objects.get(key="late_fee.cents")
+    # Its history starts at its last change, not at the first one made here (#468 SIR-5405).
+    kept = rule.history.order_by("-history_id").first()
+    assert kept.value == rule.value and kept.history_date == rule.updated_at
     assert (rule.value, rule.citation) == ("900", "Declaration §6.3")
     assert CommunityProfile.get().letterhead == "Kept Letterhead HOA"
     assert LetterTemplate.objects.get(kind="statement").body == "Kept {body}"

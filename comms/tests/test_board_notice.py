@@ -156,3 +156,166 @@ def test_a_notice_older_than_two_days_is_given_up(members, django_capture_on_com
     notice = BoardNotice.objects.get()
     assert notice.given_up_at is not None and notice.body == ""
     assert not mail.outbox
+
+
+def _refusing(addresses, *, result=None):
+    """send_mail that raises for ``addresses`` (or returns ``result`` for them)."""
+    from django.core.mail import send_mail as real
+
+    def send(subject, body, sender, to, **kw):
+        if to[0] in addresses:
+            if result is None:
+                raise OSError("refused")
+            return result
+        return real(subject, body, sender, to, **kw)
+
+    return send
+
+
+def test_a_retry_never_goes_to_someone_no_longer_on_the_board(
+    members, django_capture_on_commit_callbacks
+):
+    """Catch-up #325 (CodeRabbit on 0.145): a seat that ends inside the retry window
+    gets nothing more."""
+    from community.models import BoardSeat, SeatEndReason, today
+
+    with mock.patch("django.core.mail.send_mail", side_effect=_refusing({"morgan@example.test"})):
+        _tell(django_capture_on_commit_callbacks)
+    with system_access("t"):
+        BoardSeat.objects.filter(person__user=members[0]).update(
+            ended_on=today(), end_reason=SeatEndReason.values[0]
+        )
+    mail.outbox = []
+    assert board_notice.sweep(now=timezone.now() + LATER) == 1
+    assert mail.outbox == []
+    assert BoardNotice.objects.get().sent_at is not None
+
+
+def test_a_retry_is_not_marked_for_someone_who_joined_since(
+    members, django_capture_on_commit_callbacks
+):
+    """#523: they saw the subject of a notice that was never sent to them."""
+    from core import email as core_email
+
+    marked = []
+
+    def send(*args, **kwargs):
+        marked.append(core_email._audience.get())
+        return 1
+
+    with mock.patch("django.core.mail.send_mail", side_effect=_refusing({"morgan@example.test"})):
+        _tell(django_capture_on_commit_callbacks)
+    make_member(board=True, lots=[LotFactory()], email="riley@example.test")
+    with mock.patch("django.core.mail.send_mail", side_effect=send):
+        assert board_notice.sweep(now=timezone.now() + LATER) == 1
+    assert marked == [("casey@example.test", "morgan@example.test")]
+
+
+def test_a_late_first_try_is_marked_for_everyone_it_goes_to(
+    members, django_capture_on_commit_callbacks
+):
+    """0.171.5 review: the server stopped before the first try, so it also goes to a member
+    who joined meanwhile, and they may see its subject."""
+    from core import email as core_email
+
+    marked = []
+
+    def send(*args, **kwargs):
+        marked.append((args[3][0], core_email._audience.get()))
+        return 1
+
+    with mock.patch("comms.board_notice.run"):
+        _tell(django_capture_on_commit_callbacks)
+    make_member(board=True, lots=[LotFactory()], email="riley@example.test")
+    with mock.patch("django.core.mail.send_mail", side_effect=send):
+        assert board_notice.sweep(now=timezone.now() + LATER) == 1
+    assert {to for to, _audience in marked} >= {"riley@example.test", "morgan@example.test"}
+    assert all(to in audience for to, audience in marked)
+
+
+def test_a_retry_after_a_late_first_try_keeps_who_it_was_for(
+    members, django_capture_on_commit_callbacks
+):
+    """#543, #547: Riley joined before the late first try, which reached them; the retry
+    for Morgan is still marked for Riley, and never for Casey's successor, who came after."""
+    from core import email as core_email
+
+    marked = []
+
+    def send(*args, **kwargs):
+        marked.append(core_email._audience.get())
+        return 1
+
+    with mock.patch("comms.board_notice.run"):
+        _tell(django_capture_on_commit_callbacks)
+    make_member(board=True, lots=[LotFactory()], email="riley@example.test")
+    with mock.patch("django.core.mail.send_mail", side_effect=_refusing({"morgan@example.test"})):
+        assert board_notice.sweep(now=timezone.now() + LATER) == 0
+    make_member(board=True, lots=[LotFactory()], email="jordan@example.test")
+    with mock.patch("django.core.mail.send_mail", side_effect=send):
+        assert board_notice.sweep(now=timezone.now() + 5 * LATER) == 1
+    [audience] = marked
+    assert "riley@example.test" in audience and "jordan@example.test" not in audience
+
+
+def test_a_send_accepted_for_no_one_is_tried_again(members, django_capture_on_commit_callbacks):
+    """Catch-up #325: the backend can return 0 without raising (the elevation guard
+    failing closed); that address is still to do."""
+    with mock.patch(
+        "django.core.mail.send_mail", side_effect=_refusing({"morgan@example.test"}, result=0)
+    ):
+        _tell(django_capture_on_commit_callbacks)
+    notice = BoardNotice.objects.get()
+    assert notice.sent_at is None and notice.pending_to == ["morgan@example.test"]
+
+
+def test_a_copy_held_on_purpose_counts_as_done(members, django_capture_on_commit_callbacks):
+    """Catch-up #325: a copy the pre-launch hold or the elevation guard keeps back is
+    done, as for every other send, never retried a day long."""
+    with (
+        mock.patch(
+            "django.core.mail.send_mail", side_effect=_refusing({"morgan@example.test"}, result=0)
+        ),
+        mock.patch("comms.mailhold.held_on_purpose", return_value=True),
+    ):
+        _tell(django_capture_on_commit_callbacks)
+    assert BoardNotice.objects.get().sent_at is not None
+
+
+def test_a_try_that_lost_its_claim_stops_and_writes_nothing(
+    members, django_capture_on_commit_callbacks
+):
+    """Catch-up #325: a send that stalls past the claim lets another try take the
+    notice; the stalled try sends no more and leaves the other try's result alone."""
+    taken = []
+
+    def stall(subject, body, sender, to, **kw):
+        taken.append(to[0])
+        if len(taken) == 1:  # another worker takes the notice while this send stalls
+            BoardNotice.objects.update(claimed_until=timezone.now() + datetime.timedelta(hours=1))
+        return 1
+
+    with mock.patch("django.core.mail.send_mail", side_effect=stall):
+        _tell(django_capture_on_commit_callbacks)
+    assert len(taken) == 1  # the second address was left to the try that holds the claim
+    notice = BoardNotice.objects.get()
+    assert notice.sent_at is None and notice.tries == 1
+
+
+def test_a_try_that_stops_part_way_never_emails_the_ones_already_sent(
+    members, django_capture_on_commit_callbacks
+):
+    """Stand-in SIR-504: who is still to be sent to is kept as the try goes,
+    so a worker stopped in the middle leaves only the rest for the next one."""
+
+    def stop_at_the_second(subject, body, sender, to, **kw):
+        if to == ["morgan@example.test"]:
+            raise SystemExit
+        return 1
+
+    with (
+        mock.patch("django.core.mail.send_mail", side_effect=stop_at_the_second),
+        pytest.raises(SystemExit),
+    ):
+        _tell(django_capture_on_commit_callbacks)
+    assert BoardNotice.objects.get().pending_to == ["morgan@example.test"]

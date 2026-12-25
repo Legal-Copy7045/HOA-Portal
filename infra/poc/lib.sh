@@ -70,9 +70,39 @@ env_key_ok() {
   [[ "$1" =~ ^[A-Z][A-Z0-9_]{0,63}$ ]]
 }
 
+# env_write_ok <file> <new copy> <1 when a write failed>: a copy that could not
+# be written whole (a full disk) is removed and never replaces the file.
+env_write_ok() {
+  [ "$3" -eq 0 ] && return 0
+  rm -f "$2"
+  echo "The settings could not be written (is the disk full?); $(basename "$1") is unchanged." >&2
+  return 1
+}
+
+# env_locked <function> <file> [...]: the function while no other script rewrites the
+# same .env, so neither loses the other's keys. The lock is on the file's folder (the
+# file itself is replaced) and goes with this process.
+env_locked() {
+  local fn="$1" fd rc=0
+  shift
+  exec {fd}<"$(dirname "$1")" || return 1
+  if flock -w "${ENV_LOCK_SECONDS:-60}" "$fd"; then
+    "$fn" "$@" || rc=$?
+  else
+    echo "Another script is changing $(basename "$1"); try again in a minute. Nothing was changed." >&2
+    rc=1
+  fi
+  exec {fd}<&-
+  return "$rc"
+}
+
 # env_update <file> <key> <value> [<key> <value> ...]
 env_update() {
-  local file="$1" line key i n found tmp
+  [ -f "${1:-}" ] || { echo "env_update: ${1:-} does not exist." >&2; return 1; }
+  env_locked env_update_now "$@"
+}
+env_update_now() {
+  local file="$1" line key i n found tmp bad=0
   shift
   if [ $(( $# % 2 )) -ne 0 ] || [ $# -eq 0 ]; then
     echo "env_update: give key value pairs." >&2
@@ -89,7 +119,7 @@ env_update() {
   done
   n=${#keys[@]}
   [ -f "$file" ] || { echo "env_update: $file does not exist." >&2; return 1; }
-  tmp="$(mktemp "${file}.new.XXXXXX")"
+  tmp="$(mktemp "${file}.new.XXXXXX")" || return 1
   chmod 600 "$tmp"
   while IFS= read -r line || [ -n "$line" ]; do
     found=-1
@@ -97,15 +127,16 @@ env_update() {
       if [[ "$line" == "${keys[i]}="* ]]; then found=$i; break; fi
     done
     if [ "$found" -lt 0 ]; then
-      printf '%s\n' "$line"
+      printf '%s\n' "$line" || bad=1
     elif [ "${seen[found]}" -eq 0 ]; then
-      printf '%s=%s\n' "${keys[found]}" "${values[found]}"
+      printf '%s=%s\n' "${keys[found]}" "${values[found]}" || bad=1
       seen[found]=1
     fi
-  done <"$file" >"$tmp"
+  done <"$file" >"$tmp" || bad=1
   for ((i = 0; i < n; i++)); do
-    [ "${seen[i]}" -eq 1 ] || printf '%s=%s\n' "${keys[i]}" "${values[i]}" >>"$tmp"
+    [ "${seen[i]}" -eq 1 ] || printf '%s=%s\n' "${keys[i]}" "${values[i]}" >>"$tmp" || bad=1
   done
+  env_write_ok "$file" "$tmp" "$bad" || return 1
   chown --reference="$file" "$tmp" 2>/dev/null || true
   chmod 600 "$tmp"
   mv -f "$tmp" "$file"
@@ -116,33 +147,55 @@ set_env() {
   env_update "$1" "$2" "$3"
 }
 
+# env_loose_line <file> <key>: succeeds when the file sets the key in a form
+# docker compose reads but env_get does not ("KEY = value", "export KEY=value",
+# a leading space).
+env_loose_line() {
+  local file="$1" key="$2" line
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ "$line" == "${key}="* ]] && continue
+    [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*= ]] && return 0
+  done <"$file"
+  return 1
+}
+
 # env_add_missing <file> <key> <value>: add the key only when .env has no
 # line for it (start-portal.sh's new settings); never changes a set value.
-env_add_missing() {
+env_add_missing() { env_locked env_add_missing_now "$@"; }
+env_add_missing_now() {
   local file="$1" key="$2" value="$3" line
   env_key_ok "$key" || return 2
   while IFS= read -r line || [ -n "$line" ]; do
     [[ "$line" == "${key}="* ]] && return 0
   done <"$file"
-  env_update "$file" "$key" "$value"
+  env_loose_line "$file" "$key" && return 0
+  env_update_now "$file" "$key" "$value"
 }
 
 # env_ensure_secret <file> <key> [bytes]: give the key a fresh random hex
 # value (openssl rand, default 32 bytes) when .env has no line for it or an
 # empty one; never changes a value that is set (D93: CREDENTIALS_KEK appears
-# on its own at install, no manual step). Prints
+# on its own at install, no manual step). A key written as "KEY = value" or
+# "export KEY=value" is refused, never replaced: docker compose uses it, and a
+# new line under it would win and lock away everything sealed with it. Prints
 # the key's name only, never the value.
-env_ensure_secret() {
+# Looked for and added under one lock: two scripts never make two values.
+env_ensure_secret() { env_locked env_ensure_secret_now "$@"; }
+env_ensure_secret_now() {
   local file="$1" key="$2" bytes="${3:-32}" current value
   env_key_ok "$key" || return 2
   [[ "$bytes" =~ ^[0-9]{2,3}$ ]] || return 2
   current="$(env_get "$file" "$key" || true)"
   current="${current//[\"\']/}"
   [ -z "$current" ] || return 0
+  if env_loose_line "$file" "$key"; then
+    echo "${key} is set in .env with spaces or \"export\" in front of its value. Write that line as ${key}=<the same value>, with no spaces, then run this again. Nothing was changed." >&2
+    return 1
+  fi
   value="$(openssl rand -hex "$bytes")"
   [ "${#value}" -ge 32 ] || { echo "env_ensure_secret: could not make a value." >&2; return 1; }
   echo "Adding a new random ${key} to .env"
-  env_update "$file" "$key" "$value"
+  env_update_now "$file" "$key" "$value"
 }
 
 # write_credentials_public_key [env file]: CREDENTIALS_PUBLIC_KEY and
@@ -188,11 +241,14 @@ env_backup() {
 # env_restore_keys <file> <backup> <key>...: put back only these keys as the
 # backup had them (a key the backup did not have is removed). Everything else
 # in the file stays as it is now.
-env_restore_keys() {
-  local file="$1" backup="$2" line key i n found tmp
+env_restore_keys() { env_locked env_restore_keys_now "$@"; }
+env_restore_keys_now() {
+  local file="$1" backup="$2" line key i n found tmp bad=0
   shift 2
   local -a keys=("$@") old=() had=() written=()
   n=${#keys[@]}
+  # A copy that can't be read says nothing about the keys: nothing is taken out (#524).
+  { [ -f "$backup" ] && cat -- "$backup" >/dev/null 2>&1; } || return 1
   for ((i = 0; i < n; i++)); do
     env_key_ok "${keys[i]}" || { echo "env_restore_keys: bad key ${keys[i]}" >&2; return 2; }
     had+=(0); old+=(""); written+=(0)
@@ -204,7 +260,7 @@ env_restore_keys() {
       fi
     done
   done <"$backup"
-  tmp="$(mktemp "${file}.new.XXXXXX")"
+  tmp="$(mktemp "${file}.new.XXXXXX")" || return 1
   chmod 600 "$tmp"
   while IFS= read -r line || [ -n "$line" ]; do
     found=-1
@@ -212,17 +268,18 @@ env_restore_keys() {
       if [[ "$line" == "${keys[i]}="* ]]; then found=$i; break; fi
     done
     if [ "$found" -lt 0 ]; then
-      printf '%s\n' "$line"
+      printf '%s\n' "$line" || bad=1
     elif [ "${had[found]}" -eq 1 ] && [ "${written[found]}" -eq 0 ]; then
-      printf '%s\n' "${old[found]}"
+      printf '%s\n' "${old[found]}" || bad=1
       written[found]=1
     fi
-  done <"$file" >"$tmp"
+  done <"$file" >"$tmp" || bad=1
   for ((i = 0; i < n; i++)); do
     if [ "${had[i]}" -eq 1 ] && [ "${written[i]}" -eq 0 ]; then
-      printf '%s\n' "${old[i]}" >>"$tmp"
+      printf '%s\n' "${old[i]}" >>"$tmp" || bad=1
     fi
   done
+  env_write_ok "$file" "$tmp" "$bad" || return 1
   chown --reference="$file" "$tmp" 2>/dev/null || true
   chmod 600 "$tmp"
   mv -f "$tmp" "$file"
@@ -232,6 +289,35 @@ env_restore_keys() {
 env_discard_backup() {
   [ -n "$1" ] || return 0
   shred -u "$1" 2>/dev/null || rm -f "$1"
+}
+
+# env_keep_backup <backup>: the copy holds the only values that work, so it gets a
+# name no later run of the same script reuses (SIR-651). Prints that name.
+env_keep_backup() {
+  local kept
+  kept="${1/.env.before-/.env.kept-}-$(date -u +%Y%m%d-%H%M%S)-$$"
+  mv -n -- "$1" "$kept" || kept="$1"
+  printf '%s\n' "$kept"
+}
+
+# env_undo <file> <backup> <what> <key>...: put the keys back and say what is true: the
+# previous <what> are in the file again, or they could not be written and the copy
+# stays under a name of its own (catch-up #516, SIR-703). Fails in the second case;
+# the caller then leaves the copy alone.
+env_undo() {
+  local file="$1" backup="$2" what="$3" kept
+  shift 3
+  if ! { [ -f "$backup" ] && cat -- "$backup" >/dev/null 2>&1; }; then
+    echo "ERROR: the copy of the previous $what is gone, so they could NOT be put back in .env: it holds the new values. Enter the right ones again." >&2
+    return 1
+  fi
+  if env_restore_keys "$file" "$backup" "$@"; then
+    echo "The previous $what are back in .env (nothing else in it was changed)." >&2
+    return 0
+  fi
+  kept="$(env_keep_backup "$backup")"
+  echo "ERROR: the previous $what could NOT be put back in .env. They are kept on this server, readable by root only, in $kept. Put them back by hand, then delete that file." >&2
+  return 1
 }
 
 # branch_allowed <branch> <ALLOW_BRANCH from .env>: installs come from main,
@@ -294,6 +380,21 @@ tag_commit_known() {
   fi
   (umask 077; printf '%s %s\n' "$tag" "$commit" >>"$file") 2>/dev/null || true
   return 0
+}
+
+# release_taken_back <commit> <file>: the release tag this machine saw at <commit> that is a
+# tag no more (update-portal.sh removes one GitHub took back), or fails.
+release_taken_back() {
+  local commit="${1:-}" file="${2:-}" seen_tag seen_commit
+  [ -f "$file" ] || return 1
+  while read -r seen_tag seen_commit _; do
+    [ "$seen_commit" = "$commit" ] || continue
+    [[ "$seen_tag" =~ ^v[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]] || continue
+    g show-ref --verify --quiet "refs/tags/$seen_tag" </dev/null && continue
+    printf '%s\n' "$seen_tag"
+    return 0
+  done <"$file"
+  return 1
 }
 
 # clobbered_tag <git fetch output>: the release tag git refused to move
@@ -497,14 +598,16 @@ checkout_release() {
     || { echo "GitHub has no release of the portal yet (no v<MAJOR>.<MINOR>.<PATCH> tag on main)." >&2; return 1; }
   if [ ! -f "$dir/.git/index" ]; then
     # A fresh clone with nothing checked out yet.
-    release_git "$user" "$dir" checkout --quiet -B main "$tag"
+    release_git "$user" "$dir" checkout --quiet -B main "$tag" \
+      || { echo "The portal code of $tag could not be put in $dir." >&2; return 1; }
     release_git "$user" "$dir" branch --quiet --set-upstream-to=origin/main main
   elif [ "$(release_git "$user" "$dir" rev-parse HEAD)" = "$(release_git "$user" "$dir" rev-parse "$tag^{commit}")" ]; then
     :
   elif [ "$(release_git "$user" "$dir" rev-parse --abbrev-ref HEAD)" = "main" ] \
        && [ -z "$(release_git "$user" "$dir" status --porcelain --untracked-files=no)" ] \
        && release_git "$user" "$dir" merge-base --is-ancestor HEAD "$tag"; then
-    release_git "$user" "$dir" merge --ff-only --quiet "$tag"
+    release_git "$user" "$dir" merge --ff-only --quiet "$tag" \
+      || { echo "$dir could not be moved to $tag (a file of its own may be in the way)." >&2; return 1; }
   else
     echo "The checkout in $dir is not an older release on main; left as it is (update with update-portal.sh)." >&2
     release_git "$user" "$dir" describe --tags --always 2>/dev/null || true
@@ -531,6 +634,17 @@ DOCS_ONLY_RE='^(docs/|regression/|[^/]*\.md$|[^/]+/[^/]*\.md$)'
 running_commit() {
   ( "${COMPOSE[@]}" exec -T web printenv APP_VERSION 2>/dev/null || true ) \
     | head -1 | LC_ALL=C tr -cd '0-9a-f' | cut -c1-40
+}
+
+# keep_running_version: for a script that only recreates web and worker. Compose
+# gives them APP_VERSION from its own environment: the version they already say,
+# as their image does not change. A web that doesn't answer names none, and the
+# checkout may be ahead of the image: nothing is claimed then, nor for "dev", which is
+# no commit.
+keep_running_version() {
+  local now
+  now="$(running_commit)"
+  [ "${#now}" -lt 7 ] || export APP_VERSION="$now"
 }
 
 # running_is_current <revision>: succeeds when the running web container
@@ -562,6 +676,8 @@ docs_only_between() {
   # --no-renames: a code file moved into docs/ lists its old path too (R-4).
   names="$(g diff --no-renames --name-only "$1" "$2" 2>/dev/null)" || return 1
   [ -n "$names" ] || return 0
+  # The manuals the help assistant quotes are in the image (D-ASSISTANT-MANUALS).
+  grep -qE '^docs/manual/(board|finance|arc|manager)\.md$' <<<"$names" && return 1
   ! grep -qvE "$DOCS_ONLY_RE" <<<"$names"
 }
 
@@ -598,6 +714,8 @@ update_reason_message() {
       echo "Not installed: after the update the portal is still running $running, not $want. The new version was built and started but did not answer in time. Install it again; if this repeats, whoever manages the server should look at the update log. $see" ;;
     4:newer-than-release)
       echo "Not installed: the server already runs $running, a test version newer than this release that was put there on purpose. It moves on with the next release." ;;
+    4:unfinished-newer)
+      echo "Not installed: a version newer than this release was put on the server on purpose, but that update did not finish, so the portal runs $running or not every part of it is running. Whoever manages the server should finish it. $see" ;;
     5:github-unreachable)
       echo "Not installed: the server could not reach GitHub to fetch the release. Check the server's internet connection, then install it again." ;;
     6:local-edits)
@@ -614,6 +732,16 @@ update_reason_message() {
       echo "Not installed: that preview is not on an integration branch on GitHub, so it is not installed." ;;
     13:tag-moved)
       echo "Not installed: the release's tag on GitHub now points at different code than when this server first saw it, so it is not installed. Whoever manages the repository should check who moved it. $see" ;;
+    14:service-down)
+      echo "Not finished: the portal is now running $running, but one of its required services (the web site, the background worker or the database) did not start, so email and scheduled work may be stopped. Use Restart the portal on Server tasks; if this repeats, whoever manages the server should look at the update log. $see" ;;
+    17:half-restored)
+      echo "Not installed: a restore from a backup did not finish, so the portal stays stopped until whoever manages the server puts it back. $see" ;;
+    16:update-running)
+      echo "Waiting: another update of the portal was still running on the server. This one starts by itself once that is done." ;;
+    15:release-gone)
+      echo "Not installed: the release that was checked is no longer on GitHub. Check again for the newest release." ;;
+    9:folder-name)
+      echo "Not installed: the portal's folder on the server has a name its settings can't hold. Whoever manages the server should rename the folder; the update log says how. $see" ;;
     9:checkout-broken)
       echo "Not installed: the portal's code on the server is not on a branch, so the update cannot tell what to install. Whoever manages the server should look at it. $see" ;;
     *)
@@ -675,6 +803,61 @@ pending_services_words() {
     words="${words:+$words, }$w"
   done <<<"$out"
   printf '%s' "$words"
+}
+
+# services_not_ready <service>...: the named services that are not running (or
+# not healthy, where they have a health check), space separated (needs
+# COMPOSE). Every one of them when docker compose cannot say.
+services_not_ready() {
+  local out want svc state health found missing=""
+  out="$("${COMPOSE[@]}" ps -a --format '{{.Service}}|{{.State}}|{{.Health}}' </dev/null 2>/dev/null)" || out=""
+  for want in "$@"; do
+    found=0
+    while IFS='|' read -r svc state health _; do
+      if [ "$svc" = "$want" ] && [ "$state" = "running" ] \
+         && { [ -z "$health" ] || [ "$health" = "healthy" ]; }; then found=1; fi
+    done <<<"$out"
+    [ "$found" -eq 1 ] || missing="${missing:+$missing }$want"
+  done
+  printf '%s' "$missing"
+}
+
+# wait_services_ready <seconds> <service>...: poll until services_not_ready
+# names none of them, for at most <seconds>.
+wait_services_ready() {
+  local deadline=$((SECONDS + $1))
+  shift
+  while [ -n "$(services_not_ready "$@")" ]; do
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep "${SERVICE_POLL_SECONDS:-5}"
+  done
+}
+
+# worker_restarts: how often Docker restarted the worker's container.
+worker_restarts() {
+  local id
+  id="$("${COMPOSE[@]}" ps -q worker </dev/null 2>/dev/null | head -1 | tr -cd '0-9a-f')" || id=""
+  [ -z "$id" ] || docker inspect -f '{{.RestartCount}}' "$id" 2>/dev/null | tr -cd '0-9' || true
+}
+
+# worker_stays_up: the worker has no health check and restarts by itself, so
+# one that crashes at once looks "running" now and then: it has to be running
+# WORKER_SETTLE_SECONDS (default 15) later too, without a restart in between.
+worker_stays_up() {
+  local before
+  before="$(worker_restarts)"
+  sleep "${WORKER_SETTLE_SECONDS:-15}"
+  [ -z "$(services_not_ready worker)" ] && [ "$(worker_restarts)" = "$before" ]
+}
+
+# portal_services_down: what keeps the portal from being "running", in words;
+# empty when the web site, the database and the worker all stay up. The one
+# check wherever an update is called installed or a failure cleared.
+portal_services_down() {
+  local down
+  down="$(services_not_ready postgres web worker)"
+  if [ -z "$down" ] && ! worker_stays_up; then down="worker (it keeps restarting)"; fi
+  printf '%s' "$down"
 }
 
 # heartbeat_line <short name> <seconds so far> [detail function]
@@ -848,8 +1031,10 @@ PORTAL_COMPOSE_FILE="docker-compose.yml:docker-compose.tunnel.yml"
 
 # ensure_compose_file <env file>: add COMPOSE_FILE=<both files> when the file
 # has no COMPOSE_FILE line (appended; no other line is touched). A line with
-# another value is replaced with set_env, which rewrites only that key.
-ensure_compose_file() {
+# another value is replaced with env_update_now, which rewrites only that key.
+# env_locked runs it without the caller's stop on errors, so a failed write says so.
+ensure_compose_file() { env_locked ensure_compose_file_now "$@"; }
+ensure_compose_file_now() {
   local file="$1" line current="" found=0
   while IFS= read -r line || [ -n "$line" ]; do
     if [[ "$line" == COMPOSE_FILE=* ]]; then found=1; current="${line#COMPOSE_FILE=}"; fi
@@ -857,13 +1042,41 @@ ensure_compose_file() {
   if [ "$found" -eq 0 ]; then
     echo "Adding COMPOSE_FILE=$PORTAL_COMPOSE_FILE to .env (plain docker compose uses both files)"
     # Keep the last line intact when the file does not end with a newline.
-    if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then printf '\n' >>"$file"; fi
-    printf 'COMPOSE_FILE=%s\n' "$PORTAL_COMPOSE_FILE" >>"$file"
+    if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then
+      printf '\n' >>"$file" || return 1
+    fi
+    printf 'COMPOSE_FILE=%s\n' "$PORTAL_COMPOSE_FILE" >>"$file" || return 1
   elif [ "$current" != "$PORTAL_COMPOSE_FILE" ]; then
     echo "Setting COMPOSE_FILE=$PORTAL_COMPOSE_FILE in .env (was ${current:-empty})"
-    set_env "$file" COMPOSE_FILE "$PORTAL_COMPOSE_FILE"
+    env_update_now "$file" COMPOSE_FILE "$PORTAL_COMPOSE_FILE" || return 1
   fi
   return 0
+}
+
+# ensure_app_dir <env file> <folder>: the emergency sheet prints the folder the portal is
+# in, so one that isn't the installer's own is written to .env (HOST_APP_DIR). Refuses a
+# name .env can't hold: the sheet would send its reader to another folder (#553).
+ensure_app_dir() {
+  local file="$1" folder="$2" current value
+  # The real folder, so a script started through a link doesn't write another name for it.
+  folder="$(readlink -m "$folder")"
+  current="$(env_get "$file" HOST_APP_DIR || true)"
+  # Compose reads "$name" in an unquoted value as a setting of its own (#535).
+  value="$folder"
+  if [[ "$folder" == *[\$\#]* ]]; then
+    value="'$folder'"
+    # An apostrophe ends the quotes early, and a last backslash takes the closing one with
+    # it (#547): .env stays readable.
+    if [[ "$folder" == *\'* || "$folder" == *\\ ]]; then
+      echo "The portal's folder, $folder, has a name .env can't hold: a \$ or # in it together with an apostrophe or a backslash at its end." >&2
+      echo "Nothing was changed. Rename the folder without the \$ or #, then run this again from there." >&2
+      return 9
+    fi
+  fi
+  if [ "$current" = "$value" ]; then return 0; fi
+  if [ "$value" = "$folder" ] && [ "$(readlink -m "${current:-/opt/hoa-portal}")" = "$folder" ]; then return 0; fi
+  echo "Setting HOST_APP_DIR=$folder in .env (the emergency sheet names it)"
+  set_env "$file" HOST_APP_DIR "$value"
 }
 
 # network_names  (stdin: names, one per line): prints only plain names
@@ -991,7 +1204,8 @@ Requires=docker.service
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/bash $APP_DIR/infra/poc/portal-agent.sh
-TimeoutStartSec=30min
+# The longest run: the image guard (10 minutes), then a restore (30) and its way back (25).
+TimeoutStartSec=75min
 UNIT
 cat > /etc/systemd/system/hoa-portal-agent.timer <<'UNIT'
 [Unit]
@@ -1084,5 +1298,183 @@ keep_previous_image() {
   fi
   # Only the extra tag goes; the image stays under :local or :previous.
   docker image rm "$PORTAL_IMAGE_REPO:building-from" >/dev/null 2>&1 || true
+  return 0
+}
+
+# --- The image guard (D-TUNNEL-GUARD, D-UPDATES) -----------------------------
+# infra/poc/image-guard.sh watches the pinned service images after updates.
+# Its state is in $IMAGE_GUARD_DIR/<service>/: the last image that was healthy
+# (last-good) and, after a new one failed, hold.yml: a compose file that puts
+# last-good back. Every portal script adds the holds to its compose command
+# (image_holds_apply), so no restart or update brings a failing image back.
+IMAGE_GUARD_DIR="${IMAGE_GUARD_DIR:-/var/lib/hoa-portal/image-guard}"
+# The services whose image goes back by itself (stateless), and each one's
+# image repository. Postgres and the file store hold data: watched only.
+GUARD_ROLLBACK_SERVICES=(cloudflared clamav)
+# shellcheck disable=SC2034  # read by image-guard.sh
+GUARD_WATCH_SERVICES=(postgres seaweedfs)
+
+# guard_repo <service>: the image repository the compose files pin for it.
+guard_repo() {
+  case "$1" in
+    cloudflared) echo "cloudflare/cloudflared" ;;
+    clamav) echo "clamav/clamav" ;;
+    postgres) echo "postgres" ;;
+    seaweedfs) echo "chrislusf/seaweedfs" ;;
+    *) return 1 ;;
+  esac
+}
+
+# guard_ref_ok <service> <ref>: true for that service's pinned reference only
+# (its repository, a plain tag, a sha256 digest).
+guard_ref_ok() {
+  local repo
+  repo="$(guard_repo "$1")" || return 1
+  [[ "${2:-}" =~ ^[a-z0-9/._-]+:[A-Za-z0-9._-]{1,40}@sha256:[0-9a-f]{64}$ ]] || return 1
+  [ "${2%%:*}" = "$repo" ]
+}
+
+# guard_version <service> <ref>: the tag in a pinned reference.
+guard_version() {
+  local ref="${2:-}"
+  guard_ref_ok "$1" "$ref" || return 1
+  ref="${ref%%@*}"
+  printf '%s\n' "${ref##*:}"
+}
+
+# guard_pinned <service>: the image the checkout's compose files pin for it.
+guard_pinned() {
+  local repo ref dir="${APP_DIR:-.}"
+  repo="$(guard_repo "$1")" || return 1
+  ref="$(cat "$dir/docker-compose.yml" "$dir/docker-compose.tunnel.yml" 2>/dev/null \
+    | sed -nE "s#^[[:space:]]+image:[[:space:]]*(${repo//./\\.}:[^[:space:]\#]+).*#\\1#p" | head -1)" || true
+  guard_ref_ok "$1" "$ref" || return 1
+  printf '%s\n' "$ref"
+}
+
+# guard_hold_ref <service>: the image <service>'s hold file puts back, only
+# when the file is exactly what image-guard.sh writes (comments, three lines).
+guard_hold_ref() {
+  local svc="$1" file="$IMAGE_GUARD_DIR/$1/hold.yml" body ref
+  [ -f "$file" ] || return 1
+  body="$(grep -v -e '^#' -e '^[[:space:]]*$' "$file" 2>/dev/null | head -4)" || return 1
+  ref="$(sed -n '3s/^    image: //p' <<<"$body")"
+  [ "$(sed -n 1p <<<"$body")" = "services:" ] || return 1
+  [ "$(sed -n 2p <<<"$body")" = "  $svc:" ] || return 1
+  [ -z "$(sed -n 4p <<<"$body")" ] || return 1
+  guard_ref_ok "$svc" "$ref" || return 1
+  printf '%s\n' "$ref"
+}
+
+# guard_hold_write <service> <ref>: write its hold.yml (atomic rename).
+guard_hold_write() {
+  local svc="$1" ref="$2" dir="$IMAGE_GUARD_DIR/$1" tmp
+  guard_ref_ok "$svc" "$ref" || return 1
+  install -d -m 755 "$dir"
+  tmp="$(mktemp "$dir/.hold.XXXXXX")"
+  printf '%s\n' \
+    "# Written by infra/poc/image-guard.sh: the newer $svc image was not healthy," \
+    "# so the last one that was is put back. Removed by itself when a newer" \
+    "# image arrives with an update, or after 7 days to try again." \
+    "services:" "  $svc:" "    image: $ref" >"$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$dir/hold.yml"
+}
+
+# The body of a lifted hold: a compose file that changes nothing. A lifted
+# hold.yml is rewritten to this, never deleted, because a script that started
+# while it held (update-portal.sh, portal-agent.sh) still names the file in its
+# compose command, and compose refuses a missing file.
+GUARD_HOLD_LIFTED="services: {}"
+
+# guard_hold_lifted <service>: true when its hold.yml is a lifted (empty) one.
+guard_hold_lifted() {
+  local body
+  body="$(grep -v -e '^#' -e '^[[:space:]]*$' "$IMAGE_GUARD_DIR/$1/hold.yml" 2>/dev/null | head -2)" || return 1
+  [ "$body" = "$GUARD_HOLD_LIFTED" ]
+}
+
+# guard_hold_clear <service>: forget its hold (and what failed). An existing
+# hold.yml becomes an empty compose file (atomic rename), so a running
+# script's compose command that names it keeps working.
+guard_hold_clear() {
+  local dir="$IMAGE_GUARD_DIR/$1" tmp
+  rm -f "$dir/failed" "$dir/held-at"
+  [ -e "$dir/hold.yml" ] || return 0
+  guard_hold_lifted "$1" && return 0
+  tmp="$(mktemp "$dir/.hold.XXXXXX")" || { rm -f "$dir/hold.yml"; return 0; }
+  printf '%s\n' "# Written by infra/poc/image-guard.sh: the hold was lifted; this file changes nothing." \
+    "$GUARD_HOLD_LIFTED" >"$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$dir/hold.yml"
+}
+
+# A restore that failed and could not be put back leaves the database half restored: neither
+# the old portal nor the backup. restore-portal.sh writes this file before it empties the
+# database (the stamp of the safety backup) and removes it once the database is whole again;
+# until then nothing else starts web or the worker (#580).
+RESTORE_MARKER="${HOA_RESTORE_MARKER:-/var/lib/hoa-portal/restore-unfinished}"
+half_restored() { [ -e "$RESTORE_MARKER" ]; }
+# mark_half_restored [safety stamp]: before the database is emptied, so a power cut halfway
+# leaves it too. A write that fails (a full disk) leaves the marker that is there as it was.
+mark_half_restored() {
+  install -d -m 755 "$(dirname "$RESTORE_MARKER")" \
+    && (umask 077; printf '%s\n' "${1:-}" >"$RESTORE_MARKER.new") \
+    && mv -f "$RESTORE_MARKER.new" "$RESTORE_MARKER"
+}
+half_restored_words() {
+  local stamp
+  stamp="$(head -c 64 "$RESTORE_MARKER" 2>/dev/null | LC_ALL=C tr -cd '0-9TZ-')" || true
+  echo "a restore did not finish and the database is only half restored. Put the portal back first: sudo bash /opt/hoa-portal/infra/poc/restore-portal.sh --local ${stamp:-<safety stamp>} (docs/runbook.md)."
+}
+# refuse_half_restored: for every script that starts web or the worker, or changes the
+# settings they then start with. Asked here, as each of them loads this file.
+refuse_half_restored() {
+  if half_restored; then echo "Refusing: $(half_restored_words)" >&2; exit 1; fi
+}
+case "${0##*/}" in
+  start-portal.sh | restart-portal.sh | make-production.sh | refresh-test-copy.sh | reseed-demo.sh \
+    | server-secrets.sh | set-bounce-mailbox.sh | set-portal-address.sh | set-ses.sh \
+    | set-smtp2go.sh | set-stripe-key.sh | set-usps.sh | set-vendor-key.sh) refuse_half_restored ;;
+esac
+
+# image_holds_apply: add each service's hold.yml to COMPOSE while it holds an
+# image back. A hold on an image the checkout no longer pins (a newer one came
+# with an update) is dropped instead, so the new one is tried. Needs COMPOSE.
+image_holds_apply() {
+  local svc hold failed pinned
+  for svc in "${GUARD_ROLLBACK_SERVICES[@]}"; do
+    hold="$IMAGE_GUARD_DIR/$svc/hold.yml"
+    [ -e "$hold" ] || continue
+    guard_hold_lifted "$svc" && continue
+    if ! guard_hold_ref "$svc" >/dev/null; then
+      echo "WARNING: ignoring $hold: it is not a hold written by image-guard.sh." >&2
+      continue
+    fi
+    failed="$(head -c 300 "$IMAGE_GUARD_DIR/$svc/failed" 2>/dev/null | head -1)" || true
+    pinned="$(guard_pinned "$svc")" || pinned=""
+    if [ -n "$pinned" ] && [ "$failed" != "$pinned" ]; then
+      echo "A newer $svc image ($(guard_version "$svc" "$pinned")) came with this update: trying it (the hold on the one that failed is lifted)."
+      guard_hold_clear "$svc"
+      continue
+    fi
+    COMPOSE+=(-f "$hold")
+  done
+  return 0
+}
+
+# guard_value <key> <allowed characters>  (stdin: one of image-guard.sh's
+# report line): that key's value, reduced to the characters given, at most 40.
+guard_value() {
+  local line word words=()
+  line="$(head -c 1000 | head -1)" || true
+  read -ra words <<<"$line" || true
+  for word in "${words[@]}"; do
+    if [ "${word%%=*}" = "$1" ]; then
+      word="$(printf '%s' "${word#*=}" | tr -cd "$2")"
+      printf '%s' "${word:0:40}"
+      return 0
+    fi
+  done
   return 0
 }

@@ -23,6 +23,7 @@ purpose of the amendments, through Paper mail (paper_voting.py).
 from __future__ import annotations
 
 import datetime
+import logging
 
 from django.conf import settings
 from django.db import transaction
@@ -30,6 +31,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
+from core.needs import Need
 from core.policy import can, require
 from core.scoping import system_access
 from core.text import single_line
@@ -68,8 +70,16 @@ KIND_NOTES = {
 }
 
 
+log = logging.getLogger(__name__)
+
+
 class AmendmentError(ValueError):
     pass
+
+
+class AmendmentNotYet(AmendmentError):
+    """A step still to do before the ballot opens (the meeting's notice, with time left to
+    send it): shown as information, not as an error."""
 
 
 # --- Reading ------------------------------------------------------------------------------
@@ -154,6 +164,110 @@ def library_sections(document: str) -> list[dict]:
         {"section": e["section"], "text": e["text"]}
         for e in amendment_record.as_amended(document, library_base(document))
     ]
+
+
+def refresh_library() -> None:
+    """Build the help assistant's library of the documents when it is out of date (it was
+    built only when someone asked the assistant). Cheap when nothing changed."""
+    from community import assistant
+
+    try:
+        assistant.ensure_library()
+    except Exception:  # never let a broken file stop the ballot page
+        log.warning("amendment page: library rebuild failed", exc_info=True)
+
+
+def library_status(document: str) -> dict:
+    """Why the portal has no sections of ``document`` to offer, in words the board can act on
+    (owner 2026-12-20: he uploaded the PDF to Documents and still read "no readable text").
+    Returns {"why": key, "text": words, "fix_url": link or ""}; why is "" when sections were
+    found. Builds the help assistant's library first when it is out of date: it was built only
+    when someone asked the assistant, so a document added since never reached this page."""
+    from community import assistant, docread
+    from community.models_assistant import AssistantPassage
+    from documents.models import Visibility
+
+    label = AmendDocument(document).label
+    setup = reverse("setup_step", args=["documents"])
+    refresh_library()
+    if library_base(document):
+        return {"why": "", "text": "", "fix_url": ""}
+    source = docread.sources().single.get(document)
+
+    def out(why, text, fix_url=setup):
+        return {"why": why, "text": text, "fix_url": fix_url}
+
+    if source is None:
+        return out(
+            "not_listed",
+            Need(
+                f"The portal doesn't know which document is the {label}. Uploading it to "
+                f"Documents isn't enough: in Community setup, Governing documents, choose it "
+                f"as the {label} (or upload it there).",
+                "setup_documents",
+                action="Choose it",
+            ),
+        )
+    if source.visibility != Visibility.OWNERS:
+        return out(
+            "board_only",
+            Need(
+                f"The {label} listed in Governing documents is board-only. The portal reads "
+                "the owners' copy: share it with all owners in Documents.",
+                "document",
+                args=[source.pk],
+                action="Share it",
+            ),
+            reverse("document_detail", args=[source.pk]),
+        )
+    if assistant.DRAFT.search(source.title or ""):
+        return out(
+            "draft",
+            f'The {label} listed is titled as a draft or proposal ("{source.title}"), so the '
+            "portal doesn't treat it as the document in force. Rename it, or list the adopted "
+            "copy.",
+            reverse("document_detail", args=[source.pk]),
+        )
+    ok, why = docread.readable(source)
+    if not ok:
+        return out("unreadable", f"The {label}'s file can't be read yet: {why}")
+    has_text = AssistantPassage.objects.filter(
+        source=AssistantPassage.Source.DOCUMENT, document=source
+    ).exists()
+    if not has_text:
+        from community import scantext
+
+        scan = scantext.status(source)
+        if scan is not None:
+            # The portal reads the scan itself (D-SCAN-TEXT): say where that reading stands.
+            return out(
+                "no_text",
+                Need(
+                    f"The {label}'s file is a scan (pictures of pages). {scan['text']} Its "
+                    "sections appear here once the reading is done; lines the two readings "
+                    "disagree on are checked in Community setup, Governing documents.",
+                    "setup_documents",
+                    action="See the reading",
+                ),
+            )
+        return out(
+            "no_text",
+            Need(
+                f"The {label}'s file has no text the portal can read: it looks like a scan "
+                "(pictures of pages). The portal reads scans by itself shortly after they are "
+                "listed in Community setup, Governing documents, and asks the board to check "
+                "the lines its two readings disagree on; or upload a copy with text (a PDF "
+                "saved from Word).",
+                "setup_documents",
+                action="Open it",
+            ),
+        )
+    return out(
+        "no_sections",
+        f"The portal read the {label} but found no numbered sections in it (Section 5.1, "
+        "§ 5.1 or 5.1 at the start of a line).",
+        "",
+    )
 
 
 def library_base(document: str) -> list[dict]:
@@ -290,6 +404,7 @@ FIELDS = (
     "kind",
     "section",
     "heading",
+    "summary",
     "current_text",
     "proposed_text",
     "applies_instead",
@@ -316,6 +431,7 @@ def _validated(data: dict) -> dict:
     for key in ("section", "moves_to_section"):
         d[key] = single_line(d[key] or "").removeprefix("§").strip()[:20]
     d["heading"] = single_line(d["heading"] or "")[:200]
+    d["summary"] = single_line(d["summary"] or "")[:160]
     d["special_matter"] = d["special_matter"] if d["special_matter"] in ("no", "yes") else ""
     if not d["special_matter"]:
         raise AmendmentError(
@@ -356,6 +472,10 @@ def _validated(data: dict) -> dict:
                 "or nothing)."
             )
     if kind == AmendKind.MOVE:
+        # Two documents only: a move goes to the other one (owner 2026-12-20: the guided
+        # form doesn't ask).
+        if not d["moves_to_document"] and d["document"] in AmendDocument.values:
+            d["moves_to_document"] = next(v for v in AmendDocument.values if v != d["document"])
         if d["moves_to_document"] not in AmendDocument.values:
             raise AmendmentError("Choose the document the section moves to.")
         if d["moves_to_document"] == d["document"]:
@@ -497,8 +617,8 @@ def name_teller(ballot: AmendmentBallot, *, person, actor, request=None) -> Amen
 def _vote_text(a: Amendment) -> str:
     from governance import redline
 
-    parts = [f"{a.get_kind_display()}: {a.label}" + (f" ({a.heading})" if a.heading else "")]
-    if a.kind == AmendKind.CHANGE:
+    parts = [f"{a.kind_title}: {a.label}" + (f" ({a.heading})" if a.heading else "")]
+    if a.kind == AmendKind.CHANGE or a.reworded:
         parts.append("Redline: " + redline.plain(a.current_text, a.proposed_text))
     if a.current_text:
         parts.append("Today it reads:\n" + a.current_text)
@@ -549,6 +669,8 @@ def open_ballot(ballot: AmendmentBallot, *, closes_at=None, actor, request=None)
             statute_rules.check_amendment_meeting(
                 meeting, deadline, noun="amendment ballot", short="amendment ballot"
             )
+        except statute_rules.NoticeNotSentYet as exc:
+            raise AmendmentNotYet(str(exc)) from exc
         except statute_rules.StatuteError as exc:
             raise AmendmentError(str(exc)) from exc
         if ballot.teller_id is None:
@@ -629,59 +751,37 @@ def open_ballot(ballot: AmendmentBallot, *, closes_at=None, actor, request=None)
         )
     # After the commit: a failure here never undoes the opening; a home no
     # email reaches still gets its letter (paper_voting.prepare).
-    from governance import paper_voting
+    from governance import ballot_links, paper_voting
 
-    sent = send_links(ballot)
+    sent = ballot_links.issue(ballot)
     paper_voting.prepare(ballot, actor=actor)
     return ballot, sent
 
 
-def send_links(ballot: AmendmentBallot) -> int:
-    """One email per current owner with an active login: a personal,
-    single-use, signed-in link (D24) to the whole ballot."""
-    from comms.notify import send_now
-    from community.models import Ownership
+def link_email(ballot: AmendmentBallot, link: str) -> tuple[str, str]:
+    """Subject and words of the email with an owner's personal, single-use,
+    signed-in link (D24) to the whole ballot (``ballot_links.deliver``)."""
     from core.site_name import short_name
-    from governance import ballot_links, window
+    from governance import window
 
     rows = amendments(ballot)
-    first = rows[0].vote
-    listing = "\n".join(f"{a.position}. {a.label}: {a.get_kind_display()}" for a in rows)
-    sent = 0
-    with system_access("amendment ballot links"):
-        owners = Ownership.objects.active().select_related("person__user").order_by("person_id")
-        people = {o.person_id: o.person for o in owners}
-    for person in people.values():
-        user = person.user
-        if user is None or not user.is_active or not user.email:
-            continue
-        link = ballot_links.new_link(first, person.pk)
-        send_now(
-            {user.email},
-            subject=f"[{short_name()}] Vote on proposed amendments: {ballot.title}"[:200],
-            body=(
-                f"The board proposes amendments to our governing documents: {ballot.title}.\n\n"
-                f"{ballot.purpose}\n\n"
-                f"There are {len(rows)} amendment{'s' if len(rows) != 1 else ''}, each voted on "
-                f"separately:\n{listing}\n\n"
-                f"Vote by {window.when(ballot.closes_at)}. Ballots before the meeting "
-                f"({ballot.meeting.title}, {window.when(ballot.meeting.starts_at)}) count as "
-                "absentee ballots.\n\n"
-                "To vote, use this link, which is for you alone. You will sign in before your "
-                "ballot is recorded. The link works once and cannot be used by anyone else, so "
-                f"please do not forward it.\n\n{link}\n\n"
-                "You can also vote from Votes and surveys on our website while voting is open."
-                f"\n\n-- \n{settings.SITE_NAME}"
-            ),
-        )
-        sent += 1
-    record_event(
-        "vote.links_sent",
-        actor=None,
-        target=ballot,
-        metadata={"count": sent, "kind": "amendment_ballot"},
+    listing = "\n".join(f"{a.position}. {a.label}: {a.kind_title}" for a in rows)
+    return (
+        f"[{short_name()}] Vote on proposed amendments: {ballot.title}"[:200],
+        f"The board proposes amendments to our governing documents: {ballot.title}.\n\n"
+        f"{ballot.purpose}\n\n"
+        f"There {'are' if len(rows) != 1 else 'is'} {len(rows)} "
+        f"amendment{'s' if len(rows) != 1 else ''}, each voted on "
+        f"separately:\n{listing}\n\n"
+        f"Vote by {window.when(ballot.closes_at)}. Ballots before the meeting "
+        f"({ballot.meeting.title}, {window.when(ballot.meeting.starts_at)}) count as "
+        "absentee ballots.\n\n"
+        "To vote, use this link, which is for you alone. You will sign in before your "
+        "ballot is recorded. The link works once and cannot be used by anyone else, so "
+        f"please do not forward it.\n\n{link}\n\n"
+        "You can also vote from Votes and surveys on our website while voting is open."
+        f"\n\n-- \n{settings.SITE_NAME}",
     )
-    return sent
 
 
 # --- Voting -------------------------------------------------------------------------------

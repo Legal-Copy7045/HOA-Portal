@@ -1,0 +1,399 @@
+{
+ "branch": "claude/project-thread-ymmri5",
+ "reviewed_commit": "655c8439f09911390711ed875bb3aeafb29b4ea8",
+ "reviewed_at": "2026-12-24 02:41 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Saving an inspection from a second or older page erases answers already saved",
+   "file": "operations/inspection_views.py",
+   "line": 402,
+   "outcome": "fixed",
+   "history": [
+    "fixed: each field sends back what the page showed; unchanged ones are not saved; two-page test"
+   ],
+   "note": "with SIR-501"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "\"Past due\" is still said because of a charge an automatic bank payment is already paying",
+   "file": "payments/autopay.py",
+   "line": 3396,
+   "outcome": "fixed",
+   "note": "late counts every payment on its way, automatic ones too"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The \"trouble sending email\" banner can itself tell that an address has a login",
+   "file": "accounts/later_mail.py",
+   "line": 63,
+   "outcome": "fixed",
+   "note": "the banner follows other mail only (TROUBLE_CACHE_KEY)"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Inspection emails held before launch are tried again on every run and pile up as copies",
+   "file": "operations/inspections.py",
+   "line": 862,
+   "outcome": "fixed",
+   "note": "a copy the message hold keeps is marked as dealt with"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "Saving a page opened earlier erases answers someone else saved on the same inspection",
+   "file": "operations/inspection_views.py",
+   "line": 408,
+   "outcome": "fixed",
+   "history": [
+    "fixed: with SIR-001",
+    "fixed: each field of an item has its own print; what someone else saved since stays, and the page says so when both chose a result"
+   ],
+   "note": "the visit's summary is joined, its weather and overall result keep what someone else chose since; tested"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Drafts begun before this release have no kept checklist, so a plan change can still drop their answers",
+   "file": "operations/migrations/0034_inspection_as_begun.py",
+   "line": 11,
+   "outcome": "fixed",
+   "note": "data step in operations 0034"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "An owed rain alert is still sent after its plan was retired, asking for something the page refuses",
+   "file": "operations/inspections.py",
+   "line": 822,
+   "outcome": "fixed",
+   "note": "a retired plan's rain alert is not sent"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A person mailed at an address other than their login's is never marked as told, so a retry mails them again",
+   "file": "operations/inspections.py",
+   "line": 883,
+   "outcome": "fixed",
+   "note": "marked by login, the person's own address included"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Records package: a far-future start year gives a server error",
+   "file": "operations/inspection_views.py",
+   "line": 651,
+   "outcome": "fixed",
+   "note": "years outside 1900 to 2100 refused in words"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "'Not to exceed', 'no more than' and 'without exceeding' a limit are read as over it",
+   "file": "governance/vote_types.py",
+   "line": 76,
+   "outcome": "fixed",
+   "note": "three wordings added to the rule and its test"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The autopay note can say 'past due' because of a charge an automatic bank payment is already paying",
+   "file": "payments/autopay.py",
+   "line": 3395,
+   "outcome": "fixed",
+   "note": "with SIR-002"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The helpful percentage of a helper used by one or two people is still shown",
+   "file": "community/assistant_insights.py",
+   "line": 688,
+   "outcome": "fixed",
+   "note": "helpful is blank under three people"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The decision record promises a three-person rule for question words that the code does not have",
+   "file": "docs/decisions.md",
+   "line": 4322,
+   "outcome": "fixed",
+   "note": "decision text says what is done"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "When a question was answered meanwhile, the other wordings sent with the answer are dropped",
+   "file": "community/assistant_views.py",
+   "line": 479,
+   "outcome": "fixed",
+   "history": [
+    "fixed: the group's other wordings are kept in the form"
+   ],
+   "note": "wordings are collected first, never cut"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "info",
+   "title": "Decision 1 describes the email trouble notice differently from the code",
+   "file": "docs/decisions.md",
+   "line": 4317,
+   "outcome": "fixed",
+   "note": "decision text corrected"
+  },
+  {
+   "id": "SIR-022",
+   "severity": "low",
+   "title": "A sole board member's refused void of their own refund's check is still recorded as a step approved alone",
+   "file": "ledger/disbursements.py",
+   "line": 1397,
+   "outcome": "fixed",
+   "note": "the deed is checked before the step is recorded; test with a real sole board member"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "A project that cannot be done 'without exceeding' the limit now passes as an ordinary vote",
+   "file": "governance/vote_types.py",
+   "line": 85,
+   "outcome": "fixed",
+   "note": "cannot ... without exceeding names its type; two wordings tested"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "A sole board member's refused void of their own refund check is still recorded as done alone",
+   "file": "ledger/disbursements.py",
+   "line": 1394,
+   "outcome": "fixed",
+   "note": "with SIR-022"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "The last-passkey refusal tells everyone a new passkey must wait, though most work at once",
+   "file": "accounts/mfa_views.py",
+   "line": 27,
+   "outcome": "fixed",
+   "note": "the wait is said only when a new method from this session has one"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "info",
+   "title": "An inspection alert dropped by the role-mail guard is marked as sent, though no copy is kept",
+   "file": "operations/inspections.py",
+   "line": 873,
+   "outcome": "fixed",
+   "note": "only the pre-launch message hold counts as dealt with"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "Saving a page opened earlier erases answers someone else saved on the same inspection",
+   "file": "operations/inspections.py",
+   "line": 713,
+   "outcome": "fixed",
+   "note": "the visit's summary is joined, its weather and overall result keep what someone else chose since; tested"
+  },
+  {
+   "id": "SIR-528",
+   "severity": "low",
+   "title": "When a photo is refused, the page does not say that another person's result was kept over yours",
+   "file": "operations/inspection_views.py",
+   "line": 442,
+   "outcome": "fixed",
+   "note": "said before the photos"
+  },
+  {
+   "id": "SIR-529",
+   "severity": "low",
+   "title": "Two joined notes longer than the note limit are cut without a word",
+   "file": "operations/inspections.py",
+   "line": 704,
+   "outcome": "fixed",
+   "note": "joined notes have room for both"
+  },
+  {
+   "id": "SIR-530",
+   "severity": "low",
+   "title": "A project done 'without exceeding' the limit is read as over it when an unrelated 'not' comes just before",
+   "file": "governance/vote_types.py",
+   "line": 88,
+   "outcome": "fixed",
+   "note": "not across a joining word"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "low",
+   "title": "An urgent mark someone else set is silently dropped when an older page changes a problem to OK",
+   "file": "operations/inspections.py",
+   "line": 705,
+   "outcome": "fixed",
+   "note": "a new urgent mark keeps its problem, and the page says so"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "low",
+   "title": "Two long notes on one item are joined and then cut, losing the second person's words",
+   "file": "operations/inspections.py",
+   "line": 704,
+   "outcome": "fixed",
+   "note": "with SIR-529"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "low",
+   "title": "A photo error hides the message that someone else's result was kept",
+   "file": "operations/inspection_views.py",
+   "line": 442,
+   "outcome": "fixed",
+   "note": "with SIR-528"
+  },
+  {
+   "id": "SIR-534",
+   "severity": "low",
+   "title": "An ordinary vote under the limit is now refused when an unrelated 'not' comes before 'without exceeding'",
+   "file": "governance/vote_types.py",
+   "line": 88,
+   "outcome": "fixed",
+   "note": "with SIR-530"
+  },
+  {
+   "id": "SIR-535",
+   "severity": "low",
+   "title": "Pressing Save twice with a long wording opens the 'answered in the meantime' form instead of saying it is done",
+   "file": "community/assistant_views.py",
+   "line": 484,
+   "outcome": "fixed",
+   "note": "compared as saved"
+  },
+  {
+   "id": "SIR-536",
+   "severity": "low",
+   "title": "A sole board member's refused decline or check issue on an own-matter refund is still recorded as done alone",
+   "file": "ledger/disbursements.py",
+   "line": 1069,
+   "outcome": "fixed",
+   "note": "recorded in the step's transaction, once every check passed; tested"
+  },
+  {
+   "id": "SIR-041",
+   "severity": "low",
+   "title": "Helper insights still gives away the numbers it hides for one or two people",
+   "file": "community/assistant_insights.py",
+   "line": 682,
+   "outcome": "fixed",
+   "note": "one bar width under three people; a second row is hidden with a single hidden one; tested"
+  },
+  {
+   "id": "SIR-042",
+   "severity": "low",
+   "title": "Questions kept while the AI is off can keep a tenant's or guest's name when the library was never built",
+   "file": "community/assistant.py",
+   "line": 2102,
+   "outcome": "fixed",
+   "note": "the library is built first; tested"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "Saving the same multi-line answer twice opens the 'answered in the meantime' form with the answer doubled",
+   "file": "community/assistant_views.py",
+   "line": 501,
+   "outcome": "fixed",
+   "note": "line breaks compared as saved; tested"
+  },
+  {
+   "id": "SIR-542",
+   "severity": "low",
+   "title": "A capital improvement said to be under the limit is refused as a General vote for ordinary words about what is over a limit",
+   "file": "governance/vote_types.py",
+   "line": 134,
+   "outcome": "catch-up",
+   "note": "ordinary wording is refused with words that say how to file it, never let through",
+   "issue": "#574"
+  },
+  {
+   "id": "SIR-543",
+   "severity": "low",
+   "title": "A violation started from a finding with a long joined note loses the words that say the owner pays",
+   "file": "operations/inspections.py",
+   "line": 1459,
+   "outcome": "fixed",
+   "note": "the note is cut, never the closing words; tested"
+  },
+  {
+   "id": "SIR-544",
+   "severity": "low",
+   "title": "A joined note or summary over 2,000 characters can no longer be edited",
+   "file": "operations/inspections.py",
+   "line": 742,
+   "outcome": "fixed",
+   "note": "both fields and the server take the joined limit; tested"
+  },
+  {
+   "id": "SIR-545",
+   "severity": "low",
+   "title": "Answers typed on a rain-watch inspection are dropped without a word when the plan's checklist changed since the page was opened",
+   "file": "operations/inspection_views.py",
+   "line": 390,
+   "outcome": "fixed",
+   "note": "the page says what was not saved and repeats the note; tested"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "While the AI is unavailable, one person can store questions without any limit",
+   "file": "community/assistant.py",
+   "line": 2102,
+   "outcome": "fixed",
+   "note": "a person's first ten a day are kept; tested"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Inspection notes joined from two people past 2,000 characters can't be edited, and the server cuts a joined summary to 2,000",
+   "file": "operations/inspections.py",
+   "line": 742,
+   "outcome": "fixed",
+   "note": "with SIR-544"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The hidden question count of a helper with one or two users can be worked out by subtraction",
+   "file": "community/assistant_insights.py",
+   "line": 685,
+   "outcome": "fixed",
+   "note": "with SIR-041"
+  },
+  {
+   "id": "SIR-561",
+   "severity": "low",
+   "title": "File goes through although a problem and its photo were just dropped because the item left the checklist",
+   "file": "operations/inspection_views.py",
+   "line": 462,
+   "outcome": "fixed",
+   "note": "filing stops when something typed was not saved; tested"
+  },
+  {
+   "id": "SIR-562",
+   "severity": "low",
+   "title": "A note given back because its item left the checklist is cut at 300 characters without a word",
+   "file": "operations/inspection_views.py",
+   "line": 424,
+   "outcome": "fixed",
+   "note": "the whole note is repeated"
+  }
+ ]
+}

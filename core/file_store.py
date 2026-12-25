@@ -9,22 +9,27 @@ CREDENTIALS_KEK). The local copies stay until "Remove the local copies", so
 "Move files back to the server" works until then.
 
 ``PortalStorage`` is the default storage backend in production settings:
-it picks its options once, when the process first opens a file.
+it picks its options once, when the process first opens a file. Files keep
+arriving while a move copies: ``move`` finishes with a short pass that holds
+every upload (``CUTOVER``), so nothing saved meanwhile is left behind, and a
+process that has not restarted yet follows the switch on its own.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import logging
 
 from django.conf import settings
-from django.db import DatabaseError
+from django.db import DatabaseError, ProgrammingError, connection, transaction
 from storages.backends.s3 import S3Storage
 
 logger = logging.getLogger(__name__)
 
 LOCAL, R2, R2_ONLY = "local", "r2", "r2_only"
 PROGRESS_EVERY = 25
+CUTOVER = "core_file_store_cutover"  # advisory lock: uploads share it, the last pass of a move
 
 
 def current_target() -> str:
@@ -37,9 +42,12 @@ def current_target() -> str:
 
 
 def on_r2() -> bool:
+    """A database that can't be asked raises: taking the server's own store
+    then would send uploads to the wrong place until the next restart. Only
+    before the first migration (no such table yet) is the answer no."""
     try:
         return current_target() in (R2, R2_ONLY)
-    except DatabaseError:
+    except ProgrammingError:
         return False
 
 
@@ -77,9 +85,103 @@ class PortalStorage(S3Storage):
     """The server's file store, or R2 once the portal moved there."""
 
     def __init__(self, **options):
-        if on_r2() and not getattr(settings, "FILE_STORE_FORCE_LOCAL", False):
+        self._forced = bool(getattr(settings, "FILE_STORE_FORCE_LOCAL", False))
+        self._in_r2 = not self._forced and on_r2()
+        self._after_move = None
+        if self._in_r2:
             options = {**options, **r2_options()}
         super().__init__(**options)
+
+    def _switched(self) -> S3Storage | None:
+        """The store to use instead when a move finished since this process
+        opened its own (it is about to be restarted), else None."""
+        if self._forced or on_r2() == self._in_r2:
+            return None
+        if self._after_move is None:
+            self._after_move = local_storage() if self._in_r2 else r2_storage()
+        return self._after_move
+
+    def _for_reading(self) -> S3Storage | None:
+        try:
+            return self._switched()
+        except DatabaseError:
+            return None  # reading needs no answer: this process's own store is nearly always it
+
+    def _save(self, name, content):
+        with uploading():
+            other = self._switched()
+            return other._save(name, content) if other else super()._save(name, content)
+
+    def _open(self, name, mode="rb"):
+        other = self._for_reading()
+        return other._open(name, mode) if other else super()._open(name, mode)
+
+    def exists(self, name):
+        other = self._for_reading()
+        return other.exists(name) if other else super().exists(name)
+
+    def size(self, name):
+        other = self._for_reading()
+        return other.size(name) if other else super().size(name)
+
+    def delete(self, name):
+        """Deleted means gone from the copies a move left behind too; a
+        copy that stayed would also stop "Remove the local copies"."""
+        with uploading():
+            other = self._switched()
+            other.delete(name) if other else super().delete(name)
+            if not self._forced:
+                delete_kept_copy(name)
+
+
+def delete_kept_copy(name: str) -> None:
+    """The copy of a deleted file that a move left in the other store."""
+    target = current_target()
+    if target == R2:
+        kept = local_storage()
+    elif target == LOCAL and _copied_to_r2():
+        if not r2_configured():
+            return  # the keys were removed since the files came back
+        kept = r2_storage()
+    else:
+        return
+    try:
+        kept.delete(name)
+    except Exception as exc:  # the file itself is gone; the copy is only a spare
+        logger.warning("core.file_store_copy_not_deleted", extra={"exc_type": type(exc).__name__})
+
+
+def _copied_to_r2() -> bool:
+    """Whether R2 may hold copies while the files live here: after a move
+    back, and after a move that stopped before it switched (no switch is
+    recorded then, but what it had copied stays; #558 item 5)."""
+    from core.models import FileStoreSwitch, HostTask
+
+    return (
+        FileStoreSwitch.objects.filter(target=R2).exists()
+        or HostTask.objects.filter(kind=HostTask.Kind.FILES_TO_R2).exists()
+    )
+
+
+@contextlib.contextmanager
+def uploading():
+    """Shares the cutover lock while a file is written or deleted, so the
+    last pass of a move waits for it and it waits for that pass."""
+    from core.locks import row_key, table_key
+
+    key = [table_key(CUTOVER), row_key(0)]
+    if connection.in_atomic_block:  # kept until the transaction ends
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock_shared(%s, %s)", key)
+        yield
+        return
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_lock_shared(%s, %s)", key)
+    try:
+        yield
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock_shared(%s, %s)", key)
 
 
 def local_storage() -> S3Storage:
@@ -136,14 +238,14 @@ def _progress(task_id, text: str) -> None:
     HostTask.objects.filter(pk=task_id).update(progress=text[:200])
 
 
-def copy_all(src, dst, *, task_id=None) -> dict:
-    """Copy every object of ``src`` to ``dst`` under the same key (an equal
-    one already there is kept, a different one replaced), then check that
-    each is in ``dst`` with the same SHA-256. Returns counts; raises
-    ``MoveError`` when any check fails (nothing is switched then)."""
+def copy_all(src, dst, *, task_id=None, names=None) -> dict:
+    """Copy every object of ``src`` (or only ``names``) to ``dst`` under the
+    same key (an equal one already there is kept, a different one replaced),
+    then check that each is in ``dst`` with the same SHA-256. Returns counts;
+    raises ``MoveError`` when any check fails (nothing is switched then)."""
     from django.core.files.base import ContentFile
 
-    names = keys(src)
+    names = keys(src) if names is None else names
     total = len(names)
     copied = kept = 0
     for i, key in enumerate(names, 1):
@@ -188,6 +290,56 @@ def record(target: str, files: int, task_id=None):
     return FileStoreSwitch.objects.create(target=target, files=files, task_id=task_id)
 
 
+def _copy_and_switch(to: str, src, dst, task_id) -> dict:
+    """Copy everything while the portal goes on working, then, with uploads
+    held for a moment, what was saved or deleted meanwhile, and switch."""
+    from core.locks import lock
+
+    names = keys(src)
+    counts = _copy_steady(src, dst, names, task_id)
+    with transaction.atomic():
+        lock(CUTOVER, 0)
+        now = keys(src)
+        late = sorted(set(now) - set(names))
+        if late:
+            more = copy_all(src, dst, names=late)
+            counts = {k: counts[k] + more[k] for k in counts}
+        for key in set(names) - set(now):  # deleted while the copy ran
+            dst.delete(key)
+        counts["total"] = len(now)
+        # What an earlier, stopped move copied and the portal has deleted since: told, never
+        # deleted unasked (the bucket's owner may keep something there).
+        counts["unknown"] = len(set(keys(dst)) - set(now))
+        record(to, len(now), task_id)
+    try:
+        done = f"{len(now)} of {len(now)} files copied and checked"
+        _progress(task_id, done + unknown_words(counts))
+    except DatabaseError as exc:  # the files have moved: only the note about it is missing
+        logger.warning("core.file_store_progress_not_kept", extra={"exc_type": type(exc).__name__})
+    return counts
+
+
+def unknown_words(counts: dict) -> str:
+    many = counts.get("unknown") or 0
+    if not many:
+        return ""
+    files = "1 file" if many == 1 else f"{many} files"
+    return f"; {files} there that the portal doesn't have, left alone"
+
+
+def _copy_steady(src, dst, names, task_id) -> dict:
+    """``copy_all`` of ``names``, again from the start when one of them was
+    deleted under it (a few times: then the portal is too busy to move)."""
+    for left in (2, 1, 0):
+        here = set(keys(src))
+        try:
+            return copy_all(src, dst, task_id=task_id, names=[n for n in names if n in here])
+        except (FileNotFoundError, MoveError):
+            gone = here - set(keys(src))
+            if not left or gone.isdisjoint(names):
+                raise
+
+
 def move(to: str, *, task_id=None, src=None, dst=None) -> dict:
     """One "Move files" server task, run by the agent through
     ``manage.py file_store_move``. ``to``: "r2", "local" or "remove_local"."""
@@ -195,13 +347,9 @@ def move(to: str, *, task_id=None, src=None, dst=None) -> dict:
     if problem:
         raise MoveError(problem)
     if to == "r2":
-        counts = copy_all(src or local_storage(), dst or r2_storage(), task_id=task_id)
-        record(R2, counts["total"], task_id)
-        return counts
+        return _copy_and_switch(R2, src or local_storage(), dst or r2_storage(), task_id)
     if to == "local":
-        counts = copy_all(src or r2_storage(), dst or local_storage(), task_id=task_id)
-        record(LOCAL, counts["total"], task_id)
-        return counts
+        return _copy_and_switch(LOCAL, src or r2_storage(), dst or local_storage(), task_id)
     local, remote = src or local_storage(), dst or r2_storage()
     names = keys(local)
     verify(local, remote, names)

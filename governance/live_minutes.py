@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import logging
 import re
 
 from django.conf import settings
@@ -37,13 +38,14 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
-from core import locks
+from core import capacity, locks, sole_board
 from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from governance import agenda
 from governance import live_meeting as live
 from governance.minutes_withheld import withhold_from_recused
 from governance.models import (
+    OWNER_MEETING_KINDS,
     AgendaState,
     BoardDecisionResult,
     BoardVote,
@@ -59,6 +61,8 @@ from governance.models import (
     MinutesMode,
     VoteChoice,
 )
+
+logger = logging.getLogger(__name__)
 
 TEXT_MAX = 60000
 APPROVE_RULE = "live.minutes_publish"  # its approval rule (D181, core.approval_rules)
@@ -162,7 +166,7 @@ def _vote_line(decision, result) -> list[str]:
     return lines
 
 
-def _item_block(n, item, work, meeting, live_row) -> list[str]:
+def _item_block(n, item, work, meeting, live_row, *, private_actions: bool = True) -> list[str]:
     from governance import live_chair
 
     lines = [f"{n}. {item.title}" + agenda.added_mark(item)]
@@ -207,36 +211,78 @@ def _item_block(n, item, work, meeting, live_row) -> list[str]:
     if work is not None and work.notes:
         lines.append(f"Notes: {work.notes}")
     for a in live_chair.meeting_actions(meeting):
-        if a.item_id == item.pk:
-            from core.people import display_name
-
-            lines.append(
-                f"Action item: {a.text} ({display_name(a.assignee) or 'someone'}, due "
-                f"{_day(a.due_on)})."
-            )
+        # An action added in executive session to a public item stays in the
+        # board-only part (CodeRabbit sweep).
+        if a.item_id == item.pk and (private_actions or not a.private):
+            lines.append(f"Action item: {_action_text(a)}.")
     return lines
 
 
-def _attendance_lines(meeting, live_row) -> list[str]:
-    from governance import checkin
+def _action_text(action) -> str:
+    from core.people import display_name
 
-    board = live.attendance(meeting)
+    who = display_name(action.assignee) or "someone"
+    return f"{action.text} ({who}, due {_day(action.due_on)})"
+
+
+def _attendance_lines(meeting, live_row) -> list[str]:
+    from governance import attendance_log, checkin
+    from governance.models_live import AttendanceHow
+
+    if meeting.kind == MeetingKind.COMMITTEE:
+        # A committee meeting: who was there, never the board's quorum (review SIR-502).
+        # Everyone the attendance log has (join link, live page, phone, QR and walk-ins
+        # all log there), not only QR arrivals (review SIR-518).
+        # "Added by the chair" only when that is how they first came in (review SIR-540).
+        people = attendance_log.first_joins(meeting)
+        if not people:
+            return []
+        return [
+            "Present: "
+            + "; ".join(
+                f"{r['name']} ({_where_words(r['where'])}{_time(r['at'])}"
+                f"{', added by the chair' if r['how'] == AttendanceHow.WALK_IN else ''})"
+                for r in people
+            )
+            + "."
+        ]
+    day = live.board_day(meeting)
+    board = live.attendance(meeting, on=day)
     present = [a for a in board if a["present"]]
     absent = [a for a in board if not a["present"]]
+    # Each board member's office on the day of the meeting, never today's: a
+    # bank asks who acted as what (D-MINUTES-OFFICES, owner 2026-12-23).
+    offices = capacity.board_offices([a["person_id"] for a in board], day)
+    joined = {r["person_id"]: r["at"] for r in attendance_log.first_joins(meeting)}
     lines = []
     if present:
         lines.append(
             "Present (board): "
             + "; ".join(
-                f"{a['name']} ({_HOW_WORDS.get(a.get('mode'), 'own device')}, {_time(a['at'])})"
+                f"{a['name']}, {offices[a['person_id']]} "
+                f"({_HOW_WORDS.get(a.get('mode'), 'own device')}, "
+                f"{_time(a['at'] or joined.get(a['person_id']))})"
                 for a in present
             )
             + "."
         )
     if absent:
-        lines.append("Absent (board): " + ", ".join(a["name"] for a in absent) + ".")
+        lines.append(
+            "Absent (board): "
+            + "; ".join(f"{a['name']}, {offices[a['person_id']]}" for a in absent)
+            + "."
+        )
     board_ids = {a["person_id"] for a in board}
-    others = [r for r in checkin.arrivals(meeting) if r["person_id"] not in board_ids]
+    if meeting.kind in OWNER_MEETING_KINDS:
+        # Owners join by the join link and the live page too, not only by QR: list everyone
+        # the attendance log has, as the quorum line below counts them (release review SIR-503).
+        others = [
+            {"name": r["name"], "at": r["at"], "walk_in": r["how"] == AttendanceHow.WALK_IN}
+            for r in attendance_log.first_joins(meeting)
+            if r["person_id"] not in board_ids
+        ]
+    else:
+        others = [r for r in checkin.arrivals(meeting) if r["person_id"] not in board_ids]
     if others:
         lines.append(
             "Also present: "
@@ -246,7 +292,18 @@ def _attendance_lines(meeting, live_row) -> list[str]:
             )
             + "."
         )
-    q = live.quorum(meeting)
+    if meeting.kind in OWNER_MEETING_KINDS:
+        # An owners' meeting's quorum is of homes (review SIR-502, 2026-12-21).
+        from governance import elections
+
+        o = elections.quorum_status(meeting)
+        proxy = f" ({o['by_proxy']} by proxy)" if o.get("by_proxy") else ""
+        lines.append(
+            f"Owners' quorum: {o['represented']} of {o['eligible']} homes represented{proxy}, "
+            f"{o['needed']} needed: {'met' if o['met'] else 'not met'}."
+        )
+        return lines
+    q = live.quorum(meeting, [p.pk for p in agenda.serving_people(day)])
     lines.append(
         f"Quorum: {q['present']} of {q['of']} serving board members present, {q['needed']} "
         f"needed: {'met' if q['met'] else 'not met'}."
@@ -261,7 +318,15 @@ _HOW_WORDS = {
     "phone": "by phone",
     "qr": "QR code",
     "walk_in": "added by the chair",
+    "portal": "joined in the portal",
 }
+
+
+_WHERE_WORDS = {"online": "online, ", "room": "in the room, ", "phone": "by phone, "}
+
+
+def _where_words(where: str) -> str:
+    return _WHERE_WORDS.get(where or "", "")
 
 
 def _previous_minutes_line(meeting) -> str:
@@ -305,7 +370,9 @@ def assemble_texts(meeting) -> tuple[str, str]:
         raise MinutesError("This meeting was not run live.")
     works = live_chair.works(meeting)
     whole_executive = meeting.kind == MeetingKind.EXECUTIVE
-    kind = "executive session" if whole_executive else "board meeting"
+    # Owners' and committee meetings run live too (owner 2026-12-20): the
+    # title names the meeting's own kind (review SIR-502).
+    kind = "executive session" if whole_executive else meeting.get_kind_display().lower()
     title = f"Minutes of the {kind}, {_day(meeting.starts_at)} (draft)"
     chair = display_name(live_row.chair) or "the chair"
     open_lines = [title, ""]
@@ -316,7 +383,13 @@ def assemble_texts(meeting) -> tuple[str, str]:
     # R2 (owner 2026-12-17): when the previous minutes are an item on this
     # agenda, that item says what the board did with them.
     has_minutes_item = any(i.kind == agenda.MINUTES_KIND for i in agenda.meeting_items(meeting))
-    previous = "" if has_minutes_item else _previous_minutes_line(meeting)
+    # Only a board meeting reports on the previous board minutes (owners' and committee
+    # meetings run live too, owner 2026-12-20).
+    previous = (
+        ""
+        if has_minutes_item or meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE)
+        else _previous_minutes_line(meeting)
+    )
     if previous:
         open_lines += ["", previous]
     private_lines: list[str] = []
@@ -328,7 +401,17 @@ def assemble_texts(meeting) -> tuple[str, str]:
         item = row["item"]
         if row["private"] and not whole_executive:
             continue
-        open_lines += ["", *_item_block(row["n"], item, works.get(item.pk), meeting, live_row)]
+        open_lines += [
+            "",
+            *_item_block(
+                row["n"],
+                item,
+                works.get(item.pk),
+                meeting,
+                live_row,
+                private_actions=whole_executive,
+            ),
+        ]
     if not whole_executive:
         times = live_chair.executive_times(meeting)
         if times:
@@ -348,17 +431,31 @@ def assemble_texts(meeting) -> tuple[str, str]:
                 "",
                 *_item_block(row["n"], item, works.get(item.pk), meeting, live_row),
             ]
+        public_ids = {r["item"].pk for r in rows if not r["private"]}
+        secret = [
+            a
+            for a in live_chair.meeting_actions(meeting)
+            if a.private and (a.item_id is None or a.item_id in public_ids)
+        ]
+        # An action added in executive session to a public item stands under
+        # the item's own heading, so a member recused from it does not read it
+        # here either (text_for; #456).
+        for row in rows:
+            under = [a for a in secret if a.item_id == row["item"].pk]
+            if under:
+                private_lines += [
+                    "",
+                    f"{row['n']}. {row['item'].title}",
+                    *(f"Action item (executive session): {_action_text(a)}" for a in under),
+                ]
         # C-3: what the chair noted during the executive session, and its
         # action items, are the board's only.
         if live_row.private_notes:
             private_lines += ["", f"General (executive session): {live_row.private_notes}"]
-        secret = [a for a in live_chair.meeting_actions(meeting) if a.item_id is None and a.private]
-        if secret:
+        general = [a for a in secret if a.item_id is None]
+        if general:
             private_lines += ["", "Action items (executive session):"]
-            for a in secret:
-                private_lines.append(
-                    f"- {a.text} ({display_name(a.assignee) or 'someone'}, due {_day(a.due_on)})"
-                )
+            private_lines += [f"- {_action_text(a)}" for a in general]
     for row in live_chair.owner_votes_since(meeting):
         open_lines += [
             "",
@@ -371,8 +468,11 @@ def assemble_texts(meeting) -> tuple[str, str]:
         open_lines += ["", "Actions taken without a meeting since the last meeting:"]
         for item in public_without:
             open_lines.append(f"- {item.title}: {item.get_state_display()}.")
-    if live_row.general_notes:
-        open_lines += ["", f"General: {live_row.general_notes}"]
+    # A whole executive session's box is saved as the private one; these minutes are
+    # the board's only, so they have it (#512).
+    noted = [live_row.general_notes, live_row.private_notes if whole_executive else ""]
+    if any(noted):
+        open_lines += ["", "General: " + "\n".join(n for n in noted if n)]
     loose = [
         a
         for a in live_chair.meeting_actions(meeting)
@@ -381,9 +481,7 @@ def assemble_texts(meeting) -> tuple[str, str]:
     if loose:
         open_lines += ["", "Action items:"]
         for a in loose:
-            open_lines.append(
-                f"- {a.text} ({display_name(a.assignee) or 'someone'}, due {_day(a.due_on)})"
-            )
+            open_lines.append(f"- {_action_text(a)}")
     ended = live_row.ended_at
     open_lines += ["", f"Adjourned {_time(ended)}." if ended else "Not yet adjourned."]
     private = ""
@@ -418,9 +516,65 @@ def assemble(meeting, *, actor, request=None) -> LiveMinutes:
 # --- Review and approve ----------------------------------------------------------------------
 
 
+def _rows(meeting) -> list[dict]:
+    """The items the minutes list: the one agenda's, with those tabled to a later meeting
+    under the numbers it ended with (Aikido, 0.131), also when withdrawn since."""
+    items = agenda.meeting_items(meeting)
+    gone = set(agenda._frozen_numbers(meeting)) - {i.pk for i in items}
+    if gone:
+        items += list(agenda._items().filter(pk__in=gone))
+    return [r for r in agenda.numbered(meeting, board=True, items=items) if r["item"] is not None]
+
+
+def _private_items(meeting) -> set[int]:
+    """The items with something in the board-only part (the whole text, for an executive
+    session): private ones, and public ones with an action added in executive session (#456)."""
+    from governance import live_chair
+
+    whole = meeting.kind == MeetingKind.EXECUTIVE
+    return {r["item"].pk for r in _rows(meeting) if whole or r["private"]} | {
+        a.item_id for a in live_chair.meeting_actions(meeting) if a.private and a.item_id
+    }
+
+
+def kept_from(meeting, user) -> bool:
+    """A part of the board's own minutes is ``user``'s own matter: they read it with that
+    part withheld (``text_for``) and never edit it, the chair included (owner
+    2026-12-23). Never the sole board member (D177)."""
+    if sole_board.applies(user):
+        return False
+    here = _private_items(meeting)
+    if any(r["item"].pk in here and agenda.is_own_item(user, r["item"]) for r in _rows(meeting)):
+        return True
+    # A private written consent, or an item no longer listed, is only in a board-only part.
+    minutes = minutes_of(meeting)
+    if minutes is not None and not minutes.private and meeting.kind != MeetingKind.EXECUTIVE:
+        return False
+    return agenda.private_notes_withheld(meeting, user)
+
+
+def _nobody_free(meeting) -> bool:
+    """Every serving board member who could finish these minutes is kept from a part of them."""
+    users = [p.user for p in agenda.serving_people() if p.user_id and p.user.is_active]
+    return all(kept_from(meeting, u) for u in users if can(u, "minutes.adopt"))
+
+
+def _chair_can_finish(live_row) -> bool:
+    """The chair still serves, signs in and may adopt minutes."""
+    person = agenda._person(live_row.chair)
+    return (
+        person is not None
+        and live_row.chair.is_active
+        and person.pk in {p.pk for p in agenda.serving_people()}
+        and can(live_row.chair, "minutes.adopt")
+    )
+
+
 def _may_edit(meeting, actor) -> bool:
     """The chair who ended the meeting edits the draft (another serving
-    board member if that person no longer serves)."""
+    board member if that person no longer serves, or if a private item is
+    their own matter). When one is every member's, they finish the minutes as before,
+    without reading or changing the board-only part (``edit``)."""
     live_row = live.live_of(meeting)
     me = agenda._person(actor)
     serving = {p.pk for p in agenda.serving_people()}
@@ -428,20 +582,47 @@ def _may_edit(meeting, actor) -> bool:
         return False
     if live_row is None:
         return False
-    chair_person = agenda._person(live_row.chair)
-    if chair_person is not None and chair_person.pk in serving:
-        return live_row.chair_id == actor.pk
-    return True
+    if live_row.chair_id == actor.pk:
+        return not kept_from(meeting, actor) or _nobody_free(meeting)
+    if _chair_can_finish(live_row) and (
+        not kept_from(meeting, live_row.chair) or _nobody_free(meeting)
+    ):
+        return False
+    return not kept_from(meeting, actor) or _nobody_free(meeting)
 
 
-def edit(meeting, *, text, private="", actor, request=None) -> LiveMinutes:
+CHANGED_SINCE = (
+    "The minutes changed since you opened this page, so nothing was saved. Copy what you "
+    "typed, open the page again and make your change there."
+)
+
+
+class ChangedSince(MinutesError):
+    """The page was older than the minutes: it shows what was typed again."""
+
+
+def version(minutes) -> str:
+    """Which text a page showed: an edit or a send from an older one is refused."""
+    return (minutes.edited_at or minutes.assembled_at).isoformat()
+
+
+def _refuse_older(minutes, seen) -> None:
+    if seen is not None and seen != version(minutes):
+        raise ChangedSince(CHANGED_SINCE)
+
+
+def edit(meeting, *, text, private="", seen=None, actor, request=None) -> LiveMinutes:
     """The chair edits the draft. Approvals already given were for the old
-    text: they no longer count once it changes."""
+    text: they no longer count once it changes. ``seen``: the page's ``version``.
+    ``private`` None: the page had no board-only part to change. When every member is
+    kept from an executive session's minutes, ``text`` is a correction added at the end."""
     require(actor, "minutes.adopt", request=request)
     if not _may_edit(meeting, actor):
         raise MinutesError("Only the chair edits the draft minutes.")
     text = (text or "").replace("\r\n", "\n").strip()[:TEXT_MAX]
-    private = (private or "").replace("\r\n", "\n").strip()[:TEXT_MAX]
+    kept = kept_from(meeting, actor)
+    if private is not None:
+        private = private.replace("\r\n", "\n").strip()[:TEXT_MAX]
     if not text:
         raise MinutesError("The minutes can't be empty.")
     with transaction.atomic():
@@ -451,12 +632,21 @@ def edit(meeting, *, text, private="", actor, request=None) -> LiveMinutes:
             raise MinutesError("End the meeting first: the minutes are assembled then.")
         if minutes.published_at:
             raise MinutesError("These minutes are published: a correction is a new version.")
+        _refuse_older(minutes, seen)
+        if kept or private is None:
+            private = minutes.private  # never read, so never replaced
+        if kept and meeting.kind == MeetingKind.EXECUTIVE:
+            # One paragraph each, so nothing in one reads as the end of the minutes.
+            text = f"{minutes.text}\n\n{CORRECTION} " + _BLANK_LINES.sub("\n", text)
+            if len(text) > TEXT_MAX:
+                raise MinutesError("The minutes are full: shorten the correction.")
         if text == minutes.text and private == minutes.private:
             return minutes
         sent = bool(minutes.sent_at)
         LiveMinutes.objects.filter(pk=minutes.pk).update(
             text=text,
             private=private,
+            correction_by=_correction_authors(minutes, text, actor),
             edited_at=timezone.now(),
             edited_by=actor,
             sha256=sha256(text + "\n\n" + private) if sent else "",
@@ -477,7 +667,7 @@ def edit(meeting, *, text, private="", actor, request=None) -> LiveMinutes:
     return minutes
 
 
-def send_for_approval(meeting, *, mode, actor, request=None) -> LiveMinutes:
+def send_for_approval(meeting, *, mode, seen=None, actor, request=None) -> LiveMinutes:
     """ "Approve now" (each board member approves on their own device) or
     "Approve at the next meeting" (the draft is filed for the next packet).
     The board is told; each member sees it in My items."""
@@ -493,6 +683,7 @@ def send_for_approval(meeting, *, mode, actor, request=None) -> LiveMinutes:
             raise MinutesError("End the meeting first: the minutes are assembled then.")
         if minutes.published_at:
             raise MinutesError("These minutes are already published.")
+        _refuse_older(minutes, seen)
         LiveMinutes.objects.filter(pk=minutes.pk).update(
             mode=mode,
             sent_at=timezone.now(),
@@ -865,16 +1056,28 @@ def _publish(meeting, *, actor, request=None, at_meeting=None) -> LiveMinutes:
                 minutes_pdf=public_pdf,
                 private_pdf=private_pdf,
                 minutes_text=text,
+                _from_live_minutes=True,
             )
             document = publication.document
         else:
             # An executive session is never published: board-only filing.
+            # Minutes already attached take the approved text as a new
+            # version; no second, unlinked copy is filed (CodeRabbit sweep:
+            # it escaped the executive-session and recusal exclusions).
+            with system_access("live minutes: the meeting's minutes"):
+                from documents.models import Document
+
+                earlier = (
+                    Document.objects.filter(pk=meeting.minutes_document_id).first()
+                    if meeting.minutes_document_id
+                    else None
+                )
             document = agenda._file_pdf(
                 public_pdf,
                 title=title,
                 filename=f"minutes-{when:%Y-%m-%d}.pdf",
                 folder=agenda._folder(agenda.BOARD_FOLDER, Visibility.BOARD),
-                earlier=None,
+                earlier=earlier,
                 actor=actor,
                 request=request,
             )
@@ -903,10 +1106,14 @@ def _publish(meeting, *, actor, request=None, at_meeting=None) -> LiveMinutes:
                 request=request,
             )
             document = attached
+        if not owners:
+            # Minutes attached earlier may have been filed before a member stepped aside (#597).
+            withhold_from_recused(meeting, document)
         document.refresh_from_db()
         services.approve_minutes(
             meeting,
             version_id=document.current_version_id,
+            live_majority=True,
             note=(
                 _at_meeting_words(at_meeting)
                 if at_meeting is not None
@@ -932,13 +1139,11 @@ def _publish(meeting, *, actor, request=None, at_meeting=None) -> LiveMinutes:
             },
         )
         if owners:
-            minutes_id = minutes.pk
-            mailing_actor = actor
+            from comms import after_commit
+            from comms.models import AfterCommitSend
 
-            def _send():
-                deliver(minutes_id, actor=mailing_actor)
-
-            transaction.on_commit(_send)
+            # Kept until every owner's copy has gone (D-SENDREC).
+            after_commit.record(AfterCommitSend.MINUTES, target=minutes)
     minutes.refresh_from_db()
     return minutes
 
@@ -993,69 +1198,210 @@ def approve_at_meeting(previous, *, decision, actor, request=None) -> LiveMinute
         return publish(previous, actor=actor, request=request, at_meeting=decision)
 
 
-def deliver(minutes_id: int, *, actor) -> dict:
+def deliver_minutes(send) -> None:
+    """The after-commit send of published minutes (comms.after_commit): the
+    letters once, in the name of the board member who published (the newest
+    approval on record whose member may still send letters; when none of them
+    may, another member now serving who may, #558), then every email copy
+    that has not gone yet."""
+    from governance.models import MinutesApproval
+
+    minutes = LiveMinutes.objects.get(pk=send.target_id)
+    approvals = (
+        MinutesApproval.objects.filter(meeting_id=minutes.meeting_id, recorded_by__isnull=False)
+        .select_related("recorded_by")
+        .order_by("-pk")
+    )
+    members = [a.recorded_by for a in approvals]
+    able = [u for u in members if can(u, "mail.print")]
+    if not able:
+        serving = [p.user for p in agenda.serving_people() if p.user is not None]
+        able = [u for u in serving if can(u, "mail.print")]
+    actor = next(iter(able or members), SYSTEM)
+    # Someone who did not record the approval did nothing here: the portal did (#590).
+    deliver(minutes.pk, actor=actor, by_portal=actor is not SYSTEM and actor not in members)
+
+
+def deliver(minutes_id: int, *, actor, by_portal: bool = False) -> dict:
     """Send the published minutes to every owner by their chosen way: email
     (official notices by email, ``owner_notice_plan``) or a Paper mail
-    letter (one per home and address, D55). Once only."""
-    from django.core.mail import EmailMessage
-
-    from comms import papermail
+    letter (one per home and address, D55). The letters are made once; an
+    email that failed raises at the end, so the next try sends that one and
+    leaves the copies that went. Letters ``actor`` may not make also raise at
+    the end: they stay to do, never marked as made."""
     from community.services import owner_notice_plan
-    from core.email import NOTICE, mail_about, mail_kind
-    from core.site_name import short_name
 
     with transaction.atomic():
         locks.lock(LiveMinutes, minutes_id)
         minutes = LiveMinutes.objects.select_related("meeting").get(pk=minutes_id)
-        if minutes.delivered_at or not minutes.published_at:
+        if not minutes.published_at:
             return {"emailed": 0, "letters": 0, "skipped": True}
-        meeting = minutes.meeting
-        when = _day(meeting.starts_at)
-        link = settings.PORTAL_BASE_URL + reverse("document_detail", args=[minutes.document_id])
-        subject = f"[{short_name()}] Minutes of the {when} board meeting"
-        text = undraft(minutes.text)
-        body = (
-            f"The board approved the minutes of its meeting on {when}. They are below and in "
-            f"Documents (sign in first):\n{link}\n\n{text}\n\n-- \n{settings.SITE_NAME}"
-        )
         emails = sorted(
             {e for row in owner_notice_plan() if row["channel"] == "email" for e in row["emails"]}
         )
-        sent = 0
-        with mail_kind(NOTICE), mail_about("live_minutes", minutes.pk):
-            for address in emails:
-                sent += EmailMessage(subject, body, None, [address]).send(fail_silently=True)
-        letters = 0
-        if papermail.who_gets_paper():
-            letter = f"The board approved the minutes of its meeting on {when}.\n\n{text}"
-            if len(letter) > papermail.MAX_BODY:
-                letter = (
-                    letter[: papermail.MAX_BODY - 200].rsplit("\n", 1)[0]
-                    + "\n\n(The minutes continue: the full text is in the owner portal's "
-                    "Documents, or ask the board for a copy.)"
-                )
-            mailing_actor = actor if actor is not SYSTEM and can(actor, "mail.print") else None
-            if mailing_actor is not None:
-                mailing = papermail.create_mailing(
-                    actor=mailing_actor,
-                    defaults=papermail.source_defaults(),
-                    subject=f"Minutes of the {when} board meeting",
-                    body=letter,
-                )
-                letters = mailing.letters_count
-        LiveMinutes.objects.filter(pk=minutes.pk).update(delivered_at=timezone.now())
+        # On a later try only who was on email the first time, got none, and takes paper now.
+        first = not minutes.delivered_at
+        letters, no_address = _minutes_letters(
+            minutes, actor, missed=not first, by_portal=by_portal
+        )
+        if letters or (first and letters is not None):
+            if first:
+                LiveMinutes.objects.filter(pk=minutes.pk).update(delivered_at=timezone.now())
+            record_event(
+                "meeting.minutes_sent_to_owners",
+                actor=None if actor is SYSTEM or by_portal else actor,
+                target=minutes.meeting,
+                metadata={
+                    "meeting_id": minutes.meeting_id,
+                    "minutes_id": minutes.pk,
+                    "to_email": len(emails) if first else 0,  # a later try: said already
+                    "letters": letters,
+                    "no_address": no_address,
+                    **({"in_name_of": actor.pk} if by_portal else {}),
+                },
+            )
+    emailed = _email_minutes(minutes, emails)
+    if letters is None:
+        raise MinutesError("The paper copies wait for a board member who may send letters.")
+    return {"emailed": emailed, "letters": letters}
+
+
+def _paper_subject(minutes) -> str:
+    return f"Minutes of the {_day(minutes.meeting.starts_at)} board meeting"
+
+
+def _missed(minutes, groups: list[dict]) -> list[dict]:
+    """The letter groups nobody of whom had these minutes yet: an owner whose email failed and
+    who then changed to paper (#558). A letter already made to the same home and address, or
+    an email that went to everyone in it, is enough."""
+    from comms import bounces, papermail
+    from comms.models import Mailing, OutgoingEmail
+    from community.models import Person
+    from community.services import email_on_file
+
+    subject, body = papermail.as_kept(_paper_subject(minutes), _paper_letter(minutes))
+
+    with system_access("minutes letters: who has them already"):
+        made = Mailing.objects.filter(
+            # Two meetings can fall on one day: told apart by the letter.
+            subject=subject,
+            body=body,
+            created_at__gte=minutes.published_at,
+        ).values_list("groups", flat=True)
+        on_paper = {int(p) for rows in made for g in rows for p in g["people"]}
+        gone = OutgoingEmail.objects.filter(about=f"{MINUTES_ABOUT}:{minutes.pk}")
+        emailed = {p for p in gone.values_list("person_id", flat=True) if p}
+        hashes = set(gone.values_list("address_hash", flat=True))
+        ids = {p for g in groups for p in g["people"]} - emailed
+        for person in Person.objects.filter(pk__in=ids).select_related("user"):
+            address = email_on_file(person)
+            if address and bounces.address_hash(address) in hashes:
+                emailed.add(person.pk)
+    return [
+        g
+        for g in groups
+        if on_paper.isdisjoint(g["people"]) and not emailed.issuperset(g["people"])
+    ]
+
+
+def _minutes_letters(
+    minutes, actor, *, missed: bool = False, by_portal: bool = False
+) -> tuple[int | None, int]:
+    """The Paper mail batch for owners who take notices on paper: the letters made (None: there
+    are some, and ``actor`` may not make them), and the homes left out because no address is
+    known. ``missed``: a later try, only for those who had nothing yet."""
+    from comms import papermail
+
+    # A home with no address anywhere can't be mailed: it does not hold up the others.
+    wanted = papermail.who_gets_paper()
+    if missed:
+        wanted = _missed(minutes, wanted)
+    groups = [g for g in wanted if (g.get("address") or "").strip()]
+    no_address = len(wanted) - len(groups)
+    if no_address:
+        logger.warning("live_minutes.paper_no_address", extra={"homes": no_address})
+    if not groups:
+        return 0, no_address
+    if actor is SYSTEM or not can(actor, "mail.print"):
+        return None, no_address
+    mailing = papermail.create_mailing(
+        actor=actor,
+        defaults=papermail.source_defaults(),
+        subject=_paper_subject(minutes),
+        body=_paper_letter(minutes),
+        groups=groups,
+        by_portal=by_portal,
+    )
+    return mailing.letters_count, no_address
+
+
+def _paper_letter(minutes) -> str:
+    from comms import papermail
+
+    when = _day(minutes.meeting.starts_at)
+    text = undraft(minutes.text)
+    letter = f"The board approved the minutes of its meeting on {when}.\n\n{text}"
+    if len(letter) > papermail.MAX_BODY:
+        letter = (
+            letter[: papermail.MAX_BODY - 200].rsplit("\n", 1)[0]
+            + "\n\n(The minutes continue: the full text is in the owner portal's "
+            "Documents, or ask the board for a copy.)"
+        )
+    return letter
+
+
+MINUTES_ABOUT = "live_minutes"
+
+
+def _email_minutes(minutes, emails) -> int:
+    from django.core.mail import EmailMessage
+
+    from comms import bounces
+    from comms.models import OutgoingEmail
+    from core.email import NOTICE, mail_about, mail_kind
+    from core.site_name import short_name
+
+    when = _day(minutes.meeting.starts_at)
+    link = settings.PORTAL_BASE_URL + reverse("document_detail", args=[minutes.document_id])
+    subject = f"[{short_name()}] {_paper_subject(minutes)}"
+    body = (
+        f"The board approved the minutes of its meeting on {when}. They are below and in "
+        f"Documents (sign in first):\n{link}\n\n{undraft(minutes.text)}\n\n-- \n"
+        f"{settings.SITE_NAME}"
+    )
+    with system_access("minutes email: addresses already told"):
+        gone = set(
+            OutgoingEmail.objects.filter(about=f"{MINUTES_ABOUT}:{minutes.pk}").values_list(
+                "address_hash", flat=True
+            )
+        )
+    sent, not_sent, failed = 0, 0, None
+    with mail_kind(NOTICE), mail_about(MINUTES_ABOUT, minutes.pk):
+        for address in emails:
+            if bounces.address_hash(address) in gone:
+                continue
+            try:
+                went = EmailMessage(subject, body, None, [address]).send()
+                sent += went
+                not_sent += not went  # the message hold, for example, keeps one without an error
+            except Exception as exc:
+                failed = exc
+                not_sent += 1
+    if sent or not_sent:  # this try only; whom it was for is on minutes_sent_to_owners
         record_event(
-            "meeting.minutes_sent_to_owners",
-            actor=None if actor is SYSTEM else actor,
-            target=meeting,
+            "meeting.minutes_emailed",
+            actor=None,
+            target=minutes.meeting,
             metadata={
-                "meeting_id": meeting.pk,
+                "meeting_id": minutes.meeting_id,
                 "minutes_id": minutes.pk,
                 "emailed": sent,
-                "letters": letters,
+                "not_sent": not_sent,
             },
         )
-    return {"emailed": sent, "letters": letters}
+    if failed is not None:
+        raise failed
+    return sent
 
 
 # --- Reading -----------------------------------------------------------------------------------
@@ -1080,36 +1426,143 @@ _SECTION_STARTS = (
 )
 
 
+# The chair's executive session notes and action items are about every private
+# item at once: withheld whole from a reader recused from any of them, as
+# ``agenda.private_notes_withheld`` has it (0.168.0 review EXP-001).
+# A meeting that is an executive session has them under the plain headings.
+_SHARED_EXECUTIVE = re.compile(r"^(General|Action items) \(executive session\):")
+_SHARED_WHOLE = re.compile(r"^(General|Action items):")
+
+
+# What ``edit`` adds at the end when nobody may read the whole text.
+CORRECTION = "Correction:"
+
+_BLANK_LINES = re.compile(r"\n(?:[ \t]*\n)+")
+
+
+def _shared_headings(meeting, private: bool) -> set[str]:
+    """The shared headings ``assemble_texts`` gave this part, from the record."""
+    from governance import live_chair
+
+    live_row = live.live_of(meeting)
+    if live_row is None:
+        return set()
+    out = set()
+    if live_row.private_notes or (not private and live_row.general_notes):
+        out.add("General")
+    if any(
+        a.item_id is None and (a.private or not private)
+        for a in live_chair.meeting_actions(meeting)
+    ):
+        out.add("Action items")
+    return out
+
+
+def _closing(meeting, blocks: list[str]) -> int:
+    """Where the line an executive session's text ends with is (``len(blocks)``: not there):
+    after it come only the corrections ``edit`` added."""
+    last = max(
+        (n for n, b in enumerate(blocks) if _SECTION_STARTS[-1].match(b.split("\n", 1)[0])),
+        default=len(blocks),
+    )
+    added = all(b.startswith(CORRECTION) for b in blocks[last + 1 :])
+    return last if added else len(blocks)
+
+
+def _correction_blocks(meeting, text: str) -> list[str]:
+    """The corrections at the end of an executive session's ``text``."""
+    if meeting.kind != MeetingKind.EXECUTIVE:
+        return []
+    blocks = _BLANK_LINES.split(text)
+    return blocks[_closing(meeting, blocks) + 1 :]
+
+
+def _correction_authors(minutes, text: str, actor) -> list[int | None]:
+    """Who wrote each correction of ``text`` (saved now by ``actor``): one that stands as it
+    was keeps its author, a new one at the end is the actor's, and one somebody changed or
+    moved is nobody's."""
+    before = _correction_blocks(minutes.meeting, minutes.text)
+    after = _correction_blocks(minutes.meeting, text)
+    known = minutes.correction_by or []
+    if len(known) != len(before):  # from before the authors were kept
+        known = [None] * len(before)
+    out = []
+    for n, block in enumerate(after):
+        if n < len(before):
+            out.append(known[n] if block == before[n] else None)
+        else:
+            out.append(actor.pk)
+    return out
+
+
+def _corrections(meeting, user, blocks: list[str]) -> list[str]:
+    """The corrections at the end of an executive session's minutes: whoever wrote one reads
+    it (#576); any other may be about a part this member is kept from, so only that it is
+    there shows."""
+    minutes = minutes_of(meeting)
+    shown = [f"{CORRECTION}\n{RECUSED_LINE}" for _b in blocks]
+    if not blocks or minutes is None:
+        return shown
+    authors = minutes.correction_by or []
+    if len(authors) == len(blocks):
+        return [b if by == user.pk else s for b, s, by in zip(blocks, shown, authors, strict=True)]
+    if minutes.edited_by_id == user.pk:  # from before the authors were kept
+        shown[-1] = blocks[-1]
+    return shown
+
+
 def text_for(meeting, user, text: str, *, private: bool = False) -> str:
     """The minutes ``text`` as ``user`` may read it on the review page: an
     item that is their own matter (D65) keeps its heading, with
     ``RECUSED_LINE`` instead of its block (Aikido #12, owner 2026-12-16,
     the packet's rule D197). When an own item's heading can't be found (the
-    chair rewrote it), nothing is shown (fail closed)."""
-    if not text:
+    chair rewrote it), nothing is shown (fail closed). The sole board member
+    decides alone and reads it all (D177)."""
+    if not text or sole_board.applies(user):
         return text
-    # The items the minutes list: the one agenda's, with those tabled to a
-    # later meeting kept under the numbers it ended with (Aikido, 0.131).
-    rows = [r for r in agenda.numbered(meeting, board=True) if r["item"] is not None]
+    rows = _rows(meeting)
     items = [r["item"] for r in rows]
     whole_executive = meeting.kind == MeetingKind.EXECUTIVE
-    own = [
-        r["item"]
-        for r in rows
-        if (r["private"] and not whole_executive) == private and agenda.is_own_item(user, r["item"])
-    ]
-    if not own:
+    here = {r["item"].pk for r in rows if (r["private"] and not whole_executive) == private}
+    if private:
+        here |= _private_items(meeting)
+    own = [i for i in items if i.pk in here and agenda.is_own_item(user, i)]
+    pattern = _SHARED_EXECUTIVE if private else _SHARED_WHOLE if whole_executive else None
+    if not own and (pattern is None or not agenda.private_notes_withheld(meeting, user)):
         return text
     heads = {
         i.pk: re.compile(rf"^{agenda.PRIVATE_MARK}?\d+\. {re.escape(i.title)}(?: \(.*\))?$")
         for i in items
     }
     own_ids = {i.pk for i in own}
-    out, found, hiding = [], set(), False
-    for block in text.split("\n\n"):
+    out, found, hiding, in_shared = [], set(), False, set()
+    # In a whole executive session an item's own paragraph may read "General: ...": the
+    # shared notes come after the last item (0.168.0 review SIR-522).
+    last = heads[items[-1].pk].pattern if whole_executive and items else ""
+    passed = False
+    blocks = _BLANK_LINES.split(text)
+    closing = _closing(meeting, blocks) if whole_executive else len(blocks)
+    for n, block in enumerate(blocks):
+        if n == closing:
+            out += [block, *_corrections(meeting, user, blocks[n + 1 :])]
+            break
         head = block.split("\n", 1)[0]
         hit = next((pk for pk, rx in heads.items() if rx.match(head)), None)
+        shared = pattern.match(head) if pattern is not None else None
+        if shared and last:
+            shared, passed = None, True
+        if shared:
+            # They end the assembled text, and are free text: a paragraph that reads
+            # like an item's heading never ends the hiding.
+            in_shared.add(shared[1])
+            out.append(shared[0] + "\n" + RECUSED_LINE)
+            continue
+        if in_shared:
+            if hit in own_ids:
+                found.add(hit)
+            continue
         if hit is not None:
+            last = "" if heads[hit].pattern == last else last
             hiding = hit in own_ids
             if hiding:
                 found.add(hit)
@@ -1119,6 +1572,10 @@ def text_for(meeting, user, text: str, *, private: bool = False) -> str:
             hiding = False
         if not hiding:
             out.append(block)
+    if pattern is not None and (
+        (passed and last) or _shared_headings(meeting, private) - in_shared
+    ):
+        return WITHHELD_ALL  # the chair rewrote a heading
     if found != own_ids:
         return WITHHELD_ALL
     return "\n\n".join(out)
@@ -1148,9 +1605,17 @@ def review_context(meeting, user) -> dict:
             .distinct()
             .count()
         )
-    may_edit = minutes is not None and _may_edit(meeting, user) and not minutes.published_at
+    may_send = minutes is not None and _may_edit(meeting, user) and not minutes.published_at
+    # When a private item is every member's own matter, one of them finishes the open part.
+    kept = may_send and kept_from(meeting, user)
+    may_add = kept and meeting.kind == MeetingKind.EXECUTIVE
+    may_edit = may_send and not may_add
     return {
         "minutes": minutes,
+        "version": version(minutes) if may_send else "",
+        "may_send": may_send,
+        "may_add": may_add,
+        "may_edit_private": may_edit and not kept,
         # Aikido #12: what a recused reader sees (the chair edits the whole).
         "text_shown": (
             ""
@@ -1163,10 +1628,18 @@ def review_context(meeting, user) -> dict:
             ""
             if minutes is None
             else minutes.private
-            if may_edit
+            if may_edit and not kept
             else text_for(meeting, user, minutes.private, private=True)
         ),
         "may_edit": may_edit,
+        "chair_recused": bool(
+            minutes is not None
+            and not minutes.published_at
+            and (live_row := live.live_of(meeting)) is not None
+            and live_row.chair_id is not None
+            and kept_from(meeting, live_row.chair)
+            and not _may_edit(meeting, live_row.chair)
+        ),
         "approvers": sorted(_names(approvers).values()),
         "approved_by_me": me is not None and me.pk in approvers,
         "hold": approval_hold(meeting, minutes) if minutes and not minutes.published_at else "",
@@ -1203,16 +1676,50 @@ def _may_assemble(meeting, user) -> bool:
     )
 
 
+def _unpublished() -> list[LiveMinutes]:
+    """Read once a page: My items asks twice on most board pages."""
+    from core import request_cache
+
+    return request_cache.remember(
+        "live_minutes_unpublished",
+        lambda: list(
+            LiveMinutes.objects.filter(published_at__isnull=True).select_related("meeting")
+        ),
+    )
+
+
+def to_finish(user) -> list[LiveMinutes]:
+    """Minutes the chair can't finish (``finish_reason``) that this board member can check
+    and send (My items)."""
+    if not can(user, "minutes.adopt"):
+        return []
+    out = []
+    for minutes in _unpublished():
+        if minutes.sha256:
+            continue
+        live_row = live.live_of(minutes.meeting)
+        if (
+            live_row is not None
+            and live_row.chair_id not in (None, user.pk)
+            and _may_edit(minutes.meeting, user)
+        ):
+            out.append(minutes)
+    return out
+
+
+def finish_reason(minutes) -> str:
+    """Why another board member finishes them (``to_finish``)."""
+    if _chair_can_finish(live.live_of(minutes.meeting)):
+        return "A private item is the chair's own matter, so another board member does it"
+    return "The chair can't finish them any more, so another board member does it"
+
+
 def waiting_for(user) -> list[LiveMinutes]:
     """Minutes sent for approval that this board member has not approved
     (My items)."""
     if not can(user, "minutes.adopt"):
         return []
-    waiting = list(
-        LiveMinutes.objects.filter(published_at__isnull=True)
-        .exclude(sha256="")
-        .select_related("meeting")
-    )
+    waiting = [m for m in _unpublished() if m.sha256]
     if not waiting:
         return []
     me = agenda._person(user)

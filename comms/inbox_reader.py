@@ -28,11 +28,12 @@ import ssl
 from dataclasses import dataclass
 
 from django.conf import settings
-from django.db import transaction
+from django.db import InterfaceError, OperationalError, transaction
 from django.utils import timezone
 
 from comms import inbox, inbox_match, inbox_parse, inbox_receive
 from comms.bounces import FAILURE_WORDS, MailboxError, tls_context
+from comms.models import InboxHold
 from core.scoping import system_access
 
 logger = logging.getLogger(__name__)
@@ -294,6 +295,7 @@ def _spam(raw: bytes) -> bool:
 
 def poll(*, factory=None, now=None) -> dict:
     """One read of the mailbox (the periodic task). Returns counts only."""
+    from comms.inbox_receive import StorageDown
     from comms.models import InboxPollState
 
     cfg = config()
@@ -311,6 +313,7 @@ def poll(*, factory=None, now=None) -> dict:
                 state.uid_validity, state.last_uid = box.uidvalidity, 0
             topics = None
             to_move: list[int] = []
+            stopped = ""
             for uid in box.new_uids(state.last_uid):
                 counts["read"] += 1
                 size = box.size(uid)
@@ -318,6 +321,13 @@ def poll(*, factory=None, now=None) -> dict:
                 raw = box.fetch(uid, headers_only=large)
                 try:
                     outcome = _one(raw, uid, cfg, large=large, now=now, topics=topics, state=state)
+                except (StorageDown, OperationalError, InterfaceError) as exc:
+                    # The portal's own storage or database, not the message:
+                    # stop here, so the next read starts with this one.
+                    logger.warning("inbox.store_failed", extra={"exc_type": type(exc).__name__})
+                    stopped = "storage"
+                    counts["read"] -= 1
+                    break
                 except Exception as exc:
                     # One bad message never stops the inbox: it is left in the
                     # mailbox (never moved, never deleted), the read goes on
@@ -342,6 +352,10 @@ def poll(*, factory=None, now=None) -> dict:
         state.save()
         logger.warning("inbox.poll_failed", extra={"code": exc.code})
         return {"state": "failed", "code": exc.code, **counts}
+    if stopped:
+        state.last_failure_at, state.last_failure = now, stopped
+        state.save()
+        return {"state": "failed", "code": stopped, **counts}
     state.last_success_at = now
     state.last_failure = ""
     state.last_read = counts["read"]
@@ -379,6 +393,11 @@ def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) 
     if route.skip:
         return {"count": "skipped", "topics": topics}
     match = inbox_match.match(parsed, route, now=now)
+    if parsed.forwarded and match.hold in (InboxHold.TOPIC, InboxHold.OTHER):
+        # D-EMAIL-DOC: new mail that sends another email on is kept whole, so
+        # the board, and the phishing check, see what was forwarded. A reply
+        # to a thread is still cut to its new words.
+        parsed.text = parsed.forwarded
     email, new = inbox_receive.store(
         parsed, raw, route, match, mailbox_uid=f"{state.uid_validity}:{uid}", now=now
     )
@@ -681,7 +700,10 @@ def _tell_board(words: str) -> bool:
         f"What to do: ask a sysadmin to check System administration:\n{link}\n"
     )
     try:
-        send_mail(f"[{short_name()}] Association inbox not working", body, None, recipients)
+        from core.email import mail_audience
+
+        with mail_audience(recipients):  # D-SENT-LIST
+            send_mail(f"[{short_name()}] Association inbox not working", body, None, recipients)
     except Exception as exc:
         logger.warning("inbox.board_alert_failed", extra={"exc_type": type(exc).__name__})
         return False

@@ -93,6 +93,9 @@ class Amendment(models.Model):
     kind = models.CharField(max_length=8, choices=AmendKind.choices, default=AmendKind.CHANGE)
     section = models.CharField(max_length=20)
     heading = models.CharField(max_length=200, blank=True)
+    # The amendment in one line for owners (owner 2026-12-21, the easier
+    # booklet): "At a glance" and the top of its page; the heading if empty.
+    summary = models.CharField(max_length=160, blank=True)
     current_text = models.TextField(blank=True)
     proposed_text = models.TextField(blank=True)
     # A struck section: what applies instead (the Act, another section, nothing).
@@ -138,3 +141,21 @@ class Amendment(models.Model):
     @property
     def label(self) -> str:
         return f"{self.get_document_display()} § {self.section}"
+
+    @property
+    def reworded(self) -> bool:
+        """A move whose wording also changes (owner 2026-12-21: owners must
+        see plainly that it is moved AND amended)."""
+        if self.kind != AmendKind.MOVE:
+            return False
+        return " ".join((self.proposed_text or "").split()) != " ".join(
+            (self.current_text or "").split()
+        ) and bool((self.proposed_text or "").strip())
+
+    @property
+    def kind_title(self) -> str:
+        """The type of change as owners read it: "Move and reword" for a
+        move that also changes its words."""
+        if self.reworded:
+            return "Move to the other document and reword"
+        return self.get_kind_display()

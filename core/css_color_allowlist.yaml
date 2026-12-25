@@ -73,6 +73,17 @@
   ".nav-search input { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
   ".nav-search input::placeholder { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
   ".nav-search input:focus-visible, .nav-search button:focus-visible { outline-color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".place-box { background }": {uses: 1, reason: "a signature box on the picture of a white page, the same in both color modes"}
+  ".place-box { border-bottom }": {uses: 1, reason: "a signature box on the picture of a white page, the same in both color modes"}
+  ".place-box { color }": {uses: 1, reason: "a signature box on the picture of a white page, the same in both color modes"}
+  ".place-box.is-chosen { background }": {uses: 1, reason: "the chosen signature box on the picture of a white page, the same in both color modes"}
+  ".place-box.is-chosen { outline }": {uses: 1, reason: "the chosen signature box on the picture of a white page, the same in both color modes"}
+  ".place-box.is-clash { background }": {uses: 1, reason: "two signatures on top of each other, marked red on the picture of a white page in both color modes"}
+  ".place-box.is-clash { border-color }": {uses: 1, reason: "two signatures on top of each other, marked red on the picture of a white page in both color modes"}
+  ".place-box.is-clash { outline }": {uses: 1, reason: "two signatures on top of each other, marked red on the picture of a white page in both color modes"}
+  ".place-stage { background }": {uses: 1, reason: "the page being signed is a picture of white paper, the same in both color modes"}
+  ".place-stage { color }": {uses: 1, reason: "the page being signed is a picture of white paper, the same in both color modes"}
+  ".place-wait { color }": {uses: 1, reason: "words on the white page while its picture is drawn, the same in both color modes"}
   ".sidebar .site-logo-img { box-shadow }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
   ".sidebar { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
   ".sidebar-foot .who { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}

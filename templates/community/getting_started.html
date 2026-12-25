@@ -20,4 +20,5 @@
     <h2 id="docs-h">Governing documents</h2>
     <ul class="list">{% for d in documents %}<li><a class="title" href="{% url 'document_detail' d.pk %}">{% icon "file" %} {{ d.title }}</a></li>{% endfor %}</ul>
   </section>{% endif %}
+  {% include "partials/clarity_note.html" %}
 {% endblock %}

@@ -188,19 +188,20 @@ def test_dashboard_card_and_one_my_items_entry(client, w):
     from core.my_items import items_for
 
     titles = [i.title for i in items_for(w["owner"])]
-    assert titles.count("Finish getting started") == 1
-    # The backup method is not repeated: My items asks for it itself.
-    assert titles.count("Add a backup sign-in method") == 1
+    # Owner 2026-12-21: one "Finish setting up · N left" entry; a homeowner's backup
+    # sign-in method is an optional step in it, never a to-do of its own.
+    assert sum(t.startswith("Finish setting up · ") for t in titles) == 1
+    assert titles.count("Add a backup sign-in method") == 0
     client.force_login(w["owner"])
     page = client.get(reverse("home")).content.decode()
     # 0.60.0 (approved dashboard): the setup step is a row of What you need to do.
     assert 'data-testid="checklist-links"' in page
-    assert "Finish getting started" not in page  # the row stands for it here
+    assert page.count("Finish setting up · ") == 1  # the row stands for the entry
     # Hidden by the person: gone from the dashboard and My items, page stays.
     client.post(reverse("getting_started"), {"action": "hide_all"})
     page = client.get(reverse("home")).content.decode()
     assert 'data-testid="checklist-links"' not in page
-    assert "Finish getting started" not in [i.title for i in items_for(w["owner"])]
+    assert not any(i.title.startswith("Finish setting up") for i in items_for(w["owner"]))
     assert client.get(reverse("getting_started")).status_code == 200
 
 
@@ -442,6 +443,7 @@ def test_render_text_never_passes_html():
         "/\u202e/evil.example",
         "javascript:alert(1)",
         "http://evil.example/",
+        "https://[bad",  # CodeRabbit sweep: an unparsable address, no error page
     ],
 )
 def test_help_links_refuse_off_site_and_odd_addresses(href):

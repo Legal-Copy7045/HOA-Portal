@@ -304,8 +304,98 @@ def test_scrub_removes_lot_and_house_numbers_written_as_words():
         "Is my home one of the lots on the basin?",
         "my house two doors down has a shed",
         "one more run of fence",
+        # Catch-up #325 (CodeRabbit on 0.145): a street kind that is an everyday word.
+        "Can I have one parking place?",
+        "Where does one dog run go?",
+        "My two dogs that run loose",
+        "a twelve foot run of fence",
+        "Is there a two car place to park?",
+        "Which of the two may run for the board again?",
+        "when are the two pickleball court lights on",
+        # Catch-up #464 (SIR-1032, SIR-1041): the counted people stay.
+        "can thirty residents run a petition",
+        "may one hundred twenty homes place an order",
+        "can twenty neighbors view the plans",
+        "Are there two tennis courts?",
+        "When did the two hearings take place?",
+        "When did the twelve hearings take place?",
+        "did all twelve signatures take place?",
+        "Do the rules allow twelve guests per court?",
+        "may twelve members use the court",
+        "can two families book court?",
+        "can twenty more guests run in the field",
+        "can we have one parking place?",
+        # Stand-in SIR-513/519: a sentence end is never crossed.
+        "We have 3 cars. Drive slowly please",
+        "I have 2 dogs. Run them where?",
     ):
         assert assistant.scrub(kept, register=([], [], [])) == kept, kept
+
+
+def test_punctuated_street_names_and_spelled_counts_never_leave_a_fragment():
+    """Catch-up #325 (CodeRabbit on 0.145): a house number with a punctuated street
+    name goes ("O'Malley", "St. James"), and a hyphenated count goes whole."""
+    for question, leaks in (
+        ("I live at twelve O'Malley Lane", ("twelve", "Malley")),
+        ("I live at 12 O'Malley Lane", ("12", "Malley")),
+        ("twelve St. James Place", ("twelve", "James")),
+        ("twenty two Oak Court", ("twenty", "Oak")),
+        # Stand-in SIR-512: typed in lower case after "at" or "lives".
+        ("my mother lives at fourteen maple hollow", ("fourteen", "maple")),
+        ("we're on twelve birch court", ("twelve", "birch")),
+        # Stand-in SIR-955: after "my address is".
+        ("my address is twelve birch court", ("twelve", "birch")),
+        # Stand-in SIR-962/984: a hundred or more.
+        ("my address is one hundred twelve birch court", ("one", "hundred", "twelve", "birch")),
+        ("I live at two hundred and five Birch Lane", ("two", "hundred", "five", "Birch")),
+        ("One Twelve Oak Court", ("One", "Twelve", "Oak")),
+        # CodeRabbit on 0.159: no lead-in word at all.
+        ("Can I build a fence like twelve birch court?", ("twelve", "birch")),
+        ("a fence like twelve whispering pines court", ("twelve", "pines")),
+        ("same shed as one hundred ten cypress hollow", ("hundred", "ten", "cypress")),
+        # Catch-up #462 (SIR-991/992/1001/1002): a hundred or more, with or without a street.
+        ("my house number is one hundred twelve", ("one", "hundred", "twelve")),
+        ("we own lot two hundred and five here", ("two", "hundred", "five")),
+        ("lots one hundred two and forty one", ("hundred", "two", "forty")),
+        ("my account is four hundred seven", ("four", "hundred", "seven")),
+        ("I live at one oh five Birch Lane", ("one", "oh five", "five", "Birch")),
+        ("a shed like one zero five birch court", ("zero", "five", "birch")),
+        ("at a thousand and five Birch Lane", ("thousand", "five", "Birch")),
+        # Catch-up #464 (SIR-1033): under ten, in lower case, with no lead-in word.
+        ("can I build a fence like two birch court?", ("two", "birch")),
+    ):
+        text = assistant.scrub(question, register=([], [], []))
+        for leak in leaks:
+            assert leak.lower() not in text.lower(), (question, text)
+    # A street on the register goes with its number in words, wherever it stands (SIR-955).
+    register = (["Birch Court"], [], [])
+    text = assistant.scrub("can twelve birch court have a shed", register=register)
+    assert "twelve" not in text and "birch" not in text and "have a shed" in text
+    text = assistant.scrub("can two hundred birch court have a shed", register=register)
+    assert "two" not in text and "hundred" not in text and "birch" not in text
+    text = assistant.scrub("I bought my house twenty-two years ago", register=([], [], []))
+    assert "-two" not in text and "years ago" in text
+    # A distance is no house number, but a lot named before it still goes (SIR-5956).
+    kept = "Can the fence at my house a hundred feet from the road stay?"
+    assert assistant.scrub(kept, register=([], [], [])) == kept
+    text = assistant.scrub("my lot twelve and a hundred feet of fence", register=([], [], []))
+    assert "twelve" not in text
+
+
+@pytest.mark.parametrize(
+    ("asked", "gone"),
+    [
+        ("Who fixes the lot twelve yard?", "twelve"),
+        ("the house twenty two yard light is out", "twenty"),
+        ("lot forty one foot path is broken", "forty"),
+        ("my house one hundred twelve yards are flooded", "twelve"),
+        ("is lot fourteen feet from the road", "fourteen"),
+    ],
+    ids=["lot-yard", "house-yard", "lot-foot", "house-yards", "lot-feet"],
+)
+def test_a_home_named_before_a_measure_word_is_taken_out(asked, gone):
+    """Release 0.166 review SEC-001: "yard" and "foot" follow a lot number too."""
+    assert gone not in assistant.scrub(asked, register=([], [], []))
 
 
 def test_the_manager_gets_settings_but_never_approval_rules(on):
@@ -629,3 +719,68 @@ def test_switching_it_off_ends_a_waiting_request_to_turn_it_on(board):
     features.set_feature(assistant.FEATURE, False, actor=second)
     assert not delayed.state(proposal).is_open
     assert not features.enabled(assistant.FEATURE)
+
+
+def test_setting_passages_use_the_communitys_word_for_the_charge():
+    """SIR-539: no setting reaches the board, or the AI, with a raw placeholder."""
+    passages = assistant._setting_passages()
+    assert any("reminders" in p["label"] for p in passages)
+    raw = [p["label"] for p in passages if "{term" in (p["label"] + p["text"]).lower()]
+    assert raw == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I live near twelve tall trees court",
+        "a fence like twelve trees court please",
+        "the shed at twelve old steps ridge.",
+        "a shed like fourteen happy children place.",
+        "a fence like two tall trees court.",
+    ],
+)
+def test_a_counted_thing_in_a_street_name_never_leaves(text):
+    """#511: "trees" after a count is a count, but not before "court"."""
+    sent = assistant.scrub(text, register=([], [], []))
+    for word in ("twelve", "fourteen", "trees", "steps", "children"):
+        assert word not in sent, sent
+
+
+def test_a_question_is_read_as_typed_and_with_single_spaces(on, owner):
+    """0.171.1 review SIR-534, SEC-002."""
+    for number in ("card 4111  1111  1111  1111", "account 1234    5678    90"):
+        _answer, sent = _ask(f"When is my payment due, {number}, for the late fee?", owner)
+        assert "1111" not in sent["question"] and "5678" not in sent["question"]
+    below = (
+        "What late fee is due on the account number at First Bank of Lakeview Hill:\n1234 5678 90"
+    )
+    assert "5678" not in _ask(below, owner)[1]["question"]
+
+
+def test_numbers_from_abroad_and_grouped_account_numbers_never_leave():
+    """#514: only the first group, or nothing, was taken out."""
+    for text, digits in (
+        ("call me on +44 20 7946 0958 please", "0958"),
+        ("why is my account 125 000 1234 late?", "1234"),
+        ("my acct number is 12-3456-789", "789"),
+        ("the card is 4111 1111 1111 1111", "1111"),
+        ("call 610  555  0134 now", "0134"),  # 0.171.1 review SIR-531
+        ("call 610 555\r\n0134 now", "0134"),
+        ("why did (610) 555 - 0134 call me?", "0134"),  # 0.171.5 review
+        ("call 610 \u2013 555 \u2013 0134 now", "0134"),
+        ("call 610-555-\n0134 now", "0134"),
+    ):
+        assert digits not in assistant.scrub(text, register=([], [], [])), text
+    passage = assistant.scrub_passage("Account number:\n1234 5678 90", register=([], [], []))
+    assert "5678" not in passage
+    for text in (
+        "what changed in the rules of 2025 and 2026?",
+        "is +2 weeks of notice enough?",
+        "what is 350 - 400. 2027 budget?",
+        "can twelve members reserve court times?",
+        "may twelve share court lights?",
+    ):
+        assert assistant.scrub(text, register=([], [], [])) == text
+    # A verb that is a street's name (0.171.1 CodeRabbit).
+    for text in ("a fence like twelve reserve court?", "a shed like two reserve court."):
+        assert "reserve" not in assistant.scrub(text, register=([], [], [])), text

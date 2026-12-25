@@ -1,0 +1,88 @@
+"""A signed board letter on its own page (D-ONE-SHEET, owner 2026-12-23: "get
+away from a whole second page getting potentially mailed out").
+
+The letter carries what a reader needs: "Digitally signed" with the date and
+time under each signature, and one line in the footer on how to check it. No
+certificate page follows it: the full signing record is made from the signing's
+own append-only rows when the board or a signer asks (``esign.record_pdf``), and
+the public Verify page gives a short certificate (``documents.verify_certificate``).
+
+A letter whose PDF was made before this has no room for the line under the
+signature, and a replacement signer's name is not printed on the letter: those
+keep the certificate page. The signature place itself says which it is: a
+letter laid out this way has places taller than ``esign``'s other ones.
+"""
+
+from __future__ import annotations
+
+from core import pdf
+from core.scoping import system_access
+
+SIGN_H = 24.0  # the signature's own height; the place is this and the line under it
+PLACE_H = SIGN_H + pdf.SIG_STAMP_H
+STAMP_SIZE, CHECK_SIZE = 7.5, 7.5
+
+
+def _tall(spot) -> bool:
+    return spot is not None and spot[4] >= PLACE_H
+
+
+def laid_out(envelope) -> bool:
+    """Whether this signing is a board letter laid out for the line under each
+    signature and for a print-and-mail service's addresses."""
+    from documents.models import BoardLetterEvent, SignerSlot
+
+    if not BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists():
+        return False
+    with system_access("board letter: how its page is laid out"):
+        return SignerSlot.objects.filter(envelope=envelope, spot_h__gte=PLACE_H).exists()
+
+
+def stands_alone(envelope, st) -> bool:
+    """Every signature is on the letter itself, so no certificate page follows."""
+    return laid_out(envelope) and all(_tall(s.slot.spot) for s in st.slots)
+
+
+def marks(st) -> tuple[list, list]:
+    """What each signer's place gets: (pictures as ``esign_pdf.build`` takes
+    them, texts as (page, x, y, words, size, width))."""
+    from documents import esign, signature_art
+
+    pictures, texts = [], []
+    for s in st.slots:
+        event = getattr(s, "signature", None)
+        if s.status != esign.SIGNED or event is None or not _tall(s.slot.spot):
+            continue
+        page, x, y, w, _h = s.slot.spot
+        line = y + pdf.SIG_STAMP_H
+        texts.append((page, x, y + 1.5, f"Digitally signed {signed_at(event.at)}", STAMP_SIZE, w))
+        logo = None
+        if event.adopted_id is not None:
+            try:
+                logo = signature_art.logo_block(bytes(event.adopted.png))
+            except Exception:
+                esign.logger.exception("esign.picture_unreadable", extra={"event_id": event.pk})
+        if logo is None:  # signed with the typed name only
+            texts.append((page, x, line + 5, f"/s/ {event.typed_name}", 11, w))
+            continue
+        pw, ph = signature_art.printed_size(logo, w, SIGN_H)
+        pictures.append((page, x, line, min(max(pw, 4.0), w), min(max(ph, 4.0), SIGN_H), logo))
+    return pictures, texts
+
+
+def signed_at(at) -> str:
+    """'Dec 22, 2026, 11:47 PM EST', in the association's time zone."""
+    from django.utils import timezone
+
+    local = timezone.localtime(at)
+    return f"{local:%b} {local.day}, {local.year}, {local:%I:%M %p %Z}".replace(", 0", ", ")
+
+
+def check_line(ref: str) -> list[tuple[str, bool]]:
+    """The footer's one line, as (words, bold) pieces."""
+    return [
+        ("To check this letter is genuine, visit ", False),
+        (f"{pdf.portal_address()}/verify", True),
+        (" and enter code ", False),
+        (ref, True),
+    ]

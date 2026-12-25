@@ -27,7 +27,7 @@ from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
 
-PASSWORD = "correct horse battery staple 42"  # nosec B105 - test only
+PASSWORD = "Correct horse battery staple 42!"  # nosec B105 - test only
 
 
 def _owner(name, email, lot=None):
@@ -310,11 +310,11 @@ def test_a_letter_holds_a_working_single_use_code(client, board, paper_on, monke
     number = re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
     assert "not a password" in mail.outbox[-1].body
     # A password before the email is confirmed does nothing.
-    client.post(reverse("invite_accept"), {"password1": PASSWORD, "password2": PASSWORD})
+    client.post(reverse("invite_accept"), {"step": "passwordless"})
     assert not User.objects.filter(email="new.owner@example.com").exists()
     response = client.post(reverse("invite_accept"), {"step": "code", "code": number})
     assert response["Location"] == reverse("invite_accept")
-    response = client.post(reverse("invite_accept"), {"password1": PASSWORD, "password2": PASSWORD})
+    response = client.post(reverse("invite_accept"), {"step": "passwordless"})
     assert response["Location"] == reverse("mfa_index")
     user = User.objects.get(email="new.owner@example.com")
     with system_access("t"):
@@ -525,3 +525,39 @@ def test_the_printed_letter_has_the_safety_line(client, board, paper_on):
     assert f"To be safe, you can also open the portal by typing {pdf.portal_address()}" in text
     assert "into your browser." in text
     assert "nobody from the association will ask you for it" in text
+
+
+def test_board_invitations_are_counted_apart_from_homeowners(client, board):
+    """Owner 2026-12-22: "Invited, waiting" said 0 above four pending board invitations."""
+
+    def page():
+        return client.get(reverse("rollout")).content.decode()
+
+    client.force_login(board)
+    assert 'data-testid="rollout-others"' not in page()
+    for n in (1, 2):
+        person = community.record_person(
+            display_name=f"Board Person {n}", email=f"board{n}@example.com", actor=SYSTEM
+        )
+        services.create_invitation(person=person, actor=board)
+    owner = _owner("Olive Owner", "olive@example.com")
+    services.create_invitation(person=owner, actor=board)
+    html = page()
+    others = html.split('data-testid="rollout-others"')[1].split("</p>")[0]
+    assert "2 invitations waiting" in others and "not owners on record" in others
+    counts = html.split('data-testid="rollout-counts"')[1]
+    waiting = counts.split("Invited, waiting")[1].split("</div></div>")[0]
+    assert '<div class="value">1</div>' in waiting
+    assert "These numbers count only owners linked to a home." in html
+    # An owner with a login but no passkey or app: their new setup link is mentioned too.
+    member = make_member(lots=[LotFactory()], mfa=False)
+    with system_access("test"):
+        Person.objects.filter(pk=member.person.pk).update(email=member.email)
+    member.person.refresh_from_db()
+    services.create_invitation(person=member.person, actor=board)
+    assert "1 more with a new setup link" in page()
+    # Once a board member's home is on record they count as an owner, never twice.
+    community.record_ownership(
+        person=person, lot=LotFactory(), start_date=days_ago(30), actor=SYSTEM
+    )
+    assert "1 invitation waiting" in page().split('data-testid="rollout-others"')[1]

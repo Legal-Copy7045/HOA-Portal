@@ -640,34 +640,42 @@ def open_voting(
         start = window.check_window(opens_at, closes_at, now=now)
     except window.WindowError as exc:
         raise ElectionError(str(exc)) from exc
-    from governance import statute_rules
-
-    try:  # § 5308(d): a requested pre-election session comes 7 days first
-        statute_rules.check_before_voting(election, start)
-    except statute_rules.StatuteError as exc:
-        raise ElectionError(str(exc)) from exc
     from community import owned_homes
 
     # D175: homes with no owner are not counted, fixed when voting opens.
     eligible = owned_homes.counted_homes()
-    Election.objects.filter(pk=election.pk).update(
-        state=ElectionState.VOTING,
-        eligible_lots=eligible,
-        homes_not_counted=owned_homes.uncounted_homes(),
-        voting_opens_at=start,
-        voting_closes_at=closes_at,
-    )
-    record_event(
-        "election.voting_opened",
-        actor=actor,
-        request=request,
-        target=election,
-        metadata={"open_days": (closes_at - start).days},
-    )
-    election.refresh_from_db()
-    from governance import ballot_links, vote_documents
+    from governance import ballot_links, statute_rules, vote_documents
 
-    vote_documents.freeze(election)  # D120: what voters see is fixed now
+    # Together: an election never opens without the documents it lists.
+    with vote_documents.opened_whole(election):
+        Election.objects.select_for_update().filter(pk=election.pk).exists()
+        if not ballot_candidates(election).exists():  # the last one may have withdrawn
+            raise ElectionError("No candidate has accepted a nomination yet.")
+        try:  # § 5308(d): a requested pre-election session comes 7 days first
+            statute_rules.check_before_voting(election, start)
+        except statute_rules.StatuteError as exc:
+            raise ElectionError(str(exc)) from exc
+        opened = Election.objects.filter(pk=election.pk, state=ElectionState.NOMINATIONS).update(
+            state=ElectionState.VOTING,
+            eligible_lots=eligible,
+            homes_not_counted=owned_homes.uncounted_homes(),
+            voting_opens_at=start,
+            voting_closes_at=closes_at,
+        )
+        if not opened:
+            raise ElectionError("Voting can only be opened once, after nominations.")
+        record_event(
+            "election.voting_opened",
+            actor=actor,
+            request=request,
+            target=election,
+            metadata={"open_days": (closes_at - start).days},
+        )
+        election.refresh_from_db()
+        try:
+            vote_documents.freeze(election)  # D120: what voters see is fixed now
+        except vote_documents.VoteDocumentError as exc:
+            raise ElectionError(str(exc)) from exc
     ballot_links.issue(election)  # personal, single-use, signed-in links (D24)
     from governance import paper_voting
 

@@ -1,0 +1,400 @@
+{
+ "branch": "claude/project-thread-gr2edl",
+ "reviewed_commit": "5fec8550a1013ec459c7868a63b50247c50bdadc",
+ "reviewed_at": "2026-12-23 20:08 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-1001",
+   "severity": "medium",
+   "title": "Release notes ship a placeholder and claim an approval fix this branch does not contain",
+   "file": "CHANGELOG.md",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "The approval change came in with PR 555, reviewed in the second round; the release note says what it does"
+  },
+  {
+   "id": "SIR-1002",
+   "severity": "medium",
+   "title": "Next-hour sentence gives the wrong time and type when precipitation types alternate",
+   "file": "community/weather_page.py",
+   "line": 225,
+   "outcome": "fixed",
+   "note": "The next hour is told type by type in the order it happens, with tests"
+  },
+  {
+   "id": "SIR-1003",
+   "severity": "low",
+   "title": "'then more later' hides a heavier or icy second spell",
+   "file": "community/weather_page.py",
+   "line": 235,
+   "outcome": "fixed",
+   "note": "The next hour is told type by type in the order it happens, with tests"
+  },
+  {
+   "id": "SIR-1004",
+   "severity": "low",
+   "title": "Rain that eases is described as heavy for the whole hour",
+   "file": "community/weather_page.py",
+   "line": 231,
+   "outcome": "fixed",
+   "note": "The next hour is told type by type in the order it happens, with tests"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The 0.172.3 notes announce an approval-page fix this branch does not contain, and ship the placeholder \"- APPROVALS\"",
+   "file": "CHANGELOG.md",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "The approval change came in with PR 555, reviewed in the second round; the release note says what it does"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The sentence says heavy rain lasts the whole hour when it eases after a few minutes",
+   "file": "community/weather_page.py",
+   "line": 231,
+   "outcome": "fixed",
+   "note": "The next hour is told type by type in the order it happens, with tests"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "After a gap, a later spell of another type or strength is only \"then more later\"",
+   "file": "community/weather_page.py",
+   "line": 236,
+   "outcome": "fixed",
+   "note": "The next hour is told type by type in the order it happens, with tests"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Flickers are still announced as changes, and quick alternation is not mentioned",
+   "file": "community/weather_page.py",
+   "line": 225,
+   "outcome": "fixed",
+   "note": "The next hour is told type by type in the order it happens, with tests"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A minute without a type takes the type of the hour the read was made in, not its own hour",
+   "file": "community/weather_page.py",
+   "line": 560,
+   "outcome": "fixed",
+   "note": "A minute takes the type of the hour it falls in"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The sentence states rain as certain without looking at the minute's probability",
+   "file": "community/weather_page.py",
+   "line": 263,
+   "outcome": "catch-up",
+   "note": "Not verified; the service's field description is to be read",
+   "issue": "#556"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The new day name is cut off when the chart starts or ends at midnight",
+   "file": "community/weather_page.py",
+   "line": 371,
+   "outcome": "fixed",
+   "note": "The first and last labels are anchored inside the drawing"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The wind line runs into the Air column on common desktop widths",
+   "file": "static/css/site.css",
+   "line": 3748,
+   "outcome": "fixed",
+   "note": "The values wrap"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A release with new features and noticed changes is numbered as a PATCH",
+   "file": "VERSION",
+   "line": 1,
+   "outcome": "not-real",
+   "note": "The release queue numbers this 0.172.3; 0.172.1 was numbered the same way"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "proposer_may_approve gained a required argument but an existing test still calls it with one, so the unit suite fails",
+   "file": "accounts/suspension.py",
+   "line": 936,
+   "outcome": "fixed",
+   "note": "The test passes the proposer"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "The one who entered an invoice now gets a Reject button that the service always refuses",
+   "file": "operations/finance_views.py",
+   "line": 712,
+   "outcome": "fixed",
+   "note": "No Reject for whoever entered it, unless the rule allows it"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "The only board member still gets no Approve button on their own reimbursement claim when the check is old",
+   "file": "operations/payout_views.py",
+   "line": 165,
+   "outcome": "catch-up",
+   "note": "Fails closed",
+   "issue": "#556"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "Approving an owner notice alone sends it at once, but the confirmation does not say so when two approvals are the rule",
+   "file": "comms/owner_comms_views.py",
+   "line": 59,
+   "outcome": "fixed",
+   "note": "The words hold for one approval and for two"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "A charge-back finished alone checks the account that covers the date now, not the account it is posted to",
+   "file": "ledger/chargebacks.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "The account the charge posts to is checked"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "medium",
+   "title": "After a pause the sentence can name rain or a strength that does not come at that time",
+   "file": "community/weather_page.py",
+   "line": 291,
+   "outcome": "fixed",
+   "note": "The next hour is told type by type in the order it happens, with tests"
+  },
+  {
+   "id": "SIR-607",
+   "severity": "low",
+   "title": "'then more later' hides a change of type after the first spell changed type",
+   "file": "community/weather_page.py",
+   "line": 290,
+   "outcome": "fixed",
+   "note": "The next hour is told type by type in the order it happens, with tests"
+  },
+  {
+   "id": "SIR-608",
+   "severity": "low",
+   "title": "'mixed with ... now' names types that only start late in the hour",
+   "file": "community/weather_page.py",
+   "line": 270,
+   "outcome": "fixed",
+   "note": "The next hour is told type by type in the order it happens, with tests"
+  },
+  {
+   "id": "SIR-609",
+   "severity": "low",
+   "title": "The sentence says 'Light rain now' while heavy rain is falling, and heavy rain in turns is never mentioned",
+   "file": "community/weather_page.py",
+   "line": 219,
+   "outcome": "fixed",
+   "note": "The next hour is told type by type in the order it happens, with tests"
+  },
+  {
+   "id": "SIR-610",
+   "severity": "low",
+   "title": "'turning heavy' is placed after the change of type although the heavy part comes before it",
+   "file": "community/weather_page.py",
+   "line": 279,
+   "outcome": "fixed",
+   "note": "The next hour is told type by type in the order it happens, with tests"
+  },
+  {
+   "id": "SIR-611",
+   "severity": "low",
+   "title": "The board manual says Your proposals on Decisions shows the button for every step one may finish alone; it shows only four kinds",
+   "file": "docs/manual/board.md",
+   "line": 296,
+   "outcome": "fixed",
+   "note": "The manual names the four kinds"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "The five-minute smoothing hides types (and strengths) that take turns, so the promised wintry mix is not said",
+   "file": "community/weather_page.py",
+   "line": 207,
+   "outcome": "fixed",
+   "note": "The next hour is told type by type in the order it happens, with tests"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "The confirm box says the emails go out at once when only the first of two approvals will be recorded",
+   "file": "comms/owner_comms_views.py",
+   "line": 77,
+   "outcome": "fixed",
+   "note": "The words hold for one approval and for two"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "\"The check is always asked\" holds only for the second step: proposing, and the capital contribution decision, still finish alone with no check",
+   "file": "core/approval_rules.py",
+   "line": 1477,
+   "outcome": "catch-up",
+   "note": "Proposing is older than this release; the capital contribution is fixed",
+   "issue": "#556"
+  },
+  {
+   "id": "SIR-904",
+   "severity": "low",
+   "title": "The note \"you decide it alone after confirming it's you\" now also shows to people who can't decide",
+   "file": "ledger/capital_contribution_views.py",
+   "line": 54,
+   "outcome": "fixed",
+   "note": "Only for a recorder who may decide"
+  },
+  {
+   "id": "SIR-905",
+   "severity": "low",
+   "title": "The creator of a capital project (or change order) loses the Approve button with no word why",
+   "file": "operations/finance_option_views.py",
+   "line": 230,
+   "outcome": "fixed",
+   "note": "The page says another board member is awaited"
+  },
+  {
+   "id": "SIR-951",
+   "severity": "low",
+   "title": "A steady first stretch is called a wintry mix when types only start taking turns later",
+   "file": "community/weather_page.py",
+   "line": 251,
+   "outcome": "fixed",
+   "note": "The next hour is told type by type in the order it happens, with tests"
+  },
+  {
+   "id": "SIR-952",
+   "severity": "low",
+   "title": "A heavy last two minutes before rain stops or changes type is dropped from the words",
+   "file": "community/weather_page.py",
+   "line": 259,
+   "outcome": "fixed",
+   "note": "The next hour is told type by type in the order it happens, with tests"
+  },
+  {
+   "id": "SIR-953",
+   "severity": "low",
+   "title": "A pending change order on a closed project says it waits for another board member, who can't decide it",
+   "file": "templates/operations/capital_project_detail.html",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "Only while the project is open for changes"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A capital-project change order still hides Approve from its proposer in initial setup mode",
+   "file": "templates/operations/capital_project_detail.html",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "Change orders follow the rule, with a page test"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The capital contribution page offers Approve and Decline to the recorder when the service refuses both",
+   "file": "ledger/capital_contribution_views.py",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "Contribution and project pages too, with page tests"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Finishing one's own charge-back alone checks the account recomputed today, not the account it posts to",
+   "file": "ledger/chargebacks.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "The account the charge posts to is checked"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "The next-hour sentence contradicts its bars when the strength changes more than once",
+   "file": "community/weather_page.py",
+   "line": 277,
+   "outcome": "fixed",
+   "note": "Same as SIR-606"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Approving your own charge-back, journal entry or Stripe difference asks no passkey or app check when the board set its rule to one person but left the rule's check off",
+   "file": "ledger/chargebacks.py",
+   "line": 248,
+   "outcome": "fixed",
+   "note": "Approving always asks for the check; proposing is in #556"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "The only board member still gets no Approve button on their own home's charge-back once the check is old",
+   "file": "ledger/chargeback_views.py",
+   "line": 156,
+   "outcome": "catch-up",
+   "note": "Fails closed",
+   "issue": "#556"
+  },
+  {
+   "id": "SIR-1005",
+   "severity": "low",
+   "title": "With actor=None (step decided), refusal still offers the check to the only board member and in setup mode",
+   "file": "core/approval_rules.py",
+   "line": 1748,
+   "outcome": "catch-up",
+   "issue": "#556"
+  },
+  {
+   "id": "SIR-1006",
+   "severity": "low",
+   "title": "Several services ask for the check before looking at whether the step is already decided",
+   "file": "ledger/writeoffs.py",
+   "line": 574,
+   "outcome": "catch-up",
+   "issue": "#556"
+  },
+  {
+   "id": "SIR-1007",
+   "severity": "info",
+   "title": "The waited marker names only the rule, so it can carry over to another step in the same list",
+   "file": "core/approval_rules.py",
+   "line": 1416,
+   "outcome": "catch-up",
+   "issue": "#556"
+  },
+  {
+   "id": "SIR-1008",
+   "severity": "low",
+   "title": "A closed project still shows Approve and Decline on a pending change order",
+   "file": "templates/operations/capital_project_detail.html",
+   "line": 28,
+   "outcome": "catch-up",
+   "issue": "#556"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "One stray minute can make the sentence date a wintry mix too early",
+   "file": "community/weather_page.py",
+   "line": 254,
+   "outcome": "catch-up",
+   "issue": "#556"
+  }
+ ]
+}

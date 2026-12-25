@@ -75,6 +75,14 @@ def _lines(lot, n):
         )
 
 
+def _part_paid(st):
+    """A small payment, so "What this amount is made of" doesn't only repeat the activity
+    (catch-up #343 leaves it out then) and both tables are on the statement."""
+    services.record_payment(
+        lot=st["lot"], amount_cents=100, received_on=TODAY, reference="7001", actor=st["board"]
+    )
+
+
 def _pages(data: bytes) -> int:
     return len(PdfReader(io.BytesIO(data)).pages)
 
@@ -89,6 +97,7 @@ def test_a_statement_fits_the_expected_pages(st, n, mailed_pages, plain_pages):
 
 def test_every_required_element_is_still_in_the_text(st):
     _lines(st["lot"], 12)
+    _part_paid(st)
     for mailed in (True, False):
         text = pdf_text(letters.statement_pdf(st["lot"], mailed=mailed))
         for element in (
@@ -130,6 +139,7 @@ def test_the_mailed_copy_keeps_the_window_and_the_emailed_copy_is_plain(st):
 
 def test_a_notice_keeps_every_element_and_its_statement_is_plain(st):
     _lines(st["lot"], 3)
+    _part_paid(st)
     data = letters.notice_pdf(st["lot"], LetterKind.FIRST)
     text = pdf_text(data)
     assert "12 Willow Lane" in text and "Dear " in text and "Sincerely," in text
@@ -191,6 +201,7 @@ def test_both_statement_tables_share_one_grid_with_short_and_long_descriptions(s
     services.post_charge(
         lot=st["lot"], kind="other_charge", amount_cents=123456, description=LONG, actor=SYSTEM
     )
+    _part_paid(st)
     data = letters.statement_pdf(st["lot"], mailed=True)
     runs = _row_runs(data)
     text_right = pdf.PAGE_W - letters.STATEMENT_MARGIN

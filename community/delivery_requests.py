@@ -221,8 +221,9 @@ def approve(req: DeliveryRequest, *, actor, request=None) -> DeliveryRequestDeci
     alone = ""
     if req.recorded_by_id == actor.pk:
         alone = approval_rules.alone(RULE, actor, request, started_at=req.recorded_at)
-        if alone and req.choice == DeliveryChoice.EMAIL and _set_the_email_lately(actor, person):
-            alone = ""
+        if req.choice == DeliveryChoice.EMAIL and _set_the_email_lately(actor, person):
+            # No check helps here, so none is offered.
+            raise DeliveryError("You recorded this request; a different board member approves it.")
         if not alone:
             raise DeliveryError(
                 approval_rules.refusal(
@@ -244,7 +245,10 @@ def approve(req: DeliveryRequest, *, actor, request=None) -> DeliveryRequestDeci
         # Release review: the email on record may have changed since the
         # request was recorded; approving would then send to an address
         # nobody checked. Refuse; the board records a new request.
-        person = Person.objects.select_related("user").get(pk=person.pk)
+        # Its row stays locked, as an email change locks it, until this commits.
+        person = (
+            Person.objects.select_for_update(of=("self",)).select_related("user").get(pk=person.pk)
+        )
         why = refusal(actor, person)  # Aikido PR 224: a login linked meanwhile
         if why:
             raise DeliveryError(why)

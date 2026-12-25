@@ -9,9 +9,9 @@
   <section class="card" data-testid="agenda-inbox">
     {% if items %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Item</th><th>Stage</th><th>Meeting or deadline</th></tr></thead>
       <tbody>{% for i in items %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'agenda_item' i.pk %}">{{ i.title }}</a>
-        <div class="small muted">{{ kind_labels|get_item:i.pk }}{% if i.private %} · <span class="badge tone-warning">Private: executive session</span>{% endif %}{% if i.source_key == "topic_request" %} · asked by an owner{% endif %}{% if i.offline %} · discussed offline until {{ i.offline_until|short_date }}{% endif %}{% if i.outcome_note %} · {{ i.outcome_note }}{% endif %}</div></td>
-        <td data-label="Stage">{% status i.state i.stage_label %}</td>
-        <td data-label="When" class="nowrap">{% if i.meeting %}<a href="{% url 'meeting_detail' i.meeting_id %}?step=agenda">{{ i.meeting.starts_at|date:"M j, Y" }}</a>{% elif i.due_on %}Due by {{ i.due_on|short_date }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+        <div class="small muted">{{ kind_labels|get_item:i.pk }}{% if i.private %} · <span class="badge tone-warning">Private: executive session</span>{% endif %}{% if i.source_key == "topic_request" %} · asked by an owner{% endif %}{% if i.offline and not i.withheld_here %} · discussed offline until {{ i.offline_until|short_date }}{% endif %}{% if i.outcome_note and not i.withheld_here and not consent_counts|get_item:i.pk %} · {{ i.outcome_note }}{% endif %}</div></td>
+        <td data-label="Stage">{% if i.withheld_here %}<span class="badge tone-neutral" data-testid="own-stage">Withheld: your own matter</span>{% else %}{% status i.state i.stage_label %}{% endif %}{% with c=consent_counts|get_item:i.pk %}{% if c %}<div class="small" data-testid="row-consent-count"><strong>{{ c.approvals }} of {{ c.eligible }} approved</strong>{% if c.objections %} · {{ c.objections }} objected{% endif %}</div>{% endif %}{% endwith %}</td>
+        <td data-label="When" class="nowrap">{% if i.meeting %}<a href="{% url 'meeting_detail' i.meeting_id %}?step=agenda">{{ i.meeting.starts_at|date:"M j, Y" }}</a>{% else %}{% with c=consent_counts|get_item:i.pk %}{% if c %}<div>Open until {{ c.closes_at|date:"M j, Y" }}</div>{% endif %}{% endwith %}{% if i.due_on %}Due by {{ i.due_on|short_date }}{% endif %}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
     {% else %}<p class="muted">Nothing {% if show == "open" %}is waiting for the board{% else %}decided yet{% endif %}.</p>{% endif %}
   </section>
   {% if schedule_form and show == "open" %}<details class="panel" id="schedule" data-testid="schedule-meeting"{% if schedule_form.errors %} open{% endif %}><summary>Schedule a board meeting</summary><div class="panel-body">
@@ -29,10 +29,9 @@
   {% if can_prepare and show == "open" %}<details class="panel" id="add"{% if form.errors %} open{% endif %}><summary>Add an item</summary><div class="panel-body">
     <form method="post" class="form-grid" enctype="multipart/form-data">{% csrf_token %}
       {% include "partials/form_errors.html" with form=form %}
-      {{ form.as_div }}
-      {% if documents %}<div class="field"><label for="add-docs">Documents from the library (optional)</label><select id="add-docs" name="documents" multiple size="5" data-picker-noun="document" data-placeholder="Type part of a title">{% for d in documents %}<option value="{{ d.pk }}" data-hint="{% firstof d.folder.name d.get_category_display %} · added {{ d.created_at|date:'M j, Y' }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}
-      <p class="help">Private items are discussed in executive session. Owners never see their title or details: published agendas and minutes say only "Executive session: confidential matters".</p>
+      {% include "governance/_item_fields.html" %}
+      {% if documents %}<div class="field wide"><label for="add-docs">Documents from the library (optional)</label><select id="add-docs" name="documents" multiple size="5" data-picker-noun="document" data-placeholder="Type part of a title">{% for d in documents %}<option value="{{ d.pk }}" data-hint="{% firstof d.folder.name d.get_category_display %} · added {{ d.created_at|date:'M j, Y' }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}
       <div class="form-actions"><button type="submit">Add to the agenda</button></div></form>
   </div></details>{% endif %}
 {% endblock %}
-{% block extra_body %}<script src="{% static 'js/forms.js' %}"></script>{% endblock %}
+{% block extra_body %}<script src="{% static 'js/forms.js' %}"></script><script src="{% static 'js/draft-motion.js' %}"></script>{% endblock %}

@@ -1,8 +1,8 @@
 {% load static portal %}
 {% if push_on %}
-<div class="reach-section" id="notifications" data-push data-vapid-key="{{ vapid_public_key }}" data-subscribe-url="{% url 'push_subscribe' %}" data-unsubscribe-url="{% url 'push_unsubscribe' %}">
+<div class="reach-section" id="notifications" data-push data-vapid-key="{{ vapid_public_key }}" data-mine="{{ push_marks }}" data-subscribe-url="{% url 'push_subscribe' %}" data-unsubscribe-url="{% url 'push_unsubscribe' %}">
   <h3>Notifications on this device</h3>
-  <p class="small muted">A short alert when there is an update for you, with a link to sign in and read it. Alerts never show names, amounts or message text. Official notices still come the way you chose under How we reach you.</p>
+  <p class="small muted">A short alert when there is an update for you, with a link to sign in and read it. Alerts never show names, amounts or message text. They never replace official notices.</p>
   <p class="small" data-push-status role="status">{% if push_devices %}On for {{ push_devices }} device{{ push_devices|pluralize }}.{% else %}Off.{% endif %}</p>
   <div class="form-actions">
     <button type="button" class="btn secondary small" data-push-on hidden>Turn on for this device</button>

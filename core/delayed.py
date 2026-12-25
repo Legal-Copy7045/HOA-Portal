@@ -31,6 +31,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -66,6 +67,8 @@ class Handler:
     url: Callable  # (action) -> the page about it
     area: str = "Security"
     on_cancel: Callable | None = None  # (action, actor) -> None
+    # (action) -> a sentence added to the board's "Took effect" email, or "".
+    applied_note: Callable | None = None
     agree_needs_fresh: bool = False
     # A proposal nobody agreed to within this many hours ends by itself
     # (recorded as cancelled, the board told); 0: it waits until decided.
@@ -79,6 +82,10 @@ class Handler:
     # The decision kind on Decisions waiting ("" : delayed_agree(_sensitive),
     # which may be decided in a batch).
     decision_kind: str = ""
+    # The kind's own approval permission, checked by agree() besides
+    # "delayed.cancel", so the generic page enforces what the kind's own
+    # page does (CodeRabbit sweep); "" for none.
+    agree_permission: str = ""
 
 
 HANDLERS: dict[str, Handler] = {}
@@ -119,6 +126,15 @@ def _handlers() -> dict[str, Handler]:
         from core import features
 
         features.register_delayed()
+        from comms import signups
+
+        signups.register_delayed()
+        from payments import autopay_pause
+
+        autopay_pause.register_delayed()
+        from ledger import opening_import
+
+        opening_import.register_delayed()
     return HANDLERS
 
 
@@ -147,6 +163,32 @@ def _alone(kind: str, actor, request, started_at=None) -> bool:
     if key:
         return bool(approval_rules.fallback(key, actor, request, started_at=started_at))
     return bool(approval_rules.fallback_setup_only(actor, request))
+
+
+def could_agree(action, user) -> bool:
+    """For a page: whether to show ``user`` Agree on a proposal waiting for
+    agreement (the page has checked the permission): anybody but its proposer,
+    and the proposer when they could finish it alone. The check is asked on the
+    click (D-CHECK-ASKED), so a lapsed one never hides the button."""
+    from core import approval_rules, setup_mode, sole_board
+
+    if action.proposed_by_id != getattr(user, "pk", None):
+        return True
+    key = handler(action.kind).rule_key or None
+    if key:
+        return approval_rules.could_fall_back(key, user, started_at=action.proposed_at)
+    return setup_mode.may_use_alone(user) or sole_board.applies(user)
+
+
+def may_agree(action, user) -> bool:
+    """``could_agree`` with the permissions ``agree`` asks, for a page that
+    lists proposals of every kind."""
+    own = handler(action.kind).agree_permission
+    return (
+        policy.can(user, "delayed.cancel")
+        and (not own or policy.can(user, own))
+        and could_agree(action, user)
+    )
 
 
 def _fresh(kind: str, request) -> bool:
@@ -281,7 +323,7 @@ def propose(
     """Record the action and tell the board. In setup mode, one board member
     with a fresh second factor completes it at once (the kind's approval
     rule's fallbacks, D181). Callers go through ``approval_rules.propose``."""
-    from core import approval_rules
+    from core import approval_rules, fresh_resume
     from core.models import DelayedAction
 
     h = handler(kind)  # unknown kinds are refused before anything is written
@@ -331,6 +373,17 @@ def propose(
             # one board member and no wait): it takes effect at once, recorded
             # by name and emailed to the board (0.87.0 security review B4).
             if key and actor is not None and actor is not policy.SYSTEM:
+                # Always with a check, also with the rule's own check off (#589).
+                if request is not None and not approval_rules.is_fresh(key, request):
+                    raise PermissionDenied(
+                        fresh_resume.offer(
+                            "This takes effect at once: confirm it's you with your passkey or "
+                            "authenticator app first, then try again.",
+                            request=request,
+                            seconds=approval_rules.fresh_seconds(key, request),
+                            denied=True,
+                        )
+                    )
                 approval_rules.record_alone(
                     key,
                     actor,
@@ -384,6 +437,9 @@ def agree(action, *, actor, request=None):
     from core import approval_rules, fresh_mfa, setup_mode
 
     policy.require(actor, "delayed.cancel")
+    own = handler(action.kind).agree_permission
+    if own:
+        policy.require(actor, own)
     st = state(action)
     if st.state != WAITING_AGREEMENT:
         raise DelayedError(f"This is not waiting for agreement ({st.words.lower()}).")
@@ -412,7 +468,8 @@ def agree(action, *, actor, request=None):
             )
         alone = True
     if _sensitive(action.kind) and (request is None or not _fresh(action.kind, request)):
-        raise DelayedError(fresh_mfa.refusal(request))
+        seconds = approval_rules.fresh_seconds(key, request) if key else None
+        raise DelayedError(fresh_mfa.refusal(request, seconds=seconds))
     alone = alone or _alone(action.kind, actor, request)
     try:
         with transaction.atomic():
@@ -480,7 +537,8 @@ def cancel(action, *, actor, request=None, note: str = "", _system: bool = False
 
 def _apply(action, *, actor=None, request=None, alone: bool = False) -> State:
     """Carry the action out now (inside the caller's transaction)."""
-    why = handler(action.kind).apply(action)
+    h = handler(action.kind)
+    why = h.apply(action)
     kind = "failed" if why else "applied"
     _event(action, kind, actor, note=why or "", alone=alone)
     _audit(
@@ -496,6 +554,9 @@ def _apply(action, *, actor=None, request=None, alone: bool = False) -> State:
         if not why
         else f"Did not take effect: {action.summary}. {why}"
     )
+    if not why and h.applied_note is not None:
+        note = h.applied_note(action)
+        words += f" {note}" if note else ""
     if alone:
         words += " Done at once by one board member in initial setup mode."
     tell_board(("Took effect: " if not why else "Not done: ") + action.summary, words, _url(action))

@@ -10,6 +10,9 @@
 #        # GitHub and is on a claude/integ-* branch there. It runs on the local
 #        # branch "preview"; the plain command afterwards goes back to the release.
 #        # --preview-commit <40 hex> also refuses a tag that moved since it was chosen.
+#   sudo bash /opt/hoa-portal/infra/poc/update-portal.sh --release-commit <40 hex>
+#        # that release and no newer one: the agent passes the release it checked
+#        # (test-first hours, quiet time), so one tagged meanwhile waits its turn.
 #
 # Optional shortcut, once:  sudo ln -sf /opt/hoa-portal/infra/poc/update-portal.sh /usr/local/bin/hoa-update
 # then just:                sudo hoa-update
@@ -26,10 +29,13 @@
 # Each outcome ends with one "REASON: <word>" line and its own exit code, which
 # the update agent turns into plain words on System status (0.80.0):
 #   0 installed / already-current / docs-only   3 not-running-new
-#   4 newer-than-release   5 github-unreachable   6 local-edits
-#   7 diverged             8 no-release           9 checkout-broken
+#   4 newer-than-release, unfinished-newer   5 github-unreachable   6 local-edits
+#   7 diverged             8 no-release           9 checkout-broken, folder-name
 #   10 preview-refused (the production stage)   11 preview-missing
 #   12 preview-not-integration  13 tag-moved (a release tag now at other code)
+#   14 service-down (new version up, a required service is not)
+#   15 release-gone (--release-commit names no release on main)
+#   17 half-restored (a restore did not finish; restore-portal.sh first)
 #   2 a bad option; anything else: a step failed (see the messages above it).
 set -euo pipefail
 trap 'echo "ERROR: update-portal.sh stopped at line $LINENO (exit $?)." >&2' ERR
@@ -38,6 +44,7 @@ FORCE=0
 REF=""
 PREVIEW=""
 PREVIEW_COMMIT=""
+RELEASE_COMMIT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --force) FORCE=1 ;;
@@ -50,7 +57,10 @@ while [ $# -gt 0 ]; do
     --preview-commit)
       [ $# -ge 2 ] || { echo "--preview-commit needs a commit." >&2; exit 2; }
       PREVIEW_COMMIT="$2"; shift ;;
-    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
+    --release-commit)
+      [ $# -ge 2 ] || { echo "--release-commit needs a commit." >&2; exit 2; }
+      RELEASE_COMMIT="$2"; shift ;;
+    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
   shift
@@ -70,6 +80,10 @@ if [ -n "$PREVIEW" ] && [ -n "$REF" ]; then
   echo "--ref and --preview-tag do not go together." >&2; exit 2
 fi
 
+if [ -n "$RELEASE_COMMIT" ] && { [ -n "$REF$PREVIEW" ] || ! [[ "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ ]]; }; then
+  echo "--release-commit takes a full commit, without --ref or --preview-tag." >&2; exit 2
+fi
+
 [ "$(id -u)" -eq 0 ] || { echo "Run with sudo." >&2; exit 1; }
 SCRIPT_PATH="$(readlink -f "$0")"
 APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
@@ -87,11 +101,24 @@ if [ -n "$PREVIEW" ]; then
 fi
 
 
+# One update at a time, the agent's or one started by hand: a second would move the
+# checkout under the first, which then takes the other's release for its own.
+exec 7<"$APP_DIR/.git"
+flock -n 7 || stop 16 update-running "Another update of the portal is still running; nothing was changed."
+! half_restored || stop 17 half-restored "Refusing: $(half_restored_words)"
+
 # First, even when there is nothing to install (D91): plain `docker compose`
 # here uses both compose files, and cloudflared is on the edge network only
 # (security review E3/E9).
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
-if [ -f .env ]; then ensure_compose_file .env; fi
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
+if [ -f .env ]; then
+  ensure_compose_file .env
+  rc=0
+  ensure_app_dir .env "$APP_DIR" || rc=$?
+  [ "$rc" -ne 9 ] || stop 9 folder-name "The portal's folder needs another name (above)."
+  [ "$rc" -eq 0 ] || exit 1  # .env could not be written
+fi
 cloudflared_edge_only
 
 # Run git as the user who owns the checkout (avoids git's "dubious ownership"
@@ -156,6 +183,28 @@ if [ -z "$REF" ]; then
     echo "No release tag (v<MAJOR>.<MINOR>.<PATCH>) on main yet; nothing to install." >&2
     stop 8 no-release "Deploy main's tip on purpose with --ref main."
   }
+  if [ -n "$RELEASE_COMMIT" ] && [ "$(g rev-parse "$TAG^{commit}")" != "$RELEASE_COMMIT" ]; then
+    TAG="$(g tag --merged "origin/main" --points-at "$RELEASE_COMMIT" --list 'v*' 2>/dev/null | pick_release_tag)" \
+      || stop 15 release-gone "Refusing: the release that was checked (${RELEASE_COMMIT:0:12}) is not a release on GitHub's main."
+    echo "A newer release came out meanwhile; installing $TAG, the one that was checked."
+  fi
+  while :; do
+    # A fetch keeps a tag GitHub no longer has: a release taken back is not installed (#524),
+    # nor by an update run by hand, which goes on to the newest one still there (#580).
+    REMOTE="$(g ls-remote --tags origin "refs/tags/$TAG")" || stop 5 github-unreachable "Could not ask GitHub about $TAG."
+    [ -z "$REMOTE" ] || break
+    tag_commit_known "$TAG" "$(g rev-parse "$TAG^{commit}")" "${TAG_SEEN_FILE:-/var/lib/hoa-portal/release-tags}" \
+      || stop 13 tag-moved "Refusing: $TAG points at different code than when this server first saw it."
+    # Here too, or the next check would offer it again. A tag that comes back is compared
+    # with the commit it had (the seen tags above), like any other.
+    g tag -d "$TAG" >/dev/null 2>&1 || true
+    [ -z "$RELEASE_COMMIT" ] || stop 15 release-gone "Refusing: the release that was checked ($TAG) is no longer on GitHub."
+    echo "$TAG was taken back on GitHub: not installed."
+    GONE="$TAG"
+    TAG="$(g tag --merged "origin/main" --list 'v*' | pick_release_tag)" \
+      || stop 8 no-release "No other release on GitHub's main; nothing to install."
+    [ "$TAG" != "$GONE" ] || stop 9 checkout-broken "Could not remove the tag $GONE from this checkout."
+  done
   TARGET="$TAG"
   LABEL="release $TAG"
   # Aikido #31: a release tag this machine saw at another commit has moved.
@@ -189,6 +238,7 @@ fi
 fi
 
 AHEAD=0
+DOWN=""
 HERE="$(g rev-parse --short HEAD)"  # after a switch (from a preview, D198) not $OLD
 # Only for a commit GitHub's main has (0.80.0 R-1): a commit made on the
 # server itself is never built by a release install; it stops as diverged.
@@ -197,14 +247,26 @@ if [ -z "${PREVIEW:-}" ] && [ -z "$REF" ] && [ "$(g rev-parse HEAD)" != "$(g rev
    && g merge-base --is-ancestor "$TARGET" HEAD \
    && g merge-base --is-ancestor HEAD "origin/$WANT"; then
   # main's tip was deployed on purpose (--ref main) after the newest release.
+  # A pinned install puts on that release or nothing: never a rebuild of the newer code,
+  # and never a step back over a database it may already have changed (#524).
+  if [ -n "$RELEASE_COMMIT" ]; then
+    if ! running_is_current HEAD || ! DOWN="$(portal_services_down)" || [ -n "$DOWN" ]; then
+      stop 4 unfinished-newer "The checkout ($HERE) is newer than $LABEL, the release that was checked, but the portal runs $(running_label)${DOWN:+ and not every service is running ($DOWN)}; nothing was installed. Finish that deploy with update-portal.sh --ref main on the server."
+    fi
+    stop 4 newer-than-release "The checkout ($HERE) is newer than $LABEL, the release that was checked; nothing was installed. It moves on with the next release, or run update-portal.sh --ref main on the server."
+  fi
   # Left as it is only when the portal really runs it: an earlier --ref
   # deploy that stopped before its rebuild left web on an older version, and
   # this used to exit 0 without rebuilding (0.80.0); that deploy is finished now.
-  if [ "$FORCE" -eq 0 ] && running_is_current HEAD; then
+  if [ "$FORCE" -eq 0 ] && running_is_current HEAD && DOWN="$(portal_services_down)" && [ -z "$DOWN" ]; then
     echo "The checkout ($HERE) is newer than $LABEL (deployed on purpose with --ref); leaving it." >&2
     stop 4 newer-than-release "It moves on with the next release, or run again with --ref main."
   fi
-  echo "The checkout ($HERE) is newer than $LABEL (deployed on purpose with --ref), but the portal is running $(running_label): finishing that deploy. Rebuilding and restarting at $HERE."
+  # An update to a release GitHub has since taken back, stopped halfway: never finished (#580).
+  if ! running_is_current HEAD && BACK="$(release_taken_back "$(g rev-parse HEAD)" "${TAG_SEEN_FILE:-/var/lib/hoa-portal/release-tags}")"; then
+    stop 15 release-gone "The checkout is at $BACK, a release that was taken back on GitHub; the portal runs $(running_label) and nothing was installed. The next release goes on over it, or run update-portal.sh --ref main on the server."
+  fi
+  echo "The checkout ($HERE) is newer than $LABEL (deployed on purpose with --ref), but the portal is running $(running_label)${DOWN:+, and not every service is running ($DOWN)}: finishing that deploy. Rebuilding and restarting at $HERE."
   AHEAD=1
 fi
 
@@ -225,19 +287,25 @@ elif [ "$OLD" = "$NEW" ]; then
     # Task #91: the checkout alone is not enough. An update that stopped after
     # moving the code but before the rebuild leaves web on the old version;
     # "nothing to do" only when the running portal is this version too.
-    if running_is_current HEAD; then
+    DOWN="$(portal_services_down)"
+    if running_is_current HEAD && [ -z "$DOWN" ]; then
       echo "Nothing to do. Use --force to rebuild and restart anyway."
       echo "REASON: already-current"
       exit 0
     fi
-    echo "But the portal is running $(running_label), not $NEW: an earlier update did not finish. Rebuilding and restarting."
+    if [ -n "$DOWN" ] && running_is_current HEAD; then
+      echo "But not every service is running ($DOWN): an earlier update did not finish. Rebuilding and restarting."
+    else
+      echo "But the portal is running $(running_label), not $NEW: an earlier update did not finish. Rebuilding and restarting."
+    fi
   fi
 else
   echo "==> Updated $OLD -> $NEW ($LABEL):"
   g log --oneline --no-decorate "$OLD..$NEW" | sed 's/^/    /'
   # Only documentation or the regression suite changed since what is running
   # (lib.sh DOCS_ONLY_RE, read whole: docs_only_between): nothing to restart.
-  if [ "$FORCE" -eq 0 ] && docs_only_between "$OLD" "$NEW" && running_is_current "$NEW"; then
+  if [ "$FORCE" -eq 0 ] && docs_only_between "$OLD" "$NEW" && running_is_current "$NEW" \
+     && [ -z "$(portal_services_down)" ]; then
     echo "Only documentation changed; the running portal is unaffected."
     echo "Done: the portal code is at $NEW ($LABEL)."
     echo "REASON: docs-only"
@@ -247,7 +315,13 @@ fi
 
 echo
 START=$(date +%s)
-bash "$APP_DIR/infra/poc/start-portal.sh"
+START_RC=0
+bash "$APP_DIR/infra/poc/start-portal.sh" || START_RC=$?
+# 14: started, but a required service is not running; told apart below.
+if [ "$START_RC" -ne 0 ] && [ "$START_RC" -ne 14 ]; then
+  echo "ERROR: starting the portal failed (exit $START_RC); see the messages above." >&2
+  exit "$START_RC"
+fi
 
 # Task #91: done only when the web container reports the new version (it may
 # still be starting: polled for UPDATE_VERIFY_SECONDS, default 180). Exit 3
@@ -259,6 +333,10 @@ if ! wait_running_current HEAD "${UPDATE_VERIFY_SECONDS:-180}"; then
   echo "REASON: not-running-new"
   exit 3
 fi
+# Looked at again: a service may only have been slow to start.
+DOWN=""
+[ "$START_RC" -eq 0 ] || DOWN="$(portal_services_down)"
+[ -z "$DOWN" ] || stop 14 service-down "The new version is up, but not every service is running: $DOWN."
 
 echo
 echo "Record counts (no personal data):"

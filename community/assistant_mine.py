@@ -195,6 +195,32 @@ class Mine:
     link: tuple[str, str] | None = None  # (label, url)
 
 
+# Questions only a home's account can answer (owner 2026-12-21: "When is my next payment" from a
+# login with no home was listed as a question the guide couldn't answer).
+ACCOUNT_ONLY = (
+    "balance",
+    "statement",
+    "payment_method",
+    "statement_delivery",
+    "my_home",
+    "next_payment",
+)
+NO_HOME = (
+    "This login isn't on any home's account, so there's no balance, statement or payment for "
+    "me to show. If you own a home here, sign in with the login linked to it, or ask the board "
+    "to add you to the account."
+)
+
+
+def no_home(user, intent: str) -> Mine | None:
+    """The plain answer to an account question from a login that may not read a home's account
+    (a board, staff or sysadmin login with no home, a tenant), never the AI and never a gap the
+    Community guide could fill. None for other questions, or when the login has an account."""
+    if intent not in ACCOUNT_ONLY or policy.can(user, "ledger.view_own"):
+        return None
+    return Mine(intent, "Your account", [Line(NO_HOME)])
+
+
 def personal(question: str) -> bool:
     return bool(PERSONAL.search(question or ""))
 

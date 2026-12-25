@@ -154,6 +154,10 @@ def _gl_files(start, end, basis: str = "modified_cash") -> dict[str, bytes]:
     balance per fund, on ``basis`` (D138)."""
     opening = journal.balances_as_of(start - datetime.timedelta(days=1), basis)
     lines = journal.with_interfund(journal.journal(max(start, _first() or start), end, basis))
+    started = funds.books_start()
+    if started is not None and start <= started <= end:
+        # The books start inside the range: their opening balances are in it.
+        lines = [*journal.opening_lines(), *lines]
     by_account: dict = defaultdict(list)
     for line in lines:
         by_account[(line.fund, line.account)].append(line)
@@ -415,6 +419,7 @@ def _reserve(start, end) -> bytes:
     r = statements.reserve_activity(start, end)
     rows = [
         ["Opening balance", _c(r["opening"])],
+        *([["Balance when the books started", _c(r["brought_in"])]] if r["brought_in"] else []),
         ["Transfers in", _c(r["transfers_in"])],
         ["Income (interest)", _c(r["income"])],
         ["Expenses (replacements)", _c(-r["expenses"])],

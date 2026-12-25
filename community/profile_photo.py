@@ -3,7 +3,7 @@ directory").
 
 Each person sets only their own photo (``set_photo`` / ``remove_photo``, the
 actor's own ``ContactProfile``). The upload goes through the portal's checks:
-type and size (``documents.validation.check_upload``, JPEG or PNG, at most
+type and size (``documents.validation.take_upload``, JPEG, PNG, HEIC or WebP, at most
 5 MB), the malware scan before anything decodes it (the same gate as the
 sign-in background, D87), then Pillow re-encodes it as a square JPEG of at
 most 512 px, so no EXIF, GPS or trailing data survives. It is stored
@@ -21,8 +21,8 @@ only."""
 
 from __future__ import annotations
 
-import contextlib
 import io
+import logging
 
 from django.core.files.base import ContentFile
 from django.db import transaction
@@ -31,6 +31,8 @@ from django.utils import timezone
 from community.models import ContactProfile, Ownership, Person
 from core import policy
 from core.scoping import system_access
+
+logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MAX_PIXELS = 25_000_000  # decompression-bomb guard, checked before decoding (0.88.0 review)
@@ -99,7 +101,9 @@ def _square_jpeg(uploaded) -> bytes:
     except PhotoError:
         raise
     except (OSError, ValueError, Image.DecompressionBombError) as exc:
-        raise PhotoError("That picture could not be read. Try a JPEG or PNG.") from exc
+        raise PhotoError(
+            "That picture could not be read. Try a JPEG, PNG, HEIC or WebP photo."
+        ) from exc
 
 
 def _delete_file(name: str) -> None:
@@ -107,14 +111,21 @@ def _delete_file(name: str) -> None:
         return
     from django.core.files.storage import default_storage
 
-    with contextlib.suppress(OSError):  # gone already: nothing to keep
+    try:
         default_storage.delete(name)
+    except FileNotFoundError:
+        return  # gone already: nothing to keep
+    except Exception as exc:  # the file store didn't answer: the worker tries again (#481)
+        from community.tasks import delete_photo_file
+
+        logger.warning("profile_photo.not_deleted", extra={"exc_type": type(exc).__name__})
+        delete_photo_file.defer(name=name)
 
 
 def set_photo(uploaded, *, actor, request=None) -> ContactProfile:
     """The actor's own photo, replacing any earlier one (its file deleted)."""
     from community.services import _audit, _refuse_read_only
-    from documents.validation import UploadRejected, check_upload
+    from documents.validation import UploadRejected, take_upload
 
     _refuse_read_only(actor)
     person = _person_of(actor)
@@ -123,7 +134,7 @@ def set_photo(uploaded, *, actor, request=None) -> ContactProfile:
     if uploaded.size > MAX_UPLOAD_BYTES:
         raise PhotoError(f"Pictures must be {MAX_UPLOAD_BYTES // (1024 * 1024)} MB or smaller.")
     try:
-        check_upload(uploaded, allowed={"jpg", "jpeg", "png"})
+        uploaded, _kind = take_upload(uploaded, allowed={"jpg", "jpeg", "png"})
     except UploadRejected as exc:
         raise PhotoError(str(exc)) from exc
     _scan_gate(uploaded)
@@ -169,6 +180,11 @@ def remove_photo(*, actor, request=None) -> None:
         transaction.on_commit(lambda: _delete_file(old))
 
 
+def delete_after_commit(name: str) -> None:
+    """The stored file of a photo already taken off its profile."""
+    transaction.on_commit(lambda: _delete_file(name))
+
+
 def _profile(person_id: int) -> ContactProfile | None:
     with system_access("profile photo: whose photo"):
         return ContactProfile.objects.filter(person_id=person_id).first()
@@ -187,14 +203,14 @@ def in_directory_with_photo(person_id: int) -> bool:
         # (owner 2026-12-14).
         if not profile.resident_in_directory:
             return False
-        from community.models import AccountContact, ContactKind
+        from community.models import AccountContact, ContactKind, open_account_q
 
         return (
             AccountContact.objects.active()
             .filter(
+                open_account_q(),
                 person_id=person_id,
                 kind__in=(ContactKind.AUTHORIZED, ContactKind.TENANT),
-                account__closed_on__isnull=True,
             )
             .exists()
         )

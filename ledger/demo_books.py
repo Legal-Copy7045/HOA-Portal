@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime
 
+from django.db import transaction
 from django.utils import timezone
 
 from core.policy import SYSTEM
@@ -27,6 +28,7 @@ def _months(first: datetime.date, last: datetime.date):
     return periods.months_between(first, last)
 
 
+@transaction.atomic  # all or nothing: a run that stopped part-way is done again
 def seed(today: datetime.date | None = None, *, activity: bool = False) -> dict:
     from community import demo
     from ledger.books import close, coding, funds, journal, package, periods
@@ -291,7 +293,7 @@ def _owner_payments(keys: list[str], op, board_user, n: int) -> int:
                 amount_cents=charge.amount_cents,
                 received_on=m_start + datetime.timedelta(days=9),
                 method="check",
-                reference=f"Demo check {charge.lot.number}-{m_start:%m}",
+                reference=f"Demo check {charge.lot.number} ({m_start:%b %Y})",
                 actor=SYSTEM,
             )
             ids.append(paid.pk)

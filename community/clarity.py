@@ -21,11 +21,21 @@ records how pages are used and sends it to Microsoft.
   ``clarity_label`` / ``clarity_help`` filters. Never on a container that also
   holds record data, never on an input, select or textarea, never on a page
   title or breadcrumb. There is no "show everything" choice.
-* Never loaded for a signed-out visitor (so never on a sign-in step or any
-  anonymous page), nor on the excluded pages below: sign-in, account and
+* Never loaded for a signed-out visitor, nor on the excluded pages below: sign-in, account and
   security pages, payments and Stripe, ballots, votes, elections, proxies and
   surveys, documents, files and uploads, the Association inbox and paper
   mail, Keys and connections, and the sysadmin and server pages.
+* The one exception (D-CLARITY-SIGNUP, owner 2026-12-22: "Can we have clarity
+  pick up the onboarding pages?"): the sign-up pages in ``SIGNUP_PAGES``, for a
+  homeowner, each only in the state that holds no code, password, passkey, app
+  key or recovery code and only at an address that carries none. The view says
+  so itself with ``allow_signup`` (or, for the page that is not ours, a check
+  here); a new page or state stays off until someone does.
+* A page the view marks with ``keep_off`` (a box for a texted code is on it)
+  never loads it, whatever its address.
+* Clarity also sends the page's title, the address of the page before this one
+  and a short fingerprint of what is typed, which its masking leaves out:
+  ``static/js/clarity.js`` hides all three first.
 * The Content-Security-Policy is widened to Clarity's hosts only on a page
   that actually loaded the script (``base.html`` sets the flag through the
   ``clarity_project`` tag; ``analytics.middleware`` adds the hosts). Off, or
@@ -61,6 +71,12 @@ LOADED_FLAG = "_clarity_loaded"
 # ... and when this page shows the portal's own wording (the "wording" mode).
 UNMASK_FLAG = "_clarity_unmask"
 
+# D-CLARITY-SIGNUP: the only sign-up pages it may load on (URL names), and the
+# marks a view puts on the request for the state it is about to draw.
+SIGNUP_PAGES = frozenset({"invite_who", "invite_accept", "mfa_index"})
+SIGNUP_FLAG = "_clarity_signup"
+KEEP_OFF_FLAG = "_clarity_keep_off"
+
 # Masking choices (CommunityProfile.clarity_masking).
 STRICT = "strict"
 WORDING = "wording"
@@ -79,6 +95,7 @@ EXCLUDED_MODULES = (
     "comms.inbox_views",  # the Association inbox
     "comms.papermail_views",  # scanned paper mail
     "comms.document_send_views",
+    "community.config_views",  # the passphrase that locks an exported configuration
     "core.keys_views",  # Keys and connections
     "core.server_task_views",
     "core.browser_ops_views",
@@ -103,6 +120,7 @@ EXCLUDED_NAMES = frozenset(
         "system_status",
         "sysadmin_home",  # D-SYSADMIN: System status's figures moved here
         "sysadmin_area",
+        "emergency_sheet",
         "system_update_review",
         "provider_checks",
         "ops_timeline",
@@ -112,6 +130,7 @@ EXCLUDED_NAMES = frozenset(
         "export_my_data",
         "my_account",  # My account holds the Make a payment buttons
         "clarity_settings",
+        "my_profile",  # the box for a texted code
     }
 )
 # ... and by a word in the URL name, wherever the page lives.
@@ -207,6 +226,27 @@ def active_project_id() -> str:
     return project if on and ID_PATTERN.match(project or "") else ""
 
 
+def on_since():
+    """The day Clarity was last switched on, from the audit log; None when it
+    is off or that isn't known."""
+    from django.utils import timezone
+
+    from audit.models import AuditEvent
+
+    if not active_project_id():
+        return None
+    event = (
+        AuditEvent.objects.filter(
+            action="community.clarity_changed",
+            metadata__setting="clarity_enabled",
+            metadata__enabled=True,
+        )
+        .order_by("-occurred_at")
+        .first()
+    )
+    return timezone.localdate(event.occurred_at) if event is not None else None
+
+
 def page_excluded(request) -> bool:
     """True on every page Clarity must never load on (fails closed)."""
     match = getattr(request, "resolver_match", None)
@@ -226,6 +266,57 @@ def page_excluded(request) -> bool:
     return module.startswith(EXCLUDED_MODULES)
 
 
+def allow_signup(request) -> None:
+    """The view is about to draw a sign-up page with nothing secret on it, for
+    someone without an elevated role. Counts only on ``SIGNUP_PAGES``."""
+    setattr(request, SIGNUP_FLAG, True)
+
+
+def keep_off(request) -> None:
+    """The view is about to draw a page with a box for a code."""
+    setattr(request, KEEP_OFF_FLAG, True)
+
+
+def _signup_page(request) -> bool:
+    """True on an allowed sign-up page in an allowed state (fails closed)."""
+    match = getattr(request, "resolver_match", None)
+    name = getattr(match, "url_name", None)
+    if name not in SIGNUP_PAGES or match.kwargs or match.args:
+        return False
+    if getattr(request, "META", {}).get("QUERY_STRING"):
+        return False
+    if name == "mfa_index":
+        return _choosing_how_to_sign_in(request)
+    return getattr(request, SIGNUP_FLAG, False) is True and not request.user.is_authenticated
+
+
+def _sign_in_unfinished(request) -> bool:
+    """No passkey, app or phone codes yet, or the window for adding one is still
+    open (a sign-up, a reset or a recovery): then only the sign-up pages count,
+    not Help or the privacy policy opened half-way through."""
+    from accounts import enrollment
+    from accounts.auth import has_second_factor
+
+    return enrollment.allowed(request) or not has_second_factor(request.user)
+
+
+def _choosing_how_to_sign_in(request) -> bool:
+    """Step 2 of a homeowner's own sign-up: links to the ways to sign in, with
+    nothing typed or shown. Never the Sign-in and security page, a reset or a
+    recovery, or a login that holds an elevated role."""
+    from accounts import enrollment, phone_signin, setup
+
+    if not (request.user.is_authenticated and enrollment.passwordless_setup(request)):
+        return False
+    state = setup.state(request)
+    return (
+        state is not None
+        and state["step"] == 2
+        and enrollment.via(request) == "invite"
+        and not phone_signin.elevated(request.user)
+    )
+
+
 def project_for(request) -> str:
     """The project ID to load on this page, or "" (never raises: a fault
     leaves Clarity off for the page)."""
@@ -233,13 +324,16 @@ def project_for(request) -> str:
         if request is None or request.method not in ("GET", "HEAD"):
             return ""
         user = getattr(request, "user", None)
-        if user is None or not user.is_authenticated:
+        if user is None or request.headers.get("HX-Request"):
             return ""
-        if request.headers.get("HX-Request"):
+        if getattr(request, KEEP_OFF_FLAG, False):
             return ""
-        if page_excluded(request):
+        project = active_project_id()
+        if not project:
             return ""
-        return active_project_id()
+        if user.is_authenticated and not _sign_in_unfinished(request):
+            return "" if page_excluded(request) else project
+        return project if _signup_page(request) else ""
     except Exception:  # Clarity must never break a page
         return ""
 

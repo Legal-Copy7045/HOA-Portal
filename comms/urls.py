@@ -11,6 +11,7 @@ from comms import (
     pwa_views,
     rsvp_views,
     testmail_views,
+    text_info_views,
     thread_people_views,
     views,
 )
@@ -120,6 +121,11 @@ urlpatterns = [
         name="paper_mail_service_checked",
     ),
     path(
+        "paper-mail/<int:pk>/held-mailed/",
+        papermail_views.paper_mail_held_mailed,
+        name="paper_mail_held_mailed",
+    ),
+    path(
         "paper-mail/<int:pk>/checked/",
         papermail_views.paper_mail_piece_checked,
         name="paper_mail_piece_checked",
@@ -169,6 +175,9 @@ urlpatterns = [
         inbox_views.inbox_to_question,
         name="inbox_to_question",
     ),
+    # D-EMAIL-DOC: an email's documents, read and opened in their own form.
+    path("board/inbox/<int:pk>/read/", inbox_views.inbox_read, name="inbox_read"),
+    path("board/inbox/<int:pk>/use/", inbox_views.inbox_use, name="inbox_use"),
     path("board/inbox/<int:pk>/link/", inbox_views.inbox_link, name="inbox_link"),
     path("board/inbox/<int:pk>/file/", inbox_views.inbox_file, name="inbox_file"),
     path("board/inbox/<int:pk>/block/", inbox_views.inbox_block, name="inbox_block"),
@@ -186,6 +195,11 @@ urlpatterns = [
     path("board/inbox/settings/", inbox_views.inbox_settings_save, name="inbox_settings_save"),
     path("board/inbox/topics/", inbox_views.inbox_topic_add, name="inbox_topic_add"),
     path("board/inbox/topics/<int:pk>/", inbox_views.inbox_topic_toggle, name="inbox_topic_toggle"),
+    path(
+        "board/inbox/topics/<int:pk>/reading/",
+        inbox_views.inbox_topic_reading,
+        name="inbox_topic_reading",
+    ),
     path("board/inbox/blocked/<int:pk>/", inbox_views.inbox_unblock, name="inbox_unblock"),
     path("board/inbox/purge/", inbox_views.inbox_purge, name="inbox_purge"),
     path(
@@ -215,6 +229,10 @@ urlpatterns = [
     path("account/push/unsubscribe/", pwa_views.push_unsubscribe, name="push_unsubscribe"),
     path("account/texts/start/", pwa_views.sms_start, name="sms_start"),
     path("account/texts/verify/", pwa_views.sms_verify, name="sms_verify"),
+    path("account/texts/choices/", pwa_views.sms_choices, name="sms_choices"),
+    path("account/texts/contact.vcf", text_info_views.text_contact, name="text_contact"),
+    # D-TEXT-CHOICES: no sign-in (fixed words; phone companies read it).
+    path("texting/", text_info_views.text_terms, name="text_terms"),
     path("account/texts/stop/", pwa_views.sms_stop, name="sms_stop"),
     path("board/urgent-text/", pwa_views.urgent_notice, name="urgent_notice"),
     path("calendar/<int:pk>/cancel/", views.event_cancel, name="event_cancel"),

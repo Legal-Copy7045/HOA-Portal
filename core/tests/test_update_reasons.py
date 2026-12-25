@@ -145,6 +145,24 @@ def test_a_code_file_moved_into_docs_is_not_documentation_only(tmp_path):
     assert done.returncode == 1
 
 
+@needs_git
+@pytest.mark.parametrize("manual", ["board", "finance", "arc", "manager", "operations"])
+def test_a_manual_the_help_assistant_quotes_is_rebuilt(tmp_path, manual):
+    """It is in the image (D-ASSISTANT-MANUALS); every other page of docs is not."""
+    repo = tmp_path / "r"
+    (repo / "docs" / "manual").mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    page = repo / "docs" / "manual" / f"{manual}.md"
+    shas = []
+    for text in ("one\n", "two\n"):
+        page.write_text(text)
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-q", "-m", "x")
+        shas.append(_git(repo, "rev-parse", "HEAD"))
+    done = _lib({"path": str(repo)}, f"docs_only_between {shas[0]} {shas[1]}")
+    assert done.returncode == (0 if manual == "operations" else 1)
+
+
 def test_no_pipe_into_grep_q_decides_a_rebuild():
     """The pattern that raced is gone from the update path."""
     for text in (UPDATE, (POC / "lib.sh").read_text()):
@@ -160,10 +178,12 @@ def test_no_pipe_into_grep_q_decides_a_rebuild():
     ("code", "reason"),
     [
         (9, "checkout-broken"),
+        (9, "folder-name"),
         (6, "local-edits"),
         (5, "github-unreachable"),
         (8, "no-release"),
         (4, "newer-than-release"),
+        (4, "unfinished-newer"),
         (7, "diverged"),
     ],
 )
@@ -192,7 +212,13 @@ def _ahead_block() -> str:
 
 
 def _ahead(
-    *, running_current: bool, force: int = 0, ahead: bool = True, on_main: bool = True
+    *,
+    running_current: bool,
+    force: int = 0,
+    ahead: bool = True,
+    on_main: bool = True,
+    down: str = "",
+    pinned: str = "",
 ) -> subprocess.CompletedProcess:
     """The decision from "is the checkout newer than the release" to the
     rebuild, with stand-ins: HEAD is ahead of the target (or not)."""
@@ -200,9 +226,11 @@ def _ahead(
 set -euo pipefail
 stop() {{ echo "$3" >&2; echo "REASON: $2"; exit "$1"; }}
 DOCS_ONLY_RE='^(docs/)'
-REF=""; FORCE={force}; OLD=abc1234; TARGET=v0.78.0; LABEL="release v0.78.0"; WANT=main
+REF=""; RELEASE_COMMIT="{pinned}"
+FORCE={force}; OLD=abc1234; TARGET=v0.78.0; LABEL="release v0.78.0"; WANT=main
 running_is_current() {{ {"return 0" if running_current else "return 1"}; }}
 running_label() {{ echo "v0.77.0 (189dae11)"; }}
+portal_services_down() {{ printf '%s' "{down}"; }}
 docs_only_between() {{ return 1; }}
 g() {{
   case "$1" in
@@ -223,10 +251,33 @@ echo REBUILD
     return _bash(script)
 
 
+@pytest.mark.parametrize(
+    ("running", "down", "reason"),
+    [
+        (True, "", "newer-than-release"),
+        (False, "", "unfinished-newer"),
+        (True, "worker", "unfinished-newer"),
+    ],
+)
+def test_a_pinned_install_never_rebuilds_a_newer_checkout_and_says_why(running, down, reason):
+    """Catch-up #524: also with --force."""
+    for force in (0, 1):
+        done = _ahead(running_current=running, down=down, force=force, pinned="a" * 40)
+        assert done.returncode == 4, done.stderr
+        assert f"REASON: {reason}" in done.stdout and "REBUILD" not in done.stdout
+
+
 def test_a_checkout_newer_than_the_release_and_running_is_left_alone():
     done = _ahead(running_current=True)
     assert done.returncode == 4
     assert "REASON: newer-than-release" in done.stdout and "REBUILD" not in done.stdout
+
+
+def test_a_checkout_newer_than_the_release_with_a_service_down_is_rebuilt():
+    done = _ahead(running_current=True, down="the background worker")
+    assert done.returncode == 0, done.stderr
+    assert "not every service is running (the background worker)" in done.stdout
+    assert done.stdout.strip().endswith("REBUILD")
 
 
 def test_a_checkout_newer_than_the_release_but_not_running_is_rebuilt():
@@ -277,11 +328,13 @@ def _message(rc: int, reason: str) -> str:
         (0, "already-current", "found nothing to rebuild"),
         (3, "not-running-new", "built and started but did not answer in time"),
         (4, "newer-than-release", "a test version newer than this release"),
+        (4, "unfinished-newer", "that update did not finish"),
         (5, "github-unreachable", "could not reach GitHub"),
         (6, "local-edits", "has local changes"),
         (7, "diverged", "has changes this release does not have"),
         (8, "no-release", "no release to install"),
         (9, "checkout-broken", "not on a branch"),
+        (9, "folder-name", "should rename the folder"),
         (13, "tag-moved", "points at different code"),
         (1, "", "stopped before it finished"),
         # 0.80.0 R-5: a step that failed with code 3 and gave no reason.

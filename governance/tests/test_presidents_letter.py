@@ -156,6 +156,40 @@ def _facts(sheet) -> dict:
 # --- 1. Facts first -----------------------------------------------------------------------
 
 
+def test_the_reserve_a_year_brought_in_is_its_own_figure(w, monkeypatch):
+    """0.170.0 review BUG-002: books started inside the year said $0.00 at its start."""
+    from ledger.books import funds, statements
+
+    monkeypatch.setattr(funds, "books_start", lambda: datetime.date(FY, 6, 30))
+    figures = dict.fromkeys(("opening", "transfers_in", "income", "expenses"), 0)
+    figures |= {"brought_in": 5_000_000, "closing": 5_000_000}
+    monkeypatch.setattr(statements, "reserve_activity", lambda *a, **k: figures)
+    items = {i["key"]: i for i in letter_facts.reserves(letter_facts.Years.of(FY))}
+    assert letter_facts.unavailable(items["reserve_start"])
+    assert items["reserve_brought_in"]["value"] == "$50,000.00"
+    assert letter_facts.day(funds.books_start()) in items["reserve_brought_in"]["label"]
+    # Nothing held on that day is a figure too, and never the year's start (SIR-655).
+    figures |= {"brought_in": 0, "closing": 0}
+    items = {i["key"]: i for i in letter_facts.reserves(letter_facts.Years.of(FY))}
+    assert letter_facts.unavailable(items["reserve_start"])
+    assert items["reserve_brought_in"]["value"] == "$0.00"
+    # Beside imported months the figure says that it holds them already (SIR-654).
+    (item,) = letter_facts._reserve_brought_in(letter_facts.Years.of(FY), figures, imported=True)
+    assert "is already in it" in item["label"]
+
+
+def test_a_year_before_the_books_reads_no_reserve_of_zero(w):
+    """#520 SIR-703: with no imported history it read $0.00 at the start and the end."""
+    from ledger.books import funds
+
+    opened = funds.books_start()
+    assert opened is not None
+    f = _facts(letter_facts.build(opened.year - 1))
+    for key in ("reserve_start", "reserve_end", "reserve_added", "reserve_interest"):
+        assert f[key] == "Not kept in the portal", key
+    assert "reserve_above_minimum" not in f
+
+
 def test_facts_sheet_values_from_the_books_exact_cents(w):
     sheet = letter_facts.build(FY)
     f = _facts(sheet)
@@ -700,6 +734,92 @@ def test_person_factory_names_are_caught_by_the_guard():
     assert person.pk
 
 
+def test_a_phone_number_written_with_spaces_or_brackets_is_caught():
+    """CodeRabbit sweep (governance): formatted numbers never reach the AI."""
+    terms = {"names": set(), "addresses": set(), "emails": set()}
+    for text in (
+        "Call (610) 555-1234 for details",
+        "(610)555-1234",
+        "610.555.1234",
+        "+1 610 555 1234",
+        # From abroad, and account numbers written in groups (#514).
+        "Call +44 20 7946 0958",
+        "Call +44 (0)20 7946 0958",
+        "Call 0044 20 7946 0958",
+        "+49 30/1234567",
+        "Account 125 000 1234",
+        "acct. no. 12-3456-789",
+        "routing number: 031 000 503",
+        "the card is 4111 1111 1111 1111",
+        # A bank's name, a bracket or a dash before the number (0.171.1 review EXP-001).
+        "Our account at First Bank 1234 5678 90 was closed",
+        "account (First Bank) 1234 5678 90",
+        "account at Lakeview Bank\n1234 5678 90",
+        "account 1234\u20145678",
+    ):
+        assert letter_facts.find_personal(text, terms) == ["an account or phone number"], text
+    for text in (
+        "Dues are $1,234,567.00",
+        "Meeting on 2026-12-21",
+        "Lot 12 of 44",
+        "125 000 1234",
+        "The reserve account 2026-12-31 balance",
+        "The operating account 2025-2026",
+        "The operating account 2025 2026 2027",
+        "Reserve account $125,000.00 and $43,000.00",
+        "Costs rose +12 percent, then +3 percent",
+        "Change: +4 250 and +1 100",
+        "Account 6100: 12 bills",
+        "Compare the reserve account 2026-01-01 - 2026-06-30 with last year",
+        "account review 01-01-2026 - 06-30-2026",
+        "Reserve account 2025-26 - 2026-27",
+    ):
+        assert letter_facts.find_personal(text, terms) == [], text
+
+
+def test_a_number_from_abroad_and_a_grouped_account_number_are_caught_and_figures_are_not():
+    """Catch-up #514: a plus sign and country code, or a word such as account before digits
+    in groups, says what the number is; plain figures, years and dates stay allowed."""
+    terms = {"names": set(), "addresses": set(), "emails": set()}
+    for text in (
+        "Call +44 20 7946 0958",
+        "+49 (0)30 901820",
+        "(+33) 1 42 68 53 00",
+        "Account 1234 5678",
+        "Acct. no. 12-3456-789",
+        "routing number 031 000 053",
+        "Card 4000 0012 3456 7899",
+        "Account:\n1234 5678",
+        "Account number:\r\n\r\n1234 5678",
+        "accounts 1234 5678",
+        "Account 1234 \u2013 5678",
+    ):
+        assert letter_facts.find_personal(text, terms) == ["an account or phone number"], text
+    for text in (
+        "The reserve account 2026-2027 plan",
+        "Operating account on 2026-12-31",
+        "Reserve account $12,500 in 2026",
+        "Reserve account 2026 125,000 total",
+        "Account 4010 for 2026",
+        "Accounts past due:\n2024 12\n2025 10",
+        "Reserve account on 2026 \u2013 12 \u2013 31",
+        "Up by +12 percent, +1,250 in all",
+        "Mowed 120 450 300 square feet",
+    ):
+        assert letter_facts.find_personal(text, terms) == [], text
+    sheet = {
+        "sections": [
+            {
+                "items": [
+                    {"label": "Resolutions", "value": ["Close account 1234 5678", "Paint the sign"]}
+                ]
+            }
+        ]
+    }
+    assert letter_facts.redact(sheet, terms) == 1
+    assert sheet["sections"][0]["items"][0]["value"] == ["Paint the sign"]
+
+
 def test_facts_sheet_buttons_are_one_action_row_and_fields_share_an_edge(client, w):
     """Owner, 2026-11-29: approve, save and compute again sit in one
     .form-actions row in that order; each figure is a standard .field."""
@@ -797,3 +917,19 @@ def test_a_fact_the_records_cannot_give_can_still_be_typed(w, client):
     client.post(url, {f"v-{key}": "Closed March 3"})
     letter.refresh_from_db()
     assert _facts(letter.facts)[key] == "Closed March 3"
+
+
+def test_the_sender_sees_approve_when_the_rule_lets_them_finish_alone(w, client, monkeypatch):
+    """CodeRabbit sweep (governance): a one-person rule or setup mode offers
+    the sender the Approve button; otherwise only another board member."""
+    from core import approval_rules
+
+    _president(w["pres"])
+    letter = _ready(w)
+    service.draft(letter, tone="warm", length_words=600, notes="", use_ai=False, actor=w["pres"])
+    service.send_for_approval(letter, actor=w["pres"])
+    client.force_login(w["pres"])
+    url = reverse("presidents_letter", args=[letter.pk])
+    assert client.get(url).context["can_approve"] is False
+    monkeypatch.setattr(approval_rules, "starter_could_finish", lambda key, actor, **kw: True)
+    assert client.get(url).context["can_approve"] is True

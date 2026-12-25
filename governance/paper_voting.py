@@ -13,7 +13,7 @@ items asks for it until it is marked mailed or not sent.
 Amendment ballots (2026-12-18) are the exception: their letter carries a
 booklet and the home's coded paper ballot (``governance.amendment_paper``).
 For every other vote the portal has no paper ballots: the letter says how to vote online (the
-invitation code from their welcome letter, or a new invitation) and whom to
+activation code from their welcome letter, or a new invitation) and whom to
 contact for help voting, and lists the documents' titles. One batch per
 opening (the vote or election id is kept with the batch). Audit counts only;
 nothing here is logged, and no address leaves the batch.
@@ -24,6 +24,7 @@ from __future__ import annotations
 import logging
 
 from django.conf import settings
+from django.db import transaction
 from django.urls import reverse
 
 from audit.services import record_event
@@ -131,13 +132,19 @@ def existing(target):
         )
 
 
-def letter_text(target, *, by_email: bool = False) -> tuple[str, str]:
+EMAIL_FAILED = (
+    "We could not deliver the email with your voting link, so this letter comes by mail. Please "
+    "check the email address on your profile."
+)
+
+
+def letter_text(target, *, by_email: bool = False, has_login: bool = False) -> tuple[str, str]:
     """Subject and body (Paper mail fills {association} and {contact};
     ``email_notices`` fills them for the email)."""
     from governance import vote_documents, window
 
     if isinstance(target, AmendmentBallot):
-        return amendment_letter_text(target, by_email=by_email)
+        return amendment_letter_text(target, by_email=by_email, has_login=has_login)
 
     is_election = isinstance(target, Election)
     opens_at, closes_at = window.window(target)
@@ -152,13 +159,18 @@ def letter_text(target, *, by_email: bool = False) -> tuple[str, str]:
             "You chose email for notices, so this notice comes by email; you have no portal "
             "login yet."
             if by_email
+            else EMAIL_FAILED
+            if has_login
             else "Your home has no portal login with an email address yet, so this letter "
             "comes by mail."
         ),
-        "To vote, sign up for the portal with the invitation code mailed with your "
-        f"welcome letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you have no "
-        "code or it no longer works, or you need help to vote, please contact {contact} before "
-        "voting closes.",
+        f"To vote, sign in at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
+        "can't sign in, or you need help to vote, please contact {contact} before voting closes."
+        if has_login
+        else "To vote, activate your portal account with the activation code in "
+        f"your invitation letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
+        "have no code or it no longer works, or you need help to vote, please contact {contact} "
+        "before voting closes.",
     ]
     if is_election and target.meeting_id and target.meeting:
         lines.append(
@@ -170,8 +182,13 @@ def letter_text(target, *, by_email: bool = False) -> tuple[str, str]:
     if titles:
         page = "election_detail" if is_election else "vote_detail"
         lines.append(
-            "Documents for this " + ("election" if is_election else "vote") + " (on the "
-            "portal once you have signed up):\n"
+            "Documents for this "
+            + ("election" if is_election else "vote")
+            + (
+                " (on the portal):\n"
+                if has_login
+                else " (on the portal once your account is active):\n"
+            )
             + "\n".join(f"- {t}" for t in titles)
             + f"\n{settings.PORTAL_BASE_URL}{reverse(page, args=[target.pk])}"
         )
@@ -186,7 +203,6 @@ def prepare(target: Vote | Election | AmendmentBallot, *, actor) -> int:
     second call sends and prepares nothing. A home whose notice email fails
     gets its letter after all (``_paper_after_failed_email``). Returns the
     number of homes in the batch (0: nothing prepared)."""
-    from django.db import transaction
 
     from core.locks import lock
 
@@ -331,12 +347,32 @@ def deliver_notice(send) -> None:
         return
     # The letters are a send of their own (Aikido PR 233): when making them
     # fails, only they are tried again, never the emails already sent.
+    _hand_on(send, target, failed)
+
+
+def _hand_on(send, target, lot_ids, *, sent_too: bool = False) -> None:
+    """Record a letters send for the homes no other one has. The check and the record
+    take turns per opening, so two workers never both post a home's letter
+    (catch-up #524). ``sent_too``: homes with a letter already are left out as well."""
     from comms import after_commit
     from comms.models import AfterCommitSend
+    from core.locks import lock
 
-    # A retried notice (its done attempt never saved: this runs outside a transaction,
-    # catch-up #296) never posts a second letter to a home an earlier try already handed
-    # to a letters send (release 0.145 review SIR-504).
+    with transaction.atomic():
+        lock("governance.vote_letters", f"{send.target_type}:{send.target_id}")
+        left = set(lot_ids) - (lots_sent_letters(target) if sent_too else set())
+        left = _not_handed_on(send, left)
+        if left:
+            after_commit.record(AfterCommitSend.VOTE_LETTERS, target=target, lot_ids=left)
+
+
+def _not_handed_on(send, lot_ids) -> list[int]:
+    """The homes no letters send has yet. A retried notice (its done attempt
+    never saved: this runs outside a transaction, catch-up #296) never posts a
+    second letter to a home an earlier try already handed to a letters send
+    (release 0.145 review SIR-504)."""
+    from comms.models import AfterCommitSend
+
     handed = {
         int(x)
         for ids in AfterCommitSend.objects.filter(
@@ -347,10 +383,15 @@ def deliver_notice(send) -> None:
         ).values_list("lot_ids", flat=True)
         for x in (ids or [])
     }
-    failed = [lot for lot in failed if lot not in handed]
-    if not failed:
-        return
-    after_commit.record(AfterCommitSend.VOTE_LETTERS, target=target, lot_ids=failed)
+    return sorted(set(lot_ids) - handed)
+
+
+def letters_for_unsent_links(target, send, lot_ids) -> None:
+    """Homes whose owners' voting-link emails could not be sent
+    (``ballot_links.deliver``) get the letter, unless the opening's paper batch
+    has them. Also a home where an owner without a login was sent the notice by
+    email: that email may have failed too, and left the home to this one."""
+    _hand_on(send, target, lot_ids, sent_too=True)
 
 
 def deliver_letters(send) -> None:
@@ -359,17 +400,41 @@ def deliver_letters(send) -> None:
     they cannot be made, so they are tried again; the last failure is
     audited (``comms.after_commit_send_failed``)."""
     model = _model_of(send)
-    _paper_after_failed_email((model, send.target_id), list(send.lot_ids))
+    reached = _homes()[1]
+    # A home with a login is told its link's email failed, not to activate.
+    for has_login in (False, True):
+        lots = [lot for lot in send.lot_ids if (lot in reached) is has_login]
+        if lots:
+            _paper_after_failed_email((model, send.target_id), lots, has_login=has_login)
 
 
-def lots_sent_letters(target) -> set[int]:
+def lots_letters_trying(target) -> set[int]:
+    """Homes whose opening-notice letters (``AfterCommitSend.VOTE_LETTERS``) are still
+    being tried: no Paper mail batch yet, and the letters may still be given up."""
+    from comms import after_commit
+    from comms.models import AfterCommitSend
+
+    lots: set[int] = set()
+    for lot_ids in (
+        after_commit.still_trying()
+        .filter(
+            kind=AfterCommitSend.VOTE_LETTERS,
+            target_type=target._meta.label_lower,
+            target_id=target.pk,
+        )
+        .values_list("lot_ids", flat=True)
+    ):
+        lots |= {int(x) for x in lot_ids}
+    return lots
+
+
+def lots_sent_letters(target, *, trying: bool = True) -> set[int]:
     """Homes this opening's notice went to (or is still going to) on paper:
     the opening's Paper mail batches not discarded, and letters still being
     tried. Letters given up on (every try failed) and discarded batches don't
     count, so those homes still get a later extension email (Aikido PR 233).
-    Letters made are counted by their batch."""
-    from comms import after_commit
-    from comms.models import AfterCommitSend, Mailing, MailingEvent, MailingEventKind, MailingKind
+    Letters made are counted by their batch. ``trying=False``: the batches only."""
+    from comms.models import Mailing, MailingEvent, MailingEventKind, MailingKind
 
     with system_access("voting notice: homes sent letters"):
         mailings = Mailing.objects.filter(kind=MailingKind.VOTING).filter(
@@ -387,17 +452,7 @@ def lots_sent_letters(target) -> set[int]:
             for g in (mailing.groups or [])
             if str(g.get("lot", "")).isdigit()
         }
-    for lot_ids in (
-        after_commit.still_trying()
-        .filter(
-            kind=AfterCommitSend.VOTE_LETTERS,
-            target_type=target._meta.label_lower,
-            target_id=target.pk,
-        )
-        .values_list("lot_ids", flat=True)
-    ):
-        lots |= {int(x) for x in lot_ids}
-    return lots
+    return lots | lots_letters_trying(target) if trying else lots
 
 
 def lots_notice_pending(target) -> set[int]:
@@ -502,11 +557,10 @@ def _send_each(
     return failed
 
 
-def _paper_after_failed_email(target_ref, lot_ids: list[int]) -> int:
+def _paper_after_failed_email(target_ref, lot_ids: list[int], *, has_login: bool = False) -> int:
     """The homes whose voting notice email failed get the letter after all:
     a Paper mail batch of their own for this opening, which My items asks
     the board to send like any voting batch. Audit counts only."""
-    from django.db import transaction
 
     from comms import papermail
     from comms.models import MailingKind
@@ -518,7 +572,7 @@ def _paper_after_failed_email(target_ref, lot_ids: list[int]) -> int:
     groups = _groups(sorted(lot_ids))
     if not groups:
         return 0
-    subject, body = letter_text(target)
+    subject, body = letter_text(target, has_login=has_login)
     with transaction.atomic():
         mailing = papermail.create_mailing(
             actor=SYSTEM,
@@ -541,7 +595,9 @@ def _paper_after_failed_email(target_ref, lot_ids: list[int]) -> int:
     return mailing.homes_count
 
 
-def amendment_letter_text(ballot, *, by_email: bool = False) -> tuple[str, str]:
+def amendment_letter_text(
+    ballot, *, by_email: bool = False, has_login: bool = False
+) -> tuple[str, str]:
     """The cover letter of an amendment ballot (owner 2026-12-18: "a letter
     that accompanies the ballot which states the purpose of the
     amendments"): the purpose in the board's words, each amendment with its
@@ -551,9 +607,7 @@ def amendment_letter_text(ballot, *, by_email: bool = False) -> tuple[str, str]:
     rows = amendments.amendments(ballot)
     meeting = ballot.meeting
     listing = "\n".join(
-        f"{a.position}. {a.label}"
-        + (f" ({a.heading})" if a.heading else "")
-        + f": {a.get_kind_display()}"
+        f"{a.position}. {a.label}" + (f" ({a.heading})" if a.heading else "") + f": {a.kind_title}"
         for a in rows
     )
     lines = [
@@ -573,20 +627,32 @@ def amendment_letter_text(ballot, *, by_email: bool = False) -> tuple[str, str]:
             "You chose email for notices, so this notice comes by email; you have no portal "
             "login yet. Your home's booklet and paper ballot are attached as a PDF."
             if by_email
+            else EMAIL_FAILED
+            + " A booklet of the amendments and your home's paper ballot are enclosed."
+            if has_login
             else "Your home has no portal login with an email address yet, so this letter "
             "comes by mail, with a booklet of the amendments and your home's paper ballot."
         ),
-        "The booklet shows each amendment's document and section, today's text, the text as "
-        "it would read, the changes marked (words in [square brackets] are taken out, words in "
-        "bold are added), the reason and the impact.",
+        "The booklet starts with the amendments at a glance, then gives each one a page: its "
+        "document and section, the change marked, why the board proposes it, what it means "
+        "for you, and today's text beside the text as it would read. "
+        + (
+            "Red, crossed-out words are taken out and green, underlined words are added."
+            if by_email
+            else "Words in [square brackets] are taken out and bold, underlined words are added."
+        ),
         "To vote on paper, mark For or Against each amendment, sign the ballot, and send it "
         "back: scan the QR code on the ballot and send a photo of it, or email a scan of it, or "
         "mail it, as the ballot says. The first ballot received for your home counts; a later "
         "one is kept but not counted. Only the independent teller checks and counts paper "
         "ballots; for the most privacy, send the photo through the QR code.",
-        "To vote online instead, sign up for the portal with the invitation code mailed with "
-        f"your welcome letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
-        "have no code or it no longer works, or you need help to vote, please contact "
+        f"To vote online instead, sign in at {settings.PORTAL_BASE_URL}/ and open Votes and "
+        "surveys. If you can't sign in, or you need help to vote, please contact {contact} "
+        "before voting closes."
+        if has_login
+        else "To vote online instead, activate your portal account with the activation code "
+        f"in your invitation letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If "
+        "you have no code or it no longer works, or you need help to vote, please contact "
         "{contact} before voting closes.",
         f"{settings.PORTAL_BASE_URL}{reverse('amendment_ballot', args=[ballot.pk])}",
     ]

@@ -119,6 +119,8 @@ OUTCOMES: dict[str, dict[str, str]] = {
     # Building the year-end package on the worker and watching its panel (books.package).
     "ops.background_runs": _decide((*BOARD, "auditor")),
     "ops.server_tasks": _decide(("sysadmin",)),
+    # The board confirms the envelope and never prints (asserted in its scenario).
+    "ops.emergency_sheet": _decide((*BOARD, "sysadmin")),
     "ops.provider_tests": _decide(("sysadmin",)),
     # Declaring and working an incident: board and sysadmin; the auditor reads only.
     "ops.incidents": _decide((*BOARD, "sysadmin", "auditor")),
@@ -880,6 +882,14 @@ def _write_review_on_the_page(world, as_, who, *, name="Persona Plumbing (fictio
         return VendorReview.objects.filter(author=world.user(who)).latest("id")
 
 
+def _decide_review(client, review, action, **data):
+    """Approve or decline as the board's page sends it: with the version it showed."""
+    return client.post(
+        reverse("vendor_review_decide", args=[review.pk, action]),
+        {"version": review.latest_revision_id, **data},
+    )
+
+
 def _reviews():
     from community.models import VendorReview
 
@@ -902,7 +912,7 @@ def test_resident_writes_a_review_that_waits_for_the_board_and_then_shows(
     assert "Persona Plumbing" not in as_(reader).get(reverse("vendor_reviews")).content.decode()
     assert "waiting" in as_(who).get(reverse("vendor_review_mine")).content.decode().lower()
     effects.mark()
-    as_(_other_board_member(who)).post(reverse("vendor_review_decide", args=[review.pk, "approve"]))
+    _decide_review(as_(_other_board_member(who)), review, "approve")
     review.refresh_from_db()
     assert review.state == "approved"
     (told,) = effects.emailed(who)
@@ -937,7 +947,7 @@ def test_everyone_else_is_refused_writing_a_review(world, as_, effects, reviews_
 def test_member_reads_an_approved_review_with_its_rating(world, as_, reviews_on, who):
     writer = "joint_a" if who != "joint_a" else "sole_owner"
     review = _write_review_on_the_page(world, as_, writer)
-    as_(_other_board_member(who)).post(reverse("vendor_review_decide", args=[review.pk, "approve"]))
+    _decide_review(as_(_other_board_member(who)), review, "approve")
     listing = as_(who).get(reverse("vendor_reviews"))
     assert listing.status_code == 200
     text = listing.content.decode()
@@ -950,7 +960,7 @@ def test_member_reads_an_approved_review_with_its_rating(world, as_, reviews_on,
 @pytest.mark.parametrize("who", refused("vendors.reviews_read"))
 def test_the_former_owner_sysadmin_and_signed_out_are_refused_reviews(world, as_, reviews_on, who):
     review = _write_review_on_the_page(world, as_, "joint_a")
-    as_("secretary").post(reverse("vendor_review_decide", args=[review.pk, "approve"]))
+    _decide_review(as_("secretary"), review, "approve")
     client = as_(who)
     expect_refused(client.get(reverse("vendor_reviews")), "vendors.reviews_read", who)
     expect_refused(
@@ -967,14 +977,11 @@ def test_board_member_declines_a_review_with_a_reason_the_writer_is_told(
 ):
     review = _write_review_on_the_page(world, as_, "sole_owner")
     # Without a reason nothing is decided.
-    as_(who).post(reverse("vendor_review_decide", args=[review.pk, "decline"]), {"reason": ""})
+    _decide_review(as_(who), review, "decline", reason="")
     review.refresh_from_db()
     assert review.state == "pending"
     effects.mark()
-    as_(who).post(
-        reverse("vendor_review_decide", args=[review.pk, "decline"]),
-        {"reason": "Names a neighbor"},
-    )
+    _decide_review(as_(who), review, "decline", reason="Names a neighbor")
     review.refresh_from_db()
     assert review.state == "declined"
     (told,) = effects.emailed("sole_owner")
@@ -984,7 +991,7 @@ def test_board_member_declines_a_review_with_a_reason_the_writer_is_told(
     mine = as_("sole_owner").get(reverse("vendor_review_mine")).content.decode()
     assert "Names a neighbor" in mine
     # A decision is final.
-    as_(_other_board_member(who)).post(reverse("vendor_review_decide", args=[review.pk, "approve"]))
+    _decide_review(as_(_other_board_member(who)), review, "approve")
     review.refresh_from_db()
     assert review.state == "declined"
 
@@ -996,7 +1003,7 @@ def test_board_member_is_refused_deciding_their_own_review(world, as_, effects, 
     page = as_(who).get(reverse("vendor_review_moderation")).content.decode()
     assert reverse("vendor_review_decide", args=[review.pk, "approve"]) not in page
     effects.mark()
-    as_(who).post(reverse("vendor_review_decide", args=[review.pk, "approve"]))
+    _decide_review(as_(who), review, "approve")
     review.refresh_from_db()
     assert review.state == "pending" and not effects.emails
     (refusal,) = effects.audit("policy.own_matter_refused")
@@ -1031,7 +1038,7 @@ def test_everyone_else_is_refused_deciding_a_review(world, as_, effects, reviews
 @pytest.mark.parametrize("who", ["joint_b", "tenant", "president", "two_lots"])
 def test_a_resident_gets_404_withdrawing_someone_elses_review(world, as_, reviews_on, who):
     review = _write_review_on_the_page(world, as_, "joint_a")
-    as_("secretary").post(reverse("vendor_review_decide", args=[review.pk, "approve"]))
+    _decide_review(as_("secretary"), review, "approve")
     client = as_(who)
     assert client.get(reverse("vendor_review_edit", args=[review.pk])).status_code == 404
     withdraw = client.post(reverse("vendor_review_action", args=[review.pk, "withdraw"]))
@@ -1253,6 +1260,56 @@ def test_a_finished_restore_emails_its_result_once_without_log_lines(world, effe
     effects.mark()
     call_command("record_host_tasks")
     assert not effects.emails  # once
+
+
+def _sheets():
+    from core.models import EmergencySheet, EmergencySheetEvent
+
+    return list(EmergencySheet.objects.order_by("pk")), list(
+        EmergencySheetEvent.objects.order_by("pk").values_list("kind", "by_id")
+    )
+
+
+@pytest.mark.scenario("ops.emergency_sheet")
+@pytest.mark.parametrize("who", allowed("ops.emergency_sheet"))
+def test_a_sysadmin_prints_the_emergency_sheet_and_the_board_or_sysadmin_confirms_it(
+    world, as_, effects, who
+):
+    effects.mark()
+    refused_print = as_(who).post(reverse("emergency_sheet_print"))
+    if who == "sysadmin":
+        assert refused_print.status_code == 200
+        assert refused_print.content.startswith(b"%PDF-")
+    else:  # the board confirms the envelope; it never prints
+        assert refused_print.status_code == 403
+        assert _sheets() == ([], [])
+        assert effects.audit("system.emergency_sheet_printed") == []
+        as_("sysadmin").post(reverse("emergency_sheet_print"))
+    ([sheet], events) = _sheets()
+    assert events == [] and sheet.printed_by_id == world.user("sysadmin").pk
+    [printed] = effects.audit("system.emergency_sheet_printed")
+    assert printed.metadata == {"sheet": sheet.pk}
+    page = as_(who).get(reverse("emergency_sheet")).content.decode()
+    assert f"o. {sheet.number}" in page
+    as_(who).post(reverse("emergency_sheet"), {"sheet": sheet.number, "kind": "stored"})
+    assert _sheets()[1] == [("stored", world.user(who).pk)]
+
+
+@pytest.mark.scenario("ops.emergency_sheet")
+@pytest.mark.parametrize("who", refused("ops.emergency_sheet"))
+def test_nobody_else_sees_prints_or_confirms_the_emergency_sheet(world, as_, effects, who):
+    as_("sysadmin").post(reverse("emergency_sheet_print"))
+    ([sheet], _) = _sheets()
+    client = as_(who)
+    effects.mark()
+    url = reverse("emergency_sheet")
+    expect_refused(client.get(url), "ops.emergency_sheet", who)
+    expect_refused(client.post(reverse("emergency_sheet_print")), "ops.emergency_sheet", who)
+    expect_refused(
+        client.post(url, {"sheet": sheet.number, "kind": "stored"}), "ops.emergency_sheet", who
+    )
+    assert _sheets() == ([sheet], [])
+    assert effects.audit("system.emergency_sheet_printed") == []
 
 
 @pytest.mark.scenario("ops.server_tasks")
@@ -1630,6 +1687,43 @@ def test_the_auditor_starts_on_a_read_only_page_with_their_three_links(world, as
         assert as_(who).get(reverse(name)).status_code == 200, name
     for gone in ("next-steps", "waiting-on-others", "plain-tiles"):
         assert gone not in html
+
+
+SEES_SENT = (*P.BOARD, "manager", "auditor")
+
+
+@pytest.mark.scenario("dashboards.activity")
+@pytest.mark.parametrize(
+    "who",
+    [*SEES_SENT, "arc_reviewer", "sole_owner", "tenant", "view_only", "former_owner", "sysadmin"],
+)
+def test_who_was_emailed_and_what_about_is_listed_for_the_board(world, as_, effects, settings, who):
+    """D-SENT-LIST: a notice to an owner is listed with its subject (not for the auditor) and
+    the owner's name; a board notification's subject only for those it went to; owners never open the list."""
+    from django.core.mail import send_mail
+
+    from comms.notify import mail_board
+    from core.email import signin_mail
+
+    settings.EMAIL_BACKEND = "core.email.RedirectingBackend"
+    owner = world["sole_owner"].email
+    send_mail("Pond path closed (persona)", "The text", None, [owner])
+    mail_board([world["president"].email], subject="Lien on a home (persona)", body="x")
+    with signin_mail():
+        send_mail("Your code is 482913", "x", None, [owner])
+    response = as_(who).get(reverse("sends"))
+    if who not in SEES_SENT:
+        assert response.status_code == 403
+        assert effects.audit("list.exported") == []
+        assert as_(who).get(reverse("sends") + "?export=csv").status_code == 403
+        assert effects.audit("list.exported") == []  # nothing left the portal
+        return
+    html = response.content.decode()
+    # An email that names no record: the auditor sees that it went, not its subject.
+    assert ("Pond path closed (persona)" in html) is (who != "auditor")
+    assert world["sole_owner"].person.display_name in html
+    assert owner not in html and "The text" not in html and "482913" not in html
+    assert ("Lien on a home (persona)" in html) is (who == "president")
 
 
 # --- The board digest (dashboard_digest_effort_049.yaml) -----------------------------------

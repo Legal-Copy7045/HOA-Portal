@@ -245,17 +245,26 @@ def create(*, actor, request=None, work_orders=(), **values) -> InsuranceClaim:
     return claim
 
 
+def _locked(claim: InsuranceClaim) -> InsuranceClaim:
+    """The caller's claim read again under its row lock (inside a transaction)."""
+    InsuranceClaim.objects.select_for_update().get(pk=claim.pk)
+    claim.refresh_from_db()
+    return claim
+
+
 def update(claim: InsuranceClaim, *, actor, request=None, work_orders=None, **values):
     require(actor, "insurance.record")
-    if claim.state == ClaimState.CLOSED:
-        raise ClaimError("Reopen the claim to change it.")
     values = {k: v for k, v in values.items() if k in FIELDS}
-    merged = {f: getattr(claim, f) for f in FIELDS} | values
-    _check(merged)
-    for key, value in values.items():
-        setattr(claim, key, value.strip() if isinstance(value, str) else value)
     with transaction.atomic():
-        claim.save()
+        _locked(claim)
+        if claim.state == ClaimState.CLOSED:
+            raise ClaimError("Reopen the claim to change it.")
+        merged = {f: getattr(claim, f) for f in FIELDS} | values
+        _check(merged)
+        for key, value in values.items():
+            setattr(claim, key, value.strip() if isinstance(value, str) else value)
+        # These fields only: the claim's state has its own steps.
+        claim.save(update_fields=list(values))
         if work_orders is not None:
             claim.work_orders.set(work_orders)
         _event(claim, "updated", actor, note=", ".join(sorted(values)))
@@ -302,6 +311,15 @@ TRANSITIONS = {
 }
 
 
+def _settled_again(claim: InsuranceClaim, action: str) -> bool:
+    """A reopened claim whose newest offer was accepted before can be closed again
+    without a new offer to accept."""
+    if action != "close" or claim.state != ClaimState.UNDER_REVIEW:
+        return False
+    latest = claim.offers.order_by("-created_at", "-id").first()
+    return latest is not None and offer_status(latest) == "accepted"
+
+
 def change_state(claim: InsuranceClaim, action: str, *, actor, note: str = "", request=None):
     if action not in TRANSITIONS:
         raise ClaimError("Unknown step.")
@@ -317,7 +335,7 @@ def change_state(claim: InsuranceClaim, action: str, *, actor, note: str = "", r
         raise ClaimError("Please add a note explaining this step.")
     with transaction.atomic():
         claim = InsuranceClaim.objects.select_for_update().get(pk=claim.pk)
-        if claim.state not in sources:
+        if claim.state not in sources and not _settled_again(claim, action):
             raise ClaimError(f"Not possible while {claim.get_state_display().lower()}.")
         before = claim.state
         InsuranceClaim.objects.filter(pk=claim.pk).update(
@@ -339,7 +357,7 @@ def available_steps(claim: InsuranceClaim, user) -> list[tuple[str, str, bool]]:
     return [
         (action, label, note_required)
         for action, (sources, _t, permission, label, note_required) in TRANSITIONS.items()
-        if claim.state in sources and can(user, permission)
+        if (claim.state in sources or _settled_again(claim, action)) and can(user, permission)
     ]
 
 
@@ -382,6 +400,39 @@ def record_offer(
     return offer
 
 
+def may_accept(offer: SettlementOffer, user) -> bool:
+    """For the claim's page and My items: whether a press of Accept settlement
+    could count: not approved by them yet, or theirs to finish alone (#533)."""
+    from core import approval_rules
+
+    if offer_status(offer) != "pending":
+        return False
+    return not offer.approvals.filter(approver=user).exists() or approval_rules.could_fall_back(
+        RULE, user, started_at=offer.created_at
+    )
+
+
+def _refuse_twice(offer: SettlementOffer, actor, request) -> bool:
+    """Whether ``actor`` approved this offer before and may now finish it alone; refused
+    when they may not."""
+    from core import approval_rules
+
+    if not offer.approvals.filter(approver=actor).exists():
+        return False
+    if not approval_rules.fallback(RULE, actor, request, started_at=offer.created_at):
+        raise ClaimError(
+            approval_rules.refusal(
+                RULE,
+                "You have already approved accepting this offer.",
+                request=request,
+                started_at=offer.created_at,
+                starter=False,
+                actor=actor if offer_status(offer) == "pending" else None,
+            )
+        )
+    return True
+
+
 def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
     """One board member's approval to accept the settlement. When it has the
     approvals it needs, the claim is approved and the amount is expected."""
@@ -394,6 +445,9 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
     )
     from core import approval_rules
 
+    # Refused before any sign-in check that couldn't help (#537). One acting alone after an
+    # approval that needed a second is asked for the check and finishes it (#533 SIR-561).
+    _refuse_twice(offer, actor, request)
     # Its approval rule's fresh check (D181; off unless the board sets it).
     approval_rules.require_fresh(RULE, request, error=ClaimError)
     claim = offer.claim
@@ -403,8 +457,12 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
             raise ClaimError("This claim is not waiting on a settlement.")
         if offer.claim.offers.order_by("-created_at", "-id").first().pk != offer.pk:
             raise ClaimError("A newer offer was recorded; decide that one.")
-        from core import approval_rules
-
+        if offer_status(offer) == "accepted":
+            # A claim reopened since: its amount is expected already.
+            raise ClaimError(
+                "This offer is already accepted. Record the insurer's new offer to decide on it."
+            )
+        again = _refuse_twice(offer, actor, request)
         threshold = rule("insurance.second_approval_cents") or 0
         # D181 (the inventory's finding): the one who recorded the offer no
         # longer accepts it alone, unless its approval rule is set to one.
@@ -415,7 +473,12 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
         if recorder and not fallback:
             raise ClaimError(
                 approval_rules.refusal(
-                    RULE, "You recorded this offer; a different board member accepts it."
+                    RULE,
+                    "You recorded this offer; a different board member accepts it.",
+                    request=request,
+                    started_at=offer.created_at,
+                    actor=actor if offer_status(offer) == "pending" else None,
+                    amount_cents=offer.amount_cents if threshold else None,
                 )
             )
         by_rule = approval_rules.starter_alone(
@@ -427,13 +490,12 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
             error=ClaimError,
             words="You recorded this offer; a different board member accepts it.",
         )
-        try:
-            with transaction.atomic():
-                SettlementApproval.objects.create(offer=offer, approver=actor)
-        except IntegrityError as exc:
-            raise ClaimError(
-                approval_rules.refusal(RULE, "You have already approved accepting this offer.")
-            ) from exc
+        if not again:
+            try:
+                with transaction.atomic():
+                    SettlementApproval.objects.create(offer=offer, approver=actor)
+            except IntegrityError as exc:
+                raise ClaimError("You have already approved accepting this offer.") from exc
         count = offer.approvals.count()
         alone = (count < offer.required_approvals or recorder) and fallback
         if alone:
@@ -478,6 +540,10 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
     return offer_status(offer)
 
 
+# A form sent twice; a real second payment has its own reference.
+SAME_MONEY = datetime.timedelta(minutes=10)
+
+
 def record_money(
     claim: InsuranceClaim,
     *,
@@ -495,9 +561,30 @@ def record_money(
         raise ClaimError("Expected or received?")
     if not amount_cents:
         raise ClaimError("Give the amount.")
-    if claim.state == ClaimState.CLOSED:
-        raise ClaimError("Reopen the claim to record money on it.")
     with transaction.atomic():
+        _locked(claim)
+        if claim.state == ClaimState.CLOSED:
+            raise ClaimError("Reopen the claim to record money on it.")
+        again = claim.money.filter(
+            kind=kind,
+            amount_cents=amount_cents,
+            on=on,
+            reference=reference.strip()[:80],
+            recorded_by=actor,
+            gl_entry__isnull=True,
+            created_at__gte=timezone.now() - SAME_MONEY,
+        ).last()
+        # One corrected since was taken off again: typing it anew is no repeat.
+        if (
+            again is not None
+            and not claim.money.filter(
+                kind=kind, amount_cents=-amount_cents, pk__gt=again.pk
+            ).exists()
+        ):
+            raise ClaimError(
+                "You recorded this same amount a moment ago, so it was not added again. A "
+                "second payment like it needs its own reference."
+            )
         row = InsuranceMoney.objects.create(
             claim=claim,
             kind=kind,
@@ -517,6 +604,25 @@ def record_money(
     )
     claim.refresh_from_db()
     return row
+
+
+TYPED_DAYS = 10  # how far a receipt's typed date may be from its deposit
+
+
+def _typed_before(claim: InsuranceClaim, amount_cents: int, on):
+    """A receipt of this amount typed by hand within a few days of the deposit and neither
+    corrected nor linked since."""
+    typed = claim.money.filter(kind=InsuranceMoney.RECEIVED, gl_entry__isnull=True)
+    left = list(typed.filter(amount_cents=amount_cents).order_by("id"))
+    # A correction carries any date: it takes off the receipt of its own date, else the
+    # last one typed before it.
+    for fix in typed.filter(amount_cents=-amount_cents).order_by("id"):
+        before = [r for r in left if r.pk < fix.pk]
+        same = [r for r in before if r.on == fix.on] or before
+        if same:
+            left.remove(same[-1])
+    near = [r for r in left if abs((r.on - on).days) <= TYPED_DAYS]
+    return near[0] if near else None
 
 
 def _mark_paid(claim: InsuranceClaim, actor) -> None:
@@ -552,11 +658,12 @@ def record_proceeds(
     from ledger import services as ledger_services
 
     require(actor, "insurance.record")
-    if claim.state == ClaimState.CLOSED:
-        raise ClaimError("Reopen the claim to record money on it.")
-    if claim.state in (ClaimState.REPORTED, ClaimState.DENIED):
-        raise ClaimError("Record a payment once the claim is under review or approved.")
     with transaction.atomic():
+        _locked(claim)
+        if claim.state == ClaimState.CLOSED:
+            raise ClaimError("Reopen the claim to record money on it.")
+        if claim.state in (ClaimState.REPORTED, ClaimState.DENIED):
+            raise ClaimError("Record a payment once the claim is under review or approved.")
         try:
             entry = ledger_services.code_insurance_proceeds(
                 line_id,
@@ -567,6 +674,18 @@ def record_proceeds(
             )
         except ledger_services.LedgerError as exc:
             raise ClaimError(str(exc)) from exc
+        typed = _typed_before(claim, entry.amount_cents, entry.transaction.posted_on)
+        if typed is not None:
+            # The same money, typed before its deposit reached the bank: taken off again,
+            # so the claim counts it once, with its deposit.
+            InsuranceMoney.objects.create(
+                claim=claim,
+                kind=InsuranceMoney.RECEIVED,
+                amount_cents=-typed.amount_cents,
+                on=typed.on,
+                reference="Typed receipt, now linked to its deposit",
+                recorded_by=actor,
+            )
         row = InsuranceMoney.objects.create(
             claim=claim,
             kind=InsuranceMoney.RECEIVED,
@@ -591,6 +710,7 @@ def record_proceeds(
         },
     )
     claim.refresh_from_db()
+    row.replaced = typed  # for the page's words
     return row
 
 
@@ -636,7 +756,7 @@ def my_items(user) -> list:
             claim__state__in=[ClaimState.REPORTED, ClaimState.UNDER_REVIEW]
         ).select_related("claim"):
             latest = offer.claim.offers.order_by("-created_at", "-id").first()
-            if latest.pk != offer.pk or offer.approvals.filter(approver=user).exists():
+            if latest.pk != offer.pk or not may_accept(offer, user):
                 continue
             out.append(
                 Item(

@@ -43,6 +43,10 @@ def missed(now=None) -> dict | None:
     from ledger.models import AssessmentPostingCheck, PostingFailure
 
     status = services.auto_post_status(now)
+    from ledger import go_live
+
+    if go_live.period_before_first_charge(status["month"].year, status["month"].month):
+        return None  # G3: nothing is posted before the portal's first charge
     row = AssessmentPostingCheck.objects.filter(period=status["period"]).first()
     # A recorded failure counts at once; otherwise only after the 1st's run.
     failed = bool(row and row.failed_at and not status["complete"])
@@ -96,6 +100,7 @@ def check_and_alert(now=None) -> bool:
     """Run daily and after the 1st's posting: email the board once a month
     while the month is missed. Returns True when an email went out."""
     from comms.notify import send_now
+    from core.email import mail_tried
     from ledger.models import AssessmentPostingCheck
 
     m = missed(now)
@@ -114,7 +119,26 @@ def check_and_alert(now=None) -> bool:
         "This email is sent once a month; the item stays in My items until the month is posted.",
         term,
     )
-    send_now(board_emails(), subject=m["title"], body=body, board=True, area="Finance", urgent=True)
-    row.emailed_at = now or timezone.now()
-    row.save(update_fields=["emailed_at"])
+    # Claimed before it is sent, so the daily check and the monthly run at the same moment
+    # send one; given back when the mail service failed, so the next day's check tries again.
+    claimed = AssessmentPostingCheck.objects.filter(pk=row.pk, emailed_at__isnull=True)
+    if not claimed.update(emailed_at=now or timezone.now()):
+        return False
+    give_back = AssessmentPostingCheck.objects.filter(pk=row.pk)
+    try:
+        with mail_tried() as counts:
+            send_now(
+                board_emails(),
+                subject=m["title"],
+                body=body,
+                board=True,
+                area="Finance",
+                urgent=True,
+            )
+    except Exception:
+        give_back.update(emailed_at=None)
+        raise
+    if counts.lost:
+        give_back.update(emailed_at=None)
+        return False
     return True

@@ -3,14 +3,13 @@ import hmac
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from accounts import enrollment, services
-from accounts.forms import AcceptInvitationForm
 from accounts.models import Invitation
+from community import clarity
 from core import policy
 from core.scoping import system_access
 
@@ -25,7 +24,8 @@ EMAIL_CODE_MINUTES = 15
 EMAIL_CODE_TRIES = 5
 EMAIL_CODE_SENDS = 3
 # pay_code_ip: statement pay codes typed or scanned (D-PAY-CODE).
-CODE_LIMITS = {"code_ip": 20, "email_ip": 10, "pay_code_ip": 20}
+# verify_ip: the public Verify page (D-VERIFY-PUBLIC), files and codes alike.
+CODE_LIMITS = {"code_ip": 20, "email_ip": 10, "pay_code_ip": 20, "verify_ip": 20}
 
 
 def _limited(kind: str, request) -> bool:
@@ -35,11 +35,10 @@ def _limited(kind: str, request) -> bool:
 
     from django.conf import settings
 
-    from core.net import client_ip
+    from core.net import client_ip, network_of
 
-    key = hmac.new(
-        settings.SECRET_KEY.encode(), (client_ip(request) or "-").encode(), hashlib.sha256
-    ).hexdigest()[:40]
+    client = network_of(client_ip(request) or "-")
+    key = hmac.new(settings.SECRET_KEY.encode(), client.encode(), hashlib.sha256).hexdigest()[:40]
     from core import rate_limit
 
     # One fixed hour from the first hit (catch-up #295 SEC-002: incr reset it every 5 min).
@@ -109,6 +108,7 @@ def invite_who(request):
         if chosen is not None:
             return _start_session_hashed(request, chosen, state["hash"])
         error = "Pick your name."
+    clarity.allow_signup(request)  # the letter's code stays in the session
     return render(
         request,
         "accounts/invite_who.html",
@@ -170,7 +170,7 @@ def invite_landing(request, token):
 @require_http_methods(["GET", "POST"])
 def invite_code(request):
     """Printed invitation letters (feature ``paper_invitations``; off: 404 by
-    the feature switch): type the letter's sign-up code. A sign-in step,
+    the feature switch): type the letter's activation code. A sign-in step,
     limited per client; every wrong or used code gets the same answer."""
     from accounts.rollout import normalize_code
 
@@ -221,56 +221,51 @@ def invite_accept(request):
         if response is not None:
             return response
 
-    # Passwordless by default (D-OWNER-SETUP, owner 2026-12-19): "Continue"
-    # creates the login with no password; a password stays possible for
-    # anyone who asks for one ("Rather use a password?").
-    wants_password = request.method == "POST" and request.POST.get("step") != "passwordless"
-    form = AcceptInvitationForm(request.POST if wants_password else None)
-    # The passwordless form is unbound: its refusal is shown on its own.
+    # Passwordless for everyone (D-OWNER-SETUP, owner 2026-12-19; owners 2026-12-20;
+    # board, staff and the first sysadmin 2026-12-21, "make the initial sign up of the
+    # sysadmin passwordless too"): Continue creates the login with no password; the
+    # next steps add a passkey or app and recovery codes. A password can be set later
+    # on My profile. Only Continue creates the login: any other POST (an older tab's
+    # "use a different address", a double tap) shows the page again.
     error = ""
-    if request.method == "POST" and (not wants_password or form.is_valid()):
+    if request.method == "POST" and request.POST.get("step") == "passwordless":
         try:
             user = services.accept_invitation(
                 invitation,
-                password=form.cleaned_data["password1"] if wants_password else None,
+                password=None,
                 request=request,
                 email=confirmed_email,
                 token_hash=token_hash,
             )
-        except ValidationError as exc:
-            form.add_error("password1", exc)
         except services.InvitationError as exc:
             error = str(exc)
         else:
             request.session.pop(SESSION_KEY, None)
             request.session.pop(SESSION_TOKEN_KEY, None)
             request.session.pop(SESSION_PAPER, None)
-            if wants_password:
-                # Tell allauth a password was just used, so MFA enrollment does
-                # not immediately ask for it again ("reauthenticate").
-                from allauth.account.internal.flows.login import record_authentication
-
-                record_authentication(
-                    request, user, method="password", email=user.email, reauthenticated=True
-                )
             login(request, user, backend="allauth.account.auth_backends.AuthenticationBackend")
             enrollment.grant(request, via="invite")
-            if wants_password:
-                messages.success(request, "Your password is saved.")
-            else:
-                enrollment.mark_passwordless(request)
+            enrollment.mark_passwordless(request)
             return redirect("mfa_index")
+    _may_record(request, invitation)
     return render(
         request,
         "accounts/invite_accept.html",
         {
-            "form": form,
             "error": error,
             "email": confirmed_email or invitation.email,
-            "show_password": wants_password,
             "phone_codes": _phone_codes_offered(),
         },
     )
+
+
+def _may_record(request, invitation) -> None:
+    """Microsoft Clarity may load on this sign-up page (D-CLARITY-SIGNUP):
+    nothing secret is on it, and the person holds no elevated role."""
+    from accounts import phone_signin
+
+    if not phone_signin.elevated_person(invitation.person):
+        clarity.allow_signup(request)
 
 
 def _setting_up_for(invitation) -> str:
@@ -345,11 +340,11 @@ def _paper_email_step(request, invitation):
             # instead of a code, so the step can never be completed with it.
             taken = User.objects.filter(email=email).exists()
             if taken:
-                subject = "Someone tried to use this address to sign up"
+                subject = "Someone tried to use this address to activate an account"
                 message = (
-                    "Someone signing up from a printed invitation letter entered this "
+                    "Someone activating an account from a printed invitation letter entered this "
                     "email address. It already belongs to an account, so we did not send a "
-                    "code and it can't be used for a new one. If it was you, sign in "
+                    "code and it can't be used for another one. If it was you, sign in "
                     "with your existing account instead. If it wasn't you, you can ignore "
                     "this email."
                 )
@@ -358,7 +353,7 @@ def _paper_email_step(request, invitation):
                 message = (
                     f"Your code to confirm this email address is {code}.\n\n"
                     f"It works for {EMAIL_CODE_MINUTES} minutes. It is only for "
-                    "checking this address while you sign up; it is not a password "
+                    "checking this address while you activate your account; it is not a password "
                     "and never a way to sign in. If you didn't ask for it, ignore "
                     "this email."
                 )
@@ -413,6 +408,8 @@ def _paper_email_step(request, invitation):
         for key in ("email", "code", "expires", "tries"):
             state.pop(key, None)
     request.session[SESSION_PAPER] = state
+    if not state.get("code"):  # never while the box for the emailed code shows
+        _may_record(request, invitation)
     return "", render(
         request,
         "accounts/invite_paper_email.html",
@@ -514,3 +511,42 @@ def onboarding(request):
     if request.GET.get("letters") == "1":
         return redirect(reverse("invitations") + "?letters=1")
     return redirect(signups_url())
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def console_signin(request, token):
+    """The one-time link printed by ``breakglass_signin_link`` (accounts.console_link):
+    GET explains, POST signs in once with the setup window open."""
+    from accounts import console_link
+
+    if request.user.is_authenticated:
+        return render(request, INVALID, status=400)
+    try:
+        console_link.check(token)
+    except console_link.ConsoleLinkError as exc:
+        return render(request, "accounts/console_signin.html", {"error": str(exc)}, status=404)
+    if request.method == "POST":
+        try:
+            console_link.use(token, request=request)
+        except console_link.ConsoleLinkError as exc:
+            return render(request, "accounts/console_signin.html", {"error": str(exc)}, status=404)
+        return redirect("mfa_index")
+    return render(request, "accounts/console_signin.html", {})
+
+
+@login_required
+@require_POST
+def passkey_later(request):
+    """ "Not now" on "Sign in faster on this computer next time?" (accounts.passkey_nudge):
+    remembered on this browser for a year."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    from accounts import passkey_nudge
+
+    back = request.POST.get("next") or ""
+    if not url_has_allowed_host_and_scheme(back, {request.get_host()}, request.is_secure()):
+        back = "/"
+    response = redirect(back)
+    passkey_nudge.later(request, response)
+    return response

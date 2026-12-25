@@ -61,7 +61,7 @@ def handle(body: bytes, *, grant, header_version: str = "") -> tuple[int, dict |
         return 413, _error(None, INVALID_REQUEST, "Request too large."), facts
     try:
         message = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):
         return 400, _error(None, PARSE_ERROR, "Not JSON."), facts
     if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
         # Batches were removed in 2025-06-18; this server never takes them.
@@ -128,7 +128,8 @@ def handle(body: bytes, *, grant, header_version: str = "") -> tuple[int, dict |
         name = params.get("name")
         if not isinstance(name, str):
             return 200, _error(msg_id, INVALID_PARAMS, "Name the tool."), facts
-        facts["tool"] = name[:40]
+        # The audit keeps the portal's own names only, never text a caller typed.
+        facts["tool"] = name if name in connector_tools.BY_NAME else "unknown"
         started = time.monotonic()
         try:
             data = connector_tools.call(grant, name, params.get("arguments"))

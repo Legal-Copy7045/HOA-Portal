@@ -137,7 +137,7 @@ def test_a_listed_local_backup_runs_the_fixed_script_with_the_stamp(vm):
     assert "[summary=Restored the backup of 2026-11-20T0230Z" in finish
     # The requester's id is kept even where that login is not in the restored
     # data (review BUG-003, 0.45.0).
-    assert "requested_by_user_id = EXCLUDED.requested_by_user_id" in tail
+    assert "requested_by_user_id = coalesce(EXCLUDED.requested_by_user_id," in tail
     assert "NULLIF(:'by', '')::bigint," in tail  # the id itself, login or not
 
 
@@ -334,7 +334,7 @@ def test_backup_release_ok(label, installed, ok, says):
 
 def test_restore_case_entry_is_a_fixed_command():
     assert (
-        "    restore_backup)\n      TASK_MINUTES=28; TASK_NEEDS_BACKUP=1; "
+        "    restore_backup)\n      TASK_MINUTES=30; TASK_GRACE_MINUTES=25; TASK_NEEDS_BACKUP=1; "
         'TASK_CMD=(bash "$APP_DIR/infra/poc/restore-portal.sh") ;;'
     ) in TASKS
     process = TASKS.split("process_host_task() {", 1)[1]
@@ -356,7 +356,8 @@ def test_restore_script_steps_in_order():
         'bash "$APP_DIR/infra/poc/backup.sh" --keep',
         'STOPPED=1\n"${COMPOSE[@]}" stop web worker',
         'load_backup "$SRC"',
-        "STOPPED=0\nstart_portal",
+        "start_portal || { echo",
+        '\nSTOPPED=0\n"${COMPOSE[@]}" exec',
     ]
     positions = [RESTORE.index(step) for step in order]
     assert positions == sorted(positions), order
@@ -368,7 +369,7 @@ def test_restore_script_steps_in_order():
         "run --rm -T --no-deps migrate",
         "apply_db_grants",
         "DELETE FROM django_session;",
-        "WHERE state IN ('requested', 'running');",
+        "WHERE state IN ('requested', 'running', 'scheduled');",
         "import_files --in -",
         "check_storage",
     ]

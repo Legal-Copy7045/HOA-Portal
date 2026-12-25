@@ -28,6 +28,7 @@ WORDS = {
     "health_alerts": "The health checks and alert emails",
     "purge_server_errors": "Removing old server error counts",
     "purge_issue_records": "Removing error report entries older than a week",
+    "purge_expired_cache": "Removing expired sign-in limit and lockout counts",
     "expire_update_logs": "Clearing update logs fetched more than a week ago",
     "purge_expired_ips": "Removing expired IP addresses from the audit log",
     "remove_old_jobs": "Removing old finished background jobs",
@@ -48,6 +49,9 @@ WORDS = {
     "late_fees": "Late fees",
     "own_era_check": "Keeping charges from before an ownership off the owner's account",
     "courtesy_reminders": "Courtesy payment reminders",
+    "dues_reminder_texts": "Payment reminder texts",
+    "send_texts": "Payment reminders and payment texts",
+    "texts_sweep": "Texts that waited for the morning",
     "weekly_digest": "Weekly summary emails",
     "board_digest_daily": "The daily board digest",
     "board_digest_weekly": "The weekly board digest",
@@ -74,15 +78,18 @@ WORDS = {
     "volunteer_reminders": "Volunteer turn reminders and gap alerts",
     "inspection_reminders": "Inspection reminders",
     "rain_watch": "Rain watch (after-storm inspections)",
+    "vendor_disposals": "Removing disposed vendor documents from the file store",
     "contact_retention": "Clearing contact details of people who left",
     "login_background_renditions": "Making smaller copies of the sign-in background",
+    "prune_presence": "Forgetting who was using the portal",
     "prune_site_use": "Deleting old site use counts and search words",
     "flush_secret_choices": "Recording secret ballots",  # nosec B105 (a task name)
     "sweep_secret_choices": "Recording secret ballots (hourly sweep)",  # nosec B105
     "close_due_votes": "Closing votes at their deadline",
     "vote_deadline_reminders": "Voting deadline reminders",
     "after_commit_sends": (
-        "Retrying voting notices, statement letters and board notices a send missed"
+        "Retrying voting notices, statement letters, board notices and account recovery "
+        "alerts a send missed"
     ),
     "usps_tracking": "Reading USPS mail scans",
     "rewrap_credentials": "Giving the web server its copies of the saved keys it needs",

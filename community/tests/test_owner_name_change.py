@@ -16,6 +16,7 @@ from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
 from django.urls import reverse
+from django.utils import timezone
 
 from audit.models import AuditEvent
 from community import name_changes, services
@@ -461,3 +462,42 @@ def test_the_boards_card_shows_the_reason_once_and_lines_up_approve_and_decline(
     approve = reverse("account_change_decide", args=[change.pk, "approve"])
     decline = reverse("account_change_decide", args=[change.pk, "decline"])
     assert row.index(approve) < row.index(decline) < row.index('for="decline-note-')
+
+
+def test_an_owner_asks_until_the_closing_day_of_a_recorded_sale(client, w, monkeypatch):
+    """#510: with the sale recorded for a later day they still own the home."""
+    import datetime
+
+    from community.services import CommunityError
+
+    ownership = _ownership(w["owner"], w["lot"])
+    closing = timezone.localdate() + datetime.timedelta(days=10)
+    services.transfer_lot(
+        w["lot"], new_owners=[_person(w["other_owner"])], transfer_date=closing, actor=SYSTEM
+    )
+    ownership.refresh_from_db()
+    assert ownership.end_date is not None
+    _ask(client, w["owner"])
+    change = _waiting(w["owner"])
+    late = _ask_service(w, ownership, w["spouse"])
+    services.decide_account_change(change, approve=True, actor=w["board"])
+    assert _person(w["owner"]).display_name == "Robin Married"
+    # From the closing day on there is no ownership left to rename.
+    monkeypatch.setattr(Ownership, "is_active", lambda self, on=None: False)
+    with pytest.raises(CommunityError, match="already ended"):
+        services.decide_account_change(late, approve=True, actor=w["board"])
+    with pytest.raises(CommunityError, match="Choose a current owner"):
+        _ask_service(w, ownership, w["owner"])
+
+
+def _ask_service(w, ownership, user):
+    with system_access("t"):
+        mine = Ownership.objects.get(person__user=user, lot=w["lot"])
+    return services.request_account_change(
+        mine.account,
+        action="rename_owner",
+        ownership=mine,
+        name="Sam Married",
+        reason="Married name",
+        actor=user,
+    )

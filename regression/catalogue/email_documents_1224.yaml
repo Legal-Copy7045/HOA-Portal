@@ -1,0 +1,9 @@
+# Bills and ARC requests by email (D-EMAIL-DOC), owner 2026-12-24. `match` runs over "<stage>:<check>".
+- feature: "Documents by email: a forwarded bill or an ARC request in the Inbox is read where the board switched it on, and its form opens filled in for a person to check, once"
+  since: "0.181.0"
+  docs: docs/manual/board.md
+  match: ["^unit:comms/tests/test_inbox_documents(_review)?\\.py::test_", "^scenarios:scenarios: email_documents::", "^manual:forward a bill and an ARC request by email"]
+- feature: "Emailed bills keep their warnings: phishing reasons and a sender not known for the vendor are confirmed on the form and shown to the approver"
+  since: "0.181.0"
+  docs: docs/claude/security.md
+  match: ["^unit:comms/tests/test_inbox_documents\\.py::test_(a_stranger_sending|phishing_reasons|a_bill_forwarded|instructions_in)"]

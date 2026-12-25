@@ -28,6 +28,7 @@ from core import weather
 log = logging.getLogger(__name__)
 
 RainWatchError = weather.WeatherError
+RainWatchRefused = weather.WeatherRefused
 parse_location = weather.parse_location
 location = weather.location
 place_key = weather.place_key
@@ -37,8 +38,9 @@ def rain_by_day(
     loc: tuple[float, float], today: _dt.date, now: _dt.datetime | None = None
 ) -> dict[_dt.date, int]:
     """Yesterday's and today's rain in hundredths of an inch: yesterday from
-    its hours, today so far from a fresh current reading (which also leaves
-    the current weather in the shared cache for the helper). A day left out
+    its hours, today so far from a fresh current reading (which also renews
+    ``core.weather``'s own 30-minute ``weather:<place>`` entry; the helper and
+    the weather page keep their own copy, ``community.weather_now``). A day left out
     was not read in full: its kept total stays and nothing opens for it
     (stand-in review SIR-001/501). One host failing still reads the other
     (SIR-502); both failing is an error."""
@@ -49,7 +51,7 @@ def rain_by_day(
         hours = weather.past_hours(yesterday, loc, now)
     except weather.WeatherError as exc:
         failed, hours = exc, None
-    if hours is not None and len(hours) >= _hours_in(yesterday):
+    if hours is not None and _whole_day(hours, yesterday):
         out[yesterday] = daily_hundredths(hours, now).get(yesterday, 0)
     elif hours is not None:
         log.warning("Rain watch: the historic read covered %s of yesterday's hours", len(hours))
@@ -63,8 +65,27 @@ def rain_by_day(
     if failed is not None:
         log.warning("Rain watch: the historic read failed; today read alone")
     if current.get("today_in") is not None:
-        out[today] = round(current["today_in"] * 100)
+        out[today] = hundredths(current["today_in"])
     return out
+
+
+def hundredths(inches: float) -> int:
+    """Inches as the whole hundredths the rain watch keeps and compares: the weather page's
+    "Passed today" uses the same number (catch-up #337/#338: 1.004 in is 1.00 in)."""
+    return round(inches * 100)
+
+
+def _whole_day(hours: list[tuple[_dt.datetime, float]], day: _dt.date) -> bool:
+    """The historic read covers ``day``: its last hour (ending at the next midnight) is there,
+    and as many hours as the day has, but at most 24: on the autumn clock change the service
+    may answer 24 rows for the 25-hour day, and the hours that did end in the day count
+    (catch-up #332, SIR-001/SIR-506)."""
+    tz = timezone.get_current_timezone()
+    day_end = _dt.datetime.combine(day + _dt.timedelta(days=1), _dt.time(0), tzinfo=tz)
+    ends = {end.astimezone(_dt.UTC) for end, _inches in hours}
+    if day_end.astimezone(_dt.UTC) not in ends:
+        return False
+    return len(ends) >= min(_hours_in(day), 24)
 
 
 def _hours_in(day: _dt.date) -> int:
@@ -89,7 +110,7 @@ def daily_hundredths(
             continue  # a forecast, not rain that fell
         day = timezone.localtime(end - _dt.timedelta(minutes=1)).date()
         days[day] = days.get(day, 0.0) + inches
-    return {day: round(total * 100) for day, total in days.items()}
+    return {day: hundredths(total) for day, total in days.items()}
 
 
 def check(today: _dt.date | None = None) -> int:
@@ -112,10 +133,52 @@ def check(today: _dt.date | None = None) -> int:
         RainReading.objects.update_or_create(
             station=code, day=day, defaults={"hundredths": amount, "read_at": timezone.now()}
         )
+        _refresh_drafts(day, amount, code)
         for plan in plans:
             if amount > plan.rain_hundredths and _open_storm(plan, day, amount, code):
                 opened += 1
+        if any(amount > plan.rain_hundredths for plan in plans):
+            _ask_helpers(day)
     return opened
+
+
+def _ask_helpers(day: _dt.date) -> None:
+    """Volunteer activities that ask after heavy rain (D-VOLUNTEER-KINDS). The
+    inspections come first: a failure here is logged and never undoes them."""
+    from core import features
+    from operations import volunteer_calls
+
+    if not features.enabled("volunteering"):
+        return
+    try:
+        volunteer_calls.after_rain(day)
+    except Exception:
+        log.exception("Rain watch: asking the volunteer helpers failed")
+
+
+def _read_at(code: str) -> str:
+    return f"Rain watch: {weather.SOURCE} at {code}"
+
+
+def _refresh_drafts(day: _dt.date, amount: int, code: str) -> None:
+    """An inspection opened part-way through a rainy day gets the day's later,
+    larger total (catch-up #315). Only one the watch opened, while a draft, and
+    not one opened from another place's rain (the location was changed that day; #574)."""
+    from operations.inspection_models import Inspection, InspectionState, Reason
+
+    amount = min(amount, 2000)
+    with transaction.atomic():
+        for row in Inspection.objects.select_for_update().filter(
+            reason=Reason.STORM,
+            state=InspectionState.DRAFT,
+            storm_on=day,
+            started_by__isnull=True,
+            rain_hundredths__lt=amount,
+        ):
+            if row.weather.startswith(_read_at("")) and row.weather != _read_at(code):
+                continue
+            row.rain_hundredths = amount
+            row.save()
 
 
 def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
@@ -123,7 +186,7 @@ def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
     (started by nobody) and the plan's assignee or the board is told."""
     from audit.services import record_event
     from operations.inspection_models import Inspection, InspectionState, Reason
-    from operations.inspections import lock_plan
+    from operations.inspections import RAIN, alert_due, lock_plan
 
     with transaction.atomic():
         # One storm inspection per plan and day, decided on the plan as it is
@@ -149,25 +212,25 @@ def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
             rain_hundredths=min(amount, 2000),
             round_due=day + _dt.timedelta(days=plan.rain_days),
             started_by=None,
-            weather=f"Rain watch: {weather.SOURCE} at {code}",
+            weather=_read_at(code),
         )
         record_event(
             "inspection.started",
             target=inspection,
             metadata={"plan_id": plan.pk, "inspection_id": inspection.pk, "reason": Reason.STORM},
         )
+        alert_due(inspection, RAIN)
         transaction.on_commit(lambda: _tell(inspection.pk))
     return True
 
 
-def _tell(inspection_id: int) -> None:
+def _tell(inspection_id: int) -> int:
     from django.conf import settings
     from django.urls import reverse
 
-    from comms.notify import mail_board
     from community.services import board_emails
     from operations.inspection_models import Inspection
-    from operations.inspections import inches, reminder_email
+    from operations.inspections import RAIN, _alert_mark, _mail_each, inches, reminder_email
 
     inspection = Inspection.objects.select_related("plan__assignee__user", "plan__committee").get(
         pk=inspection_id
@@ -178,7 +241,8 @@ def _tell(inspection_id: int) -> None:
         to.add(reminder_email(plan))
     due = inspection.round_due
     url = settings.PORTAL_BASE_URL + reverse("inspection_detail", args=[inspection.pk])
-    mail_board(
+    return _mail_each(
+        _alert_mark(inspection, RAIN),
         to,
         subject=f"Heavy rain: after-storm inspection due {due:%B} {due.day} ({plan.title})"[:200],
         body=(
@@ -191,6 +255,5 @@ def _tell(inspection_id: int) -> None:
             "If the basin did not run off, record that and file it.\n\n"
             f"-- \n{settings.SITE_NAME}"
         ),
-        area="Inspections",
         due=due,
     )

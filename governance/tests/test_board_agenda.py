@@ -146,7 +146,7 @@ def test_majority_needs_a_bylaws_citation():
 
 def test_defaults_unanimous_seven_days_and_open_meeting_items():
     mode, citation = agenda.consent_rule()
-    assert mode == "unanimous" and "5727" in citation and "counsel" in citation
+    assert mode == "unanimous" and "5727" in citation and "counsel" not in citation
     assert rule("board.consent_days") == 7
     assert agenda.open_meeting_kinds() == {"budget", "special_assessment"}
     with pytest.raises(ValueError):
@@ -259,6 +259,9 @@ def test_budget_at_the_meeting(board, owner):
     budget.refresh_from_db()
     assert item.state == "recorded" and budget.status == "adopted"
     assert item.resolution.meeting == meeting and item.resolution.votes_against == 1
+    # The rule printed says how the votes are counted (#466 BUG-002).
+    decision = BoardVote.objects.unscoped("t").filter(decision__item=item).first().decision
+    assert "present and voting" in decision.rule_citation
     draft = agenda.minutes_draft(meeting)
     row = next(r for r in draft["public"] if r["item"].pk == item.pk)
     assert row["decision"]["resolution"]["number"] == item.resolution.number
@@ -350,6 +353,30 @@ def test_unanimous_objection_lapses_and_moves_to_the_next_meeting(board):
     assert "Lapsed" in item.outcome_note
     assert BoardDecisionResult.objects.get(decision=decision).outcome == "lapsed"
     assert not Resolution.objects.exists()
+
+
+def test_an_earlier_consent_is_shown_without_the_counsel_reminder(client, board, monkeypatch):
+    # D-NO-COUNSEL-ASIDE: records made before keep their words; pages leave the reminder out.
+    old = "15 Pa.C.S. § 5727 (unanimous unless the Bylaws provide otherwise; check with counsel)"
+    new = "15 Pa.C.S. § 5727, unanimous unless the Bylaws provide otherwise"
+    monkeypatch.setattr(agenda, "consent_rule", lambda: ("unanimous", old))
+    item = agenda.add_item(
+        title="Adopt a pond policy", kind="policy", needs_decision=True, actor=board[0]
+    )
+    decision = agenda.send(item, path="consent", actor=board[0])
+    client.force_login(board[0])
+    page = client.get(reverse("agenda_item", args=[item.pk])).content.decode()
+    assert new in page and "check with counsel" not in page
+    for member in board:
+        agenda.sign(decision, approve=True, fresh=True, actor=member)
+    resolution = Resolution.objects.get()
+    assert old in resolution.citation  # the record is as it was made
+    page = client.get(reverse("resolutions")).content.decode()
+    assert new in page and "check with counsel" not in page
+    from governance import search
+
+    assert search.resolutions(board[0], "counsel") == []
+    assert len(search.resolutions(board[0], "5727")) == 1
 
 
 def test_missing_signature_at_the_deadline_lapses(board):
@@ -978,6 +1005,54 @@ def test_minutes_list_actions_taken_without_a_meeting(board):
     assert agenda.actions_without_meeting(earlier) == []
 
 
+def test_a_postponed_meetings_minutes_list_consents_up_to_the_day_it_was_held(board):
+    """Planned for one day and held a week later: a consent adopted between is in
+    its minutes, and not again in the next meeting's."""
+    from governance.models import LiveMeeting, Meeting
+
+    item = agenda.add_item(
+        title="Adopt a trash policy", kind="policy", needs_decision=True, actor=board[0]
+    )
+    _sign_all(agenda.send(item, path="consent", actor=board[0]), board)
+    decided = BoardDecisionResult.objects.get(decision__item=item).decided_at
+    held = _meeting(board[0])
+    Meeting.objects.filter(pk=held.pk).update(starts_at=decided - datetime.timedelta(days=4))
+    held.refresh_from_db()
+    assert agenda.actions_without_meeting(held) == []
+    LiveMeeting.objects.create(
+        meeting=held,
+        started_at=decided + datetime.timedelta(days=3),
+        started_by=board[0],
+        chair=board[0],
+    )
+    later = _meeting(board[0], days=30)
+    assert agenda.actions_without_meeting(held) == [item]
+    assert agenda.actions_without_meeting(later) == []
+
+
+def test_the_meeting_before_a_postponed_one_is_by_the_day_held(board):
+    """One planned first and held last: a consent is in one meeting's minutes only."""
+    from governance.models import LiveMeeting, Meeting
+
+    item = agenda.add_item(
+        title="Adopt a trash policy", kind="policy", needs_decision=True, actor=board[0]
+    )
+    _sign_all(agenda.send(item, path="consent", actor=board[0]), board)
+    decided = BoardDecisionResult.objects.get(decision__item=item).decided_at
+    day = datetime.timedelta(days=1)
+    postponed, on_time = _meeting(board[0]), _meeting(board[0], days=9)
+    for meeting, planned in ((postponed, 1), (on_time, 3)):
+        Meeting.objects.filter(pk=meeting.pk).update(starts_at=decided + planned * day)
+        meeting.refresh_from_db()
+    for meeting, held in ((on_time, 3), (postponed, 6)):
+        LiveMeeting.objects.create(
+            meeting=meeting, started_at=decided + held * day, started_by=board[0], chair=board[0]
+        )
+        # Also while the postponed one is still to be held.
+        assert agenda.actions_without_meeting(on_time) == [item]
+    assert agenda.actions_without_meeting(postponed) == []
+
+
 def test_reminder_two_days_before_the_deadline_once(board, django_capture_on_commit_callbacks):
     item = agenda.add_item(
         title="Adopt a sign-in policy", kind="policy", needs_decision=True, actor=board[0]
@@ -1076,3 +1151,66 @@ def test_two_syncs_at_once_take_turns(monkeypatch):
     monkeypatch.setattr(agenda, "lock", spy)
     agenda.sync_sources()
     assert taken == [(AgendaItem, ("sync_sources",), True)]
+
+
+def test_a_buyer_does_not_see_the_sellers_topic_requests(client, owner):
+    """CodeRabbit sweep (templates-5): My topic requests lists only what this
+    household asked since it took the home, never the seller's requests."""
+    from community.models import Person
+    from community.tests.factories import days_ago
+    from core.scoping import system_access
+
+    lot = agenda.topic_lots(owner)[0]
+    agenda.request_topic(lot=lot, title="Seller private question", about_own_home=True, actor=owner)
+    buyer = make_member()
+    with system_access("test"):
+        buyer_person = Person.objects.get(user=buyer)
+    community_services.transfer_lot(
+        lot=lot, new_owners=[buyer_person], transfer_date=days_ago(0), actor=SYSTEM
+    )
+    assert list(agenda.my_topic_requests(buyer)) == []
+    agenda.request_topic(lot=lot, title="Buyer question", actor=buyer)
+    assert [r.title for r in agenda.my_topic_requests(buyer)] == ["Buyer question"]
+    client.force_login(buyer)
+    page = client.get(reverse("my_topic_requests")).content.decode()
+    assert "Buyer question" in page and "Seller private question" not in page
+
+
+def test_the_sellers_open_topics_do_not_use_up_the_buyers_limit(owner):
+    """0.157.0 review: the buyer can't see them, so they never count."""
+    from community.models import Person
+    from community.tests.factories import days_ago
+    from core.scoping import system_access
+
+    lot = agenda.topic_lots(owner)[0]
+    for n in range(agenda.MAX_OPEN_TOPIC_REQUESTS):
+        agenda.request_topic(lot=lot, title=f"Seller question {n}", actor=owner)
+    buyer = make_member()
+    with system_access("test"):
+        buyer_person = Person.objects.get(user=buyer)
+    community_services.transfer_lot(
+        lot=lot, new_owners=[buyer_person], transfer_date=days_ago(0), actor=SYSTEM
+    )
+    for n in range(agenda.MAX_OPEN_TOPIC_REQUESTS):
+        agenda.request_topic(lot=lot, title=f"Buyer question {n}", actor=buyer)
+    with pytest.raises(agenda.AgendaError, match="already has"):
+        agenda.request_topic(lot=lot, title="One too many", actor=buyer)
+
+
+def test_a_topic_withdrawn_meanwhile_stays_withdrawn(board, owner, monkeypatch):
+    """#507: the request was read before the owner withdrew it."""
+    from governance.models import TopicRequest, TopicRequestState
+
+    lot = agenda.topic_lots(owner)[0]
+    req = agenda.request_topic(lot=lot, title="Fictional bench by the pond", actor=owner)
+    TopicRequest.objects.unscoped("test").filter(pk=req.pk).update(
+        state=TopicRequestState.WITHDRAWN
+    )
+    told = []
+    monkeypatch.setattr(agenda, "topic_request_for_item", lambda item: req)  # read before
+    monkeypatch.setattr(agenda, "_tell_requester_accepted", lambda *a: told.append(a))
+    agenda._topic_follows(req.agenda_item, board[0], considering=True)
+    agenda._topic_follows(req.agenda_item, board[0], meeting=object())
+    agenda._topic_adopted(req.agenda_item, board[0], "")
+    stored = TopicRequest.objects.unscoped("test").get(pk=req.pk)
+    assert stored.state == TopicRequestState.WITHDRAWN and told == []

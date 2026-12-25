@@ -95,10 +95,13 @@ def test_opening_a_formal_vote_prepares_one_letter_per_unreached_home(w):
     assert mailing.homes_count == mailing.letters_count == 1  # both paper owners, one letter
     [group] = mailing.groups
     assert group["lot"] == w["paper_lot"].pk and len(group["people"]) == 2
-    assert "Repave the pond path?" in mailing.body and "invitation code" in mailing.body
+    assert (
+        "Repave the pond path?" in mailing.body
+        and "activate your portal account with the activation code" in mailing.body
+    )
     # The code is on the invitation's own page, mailed with the welcome letter
     # (owner 2026-12-04, "Enclosures by letter"): not "in" the welcome letter.
-    assert "code mailed with your welcome letter" in mailing.body
+    assert "activation code in your invitation letter" in mailing.body
     event = AuditEvent.objects.get(action="vote.paper_notices_prepared")
     assert event.metadata == {"kind": "vote", "homes": 1}
     # The board is asked to send it.
@@ -152,6 +155,150 @@ def test_the_voting_notice_prints_in_the_house_style(w):
     assert "Paper Owner (demo)" in text and "4 Paper Way" in text  # the window address
     assert "the management office (demo)" in text  # {contact} filled
     assert "{contact}" not in text and "{association}" not in text
+
+
+def test_a_home_whose_voting_link_cannot_be_sent_gets_a_letter(w, monkeypatch):
+    """CodeRabbit governance F026: an address on file counted as a ballot delivered,
+    so a home whose email failed got neither the email nor a letter."""
+    from comms import after_commit
+    from comms.models import AfterCommitSend, AfterCommitSendAttempt
+    from governance import ballot_links
+    from governance.models import BallotLink
+
+    vote = _formal(w)
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LINKS)
+    assert w["shared_lot"].pk in send.lot_ids and w["paper_lot"].pk not in send.lot_ids
+    asked = []
+    refused = {w["a"].email, w["b"].email}
+
+    def send_mail(subject, body, sender, to, **kwargs):
+        asked.append(to[0])
+        if to[0] in refused:
+            raise OSError("refused")
+        return 1
+
+    monkeypatch.setattr("django.core.mail.send_mail", send_mail)
+    for _ in range(after_commit.MAX_TRIES - 1):
+        with pytest.raises(RuntimeError):
+            ballot_links.deliver(send)
+        AfterCommitSendAttempt.objects.create(send=send, done=False)
+    assert not AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_LETTERS).exists()
+    ballot_links.deliver(send)  # the last try
+    # Nobody the mail service took is written to twice; a link never sent is not kept.
+    assert asked.count(w["other"].email) == 1 and asked.count(w["a"].email) == 3
+    with system_access("t"):
+        holders = set(BallotLink.objects.filter(vote=vote).values_list("person_id", flat=True))
+    assert _person(w["other"]).pk in holders and _person(w["a"]).pk not in holders
+    letters = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LETTERS)
+    assert letters.lot_ids == [w["shared_lot"].pk]
+    assert after_commit.run(letters.pk)
+    mailing = _mailings().filter(kind=MailingKind.VOTING).latest("pk")
+    assert [g["lot"] for g in mailing.groups] == [w["shared_lot"].pk]
+    assert "could not deliver the email with your voting link" in mailing.body
+    assert "sign in at" in mailing.body and "invitation code" not in mailing.body
+
+
+def test_a_reminders_link_is_no_proof_of_an_opening_email(w, monkeypatch):
+    """#516 SIR-503: a reminder keeps its link before its email goes; with the mail service
+    down the home could end with neither a link nor a letter."""
+    from audit.models import AuditEvent
+    from comms.models import AfterCommitSend
+    from governance import ballot_links
+
+    vote = _formal(w)
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LINKS)
+    type(vote).objects.filter(pk=vote.pk).update(reminder_sent_at=timezone.now())
+    ballot_links.new_link(vote, _person(w["a"]).pk)
+    asked = []
+    refused = {w["b"].email}
+
+    def send_mail(subject, body, sender, to, **kwargs):
+        asked.append(to[0])
+        return 0 if to[0] in refused else 1
+
+    monkeypatch.setattr("django.core.mail.send_mail", send_mail)
+    with pytest.raises(RuntimeError):
+        ballot_links.deliver(send)
+    assert w["a"].email in asked
+    # The audit log says what was sent, not only what was planned (#516 SEC-003).
+    queued = AuditEvent.objects.get(action="vote.links_queued")
+    sent = AuditEvent.objects.get(action="vote.links_sent")
+    assert sent.metadata["not_sent"] == 1
+    assert sent.metadata["count"] == queued.metadata["count"] - 1
+
+
+def test_a_link_held_before_launch_is_kept_and_not_sent_again(w, monkeypatch):
+    from comms import mailhold
+    from comms.models import AfterCommitSend
+    from governance import ballot_links
+    from governance.models import BallotLink
+
+    vote = _formal(w)
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LINKS)
+    asked = []
+
+    def send_mail(subject, body, sender, to, **kwargs):
+        asked.append(to[0])
+        return 0
+
+    monkeypatch.setattr("django.core.mail.send_mail", send_mail)
+    monkeypatch.setattr(mailhold, "held_on_purpose", lambda address: True)
+    ballot_links.deliver(send)
+    first = len(asked)
+    from audit.models import AuditEvent
+
+    said = AuditEvent.objects.get(action="vote.links_sent").metadata
+    assert (said["count"], said["held"], said["not_sent"]) == (0, first, 0)
+    with system_access("t"):
+        assert BallotLink.objects.filter(vote=vote).count() == first > 0
+    ballot_links.deliver(send)  # a second run has nothing left to send
+    assert len(asked) == first
+
+
+def test_a_failed_link_gets_a_letter_though_a_co_owner_has_no_login(w, monkeypatch):
+    """That owner's own email may have failed too: the home got nothing."""
+    from comms import after_commit
+    from comms.models import AfterCommitSend, AfterCommitSendAttempt
+    from governance import ballot_links
+
+    _formal(w)
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LINKS)
+    for _ in range(after_commit.MAX_TRIES - 1):
+        AfterCommitSendAttempt.objects.create(send=send, done=False)
+    monkeypatch.setattr("django.core.mail.send_mail", lambda *a, **k: 0)
+    monkeypatch.setattr(
+        paper_voting, "_homes", lambda *a, **k: ([], [], {w["shared_lot"].pk: []}), raising=True
+    )
+    ballot_links.deliver(send)
+    letters = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LETTERS)
+    assert w["shared_lot"].pk in letters.lot_ids
+
+
+def test_one_owner_reached_is_enough_and_a_closed_vote_sends_nothing(w, monkeypatch):
+    from comms import after_commit
+    from comms.models import AfterCommitSend, AfterCommitSendAttempt
+    from governance import ballot_links
+    from governance.models import Vote, VoteStatus
+
+    vote = _formal(w)
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LINKS)
+    for _ in range(after_commit.MAX_TRIES - 1):
+        AfterCommitSendAttempt.objects.create(send=send, done=False)
+    asked = []
+
+    def send_mail(subject, body, sender, to, **kwargs):
+        asked.append(to[0])
+        return 0 if to[0] == w["a"].email else 1
+
+    monkeypatch.setattr("django.core.mail.send_mail", send_mail)
+    ballot_links.deliver(send)
+    assert w["b"].email in asked
+    assert not AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_LETTERS).exists()
+    asked.clear()
+    with system_access("t"):
+        Vote.objects.filter(pk=vote.pk).update(status=VoteStatus.CLOSED)
+    ballot_links.deliver(send)
+    assert asked == []
 
 
 # --- The shared-home warning ----------------------------------------------------------------
@@ -228,3 +375,50 @@ def test_informal_polls_tell_nobody(w, django_capture_on_commit_callbacks):
     with django_capture_on_commit_callbacks(execute=True):
         gov.cast_ballot(poll, option_id=poll.options.first().pk, actor=w["a"])
     assert mail.outbox == []
+
+
+def test_no_link_is_sent_once_the_vote_it_opens_is_closed(w, monkeypatch):
+    """0.169 review SIR-6257: an amendment ballot still open, the vote its link opens closed."""
+    from types import SimpleNamespace
+
+    from comms.models import AfterCommitSend
+    from governance import amendments, ballot_links, paper_voting
+    from governance.models import Vote, VoteStatus
+
+    vote = _formal(w)
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LINKS)
+    asked = []
+    monkeypatch.setattr("django.core.mail.send_mail", lambda *a, **k: asked.append(a) or 1)
+    ballot = SimpleNamespace(status="open")
+    rows = SimpleNamespace(objects=SimpleNamespace(get=lambda **_kw: ballot))
+    monkeypatch.setattr(paper_voting, "_model_of", lambda _send: rows)
+    monkeypatch.setattr("governance.models_amendments.AmendmentBallot", rows)
+    closed = Vote(pk=vote.pk, status=VoteStatus.CLOSED)
+    monkeypatch.setattr(amendments, "amendments", lambda _b: [SimpleNamespace(vote=closed)])
+    ballot_links.deliver(send)
+    assert not asked
+
+
+def test_two_workers_never_hand_on_the_same_homes_letter(w, monkeypatch):
+    """Catch-up #524: the check and the record are made under one lock per opening."""
+    from comms.models import AfterCommitSend
+    from core import locks
+
+    vote = _formal(w)
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LINKS)
+    taken = []
+    real = locks.lock
+
+    def lock(label, key):
+        taken.append((label, key))
+        assert not AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_LETTERS).exists() or (
+            len(taken) > 1
+        )
+        return real(label, key)
+
+    monkeypatch.setattr(locks, "lock", lock)
+    for _ in range(2):
+        paper_voting.letters_for_unsent_links(vote, send, [w["shared_lot"].pk])
+    assert taken == [("governance.vote_letters", f"governance.vote:{vote.pk}")] * 2
+    letters = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LETTERS)
+    assert letters.lot_ids == [w["shared_lot"].pk]

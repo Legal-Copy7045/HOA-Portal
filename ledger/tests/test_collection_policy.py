@@ -8,8 +8,10 @@ nothing is sent or charged without a person; owners never reach it."""
 from __future__ import annotations
 
 import datetime
+from unittest import mock
 
 import pytest
+import time_machine
 from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
@@ -19,10 +21,11 @@ from audit.models import AuditEvent
 from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
+from core.models import FeatureSetting
 from core.my_items import items_for
 from core.policy import SYSTEM
 from ledger import collection_policy as cp
-from ledger import services
+from ledger import services, views
 from ledger.models import (
     CollectionCase,
     CollectionLetter,
@@ -316,6 +319,144 @@ def test_referral_packet_holds_statement_notices_and_ledger(w):
     assert "Assessment share (test)" in text
 
 
+def _sell(lot, buyer, on):
+    from community.models import Person
+    from core.scoping import system_access
+
+    with system_access("test"):
+        person = Person.objects.get(user=buyer)
+    community.transfer_lot(lot, new_owners=[person], transfer_date=on, actor=SYSTEM)
+
+
+def test_after_a_sale_the_packet_is_the_sellers_and_never_the_buyers(w):
+    from core.tests.pdftext import pdf_text
+    from ledger import accounts
+
+    lot = w["lot_a"]
+    _owe(w, lot, 130)
+    case = services.open_case(lot=lot, actor=w["board"])
+    sellers = case.account_id
+    assert sellers == accounts.current_account_id(lot.pk)
+    # Recorded today with an earlier date: before the case was opened.
+    _sell(lot, w["owner_b"], ago(5))
+    services.post_charge(
+        lot=lot,
+        kind=EntryKind.OTHER_CHARGE,
+        amount_cents=777,
+        description="The buyers' own charge",
+        posted_on=TODAY(),
+        actor=SYSTEM,
+    )
+    case.refresh_from_db()
+    assert accounts.case_account_id(case) == sellers != accounts.current_account_id(lot.pk)
+    text = pdf_text(cp.referral_packet_pdf(case))
+    assert w["owner_a"].person.display_name in text
+    assert w["owner_b"].person.display_name not in text
+    assert "The buyers' own charge" not in text and "7.77" not in text
+    assert "The home was sold on" in text and "Assessment share (test)" in text
+
+
+def test_the_packet_of_a_case_from_before_cases_kept_their_account_is_the_sellers(w):
+    """0.169 review SIR-501, EXP-002: a sale recorded late, and buyers who are past due."""
+    from core.scoping import system_access
+    from core.tests.pdftext import pdf_text
+    from ledger import accounts, letters
+    from ledger.models import CourtesyReminder, LetterKind
+
+    lot = w["lot_a"]
+    _owe(w, lot, 130)
+    case = services.open_case(lot=lot, actor=w["board"])
+    sellers = case.account_id
+    with system_access("test"):
+        type(case).objects.filter(pk=case.pk).update(account=None)
+    case.refresh_from_db()
+    _sell(lot, w["owner_b"], ago(140 - 5))
+    assert accounts.case_account_id(case) == sellers != accounts.current_account_id(lot.pk)
+    services.post_charge(
+        lot=lot,
+        kind=EntryKind.OTHER_CHARGE,
+        amount_cents=777,
+        description="The buyers' own charge",
+        posted_on=ago(3),
+        actor=SYSTEM,
+    )
+    # One reminder sent to the sellers before the sale was recorded, one to the buyers after.
+    now = timezone.now()
+    for period, cents, sent in (
+        ("2020-01", 1111, now - datetime.timedelta(days=9)),
+        ("2020-02", 2222, now + datetime.timedelta(minutes=5)),
+    ):
+        CourtesyReminder.objects.create(lot=lot, period=period, amount_cents=cents, sent_at=sent)
+    wording = letters.template(LetterKind.STATEMENT)
+    wording.body = "{owner_names} owe {amount} on {account_number}."
+    with mock.patch.object(letters, "template", return_value=wording):
+        text = " ".join(pdf_text(cp.referral_packet_pdf(case)).split())
+    assert w["owner_a"].person.display_name in text
+    assert w["owner_b"].person.display_name not in text
+    assert "7.77" not in text and "The home was sold on" in text
+    assert "of each month" not in text  # the next charge is the buyers'
+    assert "11.11" in text and "22.22" not in text  # SIR-653
+    # A credit of theirs never pays the home's coming charges (SIR-652).
+    services.post_credit(
+        lot=lot,
+        amount_cents=9_999_00,
+        description="Paid too much at closing",
+        account_id=sellers,
+        actor=SYSTEM,
+    )
+    paras, balance = letters.statement_paragraphs(lot, account=sellers)
+    assert balance < 0 and "Your credit pays" not in str(paras)
+
+
+def test_a_sellers_case_never_writes_to_the_home_they_sold(w):
+    from core.tests.pdftext import pdf_text
+    from ledger import accounting
+
+    lot = w["lot_a"]
+    _owe(w, lot, 130)
+    case = services.open_case(lot=lot, actor=w["board"])
+    assert [r["case"].pk for r in accounting.letters_due()] == [case.pk]
+    _sell(lot, w["owner_b"], ago(5))
+    # The next notice would show the buyers' balance and be emailed to them.
+    with pytest.raises(accounting.AccountingError, match="former owners"):
+        accounting.generate_case_letter(case, actor=w["board"])
+    assert accounting.letters_due() == []
+    assert not CollectionLetter.objects.unscoped("test").filter(case=case).exists()
+    text = " ".join(pdf_text(cp.referral_packet_pdf(case)).split())
+    assert "Mailing address: none on file for the former owners" in text
+
+
+def test_a_case_on_no_account_shows_no_owners_statement(w, monkeypatch):
+    from core.tests.pdftext import pdf_text
+    from ledger import accounts
+
+    _owe(w, w["lot_a"], 130)
+    case = services.open_case(lot=w["lot_a"], actor=w["board"])
+    monkeypatch.setattr(accounts, "case_account_id", lambda case: None)
+    text = pdf_text(cp.referral_packet_pdf(case))
+    # Those charges are on the owners' account, not on this case's.
+    assert "Assessment share (test)" not in text
+
+
+@pytest.mark.parametrize("state", ["closed", "referred", "payment_plan"])
+def test_no_notice_is_made_once_the_case_moved_on(w, state):
+    from ledger import accounting
+
+    _owe(w, w["lot_a"], 130)
+    case = services.open_case(lot=w["lot_a"], actor=w["board"])
+    CollectionCase.objects.unscoped("test").filter(pk=case.pk).update(state=state)
+    assert case.state not in ("closed", "referred", "payment_plan")  # the page's older copy
+    with pytest.raises(accounting.AccountingError):
+        accounting.generate_case_letter(case, actor=w["board"])
+    assert not CollectionLetter.objects.unscoped("test").filter(case=case).exists()
+    # Nor does the case's page offer one (SIR-6256).
+    from ledger.views import _next_letter
+
+    assert _next_letter(case) is not None
+    case.refresh_from_db()
+    assert _next_letter(case) is None
+
+
 def test_referral_stores_the_packet_with_the_legal_files(w):
     from ledger.services import COLLECTION
 
@@ -386,3 +527,114 @@ def test_a_sellers_open_case_never_counts_toward_the_buyers_notices(w):
     t = cp.timeline(w["lot_a"])
     assert t.next_key is None or t.next_key == ""
     assert "previous owners" in t.status
+
+
+def test_a_sellers_case_letter_never_goes_on_paper_to_the_buyers(w):
+    """Catch-up part 6, brought forward before live letters: a paper copy is addressed to
+    the owners of today."""
+    from comms import papermail
+    from community.models import Person
+    from core.scoping import system_access
+    from ledger import accounting
+
+    lot = w["lot_a"]
+    _owe(w, lot, 130)
+    case = services.open_case(lot=lot, actor=w["board"])
+    accounting.generate_case_letter(case, actor=w["board"])
+    letter = CollectionLetter.objects.unscoped("test").filter(case=case).latest("pk")
+    with system_access("test"):
+        buyer = Person.objects.get(user=w["owner_b"])
+    community.transfer_lot(lot, new_owners=[buyer], transfer_date=ago(5), actor=SYSTEM)
+    with pytest.raises(papermail.PaperMailError, match="previous owner"):
+        papermail.prepare_case_copy(letter, actor=w["board"])
+    # Nor is the case's next notice made or emailed, and its page does not offer it.
+    with (
+        time_machine.travel(timezone.now() + datetime.timedelta(days=60)),
+        pytest.raises(accounting.AccountingError, match="sold since the case was opened"),
+    ):
+        accounting.generate_case_letter(case, actor=w["board"])
+    assert views._next_letter(case) is None and not accounting.letters_due(ago(-60))
+
+
+def _open_case_after_a_first_notice(w):
+    from ledger import accounting
+
+    lot = w["lot_a"]
+    _owe(w, lot, 130)
+    case = services.open_case(lot=lot, actor=w["board"])
+    accounting.generate_case_letter(case, actor=w["board"])
+    return lot, case
+
+
+def test_a_sale_recorded_late_ends_the_sellers_case_everywhere(w, client):
+    """Its date is before the case was opened, so by date the case looks like the buyers'.
+    A case from before cases kept their account (0.169), when only dates told whose it is."""
+    from comms import papermail, sendable
+    from community.models import Person
+    from core.scoping import system_access
+    from ledger import collection_costs, legal
+    from ledger.models_options import LegalEvent, LegalKind
+
+    lot, case = _open_case_after_a_first_notice(w)
+    with system_access("test"):
+        type(case).objects.filter(pk=case.pk).update(account=None)
+    case.refresh_from_db()
+    letter = CollectionLetter.objects.unscoped("test").get(case=case)
+    with system_access("test"):
+        buyer = Person.objects.get(user=w["owner_b"])
+    community.transfer_lot(lot, new_owners=[buyer], transfer_date=ago(5), actor=SYSTEM)
+    assert papermail.case_account_closed(case)
+    assert sendable.collection_notice(f"{case.pk}-first", w["board"]) is None
+    client.force_login(w["board"])
+    page = client.get(reverse("collection_notice_pdf", args=[case.pk, "first"]), follow=True)
+    assert "about the previous owner" in page.content.decode()
+    community.set_rule(
+        key="collections.mailing_costs_chargeable", value="true", citation=CITE, actor=w["board"]
+    )
+    with pytest.raises(collection_costs.MailingCostError, match="previous owner"):
+        collection_costs.charge(letter, 500, how="by_hand", actor=w["board"])
+    community.set_rule(key="legal.costs_chargeable", value="true", citation=CITE, actor=w["board"])
+    cost = LegalEvent.objects.create(
+        case=case,
+        kind=LegalKind.COST,
+        occurred_on=TODAY(),
+        amount_cents=9_000,
+        chargeable=True,
+        detail="Filing fee",
+        recorded_by=w["board"],
+    )
+    with pytest.raises(legal.LegalError, match="previous owner"):
+        legal.post_cost(cost, actor=w["board"])
+    # Nor offered on the case page: both are refused when pressed (#490).
+    FeatureSetting.objects.create(key="collections_legal", enabled=True)
+    page = client.get(reverse("collection_detail", args=[case.pk])).content.decode()
+    assert "<h3>Reprint</h3>" not in page and 'value="post_cost"' not in page
+    # The buyers' own, 40 days late with the policy on: no step for them while the seller's
+    # case is open (#499: charged after the sale, or it would be the seller's too).
+    _policy(w["board"])
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=41)):
+        _owe(w, lot, 40)
+        t = cp.timeline(lot)
+        assert t.past_due_cents and not t.next_key and "previous owners'" in t.status
+    # Nor does it land on them once they have sold too.
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=30)):
+        third = make_member(email="third@example.test")
+        with system_access("test"):
+            third = Person.objects.get(user=third)
+        community.transfer_lot(lot, new_owners=[third], transfer_date=ago(1), actor=SYSTEM)
+        with pytest.raises(legal.LegalError, match="previous owner"):
+            legal.post_cost(cost, actor=w["board"])
+
+
+def test_a_sale_still_ahead_leaves_the_case_with_its_owners(w):
+    from comms import papermail
+    from community.models import Person
+    from core.scoping import system_access
+
+    lot, case = _open_case_after_a_first_notice(w)
+    with system_access("test"):
+        buyer = Person.objects.get(user=w["owner_b"])
+    community.transfer_lot(lot, new_owners=[buyer], transfer_date=ago(-21), actor=SYSTEM)
+    assert not papermail.case_account_closed(case)
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=22)):
+        assert papermail.case_account_closed(case)

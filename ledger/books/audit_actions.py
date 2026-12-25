@@ -316,7 +316,12 @@ SPECS = [
     ),
     _spec("tax.deadlines_added", "Tax and state filings put on Recurring deadlines", "count"),
     _spec(
-        "accounting.quickbooks_exported", "QuickBooks journal downloaded", "start", "end", "rows"
+        "accounting.quickbooks_exported",
+        "QuickBooks journal downloaded",
+        "start",
+        "end",
+        "rows",
+        "basis",
     ),
 ]
 

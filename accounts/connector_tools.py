@@ -104,9 +104,16 @@ def _items(user, side: str | None) -> list:
     return items
 
 
+def _soonest(item) -> tuple:
+    """Dated items by date, then urgent ones, then the rest (their own order kept)."""
+    if item.due is None:
+        return (1, "", item.tone != "danger")
+    return (0, _when(item.due)[:10], False)
+
+
 def _item_rows(items) -> list[dict]:
     rows = []
-    for item in items[:MAX_ROWS]:
+    for item in sorted(items, key=_soonest)[:MAX_ROWS]:
         rows.append(
             {
                 "area": _text(item.area),

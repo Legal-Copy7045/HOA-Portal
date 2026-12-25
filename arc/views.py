@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.html import escape
 from django.views.decorators.http import require_POST
 
-from arc import choices, permits, services
+from arc import choices, form_files, permits, services
 from arc import notify as arc_notify
 from arc.models import OPEN_STATES, ArcRequest, ArcState, Decision, Position
 from arc.signoff_views import asked_of_me_waiting, panel_context
@@ -248,9 +248,15 @@ class DecisionForm(forms.Form):
     )
     reasons = forms.CharField(
         required=False,
-        label="Reasons or comments",
+        label="Reasons or comments (the owner reads them)",
         widget=forms.Textarea(attrs={"rows": 3}),
-        help_text="Required to deny or to send back (the owner reads them).",
+        # Every matching vote's words go on the decision and in the letter
+        # (services._combined), an approval's too.
+        help_text=(
+            "Sent to the owner with the decision, an approval too, and can't be changed once it "
+            "is decided. Required to deny or to send back. For reviewers only, use the private "
+            "opinion below or an internal note under Messages."
+        ),
     )
     citation = forms.CharField(
         max_length=200,
@@ -341,7 +347,19 @@ class AppealForm(forms.Form):
             (ArcState.DENIED, "Deny"),
         ]
     )
-    reasons = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
+    conditions = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Needed to approve with conditions: the owner reads them in the letter.",
+    )
+    reasons = forms.CharField(
+        label="Reasons (the owner reads them)",
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text=(
+            "Sent to the owner with the decision, whatever it is, and can't be changed once it is "
+            "decided. For the board and reviewers only, use an internal note under Messages."
+        ),
+    )
     citation = forms.CharField(
         max_length=200, required=False, help_text="Governing section, e.g. Declaration §9.3"
     )
@@ -726,6 +744,8 @@ def arc_detail(request, pk):
             "decision_delivery": arc_notify.delivery_for(req, user),
             "decision_unsent": arc_notify.unsent_for(req, user),
             "files": files,
+            # Whether the printed paper form has anything behind it (arc.form_files).
+            "signoff_has_plans": any(form_files.prints(f) for f in files),
             "revisions": req.revisions.all(),
             "can_attach": can_attach,
             "deliberation": deliberation,

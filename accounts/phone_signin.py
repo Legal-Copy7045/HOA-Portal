@@ -20,7 +20,9 @@ only).
   one, sign-in asks for that (``accounts.phone_stage``).
 * Limits per person and per client address (``LIMITS``), a 60-second wait
   between sends and a community-wide daily cap, because each text costs
-  money and repeated taps must not run up texts.
+  money and repeated taps must not run up texts. When the number changes,
+  the code to the new number skips that wait once: right after the code to
+  the current number was typed back correctly (owner 2026-12-22).
 * Twilio's line check (Lookup) before every code: VoIP, a recent SIM change
   or a reassigned number is refused.
 * A new or changed number is usable only after 24 hours when the login
@@ -58,6 +60,14 @@ NEW_NUMBER_WAIT = datetime.timedelta(hours=24)
 SEND_COOLDOWN_SECONDS = 60
 PENDING_KEY = "phone_signin_pending"  # enrolment in progress: {"number", "at"}
 PENDING_TTL_SECONDS = 10 * 60
+# A number typed to replace the current one, kept while the person confirms
+# it's them, so they never type it twice: {"number", "channel", "at"}.
+CHANGE_KEY = "phone_signin_change"
+# The re-check's code was really sent: {"channel", "at"}.
+RECONFIRM_SENT_KEY = "phone_reconfirm_sent"
+# The send (its PhoneCodeEvent id) whose code was last typed back correctly in
+# the re-check. The next send makes a newer one, so it skips one wait at most.
+ANSWERED_KEY = "phone_reconfirm_answered"
 CODE_LENGTHS = (4, 10)  # Twilio Verify codes are 4 to 10 digits
 
 
@@ -94,7 +104,7 @@ WORDS = {
         "Codes by phone are not for board members, officers or staff (now or in the last "
         "30 days). Use a passkey or an authenticator app."
     ),
-    "golive": "Codes by text or phone call: available after go-live.",
+    "golive": "Codes by text or phone call: available once owner accounts open.",
     "has_strong": "You have a passkey or an authenticator app: sign in with that instead.",
     "cooldown": "A code was just sent. Wait a minute before asking for another one.",
     "limit": (
@@ -181,7 +191,7 @@ def _lookup(user, number, last_verified):
 ELEVATED_LOOKBACK = datetime.timedelta(days=30)
 
 
-def _elevated_person(person) -> bool:
+def elevated_person(person) -> bool:
     """A board seat, an office or an elevated role (``policy.ELEVATED``) now,
     or one that ended within ``ELEVATED_LOOKBACK``. From the records, before
     the elevation guard."""
@@ -197,7 +207,7 @@ def elevated(user) -> bool:
         return True
     with system_access("phone sign-in eligibility"):
         person = Person.objects.filter(user=user).first()
-    return person is not None and _elevated_person(person)
+    return person is not None and elevated_person(person)
 
 
 def eligible(user) -> bool:
@@ -281,7 +291,7 @@ def working_user_ids(user_ids) -> set[int]:
         return set()
     elevated_users = {people[pk] for pk in _elevated_ids(list(people))}
     usable -= elevated_users
-    if usable and mailhold.active():
+    if usable and mailhold.active() and not mailhold.signups_open():
         usable &= set(mailhold.allowed_user_ids())
     return usable
 
@@ -324,13 +334,13 @@ def signin_refusal(user, row: PhoneSignIn | None = None) -> str:
 
 def _ip_hash(request) -> str:
     from audit.services import hash_identifier
-    from core.net import client_ip
+    from core.net import client_ip, network_of
 
     ip = client_ip(request) if request is not None else ""
     if not ip:
         return ""
     with contextlib.suppress(Exception):
-        return hash_identifier(f"ip:{ip}")
+        return hash_identifier(f"ip:{network_of(ip)}")
     return ""
 
 
@@ -394,18 +404,32 @@ def _lock(user):
 # --- Sending and checking ---------------------------------------------------------------
 
 
-def _send(user, number: str, channel: str, *, row, request, purpose: str) -> None:
+def _last_sent():
+    return _events().filter(kind=PhoneCodeEventKind.SENT).order_by("-at", "-pk")
+
+
+def _send(
+    user, number: str, channel: str, *, row, request, purpose: str, answered: int | None = None
+) -> None:
     """Limits, the line check, then one Verify send. Raises PhoneSignInError.
-    A refusal is counted and audited after the locked block, so it stays."""
+    A refusal is counted and audited after the locked block, so it stays.
+    ``answered``: the send whose code the person has just typed back; while it
+    is still their latest send, the wait between two codes does not apply
+    (every other limit does)."""
     if channel not in CHANNELS:
         raise PhoneSignInError("channel")
     ip_hash = _ip_hash(request)
     now = timezone.now()
     refused = ""
+    checks_off = ""
     with transaction.atomic(), system_access("phone code send"):
         _lock(user)
-        last = _events().filter(user=user, kind=PhoneCodeEventKind.SENT).order_by("-at").first()
-        if last is not None and (now - last.at).total_seconds() < SEND_COOLDOWN_SECONDS:
+        last = _last_sent().filter(user=user).first()
+        if (
+            last is not None
+            and last.pk != answered
+            and (now - last.at).total_seconds() < SEND_COOLDOWN_SECONDS
+        ):
             refused = "cooldown"
         elif any(
             _over(kind, user, ip_hash, now)
@@ -440,6 +464,9 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
                 # Counted before the call, so a failing provider cannot be
                 # hammered either.
                 _note(PhoneCodeEventKind.SENT, user, ip_hash)
+                # D164 addendum (owner 2026-12-22): checks Twilio has not
+                # approved for this account are skipped and named here.
+                checks_off = ",".join(check.off)
     if refused:
         raise _refuse(user, request, refused, purpose)
     try:
@@ -452,11 +479,16 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
         request=request,
         actor=user if getattr(user, "is_authenticated", False) else None,
         target=user,
-        metadata={"channel": channel, "purpose": purpose},
+        metadata={"channel": channel, "purpose": purpose, "checks_off": checks_off},
     )
 
 
-def _check(user, number: str, code: str, *, request, purpose: str) -> bool:
+def _check(
+    user, number: str, code: str, *, request, purpose: str, answered: list | None = None
+) -> bool:
+    """Whether Verify accepts the code. ``answered`` collects the send the code
+    came with, read under the same lock: a send made a moment later from another
+    device is never taken for it (#474)."""
     code = "".join((code or "").split())
     ip_hash = _ip_hash(request)
     now = timezone.now()
@@ -492,6 +524,8 @@ def _check(user, number: str, code: str, *, request, purpose: str) -> bool:
                     user,
                     ip_hash,
                 )
+            if ok and not refused and answered is not None:
+                answered.extend(_last_sent().filter(user=user)[:1])
     if refused:
         raise _refuse(user, request, refused, purpose)
     if not ok:
@@ -613,9 +647,18 @@ def check_reconfirm_code(user, code: str, *, request) -> bool:
         reason = signin_refusal(user, row)
         if reason:
             raise _refuse(user, request, reason, "reconfirm")
-        ok = _check(user, row.usable_number(), code, request=request, purpose="reconfirm")
+        answered: list = []
+        ok = _check(
+            user,
+            row.usable_number(),
+            code,
+            request=request,
+            purpose="reconfirm",
+            answered=answered,
+        )
     if ok:
         request.session[RECONFIRM_KEY] = time.time()
+        request.session[ANSWERED_KEY] = answered[0].pk if answered else None
         record_event(
             "phone_signin.reconfirmed", request=request, actor=user, target=user, metadata={}
         )
@@ -628,10 +671,11 @@ def check_reconfirm_code(user, code: str, *, request) -> bool:
 def held_until_golive(user) -> bool:
     """D173: on the production stage while the pre-launch message hold is on, a
     code for this login (not a board seat, not a sysadmin) would be held, so
-    none is offered (nothing is counted here)."""
+    none is offered (nothing is counted here). With owner sign-ups open
+    (D-GOLIVE-SIGNUP) phone codes pass the hold, so they are offered."""
     from comms import mailhold
 
-    return mailhold.active() and not mailhold.user_allowed(user)
+    return mailhold.active() and not mailhold.signups_open() and not mailhold.user_allowed(user)
 
 
 def enrol_refusal(user) -> str:
@@ -656,8 +700,9 @@ BOARD_REASONS = {
         "30 days: they use a passkey or an authenticator app."
     ),
     "golive": (
-        "The pre-launch message hold is on: codes by phone are held until go-live, so the "
-        "option shows as available after go-live."
+        "The pre-launch message hold is on: codes by phone are held until the board opens "
+        "sign-ups or go-live, so the option shows as available once the board "
+        "opens sign-ups, or after go-live."
     ),
 }
 
@@ -698,7 +743,7 @@ def community_reasons() -> list[str]:
         reasons.append("off")
     if not provider().available:
         reasons.append("not_configured")
-    if mailhold.active():
+    if mailhold.active() and not mailhold.signups_open():
         reasons.append("golive")
     return reasons
 
@@ -715,7 +760,7 @@ def board_reasons_for(people) -> dict[int, list[str]]:
     if not provider().available:
         common.append("not_configured")
     elevated_ids = _elevated_ids([p.pk for p in people])
-    hold = mailhold.active()
+    hold = mailhold.active() and not mailhold.signups_open()
     allowed = mailhold.allowed_user_ids() if hold else set()
     out = {}
     for person in people:
@@ -748,35 +793,102 @@ def _first_number_or_fresh(user, request) -> bool:
     return fresh(request)
 
 
-def start_enrolment(user, raw_number: str, channel: str, *, request) -> str:
-    """Check the typed number and send it a code; the number waits in the
-    session until the code comes back. Returns the E.164 number."""
+def _typed_number(raw_number: str) -> str:
     from core import phones
 
-    reason = enrol_refusal(user)
-    if reason:
-        raise _refuse(user, request, reason, "setup")
-    if not _first_number_or_fresh(user, request):
-        raise _refuse(user, request, "not_fresh", "setup")
     try:
         number = phones.normalize(raw_number, what="phone number")
     except phones.PhoneError as exc:
         raise PhoneSignInError("format", str(exc)) from None
     if not number:
         raise PhoneSignInError("format", "Enter your phone number.")
-    with system_access("phone sign-in setup"):
-        _send(user, number, channel, row=None, request=request, purpose="setup")
-    request.session[PENDING_KEY] = {"number": number, "at": timezone.now().timestamp()}
     return number
 
 
-def pending_number(request) -> str:
-    data = request.session.get(PENDING_KEY) or {}
+def _recent(request, key: str) -> dict:
+    """What this session kept under ``key`` in the last ten minutes."""
+    data = request.session.get(key)
+    if not isinstance(data, dict):
+        return {}
     try:
-        fresh = timezone.now().timestamp() - float(data.get("at") or 0) < PENDING_TTL_SECONDS
+        age = timezone.now().timestamp() - float(data.get("at") or 0)
     except (TypeError, ValueError):
-        fresh = False
-    return str(data.get("number") or "") if fresh else ""
+        return {}
+    return data if 0 <= age < PENDING_TTL_SECONDS else {}
+
+
+def keep_change(request, raw_number: str, channel: str) -> None:
+    """Keep the new number while the person confirms it's them. Nothing is
+    sent to it and nothing changes until then."""
+    request.session[CHANGE_KEY] = {
+        "number": _typed_number(raw_number),
+        "channel": channel,
+        "at": timezone.now().timestamp(),
+    }
+
+
+def kept_change(request) -> dict:
+    return _recent(request, CHANGE_KEY)
+
+
+def note_reconfirm_sent(request, channel: str) -> None:
+    at = timezone.now().timestamp()
+    request.session[RECONFIRM_SENT_KEY] = {"channel": channel, "at": at}
+    # The new number is kept as long as the newest code works.
+    kept = kept_change(request)
+    if kept:
+        request.session[CHANGE_KEY] = {**kept, "at": at}
+
+
+def reconfirm_sent(request) -> str:
+    """The channel of the re-check code sent in the last ten minutes, or ""."""
+    return str(_recent(request, RECONFIRM_SENT_KEY).get("channel") or "")
+
+
+def goes_to_test_phone(user, number: str) -> bool:
+    """Off the live portal a code goes to the test phone, not to ``number``
+    (the pages say so; never which phone)."""
+    from accounts import twilio_verify
+
+    with _for(user):
+        return twilio_verify.target(number) not in ("", number)
+
+
+def start_enrolment(user, raw_number: str, channel: str, *, request) -> str:
+    """Check the typed number and send it a code; the number waits in the
+    session until the code comes back. Returns the E.164 number."""
+    reason = enrol_refusal(user)
+    if reason:
+        raise _refuse(user, request, reason, "setup")
+    if not _first_number_or_fresh(user, request):
+        raise _refuse(user, request, "not_fresh", "setup")
+    number = _typed_number(raw_number)
+    with system_access("phone sign-in setup"):
+        _send(
+            user,
+            number,
+            channel,
+            row=None,
+            request=request,
+            purpose="setup",
+            answered=request.session.get(ANSWERED_KEY),
+        )
+    request.session[PENDING_KEY] = {
+        "number": number,
+        "channel": channel,
+        "at": timezone.now().timestamp(),
+    }
+    request.session.pop(CHANGE_KEY, None)
+    return number
+
+
+def pending(request) -> dict:
+    """The number a set-up code was sent to in the last ten minutes."""
+    return _recent(request, PENDING_KEY)
+
+
+def pending_number(request) -> str:
+    return str(pending(request).get("number") or "")
 
 
 def confirm_enrolment(user, code: str, *, request) -> PhoneSignIn:
@@ -903,6 +1015,7 @@ def notify_change(
         if what not in ("phone_removed",) and row is None:
             return False
         signin_number = row.usable_number() if row is not None else ""
+    from comms import mailhold
     from comms.notify import send_now
     from community.services import recovery_contacts
     from core.site_name import short_name
@@ -911,22 +1024,23 @@ def notify_change(
     emails = sorted(set(emails) | {e.strip().lower() for e in also_emails if e and "@" in e})
     words = what_words or CHANGE_WORDS.get(what, "your details were changed")
     link = f"{settings.PORTAL_BASE_URL}{reverse('mfa_index')}"
-    if emails:
-        send_now(
-            emails,
-            subject=f"[{short_name()}] Your account details changed",
-            body=(
-                f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, {words}.\n\n"
-                f"{extra_text}"
-                "If this was you, there is nothing to do.\n\n"
-                "If it wasn't you, contact the board right away, then check your sign-in "
-                "settings here:\n"
-                f"{link}\n\n-- \n{settings.SITE_NAME}"
-            ),
-        )
     texted = False
-    for number in dict.fromkeys(n for n in (old_number, signin_number) if n):
-        texted = _text_old_number(number, words) or texted
+    with mailhold.security_notice():
+        if emails:
+            send_now(
+                emails,
+                subject=f"[{short_name()}] Your account details changed",
+                body=(
+                    f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, {words}.\n\n"
+                    f"{extra_text}"
+                    "If this was you, there is nothing to do.\n\n"
+                    "If it wasn't you, contact the board right away, then check your sign-in "
+                    "settings here:\n"
+                    f"{link}\n\n-- \n{settings.SITE_NAME}"
+                ),
+            )
+        for number in dict.fromkeys(n for n in (old_number, signin_number) if n):
+            texted = _text_old_number(number, words) or texted
     record_event(
         "phone_signin.change_notice",
         actor=None,
@@ -937,14 +1051,14 @@ def notify_change(
 
 
 def _text_old_number(number: str, words: str) -> bool:
-    from comms import sms
+    from comms import mailhold, sms
 
     if not sms.available() or not sms.can_send():
         return False
     body = f"{settings.SITE_NAME}: {words}. If this wasn't you, contact the board now."
 
     def go():
-        with contextlib.suppress(sms.SmsError):
+        with mailhold.security_notice(), contextlib.suppress(sms.SmsError):
             sms.provider().send(number, body)
 
     transaction.on_commit(go)

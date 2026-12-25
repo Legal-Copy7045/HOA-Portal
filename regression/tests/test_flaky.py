@@ -164,8 +164,8 @@ def test_the_walk_and_the_tests_name_timing_failures_the_same_way():
 def test_ci_retries_failed_tests_and_records_without_blocking():
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     steps = {s.get("name"): s for s in ci["jobs"]["test-shard"]["steps"]}
-    for name, output in (("Affected tests first", "affected"), ("pytest", "pytest")):
-        assert f"flaky.py retry-tests {output}-output.txt" in steps[name]["run"], name
+    # One pytest run since D-CI-HALF (the affected tests run first inside it).
+    assert "flaky.py retry-tests pytest-output.txt" in steps["pytest"]["run"]
     job = ci["jobs"]["flaky-record"]
     assert job["needs"] == ["changes", "test-shard", "walk"]
     assert job["permissions"] == {

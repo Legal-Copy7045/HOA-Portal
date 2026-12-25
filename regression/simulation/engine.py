@@ -34,6 +34,7 @@ from pathlib import Path
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 
+from core.scoping import system_access
 from regression.simulation import invariants, tasks
 from regression.simulation.clock import UTC, Clock, local
 
@@ -76,6 +77,20 @@ class Options:
         if self.days:
             return min(last, self.start + datetime.timedelta(days=self.days - 1))
         return last
+
+
+def fund_words(day: datetime.date) -> str:
+    """Each fund's cash and balance, so a fund that later breaks shows where it was going."""
+    from ledger.books import close, funds
+
+    with system_access("simulation lookup"):
+        if funds.books_start() is None:
+            return "no books yet"
+        positions = close.fund_positions(day)
+    return "; ".join(
+        f"{fund} cash {pos['cash']} balance {pos['balance']} cents"
+        for fund, pos in positions.items()
+    )
 
 
 def default_start(months: int, today: datetime.date | None = None) -> datetime.date:
@@ -369,6 +384,7 @@ class Engine:
                         f"{len(run.failures)} break(s), {len(run.errors)} error(s), "
                         f"{(time.perf_counter() - run.started) / 60:.1f} min"
                     )
+                    self.log(f"  funds: {fund_words(day)}")
                     self.month_end(day)
                     if months_done in o.snapshots:
                         self.snapshot(months_done)

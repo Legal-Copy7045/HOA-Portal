@@ -125,6 +125,12 @@ def _counts() -> dict[str, int]:
             table = model._meta.db_table
             cursor.execute(f"SELECT count(*) FROM {connection.ops.quote_name(table)}")  # nosec B608
             out[table] = cursor.fetchone()[0]
+        # "Posted outside business hours" findings follow the wall clock the seed ran at
+        # (ledger.anomalies._off_hours), and the two seeds run minutes apart: a seed either
+        # side of the start of business hours finds a different number (#312). Every
+        # other finding still counts.
+        cursor.execute("SELECT count(*) FROM ledger_anomalyfinding WHERE rule <> 'off_hours'")
+        out["ledger_anomalyfinding"] = cursor.fetchone()[0]
     return out
 
 
@@ -144,6 +150,8 @@ def _files_readable() -> list[str]:
     return missing
 
 
+# Re-runs the whole demo seed (D-CI-HALF): on a pull request only when demo code changes.
+@pytest.mark.demo_rebuild
 def test_a_module_copy_holds_what_its_own_seed_would(django_db_setup, django_db_blocker):
     """The copy against a module's own seed, both from the run's migrated template:
     the same row count in every table, the same summary, every file readable."""

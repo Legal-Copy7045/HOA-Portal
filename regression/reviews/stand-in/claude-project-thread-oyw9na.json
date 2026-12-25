@@ -1,0 +1,115 @@
+{
+ "branch": "claude/project-thread-oyw9na",
+ "reviewed_commit": "201d893a7a1178cf26e2f81c7070778bc98d44a9",
+ "reviewed_at": "2026-12-21 20:12 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Ubuntu security updates row shows OK when unattended-upgrades has never run or is not installed",
+   "file": "core/updates_panel.py",
+   "line": 221,
+   "outcome": "catch-up",
+   "note": "low, pre-production",
+   "issue": "#419"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A weekly update timer that has never run is never reported as late",
+   "file": "core/updates_panel.py",
+   "line": 246,
+   "outcome": "catch-up",
+   "note": "low, pre-production",
+   "issue": "#419"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A hold lifted mid-run leaves the running script's compose command pointing at a deleted hold.yml: a successful update is reported as failed and the agent aborts before recording it",
+   "file": "infra/poc/lib.sh",
+   "line": 1194,
+   "outcome": "fixed",
+   "note": "a lifted hold.yml is rewritten as an empty compose file, never deleted (lib.sh guard_hold_clear); test_a_lifted_hold_stays_as_an_empty_compose_file_for_running_scripts"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A rolled-back or failed weekly run marks every host component as a problem, not only the one that went back",
+   "file": "core/updates_panel.py",
+   "line": 154,
+   "outcome": "catch-up",
+   "note": "low, pre-production",
+   "issue": "#419"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The Ubuntu row's 'other updates not installed' figure counts the security updates too",
+   "file": "core/updates_panel.py",
+   "line": 236,
+   "outcome": "catch-up",
+   "note": "low, pre-production",
+   "issue": "#419"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "host-updates.sh's way back re-runs `up -d` with the compose command built before a hold it caused, which can undo that hold",
+   "file": "infra/poc/host-updates.sh",
+   "line": 96,
+   "outcome": "catch-up",
+   "note": "low, pre-production",
+   "issue": "#419"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "New manual checks ask for things the code will not show: a rollback after the new version already connected, and names and a '?' that were renamed or removed",
+   "file": "regression/manual.yaml",
+   "line": 2492,
+   "outcome": "fixed",
+   "note": "fixed in the release branch"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Seven new tests match no catalogue entry, and the one-QR entry has no `since` and sits in the owner setup wizard catalogue",
+   "file": "regression/catalogue/server_updates.yaml",
+   "line": 12,
+   "outcome": "fixed",
+   "note": "fixed in the release branch"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The 'Out of date' tunnel message says to install the newest portal release even when it is already installed",
+   "file": "core/tunnel_status.py",
+   "line": 161,
+   "outcome": "catch-up",
+   "note": "low, pre-production",
+   "issue": "#419"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "docs/claude/deployment.md names the Docker report key hostpkg_docker; the code writes hostpkg_engine",
+   "file": "docs/claude/deployment.md",
+   "line": 18,
+   "outcome": "fixed",
+   "note": "fixed in the release branch"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "With HOA_CI_STATE_DIR shared, one runner's template-store prune can crash the other's",
+   "file": ".github/scripts/test_database.sh",
+   "line": 73,
+   "outcome": "catch-up",
+   "note": "low, pre-production",
+   "issue": "#419"
+  }
+ ]
+}

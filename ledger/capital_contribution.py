@@ -8,7 +8,8 @@ governing rules with their citation (``community/rules.py``, group Resale):
 
 * ``resale.capital_contribution_cents``: a fixed amount; when empty,
 * ``resale.capital_contribution_months``: that many months of the monthly
-  charge (``dues.monthly_cents``); neither set (or 0): no contribution;
+  charge in effect on the transfer date (``ledger.dues``); neither set
+  (or 0): no contribution;
 * ``resale.capital_contribution_fund``: always ``reserve`` (D-CAPRES, owner
   2026-12-12: never operating income); contributions recorded before then
   keep the fund they were recorded with (append-only);
@@ -42,6 +43,7 @@ interfund account.
 
 from __future__ import annotations
 
+import datetime
 import re
 from dataclasses import dataclass
 
@@ -114,6 +116,9 @@ class Terms:
     basis: str
     citation: str
     exemptions: tuple[tuple[str, str], ...]
+    # In months of the monthly amount: how many, and for a transfer on which day.
+    months: int = 0
+    on: datetime.date | None = None
 
     @property
     def fund_words(self) -> str:
@@ -128,15 +133,27 @@ def exemption_choices() -> tuple[tuple[str, str], ...]:
     return tuple((k, labels[k]) for k in chosen)
 
 
-def terms() -> Terms | None:
-    """The contribution a sale carries today, or None when the governing
-    rules set none."""
+def terms(on: datetime.date | None = None) -> Terms | None:
+    """The contribution a sale on that day (today when not given) carries, or
+    None when the governing rules set none. In months, it follows the monthly
+    amount in effect on the transfer date, so a sale recorded ahead of a
+    budget's change, or after it, charges what the page showed."""
+    months = None
     fixed, fixed_cite = rule_with_citation(AMOUNT_RULE)
     if fixed:
         amount, basis, citation = fixed, "fixed amount", fixed_cite
     else:
         months, months_cite = rule_with_citation(MONTHS_RULE)
-        dues, _dues_cite = rule_with_citation("dues.monthly_cents")
+        # From the adopted schedule (CodeRabbit sweep: a budget changes the
+        # schedule, not the starting rule).
+        from ledger.dues import current_amount, rate_for, this_month
+
+        # A sale dated before the first scheduled amount uses today's; a month the
+        # schedule sets to nothing stays at nothing (CodeRabbit, PR 463).
+        month = this_month(on)
+        dues = current_amount(month)
+        if not dues and rate_for(month.year, month.month) is None:
+            dues = current_amount()
         if not months or not dues:
             return None
         from community.terms import official_term
@@ -151,21 +168,82 @@ def terms() -> Terms | None:
     fund = "reserve"
     if fund not in FUND_WORDS:
         fund = "reserve"
-    return Terms(int(amount), fund, basis[:120], (citation or "")[:200], exemption_choices())
+    return Terms(
+        int(amount),
+        fund,
+        basis[:120],
+        (citation or "")[:200],
+        exemption_choices(),
+        months=int(months or 0),
+        on=on or timezone.localdate(),
+    )
 
 
-def certificate_text() -> str:
-    """The resale certificate's sentence (plain; the certificate bolds the
-    figures), or "" when there is no contribution."""
-    t = terms()
-    if t is None:
+def resale_date(expected: datetime.date | None) -> datetime.date:
+    """The transfer date a resale certificate states the contribution for:
+    the expected settlement, or today when it is not known or has passed."""
+    today = timezone.localdate()
+    return max(expected, today) if expected else today
+
+
+def date_words(t: Terms) -> str:
+    """For a contribution in months: the transfer date the stated amount is
+    for, and the amount after the next scheduled change ("" when fixed). The
+    buyer is charged the transfer date's amount, so the certificate says it."""
+    if not t.months or t.on is None:
         return ""
+    from django.utils.formats import date_format
+
+    from ledger import dues
+
+    words = f" This is the amount for a transfer on {date_format(t.on, 'F j, Y')}"
+    change = dues.next_change(t.on)
+    if change:
+        cents = t.months * (change["amount_cents"] or 0)
+        words += (
+            f"; for a transfer from {date_format(change['month'], 'F j, Y')} it is "
+            f"{format_cents(cents) if cents else 'nothing'}"
+        )
+    return words + "."
+
+
+def later_words(on: datetime.date | None = None) -> str:
+    """When a transfer on that day carries none because the schedule sets the monthly
+    amount to nothing, and a later scheduled amount brings the contribution back: the
+    certificate says so, since the closing may slip (catch-up #464 SIR-1031). "" otherwise."""
+    if terms(on) is not None:
+        return ""
+    months, cite = rule_with_citation(MONTHS_RULE)
+    if not months:
+        return ""
+    from django.utils.formats import date_format
+
+    from ledger import dues
+
+    on = on or timezone.localdate()
+    change = dues.next_change(on)
+    if not change or not change["amount_cents"]:
+        return ""
+    return (
+        f"No capital contribution is due for a transfer on {date_format(on, 'F j, Y')}; for a "
+        f"transfer from {date_format(change['month'], 'F j, Y')} the buyer pays the Association "
+        f"{format_cents(months * change['amount_cents'])} to the {FUND_WORDS['reserve']}"
+        f"{f' ({cite})' if cite else ''}."
+    )
+
+
+def certificate_text(on: datetime.date | None = None) -> str:
+    """The resale certificate's sentence for a transfer on that day (plain;
+    the certificate bolds the figures), or "" when there is no contribution."""
+    t = terms(on)
+    if t is None:
+        return later_words(on)
     cite = f" ({t.citation})" if t.citation else ""
     exempt = ", ".join(label.lower() for _k, label in t.exemptions)
     return (
         f"On the transfer of title the buyer pays the Association a capital contribution of "
         f"{format_cents(t.amount_cents)} ({t.basis}) to the {t.fund_words}{cite}. It is not an "
-        f"advance payment of assessments."
+        f"advance payment of assessments.{date_words(t)}"
         + (f" Transfers the board may exempt: {exempt}." if exempt else "")
     )
 
@@ -246,7 +324,7 @@ def record_on_transfer(
     transaction). None when the rules set no contribution."""
     if actor is not SYSTEM:
         require(actor, "ownership.manage")
-    t = terms()
+    t = terms(transfer_date)
     if t is None:
         return None
     method = method or ContributionMethod.CHARGE
@@ -363,25 +441,28 @@ def decide(
     from core import approval_rules
 
     require(actor, "capital_contribution.decide")
-    _refuse_own(actor, c, "decide", request)
+    waiting_only = "Only an exemption waiting for a decision can be decided."
+    if status(c) != "awaiting":  # before any check that couldn't help (#556)
+        raise ContributionError(waiting_only)
     note = " ".join((note or "").split())[:300]
     if not approve and not note:
         raise ContributionError("Say why the exemption is declined.")
+    _refuse_own(actor, c, "decide", request)
     alone = ""
     if c.recorded_by_id == actor.pk:
-        alone = approval_rules.alone(RULE, actor, request, started_at=c.created_at)
-        if not alone:
-            raise ContributionError(
-                approval_rules.refusal(
-                    RULE,
-                    "You recorded this transfer; another board member decides the exemption "
-                    "(two people).",
-                )
-            )
+        alone = approval_rules.finish_alone(
+            RULE,
+            actor,
+            request,
+            words="You recorded this transfer; another board member decides the exemption "
+            "(two people).",
+            error=ContributionError,
+            started_at=c.created_at,
+        )
     with transaction.atomic():
         locks.lock(CapitalContribution, c.pk)
         if c.method != ContributionMethod.EXEMPT or status(c) != "awaiting":
-            raise ContributionError("Only an exemption waiting for a decision can be decided.")
+            raise ContributionError(waiting_only)
         if alone:
             approval_rules.record_alone(
                 RULE, actor, request, "capital_contribution.decide", c, basis=alone

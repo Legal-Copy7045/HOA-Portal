@@ -432,7 +432,9 @@ def test_approving_an_invoice_needs_no_fresh_check(client):
     client.force_login(w["b2"])
     url = reverse("decisions")
     client.post(url, {"action": "review", f"choice_invoice_{w['invoice'].pk}": "approve"})
-    response = client.post(url, {"action": "confirm"})
+    response = client.post(
+        url, {"action": "confirm", "reviewed_list": client.session["decisions_batch"]["id"]}
+    )
     assert "reauthenticate" not in response["Location"]
     assert InvoiceApproval.objects.filter(invoice=w["invoice"], approver=w["b2"]).exists()
     assert AuditEvent.objects.filter(action="decisions.batch_submitted").exists()

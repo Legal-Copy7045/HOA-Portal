@@ -1,4 +1,6 @@
 import datetime
+import difflib
+import time
 
 from django import forms
 from django.contrib import messages
@@ -12,7 +14,7 @@ from audit.services import record_event
 from community.home_picker import HomeField
 from community.models import Lot
 from core import features, policy
-from documents import services
+from documents import add_document, add_places, services
 from documents.models import Category, Document, DocumentVersion, Folder, Visibility
 from documents.validation import download_filename
 
@@ -76,14 +78,19 @@ def _my_property(user) -> list:
 def library(request):
     policy.require(request.user, "document.view_owner")
     can_manage = policy.can(request.user, "document.manage")
+    added = add_document.from_request(request, "library")
     form = NewDocumentForm(request.POST or None, request.FILES or None, user=request.user)
+    if added is not None:
+        add_places.fill(form, added, "library")
     if request.method == "POST":
         policy.require(request.user, "document.manage")
         if form.is_valid():
+            data = form.cleaned_data
             try:
-                document = services.create_document(
-                    actor=request.user, request=request, **form.cleaned_data
-                )
+                with add_document.filing(added, actor=request.user, request=request) as step:
+                    data["file"] = data["file"] or step.file
+                    document = services.create_document(actor=request.user, request=request, **data)
+                    step.done(document)
             except services.DocumentError as exc:
                 form.add_error(None, str(exc))
             else:
@@ -133,6 +140,8 @@ def library(request):
         {
             "groups": groups,
             "form": form,
+            "added": added,
+            "can_add": policy.can(request.user, add_document.PERMISSION),
             "can_manage": can_manage,
             "folders": folders,
             "current": current,
@@ -362,7 +371,7 @@ def home_documents_save(request, pk):
     return redirect(target)
 
 
-ACCESS_ACTIONS = ("document.viewed", "document.downloaded")
+ACCESS_ACTIONS = ("document.viewed", "document.downloaded", "setup.scan_pages_viewed")
 ACCESS_LIMIT = 500
 
 
@@ -400,6 +409,10 @@ def access_history(request, pk):
 # risk of its own), so they are not compared.
 COMPARE_TYPES = frozenset({"text/plain", "text/csv"})
 COMPARE_MAX_BYTES = 512 * 1024
+# Comparing costs about lines x lines, and more when lines repeat: both are bounded.
+COMPARE_MAX_LINES = 5000
+COMPARE_MAX_MATCHES = 1_000_000
+COMPARE_SECONDS = 5  # equal lines spread through both versions take long within those bounds
 
 
 def comparable(version) -> bool:
@@ -419,14 +432,44 @@ def _text(version) -> list[str] | None:
     return raw.decode("utf-8", errors="replace").splitlines()
 
 
-def side_by_side(a: list[str], b: list[str]) -> list[dict]:
-    """Rows of the old and new line with their numbers and the kind of
-    change, from difflib (the template escapes everything)."""
-    import difflib
+def _quick_to_compare(a: list[str], b: list[str]) -> bool:
+    """Few enough lines, and few enough pairs of equal ones, that difflib finds each
+    longest match in a moment (``side_by_side`` bounds the whole)."""
+    from collections import Counter
 
+    if max(len(a), len(b)) > COMPARE_MAX_LINES:
+        return False
+    in_b = Counter(b)
+    return sum(n * in_b[line] for line, n in Counter(a).items()) <= COMPARE_MAX_MATCHES
+
+
+class _TooLong(Exception):
+    """The comparison did not finish within ``COMPARE_SECONDS``."""
+
+
+class _TimedMatcher(difflib.SequenceMatcher):
+    """Gives up after ``COMPARE_SECONDS``. difflib looks for one longest match at a time,
+    and ``_quick_to_compare`` bounds each of those."""
+
+    stop_at = float("inf")
+
+    def find_longest_match(self, *args, **kwargs):
+        if time.monotonic() > self.stop_at:
+            raise _TooLong
+        return super().find_longest_match(*args, **kwargs)
+
+
+def side_by_side(a: list[str], b: list[str]) -> list[dict] | None:
+    """Rows of the old and new line with their numbers and the kind of
+    change, from difflib (the template escapes everything). None when it takes too long."""
     rows = []
-    matcher = difflib.SequenceMatcher(a=a, b=b, autojunk=False)
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+    matcher = _TimedMatcher(a=a, b=b, autojunk=False)
+    matcher.stop_at = time.monotonic() + COMPARE_SECONDS
+    try:
+        changes = matcher.get_opcodes()
+    except _TooLong:
+        return None
+    for tag, i1, i2, j1, j2 in changes:
         old, new = a[i1:i2], b[j1:j2]
         for k in range(max(len(old), len(new))):
             rows.append(
@@ -466,8 +509,10 @@ def compare(request, pk):
     old = pick("a", older[0] if older else versions[-1].number)
     old_text, new_text = _text(old), _text(new)
     rows = None
-    if old_text is not None and new_text is not None:
+    readable = old_text is not None and new_text is not None
+    if readable and _quick_to_compare(old_text, new_text):
         rows = side_by_side(old_text, new_text)
+    if rows is not None:
         record_event(
             "document.compared",
             request=request,
@@ -484,6 +529,7 @@ def compare(request, pk):
             "old": old,
             "new": new,
             "rows": rows,
+            "too_long": readable and rows is None,
             "changed": sum(1 for r in rows or [] if r["kind"] != "same"),
         },
     )

@@ -19,6 +19,7 @@ import re
 from django.urls import reverse
 
 from core.money import format_cents, parse_cents
+from core.scoping import system_access
 from payments import checkout as flow
 from payments import costs
 from payments import services as fees
@@ -68,6 +69,44 @@ def _button(option: str, info: dict | None) -> str:
     return f"Set up {word.lower()} auto-pay"
 
 
+NO_YEARLY_WORDS = (
+    "A sale of this home is on record, so a yearly payment can't be set up. You can pay month "
+    "by month until the sale."
+)
+
+
+def ending(user, lot, *, online: bool = False) -> dict | None:
+    """While online payments (or automatic payments alone) are off: what a payer can still
+    end, automatic payments and the account's saved bank (D-SWEEP-LEFTOVERS). None with
+    neither, or for someone who may not pay for the home."""
+    from payments import autopay as auto
+    from payments import saved_bank
+    from payments.providers import config
+
+    may_pay = lot.pk in flow.payable_lot_ids(user)
+    if not may_pay or (online and auto.autopay_enabled()):
+        return None
+    with system_access("my account: what can be ended while payments are off"):
+        account = auto._current_account(lot.pk)
+        if account is None:
+            return None
+        status = auto.state(account.pk).status
+        bank = None if online else saved_bank.current(account.pk)  # else in the panel
+    if status == auto.OFF and bank is None:
+        return None
+    cfg = config()
+    return {
+        "lot": lot,
+        "anchor": anchor(lot.pk),
+        "online": online,
+        "autopay": status != auto.OFF,
+        "paused": status == auto.PAUSED,
+        "bank_label": saved_bank.label(bank) if bank is not None else "",
+        # With no usable key the portal can't ask Stripe to let go of it.
+        "at_provider": cfg.available or cfg.held,
+    }
+
+
 def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict:
     """What the Make a Payment section shows for one home. ``state`` carries
     a quote or an error from a posted form (``quote``, ``error``, ``amount``,
@@ -79,6 +118,18 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
     year = auto.yearly_cents()
     due = flow.payable_cents(lot.pk)
     info = autopay_info
+    # Release 0.155 stand-in SIR-506: no one-time Pay before the portal's
+    # first charge (checkout refuses it; My account says nothing is due yet).
+    from ledger import go_live
+    from ledger.accounts import current_account_id
+
+    first = go_live.before_first_charge()
+    # A yearly payment can't be set up once a sale is on record (#411); one that
+    # is on keeps its button, to stop it.
+    account = current_account_id(lot.pk)
+    yearly_on = bool(info and info["status"] != "off" and info["schedule"] == ANNUAL)
+    with system_access("make a payment: a sale on record"):
+        no_yearly = account is not None and not yearly_on and auto._sale_ahead(account)
     out = {
         "lot": lot,
         "anchor": anchor(lot.pk),
@@ -95,6 +146,7 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
         "buttons": [
             {"option": o, "label": _button(o, info), "url": option_url(lot.pk, o)}
             for o in ((PAY, MONTHLY, ANNUAL) if info is not None else (PAY,))
+            if not (o == PAY and first) and not (o == ANNUAL and no_yearly)
         ],
         "disclosure": fees.disclosure(),
         # Truthy only when a credit card payment can carry a surcharge.
@@ -109,7 +161,15 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
         # Owner 2026-12-10: "include special assessments" opened from a notice.
         "include": request.GET.get("include") == "1",
     }
-    if option == PAY:
+    if first:
+        # Release 0.155 stand-in SIR-951: a Pay link from elsewhere (dashboard,
+        # My items, the sidebar) lands here and reads why there is no Pay.
+        out["first_charge_words"] = go_live.nothing_due_words(first)
+    if option == ANNUAL and no_yearly:
+        option = out["option"] = ""
+        if info is not None:
+            out["no_yearly_words"] = NO_YEARLY_WORDS
+    if option == PAY and not first:
         out.update(_one_time(request, lot, due, **state))
         out.update(_pay_options(out.get("quote"), out["saved_bank"]))
     elif option in AUTOPAY_OPTIONS and info is not None:

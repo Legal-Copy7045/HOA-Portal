@@ -99,6 +99,18 @@ class AlreadyConfirmed(Exception):
     """This Confirm was already recorded (a double post, BUG-005)."""
 
 
+def already_confirmed(token: str) -> bool:
+    """Whether the Confirm with this one-time token recorded its transfer."""
+    from audit.models import AuditEvent
+
+    return (
+        bool(token)
+        and AuditEvent.objects.filter(
+            action="transfer_flow.confirmed", metadata__confirm_ref=token_ref(token)
+        ).exists()
+    )
+
+
 class TransferFlowError(ValueError):
     """Safe to show to the board."""
 
@@ -420,6 +432,15 @@ def _existing(ids) -> list[Person]:
     return [found[i] for i in ids if i in found]
 
 
+def _contribution_cents(on, *, continuing) -> int | None:
+    """What Confirm would charge the buyers today for a transfer on that day
+    (None: nothing; a household carrying on pays nothing)."""
+    from ledger.services import capital_contribution_terms
+
+    terms = None if continuing else capital_contribution_terms(on)
+    return terms.amount_cents if terms else None
+
+
 def plan(lot, data: dict) -> dict:
     """The review: who loses access and is told how, who is invited and how.
     Nothing is recorded."""
@@ -474,7 +495,7 @@ def plan(lot, data: dict) -> dict:
         )
     from ledger.services import capital_contribution_terms
 
-    terms = capital_contribution_terms()
+    terms = capital_contribution_terms(on)  # what Confirm charges
     contribution = data["sale"].get("contribution") or {}
     return {
         "date": on,
@@ -555,22 +576,21 @@ def complete(
     on = _date(data)
     ref = token_ref(token) if token else ""
     with transaction.atomic():
-        from audit.models import AuditEvent
-
         with system_access("transfer: lock the home"):
             Lot.objects.select_for_update().filter(pk=lot.pk).first()
-        if (
-            ref
-            and AuditEvent.objects.filter(
-                action="transfer_flow.confirmed", metadata__confirm_ref=ref
-            ).exists()
-        ):
+        if already_confirmed(token):
             raise AlreadyConfirmed()
         current = _current(lot, on)
         seen = data.get("owners_seen")
         if seen is not None and sorted({o.person_id for o in current}) != sorted(seen):
             raise TransferFlowError(
                 "The owners of this home changed since you opened the review: check it again."
+            )
+        if "contribution_seen" in data and data["contribution_seen"] != _contribution_cents(
+            on, continuing={o.person_id for o in current} & set(data["existing"])
+        ):
+            raise TransferFlowError(
+                "The capital contribution changed since you opened the review: check it again."
             )
         if any(_email_on_record(n.get("email")) for n in data["new"]):
             raise TransferFlowError(
@@ -581,6 +601,14 @@ def complete(
         owners = _existing(data["existing"]) + new_people
         if len(owners) != len(data["existing"]) + len(new_people):
             raise TransferFlowError("Someone you chose is no longer in the portal: go back.")
+        # Refused here, before the sale is recorded, never halfway through the finish.
+        staying = {o.person_id for o in current}
+        _check_follow_ups(
+            actor,
+            invites=invite and any(buyer_how(p) == "email" for p in owners if p.pk not in staying),
+            choices=choices,
+            forwarding=forwarding,
+        )
         created = services.transfer_lot(
             lot,
             new_owners=owners,
@@ -719,6 +747,28 @@ def _email_on_record(email) -> bool:
             Person.objects.filter(email__iexact=email).exists()
             or User.objects.filter(email__iexact=email).exists()
         )
+
+
+def _check_follow_ups(actor, *, invites, choices, forwarding) -> None:
+    """The steps chosen for after the sale need their own permissions."""
+    if invites and not can(actor, "invite.send"):
+        raise TransferFlowError(
+            "The Board permissions don't let you send invitations: clear \u201cInvite the new "
+            "owners now\u201d and ask a board member who may to invite them."
+        )
+    kept = [(c or {}).get("address") for c in (choices or {}).values()]
+    kept += list((forwarding or {}).values())
+    if any((a or "").strip() for a in kept) and not can(actor, "person.manage"):
+        raise TransferFlowError(
+            "The Board permissions don't let you change a person's mailing address: leave the "
+            "forwarding address empty and ask a board member who may to record it."
+        )
+
+
+def out_of_date(data: dict) -> None:
+    """The sale or the new owners changed: a review opened before can't confirm this."""
+    if data.get("token"):
+        data["token"] = new_token()
 
 
 def _invite(lot, buyers, *, invite: bool, actor, request) -> list[dict]:

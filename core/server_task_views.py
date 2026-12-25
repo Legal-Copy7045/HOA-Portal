@@ -76,9 +76,9 @@ def server_tasks(request):
     # D-SYSADMIN (owner 2026-12-18): the tasks live on System administration's
     # area pages; the board, which reads them without health figures (D9),
     # lands on Task history.
-    if policy.can(request.user, "system.view_status"):
-        return redirect("sysadmin_home")
-    return redirect("sysadmin_area", slug="history")
+    from core import sysadmin
+
+    return redirect(sysadmin.home_url(request.user))
 
 
 def tasks_context(request) -> dict:
@@ -565,8 +565,12 @@ def system_restart(request):
 
 
 def _system_restart(request):
+    from core import busy
+
     if request.method == "POST":
         try:
+            if why := busy.refusal(request, "The portal was not restarted"):
+                raise host_tasks.HostTaskRefused(why)
             host_tasks.request_task(
                 request.user,
                 HostTask.Kind.RESTART_APP,
@@ -589,6 +593,7 @@ def _system_restart(request):
         request,
         "core/system_restart.html",
         {
+            "busy_now": busy.current(request),
             "confirm_text": host_tasks.RESTART_CONFIRM_TEXT,
             "confirm_value": host_tasks.RESTART_CONFIRM_VALUE,
             "current": HistoryRow(status) if status else None,

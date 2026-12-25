@@ -31,7 +31,7 @@
     {% if can_post %}<form method="post" action="{% url 'special_assessment_action' sa.pk 'post' %}">{% csrf_token %}<button type="submit" class="secondary">Post installments due now</button></form>{% endif %}
     {% if can_late_fee %}<form method="post" action="{% url 'special_assessment_action' sa.pk 'latefees' %}" data-confirm="Post the late fee on every installment still open after the grace period?">{% csrf_token %}<button type="submit" class="secondary">Post late fees</button></form>{% endif %}
   </div>
-  {% if can_levy and first_cancellable <= sa.installments %}<details class="panel"><summary>Cancel future installments</summary><div class="panel-body">
+  {% if can_cancel and first_cancellable <= sa.installments %}<details class="panel"><summary>Cancel future installments</summary><div class="panel-body">
     <p class="small">Installments not yet posted stop. Charges already posted stay; correct one only by a reversal on the home's account.</p>
     <form method="post" action="{% url 'special_assessment_action' sa.pk 'cancel' %}" class="form-grid" data-confirm="{% acting_confirm "Cancel these installments? They will not post on any account." %}">{% csrf_token %}
       <div class="field"><label for="from-number">From installment</label><input id="from-number" name="from_number" type="number" min="{{ first_cancellable }}" max="{{ sa.installments }}" value="{{ first_cancellable }}"></div>

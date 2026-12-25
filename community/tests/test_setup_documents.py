@@ -34,6 +34,13 @@ from documents.models import Category, Document, Folder, Visibility
 
 pytestmark = pytest.mark.django_db
 
+
+@pytest.fixture(autouse=True)
+def paid_plan():
+    with mock.patch("core.ai.paid_key", return_value=True):
+        yield
+
+
 QUOTE = "A late fee of $25.00 is charged when an assessment is more than 15 days late"
 DECLARATION = [
     ("heading", "Declaration of Covenants (FICTIONAL TEST)"),

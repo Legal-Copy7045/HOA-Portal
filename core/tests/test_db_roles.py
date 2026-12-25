@@ -38,6 +38,23 @@ def test_registered_append_only_table_loses_update_and_delete(settings):
         db_roles._APPEND_ONLY_TABLES.discard("core_test_append_only")
 
 
+@pytest.mark.django_db
+def test_the_revokes_hold_under_another_search_path(settings):
+    """#422 SIR-519: with another schema first, the lookups found no table and
+    the revokes were skipped silently."""
+    role = settings.DB_APP_ROLE
+    table = sorted(db_roles.no_delete_tables() - db_roles.append_only_tables())[0]
+    with connection.cursor() as cursor:
+        cursor.execute(f'GRANT DELETE ON TABLE public."{table}" TO "{role}"')
+        cursor.execute("CREATE SCHEMA other_first")
+        cursor.execute("SET LOCAL search_path TO other_first, public")
+        cursor.execute("SELECT current_schema()")
+        assert cursor.fetchone() == ("other_first",)
+    db_roles.apply_runtime_grants()
+    assert not _privilege(role, f'public."{table}"', "DELETE")
+    assert _privilege(role, f'public."{table}"', "SELECT")
+
+
 def test_grants_are_noop_without_role(settings):
     settings.DB_APP_ROLE = ""
     assert db_roles.apply_runtime_grants() is False

@@ -1,37 +1,38 @@
 {# Local override of allauth's MFA page (UX review #2): the guided setup's step 2 while #}
 {# the account has no passkey or app, otherwise the "Sign-in and security" page. #}
-{% extends "allauth/layouts/base.html" %}
+{% extends "allauth/layouts/manage.html" %}
 {% load portal phone_signin signin %}
 {% block head_title %}{% if signin_setup %}Set up your sign-in{% else %}Sign-in and security{% endif %}{% endblock head_title %}
 {% block content %}
 {% if signin_setup.step == 2 %}
   {% include "accounts/_setup_steps.html" with steps=signin_setup.steps %}
   {% if signin_setup.passwordless %}
-  <h1>How would you like to sign in?</h1>
+  <h1><span{% clarity_unmask %}>How would you like to sign in?</span></h1>
   <p>No password to remember. Pick whichever suits you; you can add another later.</p>
   {% else %}
   <h1>Add a second way to prove it's you</h1>
   <p>Your password alone never opens your account. Pick one:</p>
   {% endif %}
   <div class="setup-choices">
-    <a class="btn block setup-main" href="{% url 'mfa_add_webauthn' %}">{% icon "key" %}<span>A passkey</span></a>
+    <a class="btn block setup-main" href="{% url 'mfa_add_webauthn' %}">{% icon "key" %}<span{% clarity_unmask %}>A passkey</span></a>
     <p class="small muted">Your fingerprint, face or screen lock. No codes at all.</p>
-    <a class="btn secondary block" href="{% url 'mfa_activate_totp' %}">An authenticator app</a>
+    <a class="btn secondary block" href="{% url 'mfa_activate_totp' %}"{% clarity_unmask %}>An authenticator app</a>
     <p class="small muted">We email you a sign-in code, then you type the one your app shows.</p>
     {% phone_signin_state as phone %}{% if phone.offered %}
-    <a class="btn secondary block" href="{% url 'mfa_phone_setup' %}" data-testid="phone-signin-option">A code by text</a>
+    <a class="btn secondary block" href="{% url 'mfa_phone_setup' %}" data-testid="phone-signin-option"{% clarity_unmask %}>A code by text</a>
     <p class="small muted">We email you a sign-in code, then text you one. Or we can call and read it out.</p>{% elif phone.golive %}
     <p class="small muted" data-testid="phone-signin-golive">{{ phone.golive_words }}</p>{% endif %}
   </div>
   <div class="setup-foot">
   <details>
-    <summary>What's this?</summary>
+    <summary{% clarity_unmask %}>What's this?</summary>
     <p class="small">A <strong>passkey</strong> is a secure key your phone or computer keeps for this portal. You unlock it the way you unlock your device: fingerprint, face or PIN. It can't be guessed or phished, and there's nothing to remember.</p>
     <p class="small">An <strong>authenticator app</strong> (for example Google Authenticator, Microsoft Authenticator, or your password manager) shows a short code you type after your emailed sign-in code or password.</p>
     <p class="small">An emailed sign-in code never counts on its own: you always need your passkey, app or text code too.</p>
   </details>
   <form method="post" action="{% url 'account_logout' %}" class="setup-signout" data-confirm="Sign out now? Without a passkey or app you can't sign back in: the board would need to send you a new setup link.">{% csrf_token %}<button type="submit" class="link">Sign out</button></form>
   </div>
+  {% include "partials/clarity_note.html" %}
 {% elif signin_setup.step == 3 %}
   {% include "accounts/_setup_steps.html" with steps=signin_setup.steps %}
   <h1>Last step: save your recovery codes</h1>
@@ -61,8 +62,10 @@
       <p class="muted small" data-testid="phone-signin-golive">{{ phone.golive_words }}</p></section>
     {% elif phone.offered or phone.row %}
     <section class="card" data-testid="phone-signin-card"><h2>{% icon "send" %} Codes by phone</h2>
-      {% if phone.row %}<p class="muted small"><span class="badge tone-success">On</span> We text or call you with a code after your password{% if authenticators.webauthn or authenticators.totp %} (not used while you have a passkey or app){% endif %}.</p>
-        <div class="form-actions">{% if phone.offered %}<a class="btn secondary" href="{% url 'mfa_phone_setup' %}">Change number</a>{% endif %}
+      {% if phone.row and phone.not_for_role %}<p class="muted small" data-testid="phone-not-for-role">{{ phone.role_words }}</p>
+        {% if phone.can_remove %}<div class="form-actions"><form method="post" action="{% url 'mfa_phone_remove' %}">{% csrf_token %}<button type="submit" class="secondary">Turn off</button></form></div>{% endif %}
+      {% elif phone.row %}<p class="muted small"><span class="badge tone-success">On</span> We text or call you with a code after your password{% if authenticators.webauthn or authenticators.totp %} (not used while you have a passkey or app){% endif %}.</p>
+        <div class="form-actions">{% if phone.can_change %}<a class="btn secondary" href="{% url 'mfa_phone_setup' %}">Change number</a>{% endif %}
         {% if phone.can_remove %}<form method="post" action="{% url 'mfa_phone_remove' %}">{% csrf_token %}<button type="submit" class="secondary">Turn off</button></form>{% endif %}</div>
       {% else %}<p class="muted small">Not set up. The simplest option: a code by text or phone call each time. Less safe than a passkey or an app.</p>
         <div class="form-actions"><a class="btn secondary" href="{% url 'mfa_phone_setup' %}">Set up codes by phone</a></div>{% endif %}

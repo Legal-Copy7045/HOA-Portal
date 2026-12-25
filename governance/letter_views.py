@@ -1,5 +1,8 @@
 """The Annual Board Letter pages (D128): board only (``letter.manage``).
 
+It is one type of board letter (D-LETTER-TYPES, owner 2026-12-22): the Board
+letters page lists it, and New letter there leads to the start page here.
+
 Owners read the published letter in Documents ("Annual letters") and on
 their dashboard; they never open these pages.
 """
@@ -14,7 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from core import background, policy
+from core import approval_rules, background, features, policy
 from governance import letter_draft, letter_facts
 from governance import presidents_letter as service
 from governance.models_letter import (
@@ -74,29 +77,37 @@ def presidents_letters(request):
             return redirect("presidents_letter", pk=letter.pk)
     latest = letter_facts.latest_closed_year()
     skipped = service.skipped_years()
-    letters = list(PresidentsLetter.objects.unscoped("annual board letter: board letters").all())
-    for letter in letters:
-        letter.skip = skipped.get(letter.fiscal_year)
-    started = {letter.fiscal_year for letter in letters}
+    started = set(
+        PresidentsLetter.objects.unscoped("annual board letter: board letters").values_list(
+            "fiscal_year", flat=True
+        )
+    )
     return render(
         request,
         "governance/presidents_letters.html",
         {
-            "letters": letters,
-            # Not sending a year with no letter started (a started one shows its row).
-            "skipped_unstarted": [
-                s for y, s in sorted(skipped.items(), reverse=True) if y not in started
-            ],
+            "skipped": [s for _y, s in sorted(skipped.items(), reverse=True)],
+            "started": started,
             "skip_years": _skip_years(skipped),
             "skip_error": skip_error,
             "skip_reason": skip_reason,
             # A year marked as not sent is not offered until it is sent after all.
-            "years": [y for y in letter_facts.year_choices() if y not in skipped],
+            "years": [
+                {"year": y, "started": y in started}
+                for y in letter_facts.year_choices()
+                if y not in skipped
+            ],
+            "other_type": _other_type(request),
             "default_year": latest,
             "latest_closed": latest if latest is not None and service.year_closed(latest) else None,
             "error": error,
         },
     )
+
+
+def _other_type(request) -> bool:
+    """May this person also write a letter to a person or company here?"""
+    return features.enabled("esign", request) and policy.can(request.user, "letters.write")
 
 
 def _skip_years(skipped: dict) -> list[int]:
@@ -137,8 +148,16 @@ def _context(request, letter: PresidentsLetter, **extra) -> dict:
         "headings": letter_draft.HEADINGS,
         "published": published,
         "verified": service.verify(published) if published else None,
+        # The sender too, when the approval rule lets them finish alone
+        # (setup mode, a one-person rule; CodeRabbit sweep). The service
+        # still checks the fallback and the fresh check.
         "can_approve": policy.can(request.user, "letter.approve")
-        and letter.sent_for_approval_by_id != request.user.pk,
+        and (
+            letter.sent_for_approval_by_id != request.user.pk
+            or approval_rules.starter_could_finish(
+                service.APPROVE_RULE, request.user, started_at=letter.sent_for_approval_at
+            )
+        ),
         "is_signer": person is not None and person.user_id == request.user.pk,
         "year_closed": service.year_closed(letter.fiscal_year),
         "skip": skip,
@@ -170,6 +189,14 @@ ACTIONS = (
 )
 
 
+def _refuse_if_changed(letter, post) -> None:
+    """Each form carries when the letter it shows was last changed: a step from a page
+    opened before someone else's edit never approves, sends or replaces that edit."""
+    seen = post.get("seen", "")
+    if seen and seen != letter.updated_at.isoformat():
+        raise service.LetterError(service.CHANGED_MESSAGE)
+
+
 @login_required
 @require_POST
 def presidents_letter_action(request, pk, action):
@@ -178,6 +205,7 @@ def presidents_letter_action(request, pk, action):
         raise Http404
     post, user = request.POST, request.user
     try:
+        _refuse_if_changed(letter, post)
         if action == "facts":
             values, removed = {}, []
             for section in letter.facts.get("sections", []):
@@ -293,6 +321,10 @@ def presidents_letter_action(request, pk, action):
         if action == "save":  # keep what was typed
             letter.title, letter.body = post.get("title", ""), post.get("body", "")
         ctx = _context(request, letter, error=str(exc), error_action=action)
+        if action == "save" and str(exc) == service.CHANGED_MESSAGE:
+            # The typed text still belongs to the older letter: pressing Save again is
+            # refused too, never written over the other person's.
+            ctx["typed_on"] = post.get("seen") or "older"
         if action == "draft":
             ctx["posted_notes"] = post.get("notes", "")
         if action == "skip":
@@ -317,6 +349,7 @@ def _sign(request, letter):
     error = service.SKIPPED_MESSAGE if service.skip_for(letter.fiscal_year) else ""
     if request.method == "POST":
         try:
+            _refuse_if_changed(letter, request.POST)
             service.sign_and_publish(letter, actor=request.user, request=request)
         except service.LetterError as exc:
             error = str(exc)

@@ -33,6 +33,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
 
 FEATURE = "claude_connector"
@@ -55,6 +56,7 @@ CALLS_PER_DAY = 600
 TOKEN_REQUESTS_PER_HOUR = 30
 TOKEN_REQUESTS_PER_IP_HOUR = 60
 CONSENTS_PER_HOUR = 5
+MAX_STATE = 500
 PKCE_VERIFIER = re.compile(r"[A-Za-z0-9\-._~]{43,128}")
 PKCE_CHALLENGE = re.compile(r"[A-Za-z0-9\-_]{43}")
 CLIENT_ID = re.compile(r"hoa-[A-Za-z0-9_-]{20,60}")
@@ -188,7 +190,7 @@ def make_client(user, *, request=None):
     first). Any earlier client ID and its connections end."""
     from accounts.models import ConnectorClient, ConnectorGrant
     from audit.services import record_event
-    from core import fresh_mfa, policy
+    from core import fresh_mfa, locks, policy
 
     policy.require(user, "connector.use")
     fresh_mfa.require(request)
@@ -197,6 +199,7 @@ def make_client(user, *, request=None):
         raise OAuthError("access_denied", "The Claude connector is switched off.", 403)
     now = timezone.now()
     with transaction.atomic():
+        locks.lock(ConnectorClient, user.pk)  # a double click makes one client ID
         old = list(
             ConnectorClient.objects.for_user(user).filter(user=user, revoked_at__isnull=True)
         )
@@ -268,6 +271,9 @@ def check_authorize(params, user) -> AuthorizeRequest:
             "Claude connector page.",
             400,
         )
+    if len(str(params.get("state", ""))) > MAX_STATE:
+        # Never cut: Claude would not know its own value back.
+        raise OAuthError("invalid_request", "The state value is too long.", 400)
     if params.get("response_type") != "code":
         raise OAuthError("unsupported_response_type", "Only response_type=code.", 302)
     if params.get("code_challenge_method") != "S256" or not PKCE_CHALLENGE.fullmatch(
@@ -282,7 +288,7 @@ def check_authorize(params, user) -> AuthorizeRequest:
     return AuthorizeRequest(
         client=client,
         redirect_uri=redirect_uri,
-        state=str(params.get("state", ""))[:500],
+        state=str(params.get("state", "")),
         code_challenge=params["code_challenge"],
         scopes=scopes,
         resource=resource_url(),
@@ -333,6 +339,12 @@ def _token_response(grant, access: str, refresh: str) -> dict:
         "refresh_token": refresh,
         "scope": grant.scope,
     }
+
+
+def _refresh_token(family: str) -> str:
+    """A refresh token: the connection's own unguessable part, kept through every
+    replacement so an earlier token is known again, then a new secret."""
+    return f"{family}.{secrets.token_urlsafe(32)}"
 
 
 def _limit_token_requests(client_id: str, request) -> None:
@@ -396,7 +408,8 @@ def exchange_code(params, *, request=None) -> dict:
                 metadata={"step": "code"},
             )
             return OAuthError("invalid_grant", "This person may not connect Claude now.")
-        access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        family = secrets.token_urlsafe(16)
+        access, refresh = secrets.token_urlsafe(32), _refresh_token(family)
         now = timezone.now()
         grant = ConnectorGrant.objects.create(
             client=row.client,
@@ -409,6 +422,7 @@ def exchange_code(params, *, request=None) -> dict:
             access_hash=token_hash(access),
             access_expires_at=now + timedelta(seconds=ACCESS_SECONDS),
             refresh_hash=token_hash(refresh),
+            family_hash=token_hash(family),
             session_generation=row.session_generation,
         )
         record_event(
@@ -430,24 +444,18 @@ def exchange_code(params, *, request=None) -> dict:
 
 def refresh_tokens(params, *, request=None) -> dict:
     """grant_type=refresh_token: a new access token and a new refresh token;
-    the old refresh token is dead from now on (OAuth 2.1 rotation)."""
+    the old refresh token is dead from now on (OAuth 2.1 rotation). Any earlier
+    one of the connection used again ends it, however many came after it."""
     from accounts.models import ConnectorGrant
     from audit.services import record_event
 
     client_id = params.get("client_id", "")
     _limit_token_requests(client_id, request)
-    presented = token_hash(params.get("refresh_token", ""))
+    token = params.get("refresh_token", "")
+    presented = token_hash(token)
+    family = token_hash(token.partition(".")[0])
 
     def locked():
-        reused = (
-            ConnectorGrant.objects.unscoped("Claude connector: a reused refresh token")
-            .select_for_update()
-            .filter(previous_refresh_hash=presented, ended_at__isnull=True)
-            .first()
-        )
-        if reused is not None:
-            _end(reused, ConnectorGrant.Ended.REFRESH_REUSED, request=request)
-            return OAuthError("invalid_grant", "This refresh token was already used.")
         grant = (
             ConnectorGrant.objects.unscoped("Claude connector: the refresh token is the credential")
             .select_for_update()
@@ -456,12 +464,12 @@ def refresh_tokens(params, *, request=None) -> dict:
             .first()
         )
         if grant is None:
-            # Two requests with one refresh token at once: the second waited on
-            # the first's row lock, which replaced the token; that is reuse too.
+            # Not the connection's current token, but one of its own: an earlier
+            # one, or one that another request replaced while this one waited.
             reused = (
                 ConnectorGrant.objects.unscoped("Claude connector: a reused refresh token")
                 .select_for_update()
-                .filter(previous_refresh_hash=presented, ended_at__isnull=True)
+                .filter(family_hash=family, ended_at__isnull=True)
                 .first()
             )
             if reused is not None:
@@ -481,15 +489,14 @@ def refresh_tokens(params, *, request=None) -> dict:
         if problem:
             _end(grant, problem, request=request)
             return OAuthError("invalid_grant", "This connection has ended; connect again.")
-        access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        access = secrets.token_urlsafe(32)
+        refresh = _refresh_token(token.partition(".")[0])
         now = timezone.now()
-        grant.previous_refresh_hash = grant.refresh_hash
         grant.refresh_hash = token_hash(refresh)
         grant.access_hash = token_hash(access)
         grant.access_expires_at = min(now + timedelta(seconds=ACCESS_SECONDS), grant.expires_at)
         grant.save(
             update_fields=[
-                "previous_refresh_hash",
                 "refresh_hash",
                 "access_hash",
                 "access_expires_at",
@@ -785,6 +792,7 @@ def _tell_board_connected(user, grant) -> None:
 
     name = display_name(user)
     url = base_url() + "/account/claude/"
+    features_url = base_url() + reverse("feature_settings")
 
     def go():
         from comms.notify import mail_board
@@ -797,7 +805,8 @@ def _tell_board_connected(user, grant) -> None:
                 f"{name} connected Claude to the portal (read only). Claude can read what "
                 f"their board account can see, and nothing is changed. The connection lasts "
                 f"{CONNECTION_DAYS} days at most.\n\nAny board member can switch the Claude "
-                f"connector off on Features, which ends every connection at once.\n\n{url}"
+                f"connector off from the Features page, which ends every connection at once: "
+                f"{features_url}\n\nYour own Claude connector page: {url}"
             ),
             urgent=True,
             area="Keys, server and data",

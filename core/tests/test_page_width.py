@@ -8,6 +8,8 @@ wraps (the walkthrough checks each one: regression/walk_rules.js navWraps)."""
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 CSS = (ROOT / "static" / "css" / "site.css").read_text(encoding="utf-8")
 
@@ -43,7 +45,41 @@ def test_only_the_sign_in_layout_sets_the_page_class():
         for value in re.findall(r"{%\s*block content_class\s*%}(.*?){%\s*endblock", text):
             if value.strip():
                 found[str(path.relative_to(ROOT))] = value.strip()
-    assert found == {"templates/allauth/layouts/base.html": "narrow"}
+    assert found == {
+        "templates/allauth/layouts/base.html": "narrow",
+        # Signed-in account pages: normal width, narrow only as first-time setup steps.
+        "templates/allauth/layouts/manage.html": "{% if signin_setup %}narrow{% endif %}",
+    }
+
+
+def test_signed_in_security_pages_use_the_normal_width():
+    # Owner 2026-12-22 (Sign-in and security was 760 px): the signed-in account pages
+    # extend the manage layout, never the sign-in steps' narrow one.
+    for name in (
+        "mfa/index.html",
+        "mfa/totp/activate_form.html",
+        "mfa/webauthn/add_form.html",
+        "mfa/recovery_codes/index.html",
+        "accounts/phone_setup.html",
+        "accounts/phone_confirm.html",
+        "accounts/phone_reconfirm.html",
+    ):
+        text = (ROOT / "templates" / name).read_text(encoding="utf-8")
+        assert '{% extends "allauth/layouts/manage.html" %}' in text, name
+
+
+@pytest.mark.django_db
+def test_sign_in_and_security_renders_at_the_normal_width(client):
+    from django.urls import reverse
+
+    from community.tests.factories import make_member
+
+    member = make_member(board=True)
+    client.force_login(member)
+    response = client.get(reverse("mfa_index"))
+    assert response.status_code == 200
+    main = re.search(r'<main id="main" class="([^"]*)"', response.content.decode())
+    assert main and "narrow" not in main.group(1).split()
 
 
 def test_long_running_text_keeps_a_readable_line():

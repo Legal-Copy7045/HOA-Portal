@@ -34,6 +34,7 @@ PERMISSION = "system.helper_insights"
 KEEP_DAYS = 731
 PERIODS = (30, 90, 365)
 SMALL = 3  # a group of people smaller than this shows as "fewer than 3"
+UNANSWERED_SHOWN = 8  # groups of unanswered questions on the page; the rest on What people asked
 LOOK_AT = 3  # this many gaps, "Not helpful" taps or sends on a topic make it worth a look
 
 # (key, label, pattern). The first match wins, so the narrower topics come first.
@@ -139,7 +140,10 @@ OUTCOMES = (
     ("not_found", "Not in the documents"),
     ("failed", "Couldn't answer (service busy or an error)"),
 )
-AUDIENCES = (("resident", "Owners and residents"), ("board", "Board"), ("manager", "Manager"))
+# What ``assistant._audience`` records: the board and the manager together, since a kind with
+# one person in it would name them (#333). ``board`` and ``manager`` are older counts.
+AUDIENCES = (("resident", "Owners and residents"), ("staff", "Board and manager"))
+STAFF = ("staff", "board", "manager")
 DEVICES = (("phone", "On a phone"), ("computer", "On a computer"))
 GAPS = ("not_found", "failed")
 _PHONE = re.compile(r"Mobi|Android|iPhone|iPod", re.I)
@@ -174,6 +178,14 @@ def page_of(request) -> str:
         return "help"
     first = parts.path.strip("/").split("/", 1)[0]
     return _PAGE_BY_SEGMENT.get(first, "other")
+
+
+def helper_kept(key: str) -> str:
+    """The helper to keep on a stored question: none while only one or two people have it,
+    since it would tell who asked (#333 BUG-002)."""
+    if not key or _choices()["by_helper"].get(key, 0) < SMALL:
+        return ""
+    return key
 
 
 def helper_for(user, request=None) -> str:
@@ -230,8 +242,9 @@ def record_question(*, outcome: str, audience: str, topic: str, helper: str, req
     _count_safely(counts)
 
 
-def record_feedback(question, helpful: bool) -> None:
-    """A first "Helpful" or "Not helpful" tap, counted on the question's day."""
+def record_feedback(question, helpful: bool, *, helper: str = "") -> None:
+    """A first "Helpful" or "Not helpful" tap, counted on the question's day. ``helper``:
+    the asker's own now, where the question kept none (fewer than three people had it)."""
     word = "helpful" if helpful else "unhelpful"
     _count_safely(
         lambda: (
@@ -239,7 +252,7 @@ def record_feedback(question, helpful: bool) -> None:
             [
                 ("rated", word),
                 (f"topic_{word}", question.topic or OTHER[0]),
-                (f"helper_{word}", question.helper),
+                (f"helper_{word}", question.helper or helper),
             ],
         )
     )
@@ -342,10 +355,10 @@ def _choices() -> dict:
         by_helper[key] = by_helper.get(key, 0) + row["n"]
     asked = logins.filter(helper_asked=True)
     funnel = {
-        "asked": asked.count(),
-        "picked": asked.exclude(helper="").count(),
-        "kept": asked.filter(helper="").count(),
-        "not_yet": logins.filter(helper_asked=False).count(),
+        "asked": people_shown(asked.count()),
+        "picked": people_shown(asked.exclude(helper="").count()),
+        "kept": people_shown(asked.filter(helper="").count()),
+        "not_yet": people_shown(logins.filter(helper_asked=False).count()),
     }
     return {"by_helper": by_helper, "default": default, "funnel": funnel}
 
@@ -396,6 +409,10 @@ def _bars_svg(series: list[tuple[str, list[tuple[str, int]]]], colors: dict[str,
     )
 
 
+def _short(day: datetime.date, end: datetime.date, size: int) -> bool:
+    return (end - day).days + 1 < size
+
+
 def _day_series(w: Window):
     by_day = _by_day(w, "audience")
     buckets: list[tuple[str, list[tuple[str, int]]]] = []
@@ -403,7 +420,7 @@ def _day_series(w: Window):
     day = w.first
     while day <= w.last:
         end = min(day + datetime.timedelta(days=size - 1), w.last)
-        sums = {"resident": 0, "board": 0, "manager": 0}
+        sums = {"resident": 0}
         d = day
         while d <= end:
             for k, n in by_day.get(d, {}).items():
@@ -411,10 +428,14 @@ def _day_series(w: Window):
             d += datetime.timedelta(days=1)
         buckets.append(
             (
-                day.strftime("%b %-d"),
+                # A last, shorter stretch says how far it goes, never a whole week or month.
+                f"{day:%b} {day.day}"
+                + (
+                    f" ({(end - day).days + 1} days)" if size > 1 and _short(day, end, size) else ""
+                ),
                 [
                     ("resident", sums["resident"]),
-                    ("board", sums["board"] + sums["manager"]),
+                    ("board", sum(sums.get(k, 0) for k in STAFF)),
                 ],
             )
         )
@@ -541,9 +562,10 @@ def _months(today: datetime.date) -> dict:
     firsts.reverse()
     start = timezone.make_aware(datetime.datetime.combine(firsts[0], datetime.time.min))
     spent = dict.fromkeys(firsts, 0)
-    for at, micros in AIUsage.objects.filter(feature="assistant", at__gte=start).values_list(
-        "at", "cost_micros"
-    ):
+    # The nightly word learning is part of what the helper costs, though it answers nobody.
+    for at, micros in AIUsage.objects.filter(
+        feature__in=("assistant", "assistant_words"), at__gte=start
+    ).values_list("at", "cost_micros"):
         month = timezone.localtime(at).date().replace(day=1)
         if month in spent:
             spent[month] += micros
@@ -583,6 +605,7 @@ def _outcome_strip(outcome: dict[str, int], questions: int) -> list[dict]:
 
 def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
     """Everything the Helper insights page shows, for the last ``days`` days."""
+    from community.rules import rule
     from core import ai_usage, policy
 
     w = window(days, today)
@@ -601,9 +624,12 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
     gaps = now_totals.get("topic_gap", {})
     unhelpful_by_topic = now_totals.get("topic_unhelpful", {})
     sent_by_topic = now_totals.get("topic_sent", {})
+    # Question types, the ones it couldn't answer first (owner 2026-12-20: "It's more
+    # important I know what questions didn't get an answer than those that did").
     ranked = sorted(
-        (k for k in topic if k != OTHER[0]), key=lambda k: (-topic[k], TOPIC_LABELS.get(k, k))
-    )[:10]
+        topic, key=lambda k: (-gaps.get(k, 0), -topic[k], k == OTHER[0], TOPIC_LABELS.get(k, k))
+    )
+    top_topic = max([*topic.values(), 1])
     sparks = _sparks(w.last)
     # The kept questions' words are the board's to read (assistant.review, What people
     # asked); a sysadmin who is not on the board sees counts only (D9, release review).
@@ -616,6 +642,9 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
             "count": topic[k],
             "change": topic[k] - topic_before.get(k, 0),
             "answered": _pct(topic[k] - gaps.get(k, 0), topic[k]),
+            "not_answered": min(gaps.get(k, 0), topic[k]),
+            "answered_width": round(100 * (topic[k] - min(gaps.get(k, 0), topic[k])) / top_topic),
+            "gap_width": round(100 * min(gaps.get(k, 0), topic[k]) / top_topic),
             "unhelpful": unhelpful_by_topic.get(k, 0),
             "example": examples.get(k, ""),
             "spark": _spark_points(sparks.get(k, [0] * 8)),
@@ -623,18 +652,8 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
         for k in ranked
     ]
 
+    # Questions it couldn't answer have their own section at the top (``unanswered``).
     look = []
-    for k, n in sorted(gaps.items(), key=lambda kv: -kv[1]):
-        if n >= LOOK_AT:
-            look.append(
-                {
-                    "kind": "gap",
-                    "count": n,
-                    "topic": TOPIC_LABELS.get(k, k),
-                    "key": k,
-                    "filter": "not_found",
-                }
-            )
     for k, n in sorted(unhelpful_by_topic.items(), key=lambda kv: -kv[1]):
         if n >= LOOK_AT:
             look.append(
@@ -661,15 +680,30 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
                 "default": choices is not None and k == choices["default"],
                 "people": people.get(k, 0),
                 "people_shown": people_shown(people.get(k, 0)),
-                "people_width": round(100 * people.get(k, 0) / top_people),
+                # One width for one or two people: an exact bar would tell which.
+                "people_width": min(100, round(100 * max(people[k], SMALL - 1) / top_people))
+                if people.get(k)
+                else 0,
                 "questions": asked_by.get(k, 0),
-                "helpful": _pct(h_good.get(k, 0), h_good.get(k, 0) + h_bad.get(k, 0)),
+                # One or two people's own number of questions is never shown (#333 BUG-002).
+                "questions_shown": "not shown"
+                if asked_by.get(k, 0) and people.get(k, 0) < SMALL
+                else asked_by.get(k, 0),
+                "helpful": None
+                if people.get(k, 0) < SMALL
+                else _pct(h_good.get(k, 0), h_good.get(k, 0) + h_bad.get(k, 0)),
             }
             for k in keys
         ),
         key=lambda r: (-r["people"], -r["questions"], r["name"]),
     )
     helper_rows = [r for r in helper_rows if r["people"] or r["questions"] or len(keys) == 1]
+    hidden = [r for r in helper_rows if r["questions_shown"] == "not shown"]
+    shown = [r for r in helper_rows if r["questions"] and r not in hidden]
+    if len(hidden) == 1 and shown:
+        # The page's total less the others would tell the one number not shown.
+        least = min(shown, key=lambda r: r["questions"])
+        least.update(questions_shown="not shown", helpful=None)
 
     chart, bucket = _day_series(w)
     heat = _heat(w)
@@ -677,12 +711,14 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
     limit = ai_usage.limit_cents() / 100
 
     def split(dim: str, pairs) -> list[dict]:
-        got = now_totals.get(dim, {})
+        got = dict(now_totals.get(dim, {}))
+        if dim == "audience":
+            got["staff"] = sum(got.pop(k, 0) for k in STAFF)
         total = sum(got.values())
         return [
             {"label": label, "count": got.get(k, 0), "pct": _pct(got.get(k, 0), total) or 0}
             for k, label in pairs
-            if got.get(k, 0) or k in ("resident", "board", "phone", "computer")
+            if got.get(k, 0) or k in ("resident", "staff", "phone", "computer")
         ]
 
     page_pairs = sorted(
@@ -704,16 +740,15 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
         "chart": chart,
         "bucket": bucket,
         "owners_count": now_totals.get("audience", {}).get("resident", 0),
-        "board_count": sum(
-            n for k, n in now_totals.get("audience", {}).items() if k in ("board", "manager")
-        ),
+        "board_count": sum(n for k, n in now_totals.get("audience", {}).items() if k in STAFF),
         "outcomes": _outcome_strip(outcome, questions),
         "helpers": helper_rows,
         "choices": choices,
         "topics": topics,
-        "other_topic": topic.get(OTHER[0], 0),
         "look": look,
+        "unanswered": _unanswered(user, outcome, gaps, can_review, w),
         "can_review": can_review,
+        "keep_days": int(rule("assistant.keep_days") or 0),
         "heat": heat,
         "busiest": _busiest(heat),
         "who": split("audience", AUDIENCES),
@@ -721,6 +756,42 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
         "pages": [p for p in split("page", page_pairs) if p["count"]][:6],
         "models": _models(w),
         "months": _months(w.last),
+    }
+
+
+def _unanswered(
+    user, outcome: dict[str, int], gaps: dict[str, int], can_review: bool, w: Window
+) -> dict:
+    """The page's first section (owner 2026-12-20): what the helper couldn't answer. For
+    who may read the questions (the board), the kept ones grouped by meaning, most asked
+    first, each with the one step that teaches the helper (``groups``); for a sysadmin
+    who may not, only the counts by topic (``by_topic``)."""
+    from community import community_guide as cg
+    from core import features, policy
+
+    guide_on = features.enabled(cg.FEATURE)
+    can_answer = guide_on and policy.can(user, cg.EDIT)
+    groups = []
+    if can_review and guide_on:
+        try:
+            # The period chosen, as the count above them (stand-in review SIR-002).
+            since = timezone.make_aware(datetime.datetime.combine(w.first, datetime.time()))
+            groups = cg.gaps(limit=UNANSWERED_SHOWN, since=since)
+        except Exception:  # the guide can't be read: the counts still show
+            groups = []
+    by_topic = [
+        {"key": k, "label": TOPIC_LABELS.get(k, k), "count": n}
+        for k, n in sorted(gaps.items(), key=lambda kv: (-kv[1], TOPIC_LABELS.get(kv[0], kv[0])))
+        if n
+    ]
+    return {
+        "not_found": outcome.get("not_found", 0),
+        "failed": outcome.get("failed", 0),
+        "total": outcome.get("not_found", 0) + outcome.get("failed", 0),
+        "groups": groups,
+        "by_topic": by_topic,
+        "can_answer": can_answer,
+        "guide_on": guide_on,
     }
 
 

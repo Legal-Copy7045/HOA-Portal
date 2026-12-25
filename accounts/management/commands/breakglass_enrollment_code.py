@@ -13,7 +13,6 @@ and shown on the board's sysadmin activity page.
 
 from datetime import timedelta
 
-from allauth.mfa.models import Authenticator
 from django.conf import settings
 from django.core.management.base import CommandError
 from django.db import transaction
@@ -48,15 +47,12 @@ class Command(BreakGlassCommand):
                 .exclude(person__user=subject)
                 .values_list("person__user_id", flat=True)
             )
-            enrolled = (
-                Authenticator.objects.filter(
-                    user_id__in=[u for u in seated if u],
-                    type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN],
-                )
-                .values("user_id")
-                .distinct()
-                .count()
-            )
+            # Board logins that can sign in now: a passkey or app still in its 24-hour
+            # hold doesn't count, as at sign-in (CodeRabbit sweep signin-security F006).
+            from accounts.new_methods import has_active
+
+            others = User.objects.filter(pk__in=[u for u in seated if u], is_active=True)
+            enrolled = sum(1 for user in others if has_active(user))
         if enrolled >= 2:
             raise CommandError(
                 "Two other board members can sign in: use the assisted reset in the portal."

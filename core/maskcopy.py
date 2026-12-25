@@ -422,17 +422,74 @@ def placeholder(text: str) -> str:
     return out or "Masked."
 
 
-_CODE_RE = re.compile(r"^[a-z0-9_.:/-]{1,40}$")
+_CODE_RE = re.compile(r"^[a-z][a-z0-9_.:/-]{0,79}$")
+# No word at all: a small number, a year or an amount, a date or a time, a checksum or an id
+# with a letter in it. More digits may be a policy, phone, tax, card or account number.
+_NO_WORD_RE = re.compile(
+    r"^(-?\d{1,3}|(19|20)\d{2}|-?\d{1,7}\.\d{2}"
+    r"|(19|20)\d{2}-(0[1-9]|1[0-2])(-\d{2}([ t]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(z|[+-]\d{2}:\d{2})?)?)?"
+    r"|\d{1,2}:\d{2}(:\d{2})?|(?=[\d-]*[a-f])[0-9a-f-]{16,64})$"
+)
+_CATEGORY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,59}$")
+_CHOICES = frozenset({"yes", "no", "na", "n/a", "true", "false", "none", "unknown", "other"})
+# The names the portal itself writes codes to: only there does a word in lower case stay
+# (#560). Anywhere else "smith" is as much a name as "Smith", so it is replaced; a new name
+# that carries a code belongs here (core/tests/test_catch_up_part34_core.py).
+_CODE_KEYS = frozenset(
+    {
+        # Links and paths of the portal, exports and imports.
+        *("agenda_link", "budget_link", "path", "format", "basis"),
+        # What something is.
+        *("kind", "key", "item", "fund", "account", "category_code", "tags", "tie"),
+        # Approval rules and features waiting out a notice.
+        *("setting", "level", "from", "feature", "mode"),
+        # A resale certificate's choices, and an inspection's.
+        *("area_gov_answer", "hazardous_answer", "termination_answer", "unit_conditions_answer"),
+        "result",
+        # A vendor's form, and an insurance policy read from its declarations.
+        *("conflict", "entity_type", "tin_type", "vendor_type", "workers_comp_mode"),
+        *("audit_type", "billing", "limit_basis", "new_or_renewal", "policy_type"),
+        *("terrorism", "valuation"),
+    }
+)
 
 
-def _json_scrub(value):
+def _json_item(key, value):
+    if key == "tin_last4" and value:  # as VendorProfile.tin_last4: never the real digits
+        return "0000"
+    return _json_scrub(value, key)
+
+
+def _told_apart(rows: list) -> list:
+    """A list's written items (a checklist) stay different from each other:
+    words of one length mask to one text, and an editor that drops repeats
+    would then lose items (catch-up #315)."""
+    seen = set()
+    for n, row in enumerate(rows, 1):
+        if isinstance(row, dict) and isinstance(row.get("text"), str) and row["text"]:
+            if row["text"] in seen:
+                row["text"] = f"{row['text']} {n}"
+            seen.add(row["text"])
+    return rows
+
+
+def _json_scrub(value, key=None):
+    """``key``: the name the value stands under; a list, or a form's answers by number,
+    passes its own name on."""
     if isinstance(value, dict):
-        return {k: _json_scrub(v) for k, v in value.items()}
+        return {k: _json_item(key if str(k).isdigit() else k, v) for k, v in value.items()}
     if isinstance(value, list):
-        return [_json_scrub(v) for v in value]
-    if isinstance(value, str) and value and not _CODE_RE.match(value):
-        return placeholder(value)
-    return value
+        return _told_apart([_json_scrub(v, key) for v in value])
+    if not isinstance(value, str) or not value:
+        return value
+    code = key in _CODE_KEYS and _CODE_RE.match(value)
+    if key == "path" and value.startswith("documents/"):
+        code = None  # an uploaded file's own name, in an audit export's list
+    elif key == "category_code":  # as ledger.historic.package reads it: "5100" too
+        code = _CATEGORY_RE.match(value)
+    if code or value in _CHOICES or _NO_WORD_RE.match(value):
+        return value
+    return placeholder(value)
 
 
 # --- File placeholders --------------------------------------------------------------------
@@ -537,7 +594,9 @@ class _Masker:
     def _ref(self, raw: str) -> str:
         """A reference (Stripe id, check code) masked keeping its prefix: the
         same value gives the same masked id everywhere in one copy."""
-        m = re.match(r"^([A-Za-z]{1,8}_)", raw)
+        # "opening:" too, the portal's own word: the copy still knows which homes have their
+        # carried-over balance (catch-up #440 SIR-504).
+        m = re.match(r"^([A-Za-z]{1,8}_|opening:)", raw)
         return (m.group(1) if m else "") + "masked" + self.mac(raw, "ref")[:20]
 
     def plan(self):
@@ -751,7 +810,7 @@ class _Masker:
             c.execute(
                 "UPDATE core_hosttask SET state = 'refused', finished_at = now(), "
                 "summary = 'Not run: carried in a masked test copy.' "
-                "WHERE state IN ('requested', 'running')"
+                "WHERE state IN ('requested', 'running', 'scheduled')"
             )
         c.execute(
             "UPDATE core_updatestatus SET state = 'idle', scheduled_for = NULL "
@@ -764,12 +823,58 @@ class _Masker:
             "auto_requested = false"
         )
         c.execute("DELETE FROM core_testcopystate")
+        self.cancel_waiting_changes()
+        self.reseal_board_letters()
         from ledger.models import BankConnection
 
         status = BankConnection._meta.get_field("status")
         choices = {v for v, _ in (status.choices or [])}
         if "disconnected" in choices:
             c.execute("UPDATE ledger_bankconnection SET status = 'disconnected'")
+
+    def cancel_waiting_changes(self) -> None:
+        """A change waiting out its notice belongs to the live portal, and the value it
+        would set was just replaced: canceled here, so it never tries to take effect. A
+        disposal of records (the kind with a request of its own) carries no such value."""
+        from core import delayed
+        from core.models import DelayedAction, DelayedActionEvent
+
+        over = [
+            DelayedActionEvent.Kind.CANCELLED,
+            DelayedActionEvent.Kind.APPLIED,
+            DelayedActionEvent.Kind.FAILED,
+        ]
+        waiting = DelayedAction.objects.using(self.alias).exclude(events__kind__in=over)
+        for action in waiting:
+            known = delayed._handlers().get(action.kind)  # a kind since retired has none
+            if known is not None and known.on_cancel is not None:
+                continue
+            DelayedActionEvent.objects.using(self.alias).create(
+                action=action,
+                kind=DelayedActionEvent.Kind.CANCELLED,
+                note="Not carried out: carried in a masked test copy.",
+            )
+
+    def reseal_board_letters(self) -> None:
+        """A board letter's fingerprint is of its words, which were just replaced: made
+        again, so the copy's agreements still match their letters (catch-up #443)."""
+        import hashlib
+
+        from core.scoping import system_access
+        from documents.board_letters import canonical
+        from documents.models import BoardLetterVersion
+
+        with system_access("masked copy: board letters"):
+            rows = [
+                (hashlib.sha256(canonical(v).encode()).hexdigest(), v.pk)
+                for v in BoardLetterVersion.objects.using(self.alias).all()
+            ]
+        table = BoardLetterVersion._meta.db_table
+        with self.unguarded(table):
+            self.cursor.executemany(
+                f'UPDATE "{table}" SET sha256 = %s WHERE id = %s',  # noqa: S608  # nosec B608 - the model's own table
+                rows,
+            )
 
     def residual(self) -> list[str]:
         """Every table and column in the copy still holding a replaced value."""

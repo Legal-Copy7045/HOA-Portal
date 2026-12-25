@@ -1,0 +1,577 @@
+{
+ "branch": "claude/project-thread-1sgm06",
+ "reviewed_commit": "c3a737db6da6a21556068b620ab209c7d3d7b601",
+ "reviewed_at": "2026-12-22 06:44 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-801",
+   "severity": "medium",
+   "title": "A first-charge day after the due day makes that whole month portal-owed and auto-charged, while owners are told to keep paying the old way until the day before",
+   "file": "ledger/go_live.py",
+   "line": 219,
+   "outcome": "fixed",
+   "note": "banner, nothing-due and autopay words name the first month the portal collects; test UNIT-37080"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "New model payments.AutopayPauseAll and three new delayed kinds are not classified in core/keep_config.py",
+   "file": "core/keep_config.py",
+   "line": 324,
+   "outcome": "fixed",
+   "note": "AutopayPauseAll RESET, three kinds DATA"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The dry run never checks for closed months, so a file that checks clean fails only after the second board member agrees",
+   "file": "ledger/opening_import.py",
+   "line": 141,
+   "outcome": "fixed",
+   "note": "check() and send() refuse a closed as-of month; UNIT-37077"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Owners are told 'You don't need to do anything' while a pause longer than the charge window silently drops their month",
+   "file": "payments/autopay_pause.py",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "owner line now says a payment due while paused is charged on resume only within a week of its due day, else theirs to pay; charging missed months on resume -> #440"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The masked copy rewrites LedgerEntry.reference, so the never-loaded-twice guard breaks there",
+   "file": "ledger/opening_import.py",
+   "line": 126,
+   "outcome": "catch-up",
+   "issue": "440"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Before the first portal charge the statement pay-code page says nothing is due, thank you",
+   "file": "payments/pay_codes.py",
+   "line": 210,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Make a payment still offers Pay before the first portal charge, and every submit is refused",
+   "file": "payments/hub.py",
+   "line": 95,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The Opening balances card counts reversed carried-over entries as loaded",
+   "file": "ledger/finance_overview.py",
+   "line": 56,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A checked file with nothing left to post gets no clear explanation",
+   "file": "ledger/opening_import.py",
+   "line": 86,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "'Cancel it' on a waiting sign-up ask reports sign-ups closed and held again",
+   "file": "comms/mailhold_views.py",
+   "line": 96,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Owners are told they don't need to do anything while autopay is paused, but a month missed during a long pause is never charged",
+   "file": "payments/autopay_pause.py",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "owner line truthful (same as SIR-503); charging missed months on resume -> #440"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Opening balance posted to no account when no owner account covers the as-of day; the dry run does not warn",
+   "file": "ledger/opening_import.py",
+   "line": 406,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Nothing-due period does not gate overdue reminders or collection steps on carried-over balances",
+   "file": "ledger/go_live.py",
+   "line": 180,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "Pause-all does not stop a first send from poll_attempts, and a run already past the check keeps charging",
+   "file": "payments/autopay.py",
+   "line": 2077,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "info",
+   "title": "Reversing one wrong opening entry doesn't let that home be reloaded if it also has the other entry",
+   "file": "ledger/opening_import.py",
+   "line": 118,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Opening sign-ups past the hold uses the default approval-rule fallbacks and can be loosened to one person",
+   "file": "core/approval_rules.py",
+   "line": 976,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "info",
+   "title": "A sysadmin can cancel the board's waiting proposal to open sign-ups",
+   "file": "comms/signups.py",
+   "line": 143,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The pause-all fresh check was missing from core.fresh_mfa.REGISTRY",
+   "file": "payments/autopay_pause.py",
+   "line": 105,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "pip-audit: pillow 13.0.0 CVE-2026-137940 with no fixed version (ImageMath not used)",
+   "file": "requirements/base.txt",
+   "line": 918,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-951",
+   "severity": "low",
+   "title": "Pay links elsewhere (dashboard, My items, sidebar, help, autopay Pay now) still lead to Make a payment before the first charge, which now shows no option and no reason",
+   "file": "payments/hub.py",
+   "line": 103,
+   "outcome": "fixed",
+   "note": "the panel shows the nothing-due words; hiding every other Pay entry point -> #440"
+  },
+  {
+   "id": "SIR-952",
+   "severity": "low",
+   "title": "The board's Pause all card still says owners don't need to do anything",
+   "file": "templates/payments/board.html",
+   "line": 22,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-953",
+   "severity": "low",
+   "title": "Rule help, board manual, feature index and MAN-1422 still describe the old banner and a refused Pay",
+   "file": "regression/manual.yaml",
+   "line": 2520,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "low",
+   "title": "Two unrelated page-width tests were deleted along with the rewrite of test_page_width.py",
+   "file": "core/tests/test_page_width.py",
+   "line": 55,
+   "outcome": "open",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-1051",
+   "severity": "low",
+   "title": "Two unrelated page-width guard tests were deleted in this change",
+   "file": "core/tests/test_page_width.py",
+   "line": 63,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1052",
+   "severity": "low",
+   "title": "Phone-code pages opened from Sign-in and security still use the narrow layout and still show the passkey question",
+   "file": "templates/accounts/phone_setup.html",
+   "line": 2,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1053",
+   "severity": "low",
+   "title": "Owner manual, security reference and manual check describe only the old passkey question",
+   "file": "docs/manual/security.md",
+   "line": 18,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1151",
+   "severity": "low",
+   "title": "The Pillow audit exception is missing from regression/profile.yaml and the documented command",
+   "file": "regression/profile.yaml",
+   "line": 9,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "low",
+   "title": "A lower PostGrid bill credits the wrong expense line, or prepares no journal entry, when the month's estimates come from board letters",
+   "file": "comms/postgrid_trueup.py",
+   "line": 201,
+   "outcome": "fixed",
+   "note": "fixed in 79aefb1"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "low",
+   "title": "Manual check MAN-1010 still expects phone codes to be refused when a Lookup package is missing",
+   "file": "regression/manual.yaml",
+   "line": 2286,
+   "outcome": "fixed",
+   "note": "fixed in 79aefb1"
+  },
+  {
+   "id": "SIR-1152",
+   "severity": "medium",
+   "title": "With sign-ups open, owners still cannot set up phone codes: held_until_golive ignores signups_open",
+   "file": "accounts/phone_signin.py",
+   "line": 638,
+   "outcome": "fixed",
+   "note": "fixed in 79aefb1"
+  },
+  {
+   "id": "SIR-1153",
+   "severity": "low",
+   "title": "Closing sign-ups or switching the hold back on can deadlock with a second board member agreeing, or escape as a 500",
+   "file": "comms/signups.py",
+   "line": 138,
+   "outcome": "catch-up",
+   "note": "queued; before sign-ups open to owners",
+   "issue": "#440"
+  },
+  {
+   "id": "SIR-1154",
+   "severity": "low",
+   "title": "A lower PostGrid bill credits the default postage line, not the line a board letter's invoice used",
+   "file": "comms/postgrid_trueup.py",
+   "line": 209,
+   "outcome": "fixed",
+   "note": "fixed in 79aefb1"
+  },
+  {
+   "id": "SIR-1155",
+   "severity": "info",
+   "title": "Two line checks that both answer when asked alone: the second answer's null erases the first, so the code is refused",
+   "file": "accounts/twilio_verify.py",
+   "line": 315,
+   "outcome": "fixed",
+   "history": [
+    "fixed: fixed in 79aefb1"
+   ],
+   "note": "nulls filtered in both merges, _given"
+  },
+  {
+   "id": "SIR-1156",
+   "severity": "low",
+   "title": "The key test says both SIM swaps and reassigned numbers go uncaught when only one check is off",
+   "file": "core/credential_checks.py",
+   "line": 1324,
+   "outcome": "fixed",
+   "note": "fixed in 79aefb1"
+  },
+  {
+   "id": "SIR-1157",
+   "severity": "low",
+   "title": "Manual check MAN-1010 and the bill page and reference still describe the old behavior",
+   "file": "regression/manual.yaml",
+   "line": 2287,
+   "outcome": "fixed",
+   "note": "fixed in 79aefb1"
+  },
+  {
+   "id": "SIR-1201",
+   "severity": "medium",
+   "title": "With sign-ups open, owners can now set up phone codes, but the security notices about it are still held",
+   "file": "accounts/phone_signin.py",
+   "line": 920,
+   "outcome": "fixed",
+   "note": "fixed in 1e7b129"
+  },
+  {
+   "id": "SIR-1202",
+   "severity": "info",
+   "title": "Manual check MAN-1010 and the bill page and reference still describe the old behavior",
+   "file": "docs/claude/comms.md",
+   "line": 28,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed in 1e7b129"
+   ]
+  },
+  {
+   "id": "SIR-1251",
+   "severity": "medium",
+   "title": "With sign-ups open, owners can now set up or change phone codes but the 'if this wasn't you' notices are held",
+   "file": "accounts/phone_signin.py",
+   "line": 920,
+   "outcome": "fixed",
+   "note": "fixed in 1e7b129"
+  },
+  {
+   "id": "SIR-1253",
+   "severity": "low",
+   "title": "Manual check MAN-695, the hold page and the manuals still say phone codes wait for go-live whenever the hold is on",
+   "file": "regression/manual.yaml",
+   "line": 1697,
+   "outcome": "fixed",
+   "note": "MAN-695, the hold page and the board manual reworded in 1e7b129; the glossary, owner manual and older catalogue entry name the hold in general terms"
+  },
+  {
+   "id": "SIR-1255",
+   "severity": "info",
+   "title": "The new sign-ups-open phone code test is claimed by no catalogue feature",
+   "file": "regression/catalogue/golive_signup.yaml",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "fixed in 1e7b129"
+  },
+  {
+   "id": "SIR-1301",
+   "severity": "info",
+   "title": "The board's in-app reason still says phone codes are held until go-live, not until sign-ups are opened",
+   "file": "accounts/phone_signin.py",
+   "line": 664,
+   "outcome": "catch-up",
+   "note": "queued; before sign-ups open to owners",
+   "issue": "#440"
+  },
+  {
+   "id": "SIR-1351",
+   "severity": "medium",
+   "title": "With sign-ups open, the sign-in security notices to owners without phone codes are still held",
+   "file": "accounts/new_methods.py",
+   "line": 277,
+   "outcome": "catch-up",
+   "note": "queued; before sign-ups open to owners",
+   "issue": "#440"
+  },
+  {
+   "id": "SIR-1352",
+   "severity": "info",
+   "title": "Manual check MAN-695, the hold page and the manuals still say phone codes wait for go-live whenever the hold is on",
+   "file": "accounts/phone_signin.py",
+   "line": 664,
+   "outcome": "catch-up",
+   "note": "queued; before sign-ups open to owners",
+   "issue": "#440"
+  },
+  {
+   "id": "SIR-1401",
+   "severity": "medium",
+   "title": "A charge held by the pause is sent after resuming even when the month is already paid, automatic payments were turned off, or the week has passed",
+   "file": "payments/autopay.py",
+   "line": 2062,
+   "outcome": "fixed",
+   "note": "fixed in 1f236e5"
+  },
+  {
+   "id": "SIR-1402",
+   "severity": "low",
+   "title": "The own-home check for opening balances still misses a co-owner taken off the deed before the as-of day whose household account continues",
+   "file": "ledger/opening_import.py",
+   "line": 299,
+   "outcome": "fixed",
+   "note": "fixed in 1f236e5"
+  },
+  {
+   "id": "SIR-1451",
+   "severity": "medium",
+   "title": "After a pause, a charge Stripe never received is sent for its old amount without checking it is still owed",
+   "file": "payments/autopay.py",
+   "line": 2062,
+   "outcome": "fixed",
+   "note": "fixed in 1f236e5"
+  },
+  {
+   "id": "SIR-1452",
+   "severity": "low",
+   "title": "A charge held unsent for over two weeks alerts the board that Stripe has not settled it, and after 30 days it is left open for good",
+   "file": "payments/autopay.py",
+   "line": 2011,
+   "outcome": "fixed",
+   "note": "fixed in 1f236e5"
+  },
+  {
+   "id": "SIR-1501",
+   "severity": "medium",
+   "title": "A held yearly charge is still sent after the payer switched to monthly payments",
+   "file": "payments/autopay.py",
+   "line": 2087,
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
+  },
+  {
+   "id": "SIR-1502",
+   "severity": "medium",
+   "title": "Closing a held charge uses up the month's only try, so a month still owed is never charged and nobody is told",
+   "file": "payments/autopay.py",
+   "line": 2067,
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
+  },
+  {
+   "id": "SIR-1503",
+   "severity": "medium",
+   "title": "A yearly charge the board approved and that is then closed unsent leaves all twelve months uncharged",
+   "file": "payments/autopay.py",
+   "line": 1108,
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
+  },
+  {
+   "id": "SIR-1504",
+   "severity": "low",
+   "title": "A held charge is still sent to the card or bank of a person who can no longer pay for the home",
+   "file": "payments/autopay.py",
+   "line": 2084,
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
+  },
+  {
+   "id": "SIR-1505",
+   "severity": "info",
+   "title": "The audit action payments.autopay_not_sent is listed twice",
+   "file": "audit/actions.py",
+   "line": 3085,
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
+  },
+  {
+   "id": "SIR-1552",
+   "severity": "medium",
+   "title": "A held charge closed as not due can leave the month unpaid with nobody told",
+   "file": "payments/autopay.py",
+   "line": 2101,
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
+  },
+  {
+   "id": "SIR-1553",
+   "severity": "low",
+   "title": "After a large yearly charge is closed unsent, its months are not charged monthly as the code says",
+   "file": "payments/autopay.py",
+   "line": 1105,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed in 909b4b9"
+   ]
+  },
+  {
+   "id": "SIR-1554",
+   "severity": "low",
+   "title": "A held charge is still sent after the person whose card it is can no longer pay for the home",
+   "file": "payments/autopay.py",
+   "line": 2074,
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
+  },
+  {
+   "id": "SIR-1555",
+   "severity": "low",
+   "title": "The week for a held charge is counted from when it was first tried, not from the due day owners are told",
+   "file": "payments/autopay.py",
+   "line": 2081,
+   "outcome": "catch-up",
+   "note": "at most a few days more; still only when owed",
+   "issue": "#452"
+  },
+  {
+   "id": "SIR-1556",
+   "severity": "info",
+   "title": "The new audit action payments.autopay_not_sent is listed twice",
+   "file": "audit/actions.py",
+   "line": 3086,
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
+  },
+  {
+   "id": "SIR-1601",
+   "severity": "low",
+   "title": "The board is told a whole year is still owed when a yearly charge is closed unsent",
+   "file": "payments/autopay.py",
+   "line": 2122,
+   "outcome": "catch-up",
+   "note": "yearly payer, lost answer and a pause together; before April 1",
+   "issue": "#452"
+  },
+  {
+   "id": "SIR-1603",
+   "severity": "info",
+   "title": "The test for a yearly charge held after a switch to monthly passes without the schedule check",
+   "file": "payments/tests/test_go_live_autopay.py",
+   "line": 226,
+   "outcome": "catch-up",
+   "note": "yearly payer, lost answer and a pause together; before April 1",
+   "issue": "#452"
+  },
+  {
+   "id": "SIR-1651",
+   "severity": "medium",
+   "title": "Closing a held yearly charge tells the board the whole year is 'still owed' and to ask the owner to pay it, while the portal charges those months monthly",
+   "file": "payments/autopay.py",
+   "line": 2091,
+   "outcome": "catch-up",
+   "note": "yearly payer, lost answer and a pause together; before April 1",
+   "issue": "#452"
+  },
+  {
+   "id": "SIR-1652",
+   "severity": "medium",
+   "title": "After a large yearly charge is closed unsent, its months are not charged monthly as the code says (the retry, try 2)",
+   "file": "payments/autopay.py",
+   "line": 1107,
+   "outcome": "catch-up",
+   "note": "yearly payer, lost answer and a pause together; before April 1",
+   "issue": "#452"
+  },
+  {
+   "id": "SIR-1653",
+   "severity": "low",
+   "title": "A held charge closed because the home was sold tells the board to ask 'the owner' to pay on My account",
+   "file": "payments/autopay.py",
+   "line": 2122,
+   "outcome": "catch-up",
+   "note": "yearly payer, lost answer and a pause together; before April 1",
+   "issue": "#452"
+  },
+  {
+   "id": "SIR-1654",
+   "severity": "low",
+   "title": "A held charge closed as not due can leave the month unpaid with nobody told, when the bank payment that covered it then fails",
+   "file": "payments/autopay.py",
+   "line": 2122,
+   "outcome": "catch-up",
+   "note": "yearly payer, lost answer and a pause together; before April 1",
+   "issue": "#452"
+  }
+ ]
+}

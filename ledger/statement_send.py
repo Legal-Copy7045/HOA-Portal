@@ -18,8 +18,8 @@ On the board's home account page, "Send statement" (``lot_statement_send``):
   statement email: no login, or mail chosen for notices, statements and
   letters, D183). Former owners, tenants and other homes'
   people never.
-* **Mail**: a Paper mail letter with the statement enclosed (made again
-  from ids whenever it prints). Sent at once through the print-and-mail
+* **Mail**: the statement itself as a Paper mail letter, addressed (#538; made
+  again from ids whenever it prints). Sent at once through the print-and-mail
   service when it is ready (``comms.services.send_if_service_ready``: test
   mode mails nothing, a live key is refused on the test system); otherwise
   it waits in Paper mail to print and mail by hand.
@@ -51,7 +51,6 @@ from dataclasses import dataclass, field
 
 from django.conf import settings
 from django.core.mail import EmailMessage, get_connection
-from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -92,13 +91,13 @@ def _month_end(year: int, month: int) -> datetime.date:
 
 
 def current_account(lot) -> Account | None:
-    """Today's owners' account of the home (never a former owner's)."""
+    """Today's owners' account of the home (never a former owner's, nor a
+    buyer's before a sale recorded ahead takes effect: CodeRabbit sweep)."""
+    from ledger.accounts import current_account_id
+
     with system_access("statement send: current account"):
-        return (
-            Account.objects.filter(lot_id=lot.pk, closed_on__isnull=True)
-            .order_by("-opened_on", "-id")
-            .first()
-        )
+        account_id = current_account_id(lot.pk)
+        return Account.objects.filter(pk=account_id).first() if account_id else None
 
 
 def periods(account: Account, today: datetime.date | None = None) -> list[tuple[str, str]]:
@@ -371,15 +370,30 @@ def enclosure_spec(account: Account, key: str, as_of: datetime.date) -> dict:
         "period": key,
         "as_of": as_of.isoformat(),
         "people": _account_owner_ids(account, as_of),
+        "alone": True,  # no letter before it (#538)
+        # What is due is that of the day it goes, also on a past period's statement.
+        "due_on": timezone.localdate().isoformat(),
     }
 
 
-def enclosure_paragraphs(spec: dict):
+def enclosure_paragraphs(
+    spec: dict,
+    *,
+    to: tuple[str, str] | None = None,
+    side=(),
+    paper_fee=(),
+    pay_code: bool = False,
+    certified: bool = False,
+):
     """(paragraphs, margin) of the statement a mailed letter carries, made
     again from its ids. No envelope address: only the letter's first page
     sits in the window. Today's statement is the account statement as of the
     day it was sent; a past month, or an account closed since (the home was
-    sold), is the period statement of that account only."""
+    sold), is the period statement of that account only. ``to`` (names, address):
+    the statement goes by itself, addressed, with ``side`` lines beside the
+    address and the ``paper_fee`` lines in its box. ``pay_code``: the copy that is
+    mailed, the only one that gets a new pay code (D-PAY-CODE); a yearly summary
+    asks for no payment and never has one."""
     from ledger import letters, period_statements
 
     try:
@@ -387,6 +401,7 @@ def enclosure_paragraphs(spec: dict):
         key = str(spec.get("period") or CURRENT)
         as_of = datetime.date.fromisoformat(spec["as_of"])
         people = [int(x) for x in spec.get("people") or []]
+        due_on = max(as_of, datetime.date.fromisoformat(spec.get("due_on") or spec["as_of"]))
     except (KeyError, TypeError, ValueError):
         return None
     with system_access("paper mail: one home's statement"):
@@ -397,14 +412,39 @@ def enclosure_paragraphs(spec: dict):
     # 0.64.0 has none stored: the account's own owners then, never the
     # home's owners at print time.
     names = _names_of(people or _account_owner_ids(account, as_of))
+    # The account open today, also while a sale recorded ahead already gives it
+    # an end date (release 0.158 review BUG-004).
+    current = current_account(account.lot)
+    ours = current is not None and current.pk == account.pk
     if summary_year(key) is not None:
         # The summary as of the day it was sent (later entries never change it).
+        mailed = to and letters.Mailed(
+            *to,
+            side=tuple(side),
+            paper_fee=tuple(paper_fee),
+            current=ours,
+            account=account.number,
+            certified=certified,
+        )
         return letters.yearly_summary_paragraphs(
-            _summary(account, key, today=as_of), name=names
+            _summary(account, key, today=as_of), name=names, mailed=mailed or None
         ), letters.STATEMENT_MARGIN
-    if key == CURRENT and account.closed_on is None:
+    if key == CURRENT and ours and to:
         paras, _amount = letters.statement_paragraphs(
-            account.lot, as_of=as_of, recipient=(names, "")
+            account.lot,
+            as_of=as_of,
+            recipient=to,
+            mailed=True,
+            account=account.pk,
+            paper_fee=tuple(paper_fee),
+            pay_code=pay_code,
+            side=tuple(side),
+            certified=certified,
+        )
+        return paras, letters.STATEMENT_MARGIN
+    if key == CURRENT and ours:
+        paras, _amount = letters.statement_paragraphs(
+            account.lot, as_of=as_of, recipient=(names, ""), pay_code=pay_code
         )
         paras = [p for p in paras if p[0] != "address"]
         return paras, letters.STATEMENT_MARGIN
@@ -417,6 +457,21 @@ def enclosure_paragraphs(spec: dict):
             return None
     with system_access("paper mail: one home's statement"):
         statement = period_statements.statement(account.lot_id, account.pk, period)
+        whole = period_statements.Period(account.opened_on, max(due_on, account.opened_on), "")
+        due = period_statements.statement(account.lot_id, account.pk, whole).balance if to else 0
+    qr = letters.statement_qr(account.lot, account.pk, pay_code=pay_code) if ours else None
+    mailed = to and letters.Mailed(
+        *to,
+        due=due,
+        due_on=due_on,
+        qr=qr,
+        pay=letters.pay_lines(account.number, qr=qr is not None) if ours else former_pay_lines(),
+        side=tuple(side),
+        paper_fee=tuple(paper_fee),
+        current=ours,
+        account=account.number,
+        certified=certified,
+    )
     paras = letters.period_statement_paragraphs(
         name=names,
         lot=account.lot,
@@ -425,8 +480,17 @@ def enclosure_paragraphs(spec: dict):
         end=period.end,
         statement=statement,
         totals=True,
+        mailed=mailed or None,
     )
+    if qr is not None and not to:  # behind a covering letter
+        paras += [("subheading", "How to pay"), ("qr", qr)]
     return paras, letters.STATEMENT_MARGIN
+
+
+def former_pay_lines() -> tuple:
+    from ledger import former_owners
+
+    return former_owners.pay_lines()
 
 
 # --- Who gets it --------------------------------------------------------------------------
@@ -496,7 +560,12 @@ def email_recipients(account: Account) -> list[dict]:
         }
     # D-NOLOGIN: someone emailed without a login gets no signed-in links.
     return [
-        {"email": r.email, "name": names.get(r.email.lower(), ""), "has_login": r.has_login}
+        {
+            "email": r.email,
+            "name": names.get(r.email.lower(), ""),
+            "has_login": r.has_login,
+            "may_pay": r.may_pay,
+        }
         for r in found
     ]
 
@@ -525,14 +594,14 @@ def _recent(account: Account) -> StatementSend | None:
 
 
 def _pages(account: Account, key: str, as_of: datetime.date) -> int:
-    """The mailed letter's pages: the cover letter and the statement."""
+    """The mailed statement's pages (it goes by itself, #538)."""
+    from comms.print_mail import letter_layout
     from core import pdf
 
-    found = enclosure_paragraphs(enclosure_spec(account, key, as_of))
-    if found is None:
-        return 1
-    paras, margin = found
-    return 1 + pdf.page_count(paras, margin=margin)
+    to = (_owner_names(account.lot_id), account.lot.street_address)
+    with letter_layout():
+        found = enclosure_paragraphs(enclosure_spec(account, key, as_of), to=to)
+        return 1 if found is None else pdf.part_pages(("flow", *found))
 
 
 def _given_account(lot, account: Account, actor) -> Account:
@@ -623,6 +692,7 @@ def _letter_words(p: Plan) -> tuple[str, str]:
         )
     subject = f"Your account statement {p.period_label}"
     from core import pdf
+    from ledger.letters import _online_from
     from payments.services import online_payments_enabled
 
     body = (
@@ -631,8 +701,10 @@ def _letter_words(p: Plan) -> tuple[str, str]:
     )
     if online_payments_enabled():
         # Online first (owner 2026-12-04).
+        start = _online_from()
+        lead = f"You can pay online{start}" if start else "The quickest way to pay is online"
         body += (
-            f"The quickest way to pay is online: sign in at {pdf.portal_address()} and open My "
+            f"{lead}: sign in at {pdf.portal_address()} and open My "
             "account, or scan the code on the statement.\n\n"
         )
     body += (
@@ -646,19 +718,22 @@ def base_url(path: str) -> str:
     return settings.PORTAL_BASE_URL + path
 
 
-def _email_body(p: Plan, *, has_login: bool = True) -> str:
+def _email_body(p: Plan, *, has_login: bool = True, code_lines=()) -> str:
     """The email's words. ``has_login`` False (D-NOLOGIN, owner 2026-12-17:
     a login is the owner's choice): no signed-in links (My account, My
     profile, paying online); how to ask for an invitation instead, as the
     monthly statement email says."""
     from community.terms import charge_term
     from ledger import go_live, services
-    from ledger.statement_email import NO_LOGIN_LINES, WHY_LINES_NO_LOGIN
+    from ledger.statement_email import (
+        WHY_LINES_NO_LOGIN,
+        no_login_lines,
+    )
 
     online = (
         ["See your account online:", base_url(reverse("my_account"))]
         if has_login
-        else [*NO_LOGIN_LINES, base_url("/")]
+        else no_login_lines(with_code=bool(code_lines))
     )
     why = (
         [
@@ -686,7 +761,7 @@ def _email_body(p: Plan, *, has_login: bool = True) -> str:
                 *(
                     ["See it online at any time on My account:", base + reverse("my_account")]
                     if has_login
-                    else [*NO_LOGIN_LINES, base + "/"]
+                    else no_login_lines()
                 ),
                 "",
                 *(
@@ -715,13 +790,18 @@ def _email_body(p: Plan, *, has_login: bool = True) -> str:
         lines.append(grace)
     if owed > 0:
         # Online first (owner 2026-12-04).
+        from ledger.statement_email import autopay_line
         from payments.services import email_pay_lines
 
         pay = email_pay_lines(
-            pay_link=base + reverse("my_account"), online=None if has_login else False
+            pay_link=base + reverse("my_account"),
+            online=None if has_login else False,
+            has_autopay=autopay_line(p.account) is not None,
         )
         if pay:
             lines += ["", *pay]
+        if code_lines and not has_login:
+            lines += ["", *code_lines]  # #419 BUG-003: a home with no sign-in
     lines += [
         "",
         *online,
@@ -735,16 +815,37 @@ def _email_body(p: Plan, *, has_login: bool = True) -> str:
     return "\n".join(lines)
 
 
+def _gets_code(recipient: dict) -> bool:
+    return not recipient.get("has_login", True) and bool(recipient.get("may_pay"))
+
+
+def _code_lines(p: Plan) -> list[str]:
+    """Today's statement of a home with no sign-in carries one new pay code
+    for the send (#419 BUG-003); a past period or a yearly summary never
+    does (it is not the amount due now)."""
+    from ledger import services
+    from payments import pay_codes
+
+    if p.period != CURRENT or services.balance(p.lot.pk, account=p.account.pk) <= 0:
+        return []
+    return pay_codes.email_lines(p.lot, p.account.pk)
+
+
 def _send_emails(p: Plan) -> tuple[int, int]:
     """(sent, failed). Fail-soft per recipient; logs counts only."""
     from core.email import KIND_HEADER, STATEMENT
     from core.site_name import short_name
+    from payments import pay_codes
 
     if not p.emails:
         return 0, 0
     data = statement_pdf(p.account, p.period)
     when = "" if p.period == CURRENT else f" {p.period_label}"
     subject = f"[{short_name()}] Your account statement{when}"
+    # #419 BUG-003: the pay code goes only to people with no login who may pay.
+    coded = [r for r in p.emails if _gets_code(r)]
+    code_lines = _code_lines(p) if coded else []
+    with_code = _email_body(p, has_login=False, code_lines=code_lines) if coded else ""
     bodies = {True: _email_body(p), False: _email_body(p, has_login=False)}
     name = "statement.pdf" if p.period == CURRENT else f"statement-{p.period}.pdf"
     year = summary_year(p.period)
@@ -759,12 +860,14 @@ def _send_emails(p: Plan) -> tuple[int, int]:
     for r in p.emails:
         message = EmailMessage(
             subject,
-            bodies[bool(r.get("has_login", True))],
+            with_code if _gets_code(r) else bodies[bool(r.get("has_login", True))],
             None,
             [r["email"]],
             connection=connection,
             headers={KIND_HEADER: STATEMENT},  # what a bounce was (D74)
         )
+        if code_lines and _gets_code(r):
+            message.portal_buttons = pay_codes.email_buttons(code_lines)
         message.attach(name, data, "application/pdf")  # no names or numbers in the name
         try:
             message.send()
@@ -834,7 +937,15 @@ def send(
     if p.letters and not can(actor, "mail.print"):
         raise StatementSendError("Mailing the statement needs Paper mail access.")
     subject, body = _letter_words(p)
-    with transaction.atomic():
+    from ledger.accounts import no_sale_meanwhile
+
+    # No sale is recorded from here to the end of the send: the people chosen
+    # above and the statement drawn below are of one account (CodeRabbit sweep).
+    with no_sale_meanwhile(lot.pk):
+        if given is None and current_account(lot) != p.account:
+            raise StatementSendError(
+                "This home was sold a moment ago. Open the page again to see its owners now."
+            )
         lock("ledger_statement_send", p.account.pk)
         recent = _recent(p.account)
         if recent is not None and not again:

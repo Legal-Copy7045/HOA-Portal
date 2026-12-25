@@ -126,15 +126,24 @@ class CashLocator:
 
     def entry(self, e) -> tuple[str, str]:
         """An owner payment (by its deposit) or a refund check entry."""
+        where = self._where(e)
+        return self.item(*where) if where else self._account(None)
+
+    def entry_connection(self, e):
+        """The bank account ``entry`` finds, for the reconciliation."""
+        where = self._where(e)
+        return self.connection(*where) if where else self._primary
+
+    def _where(self, e) -> tuple[str, int] | None:
         if e.reverses_id and ("returned", e.pk) in self.matched:
-            return self.item("returned", e.pk)
+            return "returned", e.pk
         base = e.reverses_id or e.pk
         for candidate in (base, self._root(base)):
             if candidate in self.check_of:
-                return self.item("check", self.check_of[candidate])
+                return "check", self.check_of[candidate]
             if candidate in self.deposit_of:
-                return self.item("deposit", self.deposit_of[candidate])
-        return self._account(None)
+                return "deposit", self.deposit_of[candidate]
+        return None
 
 
 def cash_locator() -> CashLocator:
@@ -392,6 +401,7 @@ def cash_items(through: datetime.date) -> list[CashItem]:
     """Every cash-book item after the books' start through ``through``."""
     from ledger import accounting as acc
     from ledger.bankfeeds.matching import active_matches
+    from ledger.books.coding import coded_entries
     from ledger.books.models import GLEntry
     from ledger.models import (
         BankTransaction,
@@ -463,7 +473,7 @@ def cash_items(through: datetime.date) -> list[CashItem]:
                 e.pk,
                 e.posted_on,
                 -e.amount_cents,
-                locate.connection("returned", e.pk),
+                locate.entry_connection(e),
                 bank_on("returned", e.pk),
             )
         )
@@ -518,7 +528,11 @@ def cash_items(through: datetime.date) -> list[CashItem]:
     # cleared on the bank line it is linked to.
     from ledger import investments
 
-    out.extend(investments.cash_items(start, through))
+    taken = {match_line[key] for i in out if (key := (i.kind, i.object_id)) in match_line}
+    taken |= set(
+        coded_entries().filter(posted_on__lte=through).values_list("transaction_id", flat=True)
+    )
+    out.extend(investments.cash_items(start, through, taken))
     return out
 
 

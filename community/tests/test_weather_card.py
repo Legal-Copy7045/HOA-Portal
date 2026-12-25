@@ -28,6 +28,16 @@ SNOWY = {"code": 73, "wind_mph": 12.0, "gust_mph": 24.0, "temp_f": 27.0, "is_day
 CLOUDY = {"code": 2, "wind_mph": 9.0, "gust_mph": 11.0, "temp_f": 41.0, "is_day": 1}
 
 
+PLACE = "40.70,-79.80"  # a made-up location
+
+
+@pytest.fixture(autouse=True)
+def at_a_place():
+    """Readings are kept and shown only for the community's current location (#338)."""
+    with mock.patch.object(weather_now, "_place", return_value=PLACE):
+        yield
+
+
 @pytest.fixture(autouse=True)
 def clean_cache():
     cache.delete(weather_now.CACHE_KEY)
@@ -37,7 +47,7 @@ def clean_cache():
 
 def _keep(reading, minutes_ago=6):
     when = timezone.now() - _dt.timedelta(minutes=minutes_ago)
-    cache.set(weather_now.CACHE_KEY, {**reading, "read_at": when.isoformat()}, 3600)
+    cache.set(weather_now.CACHE_KEY, {**reading, "place": PLACE, "read_at": when.isoformat()}, 3600)
 
 
 def _set(key, value):
@@ -222,13 +232,14 @@ def test_the_dashboard_never_calls_the_weather_service(client):
 # --- The "?" and About the weather -----------------------------------------------------------
 
 
-def test_the_card_has_a_help_link_and_no_branding(client):
+def test_the_card_says_it_opens_and_carries_no_branding(client):
     """Owner: "Do pirate weather and drop the credit on the main page ... put the credit on the
-    help page"."""
+    help page"; 2026-12-21: "move the ? to the main weather page, and maybe show something that
+    indicates you can open it" (D-WEATHER-RADAR)."""
     _keep(CLOUDY)
     page = _home(client, _owner())
-    assert f'href="{reverse("weather_help")}"' in page
-    assert 'data-testid="weather-help-link"' in page
+    assert 'data-testid="weather-card-more"' in page and "Open the forecast and radar" in page
+    assert 'data-testid="weather-help-link"' not in page
     assert "Weather data by" not in page
 
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import datetime
 
 from django.db import models, transaction
@@ -59,25 +60,9 @@ def letter_shows_mailing_address(user, req: ArcRequest) -> bool:
     return policy.roles_for(user).has(policy.BOARD) and not is_recused(user, req)
 
 
-def is_recused(user, req: ArcRequest) -> bool:
-    """Applicant, or owner of the request's lot or an affected lot (CLAUDE.md);
-    since D65 also anyone whose own matter it is (an account contact of the
-    home, or its owner when the request was made), and since D87 the same
-    for every affected and neighboring home: its owners, account contacts
-    and tenants today, and whoever owned it when the request arose. A home
-    on the acknowledgement list counts only if the committee or the board
-    put it there (owner 2026-12-08)."""
-    if user is SYSTEM:
-        return False
-    person_id = _person_id(user)
-    if person_id is None:
-        return False
-    if person_id == req.applicant_id:
-        return True
-    from core import conflicts
-
-    if conflicts.own_matter(user, req, hooks=False):
-        return True
+def recusal_lots(req: ArcRequest) -> set[int]:
+    """The homes whose people are recused from ``req``: its own, the affected
+    and the neighboring ones, and those the committee or the board asked."""
     from arc.models import LotNeighbor
 
     with system_access("recusal check"):
@@ -105,6 +90,30 @@ def is_recused(user, req: ArcRequest) -> bool:
             .exclude(state=SignoffState.WITHDRAWN)
             .values_list("lot_id", flat=True)
         )
+    return lots
+
+
+def is_recused(user, req: ArcRequest, *, lots: set[int] | None = None) -> bool:
+    """Applicant, or owner of the request's lot or an affected lot (CLAUDE.md);
+    since D65 also anyone whose own matter it is (an account contact of the
+    home, or its owner when the request was made), and since D87 the same
+    for every affected and neighboring home: its owners, account contacts
+    and tenants today, and whoever owned it when the request arose. A home
+    on the acknowledgement list counts only if the committee or the board
+    put it there (owner 2026-12-08). ``lots``: the request's homes
+    (``recusal_lots``), when the caller asks about several people."""
+    if user is SYSTEM:
+        return False
+    person_id = _person_id(user)
+    if person_id is None:
+        return False
+    if person_id == req.applicant_id:
+        return True
+    from core import conflicts
+
+    if conflicts.own_matter(user, req, hooks=False):
+        return True
+    lots = recusal_lots(req) if lots is None else lots
     return conflicts.party_to_lots(user, lots, conflicts.matter_date(req))
 
 
@@ -210,6 +219,10 @@ def _may_accept(obj, actor):
 
     if made_from_email("arc", obj.pk):
         return "A board member or ARC reviewer marks a request made from an email complete."
+    from documents.add_document import made
+
+    if made("arc.arcrequest", obj.pk):
+        return "A board member or ARC reviewer marks a request made from a paper complete."
     return None
 
 
@@ -1227,6 +1240,8 @@ def _ask_neighbors_again(req: ArcRequest) -> int:
         .update(
             state=SignoffState.PENDING,
             sent_at=None,
+            last_emailed_at=None,
+            ask_round=models.F("ask_round") + 1,
             token_hash="",  # nosec B106 - clearing an old link's hash, not a password
         )
     )
@@ -1412,8 +1427,18 @@ APPEAL_OUTCOMES = (ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcStat
 class Pending:
     """A vote recorded; the decision waits for more matching votes."""
 
-    def __init__(self, outcome: str, have: int, need: int, conditions_differ: bool = False):
+    def __init__(
+        self,
+        outcome: str,
+        have: int,
+        need: int,
+        conditions_differ: bool = False,
+        applied: bool = False,
+    ):
         self.outcome, self.have, self.need = outcome, have, need
+        # The votes agreed and the request went back to the owner (for changes or the township
+        # permit): done, though there is no Decision.
+        self.applied = applied
         # BUG-001: someone chose the same outcome with different conditions.
         self.conditions_differ = conditions_differ
 
@@ -1469,7 +1494,10 @@ def _not_recused_ids(req: ArcRequest, ids: set[int], users: list | None = None) 
     if users is None:
         with system_access("arc recusal of deciders"):
             users = list(get_user_model().objects.filter(pk__in=ids))
-    return {u.pk for u in users if u.pk in ids and not is_recused(u, req)}
+    if not users:
+        return set()
+    lots = recusal_lots(req)  # once for the request, not once a reviewer
+    return {u.pk for u in users if u.pk in ids and not is_recused(u, req, lots=lots)}
 
 
 def committee_ids(req: ArcRequest) -> set[int]:
@@ -1807,6 +1835,7 @@ def remind_voter(req: ArcRequest, voter_id: int, *, actor, request=None):
                 + ". A colleague sent you this reminder.\n\n"
                 f"Sign in to read it and vote:\n{link}\n\n-- \n{settings.SITE_NAME}"
             ),
+            about=("arc_request", locked.pk),
         )
         record_event(
             "arc.vote_reminded",
@@ -2185,6 +2214,7 @@ def decide_appeal(
     *,
     outcome: str,
     reasons: str,
+    conditions: str = "",
     citation: str = "",
     at_meeting: str = "",
     actor,
@@ -2197,13 +2227,15 @@ def decide_appeal(
     if outcome not in APPEAL_OUTCOMES:
         raise ArcError("Choose the outcome of the appeal.")
     require(actor, "arc.appeal_decide")
-    citation = _check_common(outcome, reasons, "", citation, appeal=True)
+    if outcome != ArcState.APPROVED_WITH_CONDITIONS:
+        conditions = ""
+    citation = _check_common(outcome, reasons, conditions, citation, appeal=True)
     return _vote(
         req,
         stage=VoteStage.APPEAL,
         outcome=outcome,
         reasons=reasons,
-        conditions="",
+        conditions=conditions,
         citation=citation,
         affects_neighbors=False,
         at_meeting=at_meeting,
@@ -2244,12 +2276,14 @@ def record_board_meeting_votes(
         raise ArcError("Give the board meeting's minutes or resolution reference.")
     with transaction.atomic():
         locked = ArcRequest.objects.unscoped("arc board meeting").select_for_update().get(pk=req.pk)
+        # D172 at a board meeting too (CodeRabbit sweep): no full approval
+        # while a required township permit is not on file.
+        _require_permit_on_file(locked, outcome, appeal=stage == VoteStage.APPEAL)
         eligible = eligible_ids(locked, stage)
-        already = set(
-            DecisionVote.objects.filter(
-                request=locked, stage=stage, round=locked.review_round
-            ).values_list("voter_id", flat=True)
-        )
+        this = DecisionVote(outcome=outcome, conditions=conditions or "")
+        # Someone who already voted the same way is not recorded twice; a member who changed
+        # their mind at the meeting is recorded with the vote they cast there.
+        already = {v.voter_id for v in votes_now(locked, stage) if votes_match(v, this)}
         recorded = 0
         for uid in sorted({int(v) for v in voter_ids}):
             if uid not in eligible or uid in already:
@@ -2273,7 +2307,6 @@ def record_board_meeting_votes(
             target=locked,
             metadata={"stage": stage, "outcome": outcome, "votes": recorded},
         )
-        this = DecisionVote(outcome=outcome, conditions=conditions or "")
         matching = [
             v for v in votes_now(locked, stage) if votes_match(v, this) and v.voter_id in eligible
         ]
@@ -2516,12 +2549,13 @@ def _apply_agreed(req, stage, matching, need, *, actor, request=None):
     req = ARC.apply(req, action, actor=applier, note=reasons, request=request)
     if outcome == SEND_BACK:
         ArcRequest.objects.unscoped("send back").filter(pk=req.pk).update(neighbors_again=neighbors)
-        return Pending(outcome, len(matching), need)  # no decision letter: not a decision
+        # no decision letter: not a decision
+        return Pending(outcome, len(matching), need, applied=True)
     if outcome == ArcState.APPROVED_PENDING_PERMIT and stage == VoteStage.REVIEW:
         # Owner 2026-12-14: waiting for the township permit is not an
         # approval: no decision, letter or appeal; the owner is asked for the
         # permit(s) and the committee approves once one member has checked it.
-        return Pending(outcome, len(matching), need)
+        return Pending(outcome, len(matching), need, applied=True)
     return _record_decision(
         req,
         outcome=outcome,
@@ -3043,8 +3077,35 @@ def active_project_types():
 
 def permit_rules() -> dict[str, ArcProjectType]:
     """Every kind (retired too: old requests still name them) that has a
-    township permit rule, by name."""
-    return {t.name: t for t in ArcProjectType.objects.exclude(permit_rule="")}
+    township permit rule, by name; a renamed kind also by the names it had,
+    unless another kind (with a rule or not) has that name now. The rule under a
+    former name carries that name, the one the request, its sizes and its permits have."""
+    kinds = list(ArcProjectType.objects.all())
+    now = {t.name for t in kinds}
+    former: dict[str, ArcProjectType] = {}
+    for t in kinds:  # two kinds had the name: the first, as project_type_named reads it
+        for old in t.former_names:
+            if old not in now:
+                former.setdefault(old, t)
+    return {
+        **{old: _named(t, old) for old, t in former.items() if t.permit_rule},
+        **{t.name: t for t in kinds if t.permit_rule},
+    }
+
+
+def _named(kind: ArcProjectType, name: str) -> ArcProjectType:
+    """A copy to read the rule from, never saved."""
+    out = copy.copy(kind)
+    out.name = name
+    return out
+
+
+def project_type_named(name: str) -> ArcProjectType | None:
+    """The kind an older or newer request names: by its name, else by one it had."""
+    return (
+        ArcProjectType.objects.filter(name=name).first()
+        or ArcProjectType.objects.filter(former_names__contains=[name]).first()
+    )
 
 
 def permit_summary(req: ArcRequest, rules=None) -> permits.Summary:
@@ -3149,6 +3210,10 @@ def save_project_type(
             if project_type is None:
                 project_type = ArcProjectType.objects.create(**fields)
             else:
+                project_type = ArcProjectType.objects.select_for_update().get(pk=project_type.pk)
+                if project_type.name != name:
+                    old = [n for n in project_type.former_names if n != name]
+                    fields["former_names"] = [*old, project_type.name]
                 ArcProjectType.objects.filter(pk=project_type.pk).update(**fields)
                 project_type.refresh_from_db()
     except IntegrityError as exc:

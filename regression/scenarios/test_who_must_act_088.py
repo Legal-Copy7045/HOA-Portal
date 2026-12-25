@@ -324,7 +324,9 @@ NOTHING_WAITS = {
     "owner_setup.use": "one's own setup steps; nothing waits for anyone (D-OWNER-SETUP)",
     "volunteer.take_part": "taking a turn, offering a swap or signing the volunteer terms: a swap "
     "offer is emailed to the neighbors it names and answered on Volunteering; a turn nobody "
-    "takes is emailed to the committee by operations.volunteering.send_reminders (D-VOLUNTEER)",
+    "takes is emailed to the committee by operations.volunteering.send_reminders (D-VOLUNTEER); "
+    "a request for help is emailed to its list and waits on their Volunteer page "
+    "(D-VOLUNTEER-KINDS)",
     "volunteer.run": "the committee's or board's own work on its activity; nothing waits for "
     "anyone else, and turns nobody covers are emailed to the board (D-VOLUNTEER)",
     "inspection.record": "a facilities committee member's inspection: problems found wait "

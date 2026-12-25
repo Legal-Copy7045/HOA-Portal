@@ -688,6 +688,31 @@ def test_a_new_vendor_approved_without_a_w9_is_flagged_until_the_w9_is_on_file(w
     assert _by(anomalies.detect(), "new_vendor_no_w9") == []
 
 
+def test_a_vendor_approved_for_work_without_a_w9_is_not_flagged(w):
+    from operations.models import (
+        OnboardingRound,
+        ProfileStatus,
+        RoundMode,
+        RoundStatus,
+        VendorProfile,
+        VendorType,
+    )
+
+    _invoice(w, "NV-3", 2_345)
+    profile = VendorProfile.objects.create(
+        vendor=w["vendor"], status=ProfileStatus.INVITED, vendor_type=VendorType.ONLINE
+    )
+    # Until the board approves that kind of work, it still counts.
+    assert len(_by(anomalies.detect(), "new_vendor_no_w9")) == 1
+    VendorProfile.objects.filter(pk=profile.pk).update(
+        status=ProfileStatus.ACTIVE, approved_at=timezone.now()
+    )
+    OnboardingRound.objects.create(
+        vendor=w["vendor"], mode=RoundMode.FULL, status=RoundStatus.APPROVED, created_by=w["board2"]
+    )
+    assert _by(anomalies.detect(), "new_vendor_no_w9") == []
+
+
 def test_an_older_vendor_or_the_rule_off_is_not_flagged(w):
     w["vendor"].created_at = timezone.now() - D(days=200)
     w["vendor"].save(update_fields=["created_at"])
@@ -841,3 +866,23 @@ def test_split_claim_parts_are_judged_by_the_approvals_fixed_on_each_claim(w):
         key="reimbursement.second_approval_cents", value="40000", citation="R", actor=SYSTEM
     )
     assert len(_by(anomalies.detect(), "split_claim")) == 1
+
+
+def test_whoever_entered_either_duplicate_never_dismisses_it(w):
+    """CodeRabbit sweep (ledger-money-1): a duplicate pair is about both
+    entrants; the one who entered the earlier invoice is refused too."""
+    first = ops.create_invoice(
+        vendor=w["vendor"],
+        number="INV-7001",
+        invoice_date=TODAY - D(days=5),
+        amount_cents=12345,
+        category=w["cat"],
+        actor=w["board"],
+    )
+    _invoice(w, "INV 7001", 12345, approve=False)  # the same number, written otherwise
+    anomalies.run()
+    f = AnomalyFinding.objects.unscoped("t").get(rule="duplicate_invoice")
+    assert w["board"].pk in {f.subject_user_id, f.other_user_id}, first.pk
+    with pytest.raises(anomalies.AnomalyError):
+        anomalies.decide(f, outcome="dismissed", reason="mine", actor=w["board"])
+    anomalies.decide(f, outcome="dismissed", reason="Checked with the vendor", actor=w["board2"])

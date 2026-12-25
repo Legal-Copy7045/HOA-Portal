@@ -1,0 +1,17 @@
+# HEIC photos in every photo upload (D-HEIC), owner 2026-12-24. `match` runs over "<stage>:<check>".
+- feature: "HEIC and HEIF photos are taken wherever a JPEG is and kept as an upright JPEG (ARC files, neighbor forms, violations, requests, library, Add a document, profile photo, emailed files); the logo and PDF-only places still refuse them; the original is not kept, date and place stay as in a JPEG"
+  since: "0.182.0"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_heic_uploads\\.py::test_", "^scenarios:scenarios: heic_photos::", "^manual:HEIC photo from an iPhone"]
+- feature: "A hostile HEIC: scanned before it is opened, converted in a process of its own with memory, time and pixel limits, refused with a plain reason, never holding up the Inbox"
+  since: "0.182.0"
+  docs: docs/claude/security.md
+  match: ["^unit:documents/tests/test_heic_uploads\\.py::test_(a_damaged|too_many|an_infected|no_answer|the_converter|an_email_with)"]
+- feature: "WebP pictures are taken wherever HEIC is, the same way (first picture of a moving one); a file type no place takes (video, drawing, TIFF, old Word or Excel) is refused with what to upload instead"
+  since: "0.182.0"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_heic_uploads\\.py::test_a_(webp|refused_file_type)"]
+- feature: "The ARC vote form and the appeal form say that the owner reads the reasons or comments, approvals included, and where remarks for reviewers only go"
+  since: "0.182.0"
+  docs: docs/manual/arc.md
+  match: ["^unit:arc/tests/test_decision_panel\\.py::test_the_(vote|appeal)_form_says_the_owner_reads"]

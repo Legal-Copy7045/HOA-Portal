@@ -14,12 +14,13 @@ import datetime
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, HttpResponseBadRequest
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from audit.services import record_event
 from community.rules import BOARD_ITEM_KINDS
 from core import conflicts, fresh_mfa, policy
 from governance import agenda, agenda_sources
@@ -69,6 +70,8 @@ def _ok(request, fn, done: str):
         result = fn()
     except agenda.AgendaError as exc:
         messages.error(request, str(exc))
+        # Its motion has new figures now, and the message says so.
+        request.motion_replaced = isinstance(exc, agenda.CheckMotion) or str(exc) == agenda.OLD_PAGE
         return None
     messages.success(request, done)
     return result if result is not None else True
@@ -88,7 +91,7 @@ class ItemForm(forms.Form):
     motion_text = forms.CharField(
         required=False,
         label="Motion (the resolution the board is asked to approve)",
-        widget=forms.Textarea(attrs={"rows": 3}),
+        widget=forms.Textarea(attrs={"rows": 10}),
     )
     private = forms.BooleanField(required=False, label="Private: executive session")
     private_topic = forms.ChoiceField(required=False, label="Why it is private")
@@ -239,6 +242,7 @@ def board_agenda(request):
     if can_schedule and schedule_form is None:
         schedule_form = _schedule_form_class()()
     ticked = set(_ids(request.POST.getlist("items"))) if schedule_form is not None else set()
+    counted = [i for i in agenda.mark_withheld(request.user, items) if not i.withheld_here]
     return render(
         request,
         "governance/agenda/inbox.html",
@@ -249,6 +253,7 @@ def board_agenda(request):
             "documents": _documents_choices(request.user),
             "can_prepare": policy.can(request.user, "agenda.prepare"),
             "next_meeting": agenda.next_board_meeting(),
+            "consent_counts": agenda.open_consent_counts(counted) if show == "open" else {},
             "kind_labels": {i.pk: agenda.kind_label(i.kind) for i in items},
             "waiting": len(agenda.awaiting_signature(request.user)),
             "can_schedule": can_schedule,
@@ -339,22 +344,140 @@ def _source_link(item) -> tuple[str, str]:
     return "", ""
 
 
+def _vote_record_context(decision) -> dict | None:
+    """Whether the decision has a vote record to download, and the kept one."""
+    from governance import vote_record
+
+    result = getattr(decision, "result", None) if decision is not None else None
+    if result is None or not vote_record.eligible(result):
+        return None
+    record = vote_record.record_for(result)
+    return {
+        "record": record,
+        "verify_on": vote_record.verify_on(),
+        "disputed_since": record is not None and vote_record.disputed_since(record),
+    }
+
+
+@login_required
+@require_POST
+def agenda_vote_record(request, pk):
+    """The adopted decision's PDF record (D-VOTE-RECORD): made the first time
+    anyone asks for it, then the same kept file every time."""
+    from django.http import FileResponse
+
+    from documents import services as documents
+    from governance import vote_record
+
+    item = _item_or_404(request.user, pk)
+    if agenda.withheld_from(request.user, item):
+        raise Http404
+    decision = agenda.latest_decision(item)
+    result = getattr(decision, "result", None) if decision is not None else None
+    if result is None or not vote_record.eligible(result):
+        raise Http404
+    try:
+        record = vote_record.get_or_make(result, actor=request.user, request=request)
+    except vote_record.RecordError as exc:
+        messages.error(request, str(exc))
+        return redirect("agenda_item", pk=item.pk)
+    if not documents.downloadable(record.version):
+        messages.error(
+            request,
+            "This file was disposed of under the records retention schedule. Its record is kept."
+            if documents.disposed(record.version)
+            else "The vote record can't be downloaded until it passes a malware scan. "
+            "Try again in a few minutes.",
+        )
+        return redirect("agenda_item", pk=item.pk)
+    record_event(
+        "agenda.vote_record_opened",
+        actor=request.user,
+        request=request,
+        target=item,
+        metadata={"decision_id": decision.pk, "record_id": record.pk},
+    )
+    response = FileResponse(
+        record.version.file.open("rb"),
+        as_attachment=True,
+        filename=f"vote-record-{record.ref}.pdf",
+        content_type="application/pdf",
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    return response
+
+
+@login_required
+@require_POST
+def agenda_draft_motion(request):
+    """ "Draft a motion" and "Draft a full resolution" (D-MOTION-DRAFT): the item's words
+    back as a draft for the motion box. JSON only; nothing is saved."""
+    from governance import motion_draft
+
+    policy.require(request.user, "agenda.prepare", request=request)
+    post = request.POST
+    item = None
+    if post.get("item"):
+        item = _item_or_404(request.user, (_ids([post["item"]]) or [0])[0])
+    # A form without the item's title (Send for approval) drafts from the saved item.
+    saved = item is not None and "title" not in post
+    try:
+        result = motion_draft.draft(
+            post.get("style", ""),
+            title=item.title if saved else post.get("title", ""),
+            description=item.description if saved else post.get("description", ""),
+            notes=post.get("notes", ""),
+            private=bool(post.get("private")),
+            item=item,
+            actor=request.user,
+            request=request,
+        )
+    except motion_draft.MotionWordsError as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+    return JsonResponse({"ok": True, **result})
+
+
 @login_required
 def agenda_item(request, pk):
     item = _item_or_404(request.user, pk)
     user = request.user
+    if agenda.withheld_from(user, item):
+        return render(
+            request,
+            "governance/agenda/item_own.html",
+            {"item": item},
+            status=403 if request.method == "POST" else 200,
+        )
     if request.method == "POST":
-        return _item_action(request, item)
+        done = _item_action(request, item)
+        if done is not None:
+            return done
+        # Refused: the page again, with what was typed (#495 SIR-504).
+        item = _item_or_404(user, pk)
+    typed = request.POST.copy() if request.method == "POST" else {}
+    if getattr(request, "motion_replaced", False) and agenda._from_an_old_page(
+        item, typed.get("motion_text", ""), item.motion_text
+    ):
+        # The portal put new figures in it: those words would only be refused again.
+        typed["motion_text"] = item.motion_text
     decision = agenda.latest_decision(item)
     open_consent = agenda._open_consent(item)
     me = agenda._person(user)
     tally = agenda.tally(open_consent) if open_consent else None
     own = conflicts.page_context(user, agenda._subject(item)) if agenda._subject(item) else {}
+    # Signers who can no longer sign (now a party, or off the board, catch-up #304), and a
+    # consent past its deadline that the job has not closed yet: neither is asked to sign.
+    gone = agenda.unreachable_signers(open_consent) if open_consent else []
+    past_deadline = bool(open_consent and open_consent.closes_at <= timezone.now())
     can_sign = bool(
         open_consent
+        and not past_deadline
         and me is not None
         and me.pk in open_consent.eligible
         and policy.can(user, "agenda.decide")
+        and me.pk not in {p.pk for p in gone}
         and not any(v.person_id == me.pk for v in tally["votes"])
     )
     eligible, excluded = agenda.voters(item)
@@ -383,6 +506,13 @@ def agenda_item(request, pk):
             "tags": item.tag_list,
         }
     )
+    # Each form gets back its own words: an unsaved motion never fills the box that is voted on.
+    motions = dict.fromkeys(("edit", "send", "record_votes"), form.initial["motion_text"])
+    motions[typed.get("action", "")] = typed.get("motion_text", "")
+    if typed.get("action") == "edit":
+        form = ItemForm(typed)
+    for person in eligible:
+        person.typed_vote = typed.get(f"vote_{person.pk}", "")
     # Only meetings still ahead, and of a kind this item may go on: an
     # open-meeting kind (the governing rule) never an executive session.
     now = timezone.now()
@@ -428,11 +558,18 @@ def agenda_item(request, pk):
             "decisions": list(BoardDecision.objects.filter(item=item).order_by("-pk")),
             "decision": decision,
             "summary": agenda._decision_summary(item, with_names=True),
+            "vote_record": _vote_record_context(decision),
             "open_consent": open_consent,
             "tally": tally,
+            "signers": agenda.consent_signers(open_consent, tally["votes"], me, gone)
+            if open_consent
+            else [],
+            "still_needed": agenda.approvals_needed(open_consent, tally["approvals"])
+            if open_consent
+            else 0,
             "can_sign": can_sign,
-            # Catch-up #304: a signer who can no longer sign (now a party, or off the board).
-            "consent_stuck": agenda.unreachable_signers(open_consent)
+            "past_deadline": past_deadline,
+            "consent_stuck": gone
             if open_consent is not None and agenda.consent_unreachable(open_consent)
             else [],
             "can_prepare": policy.can(user, "agenda.prepare"),
@@ -456,6 +593,20 @@ def agenda_item(request, pk):
             "eligible": eligible,
             "excluded": excluded,
             "form": form,
+            "typed": typed,
+            "motions": motions,
+            "typed_words": [
+                typed[k]
+                for k in ("title", "description", "motion_text", "private_reason")
+                if typed.get(k)
+            ]
+            + [
+                f"{person.display_name}: {VoteChoice(person.typed_vote).label}"
+                for person in eligible
+                if person.typed_vote in VoteChoice.values
+            ],
+            "typed_meeting": (_ids([typed.get("meeting", "")]) or [None])[0],
+            "typed_documents": _ids(typed.getlist("documents")) if typed else [],
             "meetings": meetings,
             "skipped_meetings": skipped,
             "next_meeting": agenda.next_board_meeting(item),
@@ -477,6 +628,7 @@ def agenda_item(request, pk):
             "confirm_with": confirm_with(user),
             **own,
         },
+        status=400 if typed else 200,
     )
 
 
@@ -496,6 +648,8 @@ def _date(value):
 
 
 def _item_action(request, item):
+    """The answer to a form on the item's page; None when a form with typed words was
+    refused, so the page is shown again with them."""
     action = request.POST.get("action", "")
     user = request.user
     back = redirect("agenda_item", pk=item.pk)
@@ -508,9 +662,9 @@ def _item_action(request, item):
                 "Check the form: "
                 + "; ".join(f"{k}: {' '.join(v)}" for k, v in form.errors.items()),
             )
-            return back
+            return None
         d = form.cleaned_data
-        _ok(
+        done = _ok(
             request,
             lambda: agenda.update_item(
                 item,
@@ -528,6 +682,7 @@ def _item_action(request, item):
             ),
             "Saved.",
         )
+        return back if done else None
     elif action == "send":
         path = post.get("path", "")
         meeting = None
@@ -536,8 +691,8 @@ def _item_action(request, item):
             meeting = Meeting.objects.for_user(user).filter(pk=ids[0] if ids else 0).first()
             if meeting is None:
                 messages.error(request, "Choose a scheduled board meeting.")
-                return back
-        _ok(
+                return None
+        done = _ok(
             request,
             lambda: agenda.send(
                 item,
@@ -551,6 +706,7 @@ def _item_action(request, item):
             if path == DecisionPath.CONSENT
             else "Put on the meeting's agenda.",
         )
+        return back if done else None
     elif action == "withdraw":
         _ok(request, lambda: agenda.withdraw_item(item, actor=user, request=request), "Withdrawn.")
     elif action == "consent_to_meeting":
@@ -616,7 +772,7 @@ def _item_action(request, item):
         )
     elif action == "record_votes":
         votes = {pk: post.get(f"vote_{pk}", "") for pk in _ids(post.getlist("people"))}
-        _ok(
+        done = _ok(
             request,
             lambda: agenda.record_meeting_votes(
                 item,
@@ -627,6 +783,7 @@ def _item_action(request, item):
             ),
             "Votes recorded.",
         )
+        return back if done else None
     elif action in ("accept_topic", "decline_topic"):
         req = agenda.topic_request_for_item(item)
         if req is None:
@@ -724,7 +881,7 @@ def meeting_agenda(request, pk):
             lambda: agenda.save_minutes_notes(
                 meeting,
                 public_notes=request.POST.get("public_notes", ""),
-                private_notes=request.POST.get("private_notes", ""),
+                private_notes=request.POST.get("private_notes"),
                 actor=user,
                 request=request,
             ),
@@ -793,16 +950,17 @@ def meeting_agenda_context(request, meeting) -> dict:
     if not policy.can(user, "agenda.view"):
         return {"can_agenda": False}
     return {
-        "items": agenda.meeting_items(meeting),
+        "items": agenda.mark_withheld(user, agenda.meeting_items(meeting)),
         # D-FORWARD: items brought forward from this meeting to an earlier one.
-        "forwarded_away": agenda.brought_forward_away(meeting, user),
-        "draft": agenda.minutes_draft(meeting),
+        "forwarded_away": agenda.mark_withheld(user, agenda.brought_forward_away(meeting, user)),
+        "draft": agenda.minutes_draft(meeting, viewer=user),
         "preview": agenda.publication_content(meeting) if request.GET.get("preview") else None,
         "publication": agenda.latest_publication(meeting),
         "can_prepare": policy.can(user, "agenda.prepare"),
         "can_publish": policy.can(user, "agenda.publish")
         and meeting.status == MeetingStatus.HELD
-        and meeting.kind != MeetingKind.EXECUTIVE,
+        and meeting.kind != MeetingKind.EXECUTIVE
+        and not agenda.live_minutes_waiting(meeting),
         "started": timezone.now() >= meeting.starts_at,
         # An executive session takes private items only: the form starts ticked.
         "form": ItemForm(

@@ -118,8 +118,29 @@ def test_a_closed_month_uses_the_closed_positions(w):  # noqa: F811
     # Cash, as the forecast (0.53.0 full check): one measure on both sides.
     assert funds.reserve == positions["reserve"]["cash"]
     opening = cashflow.opening_balances(TODAY)
-    assert opening.closed is True and opening.reserve == positions["reserve"]["cash"]
-    assert "not a closed month" not in cashflow.build(TODAY).notes[0]
+    # The forecast starts from today's books: what moved since the close counts.
+    assert opening.closed is False and opening.as_of == TODAY
+    assert opening.reserve == close.fund_positions(TODAY)["reserve"]["cash"]
+    assert "(not a closed month)" in cashflow.build(TODAY).notes[0]
+
+
+def test_the_forecast_reads_everything_at_one_moment(monkeypatch):
+    """#542: a payment recorded between two reads was counted twice, or missed."""
+    import contextlib
+
+    from core import locks
+
+    inside = []
+
+    @contextlib.contextmanager
+    def snapshot():
+        inside.append(True)
+        yield
+        inside.clear()
+
+    monkeypatch.setattr(locks, "one_snapshot", snapshot)
+    monkeypatch.setattr(cashflow, "_build", lambda *a: list(inside))
+    assert cashflow.build(TODAY) == [True] and not inside
 
 
 def test_the_funds_figure_does_not_change_on_close_day(w, monkeypatch):  # noqa: F811

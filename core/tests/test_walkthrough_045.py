@@ -31,4 +31,5 @@ def test_desktop_list_rows_are_unchanged():
     assert not re.search(r"^\.list > li > a\.grow", CSS, re.M)
     assert not re.search(r"^\.list > li:has\(> a\.grow\)", CSS, re.M)
     template = (ROOT / "templates/documents/records_retention.html").read_text()
-    assert '<ul class="list">{% for item in req.items.all %}<li><a class="grow"' in template
+    rows = template.split('<ul class="list">{% for item in req.items.all %}<li>')[1]
+    assert '<a class="grow"' in rows.split("</li>")[0]

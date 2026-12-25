@@ -28,8 +28,8 @@ from comms.models import EmailBounce, EmailDelivery, EmailProviderState, Outgoin
 from community import branding
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
+from core import credential_checks, features, health
 from core import email as portal_email
-from core import features, health
 from core.logging import JsonFormatter
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -213,6 +213,57 @@ def test_send_is_raw_signed_and_recorded(fake):
     assert row.provider == "ses" and row.provider_message_id == FakeAws.mid(1)
     assert row.about == "meeting_notice:7" and row.mail_kind == "notice"
     assert EmailProviderState.get().last_send_provider == "ses"
+
+
+def _refuse_overrides(fake, monkeypatch, *, everything=False):
+    """AWS without ses:ApplyTrackingConfigurationOverrides (or with wrong keys)."""
+
+    def transport(method, url, data, headers, timeout):
+        if url.endswith("/outbound-emails") and (everything or b"ConfigurationOverrides" in data):
+            fake.calls.append({"op": "refused"})
+            answer = {"message": "User is not authorized to perform this action"}
+            return 403, {"x-amzn-errortype": "AccessDeniedException"}, json.dumps(answer).encode()
+        return fake(method, url, data, headers, timeout)
+
+    monkeypatch.setattr(ses, "transport", transport)
+
+
+def test_every_send_asks_amazon_not_to_track_links_or_opens(fake):
+    send_mail("Hello", "Body", None, [OWNER_EMAIL])
+    assert fake.sent()[0]["body"]["ConfigurationOverrides"] == {
+        "Tracking": {"ClickTrackingEnabled": "DISABLED", "OpenTrackingEnabled": "DISABLED"}
+    }
+
+
+def test_a_policy_without_the_tracking_permission_never_stops_email(
+    fake, monkeypatch, client, django_capture_on_commit_callbacks
+):
+    """AWS refuses the whole send without the permission: sent again once without the
+    override, which then rests for a day; the page names the permission."""
+    _refuse_overrides(fake, monkeypatch)
+    with django_capture_on_commit_callbacks(execute=True):
+        assert send_mail("One", "Body", None, [OWNER_EMAIL]) == 1
+    assert send_mail("Two", "Body", None, [OWNER_EMAIL]) == 1
+    assert [c["op"] for c in fake.calls] == ["refused", "outbound-emails", "outbound-emails"]
+    assert all("ConfigurationOverrides" not in c["body"] for c in fake.sent())
+    client.force_login(make_member(roles=[Role.SYSADMIN]))
+    page = ops_page(client, "system_status").content.decode()
+    assert "ses:ApplyTrackingConfigurationOverrides" in page
+    # The hourly check says nothing about the permission (#515); a person's Test asks
+    # again: the policy may have been changed.
+    monkeypatch.setattr(ses, "transport", fake)
+    ses.check_key()
+    assert ses.tracking_refused()
+    assert credential_checks.run_for_person("ses", {}).ok
+    send_mail("Three", "Body", None, [OWNER_EMAIL])
+    assert "ConfigurationOverrides" in fake.sent()[-1]["body"] and not ses.tracking_refused()
+
+
+def test_wrong_keys_are_still_reported_as_wrong_keys(fake, monkeypatch):
+    _refuse_overrides(fake, monkeypatch, everything=True)
+    with pytest.raises(portal_email.EmailUnavailable) as caught:
+        send_mail("One", "Body", None, [OWNER_EMAIL])
+    assert caught.value.__cause__.code == "auth" and not ses.tracking_refused()
 
 
 def test_the_raw_mime_keeps_the_inline_logo_reply_to_cc_and_bcc(fake):

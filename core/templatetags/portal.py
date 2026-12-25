@@ -199,6 +199,8 @@ _TONES = {
         "cured",
         "closed",
         "held",
+        "entered",  # a service's bill entered as an invoice (D-SERVICE-INVOICES)
+        "same",  # that bill was already entered by hand
         "adopted",
         "accepted",
         "dismissed",
@@ -260,6 +262,10 @@ _TONES = {
         "open",
         "pending",
         "queued",
+        "reading",  # an added document being sorted (D-ADD-DOC)
+        "choose",
+        "handing",
+        "sending",  # a text message being handed over (D-TEXT-CHOICES)
         "scheduled",
         "draft",
         "waiting",
@@ -420,6 +426,15 @@ def list_messages(messages) -> dict:
     for message in messages:
         (errors if "error" in (message.tags or "").split() else others).append(message)
     return {"errors": errors, "others": others}
+
+
+@register.filter
+def plain_citation(value) -> str:
+    """A recorded citation without the old reminder to ask a lawyer
+    (community/pa_law.py)."""
+    from community import pa_law
+
+    return pa_law.plain_citation(str(value or ""))
 
 
 @register.filter
@@ -614,6 +629,22 @@ def follow_up_form(context, kind, obj):
         "allowed": conflicts.acting_as_staff(user, obj, perms[kind])
         and getattr(obj, "state", "") not in FOLLOW_UP_ENDED[kind],
         "csrf_token": context.get("csrf_token"),
+    }
+
+
+@register.inclusion_tag("partials/no_expense_lines.html", takes_context=True)
+def no_expense_lines(context, what):
+    """What to do while there is no expense line to choose (a new portal), above
+    a form that needs one; nothing once there is one (part 26)."""
+    from core import policy
+    from operations.models import ExpenseCategory
+
+    return {
+        "missing": not ExpenseCategory.objects.filter(active=True).exists(),
+        "can_add": all(
+            policy.can(context["user"], action) for action in ("books.manage", "budget.manage")
+        ),
+        "what": what,
     }
 
 
@@ -1081,6 +1112,25 @@ def starter_could_finish(context, key: str, started_at, amount_cents=None) -> bo
     )
 
 
+@register.simple_tag(takes_context=True)
+def decide_offered(context, key: str, starter_id, started_at=None) -> bool:
+    """{% decide_offered "agenda.reply" reply.proposed_by_id reply.created_at as ok %}:
+    show the signed-in person the deciding button (``approval_rules.decide_offered``)."""
+    from core import approval_rules
+
+    user = getattr(context.get("request"), "user", None)
+    return approval_rules.decide_offered(key, user, starter_id, started_at=started_at)
+
+
+@register.simple_tag(takes_context=True)
+def could_agree(context, action) -> bool:
+    """{% could_agree pending as ok %}: show the signed-in board member Agree on a
+    waiting ``core.delayed`` proposal (``delayed.could_agree``)."""
+    from core import delayed
+
+    return delayed.could_agree(action, getattr(context.get("request"), "user", None))
+
+
 @register.simple_tag
 def notice_words(key: str, started_at) -> str:
     """Who may finish a step under its approval rule (D181), for the one who
@@ -1114,6 +1164,14 @@ def need(context, item):
     request = context.get("request")
     user = getattr(request, "user", None) or context.get("user")
     return needs.render(item, user, getattr(request, "path", ""))
+
+
+@register.simple_tag
+def gemini_papers():
+    """Whether the key in use still reads papers, and until when (D-AI-PAID-KEY-OLDER)."""
+    from core import ai
+
+    return {"until": ai.papers_warned(), "stopped": ai.papers_stopped()}
 
 
 @register.filter(needs_autoescape=True)
@@ -1228,3 +1286,13 @@ def figures(text):
     return format_html(
         '<table class="table compact figures" data-testid="figures"><tbody>{}</tbody></table>', body
     )
+
+
+@register.simple_tag(takes_context=True)
+def sysadmin_url(context):
+    """{% sysadmin_url %} -> where "System administration" opens for the
+    signed-in person (``core.sysadmin.home_url``): the dashboard for a
+    sysadmin, Task history for the board."""
+    from core import sysadmin
+
+    return sysadmin.home_url(context["request"].user)

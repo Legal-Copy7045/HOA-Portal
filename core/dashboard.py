@@ -73,6 +73,8 @@ CHECK_ACTIONS = {
     "jobs": ("Open Errors and jobs", "area:errors", "#jobs"),
     "dr_test": ("Open Disaster recovery test", "dr_test", ""),
     "reboot_required": ("Restart the server", "server_reboot", ""),
+    "tunnel_software": ("Open Updates and restarts", "area:updates", "#tunnel-connector"),
+    "server_updates": ("Open Updates and restarts", "area:updates", "#server-updates"),
 }
 
 # The fixes the server's agent carries out: while it does not answer, none of
@@ -99,6 +101,8 @@ CHECK_IMPACT = {
     "record_chain": "The check that records were not changed found a problem.",
     "memory": "The portal may slow down or stop.",
     "tunnel_network": "Part of the server's network protection is not in place.",
+    "tunnel_software": "Nobody can reach the portal while the tunnel is not connected.",
+    "server_updates": "The server's own software may miss security fixes or run a failed version.",
     "egress_firewall": "Part of the server's network protection is not in place.",
     "reboot_required": "Installed security updates wait for a restart to take effect.",
     "connections": "The portal may stop answering when the database is full of connections.",
@@ -355,7 +359,10 @@ def build(user, request=None) -> dict:
     # Getting started (D73): the card replaces its own My items entry here.
     from community import checklist
 
-    data["checklist"] = checklist.for_dashboard(user, request)
+    found = checklist.for_dashboard(user, request)
+    # Owner 2026-12-21: Set up payments is a to-do of its own; the card shows only while the
+    # Finish setting up item would (a step other than payments that is not optional).
+    data["checklist"] = found if checklist.finish_shows(found) else None
     data["checklist_mostly"] = bool(
         data["checklist"] and data["checklist"].done * 2 >= data["checklist"].total
     )
@@ -444,26 +451,26 @@ CHECKLIST_KIND = "checklist"
 
 
 def checklist_step(item, found):
-    """The dashboard's row for the Getting started item: "Next: <step>" with
-    Continue into the step-by-step flow, which opens that same step."""
+    """The dashboard's row for the Getting started item: "Finish setting up · N left"
+    with Open to the list (owner 2026-12-21)."""
     import dataclasses
 
     from community import checklist
 
     if item.url != reverse("getting_started"):
         return item
-    # The first step My items does not already list (as the item's own
-    # detail line does), opened straight in the step-by-step flow.
-    left = [s for s in found.waiting if not s.in_my_items and not s.optional]
-    nxt = left[0] if left else checklist.first_waiting(found)
-    if nxt is None:
+    # Owner 2026-12-21 ("as frictionless as possible"): one item, "Finish setting up ·
+    # N left", naming what is left and opening the short list, with Not now (30 days)
+    # and Don't show again beside it.
+    count, line = checklist.summary(found)
+    if not count:
         return item
     return dataclasses.replace(
         item,
-        title=f"Next: {nxt.title}",
-        detail=f"Setup {found.done} of {found.total}",
-        action_label="Continue",
-        action_url=checklist.step_url(nxt.key),
+        title=f"Finish setting up · {count} left",
+        detail=line,
+        action_label="Open",
+        action_url=reverse("getting_started"),
         kind=CHECKLIST_KIND,
     )
 

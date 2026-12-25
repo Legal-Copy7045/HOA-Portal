@@ -209,9 +209,9 @@ def covered_charges(case: CollectionCase) -> tuple[list, int, int | None]:
 
 def sold_since_opened(case: CollectionCase) -> bool:
     """Whether the home changed hands after the case was opened."""
-    from ledger.accounts import case_account_id, current_account_id
+    from comms import papermail
 
-    return case_account_id(case) != current_account_id(case.lot_id)
+    return papermail.case_account_closed(case)
 
 
 def even_installments(total_cents: int, count: int, first_due: datetime.date) -> list[tuple]:
@@ -341,6 +341,9 @@ def approve(plan: PaymentPlan, *, note: str = "", actor, request=None) -> Paymen
     require(actor, "payment_plan.approve")
     from core import approval_rules
 
+    waiting_only = "Only a plan waiting for approval can be approved."
+    if status(plan) != "proposed":  # before any check that couldn't help (#556)
+        raise PaymentPlanError(waiting_only)
     _refuse_own(actor, plan, "approve", request)
     alone = ""
     if plan.prepared_by_id == actor.pk:
@@ -358,7 +361,7 @@ def approve(plan: PaymentPlan, *, note: str = "", actor, request=None) -> Paymen
             )
         CollectionCase.objects.unscoped("plan approval").select_for_update().get(pk=plan.case_id)
         if status(plan) != "proposed":
-            raise PaymentPlanError("Only a plan waiting for approval can be approved.")
+            raise PaymentPlanError(waiting_only)
         _event(plan, PlanEventKind.APPROVED, actor=actor, note=note)
         count = PaymentPlanInstallment.objects.unscoped("plan count").filter(plan=plan).count()
         services.COLLECTION.apply(
@@ -381,12 +384,15 @@ def approve(plan: PaymentPlan, *, note: str = "", actor, request=None) -> Paymen
 
 def decline(plan: PaymentPlan, *, note: str, actor, request=None) -> PaymentPlan:
     require(actor, "payment_plan.approve")
-    _refuse_own(actor, plan, "decline", request)
+    waiting_only = "Only a plan waiting for approval can be declined."
     if not (note or "").strip():
         raise PaymentPlanError("Say why the plan is declined.")
+    if status(plan) != "proposed":  # before any check that couldn't help (#556)
+        raise PaymentPlanError(waiting_only)
+    _refuse_own(actor, plan, "decline", request)
     with transaction.atomic():
         if status(plan) != "proposed":
-            raise PaymentPlanError("Only a plan waiting for approval can be declined.")
+            raise PaymentPlanError(waiting_only)
         _event(plan, PlanEventKind.DECLINED, actor=actor, note=note)
     record_event(
         "payment_plan.declined",
@@ -453,13 +459,16 @@ def _return_case(plan: PaymentPlan, *, note: str, close: bool = False) -> None:
 def cancel(plan: PaymentPlan, *, note: str, actor, request=None) -> PaymentPlan:
     """The board ends a current plan early; the case returns to its earlier state."""
     require(actor, "payment_plan.approve")
-    _refuse_own(actor, plan, "cancel", request)
+    ended = "This plan has already ended."
     if not (note or "").strip():
         raise PaymentPlanError("Say why the plan is canceled.")
+    if status(plan) not in ("proposed", "active"):  # before any check that couldn't help (#556)
+        raise PaymentPlanError(ended)
+    _refuse_own(actor, plan, "cancel", request)
     with transaction.atomic():
         st = status(plan)
         if st not in ("proposed", "active"):
-            raise PaymentPlanError("This plan has already ended.")
+            raise PaymentPlanError(ended)
         _event(plan, PlanEventKind.CANCELLED, actor=actor, note=note)
         if st == "active":
             _return_case(plan, note=f"Payment plan #{plan.pk} canceled: {note.strip()[:200]}")
@@ -543,14 +552,25 @@ def plan_kept(
     """The home has an approved plan, not ended, with no installment missed
     (overdue interest, D80, is not charged while it does). ``account_id``:
     only a plan of that ownership account counts, so a seller's plan never
-    covers the buyer's account after a sale (review BUG-004, 0.44.0)."""
+    covers the buyer's account after a sale (review BUG-004, 0.44.0). ``on``:
+    a plan approved by then is read as it stood that day, also when it ended later (0.171.1
+    review BUG-001); one approved since is read as it stands today."""
     plans = PaymentPlan.objects.filter(lot_id=lot_id)
     if account_id is not None:
         plans = plans.filter(account_id=account_id)
     for plan in plans:
-        if status(plan) != "active":
+        events = _events(plan)
+        approved = events.get(PlanEventKind.APPROVED)
+        as_of = on if approved and on and timezone.localdate(approved.created_at) <= on else None
+        if as_of:
+            events = {
+                kind: event
+                for kind, event in events.items()
+                if kind not in PLAN_ENDINGS or timezone.localdate(event.created_at) <= as_of
+            }
+        if status(plan, events) != "active":
             continue
-        if not any(r["status"] == "missed" for r in schedule(plan, on)):
+        if not any(r["status"] == "missed" for r in schedule(plan, as_of)):
             return True
     return False
 

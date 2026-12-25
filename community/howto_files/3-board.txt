@@ -1,0 +1,559 @@
+side: board
+where: Board Mode
+---
+### Post an announcement
+for: announcement.publish
+page: announcements?manage=1
+feature: announcements
+words: announcement news email owners publish post tell everyone message
+1. Open [[Announcements]] (under Publish & decide) and write the title and the text.
+2. Choose who it is for. Check [[Also mail this to paper homes]] if owners who chose mail need a letter.
+3. With that checked, [[Preview the letter (PDF)]] shows it as it will be mailed.
+4. Choose [[Publish]].
+
+### Send an urgent text message
+for: sms.send_urgent
+page: announcements?manage=1
+feature: sms
+words: urgent text sms emergency alert water storm
+1. Open [[Announcements]] (under Publish & decide) and write the announcement.
+2. Choose the urgent text on the form and check who will get it.
+3. Send it. Only owners who turned on urgent texts receive one.
+
+### Write a Board letter to a person or company
+for: letters.write
+page: board_letters
+feature: esign
+words: board letter write letterhead company vendor attorney township certified mail signed letter
+1. Open [[Board letters]] (under Publish & decide), choose [[New letter]] and then To a person or company.
+2. Fill in the recipient, subject and body, and choose up to six signers. [[See it as printed]] shows the PDF.
+3. Another board member opens it and agrees the wording. The writer can't agree it alone.
+4. Choose [[Send for signing]]. Each signer signs on their own login.
+5. Once everyone has signed, choose Send through PostGrid, or [[Download to print]] and then mark it as mailed by hand.
+
+### Write the Annual Board Letter
+for: letter.manage
+page: board_letters
+words: annual letter year-end president letter owners facts sheet
+1. Open [[Board letters]] (under Publish & decide), choose [[New letter]] and then [[Annual Board Letter]].
+2. Check the facts sheet, leave out what you don't want, and approve it.
+3. Draft the letter and edit it. The page says who approves it.
+4. The president signs it, then it can be published to every owner.
+Not sending one this year? Choose [[Not sending a letter this year?]] and say why.
+
+### Send a document for signature
+for: esign.send
+page: signatures
+feature: esign
+words: signature sign electronic esign contract docusign signers send document
+1. Open [[Signatures]] (under Publish & decide) and choose to send a document for signature.
+2. Choose a PDF from the library or upload one, and pick the signers by name or office.
+3. Choose where the signatures appear. To click the exact spots, see "Place signatures on a PDF".
+4. Send it. The page shows who has signed, and you can remind or replace a signer there.
+
+### Place signatures on a PDF
+for: esign.send
+page: signatures
+feature: esign
+words: place signature position click where signature line drag move spot page
+1. Open [[Signatures]] (under Publish & decide), start a new document and upload the PDF.
+2. Under [[Where the signatures appear]], choose [[Where I click on the pages (next step)]].
+3. Press [[Next: place the signatures]].
+4. Pick a signer and click where their signature starts. Drag it to move it, or use Remove to take it off.
+5. Press [[Send]]. Nobody is asked to sign before that. A document you leave half done waits under [[Not sent yet]] for a week.
+
+### Sign a document
+for: esign.sign
+page: my_items
+feature: esign
+words: sign signature waiting for my signature decline
+1. Open [[My items]] and open the document waiting for your signature.
+2. Read it, agree to sign electronically and type your full name.
+3. Choose how your signature looks, then sign. You can decline with a reason instead.
+
+### Set up your signature picture
+for: esign.sign
+page: my_signature
+feature: esign
+words: my signature draw handwriting adopt style picture
+1. Open [[My profile]] at the bottom of the menu and choose [[My signature]].
+2. Pick a handwriting style, or draw your signature with a finger or the mouse.
+3. Save it. The signing page then offers it each time.
+
+### Check that a signed document is genuine
+for: esign.verify
+page: signature_verify
+feature: esign
+words: verify genuine authentic code certificate signed document check fake
+1. Open [[Signatures]] (under Publish & decide) and choose [[Verify a signed document]].
+2. Upload the PDF. The page says whether it matches the signed copy.
+Someone without a login can use the Verify address printed on the document.
+
+### Add a document to the library
+for: document.manage
+page: documents?manage=1
+words: upload document file folder library publish pdf new version replace
+1. Open [[Documents]] (under Publish & decide).
+2. Choose the folder, upload the file and give it a title.
+3. Choose who can see it: owners, the board only, or one home.
+To replace a file, open the document and add a new version. The earlier one is kept.
+
+### Print and mail letters to owners
+for: mail.print
+page: paper_mail
+words: paper mail print letters envelopes labels mailing mark as mailed post stamps
+1. Open [[Paper mail]] from the Association overview.
+2. Open the mailing that waits, or start one with [[New mailing]].
+3. Print the letters, envelopes or labels, or send them through the mail service.
+4. If you mailed them yourself, choose [[Mark as mailed]] and give the date.
+
+### Send letters through PostGrid
+for: mail.print
+page: paper_mail
+feature: print_mail_service
+words: postgrid print and mail service send letters automatically postage certified
+1. Open [[Paper mail]] from the Association overview and open the prepared mailing.
+2. Check the letters, choose the expense line and whether to print on both sides.
+3. Choose Send through PostGrid and confirm the estimated cost.
+The mailing is marked mailed, and PostGrid's estimated cost is entered as an invoice for approval. With a test key, nothing is really mailed.
+
+### Enter PostGrid's monthly bill
+for: mail.print
+page: print_mail_choice
+feature: print_mail_service
+words: postgrid invoice bill monthly estimate difference postage cost
+1. Open [[Paper mail]] from the Association overview and choose [[Print and mail service]].
+2. Choose [[Enter PostGrid's monthly bill]] and type the month's total. Attach the bill if you like.
+A higher bill becomes one more invoice to approve. A lower one prepares an adjusting entry for another board member to approve.
+
+### Combine mailings into one envelope
+for: mail.print
+page: paper_mail
+words: combine envelopes save postage one envelope several letters
+1. Open [[Paper mail]] from the Association overview.
+2. Check two or more mailings that haven't been sent and press [[Combine the checked mailings]].
+3. Check each home's envelope, then choose [[Prepare the combined mailing]].
+Certified letters and collection notices always go alone.
+
+### Check whether an email or letter was delivered
+for: comms.view_deliveries
+page: sends
+words: delivered bounced sent email letter tracking did they get it receipt proof sends
+1. Open [[Sends and deliveries]] from the Association overview.
+2. Search by name or subject, or show only the ones that need a look.
+3. Each line shows who it went to, when, and whether it was delivered.
+
+### Reply to an owner's question
+for: request.manage
+page: inbox
+words: inbox answer question email reply owner message assign resolved respond
+1. Open [[Inbox]] (under Association). [[Needs reply]] shows what is waiting.
+2. Open the question, write under [[Write a message]] and choose [[Send]]. The owner is told by email.
+3. Assign it to someone if they should handle it, and choose [[Mark as resolved]] when it is done.
+An internal note stays between the board and staff.
+
+### Answer a records request
+for: records_request.manage
+page: records_requests
+feature: records_requests
+words: records request inspect documents fulfill deny deadline owner asks
+1. Open [[Records requests]] (under Association) and open the request.
+2. Choose [[Acknowledge]] so the owner knows it is being worked on.
+3. Under the shared documents, choose a library document and press [[Share]].
+4. Choose [[Mark fulfilled]], or deny it with the reason.
+
+### Report a violation and send the notice
+for: violation.manage
+page: violations
+feature: violations
+words: violation enforcement rule broken notice letter hearing cure fine
+1. Open [[Violations]] (under Association) and record the violation: the home, the rule and what was seen. Add photos.
+2. Send the notice from its page. The owner gets a date to fix it by and can respond there.
+3. Set a hearing if one is needed.
+Only the board decides the outcome, on the same page or at a meeting.
+
+### Find a home or an owner
+for: lot.view_all
+page: lot_list
+words: home owner lot address look up account contacts register household
+1. Open [[Homes and owners]] (under Association).
+2. Search by name, address or lot number and open the home.
+Its page has the owners, the household, the account and the home's documents.
+
+### Record a sale to a new owner
+for: ownership.manage
+page: lot_list
+words: sale transfer new owner buyer closing sold ownership deed capital contribution
+1. Open [[Homes and owners]] (under Association) and open the home.
+2. Choose [[Start the transfer]] on the owners' sale request, or [[Transfer to new owner]].
+3. Enter the closing date, the new owners and how any capital contribution is paid.
+4. Review it, choose which home documents go to the new owner, and record it.
+You can't record the sale of your own home. Another board member does that.
+
+### Import homes and owners from a spreadsheet
+for: ownership.manage
+page: register_import
+words: import register spreadsheet excel csv upload owners homes bulk
+1. Open [[Homes and owners]] (under Association) and choose [[Import homes and owners]].
+2. Download the template, or [[Download the current register]] to edit it.
+3. Upload the file, check each difference, then import.
+
+### Invite owners to the portal
+for: invite.send
+page: rollout
+words: invite invitation sign up activate account login send email owners reminder letter code
+1. Open [[Invitations]] (under Association).
+2. Check the owners to invite, or preview the next ones not yet invited, and send.
+3. Use [[Remind those who haven't signed up]] for a gentle second email.
+While the pre-launch message hold is on, open owner sign-ups first or the invitations are held.
+
+### Open the portal to owners before launch
+for: mail_hold.open
+page: mail_hold
+words: pre-launch message hold open sign-ups owner emails held go live release mail
+1. Open [[Settings]] and choose [[Pre-launch message hold]].
+2. Open owner sign-ups to let owners activate their accounts while other mail stays held.
+3. When you're ready, choose [[Open mail to the community]] and confirm it's you.
+4. Check what was held and choose what to send.
+
+### Correct an owner's email or name
+for: person.manage
+page: people
+words: wrong email address fix typo person record change name email on record
+1. Open [[People]] (under Association) and open the person.
+2. For someone who hasn't signed up, change it under [[Email on record]] and send a new invitation.
+Someone who has signed up changes their own details on My profile.
+
+### Record an owner's request for email or paper
+for: person.manage
+page: people
+words: paperless owner without login asked for email statements delivery choice on behalf
+1. Open [[People]] (under Association) and open the person.
+2. Save their email under [[Email on record]].
+3. Open [[Record their request]] and choose Email or Mail, the date and how they asked.
+Someone with a login makes this choice on their own My profile.
+
+### Help someone who can't sign in
+for: mfa_reset.start
+page: people
+words: locked out lost phone reset two-step sign in help owner can't log in recovery
+1. Ask them to try Can't sign in? on the sign-in page first.
+2. If that doesn't work, open [[People]] (under Association) and open the person.
+3. Start the sign-in reset there and follow the steps on the page. Make sure you are talking to the right person first.
+Approval rules set whether a second board member must approve it.
+
+### Bring in a new board member after an election or a resignation
+for: seat.manage
+page: people
+words: new board member replace resigned left election won officer president treasurer secretary handover join bank signer whole job
+covers: Add a board member, office or role; Record who can sign at the bank
+1. Open [[People]] (under Association) and open the member who is leaving. Choose [[End seat]], and end any office they hold.
+2. Open the new member and choose [[Record a board seat]]. If they have an office, choose [[Record an office]] too.
+3. The seat may wait for another board member's approval. The page says whose.
+4. If the bank's signers change, ask the bank first, then choose [[Record a change]] under [[Bank signers]] on the Finance overview.
+
+### Add a board member, office or role
+for: seat.manage
+page: people
+words: board seat officer president treasurer secretary vice president manager auditor arc reviewer committee appoint role grant
+1. Open [[People]] (under Association) and open the person.
+2. Record the board seat or office with its dates, or grant the role.
+3. A new board seat or sysadmin may wait for approval. The page says whose.
+
+### Set up a committee
+for: committee.manage
+page: committees_manage
+feature: committees
+words: committee create members appoint chair retire social facilities
+1. Open [[Committees]] (under Association) and create the committee.
+2. Open it to change its settings and appoint members.
+Members run it from My committees in Homeowner Mode.
+
+### Track a task or deadline
+for: task.manage
+page: tasks
+words: task to do deadline reminder assign recurring filing
+1. Open [[Tasks and deadlines]] (under Association).
+2. Add the task with who it is for and when it is due.
+Recurring deadlines, such as filings, are on the same page.
+
+### See everything that happened in the portal
+for: audit.view_activity
+page: activity_log
+words: activity log audit history who did what changes
+1. Open [[Activity log]] from the Association overview.
+2. Filter by person, area or action, or download the list.
+
+### Get a repair done, from the request to the payment
+for: workorder.manage
+page: work_orders
+feature: work_orders
+words: repair fix broken maintenance whole job streetlight drain pond sign
+covers: Add a vendor; Approve a vendor; Create a work order; Enter an invoice; Approve an invoice; Pay an approved invoice; Print or record a check
+1. If the vendor isn't in the portal, add it first under [[Vendors]] (under Property & vendors).
+2. Open [[Work orders]] (under Property & vendors) and make a new one: what is needed, where, and the vendor.
+3. Record the vendor's quote under [[Estimate]]. A board member who didn't enter it approves it.
+4. Mark the work order complete when the job is done.
+5. Enter the vendor's invoice under [[Invoices]] (under Finance), link it to the work order, attach the file and choose [[Submit]].
+6. Once the board has approved the invoice, pay the vendor and record the payment on its page.
+
+### Create a work order
+for: workorder.manage
+page: work_orders
+feature: work_orders
+words: work order repair job estimate quote maintenance
+1. Open [[Work orders]] (under Property & vendors) and make a new one: what is needed, where, and the vendor.
+2. On its page, record the vendor's quote under [[Estimate]].
+3. A board member who didn't enter the estimate approves it.
+4. Mark the work order complete when the job is done. The vendor's invoice can be linked to it.
+
+### Add a vendor
+for: vendor.manage
+page: vendors
+feature: work_orders
+words: vendor supplier contractor company new w-9 insurance onboarding online service utility
+1. Open [[Vendors]] (under Property & vendors) and open [[Add a vendor]].
+2. Choose the type of work. An online service or a utility needs no insurance or W-9.
+3. For other vendors, keep [[Send the onboarding form]] checked if it shows, so they send their W-9 and insurance.
+4. The board approves the vendor before it can be paid.
+
+### Approve a vendor
+for: vendor.onboarding_approve
+page: vendors
+feature: vendor_onboarding
+words: vendor approve activate onboarding pending documents w-9 insurance certificate
+1. Open [[Vendors]] (under Property & vendors) and open the vendor that is waiting.
+2. Check its documents and answers.
+3. Approve it, or decline it with a reason. Whoever invited it normally can't approve it.
+
+### Add a contract
+for: contract.manage
+page: contracts
+feature: contracts
+words: contract agreement vendor term not to exceed renewal landscaping snow
+1. Open [[Contracts]] (under Property & vendors) and add the contract: vendor, dates and terms.
+2. Enter the most allowed per invoice and, if there is one, the contract total.
+3. The board approves it. The page then shows what has been spent against the total.
+
+### Record an insurance policy
+for: renewals.record
+page: renewals
+feature: renewals
+words: insurance policy declarations page renewal coverage certificate expire
+1. Open [[Renewals]] from the Property & vendors overview.
+2. Choose [[Add a policy: upload its declarations page]] and upload the page.
+3. Check every value the portal read, then choose [[Record policy]].
+
+### Record an inspection
+for: inspection.record
+page: inspections
+feature: inspections
+words: inspection stormwater basin upkeep checklist storm findings photos facilities
+1. Open [[Inspections & upkeep]] (under Property & vendors) and open the plan.
+2. Start the round that is due, or choose [[Log a storm]].
+3. Answer each item OK, Problem or N/A. Add a note and a photo for each problem.
+4. Choose [[File the inspection]]. Each problem becomes a finding you can turn into a work order.
+Committee members: use the button below, it isn't in your menu.
+
+### Set up a volunteer activity with turns or shifts
+for: volunteer.run
+page: volunteer_board
+feature: volunteering
+words: volunteer shifts turns rota clean-up day lawn care organize new activity sign-up sheet help when needed
+1. Open [[Volunteering]] from the Property & vendors overview and choose [[New activity]].
+2. Choose its type first: take turns, shifts on a set date, or help when needed.
+3. Write what the job is and the dates, then add the turns or shifts and how many people each needs.
+4. Neighbors sign up from Volunteer in Homeowner Mode.
+Committee members: use the button below, it isn't in your menu.
+
+### Run volunteer shifts and record who came
+for: volunteer.run
+page: volunteer_board
+feature: volunteering
+words: volunteer shift add person remove attendance who came no show gap ask for help storm drains
+1. Open [[Volunteering]] from the Property & vendors overview and open the activity.
+2. Open a turn or a shift to add someone or take them off.
+3. After it, record who came. For help when needed, ask the list for help from the same page.
+Committee members: use the button below, it isn't in your menu.
+
+### Check a vendor review
+for: vendor_review.moderate
+page: vendor_review_moderation
+feature: vendor_reviews
+words: review moderation approve reject reported vendor reviews
+1. Open [[Review moderation]] from the Publish & decide overview.
+2. Read each waiting review and its photos.
+3. Approve it, or decline it with a reason.
+
+### Change a portal setting or rule
+for: community.manage_rules
+page: community_settings
+words: setting change rule late fee grace days configure number of days citation
+1. Open [[Settings]] and choose [[Community settings]].
+2. Find the setting, type the new value and the section or resolution it rests on.
+3. Save it. Some changes wait for another board member, and the page says so.
+
+### Go through the setup guide
+for: community.manage_rules
+page: settings_hub
+words: setup guide wizard set up configure steps start
+1. Open [[Settings]] and start the [[Setup guide]].
+2. Each step shows today's values. Change what you need and save, or skip it.
+You can come back to any step at any time.
+
+### Switch an optional feature on or off
+for: features.manage
+page: feature_settings
+words: feature enable disable turn on turn off optional module
+1. Open [[Settings]] and choose [[Features]].
+2. Switch the feature on or off and save.
+A few features, such as the AI helper, wait for a second board member. Some need a service connected by the sysadmin first.
+
+### Change who has to approve something
+for: approval_rules.view
+page: approval_rules
+words: approval rules two people second approval threshold waiting period one board member
+1. Open [[Approval rules]] from Settings. A sysadmin finds it under Server.
+2. Find the action and choose who approves it, any waiting time and any amount.
+3. Save it. A stricter rule applies at once. A looser one waits out a notice during which any board member can cancel it.
+
+### Change the wording of letters and certificates
+for: letters.manage
+page: letters_settings
+words: welcome letter wording collection letter resale certificate template placeholders
+1. Open [[Settings]] and choose [[Letters and certificates]].
+2. Open the letter, change the wording and save. The earlier version is kept.
+3. [[Preview as PDF]] shows a sample of the welcome letter.
+
+### Set up ARC project types and home neighbors
+for: arc.configure
+page: arc_project_types
+words: arc request types submittals neighbors import acknowledgment wording configure architectural
+1. Open [[Settings]] and choose [[ARC request types]] to set the kinds of project and what each must include.
+2. Choose [[Home neighbors]] to say which homes are asked about each other's projects, one by one or from a spreadsheet.
+3. Choose [[ARC approval wording]] to change what owners acknowledge.
+
+### Put the logo and sign-in picture in place
+for: branding.manage
+page: branding_settings
+words: logo picture brand sign-in page image
+1. Open [[Settings]] and choose [[Branding]].
+2. Upload the logo and the sign-in page picture, and save.
+
+### Fill in the Community guide
+for: community_guide.edit
+page: community_guide
+feature: community_guide
+words: community guide trash day utilities township local facts helper answers teach
+1. Open [[Help]] and choose [[Community guide]].
+2. Open a topic, fill in the facts and save. Everyone can read it, and the helper answers from it.
+
+### See what people asked the helper
+for: assistant.review
+page: assistant_asked
+feature: help_assistant
+words: what people asked helper assistant questions unanswered learn synonyms
+1. Open [[Help]] and choose [[What people asked]].
+2. Look at the questions that weren't answered. You can add an answer to the Community guide.
+Questions are kept without names.
+
+### See which pages people use
+for: analytics.view
+page: site_use
+words: analytics usage visits statistics site use setup progress
+1. Open [[Settings]] and choose [[Site use]].
+2. Pick the period. It shows counts only, never who.
+
+### Dispose of old records or place a legal hold
+for: records_retention.manage
+page: records_retention
+feature: records_retention
+words: retention delete old records legal hold destroy keep how long
+1. Open [[Settings]] and choose [[Records retention]].
+2. See which records are past their period, and propose what to dispose of.
+3. The page says who approves it and when. A legal hold keeps records until it is lifted.
+
+### Approve a service key change
+for: system.approve_keys
+page: my_items
+words: key change approve connection service sysadmin waiting
+1. Open [[My items]] and open the key change that is waiting.
+2. Check which service it is for and who asked, then approve or decline it.
+Only the sysadmin enters keys. Nobody can read a saved key back.
+
+### Print invitation letters with an activation code
+for: invite.send
+page: rollout
+feature: paper_invitations
+words: printed invitation letters activation code owners no email bounced QR
+1. Open [[Invitations]] (under Association) and check the owners with no email or a bouncing one.
+2. Choose [[Print letters for the chosen owners]]. It makes one PDF, which isn't kept. Printing again replaces the earlier code.
+3. Mail them, then record them as mailed on the same page.
+
+### Put street names on the lot map
+for: lot_map.manage
+page: lot_map_settings
+feature: lot_map
+words: lot map site plan street names lots
+1. Open [[Settings]] and choose [[Lot map]].
+2. Type the [[Street names]] and choose [[Save street names]]. The preview on the page shows the result.
+
+### Copy the settings to a file
+for: config.export
+page: config_export
+words: export configuration settings copy file transfer import another portal
+1. Open [[Export configuration]] from Settings. A sysadmin finds it on Keys and connections.
+2. Read what the file holds, set the passphrase that locks it, and choose [[Export]].
+
+### Compare the live portal with the test portal
+for: config.export
+page: config_compare
+words: compare portals differences settings live production test match same
+1. On the other portal, open [[Compare portals]] from Settings and choose [[Save this portal's settings]]. You get a small file.
+2. On this portal, open the same page and add that file under [[Settings file from the other portal]].
+3. Say which one is the live portal, then choose [[Compare]].
+4. Go through the differences to look at. The expected ones are listed apart.
+The file holds no service keys, people, homes or balances.
+
+### Add any document and let the portal sort it
+for: document.add
+page: add_document
+words: add document upload file scan paper letter quote agreement certificate insurance notice statement sort where goes
+1. Open [[Add a document]] from the dashboard or from Documents, and choose the file.
+2. Choose [[Read it and suggest]] to send it to Google Gemini. For anything that shouldn't go to an outside service, choose [[File it by hand]].
+3. Read what it looks like. Agree, or open [[It's something else]] and choose.
+4. Compare each filled-in value with the file, correct it and save the form.
+Nothing is filed, sent or shown to owners until you save. An unfinished upload is deleted after 7 days.
+
+### Turn an emailed bill or ARC request into a filled-in form
+for: document.add
+page: inbox
+feature: inbox
+words: email forward invoice bill arc request inbox attachment read document
+1. Forward the email to the address your board set up for it, such as invoices@.
+2. Open [[Inbox]] (under Association) and open the email. [[Documents]] says what each file looks like.
+3. Nothing read yet? Choose [[Read it and suggest]].
+4. Choose the button under the file. The form opens filled in: compare it with the file, then save.
+Nothing is saved, approved or paid until you save the form.
+
+### Have emailed documents read when they arrive
+for: inbox.configure
+page: community_settings
+feature: inbox
+words: email address invoices topic read documents ai gemini switch automatic
+1. Open [[Outside service costs]] from the Finance overview. If it asks, check the plan and choose [[This key is on a paid Google plan]]. Nothing is sent on a free one.
+2. Open [[Community settings]].
+3. In [[Association inbox]], under [[Topic addresses]], add invoices tagged [[Vendor bills]], if it isn't there.
+4. Choose [[Read documents]] beside the address. New mail to it is sent to Google Gemini and suggested as a form.
+
+### Connect Claude to the portal
+for: connector.use
+page: connector_page
+feature: claude_connector
+words: claude anthropic ai assistant connector mcp connect chat phone client id disconnect
+1. Open your profile and choose [[Claude connector]].
+2. Choose [[Get my client ID]] and confirm it's you with your passkey or authenticator app.
+3. In Claude, open Settings, then Connectors, and add a custom connector with the address and the client ID on the page.
+4. Claude opens the portal. Confirm it's you again and choose [[Allow]].
+5. To end it, open the same page and choose [[Disconnect]].
+Every board member is emailed when someone connects. Before you connect, switch off "Help improve Claude" in Claude's privacy settings.

@@ -11,11 +11,12 @@ from django.db import transaction
 from django.http import FileResponse, Http404
 
 from audit.services import record_event
+from core.leftover_files import removed_on_failure
 from core.locks import lock
 from documents.models import Attachment, ScanResult
 from documents.scanning import detail_of, scan
 from documents.services import DocumentError, scan_allows_download
-from documents.validation import UploadRejected, check_upload, download_filename, safe_filename
+from documents.validation import UploadRejected, download_filename, safe_filename, take_upload
 
 IMAGES_AND_PDF = {"pdf", "png", "jpg", "jpeg"}
 logger = logging.getLogger(__name__)
@@ -61,7 +62,7 @@ def attach(
     owner's own allowance), checked under the same lock as the overall cap so
     parallel uploads cannot pass it (review R2-006)."""
     try:
-        kind = check_upload(uploaded, allowed=allowed or IMAGES_AND_PDF)
+        uploaded, kind = take_upload(uploaded, allowed=allowed or IMAGES_AND_PDF)
     except UploadRejected as exc:
         raise DocumentError(str(exc)) from exc
     digest = hashlib.sha256()
@@ -85,7 +86,9 @@ def attach(
         label=label[:200],
         uploaded_by=actor,
     )
-    with transaction.atomic():
+    # No record kept, so no file either (stand-in SIR-501).
+    with removed_on_failure() as written, transaction.atomic():
+        transaction.on_commit(written.clear)
         # Lock the owner so two uploads at once cannot both pass the cap. An
         # advisory lock, not a row lock: the owner may be an append-only
         # record, whose rows the runtime role may not lock (core.locks).
@@ -102,19 +105,20 @@ def attach(
                 " message if there's more to show."
             )
         attachment.file.save("upload", uploaded, save=False)
+        written.append(attachment.file)
         attachment.save()
         if result == ScanResult.ERROR:
             # Scanner unavailable at upload: try again shortly (D57).
             from documents import scan_queue
 
             scan_queue.queue_soon(scan_queue.ATTACHMENT, attachment.pk)
-    record_event(
-        "attachment.added",
-        actor=actor,
-        request=request,
-        target=obj,
-        metadata={"owner_type": owner_type, "scan": result},
-    )
+        record_event(
+            "attachment.added",
+            actor=actor,
+            request=request,
+            target=obj,
+            metadata={"owner_type": owner_type, "scan": result},
+        )
     return attachment
 
 

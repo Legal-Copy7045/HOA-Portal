@@ -331,11 +331,15 @@ def render_meeting(
     user = request.user
     can_manage = policy.can(user, "meeting.manage")
     approval = services.minutes_approval(meeting)
+    from governance.models import LiveMinutes
+
     can_approve = (
         policy.can(user, "minutes.adopt")
         and meeting.minutes_document_id
         and meeting.status == MeetingStatus.HELD
         and approval is None
+        # Minutes of a live meeting are approved on their own page, by a majority.
+        and not LiveMinutes.objects.filter(meeting=meeting, published_at__isnull=True).exists()
     )
     minutes_version = None
     if can_approve:
@@ -347,8 +351,15 @@ def render_meeting(
         )
         minutes_version = doc.current_version if doc else None
     can_upload = can_manage and policy.can(user, "document.manage")
+    from governance import certified_minutes, vote_record
+
     minutes_choices = (
-        Document.objects.for_user(user).filter(category="minutes") if can_manage else []
+        Document.objects.for_user(user)
+        .filter(category="minutes")
+        .exclude(pk__in=vote_record.record_document_ids())
+        .exclude(pk__in=certified_minutes.document_ids())
+        if can_manage
+        else []
     )
     deadlines, deadline_default = (
         services.notice_deadlines(meeting)
@@ -394,6 +405,9 @@ def render_meeting(
             "minutes_form": minutes_form
             or (MinutesUploadForm() if can_upload and not meeting.minutes_document_id else None),
             "minutes_approval": approval,
+            "can_certify": approval is not None
+            and meeting.kind in certified_minutes.KINDS
+            and policy.can(user, "agenda.view"),
             "approve_form": (
                 _for_version(approve_form, minutes_version)
                 or ApproveMinutesForm(version=minutes_version)
@@ -464,6 +478,10 @@ def _workspace_context(request, meeting, approval, step, packet) -> dict:
     chosen = step or meeting_workspace.chosen_step(request)
     open_step = chosen or (current.key if current else "minutes")
     _intro, typed = agenda.text_agenda(meeting.agenda)
+    rows = []
+    if policy.can(user, "agenda.view"):
+        rows = [r for r in agenda.numbered(meeting, board=True) if r["item"] is not None]
+        agenda.mark_withheld(user, [r["item"] for r in rows])
     return {
         **ctx,
         **packet,
@@ -482,11 +500,7 @@ def _workspace_context(request, meeting, approval, step, packet) -> dict:
         "typed_agenda": typed,
         # One agenda (R1): the items as every screen numbers them.
         # Only for who may see the board agenda, private items included (0.133 review EXP-003).
-        "agenda_rows": (
-            [r for r in agenda.numbered(meeting, board=True) if r["item"] is not None]
-            if policy.can(request.user, "agenda.view")
-            else []
-        ),
+        "agenda_rows": rows,
         "decide_items": [i for i in ctx.get("items", []) if i.needs_decision],
         # Only who may decide is offered "Record the board's votes" (M2).
         "can_decide": policy.can(request.user, "agenda.decide"),

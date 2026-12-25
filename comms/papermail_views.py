@@ -8,6 +8,7 @@ scoped manager (owners' scope is always empty), so anyone else gets 403 or
 from __future__ import annotations
 
 import datetime
+from urllib.parse import urlencode
 
 from django import forms
 from django.contrib import messages
@@ -387,6 +388,8 @@ def paper_mail_combine(request):
     if len(mailings) < 2:
         messages.error(request, "Check at least two mailings to combine.")
         return redirect(reverse("paper_mail") + "#mailings")
+    from comms import print_mail
+
     try:
         combo = combine.plan(mailings)
     except papermail.PaperMailError as exc:
@@ -398,6 +401,7 @@ def paper_mail_combine(request):
         {
             "combo": combo,
             "max_sheets": combine.MAX_SHEETS,
+            "address_sheet": print_mail.adds_page(),
             "ready": len(combo.mailings) >= 2 and bool(combo.shared),
         },
     )
@@ -427,7 +431,7 @@ def paper_mail_detail(request, pk):
         }
     first = (
         papermail.rendered_text(mailing, letters[0])
-        if letters and not statements and combined is None
+        if letters and not statements and combined is None and not papermail.goes_alone(mailing)
         else None
     )
     # A mailing that goes in a combined mailing is sent and marked there.
@@ -457,6 +461,7 @@ def paper_mail_detail(request, pk):
             "paper_fee": _paper_fee_context(mailing, closing),
             "service": None if carried_by else _service_context(request, mailing, closing),
             "carried_by": carried_by,
+            "left_behind": _left_behind(mailing, closing),
             "combined": combined,
             "tracking": tracking,
             "sorted_meaning": usps_tracking.SORTED_MEANING,
@@ -473,6 +478,7 @@ def paper_mail_detail(request, pk):
             "statement_letters": letters if statements else None,
             # Owner 2026-12-02: each letter prints with an enclosure after it.
             "enclosure": papermail.carries_enclosure(mailing)
+            and not papermail.statement_alone(mailing)
             and not statements
             and combined is None,
             "statement_period": paper_statements.label_of(mailing.statement_period)
@@ -492,7 +498,11 @@ def paper_mail_letters(request, pk):
         # The letters the print-and-mail service did not take (owner 2026-12-04).
         from comms import print_mail
 
-        only = {x["index"] for x in print_mail.skipped_letters(mailing)}
+        skipped = print_mail.skipped_letters(mailing)
+        only = {x["index"] for x in skipped if not x["mailed"]}
+        if skipped and not only:
+            messages.info(request, "Every letter the service did not take was mailed by hand.")
+            return redirect("paper_mail_detail", pk=mailing.pk)
         if not only:
             messages.info(request, "The service took every letter of this mailing.")
             return redirect("paper_mail_detail", pk=mailing.pk)
@@ -563,6 +573,35 @@ def paper_mail_mark(request, pk):
             request, "Marked as not sent." if discard else "Marked as mailed. Thank you."
         )
     return redirect("paper_mail_detail", pk=mailing.pk)
+
+
+@login_required
+@require_POST
+def paper_mail_held_mailed(request, pk):
+    """A statement held back from its batch (D-ONE-SHEET) was mailed by hand."""
+    mailing = _mailing(request, pk)
+    from comms import print_mail
+    from comms.models import HeldStatement
+    from core.scoping import system_access
+
+    with system_access("a statement held back"):
+        held = get_object_or_404(
+            HeldStatement.objects.filter(provider_mailing__mailing=mailing),
+            pk=_int(request.POST.get("held")) or 0,
+        )
+    try:
+        not_charged = print_mail.mark_held_mailed(held, actor=request.user, request=request)
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Marked as mailed by hand. It leaves My items.")
+        if not_charged:
+            messages.warning(
+                request,
+                f"The paper fee this letter to {held.lot.label} names could not be charged. "
+                "A board member can add it on the home's account.",
+            )
+    return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
 
 
 @login_required
@@ -644,6 +683,15 @@ def paper_mail_test(request):
 # --- The print-and-mail service (D155) ---------------------------------------------
 
 
+def _left_behind(mailing, closing) -> dict | None:
+    """The failed send that may have left a letter with a service, for the
+    page of a board that has since chosen to print, or another service."""
+    from comms import service_send
+
+    found = service_send.to_check(mailing) if closing is None else None
+    return service_send.status(found["send"]) if found is not None else None
+
+
 def _service_context(request, mailing, closing) -> dict | None:
     """What the mailing page shows about the service (PostGrid, DocuPost or
     Click2Mail): the send form while the
@@ -665,15 +713,25 @@ def _service_context(request, mailing, closing) -> dict | None:
     if sent is not None and sent.provider == print_mail.DOCUPOST:
         with system_access("service settlement"):
             settlement = ProviderSettlement.objects.filter(provider_mailing=sent).first()
+    skipped = print_mail.skipped_letters(mailing) if sent else []
     out = {
         "sent": sent,
+        "none_sent": sent is not None and print_mail.none_sent(mailing),
+        # Statements DocuPost refused beside ones looked up: the mailing stays open.
+        "none_went": settlement is not None
+        and print_mail.partial_ok(mailing)
+        and print_mail.none_went(sent),
         "settlement": settlement,
-        "rows": print_mail.piece_rows(sent) if sent else [],
+        "rows": (rows := print_mail.piece_rows(sent) if sent else []),
+        "uncertain": any(r.get("uncertain") and not r["checked"] for r in rows),
+        "looked_up": any(r.get("uncertain") and r["checked"] for r in rows),
         # Send pressed: the worker's progress, then its result (owner 2026-12-04).
         "send": service_send.panel(mailing),
         # Letters the service did not take: printed by hand (owner 2026-12-04).
-        "skipped": print_mail.skipped_letters(mailing) if sent else [],
+        "skipped": skipped,
+        "unmailed": sum(not x["mailed"] for x in skipped),
         "all_or_nothing": print_mail.ALL_OR_NOTHING,
+        "statements": print_mail.carries_statement(mailing),  # each is checked (D-ONE-SHEET)
         # D-COMBINE: the estimate counts each envelope's pages.
         "combined": mailing.kind == MailingKind.COMBINED,
         "provider": which,
@@ -780,11 +838,25 @@ def paper_mail_send_status(request, pk):
 @login_required
 @require_POST
 def paper_mail_service_checked(request, pk):
-    """A letter USPS returned: the address was checked (ends its My item)."""
-    from comms import print_mail
+    """A letter USPS returned: the address was checked (ends its My item). Or,
+    after a failed send, the service's dashboard was."""
+    from comms import print_mail, service_send
     from comms.models import ProviderPiece
 
     mailing = _mailing(request, pk)
+    if request.POST.get("dashboard") == "1":
+        try:
+            service_send.mark_checked(
+                mailing,
+                actor=request.user,
+                request=request,
+                send_id=_int(request.POST.get("send")) or 0,
+            )
+        except print_mail.PrintMailError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "Recorded. The mailing can be sent again.")
+        return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
     sent = print_mail.provider_mailing(mailing)
     if sent is None:
         raise Http404
@@ -792,12 +864,20 @@ def paper_mail_service_checked(request, pk):
         ProviderPiece.objects.for_user(request.user).filter(provider_mailing=sent),
         pk=_int(request.POST.get("piece")) or 0,
     )
+    by_hand = print_mail.completes_notice(piece)
     try:
         print_mail.mark_checked(piece, actor=request.user, request=request)
     except print_mail.PrintMailError as exc:
         messages.error(request, str(exc))
     else:
-        messages.success(request, "Recorded that the address was checked.")
+        messages.success(
+            request,
+            "Recorded that you looked this letter up."
+            if print_mail.unconfirmed(piece)
+            else "Recorded that you mailed this letter yourself."
+            if by_hand
+            else "Recorded that the address was checked.",
+        )
     return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
 
 
@@ -934,6 +1014,7 @@ def postgrid_bill(request):
     from comms.models import PostGridTrueUp
     from core.money import parse_cents
     from core.scoping import system_access
+    from operations import bills
 
     user = request.user
     if not (policy.can(user, "mail.print") and policy.can(user, "invoice.enter")):
@@ -950,6 +1031,10 @@ def postgrid_bill(request):
                     row, reason=request.POST.get("reason", ""), actor=user, request=request
                 )
                 messages.success(request, f"{row.month:%B %Y} can be entered again.")
+            elif action == "read":
+                return _postgrid_read(request)
+            elif action == "again":
+                _postgrid_again(request)
             else:
                 raw = (request.POST.get("month") or "").strip()
                 try:
@@ -960,13 +1045,7 @@ def postgrid_bill(request):
                     cents = parse_cents(request.POST.get("bill", ""))
                 except ValueError as exc:
                     raise trueup.TrueUpError("Enter PostGrid's bill total, e.g. 41.25.") from exc
-                row = trueup.record(
-                    month=month,
-                    bill_cents=cents,
-                    bill_file=request.FILES.get("bill_file"),
-                    actor=user,
-                    request=request,
-                )
+                row = _postgrid_record(request, month, cents)
                 if row.invoice_id:
                     messages.success(
                         request,
@@ -990,7 +1069,17 @@ def postgrid_bill(request):
                     messages.success(request, "PostGrid's bill matches the estimates.")
         except trueup.TrueUpError as exc:
             messages.error(request, str(exc))
+        # A bill still open (the entry was refused) stays on the page.
+        kept = _postgrid_reading(request.POST.get("reading"), user)
+        if kept:
+            query = urlencode({"reading": kept.pk, "month": request.POST.get("month") or ""})
+            return redirect(f"{reverse('postgrid_bill')}?{query}")
         return redirect("postgrid_bill")
+    # A PDF bill the portal read (D-SERVICE-INVOICES): its month and total to check.
+    reading, bill = _postgrid_reading(request.GET.get("reading"), user), None
+    if reading:
+        bill = bills.bill_of(reading)
+        default_month = bill.month or default_month
     month_raw = request.GET.get("month") or f"{default_month:%Y-%m}"
     try:
         shown = datetime.date.fromisoformat(month_raw + "-01")
@@ -1004,8 +1093,146 @@ def postgrid_bill(request):
             "estimate_cents": trueup.estimated_cents(shown),
             "rows": trueup.history(),
             "this_month": f"{today:%Y-%m}",
+            "reading": reading,
+            "bill": bill,
+            "total_text": f"{bill.total_cents / 100:.2f}" if bill and bill.total_cents else "",
+            **_postgrid_context(reading, bill),
         },
     )
+
+
+def _postgrid_reading(raw, user):
+    """An uploaded bill still open, by its number in the address; else None."""
+    from operations import bills
+
+    pk = _int(raw)
+    reading = bills.for_user(pk, user) if pk else None
+    return reading if reading and not reading.invoice_id and not reading.set_aside_at else None
+
+
+def _postgrid_read(request):
+    """Upload PostGrid's PDF bill and have the shared reader fill in the month
+    and the total (nothing is entered until the person does)."""
+    from comms import postgrid_trueup as trueup
+    from documents.services import DocumentError
+    from operations import bills
+
+    uploaded = request.FILES.get("bill_file")
+    if uploaded is None:
+        raise trueup.TrueUpError("Choose PostGrid's PDF bill first.")
+    try:
+        reading = bills.upload(uploaded, actor=request.user, request=request, allowed={"pdf"})
+    except DocumentError as exc:
+        raise trueup.TrueUpError(str(exc)) from exc
+    return redirect(f"{reverse('postgrid_bill')}?reading={reading.pk}")
+
+
+def _postgrid_again(request) -> None:
+    """Read it once more, after a late malware scan or a failure."""
+    from comms import postgrid_trueup as trueup
+    from operations import bills
+
+    reading = _postgrid_reading(request.POST.get("reading"), request.user)
+    if reading is None:
+        raise trueup.TrueUpError("That uploaded bill is already dealt with.")
+    try:
+        bills.read_again(reading, actor=request.user, request=request)
+    except bills.BillError as exc:
+        raise trueup.TrueUpError(str(exc)) from exc
+
+
+def _postgrid_email(reading) -> list:
+    """What was odd about the email this bill came in, if it came by email."""
+    from comms.print_mail import POSTGRID, PROVIDER_NAMES
+    from operations import bills
+    from operations.models import Vendor
+
+    vendor = Vendor.objects.filter(name__iexact=PROVIDER_NAMES[POSTGRID]).order_by("id").first()
+    return bills.email_warnings(reading, vendor)
+
+
+def _postgrid_warnings(reading) -> list[str]:
+    """What is odd about the bill itself (keys of ``bills.APPROVER_WORDS``)."""
+    from comms.print_mail import POSTGRID, PROVIDER_NAMES
+    from operations import bills
+
+    found = [caution.key for caution in _postgrid_email(reading)]
+    if reading.state in ("failed", "not_scanned"):  # its writer can cause that
+        return [*found, "unread"]
+    bill = bills.bill_of(reading)
+    if bill.payment_change:
+        found.append("payment_change")
+    if bill.vendor_name and not bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID]):
+        found.append("vendor_name")
+    if bill.pay_to_name and not bills.similar_name(bill.pay_to_name, PROVIDER_NAMES[POSTGRID]):
+        found.append("pay_to_name")
+    if any(key in bill.unclear for key in bills.PAY_TO):
+        found.append("pay_to_unclear")
+    return found
+
+
+def _postgrid_open() -> list[dict]:
+    """PostGrid's uploaded bills not entered yet, to go on with, and those
+    nobody's name was read on: they may be PostGrid's."""
+    from comms.print_mail import POSTGRID, PROVIDER_NAMES
+    from operations import bills
+
+    return [
+        {"reading": reading, "bill": bill}
+        for reading in bills.open_bills()[:50]
+        if not (bill := bills.bill_of(reading)).vendor_name
+        or bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID])
+    ]
+
+
+def _postgrid_context(reading, bill) -> dict:
+    """What the page shows about an uploaded bill."""
+    from operations import bills
+
+    ready = bills.ai_ready()
+    if reading is None:
+        return {"ai_ready": ready, "open_bills": _postgrid_open()}
+    cautions, found = bills.notes(reading), _postgrid_warnings(reading)
+    for key in ("pay_to_unclear", "pay_to_name", "payment_change"):
+        if key in found:
+            cautions.insert(0, bills.APPROVER_WORDS[key])
+    if "vendor_name" in found:
+        cautions.insert(0, "The name on this bill isn't PostGrid's.")
+    cautions = [caution.text for caution in _postgrid_email(reading)] + cautions
+    return {
+        "ai_ready": ready,
+        "bill_cautions": cautions,
+        "bill_opens": bills.can_open(bills.attachment(reading)),
+        "can_read_again": ready and reading.state != "read" and reading.message != bills.INFECTED,
+    }
+
+
+def _postgrid_record(request, month, cents):
+    """Enter the month. A bill uploaded to be read is filed on it and leaves
+    the bills still to enter, in the same transaction."""
+    from comms import postgrid_trueup as trueup
+    from operations import bills
+
+    user, bill_file = request.user, request.FILES.get("bill_file")
+    reading = _postgrid_reading(request.POST.get("reading"), user)
+    if request.POST.get("reading") and reading is None:
+        raise trueup.TrueUpError("That uploaded bill is already dealt with.")
+    try:
+        with transaction.atomic():
+            if reading:
+                bill_file = bills.file_copy(reading)
+                # As it is now: read again meanwhile, it can have new warnings.
+                reading = bills.set_aside(reading, actor=user, request=request, filed=True)
+            return trueup.record(
+                month=month,
+                bill_cents=cents,
+                bill_file=bill_file,
+                warnings=_postgrid_warnings(reading) if reading else (),
+                actor=user,
+                request=request,
+            )
+    except bills.BillError as exc:
+        raise trueup.TrueUpError(str(exc)) from exc
 
 
 def _paper_fee_context(mailing, closing) -> dict | None:

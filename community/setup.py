@@ -356,6 +356,13 @@ STEPS: list[Step] = [
         "sysadmin enters them on Keys and connections.",
         groups=("Online payments",),
         features=("online_payments", "autopay", "bank_feeds"),
+        links=(
+            (
+                "Outside services' monthly bills as invoices",
+                "service_costs",
+                "invoice.from_service",
+            ),
+        ),
     ),
     Step(
         "notices",
@@ -520,9 +527,13 @@ STEPS: list[Step] = [
         "mail), with only the last 4 digits of the vendor's number; a vendor without one gets "
         'a "Request W-9" item, and in January the 1099 list (card payments and corporations '
         "left out) is on the Tax worksheet. The 1099 threshold and the expense categories "
-        "reported on Form 1099-MISC instead of 1099-NEC are set here.",
+        "reported on Form 1099-MISC (rents, other income) instead of 1099-NEC are set here.",
         groups=("Vendors",),
-        keys=("accounting.1099_threshold_cents", "tax.1099_misc_categories"),
+        keys=(
+            "accounting.1099_threshold_cents",
+            "tax.1099_misc_categories",
+            "tax.1099_rent_categories",
+        ),
         features=("vendor_onboarding",),
         links=(
             ("Vendor requirements and terms", "vendor_requirements", "vendor.onboarding_configure"),
@@ -651,10 +662,11 @@ STEPS: list[Step] = [
     Step(
         "volunteering",
         "Volunteering",
-        "Whether neighbors may share jobs by taking turns, such as mowing the common land (off "
-        "until you switch it on). A committee writes each activity and covers any turn nobody "
-        "takes; volunteers accept the volunteer terms first. Have the association's attorney "
-        "and insurer review the terms before the first season.",
+        "Whether neighbors may share jobs: taking turns at mowing the common land, shifts on a "
+        "clean-up day, or a list to ask when help is needed (off until you switch it on). A "
+        "committee writes each activity and covers any gap; volunteers accept the volunteer "
+        "terms first. Have the association's attorney and insurer review the terms before the "
+        "first activity.",
         features=("volunteering",),
         links=(
             ("Volunteering", "volunteer_board", "volunteer.view_all"),
@@ -748,7 +760,11 @@ STEPS: list[Step] = [
         "Inbox for the board and the manager to sort. In Community settings, Association "
         "inbox, set the management company name (owners see it on every board reply, or "
         '"The board" when blank), the topic addresses (arc@, finance@, records@, '
-        "board@), how long full original emails are kept, and the block list. What owners "
+        "board@, and invoices@ for vendors' bills, which owners are never shown), how long full "
+        "original emails are kept, and the block list. Read documents, beside each topic "
+        "address, sends the files in new mail to that address to Google Gemini and opens the "
+        "matching form filled in (a bill, an ARC request) for a person to check: off until the "
+        "board switches it on, and nothing is saved by itself. What owners "
         "see: board replies signed with that one name, never a board member's name; their "
         'own emailed replies marked "sent by email"; the topic addresses on the help '
         "page, in the welcome letter and in My requests. An email never approves, votes, "
@@ -776,18 +792,23 @@ STEPS: list[Step] = [
         "they go next, by role and by phone or computer: daily totals only, never who, "
         "kept 13 months. Searches are counted the same way, with the words searched kept "
         "90 days (no numbers, email addresses or phone numbers, never who searched). The "
-        'board reads them on Site use (a number under 3 reads "fewer than 3"). '
+        'board reads them on Site use (a number under 3 reads "fewer than 3"), with how many '
+        "owners finish, skip or leave each step of setting up their account. "
         "Microsoft Clarity adds recordings and heatmaps of how pages are "
         "used: off until a board member or the sysadmin enters the Clarity project ID and "
         "switches it on (no second person; the board is emailed). Masking: Strict (everything "
         "on the page and everything typed masked) or Show the portal's own wording (menus, "
         "labels and headings shown; names, addresses, amounts and everything typed stay "
-        "masked). Clarity never loads before sign-in or on "
+        "masked). It covers activating and setting up an account, and each page it records "
+        "there says so. "
+        "Clarity never loads where a code, password or passkey is typed or shown, or on "
         "sign-in, payment, voting, document, inbox, Keys and connections or system pages. "
-        "While it is on, the Help page tells everyone.",
+        "While it is on, the Help page and the public privacy policy tell everyone. A board "
+        "member can reword the privacy policy, which anyone can read without signing in.",
         links=(
             ("Site use", "site_use", "analytics.view"),
             ("Microsoft Clarity", "clarity_settings", "clarity.manage"),
+            ("Privacy policy", "privacy_policy_edit", "help.edit"),
         ),
         optional=True,
     ),
@@ -801,6 +822,7 @@ STEPS: list[Step] = [
         "release runs on the test box before production installs it. Everything "
         "else about the server is on the Server and email step.",
         groups=("Server warnings", "Releases"),
+        links=(("The Gemini key's plan", "service_costs", "system.service_costs"),),
         optional=True,
     ),
     Step(
@@ -862,7 +884,7 @@ SKIP_NOTES: dict[str, str] = {
     "resale": "Resale certificates and the capital contribution use the defaults.",
     "offices": "No office duties are recorded; Board permissions keeps the default wait.",
     "vendor_reviews": "Residents cannot review vendors; it stays off.",
-    "volunteering": "Neighbors cannot sign up for turns; it stays off.",
+    "volunteering": "Neighbors cannot sign up to volunteer; it stays off.",
     "help_assistant": "Nobody can ask the help assistant; it stays off.",
     "claude_connector": "Board members can't connect Claude; it stays off.",
     "community_guide": "The guide shows Pennsylvania's extra topics; fill it in any time.",
@@ -957,6 +979,8 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "heartbeat",
         # The weather for the rain watch and the helper (2026-12-19).
         "weather",
+        # Cloudflare's bill for Outside service costs (D-SERVICE-COSTS).
+        "cloudflare_billing",
         # The test box's public key (D132).
         "test_box",
     ),
@@ -1002,6 +1026,7 @@ GROUP_FEATURES: dict[str, tuple[str, ...]] = {
     "Help assistant": ("help_assistant",),
     "Community guide": ("community_guide",),
     "Renewals": ("renewals",),
+    "Inspections": ("inspections",),
     "Insurance requirements": ("renewals",),
     "Document retention": ("records_retention",),
     "Vendors": ("vendor_onboarding",),
@@ -1010,6 +1035,10 @@ GROUP_FEATURES: dict[str, tuple[str, ...]] = {
     "Records": ("records_requests",),
 }
 KEY_FEATURES: dict[str, tuple[str, ...]] = {
+    # The dashboard's weather and the helper's remark need these with inspections off too.
+    "weather.location": (),
+    "weather.dashboard": (),
+    "weather.read_minutes": (),
     "payments.credit_card_surcharge_bp": ("online_payments",),
     "payments.autopay_review_cents": ("autopay",),
     "payments.show_processing_costs": ("online_payments",),

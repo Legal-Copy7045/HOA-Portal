@@ -13,7 +13,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from community import merges
 from community.models import MergeAction, Person, PersonMerge, PersonMergeProposal
-from core import policy
+from core import approval_rules, policy
 
 PICKER_LIMIT = 20
 
@@ -55,7 +55,7 @@ def person_merge(request, pk):
             "similar": similar,
             "found": found,
             "q": q,
-            "refusal": merges.party_refusal(request.user, person),
+            "refusal": merges.party_refusal(request.user, person, asked=True),
         },
     )
 
@@ -119,11 +119,18 @@ def person_merge_proposal(request, pk):
             "proposal": proposal,
             "plan": plan,
             "mine": proposal.proposed_by_id == request.user.pk,
+            "may_approve": approval_rules.decide_offered(
+                merges.RULE,
+                request.user,
+                proposal.proposed_by_id,
+                started_at=proposal.proposed_at,
+            ),
             "refusal": merges.party_refusal(
                 request.user,
                 proposal.duplicate,
                 proposal.keeper,
                 merge=merges.proposal_merge(proposal),
+                asked=True,
             ),
         },
     )
@@ -216,7 +223,9 @@ def person_unmerge(request, pk):
         {
             "merge": merge,
             "refusal": merges.undo_refusal(merge)
-            or merges.party_refusal(request.user, merge.duplicate, merge.keeper, merge=merge),
+            or merges.party_refusal(
+                request.user, merge.duplicate, merge.keeper, merge=merge, asked=True
+            ),
             "moved": _moved_words(merge),
         },
     )

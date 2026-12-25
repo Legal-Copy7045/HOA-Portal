@@ -754,9 +754,8 @@ def _arc_world():
     }
 
 
-def test_an_arc_vote_at_the_meeting_records_the_arc_decision():
+def _arc_adopted_at_the_meeting(outcome):
     from arc import services as arc
-    from arc.models import ArcRequest, ArcState, DecisionVote
     from arc.tests.test_two_votes_send_back import in_review, near_deadline
     from community.models import RoleAssignment
     from core.scoping import system_access
@@ -777,15 +776,36 @@ def test_an_arc_vote_at_the_meeting_records_the_arc_decision():
         _post(c, m, "check_in")
     _post(clients[0], m, "phase", executive="1")
     _post(clients[0], m, "item", item=item.pk)
-    _post(clients[0], m, "save_item", xhr=True, item=item.pk, record_outcome=ArcState.APPROVED)
+    _post(clients[0], m, "save_item", xhr=True, item=item.pk, record_outcome=outcome)
     _vote_through(m, clients, item)
+    item.refresh_from_db()
+    return aw, req, item
+
+
+def test_a_request_the_meeting_sends_back_is_returned_to_the_owner():
+    """Returned for changes is no ARC decision, but the motion was carried out."""
+    from arc.models import ArcRequest, ArcState
+    from arc.services import SEND_BACK
+
+    _aw, req, item = _arc_adopted_at_the_meeting(SEND_BACK)
+    assert item.state == AgendaState.RECORDED and "sent back to the owner" in item.outcome_note
+    state = ArcRequest.objects.unscoped("t").values_list("state", flat=True).get(pk=req.pk)
+    assert state == ArcState.CHANGES_REQUESTED
+
+
+def test_an_arc_vote_at_the_meeting_records_the_arc_decision():
+    from arc.models import ArcRequest, ArcState, DecisionVote
+    from core.scoping import system_access
+
+    aw, req, item = _arc_adopted_at_the_meeting(ArcState.APPROVED)
     with system_access("t"):
+        cited = item.decisions.values_list("rule_citation", flat=True)
+        assert list(cited) == [agenda.MEETING_RULE]  # #466 BUG-002
         req = ArcRequest.objects.unscoped("t").get(pk=req.pk)
         votes = DecisionVote.objects.filter(request=req)
         assert req.state == ArcState.APPROVED
         assert {v.voter_id for v in votes} >= {aw["b1"].pk, aw["b2"].pk, aw["b3"].pk}
         assert all(v.at_board_meeting.startswith("Board meeting") for v in votes)
-    item.refresh_from_db()
     assert item.state == AgendaState.RECORDED and "ARC decision recorded" in item.outcome_note
     assert AuditEvent.objects.filter(action="arc.board_meeting_votes").exists()
 

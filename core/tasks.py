@@ -67,6 +67,20 @@ def gemini_check(timestamp: int) -> int:
     return len(checks.run_all(only="gemini"))
 
 
+@schedule.local("11 5 * * 1")  # Mondays (community time)
+@app.task(queue="maintenance", queueing_lock="read_service_bills", lock="read_service_bills")
+def read_service_bills(timestamp: int) -> int:
+    """D-SERVICE-COSTS: what Twilio, Amazon and Cloudflare charge, once a week (Amazon
+    charges a cent for each request) or on Read the bills now. One read at a time (``lock``),
+    so a second press never asks Amazon twice."""
+    from core import service_bills
+    from operations import service_invoices
+
+    read = sum(1 for result in service_bills.read_all().values() if result == "ok")
+    service_invoices.enter_all()  # D-SERVICE-INVOICES: each month that can't change any more
+    return read
+
+
 @app.periodic(cron="47 * * * *")  # hourly
 @app.task(queue="maintenance", queueing_lock="expire_update_logs")
 def expire_update_logs(timestamp: int) -> int:
@@ -84,6 +98,27 @@ def purge_server_errors(timestamp: int) -> int:
     from core.errors import purge
 
     return purge()
+
+
+@schedule.local("26 3 * * *")  # daily (community time)
+@app.task(queue="maintenance", queueing_lock="purge_expired_cache")
+def purge_expired_cache(timestamp: int) -> int:
+    """Expired rows of the shared cache (sign-in lockouts, rate limits) are deleted
+    nightly: with room for a million entries a cull rarely runs, so they would otherwise
+    stay (release 0.145 stand-in SIR-512, catch-up #325). Live entries are never touched."""
+    from core.cache_purge import purge
+
+    return purge()
+
+
+@schedule.local("19 9 * * *")  # daily (community time)
+@app.task(queue="maintenance", queueing_lock="emergency_sheet_reminder")
+def emergency_sheet_reminder(timestamp: int) -> int:
+    """D-EMERGENCY-SHEET: the printed sheet is out of date, not confirmed in
+    its envelope, or due for a check: email the sysadmins and the board."""
+    from core.emergency_sheet import remind
+
+    return remind()
 
 
 @schedule.local("29 3 * * *")  # daily (community time)
@@ -152,6 +187,16 @@ def backup_schedule(timestamp: int) -> str:
     from core import backup_schedule as schedule
 
     return schedule.run_scheduled()
+
+
+@app.periodic(cron="*/10 * * * *")
+@app.task(queue="maintenance", queueing_lock="host_task_results")
+def host_task_results(timestamp: int) -> int:
+    """Email a finished server task's result again when no message went the first
+    time (the mail service was away); the agent itself runs only with a task."""
+    from core import host_tasks
+
+    return host_tasks.notify_finished()
 
 
 @app.periodic(cron="11 * * * *")  # hourly; acts once a quarter (community time)
@@ -291,3 +336,12 @@ def background_resume(timestamp: int) -> int:
     from core import background
 
     return background.resume_stalled()
+
+
+@app.periodic(cron="*/10 * * * *")
+@app.task(queue="maintenance", queueing_lock="prune_presence")
+def prune_presence(timestamp: int) -> int:
+    """D-BUSY: forget browsers not used for half an hour (core.busy)."""
+    from core import busy
+
+    return busy.prune()

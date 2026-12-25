@@ -19,11 +19,13 @@ from core.search import LIMIT, Result, contains, register
 # with the permission their page checks.
 EXTRA = (
     ("Server tasks", "server_tasks", "system.view_tasks"),
+    ("Add a document", "add_document", "document.add"),
     # D-SYSADMIN: no longer menu entries; they open from System administration.
     ("Incidents", "incidents", "system.run_task"),
     ("Error reports", "error_reports", "system.view_status"),
     ("Keys and connections", "keys_connections", "system.manage_keys"),
     ("Restore from a backup", "backup_restore", "system.run_task"),
+    ("Emergency sheet", "emergency_sheet", "system.view_tasks"),
     ("Restart the portal", "system_restart", "system.run_task"),
     ("Incident timeline", "ops_timeline", "system.view_status"),
     # The first tiles of Help, no longer menu entries (owner, 2026-11-30).
@@ -34,6 +36,11 @@ EXTRA = (
 )
 # Other words people use for a page.
 KEYWORDS = {
+    # Both types of board letter (D-LETTER-TYPES).
+    "board_letters": "annual board letter yearly year-end president letter to owners "
+    "write a letter company vendor",
+    "add_document": "upload file scan paper contract quote certificate insurance letter notice "
+    "statement sort",
     "server_tasks": "backup backups restore drill restart update install host security "
     "upkeep maintenance server vm",
     "keys_connections": "keys api key smtp smtp2go ses amazon aws email relay stripe teller usps "
@@ -42,6 +49,7 @@ KEYWORDS = {
     "administration dashboard graphs trends memory disk",
     "error_reports": "errors error log logs debug bugs problems traceback support export",
     "backup_restore": "backup restore",
+    "emergency_sheet": "emergency access envelope breakglass break glass locked out lockout print",
     "system_restart": "restart reboot",
     "owner_budget": "budget reserves reserve money where our money stands finances charts "
     "spending percent funded",

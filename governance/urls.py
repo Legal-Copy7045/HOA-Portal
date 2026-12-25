@@ -22,8 +22,12 @@ urlpatterns = [
     # 0.94.0: the base operational calendar (board and manager read, board confirms).
     path("board/base-calendar/", ocv.base_calendar, name="base_calendar"),
     path("board/agenda/decisions/", av.decisions_waiting, name="agenda_decisions"),
+    path("board/agenda/draft-motion/", av.agenda_draft_motion, name="agenda_draft_motion"),
     path("board/agenda/<int:pk>/", av.agenda_item, name="agenda_item"),
     path("board/agenda/<int:pk>/sign/", av.agenda_sign, name="agenda_sign"),
+    # D-VOTE-RECORD (owner 2026-12-22): the decision's PDF record, made on
+    # its first download and kept.
+    path("board/agenda/<int:pk>/vote-record/", av.agenda_vote_record, name="agenda_vote_record"),
     path(
         "board/agenda/from/<slug:key>/<int:pk>/",
         av.put_source_on_agenda,
@@ -142,6 +146,8 @@ urlpatterns = [
     path("meetings/<int:pk>/watch/", lmv.meeting_live_status, name="meeting_live_status"),
     path("meetings/<int:pk>/present/", lmv.meeting_present, name="meeting_present"),
     path("meetings/phone-votes/", lmv.phone_votes, name="phone_votes"),
+    # Word a topic as a motion with the AI (owner 2026-12-20).
+    path("meetings/word-motion/", lmv.word_motion, name="word_motion"),
     # 0.90.0 (D195, D196): QR check-in, the minutes' review, action items.
     path("meetings/<int:pk>/here/<str:code>/", lmv.meeting_here, name="meeting_here"),
     path("meetings/<int:pk>/check-in/", lmv.meeting_checkin, name="meeting_checkin"),
@@ -158,6 +164,16 @@ urlpatterns = [
         name="meeting_checkin_action",
     ),
     path("meetings/<int:pk>/minutes/review/", lmv.live_minutes, name="live_minutes"),
+    path(
+        "meetings/<int:pk>/minutes/certified/",
+        lmv.certified_minutes,
+        name="certified_minutes",
+    ),
+    path(
+        "meetings/<int:pk>/minutes/certified/file/",
+        lmv.certified_minutes_file,
+        name="certified_minutes_file",
+    ),
     path("meetings/action-items/<int:pk>/", lmv.action_item, name="action_item"),
     path("meetings/<int:pk>/packet/", pv.meeting_packet, name="meeting_packet"),
     path(
@@ -224,6 +240,7 @@ urlpatterns = [
     # Amendment ballots (owner 2026-12-18): one question per proposed amendment.
     path("votes/amendments/new/", amv.amendment_new, name="amendment_new"),
     path("votes/amendments/<int:pk>/", amv.amendment_ballot, name="amendment_ballot"),
+    path("votes/amendments/<int:pk>/booklet/", amv.amendment_booklet, name="amendment_booklet"),
     path(
         "votes/amendments/<int:pk>/edit/", amv.amendment_ballot_edit, name="amendment_ballot_edit"
     ),

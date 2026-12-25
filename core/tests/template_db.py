@@ -44,6 +44,14 @@ environment, every migration file and every project module they import; one is
 used only when the environment is the same and every migration it applied, and
 every module those import, is unchanged. The result is checked as a restored
 template is and never stored, so every kept dump is a build from zero.
+
+The shared copy (D-CI-HALF, owner 2026-12-22): `HOA_TEST_TEMPLATE_SHARED`, a folder in
+the checkout that CI fills from and saves to GitHub's cache (ci.yml). test-template.yml
+refreshes main's after every merge, so both of the PC's runners and GitHub's find a
+current one; a pull request's run also keeps its own there, for that pull request's
+next run only (GitHub keeps a pull request's cache from every other one). It is looked
+in beside the store and nothing in it is ever copied into the store. One migrated
+forward has no manifest, so it serves only its own fingerprint.
 """
 
 from __future__ import annotations
@@ -52,6 +60,7 @@ import ast
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess  # nosec B404 - pg_dump and pg_restore of the throwaway test database
 import time
@@ -65,6 +74,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Bump when the way a template is built or stored changes.
 FORMAT = "hoa-test-template/3"
 STORE_KEEP = 3
+SHARED_NEW = ".new"  # in the shared folder: this run changed it, CI saves it
 TOOL_TIMEOUT = 3 * 3600  # no limit under 3 hours (docs/claude/development.md)
 # Set once this worker's database is a copy of the run's template: the template's
 # name and the worker (core/tests/seeded_copy.py copies the demo seed from it).
@@ -239,11 +249,22 @@ def _imported_project_files(files: list[Path]) -> set[Path]:
 
 
 def _packages() -> str:
+    """The installed version of every package the requirements pin. Not the others: a PC
+    runner's Python keeps packages an earlier pin installed, and no two runners would then
+    make the same template (review SIR-524)."""
     from importlib import metadata
 
-    return "\n".join(
-        sorted(f"{d.metadata['Name']}=={d.version}".lower() for d in metadata.distributions())
-    )
+    def plain(name: str) -> str:
+        return re.sub(r"[-_.]+", "-", name).lower()
+
+    pinned: set[str] = set()
+    for path in sorted((ROOT / "requirements").glob("*.txt")):
+        text = path.read_text(encoding="utf-8")
+        pinned |= {plain(n) for n in re.findall(r"^([A-Za-z0-9][\w.-]*)(?:\[.*?\])?==", text, re.M)}
+    # A half-removed package's folder has no name: skipped.
+    named = [(d.metadata["Name"], d) for d in metadata.distributions() if d.metadata]
+    found = {plain(name): d.version for name, d in named if name}
+    return "\n".join(f"{n}=={found[n]}" for n in sorted(found) if not pinned or n in pinned)
 
 
 def fingerprint(server_version: str) -> str:
@@ -337,8 +358,7 @@ def _restore_or_build(
     then storing it). Returns how, for the log line."""
     store = Store.from_environment(connection, server_version)
     if store is not None:
-        dump = store.path_for(mark)
-        if dump.is_file():
+        for dump in store.dumps_for(mark):
             try:
                 _restore(connection, lock, template, store, dump)
                 if not _fully_migrated(connection, template):
@@ -347,6 +367,7 @@ def _restore_or_build(
                     reason = "append-only triggers missing"
                 else:
                     _mark(lock, connection, template, mark)
+                    store.share(dump)
                     return f"restored from {dump.name}"
             except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
                 reason = f"{type(exc).__name__}: {str(exc)[-300:]}"
@@ -359,18 +380,31 @@ def _restore_or_build(
             # stored, so every kept dump stays a build from zero.
             how = _restore_and_migrate(connection, lock, template, mark, store, server_version)
             if how:
+                _save_shared(store, template, mark, None)
                 return how
     _build_template(connection, template, mark, verbosity)
     if store is None:
         return "migrated"
     if not store.writable:
+        _save_shared(store, template, mark, manifest(server_version))
         return "migrated (the store is read-only for this run)"
     try:
         store.save(template, mark, manifest(server_version))
+        store.share(store.path_for(mark))
     except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
         _say(f"template not stored ({type(exc).__name__}: {str(exc)[-300:]})")
         return "migrated"
     return f"migrated and stored as {store.path_for(mark).name}"
+
+
+def _save_shared(store: Store, template: str, mark: str, made_from: dict | None) -> None:
+    """Keep this template in the shared copy; a fault only costs the next run its time."""
+    if store.shared is None:
+        return
+    try:
+        store.save(template, mark, made_from, store.shared)
+    except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+        _say(f"template not shared ({type(exc).__name__}: {str(exc)[-300:]})")
 
 
 def _build_template(connection, template: str, mark: str, verbosity: int) -> None:
@@ -511,8 +545,16 @@ def _protected(connection, template: str) -> bool:
 class Store:
     """Template dumps kept on disk between runs, one per fingerprint."""
 
-    def __init__(self, folder: Path, connection, container: str = "", writable: bool = True):
+    def __init__(
+        self,
+        folder: Path,
+        connection,
+        container: str = "",
+        writable: bool = True,
+        shared: Path | None = None,
+    ):
         self.folder = folder
+        self.shared = shared
         self.container = container
         # 0.86.0 review (E1): only main's own runs write dumps
         # (HOA_TEST_TEMPLATE_STORE_WRITE, .github/scripts/test_database.sh).
@@ -526,16 +568,25 @@ class Store:
     @classmethod
     def from_environment(cls, connection, server_version: str) -> Store | None:
         folder = os.environ.get("HOA_TEST_TEMPLATE_STORE", "").strip()
-        if not folder:
+        shared = os.environ.get("HOA_TEST_TEMPLATE_SHARED", "").strip()
+        if not folder and not shared:
             return None
         container = os.environ.get("HOA_TEST_PG_CONTAINER", "").strip()
-        writable = os.environ.get("HOA_TEST_TEMPLATE_STORE_WRITE", "1").strip() == "1"
-        store = cls(Path(folder), connection, container, writable)
+        # Only the shared copy (GitHub's runners): there is no store to write.
+        writable = bool(folder)
+        writable = writable and os.environ.get("HOA_TEST_TEMPLATE_STORE_WRITE", "1").strip() == "1"
+        both = ROOT / shared if shared else None
+        store = cls(Path(folder) if folder else both, connection, container, writable, both)
         if not container and not store.local_tools_match(server_version):
             _say("template store off: no container and no pg_dump of the server's version")
             return None
-        store.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        for made in store.folders():
+            made.mkdir(parents=True, exist_ok=True, mode=0o700)
         return store
+
+    def folders(self) -> list[Path]:
+        extra = [self.shared] if self.shared is not None and self.shared != self.folder else []
+        return [self.folder, *extra]
 
     def local_tools_match(self, server_version: str) -> bool:
         """pg_dump and pg_restore on this machine of the server's major version
@@ -556,6 +607,28 @@ class Store:
     def path_for(self, mark: str) -> Path:
         return self.folder / f"{mark.split(':', 1)[1]}.dump"
 
+    def dumps_for(self, mark: str) -> list[Path]:
+        """The dumps of this fingerprint: the store's, then the shared copy's."""
+        name = self.path_for(mark).name
+        return [f / name for f in self.folders() if (f / name).is_file()]
+
+    def share(self, dump: Path) -> None:
+        """Put a dump of the store in the shared copy too (it may leave the store, never
+        the other way round)."""
+        if self.shared is None or dump.parent == self.shared or not dump.is_file():
+            return
+        target = self.shared / dump.name
+        if target.is_file():
+            return
+        try:
+            shutil.copyfile(dump, target)
+            if self.manifest_path(dump).is_file():
+                shutil.copyfile(self.manifest_path(dump), self.manifest_path(target))
+            self.prune(keep=target)
+            (self.shared / SHARED_NEW).touch()
+        except OSError as exc:
+            _say(f"template not shared ({type(exc).__name__})")
+
     @staticmethod
     def manifest_path(dump: Path) -> Path:
         return dump.with_suffix(".json")
@@ -564,7 +637,7 @@ class Store:
         """The kept dump with a manifest that ``now`` extends, with the most
         migrations (the fewest left to apply)."""
         best: tuple[Path, int] | None = None
-        for dump in self.folder.glob("*.dump"):
+        for dump in [d for f in self.folders() for d in f.glob("*.dump")]:
             try:
                 base = json.loads(self.manifest_path(dump).read_text(encoding="utf-8"))
             except (OSError, ValueError):
@@ -598,10 +671,15 @@ class Store:
         if result.returncode != 0:
             raise RuntimeError(result.stderr.decode(errors="replace"))
 
-    def save(self, template: str, mark: str, made_from: dict | None = None) -> None:
-        if not self.writable:
+    def save(
+        self, template: str, mark: str, made_from: dict | None = None, folder: Path | None = None
+    ) -> None:
+        """Into the store (main's own runs only), or into the shared copy when given."""
+        if folder is None and not self.writable:
             raise RuntimeError("the template store is read-only for this run")
-        target = self.path_for(mark)
+        if folder is not None and folder != self.shared:
+            raise RuntimeError("only the shared copy may be named")
+        target = (folder or self.folder) / self.path_for(mark).name
         partial = target.with_name(f".{target.name}.{os.getpid()}.part")
         command, env = self._command("pg_dump", ["--no-password", "-Fc", "-d", template])
         try:
@@ -620,10 +698,19 @@ class Store:
             sidecar.write_text(json.dumps(made_from, sort_keys=True), encoding="utf-8")
             sidecar.chmod(0o600)
         self.prune(keep=target)
+        if folder is not None:
+            (folder / SHARED_NEW).touch()
 
     def prune(self, keep: Path) -> None:
         """Keep the newest few dumps (other branches' fingerprints too)."""
-        dumps = sorted(self.folder.glob("*.dump"), key=lambda p: p.stat().st_mtime, reverse=True)
+
+        def saved_at(path: Path) -> float:
+            try:
+                return path.stat().st_mtime
+            except FileNotFoundError:  # the PC's other runner pruned it just now (#419 SIR-509)
+                return 0.0
+
+        dumps = sorted(keep.parent.glob("*.dump"), key=saved_at, reverse=True)
         for old in [d for d in dumps if d != keep][STORE_KEEP - 1 :]:
             old.unlink(missing_ok=True)
             self.manifest_path(old).unlink(missing_ok=True)

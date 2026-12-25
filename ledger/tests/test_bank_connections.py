@@ -761,12 +761,16 @@ def test_a_connection_key_follows_the_simplefin_rules(settings, entry, name, ref
     assert moved.wait_hours == credentials.PIN_CHANGE_WAIT_HOURS
 
 
-def test_a_connection_with_a_key_or_an_account_cannot_be_removed(w):
+def test_a_connection_with_a_key_or_an_account_cannot_be_removed(w, settings):
     linked = _link_all(w)
     feed.sync(actor=w["board"])
     with pytest.raises(BankFeedError, match="still feeds"):
         connections.remove(w["second"], actor=w["admin"])
     feed.disconnect(linked["ACT-b-reserve"], actor=w["board"])
+    with pytest.raises(BankFeedError, match="server's own settings"):
+        connections.remove(w["second"], actor=w["admin"])
+    settings.SIMPLEFIN_2_ACCESS_URL = ""
+    credentials.forget()
     connections.remove(w["second"], actor=w["admin"])
     assert not connections.live().filter(pk=w["second"].pk).exists()
     assert BankTransaction.objects.filter(bank_id="sfin:TX-b1").exists()  # lines kept

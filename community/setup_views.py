@@ -53,6 +53,7 @@ def _citation_help(spec) -> str:
 
     kind = citation_kind(spec)
     if kind == "board_call":
+        # Typed by a person; the step's page escapes it (templates/community/setup/step.html).
         return (
             f"Optional: the board's call under {_general_powers_words().removeprefix('the ')}. "
             "Add a resolution only if the board made one."
@@ -695,10 +696,11 @@ def _sms_ready() -> bool:
 def _browser_ops_status() -> dict:
     """D136: the recovery kit's state, the channels to the server, the
     agent's key (for typed secrets); names and states only."""
-    from core import agent_seal, browser_ops, recovery_kit
+    from core import agent_seal, browser_ops, emergency_sheet, recovery_kit
 
     try:
         return {
+            "sheet": emergency_sheet.status(ask_restored=True),
             "kit": recovery_kit.status(),
             "channels": browser_ops.server_channels(),
             "seal_ready": agent_seal.available(),
@@ -1431,7 +1433,9 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
 
     # EXP-004: a sign-in feature (codes by phone) needs a fresh passkey or
     # app check before anything on the step is saved.
-    if any(features.needs_fresh_check(k, request) for k in changes):
+    if any(features.needs_fresh_check(k, request) for k in changes) or any(
+        features.needs_fresh_to_turn_on(k, request) for k, on in changes.items() if on
+    ):
         from core import fresh_mfa
 
         messages.info(request, str(features.FreshCheckNeeded()))
@@ -1469,6 +1473,7 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
                 },
             )
 
+    notes = []  # said only once everything is saved (SIR-1511)
     try:
         with transaction.atomic():
             if profile_form is not None:
@@ -1488,7 +1493,7 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
                     )
                 zone_notice = site_time.change_notice(zone_before, site_time.name())
                 if zone_notice:
-                    messages.warning(request, zone_notice)
+                    notes.append((messages.WARNING, zone_notice))
                 letters = {f: cleaned[f] for f in LETTER_FIELDS}
                 if any((getattr(profile, f) or "") != (letters[f] or "").strip() for f in letters):
                     services.update_letter_settings(actor=request.user, request=request, **letters)
@@ -1510,7 +1515,7 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
                     # A loosened control or a longer confirm window waits.
                     from core import rule_guard
 
-                    messages.info(request, rule_guard.proposal_words(result))
+                    notes.append((messages.INFO, rule_guard.proposal_words(result)))
             if adding_area:
                 services.save_common_area(
                     actor=request.user, request=request, **area_form.cleaned_data
@@ -1518,11 +1523,18 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
             for key, on in changes.items():
                 waiting = features.set_feature(key, on, actor=request.user, request=request)
                 if waiting is not None:
-                    messages.info(
-                        request,
+                    words = (
                         f"{features.BY_KEY[key].label} goes on once another board member "
-                        "agrees (it is in their My items).",
+                        "agrees (it is in their My items)."
                     )
+                    notes.append((messages.INFO, words))
+    except features.FreshCheckNeeded as exc:
+        # The check went stale after the one above (#456): nothing was saved,
+        # and what was typed is kept for after it.
+        from core import fresh_mfa
+
+        messages.info(request, str(exc))
+        return fresh_mfa.resume_prompt(request, reverse("setup_step", args=[s.key]))
     except CommunityError as exc:
         form = profile_form or rule_form or area_form
         if form is not None:
@@ -1530,6 +1542,8 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
         else:
             messages.error(request, str(exc))
         return again()
+    for level, words in notes:
+        messages.add_message(request, level, words)
     return None
 
 
@@ -1792,14 +1806,20 @@ def _documents_status(request, docs_form=None, docs_error="", proposal_errors=No
 
     listed = docread.sources()
 
+    from community import scantext
+
     def row(kind, label, document):
         ok, why = docread.readable(document) if document is not None else (False, "")
+        scan = scantext.status(document) if document is not None else None
+        if scan and scan["reading"] is not None and scan["reading"].pages:
+            scan["url"] = reverse("setup_scan_check", args=[scan["reading"].pk])
         return {
             "kind": kind,
             "label": label,
             "document": document,
             "readable": ok,
             "why": why,
+            "scan": scan,
             "url": reverse("document_detail", args=[document.pk]) if document is not None else "",
         }
 

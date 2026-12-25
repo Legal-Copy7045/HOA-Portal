@@ -1,11 +1,15 @@
 """The help assistant's floating button (D-ASSISTANT): on every signed-in page
 while the feature is on, the person may ask and the AI can be used now."""
 
+import re
 import secrets
 
 from django import template
 
 register = template.Library()
+
+# The AI-only follow-up form inside a rendered exchange (community/assistant/exchange.html).
+AI_ONLY_FORM = re.compile(r"<form\b[^>]*\bdata-assistant-more\b.*?</form>", re.S)
 
 
 @register.inclusion_tag("community/assistant/button.html", takes_context=True)
@@ -35,7 +39,13 @@ def assistant_button(context):
 
         from community.assistant_views import carried
 
-        out["carried"] = [mark_safe(f) for f in carried(request)]  # noqa: S308  # nosec B308 B703: fragments this portal rendered (autoescaped), kept server-side in the session
+        fragments = carried(request)
+        if state != "ready":
+            # A fragment drawn while the AI was usable may carry its AI-only follow-up
+            # ("See more from the governing documents"): not offered while the AI is down
+            # or the person's own limit is used up (catch-up #325, stand-in SIR-518).
+            fragments = [AI_ONLY_FORM.sub("", f) for f in fragments]
+        out["carried"] = [mark_safe(f) for f in fragments]  # noqa: S308  # nosec B308 B703: fragments this portal rendered (autoescaped), kept server-side in the session
     if state == "ready":
         # Questions to tap for the page he was opened on (D-ACORN-PAGE-TIPS): only the page's
         # address name is used, never what's on it.
@@ -149,8 +159,10 @@ def acorn_thinking_lines():
 @register.simple_tag(takes_context=True)
 def acorn_newcomer(context):
     """{% acorn_newcomer as n %}: Acorn's welcome card for someone new to the portal
-    (D-ACORN-NEWCOMER), or None: ``n.name`` (first name, escaped by the template) and
-    ``n.places`` (words, link) they may open."""
+    (D-ACORN-NEWCOMER), or None: ``n.name`` (first name, escaped by the template),
+    ``n.places`` (words, link) they may open, ``n.pay``, the Set up payments link while their
+    payments aren't set up (owner 2026-12-21: never held back), and ``n.finish``, the Finish
+    setting up link while that dashboard item shows."""
     from community import newcomer
     from core.people import NO_NAME, display_name
     from core.templatetags.portal import first_name
@@ -163,7 +175,12 @@ def acorn_newcomer(context):
     if not places:  # nothing of the community's they can open (a sysadmin with no home)
         return None
     full = display_name(user)
-    return {"name": "" if full == NO_NAME else first_name(full), "places": places}
+    return {
+        "name": "" if full == NO_NAME else first_name(full),
+        "places": places,
+        "pay": newcomer.payment_link(user, request),
+        "finish": newcomer.finish_link(user, request),
+    }
 
 
 @register.simple_tag(takes_context=True)

@@ -201,6 +201,31 @@ def test_no_seeded_real_value_survives_anywhere(production):
     assert report.dropped["sessions.Session"] >= 1
 
 
+def test_board_written_faq_and_event_titles_are_masked(production):
+    """CodeRabbit sweep (scoping): an outside contact's name written only
+    in an FAQ answer or an event title is masked like any other text."""
+    from comms.models import Event, FaqEntry
+
+    name2 = REAL["name2"]
+    with system_access("test seed"):
+        FaqEntry.objects.create(
+            question=f"Who mows? {name2}",
+            answer=f"Call {name2} about the lawn.",
+            category=f"{name2} topics",
+            updated_by=production["user"],
+        )
+        Event.objects.create(
+            title=f"Walk with {name2}",
+            starts_at=datetime.datetime(2026, 5, 1, 10, tzinfo=datetime.UTC),
+            created_by=production["user"],
+        )
+    report = maskcopy.mask("default")
+    after = _all_text()
+    assert name2 not in after
+    assert "about the lawn" not in after  # typed text becomes placeholder text
+    assert report.residual == []
+
+
 def test_people_map_consistently_within_a_copy(production):
     from arc.models import SignoffRequest
     from operations.models import Vendor
@@ -385,6 +410,28 @@ def test_open_tasks_carried_in_the_copy_never_run(production):
     assert timezone.now() - task.finished_at < datetime.timedelta(minutes=5)
 
 
+def test_changes_waiting_out_their_notice_are_canceled_in_the_copy(production):
+    """Their value is masked too: taking effect there would fail, or set nonsense."""
+    from core import approval_rules, delayed
+    from core.models import DelayedAction, DelayedActionEvent
+
+    def waiting():
+        return DelayedAction.objects.create(
+            kind=approval_rules.LOOSEN_KIND,
+            payload={"changes": [{"key": "x", "setting": "threshold", "value": "250000"}]},
+            summary="Change a rule",
+            delay_hours=0,
+        )
+
+    done, action = waiting(), waiting()
+    DelayedActionEvent.objects.create(action=done, kind="applied")
+    maskcopy.mask("default")
+    assert [e.kind for e in action.events.all()] == ["cancelled"]
+    assert [e.kind for e in done.events.all()] == ["applied"]
+    delayed.apply_due()
+    assert action.events.count() == 1
+
+
 # --- Added for 0.55.0: the verification step, the live database, keys and balances ------
 
 
@@ -521,3 +568,50 @@ def test_the_welcome_letter_wording_becomes_the_default_wording(production):
 def test_a_default_field_needs_its_default_wording(monkeypatch):
     monkeypatch.setattr(F, "DEFAULT_VALUES", {})
     assert "community.WelcomeLetterVersion.body (no default wording)" in maskcopy.unclassified()
+
+
+def test_a_masked_copy_still_knows_an_opening_balance():
+    """Catch-up #440 (SIR-504): "opening:<id>" keeps the portal's own word, and a person's
+    word before a colon never does."""
+    masker = maskcopy._Masker("default", b"s" * 32)
+    kept = masker._ref("opening:42")
+    assert kept.startswith("opening:masked") and "42" not in kept[:14]
+    assert masker._ref("Morgan: 42").startswith("masked")
+
+
+def test_a_board_letters_fingerprint_matches_its_masked_words(production):
+    """Catch-up #443: an agreement in the copy is still about the words beside it."""
+    import hashlib
+
+    from community.tests.factories import make_member
+    from documents import board_letters
+    from documents.models import BoardLetterVersion
+
+    letter = board_letters.create(
+        actor=make_member(board=True),
+        recipient_name=REAL["name"],
+        recipient_address=f"14 {REAL['street']}\nAnytown, PA 19000",
+        subject="Notice",
+        salutation="Hello:",
+        body=REAL["violation"],
+        closing="Sincerely,",
+        certified_note=True,
+        signers=["board"],
+    )
+    with system_access("test"):
+        before = BoardLetterVersion.objects.get(letter=letter).sha256
+    maskcopy.mask("default")
+    with system_access("test"):
+        version = BoardLetterVersion.objects.get(letter=letter)
+    words = board_letters.canonical(version)
+    assert REAL["name"] not in words and version.sha256 != before
+    assert version.sha256 == hashlib.sha256(words.encode()).hexdigest()
+
+
+def test_board_letters_are_read_from_the_copy_never_the_live_database():
+    from django.utils.connection import ConnectionDoesNotExist
+
+    masker = maskcopy._Masker("default", b"s" * 32)
+    masker.alias = "no-such-copy"
+    with pytest.raises(ConnectionDoesNotExist):
+        masker.reseal_board_letters()

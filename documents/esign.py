@@ -8,10 +8,10 @@ built to take owners and vendors later.
   Warnings (an empty office, a person in two slots, no login) are shown
   before anything is sent; sending anyway needs a tick.
 * Sign (the slot's own login only, ``esign.sign``): the signer opens the exact
-  bytes, ticks the ESIGN / Pennsylvania UETA consent, types their full name and
-  confirms with a fresh passkey or authenticator-app check
-  (``core.fresh_mfa``; never a password alone or an emailed code). Or
-  declines with a reason.
+  bytes, ticks the ESIGN / Pennsylvania UETA consent and types their full name
+  in their own signed-in session; since D168 no fresh check is asked, and a
+  fresh passkey or authenticator check, when there was one, is recorded
+  (``core.fresh_mfa``). Or declines with a reason.
 * Replace a signer, remind, cancel, or send a changed document as a new
   envelope (board). Every change is a new append-only row.
 * Completion: the signed PDF (``documents.esign_pdf``), sealed when a
@@ -43,10 +43,12 @@ from django.utils import timezone
 
 from audit.services import record_event
 from core import capacity, policy
+from core.leftover_files import removed_on_failure
 from core.locks import lock
 from core.policy import SYSTEM
 from core.scoping import system_access
 from documents.models import (
+    AdoptedSignature,
     Category,
     ChosenAs,
     Document,
@@ -55,6 +57,7 @@ from documents.models import (
     EventKind,
     SignatureEnvelope,
     SignatureEvent,
+    SignatureStyle,
     SignedDocument,
     SignerSlot,
     SigningOrder,
@@ -65,17 +68,34 @@ from documents.models import (
 
 logger = logging.getLogger(__name__)
 
-CONSENT_VERSION = "2026-11-29"
+# The consent wording, by version (D-CONSENT-WORDING, 2026-12-21). Each signature keeps the
+# version it agreed to (``SignatureEvent.consent_version``) and the certificate prints the
+# wording of every version its signers agreed to, so a change never rewrites a past consent.
+# Since D168 no fresh passkey or authenticator check is asked at signing: 2026-12-21 says so.
+CONSENT_TEXTS = {
+    "2026-11-29": (
+        "By signing electronically I agree that my electronic signature (my full name typed "
+        "below, confirmed with my passkey or authenticator app) is my signature on this document "
+        "and has the same effect as my handwritten signature, under the federal Electronic "
+        "Signatures in Global and National Commerce Act (15 U.S.C. § 7001 et seq.) and the "
+        "Pennsylvania Uniform Electronic Transactions Act (73 P.S. § 2260.101 et seq.). I "
+        "agree to do this by electronic means. I may instead decline, and I may ask the board "
+        "for a paper copy of this document and of the signed record at no charge."
+    ),
+    "2026-12-21": (
+        "By signing electronically I agree that my electronic signature (my full name typed "
+        "below while signed in to my own portal account, with any signature picture I choose) "
+        "is my signature on this document "
+        "and has the same effect as my handwritten signature, under the federal Electronic "
+        "Signatures in Global and National Commerce Act (15 U.S.C. § 7001 et seq.) and the "
+        "Pennsylvania Uniform Electronic Transactions Act (73 P.S. § 2260.101 et seq.). I "
+        "agree to do this by electronic means. I may instead decline, and I may ask the board "
+        "for a paper copy of this document and of the signed record at no charge."
+    ),
+}
+CONSENT_VERSION = "2026-12-21"
 CONSENT_LABEL = "I have read this document and agree to sign it electronically."
-CONSENT_TEXT = (
-    "By signing electronically I agree that my electronic signature (my full name typed "
-    "below, confirmed with my passkey or authenticator app) is my signature on this document "
-    "and has the same effect as my handwritten signature, under the federal Electronic "
-    "Signatures in Global and National Commerce Act (15 U.S.C. § 7001 et seq.) and the "
-    "Pennsylvania Uniform Electronic Transactions Act (73 P.S. § 2260.101 et seq.). I "
-    "agree to do this by electronic means. I may instead decline, and I may ask the board "
-    "for a paper copy of this document and of the signed record at no charge."
-)
+CONSENT_TEXT = CONSENT_TEXTS[CONSENT_VERSION]
 REF_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
 REF_RE = re.compile(r"^S-[0-9A-Z]{10}$")
 MAX_SIGNER_LINES = 10
@@ -107,6 +127,23 @@ METHOD_FOR_FACTOR = {"webauthn": SignMethod.PASSKEY, "totp": SignMethod.AUTHENTI
 
 class EsignError(ValueError):
     """A step was refused; the message is safe to show."""
+
+
+def _consent_lines(st) -> list[tuple[str, str]]:
+    """The consent wording of every version this envelope's signers agreed to,
+    oldest first; the current wording when nobody signed (D-CONSENT-WORDING)."""
+    versions = sorted(
+        {s.signature.consent_version for s in st.slots if getattr(s, "signature", None)} - {""}
+    )
+    if not versions:
+        versions = [CONSENT_VERSION]
+    if len(versions) == 1:
+        text = CONSENT_TEXTS.get(versions[0], CONSENT_TEXT)
+        return [("small", CONSENT_LABEL + " " + text)]
+    return [
+        ("small", f"Wording {v}: " + CONSENT_LABEL + " " + CONSENT_TEXTS.get(v, CONSENT_TEXT))
+        for v in versions
+    ]
 
 
 def signing_method(request) -> str | None:
@@ -357,6 +394,21 @@ def _read(version: DocumentVersion) -> bytes:
         return fh.read()
 
 
+def check_file(file) -> int:
+    """The pages of an uploaded PDF, before it is filed in the library:
+    refused after that, a second try would file it twice."""
+    from documents import esign_pdf, validation
+
+    try:
+        validation.check_upload(file, allowed={"pdf"})
+        file.seek(0)
+        pages = esign_pdf.page_count(file.read())
+    except (validation.UploadRejected, esign_pdf.PdfProblem) as exc:
+        raise EsignError(str(exc)) from exc
+    file.seek(0)
+    return pages
+
+
 def _sendable(version: DocumentVersion) -> tuple[bytes, int]:
     from documents import esign_pdf, services
 
@@ -391,6 +443,234 @@ def _actor_user(actor):
     return None if actor is SYSTEM else actor
 
 
+# --- Signature pictures (D-ESIGN-ART) ------------------------------------------------------
+
+SPOT_W, SPOT_H = 150.0, 24.0  # a stamped signature's box, in points (a pen signature's size)
+SPOT_EDGE, SPOT_FOOT = 54.0, 96.0  # side margin, and the box's foot above the page's edge
+SPOT_PRESETS = (
+    ("", "On the certificate page only"),
+    ("last_left", "On the last page, bottom left (side by side)"),
+    ("last_right", "On the last page, bottom right (side by side)"),
+)
+
+
+def spots_for_preset(data: bytes, preset: str, count: int) -> list:
+    """Boxes on the last page of ``data``, one per signer, side by side from
+    the chosen corner and in rows upward when they do not fit."""
+    if preset not in dict(SPOT_PRESETS) or not preset:
+        return [None] * count
+    from documents import esign_pdf
+
+    try:
+        esign_pdf.page_count(data)
+        pages, width, height = esign_pdf.last_page_size(data)
+    except esign_pdf.PdfProblem as exc:
+        raise EsignError(str(exc)) from exc
+    if width > esign_pdf.MAX_SIDE or height > esign_pdf.MAX_SIDE:
+        raise EsignError(
+            "The last page is larger than 11 x 17 inches: put the signatures on the "
+            "certificate page only."
+        )
+    per_row = max(1, int((width - 2 * SPOT_EDGE + 10) // (SPOT_W + 10)))
+    out = []
+    for i in range(count):
+        row, col = divmod(i, per_row)
+        x = SPOT_EDGE + col * (SPOT_W + 10)
+        if preset == "last_right":
+            x = width - SPOT_EDGE - SPOT_W - col * (SPOT_W + 10)
+        y = SPOT_FOOT + row * (SPOT_H + 14)
+        if x < 0 or y + SPOT_H > height:
+            out.append(None)
+            continue
+        out.append((pages, x, y, SPOT_W, SPOT_H))
+    return out
+
+
+def _check_spots(spots, pages: int, count: int) -> list:
+    from documents import esign_pdf
+
+    if spots is None:
+        return [None] * count
+    if len(spots) != count:
+        raise EsignError("Each signer needs one place for their signature (or none).")
+    out = []
+    for spot in spots:
+        if spot is None:
+            out.append(None)
+            continue
+        page, x, y, w, h = spot
+        if type(page) is not int or not 1 <= page <= pages:
+            raise EsignError("A signature place is on a page the document does not have.")
+        nums = [float(v) for v in (x, y, w, h)]
+        if (
+            any(v != v or v < 0 or v > esign_pdf.MAX_SIDE for v in nums)
+            or nums[2] < 20
+            or nums[3] < 10
+        ):
+            raise EsignError("A signature place is outside the page.")
+        out.append((page, *nums))
+    return out
+
+
+def _spot_fields(spot) -> dict:
+    if spot is None:
+        return {}
+    page, x, y, w, h = spot
+    return {"spot_page": page, "spot_x": x, "spot_y": y, "spot_w": w, "spot_h": h}
+
+
+def adopted_for(user) -> AdoptedSignature | None:
+    """The signature ``user`` saved (My profile), or None."""
+    if user is None or not getattr(user, "pk", None):
+        return None
+    latest = (
+        AdoptedSignature.objects.unscoped("own adopted signature")
+        .filter(user_id=user.pk, saved=True)
+        .first()
+    )
+    if latest is None or latest.style == SignatureStyle.REMOVED or not latest.png:
+        return None  # removed, or a masked copy's cleared picture
+    if latest.style != SignatureStyle.DRAWN:
+        from documents import signature_art
+
+        # A styled picture writes the name on file: after a name change it no
+        # longer matches the typed name, so it is not offered (adopt it again).
+        person = getattr(user, "person", None)
+        if person is None or latest.name_text != signature_art.name_text(person.display_name):
+            return None
+    return latest
+
+
+def own_adopted(user, pk) -> AdoptedSignature | None:
+    """One of ``user``'s own signature pictures by id (a just-once one too)."""
+    try:
+        pk = int(pk)
+    except (TypeError, ValueError):
+        return None
+    return (
+        AdoptedSignature.objects.unscoped("own adopted signature")
+        .filter(user_id=getattr(user, "pk", None), pk=pk)
+        .exclude(style=SignatureStyle.REMOVED)
+        .first()
+    )
+
+
+def _signer_person(actor):
+    person = getattr(actor, "person", None)
+    if person is None:
+        raise EsignError("Your login is not linked to a person in the register.")
+    return person
+
+
+def adopt(*, actor, style: str, strokes: str = "", saved: bool = True, request=None):
+    """Make ``actor``'s signature picture: their name as the portal has it
+    in a handwriting ``style``, or ``drawn`` from the pad's ``strokes``.
+    ``saved``: kept as their signature for next time (My profile);
+    otherwise used for one signature only."""
+    from documents import signature_art
+
+    policy.require(actor, "esign.sign")
+    person = _signer_person(actor)
+    if style not in SignatureStyle.values or style == SignatureStyle.REMOVED:
+        raise EsignError("Choose a signature style or draw your signature.")
+    try:
+        art = signature_art.make(style, name=person.display_name, strokes=strokes)
+    except signature_art.ArtError as exc:
+        raise EsignError(str(exc)) from exc
+    row = AdoptedSignature.objects.unscoped("adopt signature").create(
+        person=person,
+        user=actor,
+        style=style,
+        name_text=""
+        if style == SignatureStyle.DRAWN
+        else signature_art.name_text(person.display_name),
+        png=art.png,
+        width_px=art.width,
+        height_px=art.height,
+        sha256=hashlib.sha256(art.png).hexdigest(),
+        saved=bool(saved),
+    )
+    record_event(
+        "esign.signature_adopted",
+        actor=actor,
+        target=row,
+        channel="web",  # as a signature's own event: no IP address is kept
+        metadata={"adopted_id": row.pk, "style": style, "saved": bool(saved)},
+    )
+    return row
+
+
+def remove_adopted(*, actor, request=None) -> AdoptedSignature | None:
+    """Clear ``actor``'s saved signature (a new "removed" row; the pictures
+    already used stay with their signatures)."""
+    policy.require(actor, "esign.sign")
+    if adopted_for(actor) is None:
+        return None
+    row = AdoptedSignature.objects.unscoped("remove signature").create(
+        person=_signer_person(actor), user=actor, style=SignatureStyle.REMOVED, saved=True
+    )
+    record_event(
+        "esign.signature_adopted",
+        actor=actor,
+        target=row,
+        channel="web",  # as a signature's own event: no IP address is kept
+        metadata={"adopted_id": row.pk, "style": SignatureStyle.REMOVED, "saved": True},
+    )
+    return row
+
+
+def style_preview(actor, style: str) -> bytes:
+    """``actor``'s name in ``style`` as a PNG, for the choice on the page
+    (nothing is stored)."""
+    from documents import signature_art
+
+    if style not in signature_art.STYLES:
+        raise EsignError("Unknown style.")
+    return signature_art.from_style(style, _signer_person(actor).display_name).png
+
+
+def _picture(event, height: float = 24.0):
+    """The signature picture of a signature event as a certificate block."""
+    from core.pdf import SignatureBox
+    from documents import signature_art
+
+    if event.adopted_id is None:
+        return None
+    try:
+        logo = signature_art.logo_block(bytes(event.adopted.png), height_pt=height)
+    except Exception:
+        logger.exception("esign.picture_unreadable", extra={"event_id": event.pk})
+        return None
+    # The same printed scale as on the signed pages (signature_art.printed_size).
+    w, h = signature_art.printed_size(logo, 180, height - 2)
+    return SignatureBox(logo=logo, width=max(w, 40), height=max(h + 2, 16), line=False)
+
+
+def _stamps(st) -> list:
+    """(page, x, y, w, h, picture) for each signature given with a picture
+    whose slot has a place on the original."""
+    from documents import signature_art
+
+    out = []
+    for s in st.slots:
+        e = getattr(s, "signature", None)
+        if s.status != SIGNED or e is None or e.adopted_id is None or s.slot.spot is None:
+            continue
+        try:
+            logo = signature_art.logo_block(bytes(e.adopted.png))
+        except Exception:
+            logger.exception("esign.picture_unreadable", extra={"event_id": e.pk})
+            continue
+        page, x, y, w, h = s.slot.spot
+        # Printed at the pen scale, resting on the spot's foot at its left.
+        pw, ph = signature_art.printed_size(logo, w, h)
+        # The box is never under PlacedImage's 4 points a side (a flat
+        # drawing, a very long name or a narrow spot): the picture is still
+        # fitted inside it at its own shape (SIR-535).
+        out.append((page, x, y, min(max(pw, 4.0), w), min(max(ph, 4.0), h), logo))
+    return out
+
+
 def send(
     *,
     actor,
@@ -410,10 +690,19 @@ def send(
     seat=None,
     standing=None,
     supersedes=None,
+    spots: list | None = None,
+    spot_preset: str = "",
+    expected_version: int | None = None,
     request=None,
 ) -> SignatureEnvelope:
     """Send a document for signature. ``lines`` from the form (or resolved
-    ``signers``); ``document`` from the library or ``file`` to upload."""
+    ``signers``); ``document`` from the library or ``file`` to upload.
+    D-ESIGN-ART: where each signer's signature picture goes on the original,
+    ``spots`` (one ``(page, x, y, w, h)`` or None per signer, in order: a
+    letter made in the portal knows its signature lines) or ``spot_preset``
+    (``spots_for_preset``); neither: on the certificate page only.
+    ``expected_version``: the version the places were chosen on (D-ESIGN-PLACE);
+    refused when the document has a newer one."""
     from documents import services
 
     policy.require(actor, "esign.send")
@@ -441,6 +730,10 @@ def send(
     if file is not None:
         if (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
             raise EsignError("Upload a PDF.")
+        check_file(file)
+        if spots is None and spot_preset:  # also refused before it is filed
+            spots_for_preset(file.read(), spot_preset, len(signers))
+            file.seek(0)
         try:
             document = services.create_document(
                 title=title or file.name,
@@ -460,8 +753,16 @@ def send(
     version = document.current_version
     if version is None:
         raise EsignError("That document has no file yet.")
+    if expected_version is not None and version.pk != expected_version:
+        raise EsignError(
+            "The document has a newer version than the one being sent for signature: send the "
+            "document again."
+        )
     _data, pages = _sendable(version)
     title = title or document.title
+    if spots is None and spot_preset:
+        spots = spots_for_preset(_data, spot_preset, len(signers))
+    spots = _check_spots(spots, pages, len(signers))
     with transaction.atomic():
         if supersedes is not None:
             # One newer version per envelope: serialise on the envelope it
@@ -485,6 +786,7 @@ def send(
             due_on=due_on,
             message=(message or "").strip()[:2000],
             share_with_owners=bool(share_with_owners),
+            spot_choice=spot_preset,
             supersedes=supersedes,
             seat=seat,
             standing=standing,
@@ -500,6 +802,7 @@ def send(
                 office=s.office,
                 committee=s.committee,
                 created_by=_actor_user(actor),
+                **_spot_fields(spots[position - 1]),
             )
         SignatureEvent.objects.create(
             envelope=envelope, kind=EventKind.SENT, actor=_actor_user(actor)
@@ -516,6 +819,7 @@ def send(
                 "signers": len(signers),
                 "warnings": len(warnings),
                 "standing": bool(standing),
+                "spots": sum(1 for x in spots if x),
             },
         )
         transaction.on_commit(lambda: _ask_ready(envelope, set()))
@@ -640,12 +944,21 @@ def sign(
     consent: bool,
     factor: str | None,
     fingerprint: str,
+    adopted: AdoptedSignature | None = None,
+    consent_version: str = "",
+    finish: bool = True,
     request=None,
 ) -> SignatureEvent:
-    """Record the signer's own signature. ``factor``: the second factor this
-    session confirmed within the window (``fresh_mfa.fresh_type``), recorded
-    as the method when there is one; otherwise the signed-in session is the
-    method (D168: no fresh check is asked to sign)."""
+    """Record the signer's own signature. ``adopted``: the signature picture
+    given with it (D-ESIGN-ART; the signer's own, made by ``adopt``).
+    ``factor``: the second factor this session confirmed within the window
+    (``fresh_mfa.fresh_type``), recorded as the method when there is one;
+    otherwise the signed-in session is the
+    method (D168: no fresh check is asked to sign). ``consent_version``: the
+    consent wording the page showed, refused when it is no longer the current
+    one. ``finish=False``: the caller holds a transaction and calls
+    ``finish_if_signed`` after it, so making the signed PDF can never undo the
+    signature."""
     _own_slot(slot, actor)
     method = METHOD_FOR_FACTOR.get(factor or "", SignMethod.SESSION)
     if method == SignMethod.SESSION and request is not None:
@@ -660,10 +973,18 @@ def sign(
             )
     if not consent:
         raise EsignError("Check that you have read the document and agree to sign electronically.")
+    if adopted is not None and (
+        adopted.user_id != getattr(actor, "pk", None) or adopted.style == SignatureStyle.REMOVED
+    ):
+        raise EsignError("Choose your own signature.")
     typed = " ".join((typed_name or "").split())[:150]
     if not typed or _norm(typed) != _norm(slot.person.display_name):
         raise EsignError(
             "Type your full name as the portal has it: " + slot.person.display_name + "."
+        )
+    if consent_version and consent_version != CONSENT_VERSION:
+        raise EsignError(
+            "The wording you agree to changed since you opened this page. Read it and sign again."
         )
     with transaction.atomic():
         envelope = _locked(slot.envelope)
@@ -693,6 +1014,7 @@ def sign(
                 method=method,
                 office_label=_office_at_signing(slot),
                 original_sha256=envelope.original_sha256,
+                adopted=adopted,
                 **signing_as(slot).fields(),
             )
         except IntegrityError as exc:
@@ -703,15 +1025,27 @@ def sign(
             actor=actor,
             target=envelope,
             channel="web",
-            metadata={"envelope_id": envelope.pk, "slot_id": slot.pk, "method": method},
+            metadata={
+                "envelope_id": envelope.pk,
+                "slot_id": slot.pk,
+                "method": method,
+                "picture": adopted.style if adopted is not None else "",
+            },
         )
         transaction.on_commit(lambda: _ask_ready(envelope, before))
+    if finish:
+        finish_if_signed(envelope)
+    return event
+
+
+def finish_if_signed(envelope: SignatureEnvelope) -> None:
+    """Make the signed PDF once the last signer has signed; a failure is left
+    to the background sweep (``complete_due``)."""
     if all_signed(state(envelope)):
         try:
             complete(envelope)
         except Exception:
             logger.exception("esign.complete_failed", extra={"envelope_id": envelope.pk})
-    return event
 
 
 def decline(slot: SignerSlot, *, actor, reason: str, request=None) -> SignatureEvent:
@@ -804,6 +1138,17 @@ def replace_signer(
         if person.pk in {s.slot.person_id for s in st.slots}:
             raise EsignError(f"{person.display_name} already signs this envelope.")
         before = _ready_ids(envelope)
+        # A board letter prints each signer's name and office under their
+        # line, so a replacement's picture would sit above someone else's
+        # name: it goes on the certificate only. So does a place clicked on a
+        # page (D-ESIGN-PLACE), usually a line naming its signer, unless the
+        # same office signs there. A preset spot carries over.
+        from documents.esign_place import PLACE
+        from documents.models import BoardLetterEvent
+
+        keep_spot = not BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists()
+        if envelope.spot_choice == PLACE and not use_office:
+            keep_spot = False
         new = SignerSlot.objects.unscoped("replace signer: signer slots").create(
             envelope=envelope,
             position=slot.position,
@@ -815,6 +1160,7 @@ def replace_signer(
             replaces=slot,
             reason=reason,
             created_by=actor,
+            **_spot_fields(slot.spot if keep_spot else None),
         )
         SignatureEvent.objects.create(
             envelope=envelope, slot=new, kind=EventKind.REPLACED, actor=actor, reason=reason
@@ -925,9 +1271,18 @@ def send_reminders(now=None) -> int:
 def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", request=None):
     """A changed document: a new version in the library and a new envelope to
     the same signers. Signatures on the earlier version do not carry over."""
-    from documents import services
+    from documents import esign_place, services
 
     policy.require(actor, "esign.send")
+    from documents.models import BoardLetterEvent
+
+    if BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists():
+        # A board letter changes only on its own page, where the board agrees
+        # the new wording before it is signed (D-LETTERS).
+        raise EsignError(
+            "This is a board letter: cancel this signing, then change the wording on the "
+            "letter's page, where the board agrees it again."
+        )
     st = state(envelope)
     if SignatureEnvelope.objects.filter(supersedes=envelope).exists():
         raise EsignError("A newer version was already sent.")
@@ -935,57 +1290,113 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
         raise EsignError("This envelope was canceled: send the document again instead.")
     if file is None or (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
         raise EsignError("Upload the changed document as a PDF.")
-    signers = [
-        Signer(s.slot.person, s.slot.user, s.slot.chosen_as, s.slot.office, s.slot.committee)
-        for s in st.slots
-    ]
+    check_file(file)
+    # Together: when the new one can't be sent, the earlier one stays open and the
+    # changed file is not the library's current version. Only a file still waiting
+    # for its malware scan stays in the library, so that it can be scanned.
     try:
-        services.add_version(
-            envelope.document,
-            file=file,
-            note=f"Changed for signing (replaces signing {envelope.ref})",
-            actor=actor,
-            request=request,
-        )
+        with removed_on_failure() as written, transaction.atomic():
+            transaction.on_commit(written.clear)
+            envelope = _locked(envelope)
+            st = state(envelope)  # a signer may have been replaced meanwhile
+            if st.status == CANCELLED:
+                raise EsignError("This envelope was canceled: send the document again instead.")
+            if SignatureEnvelope.objects.filter(supersedes=envelope).exists():
+                raise EsignError("A newer version was already sent.")
+            version = services.add_version(
+                envelope.document,
+                file=file,
+                note=f"Changed for signing (replaces signing {envelope.ref})",
+                actor=actor,
+                request=request,
+            )
+            written.append(version.file)
+            envelope.document.refresh_from_db()
+            st = state(envelope)  # and once more after the upload, the slow part
+            if services.downloadable(version):
+                data, pages = _sendable(version)
+                signers = [
+                    Signer(
+                        s.slot.person,
+                        s.slot.user,
+                        s.slot.chosen_as,
+                        s.slot.office,
+                        s.slot.committee,
+                    )
+                    for s in st.slots
+                ]
+                spots = esign_place.carried(envelope, [s.slot.spot for s in st.slots], data, pages)
+                if st.is_open:
+                    cancel(
+                        envelope,
+                        actor=actor,
+                        reason="A changed version of the document was sent as a new envelope.",
+                        request=request,
+                    )
+                return send(
+                    actor=actor,
+                    title=envelope.title,
+                    kind=envelope.kind,
+                    signers=signers,
+                    document=envelope.document,
+                    order=envelope.order,
+                    due_on=envelope.due_on
+                    if envelope.due_on and envelope.due_on >= timezone.localdate()
+                    else None,
+                    message=envelope.message,
+                    share_with_owners=envelope.share_with_owners,
+                    supersedes=envelope,
+                    spots=spots,
+                    spot_preset=envelope.spot_choice,
+                    expected_version=version.pk,
+                    request=request,
+                )
+    except services.InfectedUpload as exc:
+        # Its audit record went with the step that was undone.
+        services.record_infected(envelope.document, actor=actor, request=request)
+        raise EsignError(str(exc)) from exc
     except services.DocumentError as exc:
         raise EsignError(str(exc)) from exc
-    envelope.document.refresh_from_db()
-    if st.is_open:
-        cancel(
-            envelope,
-            actor=actor,
-            reason="A changed version of the document was sent as a new envelope.",
-            request=request,
-        )
-    return send(
-        actor=actor,
-        title=envelope.title,
-        kind=envelope.kind,
-        signers=signers,
-        document=envelope.document,
-        order=envelope.order,
-        due_on=envelope.due_on
-        if envelope.due_on and envelope.due_on >= timezone.localdate()
-        else None,
-        message=envelope.message,
-        share_with_owners=envelope.share_with_owners,
-        supersedes=envelope,
-        request=request,
+    raise EsignError(
+        "The changed file is in the library, but it has not passed its malware scan yet. Once "
+        "the library shows it as available, cancel this signing and send the document again."
     )
+
+
+def _carried(spot, pages_before: int, pages: int):
+    """A place on a changed document, for an envelope sent before the choice was
+    recorded (always a preset's): still on the last page when it was there;
+    none when its page is gone. See ``esign_place.carried``."""
+    if spot is None:
+        return None
+    page, *box = spot
+    page = pages if page == pages_before else page
+    return (page, *box) if page <= pages else None
 
 
 # --- Completion ---------------------------------------------------------------------------
 
 
-def _certificate(envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str) -> list:
-    from core.pdf import letterhead, plain
+def _certificate(
+    envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str, *, record: bool = False
+) -> list:
+    """The certificate of completion's pages; ``record``: the signing record
+    made later, which stands beside the signed PDF (``record_pdf``)."""
+    from core.pdf import letterhead, long_date, plain
 
     v = envelope.version
     p = [
         # House style (0.58.0); every page already carries the signing footer.
         *letterhead(footer=False),
-        ("title", "Certificate of completion"),
+        ("title", "Signing record" if record else "Certificate of completion"),
         ("normal", f"**Signing {envelope.ref}** · {settings.SITE_NAME}"),
+        # D-VERIFY-PUBLIC: anyone holding the file checks it without signing in.
+        (
+            "small",
+            f"Check this document at {settings.PORTAL_BASE_URL}/verify/ with the code "
+            f"{envelope.ref}, or by uploading "
+            + ("the signed PDF (not this record)." if record else "this file."),
+        ),
         ("gap", ""),
         ("normal", "Document: " + plain(envelope.title)),
         ("normal", f"Library version: {v.number} ({plain(v.original_filename)})"),
@@ -1004,8 +1415,18 @@ def _certificate(envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str) 
     ]
     for n, s in enumerate((x for x in st.slots if x.status == SIGNED), start=1):
         e = s.signature
+        p.append(
+            (
+                "normal",
+                # Later, the name signed under, whatever the person is called now.
+                f"{n}. **{plain(e.typed_name if record else s.slot.person.display_name)}** · "
+                f"{plain(e.office_label)}",
+            )
+        )
+        picture = _picture(e)
+        if picture is not None:
+            p.append(("signature", picture))
         p += [
-            ("normal", f"{n}. **{plain(s.slot.person.display_name)}** · {plain(e.office_label)}"),
             ("small", f"Signing as: {plain(e.signing_as_display)}"),
             ("small", f"Signed {_when(e.at)} · typed name: {plain(e.typed_name)}"),
             (
@@ -1036,8 +1457,21 @@ def _certificate(envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str) 
             p.append(("small", f"{_when(e.at)}: {line}"))
     p += [
         ("subheading", "Consent to sign electronically"),
-        ("small", CONSENT_LABEL + " " + CONSENT_TEXT),
+        *_consent_lines(st),
         ("gap", ""),
+    ]
+    if record:
+        return [
+            *p,
+            (
+                "small",
+                ("The signed PDF is sealed" if seal_sha else "The signed PDF is not sealed")
+                + f"; this record is not. Made from the portal's records on "
+                f"{long_date(timezone.localdate())}; names other than the signers' are as of "
+                "that day.",
+            ),
+        ]
+    p += [
         (
             "small",
             (
@@ -1078,14 +1512,25 @@ def complete(envelope: SignatureEnvelope) -> SignedDocument | None:
             raise EsignError("The stored original no longer matches its fingerprint.")
         cert = esign_seal.configured()
         seal_sha = cert.sha256 if cert else ""
+        from documents import letter_sheet
+
+        stamps, extra = _stamps(st), {}
+        alone = False
+        if letter_sheet.laid_out(envelope):  # D-ONE-SHEET: the letter says it itself
+            stamps, notes = letter_sheet.marks(st)
+            extra = {"notes": notes, "check": letter_sheet.check_line(envelope.ref)}
+            alone = letter_sheet.stands_alone(envelope, st)
         data = esign_pdf.build(
             original,
-            _certificate(envelope, st, seal_sha),
+            [] if alone else _certificate(envelope, st, seal_sha),
             ref=envelope.ref,
             fingerprint=envelope.original_sha256,
             title=envelope.title,
+            stamps=stamps,
+            **extra,
         )
-        pages = esign_pdf.page_count(data)
+        # The original kept to the limit when it was sent; its certificate pages come on top.
+        pages = esign_pdf.page_count(data, limit=None)
         sealed = False
         if cert:
             data, seal_sha = esign_seal.seal(data, reason=f"Signing {envelope.ref} completed")
@@ -1139,6 +1584,25 @@ def complete(envelope: SignatureEnvelope) -> SignedDocument | None:
             )
         )
     return signed
+
+
+def has_certificate_page(signed: SignedDocument) -> bool:
+    """False for a board letter on its own page (D-ONE-SHEET)."""
+    return signed.pages > signed.envelope.original_pages
+
+
+def record_pdf(signed: SignedDocument) -> bytes:
+    """The full signing record of a completed signing, made when asked for
+    from its append-only rows (D-ONE-SHEET: a board letter carries no
+    certificate page)."""
+    from core import pdf
+
+    envelope = signed.envelope
+    with system_access("esign: the signing record"):
+        blocks = _certificate(
+            envelope, state(envelope), signed.seal_certificate_sha256, record=True
+        )
+    return pdf.render(blocks, title=f"Signing record {envelope.ref}")
 
 
 def complete_due() -> int:
@@ -1401,6 +1865,12 @@ class Verification:
     # issued, who signed) and, when a corrected one replaced it, the newest.
     resale_revision: object = None
     superseded_by: object = None
+    # D-VOTE-RECORD: a board vote record made by the portal (its facts).
+    record: object = None
+    record_facts: object = None
+    # D-MINUTES-COPY: a certified copy of approved minutes, and its words.
+    copy: object = None
+    copy_words: str = ""
 
 
 def _rate_ok(user) -> bool:
@@ -1441,6 +1911,35 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
         if original is not None:
             result = Verification("original", original, fingerprint_matches=True)
     if result is None:
+        from governance import agenda, vote_record
+
+        found = vote_record.by_hash(digest)
+        # An executive-session decision's record is confirmed only to those
+        # who read executive sessions (the auditor never does).
+        if found is not None and (
+            not vote_record.is_private(found)
+            or (
+                policy.can(actor, "meeting.view_executive")
+                and not agenda.withheld_from(actor, found.result.decision.item)
+            )
+        ):
+            result = Verification(
+                "record",
+                fingerprint_matches=True,
+                record=found,
+                record_facts=vote_record.facts(found.result),
+            )
+    if result is None:
+        from governance import certified_minutes
+
+        copy = certified_minutes.by_hash(digest)
+        if copy is not None:
+            with system_access("verify: a certified copy's meeting"):
+                words = (
+                    f"{certified_minutes.title_of(copy)}. {certified_minutes.status_words(copy)}"
+                )
+            result = Verification("minutes", fingerprint_matches=True, copy=copy, copy_words=words)
+    if result is None:
         # 0.108 review EXP-001: naming a certificate in a made-up title tells
         # only those who prepare certificates whether it exists.
         result = _resale_check(data, digest, by_title=policy.can(actor, "resale.manage"))
@@ -1458,6 +1957,8 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
             "outcome": result.outcome,
             "envelope_id": result.envelope.pk if result.envelope else None,
             "resale_id": result.resale.pk if result.resale else None,
+            **({"record_id": result.record.pk} if result.record is not None else {}),
+            **({"copy_id": result.copy.pk} if result.copy is not None else {}),
         },
     )
     return result
@@ -1561,8 +2062,13 @@ def _compare(data: bytes, seen) -> Verification:
             return out
         if not matches:
             out.differences.append(
-                "Its footers name this signing but not the fingerprint of the document that was "
-                "signed."
+                # A letter's footer has no fingerprint; its file does, until it is
+                # printed or saved again.
+                "It lost the file details that name the document that was signed, as a copy "
+                "does when it is printed or saved again."
+                if fingerprints == {""}
+                else "Its footers name this signing but not the fingerprint of the document "
+                "that was signed."
             )
         stored = _read(signed.version)
         if data.startswith(stored) and len(data) > len(stored):
@@ -1571,8 +2077,13 @@ def _compare(data: bytes, seen) -> Verification:
                 "(an incremental update, e.g. an annotation, form entry or another signature)."
             )
         numbers = seen.page_numbers
+        # Pages past what is read (a limit in number and time) are counted, never called
+        # missing or out of order (#558).
+        looked = seen.looked
         if seen.pages < signed.pages:
             missing = sorted(set(range(1, signed.pages + 1)) - set(numbers))
+            if looked < seen.pages:
+                missing = []
             words = f"{signed.pages - seen.pages} page(s) were removed"
             if missing and len(missing) <= 20:
                 words += " (page " + ", ".join(str(n) for n in missing) + " of the signed file)"
@@ -1580,18 +2091,23 @@ def _compare(data: bytes, seen) -> Verification:
                 words + f": the signed file has {signed.pages}, this copy {seen.pages}."
             )
         elif seen.pages > signed.pages:
-            extra = sum(1 for f in seen.footers if not f)
+            extra = sum(1 for f in seen.footers[:looked] if not f)
             out.differences.append(
                 f"{seen.pages - signed.pages} page(s) were added: the signed file has "
                 f"{signed.pages}, this copy {seen.pages}"
                 + (f" ({extra} without the signing footer)." if extra else ".")
             )
-        elif sorted(numbers) != list(range(1, signed.pages + 1)):
+        elif sorted(numbers) != list(range(1, looked + 1)):
             out.differences.append("The pages are out of order or some were swapped.")
         if not out.differences or (len(out.differences) == 1 and not matches):
             out.differences.append(
-                "The pages are all there, but the content differs from the signed file "
-                "(text, pictures or the file's structure changed)."
+                (
+                    "The pages are all there, but"
+                    if looked >= seen.pages
+                    else "It has as many pages as the signed file, but"
+                )
+                + " the content differs from the signed file (text, pictures or the file's "
+                "structure changed)."
             )
         return out
     return Verification("unknown", pages=seen.pages)

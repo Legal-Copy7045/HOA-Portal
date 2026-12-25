@@ -405,6 +405,44 @@ class UrgentNotice(models.Model):
         raise PermissionError("Urgent notices are kept as a record.")
 
 
+class TextState(models.TextChoices):
+    QUEUED = "queued", "Waiting"
+    SENDING = "sending", "Being sent"
+    SENT = "sent", "Sent"
+    FAILED = "failed", "Not sent"
+    SKIPPED = "skipped", "No longer needed"
+
+
+class TextMessage(models.Model):
+    """A dues reminder or payment text for one login (D-TEXT-CHOICES,
+    ``comms.texts``). Holds what it is about, never the number or the words;
+    one per login and ``key``, sent at most once."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    kind = models.CharField(max_length=20)
+    about = models.CharField(max_length=40)
+    key = models.CharField(max_length=80)
+    due_on = models.DateField(null=True, blank=True)
+    state = models.CharField(
+        max_length=10, choices=TextState.choices, default=TextState.QUEUED, db_index=True
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    objects = OwnLoginQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "key"], name="one_text_per_login_and_event")
+        ]
+
+    def __str__(self) -> str:
+        return f"text message #{self.pk}"
+
+
 # --- Event RSVPs and volunteer sign-ups -------------------------------------------------
 
 from simple_history.models import HistoricalRecords  # noqa: E402
@@ -1219,6 +1257,38 @@ class EmailSendFailure(ScopedAppendOnlyModel):
         return queryset.none()
 
 
+class SentEmailDetail(ScopedModel):
+    """What the board's list of sent email shows about one email besides its
+    delivery record (D-SENT-LIST, owner 2026-12-22: "can I see ... the emails
+    send and who they went to?"): the subject, and who it went to (the person,
+    with a shortened address such as "j•••@example.com", never the whole one).
+    Kept apart from the append-only ``OutgoingEmail`` / ``EmailSendFailure``
+    (matched by ``ref``) so it can be removed after ``sent_detail.KEEP_DAYS``.
+    Never the text. A private email (sign-in mail, a notice about someone's
+    own login) has no subject here."""
+
+    ref = models.CharField(max_length=64, unique=True)
+    subject = models.CharField(max_length=200, blank=True)
+    private = models.BooleanField(default=False)
+    # [[person id or null, shortened address], ...], at most 50.
+    recipients = models.JSONField(default=list)
+    # A board or staff notification: its subject shows only to those it was
+    # meant for (keyed hashes of their addresses, space-separated).
+    board = models.BooleanField(default=False)
+    audience = models.TextField(blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Sent email detail #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()  # shown through comms.sends only
+
+
 class DeliveryEventKind(models.TextChoices):
     DELIVERED = "delivered", "Delivered"
     HARD = "hard", "Bounced (the address does not accept mail)"
@@ -1449,6 +1519,55 @@ class ProviderPieceEvent(ScopedAppendOnlyModel):
         return queryset.none()
 
 
+class HeldStatement(ScopedAppendOnlyModel):
+    """A paper statement the portal did not send with its batch: the check of
+    the finished PDF found something wrong with it (D-ONE-SHEET). ``reason``
+    says what, without names or amounts."""
+
+    provider_mailing = models.ForeignKey(
+        ProviderMailing, on_delete=models.PROTECT, related_name="+"
+    )
+    group = models.PositiveIntegerField()
+    lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
+    reason = models.CharField(max_length=200)
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["recorded_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider_mailing", "group"], name="held_statement_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Held statement #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class HeldStatementMark(ScopedAppendOnlyModel):
+    """Somebody printed a held statement and mailed it: it leaves My items."""
+
+    held = models.OneToOneField(HeldStatement, on_delete=models.PROTECT, related_name="+")
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["recorded_at", "id"]
+
+    def __str__(self) -> str:
+        return f"Held statement #{self.held_id} mailed by hand"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
 class ServiceSend(ScopedAppendOnlyModel):
     """Send pressed on a mailing (owner 2026-12-04): the send waits for the
     background worker, which sends the letters one by one and records each as
@@ -1493,14 +1612,17 @@ class ServiceSendStep(ScopedAppendOnlyModel):
     """What the worker did for a ``ServiceSend``: a letter piece started and
     accepted by the service (its order id and idempotency key, so a resumed
     send skips it), a pause while the service could not be reached, and one
-    finishing step (finished or failed, with the result or the reason)."""
+    finishing step (finished or failed, with the result or the reason; a
+    failed one lists what the service may still mail, and "checked" says
+    someone then looked at the service's dashboard)."""
 
-    STARTED, ACCEPTED, PAUSED, FINISHED, FAILED = (
+    STARTED, ACCEPTED, PAUSED, FINISHED, FAILED, CHECKED = (
         "started",
         "accepted",
         "paused",
         "finished",
         "failed",
+        "checked",
     )
     ENDS = (FINISHED, FAILED)
 
@@ -1755,6 +1877,9 @@ class InboxTopicKind(models.TextChoices):
     FINANCE = "finance", "Account or payment question"
     RECORDS = "records", "Records request"
     GENERAL = "general", "General"
+    # D-EMAIL-DOC: where vendors, and the board forwarding them, send bills.
+    # Never in the list of addresses owners are given.
+    BILLS = "bills", "Vendor bills"
 
 
 class InboxHold(models.TextChoices):
@@ -1828,6 +1953,9 @@ class InboxTopicAddress(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     # Health: the last time the connection test's message to it arrived.
     last_seen_at = models.DateTimeField(null=True, blank=True)
+    # D-EMAIL-DOC: mail that arrives after this is read by the AI service, so
+    # its form opens filled in (comms.inbox_documents). Empty: never by itself.
+    read_since = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["local_part"]
@@ -2051,6 +2179,30 @@ def _staff_hidden(roles, user, path: str = ""):
         .exclude(Exists(returned))
     )
     hidden |= Exists(ballot)
+    # D-EMAIL-DOC with #606: a file of the email was filed in the library, where it is
+    # now a paper of a private agenda item about this member's own matter. The library
+    # closes it to them, so the email it came in is closed too, words and files, and
+    # any email with the same file, whatever form it was filed with. The auditor reads
+    # no paper of an executive session, so no email with one either.
+    from documents.models import (
+        DocumentVersion,
+        executive_session_document_ids,
+        own_item_document_ids,
+    )
+
+    own = set(own_item_document_ids(user)) if user is not None else set()
+    if user is not None and not policy.can(user, "meeting.view_executive"):
+        own |= set(executive_session_document_ids())
+    if own:
+        why = "inbox: papers of one's own private matter"
+        filed = InboxAction.objects.unscoped(why).filter(
+            email_id=OuterRef(f"{path}pk"), subject_kind="document", subject_id__in=own
+        )
+        same = InboundAttachment.objects.unscoped(why).filter(
+            email_id=OuterRef(f"{path}pk"),
+            sha256__in=DocumentVersion.objects.filter(document_id__in=own).values("sha256"),
+        )
+        hidden |= Exists(filed) | Exists(same)
     return hidden
 
 
@@ -2097,7 +2249,7 @@ class InboundAttachment(ScopedAppendOnlyModel):
     scan_detail = models.CharField(max_length=20, blank=True)
     # Held, never served: infected, a type not allowed, or over the size limit.
     quarantined = models.BooleanField(default=False)
-    quarantine_reason = models.CharField(max_length=20, blank=True)  # infected, type, size
+    quarantine_reason = models.CharField(max_length=20, blank=True)  # UploadRejected.reason
     stored_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -2157,6 +2309,38 @@ class InboxPhishingCheck(ScopedAppendOnlyModel):
     @property
     def reason_list(self) -> list[str]:
         return [line for line in (self.reasons or "").split("\n") if line.strip()]
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return _inbox_scope(queryset, roles, "email__")
+
+
+class InboundReading(ScopedAppendOnlyModel):
+    """What the AI service read in one file of an email, or in its text when
+    ``attachment`` is empty (D-EMAIL-DOC, comms.inbox_documents): the kind of
+    document and a few checked values, only ever a suggestion. The newest row
+    counts. ``note``: why nothing was read, in the portal's own words."""
+
+    email = models.ForeignKey(InboundEmail, on_delete=models.PROTECT, related_name="readings")
+    attachment = models.ForeignKey(
+        InboundAttachment, null=True, blank=True, on_delete=models.PROTECT, related_name="readings"
+    )
+    kind = models.CharField(max_length=24, blank=True)  # core.ai.SORT_KINDS; "" when unsure
+    details = models.JSONField(default=dict, blank=True)  # documents.add_document.clean
+    note = models.CharField(max_length=300, blank=True)
+    model_name = models.CharField(max_length=64, blank=True)
+    # Who pressed "Read it"; empty when the address is read by itself.
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+        indexes = [models.Index(fields=["email", "at"], name="inbound_reading_email")]
+
+    def __str__(self) -> str:
+        return f"inbound reading #{self.pk}"
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):
@@ -2463,6 +2647,16 @@ class MailHold(models.Model):
     changed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
+    # G1/G2 (go-live plan, owner 2026-12-21): sign-ups open while the hold is
+    # on. Account mail (sign-in codes, invitations, "your account was
+    # activated", "this wasn't me") and the home invitation letters pass the hold;
+    # everything else stays held. Opened by a board member with a second
+    # board member's agreement (approval rule ``mail_hold.signups_open``).
+    signups_open = models.BooleanField(default=False)
+    signups_changed_at = models.DateTimeField(null=True, blank=True)
+    signups_changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
 
     def __str__(self) -> str:
         return "Pre-launch message hold"
@@ -2644,15 +2838,27 @@ class AfterCommitSend(AppendOnlyModel):
     VOTE_LETTERS = "vote_letters"
     STATEMENT_MAIL = "statement_mail"
     VOTE_EXTENSION = "vote_extension"
+    RECOVERY_STARTED = "recovery_started"
+    VOTE_LINKS = "vote_links"
+    ARC_CHANGES = "arc_changes"
+    ARC_PERMIT = "arc_permit"
+    MINUTES = "minutes"
     KINDS = [
         (VOTE_NOTICE, "Voting notice email to owners without a login"),
         (VOTE_LETTERS, "Voting notice letters for homes its email did not reach"),
         (STATEMENT_MAIL, "Statement mailed after its email failed"),
         (VOTE_EXTENSION, "Voting extension email to owners without a login"),
+        (RECOVERY_STARTED, "Account recovery alert to the person and the board"),
+        (VOTE_LINKS, "Personal voting links to owners with a login"),
+        (ARC_CHANGES, "Changes requested on an architectural request"),
+        (ARC_PERMIT, "Township permit needed for an architectural request"),
+        (MINUTES, "Approved minutes of a live meeting to every owner"),
     ]
 
     kind = models.CharField(max_length=24, choices=KINDS)
-    # What it is for: "governance.vote", "governance.election" or "community.account".
+    # What it is for: "governance.vote", "governance.election",
+    # "community.account", "accounts.accountrecovery", "arc.arcrequest"
+    # or "governance.liveminutes".
     target_type = models.CharField(max_length=64)
     target_id = models.PositiveBigIntegerField()
     lot_ids = models.JSONField(default=list, blank=True)  # the homes it is for (lot ids)
@@ -2667,6 +2873,14 @@ class AfterCommitSend(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"After-commit send #{self.pk} ({self.kind})"
+
+    @property
+    def target(self):
+        """The record the send is about (None once it is gone), so a list of
+        emails can check who may see it (``comms.sends``)."""
+        from django.apps import apps
+
+        return apps.get_model(self.target_type)._base_manager.filter(pk=self.target_id).first()
 
 
 class BoardNotice(models.Model):
@@ -2683,11 +2897,14 @@ class BoardNotice(models.Model):
     body = models.TextField(blank=True)
     link = models.CharField(max_length=500, blank=True)
     area = models.CharField(max_length=60, blank=True)
+    due_on = models.DateField(null=True, blank=True)  # within two days: never held for a digest
     created_at = models.DateTimeField(default=timezone.now)
     tries = models.PositiveSmallIntegerField(default=0)
     # The board addresses still to send to once the first try has held the digest copies
     # (null: not started); a retry sends only to these (review SIR-001).
     pending_to = models.JSONField(null=True, blank=True)
+    # When that list was made: the notice is for whoever was on the board then (#543).
+    addressed_at = models.DateTimeField(null=True, blank=True)
     next_try_at = models.DateTimeField(default=timezone.now)
     claimed_until = models.DateTimeField(null=True, blank=True)  # a try in progress
     sent_at = models.DateTimeField(null=True, blank=True)

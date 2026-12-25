@@ -150,6 +150,10 @@ def test_the_owners_table_has_57_rows_each_mapped():
         "community.delivery_request",  # D-NOLOGIN, owner 2026-12-17
         "payments.refund_request",  # D-REFUND-REQUEST, owner 2026-12-17
         "owner_comms.prelaunch",  # D-PRELAUNCH, owner 2026-12-18
+        "mail_hold.signups_open",  # G1, go-live plan, owner 2026-12-21
+        "ledger.opening_import",  # G4, go-live plan, owner 2026-12-21
+        "payments.autopay_resume",  # G6, go-live plan, owner 2026-12-21
+        "board_letters.agree",  # D-LETTERS, owner 2026-12-21
     }
     assert set(keys) | extra == set(ar.REGISTRY)
 
@@ -261,7 +265,9 @@ def test_every_row_with_a_fresh_setting_is_enforced_by_its_site():
         readers = [t for rel, t in files if f'"{key}"' in t and rel != "core/approval_rules.py"]
         assert readers, key
         assert any(
-            re.search(r"approval_rules\.(alone|require_fresh|fresh_on|is_fresh|propose)\(", t)
+            re.search(
+                r"approval_rules\.(alone|finish_alone|require_fresh|fresh_on|is_fresh|propose)\(", t
+            )
             or "_alone_ok(" in t
             or "_require_fresh(" in t
             # A live meeting's own steps (D-LIVE-SESSION, 0.106.0): the rule's check
@@ -295,12 +301,12 @@ def test_login_removal_one_board_member_after_a_7_day_notice(w, django_capture_o
     # During the notice the proposer cannot finish it; another board member can.
     with pytest.raises(suspension.SuspensionError, match="complete it yourself from"):
         suspension.decide_removal(proposal, decision="approve", actor=w["a"], request=fresh(w["a"]))
-    assert not suspension.proposer_may_approve(proposal)
+    assert not suspension.proposer_may_approve(proposal, w["a"])
     # The proposal does not lapse while the notice runs (7 days after it ends).
     assert suspension.lapse_after() == datetime.timedelta(days=14)
     # The notice ends: the proposer finishes it, with a fresh check.
     with time_machine.travel(timezone.now() + datetime.timedelta(hours=169)):
-        assert suspension.proposer_may_approve(proposal)
+        assert suspension.proposer_may_approve(proposal, w["a"])
         with pytest.raises(suspension.SuspensionError, match="confirm it's you"):
             suspension.decide_removal(
                 proposal, decision="approve", actor=w["a"], request=stale(w["a"])
@@ -341,9 +347,12 @@ def test_alone_by_rule_needs_the_notice_and_the_fresh_check(w):
     # Notice off: at once (with the fresh check).
     set_now(key, ar.WAIT, 0)
     assert ar.alone(key, w["a"], fresh(w["a"]), started_at=start) == ar.BASIS_RULE
-    # The fresh check switched off on the page: none is asked.
+    # The fresh check switched off on the page: still asked of one who finishes it alone
+    # (#556); a second board member is asked for none.
     set_now(key, ar.FRESH, False)
-    assert ar.alone(key, w["a"], stale(w["a"]), started_at=start) == ar.BASIS_RULE
+    assert ar.alone(key, w["a"], stale(w["a"]), started_at=start) == ""
+    assert ar.alone(key, w["a"], fresh(w["a"]), started_at=start) == ar.BASIS_RULE
+    ar.require_fresh(key, stale(w["b"]))
 
 
 def test_a_step_done_alone_is_recorded_by_name_and_emailed_to_the_board(

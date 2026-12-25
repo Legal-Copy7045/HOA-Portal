@@ -7,7 +7,7 @@ from django.http import HttpResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
-from analytics import services
+from analytics import services, setup_funnel
 from analytics.recorder import DEVICES, ROLE_LABELS, ROLES
 from core import policy
 
@@ -25,6 +25,7 @@ def site_use(request):
         "analytics/site_use.html",
         {
             **data,
+            "funnel": setup_funnel.report(actor=request.user, filters=filters, request=request),
             "filters": filters,
             "role_choices": [(r, ROLE_LABELS[r]) for r in ROLES],
             "device_choices": [

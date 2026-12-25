@@ -29,6 +29,7 @@ source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 [ -f .env ] || { echo "No .env in $APP_DIR: install the portal first. Nothing was changed." >&2; exit 1; }
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 
 OLD_HOSTS="$(env_get .env DJANGO_ALLOWED_HOSTS || true)"
 OLD_HOSTS="${OLD_HOSTS//[\"\' ]/}"
@@ -88,6 +89,7 @@ env_update .env DJANGO_ALLOWED_HOSTS "$ALLOWED" DJANGO_CSRF_TRUSTED_ORIGINS "$OR
 
 recreate() {
   echo "==> Recreating the web server and the worker so they read the new settings"
+  keep_running_version
   "${COMPOSE[@]}" up -d --no-deps --force-recreate web worker || return 1
   cloudflared_edge_only
   egress_firewall_refresh   # web was recreated (D101)
@@ -120,8 +122,9 @@ healthy() {
 
 # A failed recreate rolls back too, not only a site that does not answer (BUG-001).
 if ! recreate || { echo "==> Waiting for the web server to answer at $NEW and the worker to stay up"; ! healthy; }; then
-  env_restore_keys .env "$BACKUP" "${KEYS[@]}"
-  echo "The web server did not answer at the new address, or the worker did not stay up. The previous address settings are back in .env (nothing else in it was changed); recreating." >&2
+  echo "The web server did not answer at the new address, or the worker did not stay up." >&2
+  env_undo .env "$BACKUP" "address settings" "${KEYS[@]}" || true
+  echo "Recreating the containers." >&2
   recreate || true
   exit 1
 fi

@@ -38,6 +38,9 @@ pytestmark = pytest.mark.django_db
 
 PUBLIC = {
     "home",
+    # D-SIGNIN-EASY: the sign-in page reports a canceled passkey prompt (POST,
+    # rate limited, a count with the country only).
+    "passkey_canceled",
     "healthz",
     "invite_landing",
     "invite_accept",
@@ -49,6 +52,9 @@ PUBLIC = {
     # wasn't me" from the set-up email (a signed link; GET only explains).
     "invite_who",
     "signup_not_me",
+    # Owner 2026-12-21: the break-glass sign-in link printed on the server console
+    # (a signed, one-hour, single-use token; GET only explains; accounts.console_link).
+    "console_signin",
     # D-PAY-CODE (owner 2026-12-19): a statement's pay code pays that home's
     # amount due without signing in (feature statement_pay_codes, 404 while
     # off; rate limited; only the street address and the amount are shown;
@@ -58,6 +64,20 @@ PUBLIC = {
     "pay_guest",
     "pay_guest_return",
     "pay_guest_account",
+    # D-VERIFY-PUBLIC (owner card 2026-12-21): check a signed PDF or its
+    # certificate code without signing in; genuine or no match, title, signers'
+    # names and offices, date; rate limited; documents/tests/test_public_verify.py.
+    "public_verify",
+    # D-ONE-SHEET (owner 2026-12-23): the certificate of a genuine signing, for its
+    # code; a POST with the same limit and the same "no match".
+    "public_certificate",
+    # D-TEXT-CHOICES (owner card 2026-12-22): the texting terms and privacy
+    # promise, which phone companies read before they carry the texts. Fixed
+    # words, no form, no owner data; comms/tests/test_text_info.py.
+    "text_terms",
+    # D-PRIVACY-POLICY (owner 2026-12-22): the privacy policy. No form, no owner
+    # data; community/tests/test_privacy_policy.py.
+    "privacy_policy",
     "account_setup_expired",
     "login_background_image",
     "login_background_rendition",
@@ -118,6 +138,8 @@ OLD_EMAIL_LINKS = {"signoff_link", "signoff_link_file", "ballot_link"}
 OWN_ACCOUNT_PREFIXES = ("account_", "mfa_")
 OWN_ACCOUNT = {
     "enroll_with_code",
+    # D-SIGNIN-EASY: "Not now" on "Add a passkey on this device?" (a cookie, POST).
+    "passkey_later",
     "my_profile",
     # 0.88.0: Change my name and the profile photo, the signed-in person's own
     # (no id).
@@ -154,6 +176,10 @@ OWN_ACCOUNT = {
     "pwa_service_worker",
     "push_subscribe",
     "push_unsubscribe",
+    # D-TEXT-CHOICES: the signed-in login's own switches, and the sending
+    # number's contact card (nothing about any person); no id in either URL.
+    "sms_choices",
+    "text_contact",
     "sms_start",
     "sms_verify",
     "sms_stop",
@@ -304,6 +330,12 @@ MEMBER_PAGES = {
     "fees_and_fines",
 }
 
+# Pictures every signed-in member sees alike, with no id in the URL; 404 until there is one to
+# serve, so they are not in MEMBER_PAGES' 200 check.
+# D-WEATHER-RADAR: the National Weather Service's radar loop as the worker last read it (no home
+# or person data; community/tests/test_weather_radar.py serves it).
+MEMBER_PICTURES = {"weather_radar"}
+
 # Governance streamlining (2026-11-26): old list pages that now redirect to
 # the one Voting page with their type preselected (bookmarks, emailed links).
 VOTING_REDIRECTS = {
@@ -342,6 +374,7 @@ COMMUNITY_DETAIL = {
     "volunteer_turn": ("GET", "turn_open"),
     "volunteer_take": ("POST", "turn_open"),
     "volunteer_backup": ("POST", "volunteer_activity"),
+    "volunteer_shift_join": ("POST", "shift_open"),
 }
 
 # Read marks on resolutions (0.60.0): a public resolution any member may
@@ -376,6 +409,8 @@ PROTECTED = {
     "community_guide_answer": ("POST", None),
     "community_guide_import": ("POST", None),
     "community_guide_export": ("GET", None),
+    # D-PRIVACY-POLICY: the board edits the public policy (test_privacy_policy.py).
+    "privacy_policy_edit": ("GET", None),
     "assistant_synonym": ("POST", None),
     # D-ASSISTANT-SEND: only this session's own conversation (404 otherwise);
     # it becomes the person's own request (community/tests/test_assistant_send.py).
@@ -597,6 +632,14 @@ PROTECTED = {
     "sysadmin_area": ("GET", None),
     # D-HELPER-INSIGHTS (owner 2026-12-18): Helper insights, sysadmins only.
     "helper_insights": ("GET", None),
+    # Owner 2026-12-20: answer a group of unanswered questions there, into the
+    # Community guide (sysadmin and community_guide.edit; 404 while the guide is off).
+    "helper_insights_answer": ("POST", None),
+    # D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights and removing passwords, sysadmins only.
+    "signin_insights": ("GET", None),
+    "password_purge": ("POST", None),
+    # D-SERVICE-COSTS (owner 2026-12-22): Outside service costs, board and sysadmin.
+    "service_costs": ("GET", None),
     # D-CONNECTOR: Claude connections, sysadmins only.
     "connector_admin": ("GET", None),
     "system_status": ("GET", None),
@@ -632,6 +675,9 @@ PROTECTED = {
     # authenticator check; a request's page also the board, who decide on it).
     "server_secret": ("POST", None),
     "host_task_detail": ("POST", None),
+    # D-EMERGENCY-SHEET: sysadmins and the board see it; only a sysadmin prints.
+    "emergency_sheet": ("POST", None),
+    "emergency_sheet_print": ("POST", None),
     "recovery_kit": ("POST", None),
     "recovery_kit_download": ("POST", None),
     "recovery_kit_restore": ("POST", None),
@@ -714,6 +760,21 @@ PROTECTED = {
     "volunteer_edit": ("GET", "volunteer_activity"),
     "volunteer_state": ("POST", "volunteer_activity"),
     "volunteer_assign": ("POST", "turn_b"),
+    # D-VOLUNTEER-KINDS: another volunteer's shift, a request for help sent to a list
+    # the reader is not on, its record and photos; the committee's pages.
+    "volunteer_shift_leave": ("POST", "shift_b"),
+    "volunteer_shift_ics": ("GET", "shift_b"),
+    "volunteer_call": ("GET", "call_b"),
+    "volunteer_call_answer": ("POST", "call_b"),
+    "volunteer_call_done": ("POST", "call_b"),
+    "volunteer_work_photo": ("GET", "work_b"),
+    "volunteer_shift_new": ("POST", "shift_activity"),
+    "volunteer_shift_edit": ("GET", "shift_b"),
+    "volunteer_shift_cancel": ("POST", "shift_b"),
+    "volunteer_shift_person": ("POST", "shift_b"),
+    "volunteer_shift_record": ("POST", "shift_b"),
+    "volunteer_ask": ("POST", "call_activity"),
+    "volunteer_call_cancel": ("POST", "call_b"),
     "vendor_review_photo": ("GET", "photo_b"),
     "vendor_review_photo_add": ("POST", "review_b"),
     "vendor_review_photo_remove": ("POST", "photo_b"),
@@ -735,11 +796,20 @@ PROTECTED = {
     "setup_home": ("GET", None),
     "setup_start": ("POST", None),
     "setup_step": ("GET", None),
+    # D-SCAN-TEXT: the scanned-text check list, its page pictures, checking a line and
+    # reading again: board only, checked before any lookup (community/tests/test_scantext.py).
+    "setup_scan_check": ("GET", None),
+    "setup_scan_page_picture": ("GET", None),
+    "setup_scan_check_line": ("POST", None),
+    "setup_scan_read_again": ("POST", None),
     # D-CONFIG: start from an exported configuration (board, a blank install
     # only) and Settings -> Export configuration (board or sysadmin); both
     # ask for a fresh check (community/tests/test_config_transfer.py).
     "setup_import": ("POST", None),
     "config_export": ("POST", None),
+    # D-COMPARE: Settings -> Compare portals (board or sysadmin;
+    # community/tests/test_settings_compare.py).
+    "config_compare": ("POST", None),
     # Import homes and owners (D54): board only.
     "register_import": ("GET", None),
     "register_template": ("GET", None),
@@ -769,6 +839,8 @@ PROTECTED = {
     "event_cancel": ("POST", "event"),
     "tasks": ("GET", None),
     "task_close": ("POST", "task"),
+    # D-ADD-DOC: a board task's notice (documents/tests/test_add_document.py).
+    "task_file": ("GET", None),
     "document_detail": ("GET", "lot_b_document"),
     "document_download": ("GET", "lot_b_document"),
     "document_version_download": ("GET", "board_document"),
@@ -787,6 +859,10 @@ PROTECTED = {
     # D-FORWARD (owner 2026-12-12): the chair's "Bring forward an item" page.
     "meeting_live_forward": ("GET", "executive_meeting"),
     "phone_votes": ("GET", None),
+    # Owner 2026-12-20: "Word it as a motion" (the board's; JSON only).
+    "word_motion": ("POST", None),
+    # D-MOTION-DRAFT: "Draft a motion / a full resolution" (board and manager; JSON only).
+    "agenda_draft_motion": ("POST", None),
     # 0.90.0 (D195, D196): the "I'm here" page a check-in code leads to, the
     # check-in screen and its steps open only on meetings the person may see
     # (an executive session is 404 to owners); the minutes' review is the
@@ -802,6 +878,9 @@ PROTECTED = {
     # the meeting; an executive session, the board only.
     "meeting_join": ("GET", "executive_meeting"),
     "live_minutes": ("GET", "executive_meeting"),
+    # D-MINUTES-COPY: board and manager only; owners get 404.
+    "certified_minutes": ("GET", "executive_meeting"),
+    "certified_minutes_file": ("GET", "executive_meeting"),
     "action_item": ("GET", "action_item_b"),
     # Board agenda (D124): board and manager only; owners get 404.
     "board_agenda": ("GET", None),
@@ -813,6 +892,7 @@ PROTECTED = {
     "decisions": ("GET", None),
     "agenda_item": ("GET", "agenda_item"),
     "agenda_sign": ("POST", "agenda_item"),
+    "agenda_vote_record": ("POST", "agenda_item"),
     # D204: put a violation (or another record source) on the board agenda.
     "agenda_source_put": ("POST", "violation_b"),
     # Decision 3 (0.69.0): now the meeting workspace's Agenda step; GET
@@ -834,6 +914,7 @@ PROTECTED = {
     # creating one is the board's (403).
     "amendment_new": ("GET", None),
     "amendment_ballot": ("GET", "draft_amendment_ballot"),
+    "amendment_booklet": ("GET", "draft_amendment_ballot"),
     "amendment_ballot_edit": ("POST", "draft_amendment_ballot"),
     "amendment_sections": ("POST", "draft_amendment_ballot"),
     "amendment_add": ("GET", "draft_amendment_ballot"),
@@ -914,6 +995,11 @@ PROTECTED = {
     "invoice_detail": ("GET", "invoice"),
     "invoice_action": ("POST", "invoice"),
     "invoice_file": ("GET", "invoice"),
+    # D-BILL-READ: an uploaded bill, its check page and file (invoice.enter).
+    "invoice_bill_upload": ("POST", None),
+    "invoice_bill": ("GET", None),
+    "invoice_bill_file": ("GET", None),
+    "invoice_bill_action": ("POST", None),
     "my_statement_pdf": ("GET", "lot_id_b"),
     # D202: the yearly summary, the reader's own eras only (another home: 404).
     "my_yearly_summary": ("GET", "lot_id_b"),
@@ -945,6 +1031,8 @@ PROTECTED = {
     # Go-live (D169): board only; owners are refused before any lookup.
     "collection_carry_over": ("POST", "lot"),
     "opening_statements": ("GET", None),
+    # G4 (go-live plan): opening balances (board).
+    "ledger_opening_import": ("GET", None),
     "opening_statement_sample": ("GET", None),
     "opening_statement_resend": ("POST", "account_b"),
     "double_payments": ("GET", None),
@@ -1080,6 +1168,8 @@ PROTECTED = {
     # Owner 2026-12-10: special assessments in the monthly payment.
     "autopay_installments": ("POST", "lot_id_b"),
     "autopay_review": ("POST", "autopay_review_b"),
+    # G6 (go-live plan): pause or resume every automatic payment (board).
+    "autopay_pause_all": ("POST", None),
     # Disbursements (D52): board, manager and auditor pages only.
     "disbursements": ("GET", None),
     "disbursement_new": ("GET", None),
@@ -1142,6 +1232,7 @@ PROTECTED = {
     "paper_mail_send": ("POST", "mailing"),
     "paper_mail_send_status": ("GET", "mailing"),
     "paper_mail_service_checked": ("POST", "mailing"),
+    "paper_mail_held_mailed": ("POST", "mailing"),
     # Renewals and records retention (D72): board, manager and auditor pages
     # (disposal and holds board only); a document's date, access history and
     # version comparison are scoped like the document (lot B's is 404).
@@ -1149,6 +1240,13 @@ PROTECTED = {
     "document_transfers_with_lot": ("POST", "lot_b_document"),
     "home_documents_save": ("POST", "lot"),
     "document_access": ("GET", "lot_b_document"),
+    # Add a document (D-ADD-DOC): board and manager; an upload is its
+    # uploader's alone, 404 for anyone else (documents/tests/test_add_document.py).
+    "add_document": ("GET", None),
+    "added_document": ("GET", None),
+    "added_file": ("GET", None),
+    "added_letter": ("GET", None),
+    "added_arc": ("GET", None),
     "document_compare": ("GET", "lot_b_document"),
     "renewals": ("GET", None),
     "renewal_policy_new": ("GET", None),
@@ -1253,12 +1351,31 @@ PROTECTED = {
     # everyone else gets 404 before any record is looked up.
     "signatures": ("GET", None),
     "signature_new": ("GET", None),
+    # D-ESIGN-PLACE: the sender's own draft (documents/tests/test_esign_place.py).
+    "signature_place": ("GET", None),
+    "signature_place_page": ("POST", None),
+    "signature_place_picture": ("GET", None),
     "signature_standing": ("POST", None),
     "signature_detail": ("GET", None),
     "signature_action": ("POST", None),
     "signature_original": ("GET", None),
     "signature_signed": ("GET", None),
+    "signature_record": ("GET", None),
     "signature_sign": ("GET", None),
+    # D-ESIGN-ART: one's own signature picture (board and committee members
+    # who sign); everyone else 404 (documents/tests/test_esign_pictures.py).
+    "my_signature": ("GET", None),
+    "signature_style_preview": ("GET", None),
+    "signature_picture": ("GET", None),
+    # D-LETTERS: board letters, board only, 404 before any letter is read
+    # (documents/tests/test_board_letters.py).
+    "board_letters": ("GET", None),
+    "board_letter_new": ("GET", None),
+    "board_letter": ("GET", None),
+    "board_letter_edit": ("GET", None),
+    "board_letter_action": ("POST", None),
+    "board_letter_preview": ("GET", None),
+    "board_letter_signed": ("GET", None),
     # Release 0.49.0: audit export (D105, board and auditor), anomaly checks
     # (D106, board, manager and auditor read; board decides), budgets and the
     # reserve minimum (D115, the manager drafts, the board adopts), expense
@@ -1325,6 +1442,10 @@ PROTECTED = {
     # comms/tests/test_inbox_topic_move_086.py). Owners get 403.
     "inbox_staff_reply": ("GET", None),
     "inbox_move_topic": ("POST", None),
+    # D-EMAIL-DOC (comms/tests/test_inbox_documents.py).
+    "inbox_read": ("POST", None),
+    "inbox_use": ("POST", None),
+    "inbox_topic_reading": ("POST", None),
     "inbox_link": ("POST", None),
     "inbox_file": ("POST", None),
     "inbox_block": ("POST", None),
@@ -1375,15 +1496,28 @@ PK_ONE = {
     "person_delivery_decide",  # D-NOLOGIN: board only, refused before the request is read
     "renewal_policy",
     "renewal_declarations_file",
+    "invoice_bill",  # D-BILL-READ: invoice.enter first
+    "invoice_bill_file",
+    "invoice_bill_action",
     "records_disposal_decide",
     "records_disposal_agenda",
     "records_hold_release",
     "keys_change",
+    "signature_place",
+    "signature_place_page",
+    "signature_place_picture",
     "signature_detail",
     "signature_action",
     "signature_original",
     "signature_signed",
+    "signature_record",
     "signature_sign",
+    "signature_picture",
+    "board_letter",
+    "board_letter_edit",
+    "board_letter_action",
+    "board_letter_preview",
+    "board_letter_signed",
     "audit_export_download",
     "anomaly_detail",
     "incident_detail",
@@ -1411,6 +1545,9 @@ PK_ONE = {
     "inbox_block",
     "inbox_delete",
     "inbox_topic_toggle",
+    "inbox_topic_reading",
+    "inbox_read",
+    "inbox_use",
     "inbox_unblock",
     "inbox_claim",
     "inbox_release",
@@ -1443,6 +1580,7 @@ def test_every_named_url_is_classified():
         | OLD_EMAIL_LINKS
         | OWN_ACCOUNT
         | MEMBER_PAGES
+        | MEMBER_PICTURES
         | set(VOTING_REDIRECTS)
         | set(MERGED_REDIRECTS)
         | set(PROTECTED)
@@ -2305,6 +2443,61 @@ def _shortening_for(row, board):
     )
 
 
+def _volunteer_kind_targets(board, owner_b, grounds_b, photo: bytes) -> dict:
+    """Owner B is on a shift and on a helpers' list, with one request open and
+    one recorded with a photo; another shift is open."""
+    from datetime import time
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from documents.attachments import attachments_for
+    from operations import volunteer_calls, volunteer_shifts, volunteer_work
+    from operations import volunteering as vol
+
+    today = timezone.localdate()
+    base = {"subtitle": "", "job_text": "", "places": "", "committee": grounds_b}
+    clean_up = vol.create_activity(
+        values={**base, "kind": "shifts", "title": "Clean-up day", "back_out_hours": 48},
+        actor=board,
+    )
+    day = {"day": today + timedelta(days=20), "people_needed": 3, "label": "Entrance beds"}
+    shift_b, shift_open = (
+        volunteer_shifts.add_shift(
+            clean_up, values={**day, "start_time": time(a), "end_time": time(b)}, actor=board
+        )
+        for a, b in ((9, 11), (13, 15))
+    )
+    vol.set_state(clean_up, state="open", actor=board)
+    volunteer_shifts.join(shift_b, actor=owner_b)
+    helpers = vol.create_activity(
+        values={**base, "kind": "on_call", "title": "Storm drain helpers"}, actor=board
+    )
+    vol.set_state(helpers, state="open", actor=board)
+    helpers.refresh_from_db()
+    vol.join_backup(helpers, actor=owner_b)
+    call_b, recorded = (
+        volunteer_calls.ask(helpers, what=what, needed_on=today, actor=board)
+        for what in ("Lot B drain is blocked", "Lot B leaves")
+    )
+    volunteer_calls.answer(recorded, come=True, actor=owner_b)
+    work_b = volunteer_work.file_record(
+        call=recorded,
+        helper_ids=[vol.person_id(owner_b)],
+        done_on=today,
+        photos=[SimpleUploadedFile("drain.jpg", photo, content_type="image/jpeg")],
+        actor=owner_b,
+    )
+    return {
+        "shift_activity": clean_up.pk,
+        "shift_b": shift_b.pk,
+        "shift_open": shift_open.pk,
+        "call_activity": helpers.pk,
+        "call_b": call_b.pk,
+        "work_b": work_b.pk,
+        "work_b_file": attachments_for(work_b).first().pk,
+    }
+
+
 def _volunteer_targets(board, owner_b, person_b) -> dict:
     """Volunteering (D-VOLUNTEER): Lot B's grounds committee runs an open
     activity; owner B holds a turn marked done with a photo and a withdrawn
@@ -2360,6 +2553,7 @@ def _volunteer_targets(board, owner_b, person_b) -> dict:
         "swap_b": swap_b.pk,
         "done_b": done_b.pk,
         "done_b_file": attachments_for(done_b).first().pk,
+        **_volunteer_kind_targets(board, owner_b, grounds_b, jpeg.getvalue()),
     }
 
 
@@ -2382,8 +2576,16 @@ def _url(name, key, targets):
     elif name == "inspection_finding_action":
         kwargs["finding_id"] = targets["inspection_finding"]
         kwargs["action"] = "close"
+    elif name in ("signature_place_page", "signature_place_picture"):
+        kwargs.update(pk=1, number=1)
+    elif name == "signature_style_preview":
+        kwargs["style"] = "dancing"
     elif name == "task_close":
         kwargs["status"] = "done"
+    elif name in ("added_document", "added_file", "added_letter", "added_arc"):
+        kwargs["pk"] = 1  # none exists here: the uploader rule is in test_add_document.py
+    elif name == "task_file":
+        kwargs.update(pk=1, file_id=1)
     elif name == "document_version_download":
         kwargs["version"] = 1
     elif name == "document_archive":
@@ -2465,6 +2667,8 @@ def _url(name, key, targets):
         kwargs["action"] = "cancel"
     elif name == "invoice_action":
         kwargs["action"] = "submit"
+    elif name == "invoice_bill_action":
+        kwargs |= {"pk": 1, "action": "again"}
     elif name == "invoice_file":
         kwargs["file_id"] = targets["invoice_file"]
     elif name == "work_order_file":
@@ -2588,6 +2792,8 @@ def _url(name, key, targets):
         kwargs["action"] = "withdraw"
     elif name == "volunteer_photo":
         kwargs["file_id"] = targets["done_b_file"]
+    elif name == "volunteer_work_photo":
+        kwargs["file_id"] = targets["work_b_file"]
     elif name == "inbox_attachment":
         kwargs = {"pk": 1, "file_id": 1}
     elif name == "inbox_address_decide":
@@ -2604,6 +2810,8 @@ def _url(name, key, targets):
         kwargs["scan_id"] = 1
     elif name == "amendment_paper_file":
         kwargs.update(scan_id=1, file_id=1)
+    elif name.startswith("setup_scan_"):
+        kwargs = {"pk": 1}
     elif name == "amendment_copy_file":
         kwargs["copy_id"] = 1
     elif name == "bulk_confirm":
@@ -2706,6 +2914,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "people",
                 "sysadmin_home",
                 "helper_insights",
+                "signin_insights",
+                "service_costs",
                 "system_status",
                 "system_update_review",
                 "server_tasks",
@@ -2732,6 +2942,8 @@ def test_owner_sees_own_lot_detail(client, world):
             [
                 "sysadmin_home",
                 "helper_insights",
+                "signin_insights",
+                "service_costs",
                 "connector_admin",
                 "system_update_review",
                 "invitations",
@@ -2764,6 +2976,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "people",
                 "sysadmin_home",
                 "helper_insights",
+                "signin_insights",
+                "service_costs",
                 "system_status",
                 "system_update_review",
                 "server_tasks",
@@ -2782,6 +2996,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "board_permissions",
                 "suspended_logins",
                 "config_export",
+                "config_compare",
                 "setup_import",
                 "approval_rules",
                 "server_approval_rules",
@@ -2937,6 +3152,15 @@ def test_member_pages_require_sign_in(client, world, name):
     response = client.get(reverse(name))
     assert response.status_code == 302
     assert response["Location"].startswith(reverse("account_login"))
+
+
+@pytest.mark.parametrize("name", sorted(MEMBER_PICTURES))
+def test_member_pictures_need_a_sign_in_and_are_404_until_there_is_one(client, world, name):
+    response = client.get(reverse(name))
+    assert response.status_code == 302
+    assert response["Location"].startswith(reverse("account_login"))
+    client.force_login(world["owner_a"])
+    assert client.get(reverse(name)).status_code == 404
 
 
 @pytest.mark.parametrize("name", sorted(MEMBER_PAGES))

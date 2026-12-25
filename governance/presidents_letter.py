@@ -38,6 +38,8 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import logging
+from dataclasses import dataclass
 
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -64,6 +66,8 @@ from governance.models_letter import (
     PublishedLetter,
     PublishedLetterDelivery,
 )
+
+logger = logging.getLogger(__name__)
 
 DASHBOARD_DAYS = 60
 FOLDER_NAME = "Annual letters"
@@ -162,16 +166,28 @@ def _refuse_locked(letter: PresidentsLetter) -> None:
 SKIPPED_MESSAGE = (
     "The board chose not to send this year's letter. Choose Send it after all to carry on."
 )
+CHANGED_MESSAGE = (
+    "Someone else changed this letter while you were working on it. Open it again, then "
+    "repeat your step."
+)
 REASON_MAX = 500
 
 
 def _hold(letter: PresidentsLetter) -> None:
     """Inside a transaction: lock the letter's row and check the skip again,
     so a skip and a step on the letter never pass each other (0.116.0
-    review BUG-001/002; ``skip_year`` locks the same row)."""
-    PresidentsLetter.objects.unscoped("hold: board letters").select_for_update().filter(
-        pk=letter.pk
-    ).exists()
+    review BUG-001/002; ``skip_year`` locks the same row). A step that
+    started from an older copy stops too: someone else's edit, approval or
+    publication since is never written over."""
+    stored = (
+        PresidentsLetter.objects.unscoped("hold: board letters")
+        .select_for_update()
+        .values_list("updated_at", flat=True)
+        .filter(pk=letter.pk)
+        .first()
+    )
+    if stored != letter.updated_at:
+        raise LetterError(CHANGED_MESSAGE)
     if skip_for(letter.fiscal_year) is not None:
         raise LetterError(SKIPPED_MESSAGE)
 
@@ -276,9 +292,9 @@ def _touch(letter: PresidentsLetter, *fields: str) -> None:
     """Save a step's change. Every change goes through here: under the
     letter's row lock with the skip checked again, so a skip recorded while
     a step was in flight stops it (0.116.0 review, Aikido)."""
-    letter.updated_at = timezone.now()
     with transaction.atomic():
         _hold(letter)
+        letter.updated_at = timezone.now()
         letter.save(update_fields=[*fields, "updated_at"])
 
 
@@ -885,12 +901,17 @@ def _paper_mailing(*, title: str, text: str, actor, request) -> tuple[int | None
     (None, 0) when nobody does."""
     from comms import papermail
 
-    groups = papermail.who_gets_paper()
+    wanted = papermail.who_gets_paper()
+    # A home with no address anywhere can't be mailed: it does not hold up the others.
+    groups = [g for g in wanted if (g.get("address") or "").strip()]
+    if len(groups) < len(wanted):
+        logger.warning("board_letter.paper_no_address", extra={"homes": len(wanted) - len(groups)})
     if not groups:
         return None, 0
     try:
         mailing = papermail.create_mailing(
             actor=actor,
+            groups=groups,
             defaults=papermail.source_defaults(),
             subject=title,
             body=text,
@@ -1128,6 +1149,10 @@ CALENDAR_TOPIC = {
 }
 
 
+# My items' group: the yearly letter is one type of board letter (D-LETTER-TYPES).
+MY_ITEMS_AREA = "Board letters"
+
+
 def my_items(user) -> list:
     """Board: write the letter once a fiscal year is closed; approve one
     another member sent; the signer: sign the approved letter."""
@@ -1158,29 +1183,36 @@ def my_items(user) -> list:
         if letter is None:
             out.append(
                 Item(
-                    "Annual Board Letter",
+                    MY_ITEMS_AREA,
                     f"Write the Annual Board Letter for {year}",
                     "The year is closed: the facts sheet is ready to check",
                     url,
-                    nav="presidents_letters",
+                    nav="board_letters",
                     icon="send",
                 )
             )
+    from core import approval_rules
+
     for letter in letters.values():
         page = reverse("presidents_letter", args=[letter.pk])
         if (
             letter.state == LetterState.BOARD_REVIEW
-            and letter.sent_for_approval_by_id != user.pk
+            and (
+                letter.sent_for_approval_by_id != user.pk
+                or approval_rules.starter_could_finish(
+                    APPROVE_RULE, user, started_at=letter.sent_for_approval_at
+                )
+            )
             and can(user, "letter.approve")
         ):
             out.append(
                 Item(
-                    "Annual Board Letter",
+                    MY_ITEMS_AREA,
                     f"Approve the Annual Board Letter for {letter.fiscal_year}",
                     "Sent for board approval",
                     page,
                     "warning",
-                    nav="presidents_letters",
+                    nav="board_letters",
                     icon="send",
                     # Decisions waiting for you (D134): decided on its page.
                     decision=("presidents_letter", letter.pk),
@@ -1191,13 +1223,65 @@ def my_items(user) -> list:
             if person is not None and person.user_id == user.pk:
                 out.append(
                     Item(
-                        "Annual Board Letter",
+                        MY_ITEMS_AREA,
                         f"Sign the Annual Board Letter for {letter.fiscal_year}",
                         "Approved by the board: your sign-off publishes it",
                         page,
                         "warning",
-                        nav="presidents_letters",
+                        nav="board_letters",
                         icon="send",
                     )
                 )
+    return out
+
+
+@dataclass(frozen=True)
+class ListRow:
+    """One year's letter on the Board letters list (D-LETTER-TYPES)."""
+
+    fiscal_year: int
+    title: str
+    url: str
+    status: str
+    detail: str
+    done: bool  # published, or not being sent
+    published: bool
+    at: datetime.datetime
+
+
+def list_rows(user) -> list[ListRow]:
+    """Every year's letter, and the years the board is not sending one, for
+    the Board letters list; nothing for anyone who may not write it."""
+    if not can(user, "letter.manage"):
+        return []
+    skipped = skipped_years()
+    out = []
+    for letter in PresidentsLetter.objects.unscoped("list rows: board letters").all():
+        skip = skipped.pop(letter.fiscal_year, None)
+        published = letter.state == LetterState.PUBLISHED
+        out.append(
+            ListRow(
+                fiscal_year=letter.fiscal_year,
+                title=letter.title or str(letter),
+                url=reverse("presidents_letter", args=[letter.pk]),
+                status="Not sending this year" if skip else letter.get_state_display(),
+                detail=skip.reason if skip else "",
+                done=published or skip is not None,
+                published=published,
+                at=skip.decided_at if skip else letter.updated_at,
+            )
+        )
+    for year, skip in skipped.items():  # no letter was started for these years
+        out.append(
+            ListRow(
+                fiscal_year=year,
+                title=f"No letter for {year}",
+                url=reverse("presidents_letters") + "#not-sending",
+                status="Not sending this year",
+                detail=skip.reason,
+                done=True,
+                published=False,
+                at=skip.decided_at,
+            )
+        )
     return out

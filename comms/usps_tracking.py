@@ -352,14 +352,17 @@ def _alert_auth_failure(state: UspsPollState, now) -> None:
         f"Open System administration: {settings.PORTAL_BASE_URL}/ops/\n\n"
         f"-- \n{settings.SITE_NAME}"
     )
-    for address in sysadmin_emails():
-        send_mail(
-            f"[{short_name()}] USPS tracking: sign-in refused",
-            body,
-            None,
-            [address],
-            fail_silently=True,
-        )
+    from core.email import mail_audience
+
+    with mail_audience(sysadmin_emails()):  # D-SENT-LIST
+        for address in sysadmin_emails():
+            send_mail(
+                f"[{short_name()}] USPS tracking: sign-in refused",
+                body,
+                None,
+                [address],
+                fail_silently=True,
+            )
     state.auth_alerted_on = today
 
 

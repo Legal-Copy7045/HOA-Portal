@@ -3,7 +3,7 @@
   {% if quorum.fallback.failures %}<p>This meeting follows {{ quorum.fallback.failures }} meeting{{ quorum.fallback.failures|pluralize }} adjourned for lack of a quorum.</p>
     {% if quorum.fallback.applies %}<div data-testid="fallback-applies"><p>{% icon "check-circle" %} Those who attend are a quorum for <strong>electing directors</strong> (15 Pa.C.S. § 5756(b)(1)).</p>
       {% if quorum.fallback.notice %}<p>{% icon "check-circle" %} Those who attend are a quorum for <strong>the matters in this meeting's notice</strong>: the adjournments add up to {{ quorum.fallback.days }} days and the notice said so (15 Pa.C.S. § 5756(b)(2)).</p>{% else %}<p class="muted">Not for other matters: that needs adjournments adding up to at least 15 days and a notice that says those who attend are a quorum (§ 5756(b)(2)).</p>{% endif %}</div>
-      <p class="small muted">{{ quorum.fallback.citation }}. Counsel confirms before the board relies on it.</p>
+      <p class="small muted">{{ quorum.fallback.citation }}.</p>
     {% elif quorum.fallback.failures < 2 %}<p class="small muted">The fallback in 68 Pa.C.S. § 5309(a)(2) applies after two meetings in a row without a quorum.</p>
     {% else %}<p class="small muted">Your governing rules say the Declaration or Bylaws provide otherwise, so the § 5309(a)(2) fallback is off.</p>{% endif %}{% endif %}
   {% if adjourned %}<p data-testid="adjourned-to">No quorum: {{ adjourned.represented }} home{{ adjourned.represented|pluralize }} represented, {{ adjourned.needed }} needed. Adjourned to <a href="{% url 'meeting_detail' adjourned.to_meeting_id %}">{{ adjourned.to_meeting.title }}</a>.{% if adjourned.notice_states_fallback %} Its notice says those who attend are a quorum for the matters in it.{% endif %}</p>

@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.rules import rule_with_citation
-from core import conflicts, policy
+from core import approval_rules, conflicts, policy
 from core.money import MoneyField
 from core.scoping import own_records, wants_mine
 from documents import attachments
@@ -164,8 +164,10 @@ def reimbursement_detail(request, pk):
             **own,
             "can_decide": st["status"] == "awaiting"
             and policy.can(user, "reimbursement.approve")
-            and not own["own_matter"]
-            and claim.submitted_by_id != user.pk
+            and not conflicts.bars_decision(user, claim)
+            and approval_rules.decide_offered(
+                rb.RULE, user, claim.submitted_by_id, started_at=claim.created_at
+            )
             and user.pk not in st["approvers"],
             "clean_receipt": rb.has_clean_receipt(claim),
             "can_withdraw": st["status"] == "awaiting" and claim.submitted_by_id == user.pk,

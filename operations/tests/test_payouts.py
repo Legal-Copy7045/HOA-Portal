@@ -1,5 +1,6 @@
 """Expense reimbursements and vendor checks (D77)."""
 
+import dataclasses
 import datetime
 
 import pytest
@@ -445,3 +446,229 @@ def test_a_paid_claim_shows_its_real_approval_and_names_never_addresses(client, 
     with system_access("t"):
         name = Person.objects.get(user=w["board2"]).display_name
     assert f"by {name}" in page
+
+
+def test_a_board_member_the_vendor_names_never_prints_clears_or_voids_its_checks(w):
+    """CodeRabbit sweep (no-login-pages): the vendor's conflict disclosure
+    covers every check step, not only issuing it (D65)."""
+    from operations import vendor_onboarding as vo
+
+    inv = _approved_invoice(w)
+    with system_access("t"):
+        person = Person.objects.get(user=w["board3"])
+    vo.link_conflict(inv.vendor, person, note="Disclosed", actor=w["manager"])
+    with pytest.raises(vc.VendorCheckError, match="conflict disclosure"):
+        vc.checks_pdf([inv.pk], on=TODAY, actor=w["board3"])
+    (check,) = vc.issue([inv.pk], first_number="3001", issued_on=TODAY, actor=w["manager"])
+    with pytest.raises(vc.VendorCheckError, match="conflict disclosure"):
+        vc.void_check(check, reason="Lost in the mail", actor=w["board3"])
+    with pytest.raises(vc.VendorCheckError, match="conflict disclosure"):
+        vc.mark_cleared(check, on=TODAY, actor=w["board3"])
+    assert vc.status(check) == "issued"
+    vc.mark_cleared(check, on=TODAY, actor=w["board2"])
+    assert vc.status(check) == "cleared"
+
+
+def test_an_invoice_approval_needs_the_rules_fresh_check_when_it_is_on(w, monkeypatch):
+    """CodeRabbit sweep (operations): with the fresh check on for invoice
+    approvals, every approver needs a recent second-factor check."""
+    import time
+    from types import SimpleNamespace
+
+    from core import approval_rules, fresh_mfa
+
+    def request(user, age):
+        return SimpleNamespace(
+            user=user,
+            session={
+                fresh_mfa.SESSION_KEY: [
+                    {
+                        "method": "mfa",
+                        "type": "totp",
+                        "at": time.time() - age,
+                        "reauthenticated": True,
+                    }
+                ]
+            },
+            META={},
+            path="/",
+        )
+
+    vendor = Vendor.objects.create(name="Pond Co", address="5 Water Lane\nTown, PA 17000")
+    inv = ops.create_invoice(
+        vendor=vendor,
+        number="INV-77",
+        invoice_date=TODAY - D(days=5),
+        amount_cents=30000,
+        category=w["category"],
+        actor=w["manager"],
+    )
+    attach_sample_invoice(inv, w["manager"])
+    ops.INVOICE.apply(inv, "submit", actor=w["manager"])
+    monkeypatch.setattr(approval_rules, "fresh_on", lambda key: key == ops.INVOICE_RULE)
+    with pytest.raises(ops.OperationsError):
+        ops.approve(inv, actor=w["board2"], request=request(w["board2"], 86_400))
+    inv.refresh_from_db()
+    assert inv.state == "pending_approval"
+    ops.approve(inv, actor=w["board2"], request=request(w["board2"], 0))
+    inv.refresh_from_db()
+    assert inv.state == "approved"
+
+
+def test_a_step_on_the_own_vendors_closed_check_is_on_record(w, monkeypatch):
+    """#514: the check's state was read first, so the attempt was not in the audit log."""
+    from core import conflicts
+
+    inv = _approved_invoice(w)
+    (check,) = vc.issue([inv.pk], first_number="5001", issued_on=TODAY, actor=w["manager"])
+    vc.void_check(check, reason="Lost in the mail", actor=w["board2"])
+    refused = AuditEvent.objects.filter(action="policy.own_matter_refused")
+    with pytest.raises(vc.VendorCheckError, match="cleared can be voided"):
+        vc.void_check(check, reason="Again", actor=w["board2"])
+    assert not refused.exists()
+    monkeypatch.setattr(conflicts, "is_own", lambda *_a, **_kw: True)
+    with pytest.raises(vc.VendorCheckError) as exc:
+        vc.void_check(check, reason="Again", actor=w["board2"])
+    assert str(exc.value) == vc.OWN_VENDOR and refused.count() == 1
+    with pytest.raises(vc.VendorCheckError):
+        vc.mark_cleared(check, on=TODAY, actor=w["manager"])
+    assert refused.count() == 2
+
+
+def test_a_refused_check_step_records_no_solo_approval(w, monkeypatch):
+    """#456: with a sole board member the own-matter step is recorded, so it
+    comes after every other check of the step."""
+    inv = _approved_invoice(w)
+    (check,) = vc.issue([inv.pk], first_number="5001", issued_on=TODAY, actor=w["manager"])
+    asked = []
+    monkeypatch.setattr(vc, "_claim_refusal", lambda *args, **kwargs: asked.append(args[2]))
+    with pytest.raises(vc.VendorCheckError, match="reason"):
+        vc.void_check(check, reason=" ", actor=w["board2"])
+    with pytest.raises(vc.VendorCheckError, match="future"):
+        vc.mark_cleared(check, on=TODAY + D(days=1), actor=w["manager"])
+    assert asked == []
+    vc.void_check(check, reason="Lost in the mail", actor=w["board2"])
+    with pytest.raises(vc.VendorCheckError, match="cleared can be voided"):
+        vc.void_check(check, reason="Again", actor=w["board2"])
+    with pytest.raises(vc.VendorCheckError, match="marked cleared"):
+        vc.mark_cleared(check, on=TODAY, actor=w["manager"])
+    assert asked == ["void"]
+
+
+# --- CodeRabbit whole-repo sweep, no-login-pages F007 to F010 ----------------------------------
+
+
+def _pay(inv, w, cents):
+    return ops.record_payment(
+        inv, paid_on=TODAY, method="ach", amount_cents=cents, reference="T-1", actor=w["board"]
+    )
+
+
+def _bank_line(w, amount, number, on=TODAY):
+    from ledger.tests.test_disbursements import _bank_line as line
+
+    return line(w, amount, f"CHECK {number}", on=on)
+
+
+def test_a_check_is_never_recorded_for_another_amount_than_it_was_printed(w):
+    inv = _approved_invoice(w)
+    vc.checks_pdf([inv.pk], on=TODAY, actor=w["manager"])
+    _pay(inv, w, 10000)
+    with pytest.raises(vc.VendorCheckError, match=r"says \$300\.00, but \$200\.00"):
+        vc.issue([inv.pk], first_number="4001", issued_on=TODAY, actor=w["manager"])
+    assert not VendorCheck.objects.exists()
+    vc.checks_pdf([inv.pk], on=TODAY, actor=w["manager"])
+    (check,) = vc.issue([inv.pk], first_number="4001", issued_on=TODAY, actor=w["manager"])
+    assert check.amount_cents == 20000
+    # A print from before the last recorded check says nothing about the next one.
+    vc.void_check(check, reason="Lost in the mail", actor=w["board2"])
+    _pay(inv, w, 5000)
+    (by_hand,) = vc.issue([inv.pk], first_number="4002", issued_on=TODAY, actor=w["manager"])
+    assert by_hand.amount_cents == 15000
+
+
+def test_a_check_on_a_reconciled_statement_is_cleared_and_never_voided(client, w):
+    from ledger.models import BankReconciliation, ReconciledItem
+
+    inv = _approved_invoice(w)
+    (check,) = vc.issue([inv.pk], first_number="4101", issued_on=TODAY, actor=w["manager"])
+    rec = BankReconciliation.objects.create(
+        statement_date=TODAY,
+        statement_balance_cents=-30000,
+        book_balance_cents=-30000,
+        outstanding_deposits_cents=0,
+        outstanding_payments_cents=0,
+        difference_cents=0,
+        reconciled_by=w["board"],
+    )
+    ReconciledItem.objects.create(
+        reconciliation=rec, kind="payment", object_id=check.payment_id, amount_cents=-30000
+    )
+    assert vc.status(check) == "cleared"
+    assert [r["status"] for r in vc.register()] == ["cleared"]
+    with pytest.raises(vc.VendorCheckError, match="has not cleared"):
+        vc.void_check(check, reason="Lost", actor=w["board2"])
+    client.force_login(w["board2"])
+    void = reverse("vendor_check_action", args=[check.pk, "void"])
+    assert void not in client.get(reverse("vendor_checks")).content.decode()
+
+
+def test_only_a_live_bank_line_from_after_the_check_clears_it(w, monkeypatch):
+    from ledger.bankfeeds import services as bank_services
+
+    inv = _approved_invoice(w)
+    (check,) = vc.issue([inv.pk], first_number="4201", issued_on=TODAY, actor=w["manager"])
+    before = _bank_line(w, -30000, "4201", on=TODAY - D(days=1))
+    with pytest.raises(vc.VendorCheckError, match="before the check was issued"):
+        vc.mark_cleared(check, bank_transaction=before, actor=w["manager"])
+    line = _bank_line(w, -30000, "04201")
+    with monkeypatch.context() as m:
+        m.setattr(bank_services, "is_voided", lambda pk: pk == line.pk)  # its import was reversed
+        with pytest.raises(vc.VendorCheckError):
+            vc.mark_cleared(check, bank_transaction=line, actor=w["manager"])
+    vc.mark_cleared(check, bank_transaction=line, actor=w["manager"])
+    assert vc.status(check) == "cleared"
+
+
+def test_one_bank_line_clears_one_check_of_either_kind(w):
+    first, second = (
+        vc.issue(
+            [_approved_invoice(w, number=f"INV-{n}").pk],
+            first_number=str(n),
+            issued_on=TODAY,
+            actor=w["manager"],
+        )[0]
+        for n in (4301, 4302)
+    )
+    line = _bank_line(w, -30000, "4301")
+    assert not check_numbers.bank_line_used(line)
+    vc.mark_cleared(first, bank_transaction=line, actor=w["manager"])
+    assert check_numbers.bank_line_used(line)  # an owner's refund check asks the same
+    with pytest.raises(vc.VendorCheckError, match="already cleared another check"):
+        vc.mark_cleared(second, bank_transaction=line, actor=w["manager"])
+    vc.mark_cleared(second, bank_transaction=_bank_line(w, -30000, "4302"), actor=w["manager"])
+
+
+def test_a_check_is_printed_and_issued_one_person_at_a_time(w, monkeypatch):
+    """#522: the amount printed, its record and the issuing could cross."""
+    inv = _approved_invoice(w)
+    held = []
+    real = vc.lock
+    monkeypatch.setattr(vc, "lock", lambda model, *keys: (held.append(keys), real(model, *keys)))
+    vc.checks_pdf([inv.pk], on=TODAY, actor=w["manager"])
+    assert held == [(inv.pk,)]
+    real_selected, calls = vc._selected, []
+
+    def moved(ids, actor):
+        rows = real_selected(ids, actor)
+        calls.append(rows)
+        if len(calls) == 2:  # paid in part while this waited for its turn
+            return [dataclasses.replace(p, remaining_cents=p.remaining_cents - 1) for p in rows]
+        return rows
+
+    with monkeypatch.context() as m:
+        m.setattr(vc, "_selected", moved)
+        with pytest.raises(vc.VendorCheckError, match="changed just now"):
+            vc.issue([inv.pk], first_number="1042", issued_on=TODAY, actor=w["manager"])
+    assert not VendorCheck.objects.exists()
+    vc.issue([inv.pk], first_number="1042", issued_on=TODAY, actor=w["manager"])

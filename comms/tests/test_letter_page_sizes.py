@@ -4,7 +4,7 @@
 pages. ``core.pdf_pages.letter_portrait`` puts every page on a portrait
 sheet (a landscape page turned a quarter turn, not shrunk) and
 ``papermail.one_letter_pdf``, the one copy every print-and-mail service gets
-(``print_mail.service_pdf``), always passes through it."""
+(``print_mail.service_letter``), always passes through it."""
 
 from __future__ import annotations
 
@@ -87,11 +87,11 @@ def _function(rel: str, name: str) -> ast.FunctionDef:
 def test_the_copy_every_service_prints_is_made_letter_portrait():
     """Guard: ``one_letter_pdf`` (listed in letter_routes as the mailer) calls
     ``pdf_pages.letter_portrait``, and every PDF print_mail hands a service
-    comes from ``service_pdf``, which is ``one_letter_pdf``."""
+    comes from ``service_letter``, which is ``one_letter_pdf``."""
     assert lr.GENERATORS["comms/papermail.py:_one_letter_pdf"][0] == lr.MAILER
     body = ast.dump(_function("comms/papermail.py", "one_letter_pdf"))
     assert "letter_portrait" in body
-    service = ast.dump(_function("comms/print_mail.py", "service_pdf"))
+    service = ast.dump(_function("comms/print_mail.py", "service_letter"))
     assert "one_letter_pdf" in service
     tree = ast.parse((ROOT / "comms/print_mail.py").read_text(encoding="utf-8"))
     sends = 0
@@ -101,8 +101,11 @@ def test_the_copy_every_service_prints_is_made_letter_portrait():
             for t in node.targets
         ):
             sends += 1
-            assert isinstance(node.value, ast.Call)
-            assert getattr(node.value.func, "id", "") == "service_pdf", ast.unparse(node)
+            assert ast.unparse(node.value).startswith("(made.pdf, "), ast.unparse(node)
+        if isinstance(node, ast.Assign) and any(
+            getattr(t, "id", "") == "made" for t in node.targets
+        ):
+            assert getattr(node.value.func, "id", "") == "service_letter", ast.unparse(node)
     assert sends >= 2  # PostGrid and DocuPost, Click2Mail
 
 
@@ -115,6 +118,8 @@ def test_a_document_mailing_with_mixed_pages_goes_out_letter_portrait(monkeypatc
     monkeypatch.setattr(document_send, "render_letter", lambda *a, **k: _mixed())
     monkeypatch.setattr(papermail, "document_spec", lambda m: {"kind": "x", "key": "1"})
     mailing = papermail.Mailing(subject="t")
-    data, pages = print_mail.service_pdf(mailing, {"owner_names": "t", "address": "t"})
+    made = print_mail.service_letter(mailing, {"owner_names": "t", "address": "t"})
+    data, pages = made.pdf, made.pages
+    assert not made.own_page  # nothing kept the addresses' place free on this one
     assert pages == 5
     assert pdf_pages.is_uniform_letter(data)

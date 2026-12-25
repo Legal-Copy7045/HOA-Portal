@@ -98,7 +98,13 @@ _spec(
     "payment_id",
     "amount_cents",
 )
-_spec("vendor_check.printed", "Vendor checks printed for check stock", "count")
+_spec(
+    "vendor_check.printed",
+    "Vendor check printed for check stock",
+    "count",
+    "invoice_id",
+    "amount_cents",
+)
 _spec("vendor_check.cleared", "Vendor check cleared", "check_id", "amount_cents", "bank_line")
 _spec("vendor_check.voided", "Vendor check voided", "check_id", "amount_cents", "reversal_id")
 # Budget preparation (D78)

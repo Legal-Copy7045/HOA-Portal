@@ -1,7 +1,7 @@
 """Initial setup mode (D112): on for a fresh install and the Blank dataset,
 off for the full demo; one board member with a fresh second factor completes
 what needs two people ("approved alone in setup mode"); delayed actions take
-effect at once; no live keys or real money; the banner; it ends by itself
+effect at once; no real money; the banner; it ends by itself
 when the wizard is complete, or early; re-entry only on the POC."""
 
 from __future__ import annotations
@@ -356,17 +356,33 @@ def test_a_disposal_takes_effect_at_once_alone(on, b1):
 # --- No real money ------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("key", [STRIPE_LIVE, STRIPE_LIVE_FULL], ids=["restricted", "secret"])
-def test_live_stripe_keys_are_refused(on, key):
-    admin = make_member(roles=[Role.SYSADMIN])
-    with pytest.raises(credentials.CredentialError, match="live Stripe keys are refused"):
-        credentials.save(
-            admin,
-            "stripe",
-            {"STRIPE_SECRET_KEY": key},
-            test=Result(True, "ok", "ok", "acct_TESTONLYaaaa1111"),
-        )
-    assert AuditEvent.objects.filter(action="setup_mode.refused").exists()
+def test_a_live_stripe_key_is_saved_but_takes_no_payment(on, settings):
+    """D-LIVE-KEY-EARLY (owner 2026-12-22), replacing D112's refusal."""
+    from payments import providers
+
+    settings.DEPLOYMENT_STAGE = "production"
+    settings.PAYMENTS_LIVE_ALLOWED_ENV = "true"  # not even the server's own setting
+    change = credentials.save(
+        make_member(roles=[Role.SYSADMIN]),
+        "stripe",
+        {"STRIPE_SECRET_KEY": STRIPE_LIVE},
+        test=Result(True, "ok", "ok", "acct_TESTONLYaaaa1111"),
+    )
+    assert change.pk and credentials.get("STRIPE_SECRET_KEY") == STRIPE_LIVE
+    cfg = providers.config()
+    assert cfg.held and not cfg.available
+    with pytest.raises(providers.PaymentsNotConfigured):
+        providers.secret_key()
+
+
+def test_a_full_live_secret_key_is_refused_by_the_page(on, settings):
+    from core import credential_checks
+
+    settings.DEPLOYMENT_STAGE = "production"
+    problems = credential_checks.validate(
+        "stripe", {"STRIPE_SECRET_KEY": STRIPE_LIVE_FULL}, merged={}
+    )
+    assert any("full secret key" in p for p in problems)
 
 
 def test_a_test_key_is_accepted(on):
@@ -447,7 +463,7 @@ def test_real_money_is_refused_in_production_or_live(on, settings):
 def test_the_keys_page_says_so(client, on):
     _mfa(client, make_member(roles=[Role.SYSADMIN]))
     page = client.get(reverse("keys_connections")).content.decode()
-    assert 'data-testid="keys-setup-mode"' in page and "live Stripe keys" in page
+    assert 'data-testid="keys-setup-mode"' in page and "Allow live payments is on" in page
 
 
 # --- Re-entering -------------------------------------------------------------------------

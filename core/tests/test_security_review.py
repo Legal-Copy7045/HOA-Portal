@@ -95,8 +95,11 @@ def test_plain_docx_is_accepted():
         ),
         lambda: _docx({"word/embeddings/oleObject1.bin": b"x"}),
         lambda: _docx({"word/activeX/activeX1.xml": b"x"}),
+        lambda: _docx(
+            {"word/_rels/x.xml.rels": b'<?xml version="1.0" encoding="x-none"?><Relationships/>'}
+        ),
     ],
-    ids=["remote-template", "ole-embedding", "activex"],
+    ids=["remote-template", "ole-embedding", "activex", "unknown-encoding"],
 )
 def test_office_files_that_can_run_or_fetch_code_are_refused(upload):
     """C3."""
@@ -332,6 +335,23 @@ def test_the_only_authenticator_app_shows_no_turn_off(client, db):
     assert turn_off in client.get(reverse("mfa_index")).content.decode()
 
 
+def test_a_method_still_waiting_is_not_the_one_left(db):
+    """CodeRabbit sweep (signin-security F009): with the other method still in its
+    24-hour wait, the working one can't be removed; the waiting one always can."""
+    from allauth.mfa.adapter import get_adapter
+    from allauth.mfa.models import Authenticator
+
+    from accounts import new_methods
+    from community.tests.factories import LotFactory, make_member
+
+    user = make_member(lots=[LotFactory()])
+    working = Authenticator.objects.get(user=user, type=Authenticator.Type.TOTP)
+    waiting = Authenticator.objects.create(user=user, type=Authenticator.Type.WEBAUTHN, data={})
+    new_methods.hold(user, waiting)
+    assert get_adapter().can_delete_authenticator(working) is False
+    assert get_adapter().can_delete_authenticator(waiting) is True
+
+
 def test_break_glass_enrollment_code_only_when_the_board_cannot_reset(db):
     """R2: the first officer who missed the setup window had no way back."""
     import io
@@ -363,6 +383,38 @@ def test_break_glass_enrollment_code_only_when_the_board_cannot_reset(db):
             actor=officer.email,
             reason="should use the assisted reset now",
         )
+
+
+def test_break_glass_counts_only_board_members_who_can_sign_in_now(db):
+    """CodeRabbit sweep (signin-security F006): two board members whose passkey or app
+    is still in its 24-hour wait can't run the assisted reset, so break-glass stays open."""
+    import io
+
+    from allauth.mfa.models import Authenticator
+    from django.core.management import call_command
+
+    from accounts import new_methods
+    from community.models import Role
+    from community.tests.factories import make_member
+
+    officer = make_member(board=True, roles=[Role.SYSADMIN], mfa=False)
+    for _ in range(2):
+        waiting = make_member(board=True, mfa=False)
+        method = Authenticator.objects.create(
+            user=waiting,
+            type=Authenticator.Type.TOTP,
+            data={"secret": "x"},  # nosec B105 - test value
+        )
+        new_methods.hold(waiting, method)
+    out = io.StringIO()
+    call_command(
+        "breakglass_enrollment_code",
+        user=officer.pk,
+        actor=officer.email,
+        reason="the other two are still in their wait",
+        stdout=out,
+    )
+    assert "-" in out.getvalue().splitlines()[-1]
 
 
 def test_re_recorded_ownership_keeps_the_owners_history(db):
@@ -464,6 +516,29 @@ def test_external_hyperlinks_are_still_allowed():
     assert check_upload(_docx(rels=rels)).ext == "docx"
 
 
+def test_encoded_or_unreadable_relationships_are_refused_and_long_names_are_quick():
+    """CodeRabbit sweep (uploads): a character reference ("&#x45;xternal")
+    is read as Office reads it, a part the parser can't read is refused, and
+    a very long attribute name no longer takes quadratic time."""
+    import time
+
+    from documents.validation import UploadRejected, check_upload
+
+    encoded = (
+        b'<Relationship Id="r1" Type="http://x/attachedTemplate" '
+        b'Target="https://evil.test/t.dotm" TargetMode="&#x45;xternal"/>'
+    )
+    with pytest.raises(UploadRejected):
+        check_upload(_docx(rels=encoded))
+    with pytest.raises(UploadRejected):
+        check_upload(_docx(rels=b"<Relationship Id='r1' <<<"))
+    long_name = b'<Relationship Id="r1" ' + b"a" * 200_000 + b' Target="x"/>'
+    started = time.monotonic()
+    with pytest.raises(UploadRejected):
+        check_upload(_docx(rels=long_name))
+    assert time.monotonic() - started < 5
+
+
 def test_owners_cannot_pile_up_draft_arc_requests(db):
     """R7: each draft could hold 40 permanent files."""
     from arc import services as arc
@@ -495,3 +570,53 @@ def test_invitation_for_another_address_cannot_be_accepted_or_resent(db):
         services.resend_invitation(invitation, actor=board)
     with pytest.raises(services.InvitationError):
         services.accept_invitation(invitation, password=PASSWORD)
+
+
+def test_an_office_part_too_large_to_check_is_refused(monkeypatch):
+    """0.157.0 review: padding a relationships part past the size the check
+    reads never lets its outside link through."""
+    from documents import validation
+
+    monkeypatch.setattr(validation, "_MAX_PART", 1000)
+    link = (
+        b'<Relationship Id="r1" Type="http://x/attachedTemplate" '
+        b'Target="https://evil.test/t.dotm" TargetMode="External"/>'
+    )
+    padding = b"<!--" + bytes(33 + n % 90 for n in range(2000)).replace(b"-", b"x") + b"-->"
+    with pytest.raises(validation.UploadRejected, match="too large to check"):
+        validation.check_upload(_docx(rels=padding + link))
+
+
+def test_turning_off_the_app_takes_the_same_lock_as_removing_a_passkey(client, db):
+    """0.157.0 review: at the same moment as a passkey removal, turning off
+    the app must not leave a login with neither."""
+    import time
+
+    from allauth.mfa.models import Authenticator
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    from django.urls import reverse
+
+    from community.tests.factories import LotFactory, make_member
+
+    user = make_member(lots=[LotFactory()])
+    client.force_login(user)
+    session = client.session
+    session["account_authentication_methods"] = [
+        {"method": "mfa", "type": "totp", "at": time.time(), "reauthenticated": True}
+    ]
+    session["account_authentication_methods_user"] = str(user.pk)
+    session.save()
+    url = reverse("mfa_deactivate_totp")
+    app = Authenticator.objects.filter(user=user, type=Authenticator.Type.TOTP)
+    refused = client.post(url)
+    assert refused.status_code == 200  # the page itself, not a prompt to confirm it's you
+    assert app.exists()  # the only method stays
+    Authenticator.objects.create(user=user, type=Authenticator.Type.WEBAUTHN, data={"name": "x"})
+    with CaptureQueriesContext(connection) as queries:
+        client.post(url)
+    assert not app.exists()
+    sql = [q["sql"] for q in queries]
+    lock = next(n for n, q in enumerate(sql) if "FOR UPDATE" in q and "accounts_user" in q)
+    gone = next(n for n, q in enumerate(sql) if q.startswith("DELETE") and "mfa_auth" in q)
+    assert lock < gone

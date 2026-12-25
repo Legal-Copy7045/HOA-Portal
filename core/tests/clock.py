@@ -16,8 +16,11 @@ So the root ``conftest.py`` puts every test that starts in the last
 ``LAST_STRETCH`` of a day back to the start of that stretch (``one_day``): the
 test, its function fixtures and the code they call stay on that day, the clock
 ticking. A shared world is built inside ``one_day`` too, and records the moment
-it began (``began``); the tests that use it run ``at`` that moment, ticking,
-when the date has moved on since. The database's own clock is not moved; the
+it was ready (``ready``); the tests that use it run ``at`` that moment, ticking,
+when the date has moved on since, or when their own clock was put back to before
+it: the world's rows are then never in a test's future (0.154.0's CI run at
+11:50 PM: a phone added "later than now" could not sign in, and an email of
+"later" news was not sent; catch-up #447). The database's own clock is not moved; the
 largest gap this makes is ``LAST_STRETCH`` (the root conftest's ``fixed_day``
 and module ``TODAY`` already move the clock further).
 
@@ -58,8 +61,8 @@ def one_day():
         yield
 
 
-def began() -> datetime.datetime:
-    """The moment a shared world begins being built (inside ``one_day``)."""
+def ready() -> datetime.datetime:
+    """The moment a shared world is built (read last, inside ``one_day``)."""
     from django.utils import timezone
 
     return timezone.localtime()
@@ -67,12 +70,15 @@ def began() -> datetime.datetime:
 
 @contextlib.contextmanager
 def at(moment: datetime.datetime | None):
-    """Inside, the clock is on ``moment``'s day: unchanged while today is still
-    that day, otherwise put back to ``moment`` itself (and ticking), so a test
-    sees the world as it was built, never a day later."""
+    """Inside, the clock is on ``moment``'s day and not before it: unchanged when
+    it is already so, otherwise moved to ``moment`` itself (and ticking), so a
+    test sees the world as it was built, never a day later and never before the
+    world's own rows were written."""
     from django.utils import timezone
 
-    if moment is None or timezone.localdate() == timezone.localdate(moment):
+    if moment is None or (
+        timezone.localdate() == timezone.localdate(moment) and timezone.now() >= moment
+    ):
         yield
         return
     import time_machine

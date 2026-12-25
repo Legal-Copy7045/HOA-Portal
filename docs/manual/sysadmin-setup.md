@@ -32,7 +32,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 8. On **System administration**: the backup schedule, **Back up now**, **Check the off-site lock**, a **Restore drill**, the **Disaster recovery test**, and download the **Recovery kit** ([8](#8-server-tasks)).
 9. Check **System administration** is green ([9](#9-system-status-and-the-health-checks)).
 10. Let initial setup mode end (every work step of the wizard completed) or end it early ([10](#10-turning-initial-setup-mode-off)).
-11. Go through the go-live checklist; only then allow live payments and save the live Stripe key ([11](#11-go-live-checklist), [5.3](#53-stripe-online-payments-and-automatic-payments)).
+11. Go through the go-live checklist; only then allow live payments (the live Stripe key can be saved earlier; it takes no payment until then) ([11](#11-go-live-checklist), [5.3](#53-stripe-online-payments-and-automatic-payments)).
 12. From then on, install each new release from System administration ([8.8](#88-updates-and-release-notes-d25-d38-d141)).
 
 ---
@@ -91,7 +91,7 @@ Then it runs by itself for 15 to 25 minutes:
 - prepares the server (security updates, SSH by key only, firewall, Docker);
 - makes `.env` with every server secret generated on the server (mode 600), including `CREDENTIALS_KEK`, which encrypts the keys you will enter on Keys and connections;
 - hardens the host (automatic security updates, auditd, AIDE, Falco, and the outbound firewall for the containers, D101);
-- builds and starts the portal, the update agent (which runs System administration) and the 10-minute health check timer;
+- builds and starts the portal, the update agent (which runs the server tasks) and the 10-minute health check timer;
 - checks every container is healthy, the database is migrated, the tunnel container is on its own network only, the outbound firewall is on and the tunnel is connected;
 - prints a **one-time sign-in link** for you on the screen (never in the log).
 
@@ -109,9 +109,9 @@ Copy the secrets from `.env` into the association's password manager only if you
 
 ## 3. First sign-in
 
-Open the one-time link the installer printed. The page **Create your account** walks you through three steps:
+Open the one-time link the installer printed. The page **Activate your account** walks you through three steps:
 
-1. **Choose a password**: at least 12 characters. There are no composition rules; common and breached passwords are refused.
+1. **Continue**: no password is needed (owner 2026-12-21: passwordless for everyone, the first sysadmin too). Email may not work yet, so after the recovery codes add a **second** passkey or an authenticator app as a backup (the portal asks). If you ever lose every method, whoever has the server runs `manage.py breakglass_signin_link --email <you> --actor <you> --reason "..."` on it for a one-time sign-in link (section 8). It refuses while two other board members have a passkey or app; add `--board-locked-out` when they can't sign in or be reached either.
 2. **Add a second check**:
    - **Add a passkey** (recommended): your phone or computer asks for your fingerprint, face or screen lock. Optionally name it.
    - or **Set up an authenticator app** (Google Authenticator, Microsoft Authenticator, or your password manager): scan the code and type the 6-digit code.
@@ -139,7 +139,7 @@ While it is on:
 - **One board member with a fresh passkey or authenticator check can complete any step that normally needs a second person**: granting sysadmin, a board seat, a key change, a server secret, a second approval. Each is recorded as "approved alone in setup mode" (append-only, audited).
 - A change that would normally wait for a notice period takes effect at once.
 - **System administration that need a second board member** (the server's own secrets, the recovery kit, removing local file copies, detaching Ubuntu Pro) are also completed alone, but only by a board member whose passkey or authenticator check is fresh (the security level's window); the task is recorded as approved alone. Setup mode never lets a sysadmin who is not on the board complete them alone.
-- **No real money can move**: Keys and connections refuses live Stripe keys (`sk_live_`, `rk_live_`) and accepts the bank feed only from SimpleFIN's demo bridge (`beta-bridge.simplefin.org`); one-time payments and automatic payment charges with a live key, any payment on the production portal, and disbursement checks in production are refused ("payments that move real money are refused until setup is complete"); **Allow live payments** cannot be saved.
+- **No real money can move**: **Allow live payments** cannot be switched on, so a live Stripe payments key (`rk_live_`) can be saved and tested on the production portal but takes no payment; the bank feed is accepted only from SimpleFIN's demo bridge (`beta-bridge.simplefin.org`) or, off the production portal, with a Stripe test key; one-time payments and automatic payment charges with a live key, any payment on the production portal, and disbursement checks in production are refused ("payments that move real money are refused until setup is complete").
 - **Restore from a recovery kit** works only while setup mode is on: it is meant for a new server (section 8.4).
 - Never waived: own-matter refusals (nobody advances their own home's matter), self-grants, the rule that the manager never decides, the owner recovery wait, restore from a backup, and the owners' vote on a special assessment.
 
@@ -163,7 +163,7 @@ While it is on:
 
 **Where to see it:** Board Mode → Settings → **Pre-launch message hold** (the banner links there), the "Pre-launch message hold" box on System administration, and the Setup guide's Review step.
 
-**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a fresh passkey or authenticator check. The page shows what is waiting to be sent, grouped by type, with who it is for, when it was held and a warning when it is old or no longer fits (a later statement waits too, a notice was withdrawn). Choose **Send none**, **Send all** or **Send selected** (check the ones to send), then confirm. If more messages are held while you review, you are asked to review again before anything changes. Mail for people who aren't on the register (vendors, outside email addresses) can only be skipped. Each chosen message goes out only after its recipient is checked again (still an owner or contact, the address or number still theirs, their agreement to email notices or texts); the rest are not sent. Messages the hold keeps are discarded automatically after 60 days (so personal details in them are not kept for months), and the page shows how old the oldest waiting message is. The page then shows the sending and the board is emailed how many were sent, skipped and not sent. A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11).
+**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a fresh passkey or authenticator check. The page shows what is waiting to be sent, grouped by type, with who it is for, when it was held and a warning when it is old or no longer fits (a later statement waits too, a notice was withdrawn). Choose **Send none**, **Send all** or **Send selected** (check the ones to send), then confirm. If more messages are held while you review, you are asked to review again before anything changes. Mail for people who aren't on the register (vendors, outside email addresses) can only be skipped. Each chosen message goes out only after its recipient is checked again (still an owner or contact, the address or number still theirs, their agreement to email notices or texts); the rest are not sent. Messages the hold keeps are discarded automatically after 60 days (so personal details in them are not kept for months), and the page shows how old the oldest waiting message is. The page then shows the sending and the board is emailed how many were sent, skipped and not sent. A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11). A letter that was held on its way to DocuPost is not sent by opening mail, because its price must be confirmed: open the mailing on Paper mail, get the price and send it.
 
 ### 4.2 The security level (D111)
 
@@ -200,7 +200,7 @@ The money amounts are governing rules: the preset applies until the board record
 
 **Where:** Board Mode → Server → **Keys and connections** (System administration also has a Keys and connections button in its header). Sysadmins only (`system.manage_keys`).
 
-**A good order** while initial setup mode is on (changes then take effect at once): email (5.2) and a test email; Stripe **test** keys (5.3); the SimpleFIN bank feed, demo bridge only in setup mode (5.4); off-site backups and their read-only key (5.5); Gemini, key and AI model (5.6), before the wizard's Governing documents step; the vendor document key (5.7) if you will onboard vendors; the document seal certificate (5.11); then anything else you use. Live Stripe keys and **Allow live payments** (5.14) come last, after setup mode has ended.
+**A good order** while initial setup mode is on (changes then take effect at once): email (5.2) and a test email; Stripe **test** keys (5.3); the SimpleFIN bank feed, demo bridge only in setup mode (5.4); off-site backups and their read-only key (5.5); Gemini, key and AI model (5.6), before the wizard's Governing documents step; the vendor document key (5.7) if you will onboard vendors; the document seal certificate (5.11); then anything else you use. On the production portal the **live** Stripe key can be saved now too: nothing can be charged with it until **Allow live payments** (5.14) is on, which comes last, after setup mode has ended.
 
 ### 5.1 How every service page works (D93)
 
@@ -263,7 +263,7 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
    | MAIL FROM, SPF | TXT | `mail` | `v=spf1 include:amazonses.com ~all` |
    | DMARC | TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:dmarcexample.org` (keep an existing DMARC record; one per domain) |
 
-   Wait for "Verified". Leave open and click tracking off.
+   Wait for "Verified". Leave open and click tracking off. That includes **Virtual Deliverability Manager → Settings → Engagement tracking**, for the account and for the configuration set below: with it on, Amazon rewrites every link in the portal's email to an `awstrack.me` address. The portal also asks Amazon on every send to track nothing, which needs the `ses:ApplyTrackingConfigurationOverrides` line in the policy in step 4.
 3. **Reports**: SNS → **Create topic** (Standard, e.g. `portal-email-events`); SQS → **Create queue** (Standard, e.g. `portal-email-reports`, retention 4 days) and **Subscribe to Amazon SNS topic** (that topic). SES → **Configuration sets → Create** (e.g. `portal-events`) → **Event destinations → Add**: event types **Deliveries, Hard bounces (Bounces), Complaints, Rejects** → destination **Amazon SNS**, that topic. Keep both access policies narrow: the SQS queue's access policy allows `sqs:SendMessage` only from that topic (principal `sns.amazonaws.com`, condition `aws:SourceArn` = the topic's ARN), and the topic's access policy allows `SNS:Publish` only to SES (principal `ses.amazonaws.com`, condition `aws:SourceAccount` = your account). Nothing else may write reports into the queue.
 4. **IAM user** for the portal (no console access) with this policy only (fill in your region, account number and names) and one access key:
 
@@ -272,22 +272,34 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
      {"Effect": "Allow", "Action": ["ses:SendEmail", "ses:SendRawEmail"],
       "Resource": ["arn:aws:ses:<region>:<account>:identity/<your domain>",
                    "arn:aws:ses:<region>:<account>:configuration-set/portal-events"]},
-     {"Effect": "Allow", "Action": "ses:GetAccount", "Resource": "*"},
+     {"Effect": "Allow", "Action": ["ses:GetAccount", "ce:GetCostAndUsage"], "Resource": "*"},
+     {"Effect": "Allow", "Action": "ses:ApplyTrackingConfigurationOverrides", "Resource": "*",
+      "Condition": {"StringEquals": {"ses:OpenTrackingEnabled": "DISABLED", "ses:ClickTrackingEnabled": "DISABLED"}}},
      {"Effect": "Allow", "Action": ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"],
       "Resource": "arn:aws:sqs:<region>:<account>:portal-email-reports"}]}
    ```
 
-   Store the secret access key in the password manager.
+   `ce:GetCostAndUsage` lets the portal read what Amazon charges for Outside service costs (section 5.16). It can only read, but Amazon has no narrower permission: it sees the whole Amazon account's costs, not only email. Leave it out and the page shows an estimate instead. Store the secret access key in the password manager.
+
+   The third line lets the portal switch link and open tracking off, never on. A policy made before that line existed keeps working: email still goes out, and System administration → Email says the permission is missing until you add the line and press **Test** on Keys and connections (or a day has passed).
 5. **Production access**: a new SES account is in the **sandbox** (it sends only to verified addresses, 200 a day). SES → **Account dashboard → Request production access** (transactional mail for a homeowners association, no marketing). System administration shows the sandbox state and SES's own daily quota until then and after.
 6. In the portal: **Keys and connections → Email through Amazon SES**: **Region**, **Access key ID**, **Secret access key**, **Configuration set**, **Report queue URL** (`https://sqs.<region>.amazonaws.com/<account>/portal-email-reports`) and **Sender** in the form `"Oak Creek Farms HOA <portalexample.org>"` (on the verified domain). **Test** calls GetAccount and the queue's attributes (no email is sent, no report read). Check **Send the portal's email this way**, then **Test and save**. Changing the region, the key ID or the queue asks for the secret again.
 
 Switching between SMTP2Go and Amazon SES is an email key change (the approval rules' email row). Reports for email already sent through the previous provider keep being read for 7 days after its last message, as long as its keys stay saved: remove them only after that week.
 
+**Backup: SMTP2Go when Amazon SES fails.** With Amazon SES as the sending method, an SMTP2Go key saved on **Keys and connections → Email through SMTP2Go** (leave **Send the portal's email this way** unchecked) makes SMTP2Go the backup. There is nothing else to switch on. The sender's domain must stay verified in SMTP2Go.
+
+- When Amazon SES refuses an email or cannot be reached, SMTP2Go sends it. Two refusals are not passed on: of the message itself (its content or size), and, for email other than sign-in email, a request to slow down. When SES may already have taken it (no clear answer), only sign-in email is sent again at once. Other email is left to the portal's own retry, where there is one, so a second copy is rare.
+- SMTP2Go's free plan is 200 emails a day and 1,000 a month. Email other than sign-in codes and links uses at most 100 a day and 700 a month of it, so a large mailing cannot use up what sign-in needs. Email over that share is tried with SES only.
+- The portal goes back to SES by itself. Meanwhile "Outgoing email" fails on System administration, sysadmins are emailed, and the Email card shows since when and why. The card also says when SMTP2Go's delivery reports can't be read: until they can, a bounce of an email it sent does not show.
+- The SMTP2Go key is tested every hour with the other providers. **Send me a test email** always tests Amazon SES itself, never the backup.
+- To stop using a backup, remove the SMTP2Go key. The sender address stays.
+
 **Email limits.** System administration → Email shows how many emails went today and this month (each recipient counts, community time) against the daily and monthly limits. At 80% and again at 100% the board is emailed once for that day or month and the Email usage check on your dashboard and System administration fails while it lasts; nothing is ever stopped or delayed. A limit of 0 uses the provider's figure (SMTP2Go 200 a day and 1,000 a month; SES the quota it reports; none for an SMTP server). A sysadmin changes them on System administration (**Save limits**), a board member in Community setup → Server warnings.
 
 **SMTP server (Email through an SMTP server)**: any mail provider with a login, including SMTP2Go's SMTP relay. **Server** (a public host name, e.g. `smtp.example.org`; no IP address or internal name), **Port** (587 with STARTTLS, 465 with TLS, or 2525; **never 25**, which the server's outbound firewall blocks), **User name**, **Password**, **Encryption** (STARTTLS (port 587) or TLS from the start (port 465)), **Sender**. The test connects, encrypts and signs in; nothing is sent.
 
-**Choosing the method.** Only the chosen method sends, so all three can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (check "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once another method is chosen.
+**Choosing the method.** Only the chosen method sends (SMTP2Go also as Amazon SES's backup, above), so all three can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (check "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once another method is chosen.
 
 **Test email.** Server → System administration → **Send me a test email**, or Server → System administration → **Send a test email** (to your own address). Check the message headers show `spf=pass`, `dkim=pass`, `dmarc=pass`. The wizard's Server and email step records the result.
 
@@ -332,13 +344,13 @@ Only a restricted key (`rk_test_...` or `rk_live_...`) is accepted; a full secre
 
 **6. Securing the association's Stripe account.** Passkey or hardware-key sign-in for every Stripe user; at most two Administrators (the treasurer and one other board member), everyone else View only, no management-company admin; Stripe email alerts for payout bank changes and new team members; daily payouts; Radar's default rules on.
 
-**7. Going live** (only after initial setup mode has ended, on the production portal):
+**7. Going live** (on the production portal; step 5 can be done at any time, step 4 only after initial setup mode has ended):
 
 1. The association's own Stripe account, in its legal name with its EIN, the operating bank account for payouts, secured as above.
 2. **Surcharge notice:** tell the card networks (Visa, Mastercard, through Stripe's surcharging guide) **at least 30 days before** surcharging, and check state rules. Counsel approves the disclosure wording, for example: "A 3% surcharge applies to credit card payments; no surcharge on debit cards or bank payments. The surcharge is not greater than our cost of accepting credit cards." The board records the surcharge rule with its citation.
 3. A restore drill and one real end-to-end payment of each type in test mode on a test portal with the production settings.
-4. Keys and connections → **Allow live payments** → Live payments: **Allowed** → **Test and save** (one sysadmin with a fresh check; the board is told; refused in setup mode and outside production). If the server's `.env` sets `PAYMENTS_LIVE_ALLOWED`, that value is a hard override.
-5. Make a **live** restricted key with the same rights (in Stripe, outside Test mode) and save it on Online payments (Stripe). Switching from test to live is one sysadmin's; the board is told ("Live payments switched on"). The pin then follows the live account.
+4. Keys and connections → **Allow live payments** → Live payments: **Allowed** → **Test and save** (one sysadmin with a fresh check; the board is told; refused in setup mode and outside production). If the server's `.env` sets `PAYMENTS_LIVE_ALLOWED=false`, live payments stay off whatever is chosen here, and this page says so. If Allowed was saved before, removing that line starts live payments at once with no email to the board, so save **Not allowed** here first and switch it on again afterwards. Set to true there, it allows nothing by itself: this step is always needed, and **Not allowed** here always stops live payments.
+5. Make a **live** restricted key with the same rights (in Stripe, outside Test mode) and save it on Online payments (Stripe). It can be saved before step 4, in initial setup mode too: the test reads the account and balance, the account is pinned, the board is told ("Live key saved, not in use yet"), and **no payment can be taken with it until Allow live payments is on**. Saved after step 4, it is in use at once and the board is told ("Live payments switched on"). Switching from test to live is one sysadmin's.
 6. Later changes of the keys in use need one other board member to confirm in person on the change's page (check "I confirmed this change in person with the sysadmin who made it" plus a fresh check).
 
 Costs (confirm on Stripe's pricing page): cards about 2.9% + 30 cents; ACH 0.8% capped at $5; disputes $15; failed ACH $4. The association pays all of them except the credit card surcharge.
@@ -404,7 +416,7 @@ Keep both keys in the password manager too. Changing either marks the recovery k
 
 **Reading documents (Gemini)** reads the governing documents for the setup wizard, scanned neighbor acknowledgment forms and PDF bank statements; it also drafts the Annual Board Letter. A person confirms everything it reads (D103).
 
-1. In Google AI Studio, create an API key for a Google Cloud project the association owns. Use terms that **do not use submitted data for training** (a paid tier or an agreement that says so) before sending real signed documents; until then leave the key empty and read forms by hand. The portal calls only the Gemini API (`generativelanguage.googleapis.com`, the "Generative Language API" in Google Cloud), so you can restrict the key to that one API in the Google Cloud console's credentials page.
+1. In Google AI Studio, create an API key for a Google Cloud project the association owns. Use terms that **do not use submitted data for training** (a paid tier or an agreement that says so) before sending real signed documents; until then leave the key empty and read forms by hand. The portal calls only the Gemini API (`generativelanguage.googleapis.com`, the "Generative Language API" in Google Cloud), so you can restrict the key to that one API in the Google Cloud console's credentials page. Once billing is on, a board member opens Finance → **Outside service costs** and presses **This key is on a paid Google plan**. Until then vendors' bills are not sent to Google and are entered by hand; bank statements, insurance pages, scanned documents and signed forms stop 14 days after the update that began asking, if the portal and its key were already in use then (My items and each page say until when); on a new portal, or once a key is saved or removed on Keys and connections, they wait at once. **It's on a free plan** stops them too. A new key asks again.
 2. Keys and connections → **Reading documents (Gemini)** → **Gemini API key**. The test asks Gemini to look up the model; nothing is sent.
 3. **AI model (Gemini)**: which model is used. Not a secret: **Change the model** keeps the saved key. Type a model id such as `gemini-flash-lite-latest` (letters, digits, dots, dashes and underscores, at most 64). **Test and save** must pass: a model Gemini does not know is refused ("Gemini has no model called ..."). **Use the default** removes the saved id (the server's `GEMINI_MODEL`, else the built-in default). The board is emailed with the old and new model. Same approval rule as the key.
 
@@ -423,11 +435,12 @@ The association's USPS **Business Customer Gateway** (BCG) login with **Informed
 
 ### 5.9 Text messages (Twilio)
 
-Urgent alerts as texts to owners who opted in with a texted code (adding a phone never opts in).
+Urgent alerts, dues reminders and payment messages as texts to owners who confirmed their number with a texted code and turned that type on (adding a phone never opts in).
 
-1. The association's Twilio account and a sending number that US carriers accept: an ordinary US number needs Twilio's **A2P 10DLC** registration, a toll-free number needs Twilio's toll-free verification. The portal does not check this; Twilio's console guides you through it.
+1. The association's Twilio account and a sending number that US carriers accept: an ordinary US number needs Twilio's **A2P 10DLC** registration, a toll-free number needs Twilio's toll-free verification. The portal does not check this; Twilio's console guides you through it. When it asks for the privacy policy and the terms, give your portal's address followed by `/texting/`: that page opens without signing in, before texts are switched on. Set the **Sign-in help contact** (Community settings) first, so the page says who to ask.
 2. Keys and connections → **Text messages (Twilio)**: **Account SID** (AC + 32 hex), **Auth token**, **Sending number** (+1... form), and optionally **Send the test text to** your own mobile (used for the test only, never saved). With Twilio's test credentials nothing is delivered.
 3. A board member: Features → **Urgent text messages**. The board sends urgent texts from the announcement form (Urgent texts).
+4. My profile then shows owners the sending number with **Add to contacts**: a contact card with the association's name, logo, the number, the portal's address and the board's email (the first email address in the Sign-in help contact, else in the letters' contact line).
 
 ### 5.10 Push notification keys (VAPID)
 
@@ -435,7 +448,7 @@ Urgent alerts as texts to owners who opted in with a texted code (adding a phone
 
 ### 5.11 Document seal certificate (D121)
 
-Seals every signed PDF so PDF readers show it has not changed. Without it, signed documents still complete with their certificate page, footers and fingerprints, but are not sealed.
+Seals every signed PDF so PDF readers show it has not changed. Without it, signed documents still complete with their footers, fingerprints and signing record, but are not sealed.
 
 - **Make a self-signed certificate**: made from the server's random source; a test seals a sample first. To have Adobe Reader show it as trusted, add the certificate to its trusted certificates once, comparing the SHA-256 fingerprint shown.
 - or **Upload a CA-issued certificate**: a PKCS#12 file (.p12 or .pfx) with the certificate, private key and issuer certificates, and its **File password** (used once, not kept).
@@ -452,11 +465,23 @@ Your Ubuntu Pro token (free for personal use, from ubuntu.com/pro/dashboard). Af
 
 ### 5.14 Allow live payments
 
-See section 5.3 step 7. "Not allowed" until the production portal is out of setup mode and the board has decided to go live. Switching it on is one sysadmin's with a fresh check, and the board is told; no second board member approves it. (Online payments (Stripe) explains a refused live key as "a sysadmin proposes, another board member approves": that wording is older than this rule.)
+See section 5.3 step 7. "Not allowed" until the production portal is out of setup mode and the board has decided to go live. Switching it on is one sysadmin's with a fresh check, and the board is told; no second board member approves it. While it is off, a saved live key is kept but never used: one-time payments, automatic payments and statement pay codes are all unavailable, and Finance → Online payments says why. Before switching it off again, note that a Stripe payment page an owner opened earlier stays payable for up to 24 hours, and the portal records nothing from Stripe while it is off.
 
 ### 5.15 Outside heartbeat (Checkly)
 
 An outside service that expects a ping from the portal every few minutes and emails you when the pings stop, so you hear about a stopped server even when it can't send email itself. In Checkly, create a Heartbeat monitor with a period of 5 minutes and a grace of 10 minutes, copy its ping URL (it starts with `https://`), paste it here and press **Test and save**. Only the background worker reads this URL, so it runs the test: it sends one ping (Checkly shows it at once); reload the page after a minute and press Save again with the same URL, as the page says. The background worker then pings every 5 minutes. **Last ping** on this page says Working, Waiting (saved, no ping yet), Late (no ping for over 15 minutes: the worker may be stopped) or Failing (the last ping was refused or timed out). The URL is masked once saved and only the worker reads it. Any service with a plain heartbeat URL works the same way.
+
+### 5.16 Outside service costs (Amazon's permission and Cloudflare's billing token)
+
+**Where:** System administration → **Outside service costs** (board members: Finance overview). It shows what each outside service costs this month and by month, and says where each figure comes from: **Billed** (the service's own figure), **Estimated** (the portal's count at the public price) or **Typed in**. Only the board can have a real monthly bill entered as an invoice there.
+
+- **Twilio**: nothing to set up. The saved Account SID and auth token read the bill.
+- **Amazon**: add `ce:GetCostAndUsage` to the portal's IAM user (section 5.2, step 4). If the page says Cost Explorer isn't switched on, open **Cost Explorer** once in the AWS billing console; figures appear about a day later. Amazon charges $0.01 each time its bill is read, so the portal reads once a week: about 5 cents a month.
+- **Cloudflare** (optional, free): in the Cloudflare dashboard create an **account API token** with one permission, **Account → Billing → Read**, and nothing else. On **Keys and connections → Cloudflare costs (billing token)** paste the account ID and the token and press **Test and save**. Only the background worker can read the token, so it runs the test. Don't reuse the token of the tunnel, the file store or anything else. The figure covers use above the free allowance, by Cloudflare's billing dates; type in the price of a fixed plan.
+- **Stripe**, **PostGrid** and **Gemini**: nothing to set up. PostGrid has no way to report its bill, so the page shows the estimate until the month's bill is entered on PostGrid's monthly bill.
+- **Anything else** (domain name, server, bank feed, a paid monitoring plan): add its price under **Prices you type in**. A yearly price is spread over 12 months.
+
+The bills are read every Monday morning; **Read the bills now** reads them at once (Amazon's at most once a day).
 
 ---
 
@@ -489,7 +514,7 @@ Real register files never go into the repository.
 
 **Where:** Board Mode → Association → **Homes and owners** → **Sign-ups** view. Use **Invite everyone not yet invited**, then **Remind those who haven't signed up** a few days later. Do this once email works (section 5.2), the wizard is done and a board member has opened mail to the community (section 4.3: while the hold is on, owners' invitations are held and never sent), so owners arrive at a finished portal. Invitations go only to the email on the person's record; owners with no email get a printable letter. An invitation grants nothing by itself: it only links a login to an existing person.
 
-For a go-live, use the **Roll-out** (Invitations, board only): send invitations in batches of 10 or 20 after previewing the email, under the daily limit set in the Setup guide → People and access (*Most invitation emails sent in one day*, default 40), and remind those who haven't signed up with one click after *invitations.reminder_days* (default 7). Owners with no email or a bouncing one get a printed letter with a one-time sign-up code and a QR code once the board switches on **Printed invitation letters** (Setup guide → Features or People and access); record the letters as mailed after posting them. My items and a Monday board email say how many owners haven't signed up after *invitations.board_nudge_days* (default 14). A sysadmin who is not on the board keeps the plain Invitations page (re-send and cancel) and never sees the roll-out (D9). Before a batch, check that outgoing email works (section 5.2): a failed relay leaves invitations queued, not lost.
+For a go-live, use the **Roll-out** (Invitations, board only): send invitations in batches of 10 or 20 after previewing the email, under the daily limit set in the Setup guide → People and access (*Most invitation emails sent in one day*, default 40), and remind those who haven't signed up with one click after *invitations.reminder_days* (default 7). Owners with no email or a bouncing one get a printed letter with a one-time activation code and a QR code once the board switches on **Printed invitation letters** (Setup guide → Features or People and access); record the letters as mailed after posting them. My items and a Monday board email say how many owners haven't signed up after *invitations.board_nudge_days* (default 14). A sysadmin who is not on the board keeps the plain Invitations page (re-send and cancel) and never sees the roll-out (D9). Before a batch, check that outgoing email works (section 5.2): a failed relay leaves invitations queued, not lost.
 
 ### 6.3 A second board member, a second sysadmin
 
@@ -505,7 +530,7 @@ For a go-live, use the **Roll-out** (Invitations, board only): send invitations 
 
 **How it works.**
 
-- 36 steps in seven sections: Your community (including Homes and owners); People and sign-in; Email and notices; Money: charges and payments; Money: books and planning; Running the community; Server extras (for the sysadmin); then Review. Seven steps carry a **Needed before opening** tag (community details, homes and owners, server and email, people, security level, the monthly charge, online payments); the rest keep working on their defaults until you reach them. The progress line reads "Needed before opening: N of 7 done · All steps: M of 36 done" and then "Ready to open" once the six are done. A step for a part switched off on the Features step is left out; Features is the last step of the first section: decide what is on, then set it up. Each rule step shows every setting with its default (grayed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations and a "confirm with counsel" note), and, after the Governing documents step, the value the portal read from your documents.
+- 36 steps in seven sections: Your community (including Homes and owners); People and sign-in; Email and notices; Money: charges and payments; Money: books and planning; Running the community; Server extras (for the sysadmin); then Review. Seven steps carry a **Needed before opening** tag (community details, homes and owners, server and email, people, security level, the monthly charge, online payments); the rest keep working on their defaults until you reach them. The progress line reads "Needed before opening: N of 7 done · All steps: M of 36 done" and then "Ready to open" once the six are done. A step for a part switched off on the Features step is left out; Features is the last step of the first section: decide what is on, then set it up. Each rule step shows every setting with its default (grayed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations), and, after the Governing documents step, the value the portal read from your documents.
 - **Save and next** records the step as completed; **Skip for now** records it as skipped; **Back** goes back. Leave a value empty to keep its default. Money is typed in dollars; percentages with a % after the box.
 - Every value can carry a **citation** (for example "Declaration Art. VI, §6.3"). Some values refuse to save without one (for example "majority" for decisions without a meeting needs the Bylaws section).
 - Saving goes through the same services as Community settings, Letters and certificates and Features, so every change is checked and audited. Progress is append-only.
@@ -536,7 +561,9 @@ The association's identity and the lines printed on letters and statements.
 
 Upload the Declaration, the Bylaws, the Rules and Regulations and any amendments (PDF, Word or plain text), or pick them from the document library. Each goes into the owners' "Governing documents" folder (check "Board only for now" to keep it private). Uploading a new version of a listed type adds a version.
 
-**With the Gemini key set** (section 5.6), the portal reads them in the background and proposes values for the later steps. Each proposal shows its article, page and quote, whether the quote was found in the text, and a confidence. **A proposal is never a rule until a board member confirms it** (Confirm, edit then Confirm, or Reject). "Confirm these N" is offered only for proposals with 80+ confidence whose quote was found. The step says the documents are sent to Google Gemini. Account recovery and server warning rules are never proposed. Without the key the step says reading needs it, and you type values by hand.
+**With the Gemini key set and confirmed as paid** (section 5.6), the portal reads them in the background and proposes values for the later steps. Each proposal shows its article, page and quote, whether the quote was found in the text, and a confidence. **A proposal is never a rule until a board member confirms it** (Confirm, edit then Confirm, or Reject). "Confirm these N" is offered only for proposals with 80+ confidence whose quote was found. The step says the documents are sent to Google Gemini. Account recovery and server warning rules are never proposed. Without that the step says what is missing, and you type values by hand.
+
+**Scanned documents** (D-SCAN-TEXT): a PDF that is a scan (pictures of printed pages, no text) is read in the background, twice: by the server's own text reader (Tesseract) and by Gemini. Its row then says "Reading the scanned pages", then either "Scanned pages read and checked" or "N lines to check against the page". **Check the lines** opens a list of the lines where the two readings disagree, each beside the page's picture with the differing words marked: choose the reading that matches the page, or type the line as printed. Until a line is checked, the help assistant, search and the amendment tools show "[line not checked yet]" in its place. A searchable copy of the PDF (same page pictures, hidden text added) becomes the document's next version, so owners can search the copy they download. Without a Gemini key confirmed as paid, or when Gemini is busy, the pages are read once and marked "read once, not compared"; **Read the scanned pages again** compares them later.
 
 ### Step 3. Branding (D126)
 
@@ -601,7 +628,7 @@ The board's adopted collection policy, each with its citation. Nothing has a def
 | Days given in a delinquency notice | 10 | Printed in the notices. |
 | Courtesy email day | blank (none) | A day of the month for a friendly reminder email. |
 
-The step shows the Act's lien rule (§ 5315, three years) and the Fair Debt Collection Practices Act and Fair Credit Extension Uniformity Act notes; have counsel review the policy and letters.
+The step shows the Act's lien rule (§ 5315, three years) and the Fair Debt Collection Practices Act and Fair Credit Extension Uniformity Act notes.
 
 ### Step 12. Online payments and automatic payments (features Online payments, Automatic payments, Bank feed; all off by default)
 
@@ -622,7 +649,7 @@ Equal shares per home (yes), the total above which owners must vote and the shar
 
 ### Step 15. Surplus and refunds (feature: Disbursements)
 
-How a year's surplus is returned (68 Pa.C.S. § 5313 applies unless the Declaration says otherwise; confirm with counsel): split in proportion to what each owner paid (default) or equally per home; the credit stays with the home (default) or goes to the account that paid (a seller); whether shares may be paid by check (default no); the disbursement total needing a second approval (preset); and the year-end reserve rules (propose crediting the reserve above the board's minimum to the homes, default yes; the operating cash floor kept back from the sweep; the margin above the minimum before a credit is proposed, default 10%).
+How a year's surplus is returned (68 Pa.C.S. § 5313 applies unless the Declaration says otherwise): split in proportion to what each owner paid (default) or equally per home; the credit stays with the home (default) or goes to the account that paid (a seller); whether shares may be paid by check (default no); the disbursement total needing a second approval (preset); and the year-end reserve rules (propose crediting the reserve above the board's minimum to the homes, default yes; the operating cash floor kept back from the sweep; the margin above the minimum before a credit is proposed, default 10%).
 
 ### Step 16. Interest, forecast, legal, projects and claims
 
@@ -648,7 +675,8 @@ Each is an optional feature, off by default (Interest on overdue balances, Cash-
 | Suggest a coding rule after this many lines coded the same way | 3 |
 | Federal tax rate on taxable income (Form 1120-H) | 30% |
 | Expense accounts that are not spending on association property | 6400 6900 |
-| Categories reported on 1099-MISC instead of 1099-NEC | blank |
+| Categories reported on 1099-MISC box 1 (rents) | blank |
+| Categories reported on 1099-MISC box 3 (other income) | blank |
 
 Then the linked pages (see [finance.md](finance.md#accounting-setup)): **Bank accounts and funds**, **Bank categories and rules**, **Month and year close**, **Reporting basis** (accrual by default, D138), **Expense and income lines**, **Accounts for owner charges** (Accounting setup; a new install posts other owner charges to 4910), **Audit export**.
 
@@ -666,7 +694,7 @@ The daily financial checks: look-back period, duplicate-invoice window, how soon
 
 The onboarding link's life (14 days, 1 to 60), the least general liability and auto liability insurance (each $1,000,000 by default), how long W-9s are kept after the last 1099 year (4, at least 3). Links: **Vendor requirements and terms**, **W-9 retention**. Needs the **vendor document key** (section 5.7).
 
-The 1099 threshold ($2,000 by default; flags vendors on the 1099 worksheet, the treasurer decides) and the expense categories reported on Form 1099-MISC instead of 1099-NEC are on this step.
+The 1099 threshold ($2,000 by default; flags vendors on the 1099 worksheet, the treasurer decides) and the expense categories reported on Form 1099-MISC (rents in box 1, other income in box 3) instead of 1099-NEC are on this step.
 
 ### Step 21. Architectural review
 
@@ -712,7 +740,7 @@ Every decision on one page. Anything still at its default or missing a citation 
 
 ## 8. System administration
 
-**Where:** Board Mode → Server → **System administration** (right under System administration; also a button on System administration). Sysadmins start tasks; the board reads the history on the Sysadmin activity log.
+**Where:** Board Mode → Server → **System administration** (the first line of the group). Sysadmins start tasks; the board reads the history on the Sysadmin activity log.
 
 The portal only records the request; the server's agent (every minute) runs the fixed command for it. **One task runs at a time.** When a task finishes, the requester and the sysadmins are emailed the result. If the page says "Tasks will not run right now", the agent has not reported for five minutes: see section 9.4 (Repair).
 
@@ -760,6 +788,19 @@ Kits made from 0.53.0 on state the ids (one-way fingerprints, never the keys) of
 
 System administration and My items say when the kit is out of date.
 
+#### 8.4.1 Emergency sheet
+
+**Where:** System administration → Backups and recovery → **Emergency sheet** (also from Recovery kit).
+
+One sheet of paper, both sides, for a sealed envelope that a second board member can also reach. It says how to get back in when nobody can sign in, when the sysadmin is gone, when the portal doesn't open, and when the server is lost, with the exact commands to type.
+
+1. Make a current recovery kit first: the sheet names the newest one.
+2. **Print emergency sheet** downloads a numbered PDF. Print it on both sides.
+3. Fill in the lines on the back by hand: **where** each login is kept and who can open it. Never write a password on it. The portal never asks for, prints or stores these.
+4. Seal it, destroy the old sheet, reload the page and press **No. ... is in the envelope**. A board member can do this too.
+
+**Keeping it right.** The portal compares the sheet with what it would print today: its address, the sysadmins and their sign-in emails, the recovery kit, the outside services in use, and the steps and commands. When something changes, it emails the sysadmins and the board, and System administration keeps saying the sheet is out of date until a new one is confirmed in the envelope. Printing alone does not clear it. A new release by itself does not make a sheet out of date. Every 6 months it asks someone to open the envelope and confirm the handwritten part, which the portal can't see: **I checked no. ..., it is all still right**.
+
 ### 8.5 File store
 
 **Where:** System administration → **File store**. After saving the R2 keys (section 5.12):
@@ -789,11 +830,13 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 | **Re-apply host security** | Re-runs the hardening: security updates, auditd, AIDE, Falco, the outbound firewall. Safe to repeat. | Confirm |
 | **Run the health checks** | Runs every check now and emails sysadmins about changes. | Confirm |
 | **Send a test alert** | A harmless alert through the server's own alert path to every sysadmin. Once per 10 minutes. | Confirm |
-| **Restart the portal** (System administration → Restart the portal) | Stops and starts web and worker; up to a minute down. At most once every 10 minutes. | Fresh check, confirmation page |
+| **Restart the portal** (System administration → Restart the portal) | Stops and starts web and worker, and starts the tunnel when it is stopped or a newer connector is installed; up to a minute down. At most once every 10 minutes. | Confirmation page |
 | **Restart the server** | The whole server, now or tonight, for kernel updates. Never during a backup, restore or update. | Fresh check, type **RESTART** |
 | **Disconnect an extra tunnel container** | Removes Cloudflare connectors that are not the portal's own. | Confirm |
 | **Repair the update agent** / **Repair the health check timer** (System administration → Repair) | Re-installs either one; when the agent is stopped, the health timer picks the request up. | Confirm |
 | **Reseed with demo data** (Site settings → Demo data; test portals only) | Replaces everything with a fictional dataset after a backup; real logins are kept. | Type **RESEED** |
+
+**When someone is using the portal** (D-BUSY): Restart the server, Restart the portal and Install now say how many people used the portal in the last 10 minutes, what type of member each is (board member, manager, committee member, owner, tenant and so on; never a name) and whether a live meeting is in progress. To go ahead anyway, check the box above the button; to spare them, choose tonight (Restart the server, Install now) or come back at a quieter time (Restart the portal). If more people arrive after you opened the page, it asks once more. You are not counted yourself, and the page says when you are also signed in on another phone or computer. A page left open that only refreshes itself does not count as use. Restarts and updates scheduled for tonight go ahead without asking.
 
 ### 8.8 Updates and release notes (D25, D38, D141)
 
@@ -803,7 +846,7 @@ Both buttons first open **Review the release notes**: the installed and the new 
 
 #### Install new releases automatically: test systems only (D-AUTOINSTALL)
 
-**Where:** on the POC or the test box only (never the production site: there the switch does not exist, and the server ignores it and turns it off), System administration's Version tile or System administration' Portal update card → **Install new releases automatically**.
+**Where:** on the POC or the test box only (never the production site: there the switch does not exist, and the server ignores it and turns it off), the Portal update card on System administration → Updates → **Install new releases automatically**.
 
 With it on, each new release installs by itself within about 15 minutes of being released (the server's next update check; **Check now** makes it sooner), the one on offer when you switch it on included (unless it was already tried). It is the same install as **Install now**: the result is emailed to the sysadmins (saying it was automatic) and shown on System administration. Only releases are installed, never unreleased code, and a server running a preview is left alone. The release notes are not shown first, so read them on System administration afterwards and do any "Action needed" steps.
 
@@ -811,7 +854,7 @@ If an automatic install fails, System administration shows **Last update failed*
 
 #### Use preview: the next release on a test system (D198)
 
-**Where:** on the POC or the test box only (never the production site: there the button does not exist and the server refuses it too), System administration's Version tile or System administration' Portal update card → **Use preview**, when a preview of the next release has been published. A preview is the next release's combined code, published while its full test suite still runs, so you can try it before it is released.
+**Where:** on the POC or the test box only (never the production site: there the button does not exist and the server refuses it too), the Portal update card on System administration → Updates → **Use preview**, when a preview of the next release has been published. A preview is the next release's combined code, published while its full test suite still runs, so you can try it before it is released.
 
 The page shows the preview the server found by itself (nobody types a branch or a version): its version and preview number, its build, when the server's update check first found it, and the draft release notes. Read the warning: **A preview may change before release. Take a backup first.** (the **Back up now** link is beside it). A preview may also change the database the way the release will; going back keeps those changes, so restore a backup if the release cannot work with them. Confirm with your passkey or authenticator app, check the box and press **Use preview**. The board is emailed. As the Approval rules page says (row "Use a preview of the next release on a test system", one sysadmin to start), it starts within a minute; if the board tightened that row, another sysadmin or a board member who did not ask approves it first on the task's page.
 
@@ -867,7 +910,7 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 | **Files waiting for a malware scan** | A file has waited over 30 minutes (it cannot be downloaded until scanned). | Fix the scanner, then **Scan waiting files now**. |
 | **Server errors** | 20 or more server errors in the last hour. | Read Recent server errors (plain words with the technical line); Clear once fixed. |
 | **Background jobs** | A job failed in a day, retried over 3 times, ran over 45 minutes, or waited over 20. | Read the job names; Restart the portal; Clear once fixed. |
-| **Outgoing email** | A send failed in the last day, or SMTP2Go or Amazon SES is chosen but not set up. | Keys and connections → the email service → Test; Clear once fixed. |
+| **Outgoing email** | A send failed in the last day, SMTP2Go or Amazon SES is chosen but not set up, or Amazon SES is failing and SMTP2Go, the backup, is sending. | Keys and connections → the email service → Test; Clear once fixed. While the backup sends, it ends by itself once Amazon SES takes email again. |
 | **Email delivery reports** (SMTP2Go or Amazon SES only) | An hour of failed reads. | SMTP2Go: the key needs the Activity permission. SES: the IAM policy needs sqs:ReceiveMessage and sqs:DeleteMessage on the queue, and the queue URL must be in the SES region. |
 | **Email usage** (only with a limit) | Today's or this month's email is at 80% or more of its limit (the board was emailed). Nothing is stopped. | Check the provider's plan; raise the limit on System administration → Email if the plan allows more. |
 | **Bounce mailbox** | Two hours without a good read. | Keys and connections → Bounce mailbox → Test. |
@@ -885,7 +928,7 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 | **Monthly assessment posting** (only when automatic) | A month's charge was not posted. | A board member posts it on Owner accounts. |
 | **Demo data** | Demo loading is switched on in production. | Switch `SEED_DEMO_ALLOWED` off on the server at once. |
 | **USPS tracking** | USPS refuses the sign-in, refuses every letter, or no check worked for a day. | Keys and connections → USPS → Test; check the Mailer ID. |
-| **Provider tests** (one per configured provider: Outgoing mail, Delivery reports, Bounce mailbox, Stripe, Bank feed, File store, Malware scanner, Gemini, USPS, Off-site backup bucket) | The hourly test of that provider failed. | **Test providers now**; fix that service on Keys and connections. |
+| **Provider tests** (one per configured provider: Outgoing mail, Delivery reports, Bounce mailbox, Stripe, Bank feed, File store, Malware scanner, Gemini, USPS, Off-site backup bucket, Weather) | The hourly test of that provider failed. | **Test providers now**; fix that service on Keys and connections. |
 
 ### 9.2 Incidents
 
@@ -904,6 +947,12 @@ When neither the update agent nor the health check timer has reported, System ad
 **What the warning means.** *Storage and database growth* on System administration fits a line through the last 90 days of disk use and says when, at that rate, the disk is full. Each update builds a new copy of the portal's program on the server. Before 0.88.0 the older copies and Docker's build cache were never removed, so a week with many releases could add gigabytes while the database grew by megabytes (measured: about 50 MB per release that changes only code, about 360 MB when a Python package changes, more on the weekly base-image refresh). The estimate then read "Disk full in about 27 days" on a server holding 71 MB of data.
 
 **Since 0.88.0** every update, once the new version is running and healthy, removes what earlier updates left: older portal images (the one running and the one before it, tagged `oak-creek-portal:previous`, are always kept; the previous one is kept so a sysadmin can go back to it by hand on the server, as there is no Server task for going back yet) and the build cache beyond 2 GB (a cap: the clean-up asks this server's Docker for it with `docker buildx prune --max-used-space` where that option exists, else `docker builder prune --keep-storage`, and never `--reserved-space`, which in newer Docker means "always keep at least this much"). **The build-cache trim is server-wide:** Docker's build cache is shared by everything that builds on the server, so it can remove unused build cache of other projects too. It is only a cache and is rebuilt when needed, and image removal is limited to the portal's own labeled images. The portal's server is meant to be dedicated to the portal; if it also hosts other projects, know this before running it. If Docker refuses the trim, the clean-up still finishes and the task's result says why in plain words (for example "build cache NOT trimmed (Docker is not reachable)"; Docker's own message goes to the server's log only). It never touches the database, uploaded files, backups, the pinned images of Postgres, ClamAV, the tunnel or the file store, or anything another project put on the server. Days when an update or a clean-up freed space are left out of the estimate (the card says how many), so freed space does not hide growth; growth on update days still counts, so an update that leaves more behind shows.
+
+**Before going back to a version older than 0.158.0 once letters are mailed live**: that version doesn't know a letter whose answer from the mail service never came, and would let it be sent again. First check PostGrid's dashboard for the letters marked unconfirmed under Paper mail and settle each one. Going back to a version older than 0.164.0, also open every signed board letter not yet mailed and settle what its page says about PostGrid: that version forgets a send that was never answered.
+
+**Before going back to a version older than 0.163.0**: empty the `PAYMENTS_LIVE_ALLOWED` line in the server's `.env` if it says `true`. That version goes by that line first, so a live Stripe key saved ahead could start taking real payments although Allow live payments is off. Set-up never writes `true` there; only a person could have.
+
+**Before going back to a version older than 0.146.0**: turn off **Pay codes on statements** (Setup guide → Features) and wait until the payments people began with a code are finished: a day for the pay page, several business days for a bank payment. That version doesn't know a payment with no login behind it: it reports one as a mismatch to the board and does not record it by itself.
 
 **On demand:** System administration → **Free disk space** (sysadmins; under *Updates, restarts and repairs*). It runs the same clean-up through the update agent and shows how much space it freed. No fresh sign-in check: it removes only things the next update rebuilds, and the portal keeps running. Audited like every server task.
 
@@ -964,7 +1013,7 @@ Work through it with the board before real owners, real data or live payments.
 **People and rules:**
 
 - [ ] At least two board members and two sysadmins with two-step sign-in; My items shows no "only you can act" warnings.
-- [ ] Every wizard step completed and the Review finished; values flagged as defaults or missing citations reviewed with counsel where the law section says so.
+- [ ] Every wizard step completed and the Review finished; values flagged as defaults or missing citations reviewed.
 - [ ] Audit IP retention (`AUDIT_IP_RETENTION_DAYS`, 365 by default) confirmed with counsel.
 - [ ] Owners' sign-in help contact set; spare hardware security keys ready for owners who need them.
 - [ ] Initial setup mode off.
@@ -972,7 +1021,7 @@ Work through it with the board before real owners, real data or live payments.
 **Before live payments:**
 
 - [ ] The association's own Stripe account, secured; card-network surcharge notice given 30 days before; counsel approved the disclosure; surcharge rule recorded with its citation.
-- [ ] Allow live payments, then the live restricted key.
+- [ ] The live restricted key saved, and Allow live payments switched on last.
 - [ ] Stripe's own payment receipts off (the portal sends receipts).
 
 **Before the first real vote:** the deployed version is current (System administration → Version) and the board has tested a secret ballot on a test portal.
@@ -989,6 +1038,7 @@ The portal is reached only through Cloudflare. Whoever manages the Cloudflare ac
 | Zone → Zone WAF: Edit | the managed ruleset, the custom rules and the rate limit |
 | Zone → Cache Rules: Edit | never cache the portal's pages |
 | Zone → Single Redirect: Edit | send www to the apex (older tokens call it Dynamic URL Redirects) |
+| Zone → Config Rules: Edit | let the Claude connector's addresses skip the browser check (production only) |
 | Zone → Page Shield: Edit | continuous script monitoring (lists the scripts pages load; blocks nothing) |
 | Zone → Bot Management: Edit | production zone: block AI crawlers (Bot Fight Mode is only read) |
 | Account → Cloudflare Tunnel: Edit | deployment day only: add the portal's hostnames to the production tunnel |
@@ -1021,7 +1071,7 @@ The portal's own sign-in, second factors and permissions apply as always; Cloudf
 
 This is for the person who keeps the portal's code (the repository owner), not for running the portal. The test job of the repository's checks runs on your Windows PC, inside WSL (Ubuntu 24.04), through a GitHub Actions self-hosted runner with the label `hoa-local`. It runs the whole suite as one job spread over every core, instead of two halves on GitHub's smaller machines, and uses none of the repository's Actions minutes.
 
-**What runs there.** Pull requests from branches of this repository, the weekly full run (Sundays 03:17 UTC), runs started by hand on main, and the Simulation started by hand on main (0.61.0; one to three hours for 18 months, about 15 minutes for two, and pull-request tests wait behind it). Runs started by hand on any other branch go to GitHub's machines. Never a pull request from a fork, never one from Dependabot, and never one that changes pinned dependencies (the requirements files, package files, a Dockerfile's base image or the workflows), whoever made it: new package versions are tried on GitHub's machines, not on your PC. Everything else (lint, the image scan, the page crawl, the secret scans, the final `ci-result`) stays on GitHub.
+**What runs there.** Pull requests from branches of this repository, the weekly full run (Sundays 03:17 UTC), runs started by hand on main, and the Simulation started by hand on main (0.61.0; one to three hours for 18 months, about 15 minutes for two, and pull-request tests wait behind it). After each merge to main one short job, "test template", keeps the prepared test database up to date (up to about 10 minutes). Runs started by hand on any other branch go to GitHub's machines. Never a pull request from a fork, never one from Dependabot, and never one that changes pinned dependencies (the requirements files, package files, a Dockerfile's base image or the workflows), whoever made it: new package versions are tried on GitHub's machines, not on your PC. Everything else (lint, the image scan, the page crawl, the secret scans, the final `ci-result`) stays on GitHub.
 
 **The off-switch.** In the repository on GitHub: Settings → Secrets and variables → Actions → Variables → New repository variable, name `LOCAL_RUNNER`, value `off`. From the next run on (re-run a check to use it now) the tests go back to GitHub's runners in four shards. Delete the variable, or set it to anything else, to use the PC again. Use it when the PC will be off or busy: while the runner is not connected, a test job waits in the queue (GitHub cancels it after a day and `ci-result` then fails).
 
@@ -1033,7 +1083,9 @@ This is for the person who keeps the portal's code (the repository owner), not f
 2. Give it a WSL distribution of its own (recommended), not just a user of its own: in a default WSL install every Linux user can read and change your Windows drives under `/mnt/c` and start Windows programs (`powershell.exe`, `cmd.exe`) that run as you, and membership of the `docker` group is as good as root inside the distribution. So a separate Linux user alone does not keep code from a test run away from your Windows profile, browser data or SSH keys. Make the runner's distribution with no way out to Windows (see "A distribution of its own for the runner" below), give it a user that has no copy of your personal files, Docker (Docker Engine in that distribution; Docker Desktop's WSL integration would bring the Windows side back in, so leave it off for this distribution) and membership of the `docker` group.
 3. Install what the tests use, so none of them is skipped on your PC that would run on GitHub: `sudo apt-get install -y git curl postgresql-client shellcheck nodejs gnupg openssl util-linux coreutils python3`. Python 3.13 itself comes from the workflow (setup-python).
 4. Recommended: in the runner folder's `.env` file add `AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache` (create that folder, owned by the runner's user) before the first run. setup-python's Python is built for that folder; elsewhere it starts only with the library path the workflow sets for it. The tests no longer depend on this (they pass the library path on to the scripts they run), but other tools may.
-5. Register the runner for this repository (Settings → Actions → Runners → New self-hosted runner, Linux x64) with the extra label `hoa-local`, and run it as a service so it starts with WSL. Only one runner with that label: the job's database listens on `127.0.0.1:55432` (never on your network, and not 5432, so a Postgres of your own is left alone). The nightly walkthrough has a runner of its own (label `hoa-walk`, see "A second runner for the nightly walkthrough" below): it is separate from this one, so the tests never wait behind the walk, and its database has no port on your PC at all (it lives on the walk job's own network).
+5. Register the runner for this repository (Settings → Actions → Runners → New self-hosted runner, Linux x64) with the extra label `hoa-local`, and run it as a service so it starts with WSL. Two runners with that label at most (your choice, 2026-12-21; see "A second test runner" below): each job's database gets a free port of its own, picked by Docker on `127.0.0.1` (never on your network, and never 5432, so a Postgres of your own is left alone), so two runs side by side never meet. The nightly walkthrough has a runner of its own (label `hoa-walk`, see "A second runner for the nightly walkthrough" below): it is separate from this one, so the tests never wait behind the walk, and its database has no port on your PC at all (it lives on the walk job's own network).
+
+**A second test runner (owner, 2026-12-21).** One test run already keeps every core busy, so a second `hoa-local` runner does not make a run faster: two runs side by side share the cores and each takes longer (about 65 to 70 minutes instead of 40). It helps when several runs are queued (about 15 to 20% more runs an hour) and lets a run whose first, quick tests fail report in minutes instead of waiting behind another run. A third adds nothing. Install it like the first (steps 1 to 5, its own folder such as `~/actions-runner-2` and its own name), preferably in the runner's own distribution (`hoa-runner`, below). Each runner keeps its own migrated test template and its own list of last failures beside its checkouts; to share them between two runners in the same distribution, add `HOA_CI_STATE_DIR=<one folder of the runner's user>` to both runner folders' `.env` files and restart them. A release pull request's record of its last full run and its last failures reach the other runner by themselves (GitHub's cache), also between two distributions, when both have the same `zstd` (`sudo apt-get install -y zstd` in each; without it on one of them a fix push there runs the whole suite). Each run's database has a Docker network of its own (a small range in 10.231.0.0/16), so two test runs in two distributions, each with its own Docker, never reach each other's database. The walk and the simulation still take their network from Docker's usual ranges. To go back to one, stop and remove the second runner's service (`sudo ./svc.sh stop`, `sudo ./svc.sh uninstall`, then `./config.sh remove`).
 
 **Keeping the PC ready and fast (owner, 2026-12-08).**
 

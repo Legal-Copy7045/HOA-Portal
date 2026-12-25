@@ -20,15 +20,19 @@ class BrokenTransport(BaseEmailBackend):
 
 
 def test_login_code_with_mail_down_is_a_friendly_page(client, settings):
+    """#407: the code goes after the answer, so a mail outage looks the same for an address
+    with a login and one without; the page itself warns once other mail has failed too."""
     settings.EMAIL_BACKEND = "core.email.RedirectingBackend"
     settings.EMAIL_TRANSPORT_BACKEND = "accounts.tests.test_login_polish.BrokenTransport"
     user = make_member(lots=[LotFactory()])
-    response = client.post("/accounts/login/code/", {"email": user.email})
-    assert response.status_code == 503
-    assert (
-        b"couldn&#x27;t send the email" in response.content or b"couldn't send" in response.content
-    )
-    assert user.email.encode() not in response.content
+    answers = {
+        (answer.status_code, answer["Location"])
+        for answer in (
+            client.post("/accounts/login/code/", {"email": email})
+            for email in (user.email, "nobody@example.com")
+        )
+    }
+    assert answers == {(302, "/accounts/login/code/confirm/")}
     email_check = {r.key: r for r in health.run_checks()}["email"]
     assert not email_check.ok
 

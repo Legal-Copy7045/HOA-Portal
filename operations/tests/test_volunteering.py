@@ -259,10 +259,68 @@ def test_a_trade_is_not_accepted_once_sign_up_closes(activity, owner, neighbor, 
     vol.take(theirs, actor=neighbor)
     swap = vol.ask_swap(mine, target_turn=theirs, actor=owner)
     vol.set_state(activity, state="closed", actor=chair)
-    with pytest.raises(vol.VolunteerError, match="closed"):
+    with pytest.raises(vol.VolunteerError, match=r"closed|ended"):
         vol.answer_swap(swap, accept=True, actor=neighbor)
     mine.refresh_from_db()
     assert mine.holder == _person(owner)
+
+
+def test_closing_sign_up_ends_waiting_offers_and_trades(activity, owner, neighbor, chair):
+    """#482 SIR-6003: they never come back to life when sign-up opens again."""
+    _ready(owner, neighbor)
+    mine, theirs, offered = vol.turns(activity)[1:4]
+    vol.take(mine, actor=owner)
+    vol.take(offered, actor=owner)
+    vol.take(theirs, actor=neighbor)
+    trade = vol.ask_swap(mine, target_turn=theirs, actor=owner)
+    offer = vol.ask_swap(offered, actor=owner)
+    vol.set_state(activity, state="closed", actor=chair)
+    for swap in (trade, offer):
+        swap.refresh_from_db()
+        assert swap.state == SwapState.WITHDRAWN and swap.decided_by == chair
+    vol.set_state(activity, state="open", actor=chair)
+    with pytest.raises(vol.VolunteerError):
+        vol.answer_swap(trade, accept=True, actor=neighbor)
+    with pytest.raises(vol.VolunteerError):
+        vol.take_offer(offer, actor=neighbor)
+
+
+def test_an_offer_left_from_before_the_update_ends_when_sign_up_opens(
+    activity, owner, neighbor, chair
+):
+    """Sign-up closed before 0.176.0 kept its offers; the turns are locked before them."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    _ready(owner, neighbor)
+    turn = vol.turns(activity)[1]
+    vol.take(turn, actor=owner)
+    offer = vol.ask_swap(turn, actor=owner)
+    type(activity).objects.filter(pk=activity.pk).update(state="closed")
+    with CaptureQueriesContext(connection) as seen:
+        vol.set_state(activity, state="open", actor=chair)
+    offer.refresh_from_db()
+    assert offer.state == SwapState.WITHDRAWN
+    sql = [q["sql"] for q in seen]
+    locked = [i for i, q in enumerate(sql) if "FOR UPDATE" in q and "volunteerturn" in q]
+    ended = [i for i, q in enumerate(sql) if q.startswith("UPDATE") and "volunteerswap" in q]
+    assert locked and ended and locked[0] < ended[0]
+
+
+def test_a_request_made_while_sign_up_closes_reads_the_locked_activity(activity, owner, neighbor):
+    """An offer in the same moment as the close never outlives it."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from operations.models import VolunteerActivity
+
+    _ready(owner, neighbor)
+    mine = vol.turns(activity)[1]
+    vol.take(mine, actor=owner)
+    with CaptureQueriesContext(connection) as seen:
+        vol.ask_swap(mine, actor=owner)
+    locks = [q["sql"] for q in seen if "FOR NO KEY UPDATE" in q["sql"] or "FOR UPDATE" in q["sql"]]
+    assert VolunteerActivity._meta.db_table in locks[0] and "FOR NO KEY UPDATE" in locks[0]
 
 
 def test_crossed_trades_lock_the_turns_in_one_order(activity, owner, neighbor, monkeypatch):
@@ -492,6 +550,7 @@ def test_taking_through_the_page_asks_for_the_terms_first(activity, owner, clien
             "agree": "1",
             "adult": "1",
             "typed_name": "Pat Example",
+            "version": vol.current_terms().version,
             "next": f"/volunteer/{activity.pk}/",
         },
     )
@@ -758,3 +817,414 @@ def test_the_form_offers_the_names_setting(chair, activity, client):
     client.force_login(chair)
     page = client.get(reverse("volunteer_edit", args=[activity.pk])).content.decode()
     assert "Show volunteers&#x27; names to neighbors" in page or "Show volunteers' names" in page
+
+
+# --- Catch-up #305 and #309 (stand-in review and CodeRabbit on PR 306) -------------------------
+
+
+def _done(turn, actor, day=datetime.date(2026, 6, 24)):
+    with time_machine.travel(_at(day), tick=False):
+        return vol.mark_done(
+            turn, done_on=day, covered=["Common lawn"], photos=[_jpeg()], actor=actor
+        )
+
+
+def test_a_turn_marked_done_keeps_its_holder(activity, owner, neighbor, chair):
+    _ready(owner, neighbor)
+    turn, other = vol.turns(activity)[0], vol.turns(activity)[3]
+    vol.take(turn, actor=owner)
+    vol.take(other, actor=neighbor)
+    swap = vol.ask_swap(other, target_turn=turn, actor=neighbor)
+    _done(turn, owner)
+    with pytest.raises(vol.VolunteerError, match="marked done"):
+        vol.back_out(turn, actor=owner)
+    with pytest.raises(vol.VolunteerError, match="marked done"):
+        vol.assign(turn, person=_person(neighbor), actor=chair)
+    with pytest.raises(vol.VolunteerError, match="marked done"):
+        vol.assign(turn, person=None, actor=chair)
+    # Marking it done ended the waiting trade (stand-in SIR-501).
+    with pytest.raises(vol.VolunteerError, match="ended"):
+        vol.answer_swap(swap, accept=True, actor=owner)
+    turn.refresh_from_db()
+    assert turn.holder == _person(owner)
+
+
+def test_a_done_turn_is_never_offered_or_taken_from_an_offer(activity, owner, neighbor):
+    _ready(owner, neighbor)
+    turn = vol.turns(activity)[1]
+    vol.take(turn, actor=owner)
+    offer = vol.ask_swap(turn, actor=owner)
+    _done(turn, owner, datetime.date(2026, 6, 27))
+    with (
+        time_machine.travel(_at(datetime.date(2026, 6, 27)), tick=False),
+        pytest.raises(vol.VolunteerError, match="ended"),
+    ):
+        vol.take_offer(offer, actor=neighbor)
+    with pytest.raises(vol.VolunteerError, match="marked done"):
+        vol.ask_swap(turn, actor=owner)
+
+
+def test_a_runner_puts_themselves_only_on_an_open_turn_within_the_fair_share(chair, grounds, owner):
+    a = vol.create_activity(values=_values(grounds, fair_share_max=1), actor=chair)
+    vol.set_state(a, state="open", actor=chair)
+    _ready(owner, chair)
+    first, second, third = vol.turns(a)[:3]
+    vol.take(first, actor=owner)
+    with pytest.raises(vol.VolunteerError, match="Someone holds"):
+        vol.assign(first, person=_person(chair), actor=chair)
+    vol.assign(second, person=_person(chair), actor=chair)
+    with pytest.raises(vol.VolunteerError, match="fair share"):
+        vol.assign(third, person=_person(chair), actor=chair)
+    first.refresh_from_db()
+    assert first.holder == _person(owner)
+
+
+def test_fair_share_counts_one_take_at_a_time(chair, grounds, owner, monkeypatch):
+    from core import locks
+
+    a = vol.create_activity(values=_values(grounds, fair_share_max=2), actor=chair)
+    vol.set_state(a, state="open", actor=chair)
+    _ready(owner)
+    keys = []
+    real = locks.lock
+    monkeypatch.setattr(locks, "lock", lambda *k: keys.append(k) or real(*k))
+    vol.take(vol.turns(a)[0], actor=owner)
+    assert ("volunteer_fair_share", f"{a.pk}:{_person(owner).pk}") in keys
+
+
+def test_opening_or_closing_checks_the_runner_again_on_the_locked_activity(
+    activity, chair, monkeypatch
+):
+    seen = []
+    real = vol.require_runs
+    monkeypatch.setattr(vol, "require_runs", lambda u, a: seen.append(a.pk) or real(u, a))
+    vol.set_state(activity, state="closed", actor=chair)
+    assert seen == [activity.pk, activity.pk]
+
+
+def _lock_order(monkeypatch):
+    order = []
+    turn, swap = vol._locked_turn, vol._locked_swap
+    monkeypatch.setattr(vol, "_locked_turn", lambda t: order.append("turn") or turn(t))
+    monkeypatch.setattr(vol, "_locked_swap", lambda s: order.append("swap") or swap(s))
+    return order
+
+
+def test_swaps_lock_the_turns_before_the_swap(activity, owner, neighbor, chair, monkeypatch):
+    _ready(owner, neighbor, chair)
+    mine, theirs, spare = vol.turns(activity)[1:4]
+    vol.take(mine, actor=owner)
+    vol.take(theirs, actor=neighbor)
+    vol.take(spare, actor=owner)
+    trade = vol.ask_swap(mine, target_turn=theirs, actor=owner)
+    offer = vol.ask_swap(spare, actor=owner)
+    order = _lock_order(monkeypatch)
+    vol.answer_swap(trade, accept=True, actor=neighbor)
+    assert order == ["turn", "turn", "swap"]
+    order.clear()
+    vol.take_offer(offer, actor=chair)
+    assert order == ["turn", "swap"]
+
+
+def test_withdrawing_locks_the_turn_before_the_swap(activity, owner, monkeypatch):
+    _ready(owner)
+    turn = vol.turns(activity)[1]
+    vol.take(turn, actor=owner)
+    offer = vol.ask_swap(turn, actor=owner)
+    order = _lock_order(monkeypatch)
+    vol.withdraw_swap(offer, actor=owner)
+    assert order == ["turn", "swap"]
+
+
+def test_a_deadline_that_passed_while_waiting_for_the_lock_ends_the_request(
+    activity, owner, neighbor, monkeypatch
+):
+    _ready(owner, neighbor)
+    mine, theirs = vol.turns(activity)[1], vol.turns(activity)[2]
+    vol.take(mine, actor=owner)
+    vol.take(theirs, actor=neighbor)
+    trade = vol.ask_swap(mine, target_turn=theirs, actor=owner)
+    real = vol._locked_swap
+    late = _at(datetime.date(2026, 6, 29), 2)
+
+    def _waited(swap):
+        traveller.start()  # the deadline passes while the locks are awaited
+        return real(swap)
+
+    traveller = time_machine.travel(late, tick=False)
+    monkeypatch.setattr(vol, "_locked_swap", _waited)
+    try:
+        with pytest.raises(vol.VolunteerError, match="ended"):
+            vol.answer_swap(trade, accept=True, actor=neighbor)
+    finally:
+        traveller.stop()
+    mine.refresh_from_db()
+    assert mine.holder == _person(owner)
+
+
+def test_a_trade_waits_for_the_asker_to_accept_newer_terms(activity, owner, neighbor, board):
+    _ready(owner, neighbor)
+    mine, theirs = vol.turns(activity)[1], vol.turns(activity)[2]
+    vol.take(mine, actor=owner)
+    vol.take(theirs, actor=neighbor)
+    trade = vol.ask_swap(mine, target_turn=theirs, actor=owner)
+    vol.adopt_terms(title="Volunteer terms", summary="Short", body="Version two", actor=board)
+    _ready(neighbor)
+    with pytest.raises(vol.VolunteerError, match="latest volunteer terms"):
+        vol.answer_swap(trade, accept=True, actor=neighbor)
+    _ready(owner)
+    vol.answer_swap(trade, accept=True, actor=neighbor)
+    mine.refresh_from_db()
+    assert mine.holder == _person(neighbor)
+
+
+def test_a_failed_mark_done_leaves_no_photo_file(activity, owner, monkeypatch):
+    from documents import attachments
+
+    _ready(owner)
+    turn = vol.turns(activity)[0]
+    vol.take(turn, actor=owner)
+    names = []
+    real = attachments.attach
+
+    def _second_fails(obj, file, **kw):
+        if names:
+            raise RuntimeError("storage went away")
+        made = real(obj, file, **kw)
+        names.append((made.file.storage, made.file.name))
+        return made
+
+    monkeypatch.setattr(attachments, "attach", _second_fails)
+    with pytest.raises(RuntimeError):
+        _done(turn, owner)
+    ((storage, name),) = names
+    assert not storage.exists(name)
+    with system_access("test"):
+        assert not VolunteerDone.objects.filter(turn=turn).exists()
+
+
+def test_the_request_link_shows_only_to_those_who_may_open_it(activity, owner, neighbor, client):
+    _ready(owner, neighbor)
+    mine, theirs = vol.turns(activity)[1], vol.turns(activity)[2]
+    vol.take(mine, actor=owner)
+    vol.take(theirs, actor=neighbor)
+    trade = vol.ask_swap(mine, target_turn=theirs, actor=owner)
+    link = reverse("volunteer_swap", args=[trade.pk])
+    outsider = make_member(lots=[LotFactory()])
+    _ready(outsider)
+    client.force_login(outsider)
+    page = client.get(reverse("volunteer_turn", args=[mine.pk])).content.decode()
+    assert "This turn is offered for a swap" in page and link not in page
+    assert client.get(link).status_code == 404
+    client.force_login(neighbor)
+    assert link in client.get(reverse("volunteer_turn", args=[mine.pk])).content.decode()
+
+
+def test_marking_a_turn_done_ends_its_waiting_offer(activity, owner, neighbor, client):
+    """Stand-in SIR-501: nothing offers a done turn any more."""
+    _ready(owner, neighbor)
+    turn = vol.turns(activity)[1]
+    vol.take(turn, actor=owner)
+    offer = vol.ask_swap(turn, actor=owner)
+    _done(turn, owner, datetime.date(2026, 6, 27))
+    offer.refresh_from_db()
+    assert offer.state == SwapState.WITHDRAWN
+    client.force_login(neighbor)
+    with time_machine.travel(_at(datetime.date(2026, 6, 27)), tick=False):
+        page = client.get(reverse("volunteer_turn", args=[turn.pk])).content.decode()
+    assert "Take this turn" not in page
+
+
+def test_a_trade_is_never_asked_for_a_done_turn(activity, owner, neighbor, client):
+    """Stand-in SIR-502: the done turn is refused as a target and isn't offered."""
+    _ready(owner, neighbor)
+    mine, theirs = vol.turns(activity)[2], vol.turns(activity)[1]
+    vol.take(mine, actor=owner)
+    vol.take(theirs, actor=neighbor)
+    _done(theirs, neighbor, datetime.date(2026, 6, 27))
+    with (
+        time_machine.travel(_at(datetime.date(2026, 6, 27)), tick=False),
+        pytest.raises(vol.VolunteerError, match="marked done"),
+    ):
+        vol.ask_swap(mine, target_turn=theirs, actor=owner)
+
+
+def test_a_trade_needs_the_asker_to_still_take_part(activity, owner, neighbor):
+    """Stand-in SIR-506: an asker who can no longer volunteer gets no turn."""
+    _ready(owner, neighbor)
+    mine, theirs = vol.turns(activity)[1], vol.turns(activity)[2]
+    vol.take(mine, actor=owner)
+    vol.take(theirs, actor=neighbor)
+    trade = vol.ask_swap(mine, target_turn=theirs, actor=owner)
+    owner.is_active = False
+    owner.save(update_fields=["is_active"])
+    with pytest.raises(vol.VolunteerError, match="can no longer volunteer"):
+        vol.answer_swap(trade, accept=True, actor=neighbor)
+    theirs.refresh_from_db()
+    assert theirs.holder == _person(neighbor)
+    # The request ends for good, so it no longer waits for an answer (stand-in SIR-508).
+    trade.refresh_from_db()
+    assert trade.state == SwapState.WITHDRAWN
+
+
+def test_an_open_turn_a_runner_covered_is_not_taken_from_a_stale_page(activity, owner, chair):
+    """Stand-in SIR-001: nobody can be left holding a turn that is over and done."""
+    _ready(owner, chair)
+    turn = vol.turns(activity)[0]
+    _done(turn, chair)
+    with pytest.raises(vol.VolunteerError, match="marked done"):
+        vol.take(turn, actor=owner)
+    turn.refresh_from_db()
+    assert turn.holder_id is None
+
+
+def test_a_closed_activity_offers_no_swap_or_offered_turn(activity, owner, neighbor, chair, client):
+    """Stand-in SIR-504: the page never shows a button the service refuses."""
+    _ready(owner, neighbor)
+    turn = vol.turns(activity)[1]
+    vol.take(turn, actor=owner)
+    offer = vol.ask_swap(turn, actor=owner)
+    pages = [reverse("volunteer_turn", args=[turn.pk]), reverse("volunteer_swap", args=[offer.pk])]
+    client.force_login(neighbor)
+    assert all("Take this turn" in client.get(p).content.decode() for p in pages)
+    vol.set_state(activity, state="closed", actor=chair)
+    for p in pages:
+        response = client.get(p)
+        assert response.status_code != 200 or "Take this turn" not in response.content.decode()
+
+
+def test_an_attachment_whose_record_fails_leaves_no_file(activity, owner, monkeypatch):
+    """Stand-in SIR-501: the file goes when its own record can't be saved."""
+    from documents.models import Attachment
+
+    _ready(owner)
+    turn = vol.turns(activity)[0]
+    vol.take(turn, actor=owner)
+    names = []
+
+    def _refused(self, *args, **kwargs):
+        names.append((self.file.storage, self.file.name))
+        raise RuntimeError("database went away")
+
+    monkeypatch.setattr(Attachment, "save", _refused)
+    with pytest.raises(RuntimeError):
+        _done(turn, owner)
+    ((storage, name),) = names
+    assert name and not storage.exists(name)
+
+
+def test_an_attachment_whose_audit_line_fails_leaves_no_file(activity, owner, monkeypatch):
+    """0.163 review SIR-5701, SIR-5755."""
+    from documents import attachments
+    from documents.models import Attachment
+
+    _ready(owner)
+    turn = vol.turns(activity)[0]
+    vol.take(turn, actor=owner)
+    names = []
+    real = Attachment.save
+
+    def _saved(self, *args, **kwargs):
+        names.append((self.file.storage, self.file.name))
+        return real(self, *args, **kwargs)
+
+    def _refused(*args, **kwargs):
+        raise RuntimeError("audit went away")
+
+    monkeypatch.setattr(Attachment, "save", _saved)
+    monkeypatch.setattr(attachments, "record_event", _refused)
+    with pytest.raises(RuntimeError, match="audit"):
+        _done(turn, owner)
+    ((storage, name),) = names
+    assert name and not storage.exists(name)
+
+
+def test_asking_for_a_trade_locks_both_turns_in_one_order(activity, owner, neighbor, monkeypatch):
+    """0.163 review SIR-5751: two holders asking for each other's turn deadlocked."""
+    _ready(owner, neighbor)
+    first, second = sorted(vol.turns(activity)[1:3], key=lambda t: t.pk)
+    vol.take(first, actor=owner)
+    vol.take(second, actor=neighbor)
+    order = []
+    real = vol._locked_turn
+    monkeypatch.setattr(vol, "_locked_turn", lambda t: order.append(t.pk) or real(t))
+    vol.ask_swap(second, target_turn=first, actor=neighbor)
+    vol.ask_swap(first, target_turn=second, actor=owner)
+    assert order == [first.pk, second.pk] * 2
+
+
+def test_no_accept_button_once_sign_up_is_closed(activity, owner, neighbor, chair, client):
+    """0.163 review SIR-5752: it could only be refused."""
+    _ready(owner, neighbor)
+    mine, theirs = vol.turns(activity)[1], vol.turns(activity)[2]
+    vol.take(mine, actor=owner)
+    vol.take(theirs, actor=neighbor)
+    page = reverse("volunteer_swap", args=[vol.ask_swap(mine, target_turn=theirs, actor=owner).pk])
+    client.force_login(neighbor)
+    assert "Accept the swap" in client.get(page).content.decode()
+    vol.set_state(activity, state="closed", actor=chair)
+    response = client.get(page)
+    if response.status_code == 200:
+        html = response.content.decode()
+        assert "Accept the swap" not in html
+
+
+def test_an_offer_whose_turn_changed_hands_ends(activity, owner, neighbor, chair):
+    """0.163 review SIR-5753: the close was undone with the refusal."""
+    from operations.models import VolunteerTurn
+
+    _ready(owner, neighbor, chair)
+    turn = vol.turns(activity)[1]
+    vol.take(turn, actor=owner)
+    offer = vol.ask_swap(turn, actor=owner)
+    with system_access("test"):
+        VolunteerTurn.objects.filter(pk=turn.pk).update(holder=_person(chair))
+    with pytest.raises(vol.VolunteerError, match="changed hands"):
+        vol.take_offer(offer, actor=neighbor)
+    offer.refresh_from_db()
+    assert offer.state == SwapState.WITHDRAWN
+
+
+@pytest.mark.parametrize("day_of_month, told", [(28, 0), (29, 1)])
+def test_nobody_hears_a_turn_ended_on_its_last_day(
+    activity, owner, neighbor, django_capture_on_commit_callbacks, day_of_month, told
+):
+    """0.179.6 review, SIR-503: "0 days after" is the day after."""
+    type(activity).objects.filter(pk=activity.pk).update(late_days=0)
+    activity.refresh_from_db()
+    _ready(owner)
+    _ready(neighbor)
+    vol.take(vol.turns(activity)[0], actor=owner)  # Jun 22 to 28
+    vol.join_backup(activity, actor=neighbor)
+    mail.outbox.clear()
+    day = datetime.date(2026, 6, day_of_month)
+    with (
+        time_machine.travel(_at(day, 8), tick=False),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        vol.send_reminders(day)
+    assert len([m for m in mail.outbox if "Can you help catch up?" in m.subject]) == told
+    assert any("Not marked done" in m.subject for m in mail.outbox) is bool(told)
+
+
+def test_the_backup_list_hears_of_a_missed_turn_once(
+    activity,
+    owner,
+    neighbor,
+    django_capture_on_commit_callbacks,
+):
+    _ready(owner)
+    _ready(neighbor)
+    vol.take(vol.turns(activity)[0], actor=owner)
+    vol.join_backup(activity, actor=neighbor)
+    vol.join_backup(activity, actor=owner)
+    mail.outbox.clear()
+    day = datetime.date(2026, 6, 30)  # ended Jun 28, two days on
+    with (
+        time_machine.travel(_at(day, 8), tick=False),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        vol.send_reminders(day)
+        vol.send_reminders(day)
+    told = [m for m in mail.outbox if "Can you help catch up?" in m.subject]
+    assert [m.to for m in told] == [[neighbor.email]]  # not the one whose turn it was

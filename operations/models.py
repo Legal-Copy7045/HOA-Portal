@@ -236,6 +236,10 @@ class Invoice(models.Model):
     )
     covers_from = models.DateField(null=True, blank=True)
     covers_months = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Typed in by hand (D-BILL-READ): the keys of the warnings the person who
+    # entered it confirmed (operations.bills), shown to the board before it
+    # approves. An uploaded bill keeps its own on its BillReading.
+    entry_flags = models.CharField(max_length=200, blank=True, editable=False)
 
     class Meta:
         ordering = ["-invoice_date", "-id"]
@@ -334,6 +338,10 @@ class WorkOrderEstimate(AppendOnlyModel):
     order are compared with it."""
 
     work_order = models.ForeignKey(WorkOrder, on_delete=models.PROTECT, related_name="estimates")
+    # Whose quote it is (null: recorded before this was kept).
+    vendor = models.ForeignKey(
+        Vendor, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     amount_cents = models.PositiveBigIntegerField()
     note = models.CharField(max_length=500, blank=True)
     entered_by = models.ForeignKey(
@@ -690,9 +698,16 @@ class WorkOrderSend(AppendOnlyModel):
 
 
 # --- Insurance declarations pages (D199): their own module -----------------------------
+# --- Bills uploaded to be entered as invoices (D-BILL-READ): their own module ----------
+from operations.bill_models import BillReading, BillState  # noqa: E402, F401
 from operations.declarations_models import (  # noqa: E402, F401
     DeclarationsReading,
     DeclarationsState,
+)
+from operations.service_invoice_models import (  # noqa: E402, F401
+    ServiceInvoice,
+    ServiceInvoiceRule,
+    ServiceInvoiceState,
 )
 
 # --- The Treasurer's monthly disbursement register (G-11, owner 2026-12-12) -------------

@@ -71,8 +71,9 @@ alias dc='docker compose -f docker-compose.yml -f docker-compose.tunnel.yml'
    dc exec web python manage.py bootstrap_first_officer --name "Your Name" --email you@example.org --also-sysadmin
    ```
 
-   Open the printed link, choose a password, then enroll a passkey or an
-   authenticator app. Save the recovery codes it shows.
+   Open the printed link, press Continue (no password), then enroll a passkey: it signs you in
+   without email. An authenticator app needs email to sign in, so add it only as a second method.
+   Save the recovery codes it shows. Locked out before email works: `breakglass_signin_link`.
 3. Load the lot and owner register (real deployments). Every board member,
    you included, is in it as a homeowner; the board seat is added on top.
    Use the email you bootstrapped with so your own ownership attaches to
@@ -226,7 +227,8 @@ board is emailed.
 
 ## Lost sign-in (D58, D62)
 
-Everything starts from **Can't sign in?** on the sign-in page (D62). It asks
+Everything starts from **Can't sign in?** on the sign-in page, under **Other
+sign-in options** (D62). It asks
 what's wrong ("I forgot my password", "I lost my phone, or my passkey or
 authenticator app isn't working", "My setup link expired, or I never
 finished setting up", "I can't get into my email any more", "It says I'm
@@ -395,6 +397,58 @@ cloudflared used to follow `latest` with a daily pull on the VM
 merging the cloudflared pull requests: Cloudflare stops supporting releases
 older than about a year.
 
+The image guard (D-TUNNEL-GUARD, D-UPDATES) watches the service images after
+every update and every minute after that. cloudflared's health check asks
+cloudflared itself whether the tunnel is connected. A new cloudflared that
+does not connect within about three minutes (ClamAV: 30 minutes, it loads its
+signatures first) is held back: the server puts back the last version that
+was healthy, and tries the new one again in 7 days or when a newer one
+arrives with an update. A tunnel connector that is stuck on a version that
+worked before is recreated, at most once every 10 minutes. Postgres and the
+file store hold data and are never put back by themselves: the panel and the
+Server updates health check say when one is not healthy after an update.
+System administration → Updates and restarts shows Server software (every
+component, its version, its last change) and Tunnel connector (running, in
+this release, newest from Cloudflare). On the server the state is in
+`/var/lib/hoa-portal/image-guard/<service>/` (`last-good`, `hold.yml`,
+`failed`, `event`); `sudo bash infra/poc/image-guard.sh check` prints what the
+agent sees. To undo a hold by hand: `sudo rm
+/var/lib/hoa-portal/image-guard/<service>/hold.yml` and `sudo bash
+infra/poc/restart-portal.sh` (the guard holds it back again if it still fails).
+
+## The server's own software (D-UPDATES)
+
+Ubuntu installs its security updates every day (unattended-upgrades,
+`harden-host.sh`) and never reboots on its own; System administration says
+when a restart is waiting. Docker Engine, Compose, containerd, Buildx and
+Falco come from their own package sources, which those updates do not cover:
+`infra/poc/host-updates.sh run` updates them every Sunday at 04:30 (server
+time; timer `hoa-host-updates.timer`, installed by `start-portal.sh`). It
+waits for the server agent's lock, does nothing while the portal is
+unhealthy, notes the versions, installs the newer ones, checks that Docker
+answers, every container is healthy and the tunnel connects (and Falco runs),
+and otherwise puts the noted versions back (`apt-get --allow-downgrades`).
+A Docker update restarts the containers: about a minute without the site.
+The result is on Updates and restarts → Server software; the Server updates
+health check fails while the last run had to go back or failed, the weekly
+run has not run for 15 days, or Ubuntu's automatic updates have not run for
+3 days. By hand: `sudo bash infra/poc/host-updates.sh run`; state in
+`/var/lib/hoa-portal/host-updates/`. To pause the weekly run (for example
+while Docker has a known fault): `sudo touch /etc/hoa-portal/host-updates-paused`;
+System administration shows it as paused until the file is removed. When
+the tunnel does not come back after an update and the server itself can't reach
+Cloudflare either, it is an outage: the update stays when everything else is healthy and
+the tunnel connector is running or restarting, and is undone otherwise. The result says
+which: "the tunnel could not be checked" is checked again every six hours (`host-updates.sh
+recheck`) and undone then if the tunnel stays away while the server can reach Cloudflare. An
+update undone although the tunnel stayed away without it too is tried again once, six hours
+later. Look at the recorded result, not only at whether the site answers.
+
+Planned upgrades, not weekly ones: Django 6.2 LTS (by April 2028), Postgres
+17 (16 ends November 2028, a dump and restore), the Ubuntu release, Python
+3.14. Playwright, axe-core, Trivy, ZAP, Nuclei and CI's Postgres services are
+in `.github/upstreams.yaml` for the Monday maintenance session.
+
 The portal image's base (`python:3.13-slim-bookworm` in the `Dockerfile`)
 stays on its tag: `start-portal.sh` refreshes it weekly for security fixes,
 and Dependabot's `docker` entry proposes new tags. The Postgres image of the
@@ -414,6 +468,17 @@ dc exec web python manage.py breakglass_end_ownership --ownership 123 --actor yo
 ```bash
 dc exec web python manage.py breakglass_end_role --assignment 45 --actor you@example.org --reason "auditor engagement finished"
 ```
+
+Lost every way to sign in, and no two other board members can approve a reset
+(the same command is on the printed emergency sheet, D-EMERGENCY-SHEET):
+
+```bash
+dc exec web python manage.py breakglass_signin_link --email you@example.org --actor you@example.org --reason "Lost every way to sign in"
+```
+
+It refuses while two other board members have a passkey or app on file. When they can't
+sign in or be reached either, add `--board-locked-out` at the end: the audit record and
+the email to the whole board say that it was used.
 
 Suspected compromised login (deactivates and signs out everywhere):
 
@@ -467,7 +532,8 @@ board members can sign in to each, with MFA):
       Trust / Access (remove or replace the POC hostname's Access rule).
 - [ ] Stripe: the HOA's own account, verified, with the restricted key made
       as in "Online payments (Stripe)" (live keys need
-      `DEPLOYMENT_STAGE=production` and `PAYMENTS_LIVE_ALLOWED=true`).
+      `DEPLOYMENT_STAGE=production` and Allow live payments switched on in the
+      portal).
 - [ ] SimpleFIN Bridge (bank feed, if used): the HOA's own account and Setup
       Token, entered on Keys and connections and approved.
 - [ ] Twilio (urgent texts, if used): the HOA's account and number, with its
@@ -547,6 +613,10 @@ board members can sign in to each, with MFA):
    sudo hoa-update --force
    ```
 
+   Then a board member confirms on Outside service costs that the key is on
+   a paid Google plan. Until then no form is sent, except in the 14 days
+   after the update that began asking (My items says until when).
+
    A board member or the manager confirms each signature it reads. To accept
    confident readings automatically, switch on "Accept automatically read
    sign-offs" in Community settings. The free tier may use submitted forms to
@@ -583,7 +653,9 @@ sudo bash /opt/hoa-portal/infra/poc/restore-drill.sh
 ```
 
 It loads the newest backup into a throwaway copy, brings it up to the current
-code, checks the file store and prints the record counts. Do this before any
+code, checks the file store and prints the record counts. If it passes but the
+running portal can't record it, it ends as failed and says so: run it again.
+(With the portal down it still passes, unrecorded.) Do this before any
 real data goes in, and every few months after.
 
 The drill always uses its own empty file store, never the live one (even
@@ -612,7 +684,13 @@ board and the sysadmins are emailed, then the agent, within a minute:
    up to the installed release, ends every session, puts its files back, and
    starts the portal with both compose files;
 4. on any failure, puts the safety backup back the same way and starts the
-   portal; the result (and the email) says whether it did.
+   portal; the result (and the email) says whether it did. When the safety
+   backup can't be put back either, the portal stays stopped: its database is
+   only half restored, with the sign-ins and the waiting email of the backup's
+   time. Restart, update and the set-up scripts refuse until a restore has
+   finished (`/var/lib/hoa-portal/restore-unfinished` marks it). To load an
+   off-site copy then, put the bucket's `BACKUP_S3_*` values in the server's
+   `.env` first: the keys saved in the portal are in the emptied database.
 
 Afterwards everyone signs in again with the logins, passkeys and
 authenticator apps of the backup; service keys are the backup's too, so
@@ -855,8 +933,8 @@ its lines and matches stay.
 
 **Statement files (free with any bank).** On the bank's website download the
 account's activity as **CSV**, **Excel (.xlsx)**, **OFX** or **QFX**; with the
-Gemini key set, a **PDF** statement works too (the PDF is sent to Google
-Gemini to read the lines). Bank feed -> Import a statement: choose the
+Gemini key set and confirmed as paid (Outside service costs), a **PDF**
+statement works too (the PDF is sent to Google Gemini to read the lines). Bank feed -> Import a statement: choose the
 account and the statement period. A CSV or Excel file asks once which column
 is which (remembered for the account). Nothing is stored until you check the
 preview: lines per month with totals, lines already in the books unticked,
@@ -1075,9 +1153,13 @@ Built and tested in test mode; live use needs the HOA's own Stripe account
    the receipt, and the board records the surcharge rule with its citation.
 4. A restore-and-migrate drill (CLAUDE.md) and one real end-to-end payment
    of each kind in test mode on the production server's settings.
-5. Live restricted key with the same rights, entered with the same hidden
-   prompt, and `DEPLOYMENT_STAGE=production` plus `PAYMENTS_LIVE_ALLOWED=true`
-   in the production `.env`. The portal refuses live keys without both, and
+5. Live restricted key with the same rights, saved on Keys and connections (any
+   time), `DEPLOYMENT_STAGE=production`, and **Allow live payments** switched on
+   there once setup mode has ended. The portal takes no payment with a live key
+   without both (`PAYMENTS_LIVE_ALLOWED=false` in the `.env` holds payments back
+   whatever the portal says; `true` there allows nothing by itself). Empty that
+   line before going back to a release older than 0.163.0: there `true` starts
+   live payments with a saved live key, whatever the portal says. The portal
    refuses test keys in production.
 
 ## Disbursements and checks (D52)
@@ -1148,7 +1230,7 @@ the line with the real error, not the restart that followed it.
 | Run the health checks | `manage.py health_check --alert` in the web container | 5 min |
 | Reseed with demo data | `infra/poc/reseed-demo.sh <dataset>` (only on the POC with demo data on; started from Settings → Demo data) | 25 min |
 | Restart the portal | `infra/poc/restart-portal.sh` (started from System administration → Restart the portal) | 5 min |
-| Restore from a backup | `infra/poc/restore-portal.sh --local\|--offsite <stamp>` (started from System administration → Restore from a backup) | 28 min |
+| Restore from a backup | `infra/poc/restore-portal.sh --local\|--offsite <stamp>` (started from System administration → Restore from a backup) | 30 min, then up to 25 to put the safety backup back |
 
 If the page says tasks will not run, the agent has not been seen for five
 minutes: check `systemctl status hoa-portal-agent.timer` and

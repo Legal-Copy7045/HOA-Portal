@@ -426,8 +426,8 @@ def test_deadline_messages_skip_the_weekly_digest_and_no_link_lands_in_one(
     # One personal link per email actually sent, and none waiting unsent.
     with system_access("test"):
         reminder_links = BallotLink.objects.filter(vote=vote).count()
-    issued_at_open = len(window._voter_emails())
-    assert reminder_links == issued_at_open + sent
+    # The links of the opening go out with its own worker job, not run here.
+    assert reminder_links == sent
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
         window.extend(

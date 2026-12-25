@@ -26,8 +26,8 @@ one:
 2. Board -> Association -> Homes and owners -> Sign-ups: find the persona and
    send a new setup link (D59). On the POC every email goes to the
    `EMAIL_REDIRECT_ALL_TO` test inbox.
-3. Open the link in a private window, choose a password and set up an
-   authenticator app (or passkey). That browser is now the persona.
+3. Open the link in a private window, press Continue (no password) and set
+   up an authenticator app (or passkey). That browser is now the persona.
 
 Quicker on the POC: demo mode (D97). Signed in with your own login (a board
 member or sysadmin, with your passkey or app), use the banner at the top of
@@ -206,7 +206,9 @@ ended last year.
 Draft (GL-56), waiting for the first approval (PP-102, PP-103), waiting for a
 second approval (GL-60: approved once by the president), approved (GL-55),
 partly paid (PP-104), paid (PP-101), rejected (FI-9), void (GL-57) and
-approved in advance under the mowing contract (GL-M1).
+approved in advance under the mowing contract (GL-M1). One uploaded bill waits to
+be checked (GL-64 from Greenway Lawn): it asks for payment to a new address, so it
+cannot be saved as a draft invoice until the warning is confirmed.
 
 ### Meetings and governance (Community -> Calendar, Meetings, Resolutions and policies, Voting)
 

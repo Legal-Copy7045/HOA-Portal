@@ -68,8 +68,10 @@ _SPECS = [
     # sign-in (step 5)
     # D164: which second factor too (totp, webauthn, recovery_codes,
     # phone_sms, phone_call), never a number.
-    _spec("auth.login", "Signed in", "method", "factor"),
-    _spec("phone_signin.code_sent", "Sign-in code sent by phone", "channel", "purpose"),
+    _spec("auth.login", "Signed in", "method", "factor", "remembered_device"),
+    _spec(
+        "phone_signin.code_sent", "Sign-in code sent by phone", "channel", "purpose", "checks_off"
+    ),
     _spec("phone_signin.code_failed", "Wrong sign-in code by phone", "purpose"),
     _spec("phone_signin.refused", "Sign-in code by phone refused", "reason", "purpose"),
     _spec("phone_signin.number_set", "Phone for sign-in codes set", "replaced", "wait_hours"),
@@ -83,8 +85,15 @@ _SPECS = [
         "text",
     ),
     _spec("auth.logout", "Signed out"),
-    _spec("auth.login_failed", "Failed sign-in"),
-    _spec("auth.lockout", "Sign-in locked out after repeated failures"),
+    _spec("auth.login_failed", "Failed sign-in", "country"),
+    _spec("auth.lockout", "Sign-in locked out after repeated failures", "country"),
+    # Owner 2026-12-21 (Sign-in insights): the other ways a sign-in fails.
+    _spec("auth.code_rejected", "Wrong or expired emailed sign-in code", "country", "last_attempt"),
+    _spec("auth.passkey_canceled", "Passkey canceled or timed out on the device", "country"),
+    _spec("auth.code_unknown_email", "Sign-in code asked for an email with no account", "country"),
+    _spec(
+        "auth.mfa_failed", "Wrong app code, recovery code or passkey at sign-in", "country", "type"
+    ),
     # D59: a login with no passkey or app was signed out (no setup window here).
     _spec(
         "auth.setup_window_closed", "Signed out: no passkey or app and no setup window", "reason"
@@ -126,6 +135,8 @@ _SPECS = [
     _spec("mfa.authenticator_removed", "Authenticator removed", "type"),
     _spec("mfa.recovery_codes_regenerated", "Recovery codes regenerated", "type"),
     _spec("password.changed", "Password changed or set"),
+    # D-SIGNIN-EASY (owner 2026-12-21): a sysadmin removed a login's password.
+    _spec("password.removed", "Password removed (another way in remains)", "bulk"),
     _spec("password.reset", "Password reset by email link"),
     # D58: the emailed reset link still needs the passkey, app or a recovery code.
     _spec(
@@ -224,6 +235,12 @@ _SPECS = [
         "An owner invited a co-owner of their home by email",
         "person_id",
         "on_file",
+    ),
+    # catch-up #323: the typed address already had a login; no invitation made.
+    _spec(
+        "invite.coowner_taken_address",
+        "An owner's co-owner invitation went to an address that already has a login",
+        "person_id",
     ),
     _spec("coowner.add_requested", "An owner asked the board to record a co-owner", "person_id"),
     _spec("owner_setup.step", "An owner passed a step of the setup wizard", "person_id", "step"),
@@ -430,6 +447,15 @@ _SPECS = [
     _spec("role.sysadmin_declined", "Sysadmin nomination declined or withdrawn", "person_id"),
     _spec("mfa_reset.started", "Sign-in reset started", "user_id", "verification_method"),
     _spec("mfa_reset.approved", "Sign-in reset approved", "user_id"),
+    # Owner 2026-12-21: the break-glass one-time sign-in link (accounts.console_link).
+    _spec(
+        "signin.console_link_issued",
+        "One-time sign-in link made on the server",
+        "user_id",
+        "removed",
+        "board_skipped",  # true: made though two other board members had methods on file
+    ),
+    _spec("signin.console_link_used", "One-time sign-in link from the server used", "user_id"),
     _spec("mfa_reset.subject_told", "The person was told their sign-in was reset", "user_id"),
     _spec("mfa_reset.cancelled", "Sign-in reset canceled", "user_id"),
     _spec("mfa_reset.code_redeemed", "Enrollment code used", "user_id"),
@@ -834,6 +860,8 @@ _SPECS = [
     _spec("faq.saved", "FAQ entry saved", "published"),
     # Owner help (D73): the board's own words on a help page (topic key only).
     _spec("help.text_saved", "Board text on a help page saved", "topic", "cleared"),
+    # The public privacy policy (D-PRIVACY-POLICY): never the text.
+    _spec("privacy.policy_saved", "Privacy policy published", "standard"),
     # The Community guide (D-COMMUNITY-GUIDE): the topic key only, never the text.
     _spec("community_guide.saved", "Community guide answer saved", "key", "kind"),
     _spec("community_guide.checked", "Community guide answer marked still right", "key"),
@@ -933,7 +961,8 @@ _SPECS = [
     _spec("election.created", "Election created", "seats", "close_set"),
     _spec("election.nominations_extended", "Nominations deadline moved later", "nominees_told"),
     _spec("election.nominated", "Candidate nominated", "person_id", "candidate_id", "emailed"),
-    _spec("vote.links_sent", "Personal ballot links emailed", "count", "kind"),
+    _spec("vote.links_queued", "Personal ballot links to be emailed", "count", "kind"),
+    _spec("vote.links_sent", "Personal ballot links emailed", "count", "held", "not_sent", "kind"),
     _spec("vote.paper_notices_prepared", "Paper voting notices prepared", "kind", "homes"),
     _spec(
         "vote.notice_emailed_without_login",
@@ -998,6 +1027,14 @@ _SPECS = [
         "to_meeting_id",
         "standard",
     ),
+    # D-MOTION-DRAFT: a motion or resolution drafted by the AI (lengths only, never the text).
+    _spec(
+        "agenda.motion_drafted",
+        "Motion or resolution drafted by the AI",
+        "style",
+        "source_chars",
+        "motion_chars",
+    ),
     _spec("agenda.item_withdrawn", "Board agenda item withdrawn", "item_id"),
     _spec(
         "agenda.sent",
@@ -1032,6 +1069,7 @@ _SPECS = [
         "approvals",
         "objections",
         "abstentions",
+        "not_voting",
         "absent",
         "excluded",
     ),
@@ -1045,6 +1083,15 @@ _SPECS = [
         "signers",
         "seated",
     ),
+    # D-VOTE-RECORD (owner 2026-12-22): the PDF record of a board decision,
+    # made on its first download and kept.
+    _spec(
+        "agenda.vote_record_made",
+        "Board vote record made (first download)",
+        "decision_id",
+        "record_id",
+    ),
+    _spec("agenda.vote_record_opened", "Board vote record downloaded", "decision_id", "record_id"),
     _spec("agenda.source_applied", "Board decision applied to its source", "item_id", "ok"),
     _spec("agenda.reordered", "Meeting agenda reordered", "meeting_id"),
     _spec("agenda.minutes_notes_saved", "Minutes notes saved", "meeting_id"),
@@ -1379,7 +1426,7 @@ _SPECS = [
     _spec("system.auto_install", "Automatic release installs switched", "on"),
     _spec("system.auto_install_refused", "Automatic release installs refused", "stage"),
     _spec("backup.files_exported", "File store exported (backup)", "count"),
-    _spec("backup.files_imported", "File store imported (restore)", "count", "overwrite"),
+    _spec("backup.files_imported", "File store imported (restore)", "count", "overwrite", "failed"),
     _spec("feature.switched", "Feature switched on or off", "feature", "enabled", "people"),
     _spec(
         "feature.switch_proposed",
@@ -1419,6 +1466,29 @@ _SPECS = [
         "percent",
         "cost_micros",
         "limit_cents",
+    ),
+    _spec(
+        "core.service_bills_requested",
+        "The outside services' bills asked for now (Outside service costs)",
+        "queued",
+    ),
+    _spec(
+        "core.ai_key_plan",
+        "A board member said whether the Gemini key is on a paid Google plan",
+        "paid",
+    ),
+    _spec(
+        "core.service_price_added",
+        "An outside service's price typed in on Outside service costs",
+        "amount_cents",
+        "per",
+        "first_month",
+    ),
+    _spec(
+        "core.service_price_ended",
+        "An outside service's typed price stopped, or removed as a mistake",
+        "mistake",
+        "last_month",
     ),
     _spec(
         "feature.switch_refused",
@@ -1574,6 +1644,8 @@ _SPECS = [
         # 0.71.0: a document printed as the letter (its kind), certified or not.
         "document",
         "certified",
+        # Made by the portal in this member's name (a login's id; #590).
+        "in_name_of",
     ),
     _spec("mailing.printed", "Paper mailing printed", "format", "letters", "pages", "barcode"),
     _spec("mailing.mailed", "Paper mailing marked mailed", "kind", "letters", "homes", "combined"),
@@ -1655,6 +1727,12 @@ _SPECS = [
         "charge_on_accept",
         "skipped",  # letter indexes the service did not take (0.68.1)
     ),
+    _spec(
+        "mailing.held_statement_mailed",
+        "Statement held back: mailed by hand",
+        "held_id",
+        "fees_not_charged",
+    ),
     _spec("mailing.service_checked", "Returned service letter: address checked", "piece_id"),
     # D-PAPERFEE (owner 2026-12-17): the board's paper mail fee on an
     # optional letter, posted when the letter is recorded mailed (ids and
@@ -1695,6 +1773,14 @@ _SPECS = [
         "send_id",
         "accepted",
         "cancelled",
+    ),
+    _spec(
+        "mailing.service_send_checked",
+        "Print-and-mail service's dashboard checked after a failed send",
+        "provider",
+        "send_id",
+        "left",
+        "lost",
     ),
     # Owner 2026-11-30: DocuPost's letters settled with its actual costs.
     _spec(
@@ -1861,6 +1947,13 @@ _SPECS = [
         "item_id",
         "from_meeting_id",
     ),
+    # Owner 2026-12-20: a topic worded as a motion by the AI (lengths only, never the text).
+    _spec(
+        "meeting.motion_worded",
+        "Motion worded by the AI",
+        "topic_chars",
+        "motion_chars",
+    ),
     # D-LIVE-MOTION (owner 2026-12-13): a discussion-only item made a motion.
     _spec(
         "meeting.item_made_motion",
@@ -1977,6 +2070,9 @@ _SPECS = [
         # D-ONE-AGENDA: approved by the board's vote on a later meeting's item.
         "decision_id",
     ),
+    # D-MINUTES-COPY (owner 2026-12-23): the certified PDF for a bank.
+    _spec("meeting.minutes_certified", "Certified minutes signed", "meeting_id", "copy_id"),
+    _spec("meeting.minutes_copy_opened", "Certified minutes downloaded", "meeting_id", "copy_id"),
     _spec(
         "meeting.minutes_approved_at_meeting",
         "Meeting minutes approved by a vote at a later meeting",
@@ -1989,8 +2085,19 @@ _SPECS = [
         "Live meeting: published minutes sent to owners",
         "meeting_id",
         "minutes_id",
-        "emailed",
+        "emailed",  # before 0.173: how many it was about to email
+        "to_email",
         "letters",
+        "no_address",
+        "in_name_of",  # a login's id: letters the portal made in this member's name (#590)
+    ),
+    _spec(
+        "meeting.minutes_emailed",
+        "Live meeting: email copies of published minutes that went",
+        "meeting_id",
+        "minutes_id",
+        "emailed",
+        "not_sent",
     ),
     _spec("resolution.recorded", "Resolution or policy recorded", "number", "kind", "supersedes"),
     _spec("records_request.submitted", "Records request submitted", "due_on"),
@@ -2228,6 +2335,35 @@ _SPECS = [
         "files_attached",
     ),
     _spec("invoice.entered", "Invoice entered", "amount_cents"),
+    # D-BILL-READ: field names, warning keys and the model only, never a value.
+    _spec("invoice.bill_read", "Bill uploaded and read", "state", "fields", "model"),
+    _spec(
+        "invoice.bill_confirmed",
+        "Uploaded bill entered as a draft invoice",
+        "reading_id",
+        "warnings",
+    ),
+    _spec("invoice.warnings_confirmed", "Invoice typed in after confirming warnings", "warnings"),
+    _spec("invoice.bill_set_aside", "Uploaded bill set aside, not entered"),
+    _spec("invoice.bill_filed", "Uploaded PostGrid bill filed with its month"),
+    # D-SERVICE-INVOICES: an outside service's monthly bill.
+    _spec(
+        "invoice.service_rule_set",
+        "Entering an outside service's monthly bills switched on, changed or off",
+        "service",
+        "on",
+        "vendor_id",
+        "category_id",
+    ),
+    _spec(
+        "invoice.service_bill",
+        "An outside service's monthly bill entered, held or matched",
+        "service",
+        "month",
+        "amount_cents",
+        "state",
+        "invoice_id",
+    ),
     _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),
     # G-11 (owner 2026-12-12): the Treasurer signs the monthly disbursement register.
@@ -2370,7 +2506,7 @@ _SPECS = [
     _spec("report.viewed", "Report viewed", "report", "rows"),
     _spec("report.exported", "Report exported (CSV)", "report", "rows"),
     _spec("report.pdf_exported", "Report downloaded as a PDF", "report", "rows"),
-    _spec("list.exported", "List exported (CSV)", "list", "rows"),
+    _spec("list.exported", "List exported (CSV)", "list", "rows", "cut"),
     # 0.109.0 (D-SENDS): the daily check of sends against their services.
     _spec(
         "comms.sends_reconciled",
@@ -2397,7 +2533,11 @@ _SPECS = [
     _spec("push.unsubscribed", "Push notifications turned off", "devices"),
     _spec("sms.code_sent", "Text message confirmation code sent"),
     _spec("sms.opted_in", "Urgent text messages turned on"),
-    _spec("sms.opted_out", "Urgent text messages turned off", "by"),
+    _spec("sms.number_changed", "Text message number changed"),
+    _spec("sms.opted_out", "Text messages turned off", "by"),
+    # D-TEXT-CHOICES: which kinds are on, and which wording was agreed to.
+    _spec("sms.choices_changed", "Text choices changed", "urgent", "dues", "payments", "version"),
+    _spec("sms.dues_queued", "Payment reminder texts queued", "period", "count"),
     _spec("sms.urgent_queued", "Urgent text notice sent", "notice_id", "recipients"),
     _spec(
         "sms.urgent_delivered",
@@ -2549,6 +2689,82 @@ _SPECS = [
     ),
     _spec("volunteer.backup_joined", "Joined a volunteer backup list", "activity_id"),
     _spec("volunteer.backup_left", "Left a volunteer backup list", "activity_id"),
+    _spec("volunteer.backup_removed", "Taken off a volunteer list by its runners", "activity_id"),
+    # Shifts on a set date and help when needed (D-VOLUNTEER-KINDS).
+    _spec(
+        "volunteer.shift_added",
+        "Volunteer shift added",
+        "activity_id",
+        "shift_id",
+        "people_needed",
+    ),
+    _spec(
+        "volunteer.shift_changed", "Volunteer shift changed", "activity_id", "shift_id", "fields"
+    ),
+    _spec(
+        "volunteer.shift_canceled", "Volunteer shift canceled", "activity_id", "shift_id", "people"
+    ),
+    _spec("volunteer.shift_joined", "Signed up for a volunteer shift", "activity_id", "shift_id"),
+    _spec("volunteer.shift_left", "Left a volunteer shift", "activity_id", "shift_id"),
+    _spec(
+        "volunteer.shift_asked_off",
+        "Said they can't make a volunteer shift",
+        "activity_id",
+        "shift_id",
+    ),
+    _spec(
+        "volunteer.shift_person_added",
+        "Committee put someone on a volunteer shift",
+        "activity_id",
+        "shift_id",
+    ),
+    _spec(
+        "volunteer.shift_person_removed",
+        "Committee took someone off a volunteer shift",
+        "activity_id",
+        "shift_id",
+    ),
+    _spec(
+        "volunteer.shift_place_ended",
+        "A place on a volunteer shift went to someone else while its holder's login was off",
+        "activity_id",
+        "shift_id",
+    ),
+    _spec(
+        "volunteer.call_answer_ended",
+        "A yes to a request for help ended: someone else came while the login was off",
+        "activity_id",
+        "call_id",
+    ),
+    _spec(
+        "volunteer.call_opened",
+        "Volunteers asked for help",
+        "activity_id",
+        "call_id",
+        "helpers_needed",
+        "asked",
+        "after_rain",
+    ),
+    _spec(
+        "volunteer.call_answered",
+        "Volunteer answered a request for help",
+        "activity_id",
+        "call_id",
+        "coming",
+    ),
+    _spec(
+        "volunteer.call_canceled", "Request for help canceled", "activity_id", "call_id", "people"
+    ),
+    _spec(
+        "volunteer.work_recorded",
+        "Volunteer work recorded",
+        "activity_id",
+        "record_id",
+        "shift_id",
+        "call_id",
+        "helpers",
+        "photos",
+    ),
     _spec("access_review.viewed", "Access review page viewed", "logins", "flagged"),
     # Sign-in methods list (owner 2026-12-07): method types and counts per
     # login, downloaded as CSV by the board; how many rows only.
@@ -2733,6 +2949,14 @@ _SPECS = [
         "request_id",
     ),
     _spec(
+        "bank_feed.import_reversal_decided",
+        "Request to reverse a bank statement import refused or withdrawn",
+        "batch_id",
+        "import_id",
+        "request_id",
+        "outcome",
+    ),
+    _spec(
         "bank_feed.import_reversed",
         "Bank statement import reversed",
         "batch_id",
@@ -2814,11 +3038,27 @@ _SPECS = [
         "save_bank",
         "pay_code",
     ),
+    _spec(
+        "payments.pay_code_pages_closed",
+        "Open pay-code payment pages of a home were closed for a newer one, or a new one refused",
+        "lot_id",
+        "checkout_id",
+        "closed_ids",
+        "refused",
+    ),
     # D-PAY-CODE: a statement's pay code (ids only, never the code).
-    _spec("pay_code.issued", "A paper statement got a new pay code", "lot_id", "days"),
+    _spec("pay_code.issued", "A statement got a new pay code", "lot_id", "days", "mailing_id"),
+    _spec(
+        "pay_code.revoked",
+        "A home's pay codes were canceled",
+        "lot_id",
+        "account_id",
+        "count",
+        "reason",
+    ),
     _spec(
         "pay_code.signup_started",
-        "Make my account started from a statement pay code",
+        "Activate my account started from a statement pay code",
         "lot_id",
         "person_id",
     ),
@@ -3062,6 +3302,15 @@ _SPECS = [
         "code",
     ),
     _spec(
+        "payments.autopay_not_sent",
+        "Automatic payment closed without being sent",
+        "lot_id",
+        "account_id",
+        "checkout_id",
+        "period",
+        "amount_cents",
+    ),
+    _spec(
         "payments.autopay_held",
         "Automatic payment held back: more than the board approved",
         "lot_id",
@@ -3263,6 +3512,10 @@ _SPECS = [
     _spec("system.offsite_lock_set", "Off-site bucket object lock turned on", "ok"),
     _spec("system.recovery_kit_deferred", "Recovery kit left for later at the end of setup"),
     _spec("system.recovery_kit_downloaded", "Recovery kit downloaded (encrypted)"),
+    # D-EMERGENCY-SHEET: the printed sheet's number only, never what it says.
+    _spec("system.emergency_sheet_printed", "Emergency access sheet printed", "sheet"),
+    _spec("system.emergency_sheet_stored", "Emergency access sheet put in its envelope", "sheet"),
+    _spec("system.emergency_sheet_checked", "Emergency access sheet checked, still right", "sheet"),
     # D137: the disaster recovery test's result (outcome, step, times; never a value).
     _spec(
         "system.dr_test_recorded",
@@ -3369,6 +3622,9 @@ _SPECS = [
         "coding_rules",
     ),
     _spec("config.import_refused", "Configuration import refused", "reason"),
+    # Compare portals (D-COMPARE): counts only, never a setting or an address.
+    _spec("config.settings_saved", "Settings file saved to compare portals", "sections"),
+    _spec("config.compared", "Settings compared with another portal", "look", "expected", "same"),
     # Demo datasets and reseeding the POC (D53)
     _spec("system.demo_seeded", "Fictional demo data loaded", "dataset"),
     _spec(
@@ -3409,6 +3665,25 @@ _SPECS = [
         "setup.governing_document_removed", "Governing document taken off the setup list", "kind"
     ),
     _spec("setup.document_reading_requested", "Governing documents sent for reading", "documents"),
+    # D-SCAN-TEXT: a scanned governing document read twice and checked (ids and counts only).
+    _spec(
+        "setup.scan_text_requested",
+        "Scanned governing document queued for reading",
+        "reading",
+        "version",
+        "again",
+    ),
+    _spec(
+        "setup.scan_text_done",
+        "Scanned governing document read",
+        "reading",
+        "outcome",
+        "readers",
+        "pages",
+        "to_check",
+    ),
+    _spec("setup.scan_pages_viewed", "Scanned pages viewed", "reading"),
+    _spec("setup.scan_line_checked", "Scanned text line checked", "reading", "line", "choice"),
     _spec(
         "setup.document_reading_done",
         "Governing documents read",
@@ -3486,6 +3761,19 @@ _SPECS = [
         "until",
     ),
     _spec("document.dated", "Document date set", "dated_on"),
+    # Add a document (D-ADD-DOC): never the file's name or what it says.
+    _spec("document.added", "Document added to be sorted", "type", "scan", "by_hand", "email_id"),
+    _spec("document.added_read", "Added document read by AI", "kind", "fields", "model"),
+    _spec(
+        "document.added_filed",
+        "Added document filed",
+        "place",
+        "suggested",
+        "record",
+        "record_id",
+    ),
+    _spec("document.added_removed", "Added document deleted", "reason"),
+    _spec("document.added_opened", "Added document opened by its uploader"),
     _spec(
         "document.governing_details", "Governing document's amended-through date set", "document_id"
     ),
@@ -3677,8 +3965,9 @@ _SPECS = [
         "signers",
         "warnings",
         "standing",
+        "spots",
     ),
-    _spec("esign.signed", "Document signed", "envelope_id", "slot_id", "method"),
+    _spec("esign.signed", "Document signed", "envelope_id", "slot_id", "method", "picture"),
     _spec("esign.declined", "Signature declined", "envelope_id", "slot_id"),
     _spec("esign.signer_replaced", "Signer replaced", "envelope_id", "slot_id", "replaced_slot_id"),
     _spec("esign.cancelled", "Signature request canceled", "envelope_id"),
@@ -3692,8 +3981,62 @@ _SPECS = [
         "sealed",
     ),
     _spec("esign.document_opened", "Document to sign opened", "envelope_id", "which"),
+    # D-ESIGN-PLACE: choosing where the signatures go, before sending.
+    _spec("esign.placing_started", "Placing signatures started", "draft_id", "document_id"),
+    _spec("esign.placing_dropped", "Placing signatures put away", "draft_id"),
+    # D-ESIGN-ART: a signature picture adopted (style code, never the picture).
+    _spec("esign.signature_adopted", "Signature picture saved", "adopted_id", "style", "saved"),
+    # D-LETTERS: board letters (ids and version numbers, never the recipient,
+    # the address or the text).
+    _spec("board_letter.created", "Board letter started", "letter_id", "version"),
+    _spec("board_letter.revised", "Board letter wording changed", "letter_id", "version"),
+    _spec("board_letter.commented", "Board letter commented on", "letter_id", "version"),
+    _spec("board_letter.agreed", "Board letter wording agreed", "letter_id", "version", "alone"),
+    _spec(
+        "board_letter.sent_for_signing",
+        "Board letter sent for signing",
+        "letter_id",
+        "version",
+        "envelope_id",
+        "signers",
+    ),
+    _spec(
+        "board_letter.closed",
+        "Board letter mailed or put aside",
+        "letter_id",
+        "how",
+        "mail_class",
+        "live",
+    ),
+    _spec(
+        "board_letter.dashboard_checked",
+        "PostGrid's dashboard checked after a failed send of a board letter",
+        "letter_id",
+        "count",
+        "lost",
+    ),
+    _spec(
+        "board_letter.cancel_failed",
+        "PostGrid did not confirm canceling a board letter",
+        "letter_id",
+        "count",
+    ),
+    _spec(
+        "board_letter.cancel_settled",
+        "Board letter confirmed canceled at PostGrid",
+        "letter_id",
+        "count",
+    ),
     _spec("esign.standing_changed", "Standing acknowledgment changed", "standing_id", "active"),
-    _spec("esign.verified", "Signed document checked", "outcome", "envelope_id", "resale_id"),
+    _spec(
+        "esign.verified",
+        "Signed document checked",
+        "outcome",
+        "envelope_id",
+        "resale_id",
+        "record_id",
+        "copy_id",
+    ),
     _spec("esign.seal_certificate_saved", "Document seal certificate saved", "change_id", "source"),
     # The test box and the masked production copy (D132). Ids, stamps and
     # job names only.
@@ -3709,6 +4052,37 @@ _SPECS = [
     # The test phone on Testers (b085): the setting's name only, never the number.
     _spec("testers.test_phone_set", "A test system's test phone saved on Testers", "setting"),
     _spec("testers.test_phone_cleared", "A test system's test phone removed on Testers", "setting"),
+    # Go-live early sign-up (D-GOLIVE-SIGNUP): settings and counts only.
+    _spec(
+        "comms.signups_changed",
+        "Owner sign-ups opened or closed during the pre-launch message hold",
+        "setting",
+        "on",
+        "delayed_id",
+    ),
+    _spec(
+        "payments.autopay_pause_changed",
+        "Every automatic payment paused or resumed",
+        "setting",
+        "on",
+        "delayed_id",
+    ),
+    _spec(
+        "ledger.opening_import_sent",
+        "Opening balances sent for a second board member",
+        "delayed_id",
+        "homes",
+        "owed_cents",
+        "prepaid_cents",
+    ),
+    _spec(
+        "ledger.opening_import_posted",
+        "Opening balances posted",
+        "delayed_id",
+        "homes",
+        "owed_cents",
+        "prepaid_cents",
+    ),
     # D173: the pre-launch message hold switched off (mail opened) or back on;
     # the setting's name, its new state and how many were held (a count).
     _spec(

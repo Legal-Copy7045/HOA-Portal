@@ -11,7 +11,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
 from community.models import CommonArea
-from core import policy
+from core import approval_rules, policy
 from core.money import MoneyField
 from documents import attachments
 from documents.services import DocumentError
@@ -125,7 +125,16 @@ def capital_project_detail(request, pk):
         try:
             if action == "update":
                 form = ProjectForm(request.POST)
-                form.is_valid()
+                if not form.is_valid():
+                    raise cp.ProjectError(
+                        "Nothing was saved. "
+                        + " ".join(
+                            f"{form.fields[f].label or f}: {errors[0]}"
+                            if f in form.fields
+                            else str(errors[0])
+                            for f, errors in form.errors.items()
+                        )
+                    )
                 data = {k: v for k, v in form.cleaned_data.items() if k != "funding"}
                 pct = _int(request.POST.get("percent_complete"))
                 cp.update(
@@ -208,14 +217,31 @@ def capital_project_detail(request, pk):
             messages.success(request, "Saved.")
         return redirect("capital_project_detail", pk=project.pk)
     links = cp.active_links(project)
+
+    def offered(key, starter_id, at, cents):
+        """Approve shows to whoever started it too, where the rule lets them finish
+        it alone (D-CHECK-ASKED)."""
+        return approval_rules.decide_offered(
+            key, user, starter_id, started_at=at, amount_cents=cp.rule_amount(cents)
+        )
+
     changes = [
-        (co, cp.change_order_status(co), list(co.decisions.all()))
+        (
+            co,
+            cp.change_order_status(co),
+            list(co.decisions.all()),
+            project.state in cp.OPEN_FOR_CHANGES
+            and offered(cp.CHANGE_RULE, co.proposed_by_id, co.created_at, co.amount_cents),
+        )
         for co in project.change_orders.prefetch_related("decisions__by").select_related(
             "proposed_by"
         )
     ]
     approvals = list(cp.current_approvals(project).select_related("approver"))
     can_approve = policy.can(user, "capital_project.approve")
+    may_approve = can_approve and offered(
+        cp.RULE, project.created_by_id, project.created_at, project.budget_cents
+    )
     return render(
         request,
         "operations/capital_project_detail.html",
@@ -231,6 +257,7 @@ def capital_project_detail(request, pk):
             "can_manage": policy.can(user, "capital_project.manage")
             and project.state != "cancelled",
             "can_approve": can_approve,
+            "may_approve": may_approve,
             "approved_by_me": any(a.approver_id == user.pk for a in approvals),
             "edit_form": ProjectForm(
                 initial={
@@ -388,7 +415,7 @@ def insurance_claim_detail(request, pk):
                     line_id = int(request.POST.get("line") or 0)
                 except ValueError as exc:
                     raise ic.ClaimError("Choose the bank deposit.") from exc
-                ic.record_proceeds(
+                row = ic.record_proceeds(
                     claim,
                     line_id=line_id,
                     fund=request.POST.get("fund", ""),
@@ -396,6 +423,13 @@ def insurance_claim_detail(request, pk):
                     actor=user,
                     request=request,
                 )
+                if row.replaced is not None:
+                    messages.info(
+                        request,
+                        f"The receipt of the same amount typed for {row.replaced.on:%b %-d, %Y} "
+                        "was taken as this deposit and counts once. If it was another payment, "
+                        "record it again with its own reference.",
+                    )
             elif action == "upload":
                 policy.require(user, "insurance.record")
                 uploads = request.FILES.getlist("file")
@@ -411,7 +445,7 @@ def insurance_claim_detail(request, pk):
             messages.success(request, "Saved.")
         return redirect("insurance_claim_detail", pk=claim.pk)
     offers = [
-        (o, ic.offer_status(o), [a.approver_id for a in o.approvals.all()])
+        (o, ic.offer_status(o), len(o.approvals.all()), ic.may_accept(o, user))
         for o in claim.offers.prefetch_related("approvals").select_related("recorded_by")
     ]
     latest = offers[-1][0] if offers else None

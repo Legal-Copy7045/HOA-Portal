@@ -1,28 +1,44 @@
 """Operations background jobs."""
 
+from procrastinate import RetryStrategy
 from procrastinate.contrib.django import app
 
 from core import schedule
 
 
+class MailNotSent(RuntimeError):
+    """The mail service failed: the task tries again. Raised once all else was done, so
+    the later tries add no second digest line (``mail_tried(again=True)``)."""
+
+
+# An email the mail service failed on is tried again for about three hours. Any other
+# error is not: the next day's run does the whole work again.
+MAIL_RETRY = RetryStrategy(max_attempts=7, wait=1800, retry_exceptions={MailNotSent})
+
+
+def _again(context) -> bool:
+    """A later try of the same job; no context when a person runs it by hand."""
+    return context is not None and bool(context.job.attempts)
+
+
 @schedule.local("29 8 * * *")  # community time
-@app.task(queue="email", queueing_lock="compliance_reminders")
-def compliance_reminders(timestamp: int) -> int:
+@app.task(queue="email", queueing_lock="compliance_reminders", retry=MAIL_RETRY, pass_context=True)
+def compliance_reminders(context=None, timestamp: int = 0) -> int:
     from core import environment
     from operations.services import send_compliance_reminders
 
     if environment.paused("compliance_reminders"):  # the test box (D132)
         return 0
 
-    return send_compliance_reminders()
+    return send_compliance_reminders(again=_again(context))
 
 
 # --- Volunteering (D-VOLUNTEER) ---------------------------------------------------------------
 
 
 @schedule.local("7 8 * * *")  # community time
-@app.task(queue="email", queueing_lock="volunteer_reminders")
-def volunteer_reminders(timestamp: int) -> int:
+@app.task(queue="email", queueing_lock="volunteer_reminders", retry=MAIL_RETRY, pass_context=True)
+def volunteer_reminders(context=None, timestamp: int = 0) -> int:
     """Turn reminders, open-turn and not-done alerts to the committee, the
     board's safety net, and swap requests that ran out. Nothing while the
     feature is off."""
@@ -33,7 +49,7 @@ def volunteer_reminders(timestamp: int) -> int:
         return 0
     if not features.enabled("volunteering"):
         return 0
-    return send_reminders()
+    return send_reminders(again=_again(context))
 
 
 @schedule.local("33 8 * * *")  # community time
@@ -41,13 +57,13 @@ def volunteer_reminders(timestamp: int) -> int:
 def inspection_reminders(timestamp: int) -> int:
     """D-INSPECT: inspection rounds coming due, due today or overdue."""
     from core import environment, features
-    from operations.inspections import send_reminders
+    from operations.inspections import send_owed_alerts, send_reminders
 
     if environment.paused("inspection_reminders"):  # the test box (D132)
         return 0
     if not features.enabled("inspections"):  # release 0.144 review SIR-004
         return 0
-    return send_reminders()
+    return send_owed_alerts() + send_reminders()
 
 
 @schedule.local("10 7,19 * * *")  # community time
@@ -56,13 +72,17 @@ def rain_watch(timestamp: int) -> int:
     """D-INSPECT: the day's rain at the community (Pirate Weather); after-storm inspections."""
     from core import environment, features
     from operations import rain_watch as watch
+    from operations.inspections import send_owed_alerts
 
     if environment.paused("rain_watch"):  # the test box (D132)
         return 0
     if not features.enabled("inspections"):  # release 0.144 review SIR-004
         return 0
+    send_owed_alerts()
     try:
         return watch.check()
+    except watch.RainWatchRefused:
+        raise  # nothing is read until someone acts: System status lists the failed job
     except watch.RainWatchError:
         return 0  # the next read (in twelve hours) covers the same two days
 
@@ -70,12 +90,26 @@ def rain_watch(timestamp: int) -> int:
 # --- Vendor onboarding (D79) -------------------------------------------------------------
 
 
-@app.task(queue="email", retry=3)
+# A few tries over half an hour; then the page says the email could not be sent
+# (operations.vendor_onboarding.EMAIL_GIVEN_UP).
+LINK_RETRY = RetryStrategy(max_attempts=5, linear_wait=180)
+
+
+@app.task(queue="email", retry=LINK_RETRY)
 def send_vendor_onboarding_link(link_id: int) -> bool:
     """Only the link's id travels through the queue; the token is minted here."""
     from operations.vendor_onboarding import send_link_email
 
     return send_link_email(link_id)
+
+
+@schedule.local("52 4 * * *")  # community time
+@app.task(queue="maintenance", queueing_lock="vendor_disposals")
+def vendor_disposals(timestamp: int) -> int:
+    """Remove disposed vendor documents the file store failed to delete."""
+    from operations.vendor_onboarding import finish_disposals
+
+    return finish_disposals()
 
 
 @app.task(queue="maintenance")

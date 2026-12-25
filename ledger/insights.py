@@ -342,7 +342,8 @@ def first_month_with_data() -> datetime.date | None:
         .order_by("month")
         .values_list("month", flat=True)
     ).first()
-    return first or go_live()
+    # An import that starts after the books never hides the books' earlier months.
+    return min((d for d in (first, go_live()) if d is not None), default=None)
 
 
 # --- Budgets ---------------------------------------------------------------------------------

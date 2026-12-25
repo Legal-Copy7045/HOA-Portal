@@ -13,6 +13,7 @@ from core import (
     hub_views,
     preview,
     resume_views,
+    service_costs_views,
     sysadmin_views,
 )
 from core import browser_ops_views as ops_views
@@ -75,6 +76,8 @@ urlpatterns = [
     # D-SYSADMIN (owner 2026-12-18): the dashboard and its area pages.
     path("ops/", sysadmin_views.sysadmin_home, name="sysadmin_home"),
     path("ops/area/<slug:slug>/", sysadmin_views.sysadmin_area, name="sysadmin_area"),
+    # D-SERVICE-COSTS (owner 2026-12-22): what the outside services cost; board and sysadmin.
+    path("ops/costs/", service_costs_views.service_costs, name="service_costs"),
     path("ops/status/", system_status, name="system_status"),
     path("ops/update/review/", system_update_review, name="system_update_review"),
     path("ops/status/restart/", system_restart, name="system_restart"),
@@ -113,6 +116,13 @@ urlpatterns = [
         "ops/tasks/recovery-kit/restore/",
         ops_views.recovery_kit_restore,
         name="recovery_kit_restore",
+    ),
+    # D-EMERGENCY-SHEET: the printed way back in, and whether the paper is still right.
+    path("ops/emergency-sheet/", ops_views.emergency_sheet, name="emergency_sheet"),
+    path(
+        "ops/emergency-sheet/print/",
+        ops_views.emergency_sheet_print,
+        name="emergency_sheet_print",
     ),
     path("ops/tasks/file-store/", ops_views.file_store_page, name="file_store"),
     path("ops/status/repair/", ops_views.system_repair, name="system_repair"),

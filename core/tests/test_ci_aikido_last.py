@@ -89,13 +89,15 @@ def test_the_recheck_reruns_only_ci_result_for_ready_same_repository_pull_reques
     assert on["check_run"] == {"types": ["completed"]}
     assert wf["permissions"] == {"contents": "read"}  # every workflow (test_image_pins)
     job = wf["jobs"]["recheck"]
-    assert job["permissions"] == {"actions": "write"}
+    assert job["permissions"] == {"actions": "write", "pull-requests": "read"}
     assert "!github.event.pull_request.draft" in job["if"]
     assert "github.event.check_run.app.slug == 'coderabbitai'" in job["if"]
     assert "head.repo.full_name == github.repository" in job["if"]
     run = job["steps"][0]["run"]
     assert 'select(.name == "ci-result")' in run and "/rerun" in run
     assert "rerun-failed-jobs" not in run
+    # Never an older commit's: that cancels the newer commit's CI (catch-up #442).
+    assert run.index('if [ "$head" != "$SHA" ]') < run.index("latest() {")
     assert not any("uses" in s for s in job["steps"])  # no checkout: never runs the branch's code
 
 

@@ -1,0 +1,21 @@
+# Who finishes setting up and who leaves (D-SETUP-FUNNEL, owner 2026-12-22).
+- feature: "Site use opens with the owner setup steps: started, finished, left partway (a day without a step) and partway now, with how many opened, passed and left each step"
+  since: "0.175.0"
+  docs: docs/decisions.md
+  match: ["^unit:analytics/tests/test_setup_funnel\\.py::test_(finished_left_and|a_step_added_later|the_page_)", "^manual:owner setup totals on site use"]
+- feature: "The delivery step tells chose email or mail, went on without choosing and left apart; the paying step tells set up, covered by someone in the home, waiting for the bank, failed, opened the payment page but didn't finish, went on without and left apart, each owner once"
+  since: "0.175.0"
+  docs: docs/decisions.md
+  match: ["^unit:analytics/tests/test_setup_funnel\\.py::test_(the_delivery_step|the_paying_step|a_set_up_that_worked|a_co_owner_of|a_bank_still|an_owner_on_the_payment|a_choice_made_before)"]
+- feature: "Homes that never started by letter or email, owners who finished after the one-week reminder, sign-up codes and links that failed, and how far invited owners got before the setup steps"
+  since: "0.175.0"
+  docs: docs/decisions.md
+  match: ["^unit:analytics/tests/test_setup_funnel\\.py::test_(the_reminder_counts|problems_count|homes_that_never|signing_up_shows)"]
+- feature: "The setup totals are for the board only, never show a name or home, hide small numbers so that what an owner chose can't be worked out from them (two limits accepted in D-SETUP-FUNNEL: when every owner did the same the total says so, and so does reading the page before and after one named owner passes a step), and never follow the page's dates or role"
+  since: "0.175.0"
+  docs: docs/decisions.md
+  match: ["^unit:analytics/tests/test_setup_funnel\\.py::test_(small_outcomes|the_step_table_never|a_step_passed_by_one|one_who_stopped|the_dates_and_role|only_the_board|the_page_shows|a_card_reads_the_same)"]
+- feature: "Setup steps opened and passed are counted by phone or computer as anonymous daily totals, once per step and visit, never a practice run"
+  since: "0.175.0"
+  docs: docs/decisions.md
+  match: ["^unit:analytics/tests/test_setup_funnel\\.py::test_(a_visit_counts|a_practice_run|visits_are_split)"]

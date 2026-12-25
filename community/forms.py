@@ -1,4 +1,5 @@
 from django import forms
+from django.utils.formats import date_format
 
 from community.home_picker import HomeField
 from community.models import (
@@ -179,7 +180,8 @@ class TransferForm(forms.Form):
         # rules set one.
         from ledger.services import capital_contribution_terms
 
-        self.contribution_terms = terms = capital_contribution_terms()
+        on = self._shown_date()
+        self.contribution_terms = terms = capital_contribution_terms(on)
         if terms is None:
             return
         from core.money import format_cents
@@ -192,7 +194,9 @@ class TransferForm(forms.Form):
                 ("exempt", "Exempt this transfer (a second board member approves)"),
             ],
             initial="charge",
-            help_text="Not asked when the same household carries on (a spouse or trust added).",
+            help_text="Not asked when the same household carries on (a spouse or trust added). "
+            f"The amount is for a transfer on {date_format(on, 'N j, Y')}; when it depends on the "
+            "monthly amount, another transfer date can change it.",
         )
         self.fields["check_reference"] = forms.CharField(
             label="Title company's check number",
@@ -208,6 +212,23 @@ class TransferForm(forms.Form):
         self.fields["exemption_reason"] = forms.CharField(
             label="Reason for the exemption", max_length=300, required=False
         )
+
+    def _shown_date(self):
+        """The transfer date the form shows (typed, kept from before, or today).
+        Never through ``self["transfer_date"]``: Django keeps that bound field,
+        without the label and help text a form built on this one gives it."""
+        name = "transfer_date"
+        field = self.fields[name]
+        raw = (
+            self.data.get(self.add_prefix(name))
+            if self.is_bound
+            else self.get_initial_for_field(field, name)
+        )
+        try:
+            day = field.clean(raw)
+        except forms.ValidationError:
+            day = None
+        return day or today()
 
     def contribution(self) -> dict | None:
         if self.contribution_terms is None:
@@ -385,7 +406,7 @@ class ContactAddRequestForm(_AddedPersonForm):
     reason = forms.CharField(label="Reason (optional)", required=False, max_length=500)
 
 
-DEED_HELP = "A scan or photo of the deed as recorded (PDF, JPG or PNG)."
+DEED_HELP = "A scan or photo of the deed as recorded (PDF, JPG, PNG, HEIC or WebP)."
 
 
 class OwnerAddRequestForm(_AddedPersonForm):

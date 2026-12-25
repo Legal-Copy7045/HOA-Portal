@@ -23,6 +23,8 @@ Code: `community/assistant.py` (library, search, asking), `community/assistant_m
   `amends`; it is sent with any section it changes and shown beside it, newest first.
 - The Community guide's filled topics and board answers (source `community`, everyone who may
   ask; "The Community guide" below, D-COMMUNITY-GUIDE).
+- Step-by-step how-tos (`community/howtos.py`, D-ASSISTANT-HOWTO; "Guiding people through a
+  task" below), picked by title and never in the library's table.
 - Never the internet: no tools, no search grounding; the prompt allows only the numbered
   passages. Quotes are copied by the portal from stored text (the AI returns passage
   ids); a summary whose numbers or words the passages don't support is dropped.
@@ -53,9 +55,14 @@ action (owner 2026-12-17): it answers and links to the page where the person act
 no limit for that period (owner 2026-12-19: "does 0 mean unlimited?", "why is there a limit?"),
 and the monthly AI limit then stops questions on its own (`assistant.over`; `AssistantUse`: one
 counter per login per day, no time of day and no row per question); `ai.monthly_limit_cents` ($5) covers every AI feature (`AIUsage`, counts only;
-board told at 80% and 100% via `AIUsageNotice`; 0 stops all AI use). "Ask Acorn"
-shows only while `ai_usage.usable()`: a key, room under the limit, Gemini's test not
-failing, no failed call in the last 15 minutes (2 minutes when Google was only busy: 503, 429, other 5xx, a timeout or a lost connection). Every Gemini request first reserves its
+board told at 80% and 100% via `AIUsageNotice`; 0 stops all AI use). The AI is
+used only while `ai_usage.usable()`: a key, room under the limit, Gemini's test not
+failing, no failed call in the last 15 minutes (2 minutes when Google was only busy: 503, 429, other 5xx, a timeout or a lost connection). Otherwise "Ask Acorn" stays, in portal-only mode
+(`assistant.state` "portal_only", owner 2026-12-19, #248): the portal's own answers (balance,
+statements, payment method, home, who is on the board) and a line that he can't look up
+anything else just now; a carried conversation drops its AI-only follow-up forms
+(catch-up #325). The button greys only when the person's own daily or monthly limit is used
+up. Every Gemini request first reserves its
 largest likely cost (`ai_usage.reserve`, text bytes / 3 as tokens, 300 tokens per page of an inline file (a PDF's real page count), plus the
 whole output allowance, which every call now sends: readers without their own cap send 65,536) under one advisory lock, so concurrent calls can't pass the limit together; the
 reservation is the call's `AIUsage` row, corrected to the reported tokens (a refused call keeps
@@ -129,11 +136,24 @@ question (nothing about who asked is kept anywhere).
 
 A sysadmin page inside System administration (`helper_insights`, `/ops/helper/`, permission
 `system.helper_insights`, sysadmins only; owner 2026-12-18 chose it over the board's menu; the
-board keeps What people asked). It shows: Worth a look first (a topic with 3 or more questions
-the helper couldn't answer, 3 "Not helpful" taps or 3 sends to the board), six figures, questions
+board keeps What people asked). It shows, first (owner 2026-12-20: "It's more important I know
+what questions didn't get an answer than those that did"; tuning "has to be easy"), Questions it
+couldn't answer: how many of the period's weren't answered (not in the documents, or the AI
+service busy or failed); for a sysadmin who may also read the questions (`assistant.review`) the
+kept `not_found` questions grouped by meaning (`community_guide.gaps`, at most
+`UNANSWERED_SHOWN` 8), each with Answer it: a box whose answer POSTs to `helper_insights_answer`
+(`/ops/helper/answer/`; needs `system.helper_insights` and `community_guide.edit`; 404 while the
+Community guide feature is off) and becomes a board question and answer with the group's
+wordings (`community_guide.save_answer`, audited `community_guide.saved`), back to
+`#unanswered`; a blank or refused answer opens the guide's own answer form filled as typed,
+posting to `community_guide_answer`. A group matching a blank ready-made topic also links to fill
+that topic in; a rule-shaped question gets no box (the documents answer it). A sysadmin off the
+board sees counts by topic only. Then What people ask: every topic (Didn't fit a topic too),
+those with unanswered questions first, each with questions, not answered, an answered/not bar,
+change, 8 weeks and Not helpful. Then Worth a look (3 "Not helpful" taps or 3 sends to the board
+on a topic), six figures, questions
 per day, how it answered, each helper's questions and helpful rate (and, once the choosable
-helpers are in, how many logins chose each and the first-use answers), the top 10 topics with an
-example, a weekday-by-hour grid, owners or board, phone or computer, the page asked from, which
+helpers are in, how many logins chose each and the first-use answers), a weekday-by-hour grid, owners or board, phone or computer, the page asked from, which
 AI model answered and the helper's monthly cost against the AI limit. 30 days, 90 days or 12
 months.
 
@@ -307,6 +327,17 @@ and adds when autopay takes the next payment (`payments.services.payment_method_
 autopay is paused or off. The question box hint is "Ask a question…" (owner: "just make sure it
 fits"; the long one was cut off on phones).
 
+Owner 2026-12-21 ("I don't understand why this question wasn't answered": Helper insights listed
+"When is my next payment" as a gap). Own-account questions are never recorded as not found:
+an account question (`assistant_mine.ACCOUNT_ONLY`) from a login that may not read a home's
+account (no `ledger.view_own`: a board, staff or sysadmin login with no home, a tenant) gets
+`assistant_mine.no_home` ("This login isn't on any home's account ..."), at once on the quick
+path and when the AI names the kind; and when the documents pass ("See more from the governing
+documents") finds nothing for a quick-path question, the portal's own answer stands (outcome
+`mine`). `community_guide.gaps` (Needs the board, Helper insights) leaves out any kept question
+of an `ACCOUNT_ONLY` kind, so older rows go too. Board Mode changes none of this: the mode is
+presentation only and the account answers read the home's ownership.
+
 ## Acorn in the phone's bottom bar (D-ACORN-TAB)
 
 Owner 2026-12-18: "The button still blocks other buttons underneath - do you have suggestions on
@@ -359,9 +390,10 @@ household, or at go-live, everyone will be new". `community.newcomer`: new = the
 (invitation accepted) in the last `NEW_DAYS` (30) days. While Acorn is on and the person hasn't
 hidden it, the Dashboard shows his card under the hello: "Welcome aboard, {first name}!", a line
 pointing to the to-do list, chips to pages they may open (owners' guide, what needs approval for
-those who may send ARC requests, the board, the documents), "Ask me anything" (opens his panel)
-and "Hide this" (POST `acorn_welcome_hide`, this login's own `HelpMark` DISMISSED
-`acorn_welcome`, append-only). His welcome look (D-ACORN-LOOKS, first `WELCOME_DAYS` = 7 days of
+those who may send ARC requests, the board, the documents) with "Ask me anything" (opens his
+panel) on the chips' line (its right end on a desktop, under the chips on a phone), and "Hide me"
+in the card's top-right corner (owner 2026-12-20; POST `acorn_welcome_hide`, this login's own `HelpMark` DISMISSED
+`acorn_welcome`, append-only). Owner 2026-12-21 (fewer nudges; payments first, D-SIGNIN-EASY): while `checklist.payment_url` gives a link (`newcomer.payment_link`), the greeting adds "First, set up your payments." and Set up payments is the first chip; while the dashboard shows the Finish setting up item (`newcomer.finish_link`: `checklist.for_dashboard` not None), the greeting adds "What's left to set up is in Finish setting up below." and Finish setting up, to Getting started, follows (the first chip only when there is no payments link); a failure there leaves it out. Set up payments is also a separate to-do (`checklist.payment_item`, My items and the dashboard) that is never held back and is not counted in Finish setting up. His welcome look (D-ACORN-LOOKS, first `WELCOME_DAYS` = 7 days of
 the login, not a home purchase) holds a WELCOME banner instead of his book; the card always
 draws that look.
 
@@ -430,6 +462,48 @@ names never go to the AI). Sections: a bare "8.10" counts as a section only wher
 its Article's numbering (`_numbered`; SPLIT_VERSION 4), so §§ 8.10-8.14 and 3.10 are their own
 passages instead of being filed under 8.9 and 3.9.
 
+## Guiding people through a task (D-ASSISTANT-HOWTO)
+
+Owner 2026-12-23: "I want him to know how to use the portal so he can guide people". Short tasks
+written from `docs/manual`, in `community/howto_files/*.txt` (format in `community/howtos.py`):
+who may do it (`for:`), its page (`page:`), its switch, search words, numbered steps.
+
+- Picking (D-ASSISTANT-PICK): with every question the AI gets the titles of the guides this
+  person may be shown (`assistant.guides_to_pick_from`; `ai.ASSISTANT_PICK_RULES`) and returns
+  up to 4 ids in `guides`. Ids not in the list count for nothing. No word search decides what it
+  may choose from. Cost: about 2,000 input tokens for a board member (under $0.001), 400 for an owner.
+- Several tasks: `howtos.in_order` puts them in working order from the `covers:` line of the
+  whole-job guides, which also stand in for their own parts; the answer says how many tasks there
+  are and numbers them (`Answer.in_parts`).
+- Who: `howtos.keys_for`: the permission, the switch and the page's switch; `side: board` files
+  only in the board view. The board's and staff's list also holds the titles of tasks that aren't
+  theirs, or that they do in Board Mode: the answer names those and who does them
+  (`Answer.others`), never their steps. An owner's list holds only their own. A board member in
+  the homeowner view who asks only for Board Mode work is told to switch (`Answer.board_mode`,
+  recorded as answered). A committee member with no board or staff role also gets the tasks a
+  committee takes.
+- Fallback: when the AI picks none for a how question, fails, or can't be asked,
+  `assistant.search_howtos` finds the closest by words in memory (rare words count most;
+  `howtos.SAME` everyday words, `FILLER`, misspellings; each task in the question on its own).
+  They show as "this looks close" (`Answer.near`), still counted as unanswered.
+- Scoring: `community/assistant_questions.json` holds realistic questions with the guides, or the
+  manuals' sections, each should bring. Before a change to the helper, and after it is installed on
+  the test site, run `python manage.py score_helper` there (score, tokens, seconds; `--misses`
+  lists what it got wrong; about five minutes, a cent or a few). It uses the portal's own key,
+  counts against the month's AI limit and is refused on a live portal. `--search` scores the word
+  search and needs no key.
+- Steps state no figure or approver that the board can change: they point to the page instead.
+- Showing: `Answer.steps`, drawn by `templates/community/assistant/steps.html` from the file's own
+  words with a button to the page. The portal writes the line above ("Here's how."; for "Can I
+  ...?" one that gives no yes or no), unless a passage answers the question too. The person's own records fold
+  under the steps. A board how-to gets no "not my call" lead.
+- No script, command, security detail or how the portal is built; an owner's how-to never names
+  the payment supplier.
+- **With every change**: a new page or switch needs a how-to, or a reason in
+  `regression/howto_map.yaml`; so does each new catalogue entry (`file.yaml@version` under
+  `features:`; files under `not_persona` don't). Renaming a button or page a step names fails
+  `community/tests/test_howtos.py` until the step is put right.
+
 ## Helpers: Acorn or another friend (D-HELPERS)
 
 Owner 2026-12-18 ("These are great, build them all. Default community setting and each login can
@@ -467,7 +541,8 @@ nod, wiggle, glow, pulse); reduced motion stops all of it. Mockups: project file
 ## Daft questions and a mix of "can't answer" lines (D-ACORN-DAFT)
 
 Owner 2026-12-19. `community/acorn_daft.py`: `kind_of` matches about twenty kinds of daft
-question on the WHOLE question (a leading "hey Acorn," and a trailing name or "please" trimmed;
+question on the WHOLE question (a leading greeting or filler such as "hey Acorn,", "oh" or "so", and a trailing name,
+"please", "buddy" or "then" trimmed;
 80 characters at most; one sentence), so "What time is the annual meeting?" still goes to the
 documents. `answer` returns the helper's own line (`LINES[kind]["*"]` plus the helper's or the
 dog's own; `{time}`/`{day}` from the community's clock) or None. It runs in `assistant.ask` right
@@ -475,7 +550,7 @@ after the look question: outcome `playful`, no AI, no question used, not recorde
 for Send to the board (only the person's own carried conversation shows it), no board link under it. Duncan and Lilly answer "Where is <the other>?" with a
 silly line (themselves: "Right here!"); other helpers leave it to the usual path. Never for a
 `serious` question; days of remembrance and the plain Help helper get `PLAIN` words (time and date
-still answered). Lines never state a community fact (tested for rule, fee and money words), are
+still answered; two lines or more each, catch-up #309). Lines never state a community fact (tested for rule, fee and money words), are
 American English, and are not repeated back to back (session `acorn_daft_last`). The dog answering speaks about itself in the first person and names only the other dog (owner 2026-12-19).
 
 "Can't answer" lines: `acorn_lines.NOT_FOUND` (12) and `OFF_TOPIC` (8), each helper's own in
@@ -559,11 +634,14 @@ Code: `community/guide_catalogue.py` (the ready-made topics), `community/communi
 - The board's page (`/help/community/manage/`), actions first: Needs the board (questions Acorn
   couldn't answer, Needs checking, how full the guide is), All topics, Board questions and
   answers. A topic's form; a question and answer's form; Import (pasted JSON, never stored,
-  200 KB at most, fills blank topics only and adds board answers once; all or nothing: a refusal
+  1 MB at most, fills blank topics only and adds each board answer once (by question and
+  answer together, so two answers to one question both come back); all or nothing: a refusal
   names the topic or answer and the field, with its length, and keeps the paste in the box). Export
   (owner 2026-12-19, `/help/community/manage/export/`, `community_guide.edit`, GET, a download with
-  `no-store`): filled topics by field label, live board answers, switched-off topics, in the import's
-  format; importing it into an empty guide gives the same export back (tested); audited
+  `no-store`): filled topics by field label, live board answers, switched-off topics (with any
+  answers they hold), in the import's format; importing it into an empty guide gives the same
+  export back (tested), except each `checked_on`: an import counts as checked on the day it is
+  imported, so the next check falls due from then; audited
   `community_guide.exported` with counts only.
 
 ### Acorn
@@ -581,7 +659,75 @@ Code: `community/guide_catalogue.py` (the ready-made topics), `community/communi
   groups whose topic is now filled or switched off, or whose wording a board answer lists, drop
   off. A rule-like group ("can I park", "how tall") is pointed at the governing documents.
 
+### Guidance for Acorn (D-ACORN-GUIDANCE)
+
+Owner 2026-12-21: "I'd also like the unanswered questions to be able to get guidance to help
+direct Gemini, rather than absolute answers."
+
+- Helper insights' Answer it box (and the guide's own Add form) offers **Exact answer** (default,
+  a `qa-<n>` board answer) or **Guidance for Acorn** (`gd-<n>`, `save_answer(..., guidance=True)`,
+  audited `kind` `guidance_added` / `guidance`). Same `GuideEntry` rows: append-only, any one
+  board member saves, history kept, take down = a removed row. A saved one keeps its kind.
+- Guidance is never owner-facing: `items()`, `search()`, `passages()` and the owners' page leave
+  it out; `guidance_items()` lists it for the board's Board questions and answers tab (Guidance
+  badge, its form drops section, runner, website, check period). Export writes `guidance`
+  (question, guidance, wordings); import adds it once by question.
+- Its question and wordings take the group off the unanswered lists. Asked again with that
+  guidance in play and still unanswered (`guidance_marks` on the kept question: the saved copy's
+  number, never a time), the group comes back marked `Gap.guided`
+  (change the guidance, or take it down before an exact answer: `answered_words`, #545).
+- An answer that permits something needs a governing sentence that says so (`_loosens`), with the
+  same figures: `community/figures.py` compares value, side, unit and which way (#553).
+- The export carries `version` (`FILE_VERSION`); a file from a newer portal is refused (#551).
+- An answer and guidance never share a question or wording (`_refuse_taken`, checked under the
+  save's lock, also on the question itself; an edit checks only what it adds, #553); an import
+  counts such an entry as kept.
+- Matching (`guidance_for`): the same question as saved, or the stemmed words of its question
+  or a wording in the question (all of a one- or two-word wording, 60% of a longer one); best
+  three; nothing while the guide is off. `assistant.ask` calls the AI when guidance matches even
+  with no passage.
+- Prompt: notes `G1..` (scrubbed like passages) go after the passages under "BOARD GUIDANCE
+  (below the rules)", and `ai.ASSISTANT_GUIDANCE_RULES` is appended to the system text only
+  then: a note ranks below every rule and the passages; any part asking for figures from
+  someone's records, an approval, a person's details, outside knowledge or a rule break is
+  ignored; never quoted or mentioned. Schema field `guidance` lists the notes used.
+- Checks: an answer is shown only when `found`, cited passages or used notes exist (unknown ids
+  count for nothing), and `supported()` holds against the cited passages plus used notes; the
+  usual approval wording (`without_yes_or_no`), account figures from the portal only, and the
+  answer ends "From what the board has told me." (`Answer.guided`) with no quote of the note: a
+  summary sharing `GUIDANCE_RUN` (8) words in a row with any note sent is not shown (a shorter
+  note can come back whole, so the forms say to put nothing confidential in it). A summary that
+  waives or permits something ("no approval is needed", "sheds are allowed", "you can" to someone asking leave; `_permits`,
+  clause by clause) is shown
+  only when a cited document or setting says so itself, about the same thing (`_loosens`, #551): a note is
+  never a yes. Guidance
+  saves no section, runner or website. Only `ACCOUNT_ONLY` quick questions leave the gap lists.
+
 ### Not in the repository
 
 A community's real answers are never committed: they are typed on the portal or pasted on
 Import. Tests use fictional places (Lakeview Township, Hillcrest Disposal).
+
+## Looking things up in the manuals (D-ASSISTANT-MANUALS)
+
+`community/manuals.py`, owner 2026-12-23: a board member's "why" or "what if" that no how-to,
+document or record answers is looked up in `docs/manual/{board,finance,arc,manager}.md`.
+
+- Who: a serving board member in Board Mode, and only the manuals their permissions cover
+  (`MANUALS`). Nobody else's request ever holds a section title.
+- How: the first request also lists the sections by title (`Section.listed`; a long one with what
+  its paragraphs are about) and the AI returns `sections`, at most two. Only when nothing else
+  answers does `assistant._from_manuals` send those sections' own words, at most 20 pieces, in a
+  second request (counted as one question; given back when it fails).
+- Shown: the summary, checked like any other, over the pieces it rests on, word for word, headed
+  by the manual and section, with a line that the governing documents come first. No link: the
+  manuals are no page of the portal.
+- What is quoted: the file's text without the notes to its maintainers (versions, dates, decision
+  numbers); a setting's internal name becomes its label and today's value, never the manual's
+  example. A piece is left out whole when it speaks of sign-in security, keys, servers or the build
+  (`PRIVATE`) or still holds such a note (`LEFTOVER`), with the next piece when that leans on it.
+  A table row with several columns names each column; a feature that is off is marked on its own
+  part. Never add `sysadmin-setup`, `security` or
+  `operations`.
+- The image holds those four files only (`.dockerignore`). **With every change**: a manual page
+  written for people reads well as a quote; `community/tests/test_manuals.py` says when it doesn't.

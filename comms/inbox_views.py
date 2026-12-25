@@ -582,7 +582,8 @@ def inbox_email(request, pk):
             "tag_choices": list(inbox_tags.active_tags()) if may_act else [],
             "may_create_tag": inbox_tags.may_manage(user),
             "find": find,
-            "new_kinds": inbox_ui.new_kinds_for(user),
+            # An email that is part of an item already makes no second one.
+            "new_kinds": [] if inbox_ui.on_an_item(email) else inbox_ui.new_kinds_for(user),
             "default_kind": inbox_ui.default_kind(email),
             "all_people": Person.objects.for_user(user).filter(merged_into__isnull=True)
             if may_act and link_to in ("anyone", "correct")
@@ -599,8 +600,79 @@ def inbox_email(request, pk):
             # D185: a staff member's emailed reply waiting for them.
             "staff_wait": _staff_wait(email),
             "waited_for": _waited_for(email),
+            **_documents_context(email, user, state),
         },
     )
+
+
+def _arc_context(values, from_files, user) -> dict:
+    from arc.services import active_project_types
+    from comms import inbox_documents
+
+    return {
+        "from_files": from_files,
+        "project_types": [t.name for t in active_project_types()] or ["Other"],
+        "open_requests": inbox_documents.open_arc_requests(values.get("lot"), user),
+    }
+
+
+def _documents_context(email, user, state) -> dict:
+    """The email's documents (D-EMAIL-DOC): what was read, and the forms."""
+    from comms import inbox_documents
+    from core import background
+
+    rows = inbox_documents.rows_for(email, user)
+    if not inbox_documents.worth_showing(rows, state, inbox_ui.may_act(user)):
+        rows = []
+    run = background.latest(inbox_documents.READ_RUN, f"{email.pk}/") if rows else None
+    panel = background.shown(run) if run is not None and run.state != "done" else None
+    may_read = bool(rows) and inbox_ui.may_act(user) and inbox_documents.ready()
+    return {
+        "documents": rows,
+        "documents_bill": any(r.place and r.place.key == "bill" for r in rows),
+        "may_make": {k for k, _label in inbox_ui.new_kinds_for(user)},
+        "documents_read": any(r.read or r.note for r in rows),
+        "documents_run": panel,
+        "may_read_documents": may_read and (run is None or run.finished) and not email.encrypted,
+    }
+
+
+@login_required
+@require_POST
+def inbox_read(request, pk):
+    """ "Read it and suggest": this email's files (or words) go to the AI."""
+    from comms import inbox_documents
+
+    email = _email_post(request, pk)
+    try:
+        inbox_documents.start_reading(email, actor=request.user)
+    except inbox_documents.DocumentsError as exc:
+        _error(request, exc)
+    return redirect(_back(email) + "#documents")
+
+
+@login_required
+@require_POST
+def inbox_use(request, pk):
+    """Open the form for one of the email's documents, filled in."""
+    from comms import inbox_documents
+    from documents.services import DocumentError
+
+    policy.require(request.user, "document.add")
+    email = _email_post(request, pk)
+    try:
+        return redirect(
+            inbox_documents.use(
+                email,
+                request.POST.get("document", ""),
+                actor=request.user,
+                place=request.POST.get("place"),
+                request=request,
+            )
+        )
+    except (inbox_documents.DocumentsError, DocumentError) as exc:
+        _error(request, exc)
+    return redirect(_back(email) + "#documents")
 
 
 def _paper_application(email):
@@ -670,12 +742,16 @@ def inbox_new_item(request, pk):
     kinds = inbox_ui.new_kinds_for(user)
     if not kinds:
         raise PermissionDenied("inbox new item")
+    if inbox_ui.on_an_item(email):
+        messages.error(request, inbox_ui.ON_AN_ITEM)
+        return redirect("inbox_email", pk=email.pk)
     kind = request.POST.get("kind") or request.GET.get("kind") or inbox_ui.default_kind(email)
     if kind not in dict(kinds):
         kind = kinds[0][0]
     from community.models import Lot, Person
 
     values = inbox_ui.new_item_prefill(email, kind, user)
+    from_files = values.pop("from_files", False)
     if request.method == "POST":
         data = {k: request.POST.get(k, "") for k in values}
         data["project_type"] = request.POST.get("project_type", "")
@@ -710,6 +786,9 @@ def inbox_new_item(request, pk):
             "request_types": RequestType.choices,
             "files": [a for a in inbox_ui.files_of(email, user) if not a.quarantined],
             "trusted": inbox_ui.trusted_people(email),
+            "phishing": inbox_phishing.warnings_for([email]).get(email.pk, []),
+            "phishing_note": inbox_phishing.WARNING_ONLY,
+            **(_arc_context(values, from_files, user) if kind == "arc" else {}),
         },
     )
 
@@ -1199,6 +1278,27 @@ def inbox_topic_toggle(request, pk):
         topic, active=request.POST.get("active") == "1", actor=request.user, request=request
     )
     messages.success(request, "Topic address switched " + ("on." if topic.active else "off."))
+    return redirect(_settings_back())
+
+
+@login_required
+@require_POST
+def inbox_topic_reading(request, pk):
+    """D-EMAIL-DOC: whether mail sent to this address is read by the AI."""
+    policy.require(request.user, "inbox.configure")
+    topic = get_object_or_404(InboxTopicAddress, pk=pk)
+    on = request.POST.get("on") == "1"
+    try:
+        inbox_ui.set_topic_reading(topic, on=on, actor=request.user, request=request)
+    except inbox_ui.InboxUIError as exc:
+        messages.error(request, str(exc))
+        return redirect(_settings_back())
+    messages.success(
+        request,
+        f"Mail sent to {topic.local_part}@ from now on is read when it arrives."
+        if on
+        else f"Mail sent to {topic.local_part}@ is no longer read by itself.",
+    )
     return redirect(_settings_back())
 
 

@@ -65,6 +65,64 @@ def needed(percent: int, base: int) -> int:
 # 4.2", "Remove director Smith", "Reject the 2027 budget"). Both words must be
 # near each other, so "the special assessment vote under the Declaration" or
 # "amend the pool rules" stay General.
+# "not under", "no longer within", "isn't below" the limit: over it (#457 BUG-006).
+_LIMIT_WORDS = (
+    r"\s+(?:the\s+|our\s+)?"
+    r"(?:(?:(?:declaration|association|board)(?:['\u2019]s)?|annual|yearly|spending"
+    r"|approx\.?|\$[\d,]+(?:\.\d{2})?)\s+)*"
+    r"(?:limit|threshold|cap)\b"
+)
+_LIMIT = r"\b(?:under|below|within)" + _LIMIT_WORDS
+_NOT = r"\b(?:not|never|cannot|no\s+longer|\w+n['\u2019]t)\s+"
+# Verbs and small words between the "not" and the limit (#499: "cannot remain within").
+_NOT_UNDER = (
+    _NOT + r"(?:(?:quite|even|yet|be|been|is|kept|keep|stay|staying|remain|remaining|fit|fitting"
+    r"|come|coming|go|get|land|hold|held|end|finish|fall|falling|in|up|at|all)\s+){0,3}" + _LIMIT
+)
+# Said to be over one limit: that names the type, whatever other limit it is under (#499).
+_OVER = r"\b(?:over|above|beyond|past|exceed(?:s|ed|ing)?|more\s+than|higher\s+than)" + _LIMIT_WORDS
+# "not to exceed", "no more than", "without going over" (the "no" and "without" only here).
+_SMALL = (
+    r"(?:(?:to|quite|even|ever|yet|be|been|is|go|goes|going|gone|get|gets|come|comes|run|runs|rise|rises"
+    r"|end|ends|up|\w+ly)\s+){0,3}"
+)
+# "no part of it over the cap", "none of the work is over" (#574).
+_NO_PART = (
+    r"\b(?:none|no\s+(?:single\s+)?(?:part|portion|share|phase|piece|amount|cost|year))"
+    r"(?:\s+of\s+(?:it|this|them|(?:the|this)\s+\w+))?\s+" + _SMALL + _OVER
+)
+_NOT_OVER = (
+    r"(?:\b(?:not|never|cannot|no(?:\s+longer)?|without|\w+n['\u2019]t)\s+"
+    + _SMALL
+    + _OVER
+    + "|"
+    + _NO_PART
+    # "not over the annual cap or above the spending limit": the "not" covers both ("}+":
+    # and is never tried again as if it covered the first only).
+    + r")(?:,?\s+(?:or|nor)\s+"
+    + _OVER
+    + "){0,3}+"
+)
+# A bracket about the rule for others, "(projects over the limit need an owner vote)", says
+# nothing about this one (#574). "(this project is over the limit)" does.
+_OTHERS = re.compile(
+    r"\(\s*(?:(?:any|all|other|larger|bigger|only)\s+)*"
+    r"(?:projects|improvements|items|costs|amounts|anything|those|ones)\s+(?:that\s+(?:are|go)\s+)?"
+    + _OVER
+    + r"\s+(?:would\s+|must\s+|will\s+|always\s+)?(?:need|require|go\s+to|have\s+to)s?\b"
+    # Then the vote they need and nothing more: a bracket that goes on may speak of this one
+    # ("..., as the pool does").
+    # Possessive ("*+", "++"): a word is never tried a second way, so a long title that never
+    # closes its bracket costs no more than reading it once.
+    r"\s+(?:to\s+)?(?:(?:a|an|the|have|get|be|go)\s+)*+(?:(?:separate|full|owners?['\u2019]?|members?['\u2019]?|majority"
+    r"|community|association|own|voted?|approval|approved|consent|put|on|of|by|to|the|all|their)\b['\u2019]?\s*)++[.]?\s*\)",
+    re.I,
+)
+# "cannot be done without going over the limit": over it.
+# Not across a joining word: "not urgent and done without exceeding the limit" is under it.
+_NOT_WITHOUT = _NOT + r"(?:(?!(?:and|but|or|yet|so)\b)\w+\s+){0,5}without\s+" + _SMALL + _OVER
+# A full stop ends the sentence, but not in "$4,500.00" or "approx.".
+_IN_SENTENCE = r"(?:[^.;]|\.(?=\d)|(?<=\bapprox)\.)"
 _WORDS = r"(?:[\w.'§-]+\s+){0,3}?"  # at most three words between
 WORDING: tuple[tuple[str, re.Pattern], ...] = (
     (
@@ -101,14 +159,24 @@ WORDING: tuple[tuple[str, re.Pattern], ...] = (
     ),
     (
         "capital_improvement",
-        re.compile(r"\bcapital\s+improvements?\b(?![^.;]*\b(?:under|below|within)\b)", re.I),
+        # Not one said to be under the limit ("(under the Declaration limit)",
+        # "below the spending limit"); "over the limit under section 7" still
+        # names one (CodeRabbit sweep: any later "under" let it through).
+        re.compile(
+            r"\bcapital\s+improvements?\b"
+            rf"(?:(?={_IN_SENTENCE}*?{_NOT_WITHOUT})"
+            # A phase said not to be over is passed by whole; what follows it still counts.
+            rf"|(?=(?:{_NOT_OVER}|(?!{_NOT_OVER}){_IN_SENTENCE})*?{_OVER})"
+            rf"|(?!(?:(?!{_NOT_UNDER}){_IN_SENTENCE})*{_LIMIT}))",
+            re.I,
+        ),
     ),
 )
 
 
 def named_types(*texts: str) -> list[str]:
     """Every typed matter a vote's wording names, in WORDING's order."""
-    text = "\n".join(t or "" for t in texts)
+    text = _OTHERS.sub(" ", "\n".join(t or "" for t in texts))
     return [key for key, pattern in WORDING if pattern.search(text)]
 
 

@@ -237,11 +237,22 @@ def meeting_live_action(request, pk, action):
                 request=request,
             )
         elif action == "save_general":
-            live_chair.save_general(meeting, post.get("general", ""), actor=user, request=request)
+            live_chair.save_general(
+                meeting,
+                post.get("general", ""),
+                private={"0": False, "1": True}.get(post.get("private", "")),
+                actor=user,
+                request=request,
+            )
         elif action == "owner_vote":
             live_chair.ask_owner_vote(meeting, actor=user, request=request)
         elif action == "table":
-            live_chair.table(meeting, actor=user, request=request)
+            work = live_chair.table(meeting, actor=user, request=request)
+            if agenda.UNFINISHED.search(agenda._items().get(pk=work.item_id).motion_text):
+                done = (
+                    "Tabled. Its motion still has a blank to fill in, so it goes back to the "
+                    "Board agenda when the meeting ends, not to the next meeting."
+                )
         elif action == "no_action":
             live_chair.no_action(meeting, actor=user, request=request)
         elif action == "floor":
@@ -253,7 +264,14 @@ def meeting_live_action(request, pk, action):
                 request=request,
             )
         elif action == "forward":
-            live_chair.bring_forward(meeting, post.get("choice", ""), actor=user, request=request)
+            brought = live_chair.bring_forward_many(
+                meeting, post.getlist("choice"), actor=user, request=request
+            )
+            if len(brought) > 1:
+                done = (
+                    f"{len(brought)} items brought forward from the floor. They are now on "
+                    "this meeting's agenda."
+                )
         elif action == "action_add":
             live_chair.add_action(
                 meeting,
@@ -314,7 +332,7 @@ def meeting_live_status(request, pk):
 def meeting_present(request, pk):
     """The screen-share window (board and manager only)."""
     meeting = _board_meeting(request, pk)
-    ctx = {"m": meeting, "p": live.present_page(meeting)}
+    ctx = {"m": meeting, "p": live.present_page(meeting, request.user)}
     template = (
         "governance/live/_present.html"
         if request.GET.get("part")
@@ -573,6 +591,10 @@ def meeting_leave(request, pk):
     return redirect(_after_checkin(request.user, meeting))
 
 
+# The join page without JavaScript: the link is offered once this session has joined online.
+_JOINED_KEY = "meeting_joined_online_{}"
+
+
 @login_required
 def meeting_join(request, pk):
     """The portal's join page (owner 2026-12-16): what invitations link to,
@@ -587,11 +609,38 @@ def meeting_join(request, pk):
             attendance_log.join_by_link(meeting, where=where, actor=request.user, request=request)
         except attendance_log.AttendanceError as exc:
             messages.error(request, str(exc))
+            if request.headers.get("X-Requested-With") == "fetch":
+                return JsonResponse({"ok": False}, status=400)
             return redirect("meeting_join", pk=meeting.pk)
         if where == "online":
-            # The stored link only (https, checked when saved): never one
-            # taken from the request.
-            return redirect(meeting.join_url)
+            # Owner 2026-12-20: a redirect to the video link after a form post is blocked by
+            # the site's form-action policy (an untitled blank page). The page's script posts
+            # in the background and opens the link this answer gives in the window it opened;
+            # without the script this page comes back offering the link. The link is given
+            # only once the join is logged (review SIR-504), and it is the stored one (https,
+            # checked when saved), never one from the request. A login with no person in the
+            # directory can't be logged and gets the link as before (review SIR-512).
+            fetch = request.headers.get("X-Requested-With") == "fetch"
+            state = _join_state(meeting, request.user)
+            if state == "out":
+                messages.info(
+                    request, "The meeting isn't open to join yet. Come back near the start."
+                )
+                if fetch:
+                    return JsonResponse({"ok": False}, status=409)
+                return redirect("meeting_join", pk=meeting.pk)
+            if state in ("room", "phone"):
+                # Already in another way: the log keeps that (reviews SIR-515, SIR-517).
+                messages.info(
+                    request,
+                    "You're checked in in the room. The online link opens too."
+                    if state == "room"
+                    else "You're logged as attending by phone. The online link opens too.",
+                )
+            if fetch:
+                return JsonResponse({"ok": True, "url": meeting.join_url})
+            request.session[_JOINED_KEY.format(meeting.pk)] = True
+            return redirect("meeting_join", pk=meeting.pk)
         return redirect(_after_checkin(request.user, meeting))
     return render(
         request,
@@ -603,8 +652,25 @@ def meeting_join(request, pk):
             "early": not attendance_log.join_open(meeting) and not checkin.ended(meeting),
             "meeting_url": _after_checkin(request.user, meeting),
             "me_in": _me_in(meeting, request.user),
+            # Only while they are still in (review SIR-504: not after leaving).
+            "join_state": _join_state(meeting, request.user),
+            "joined_online": meeting.is_online
+            and bool(request.session.get(_JOINED_KEY.format(meeting.pk)))
+            and _join_state(meeting, request.user) != "out",
         },
     )
+
+
+def _join_state(meeting, user) -> str:
+    """ "none" (a login with no person: can't be logged), "out", or where the
+    open visit is: "online", "room", "phone", or "in" for another way in."""
+    me = checkin._person(user)
+    if me is None:
+        return "none"
+    where = attendance_log.where_in(meeting, me.pk)
+    if where is None:
+        return "out"
+    return where if where in ("online", "room", "phone") else "in"
 
 
 def _me_in(meeting, user) -> bool:
@@ -652,6 +718,7 @@ def live_minutes(request, pk):
     if not policy.can(request.user, "minutes.adopt"):
         raise Http404
     meeting = _board_meeting(request, pk)
+    typed: list[str] = []
     if request.method == "POST":
         what = request.POST.get("action", "")
         try:
@@ -659,14 +726,19 @@ def live_minutes(request, pk):
                 minutes_service.edit(
                     meeting,
                     text=request.POST.get("text", ""),
-                    private=request.POST.get("private", ""),
+                    private=request.POST.get("private"),
+                    seen=request.POST.get("seen"),
                     actor=request.user,
                     request=request,
                 )
                 messages.success(request, "Draft saved.")
             elif what == "send":
                 m = minutes_service.send_for_approval(
-                    meeting, mode=request.POST.get("mode", ""), actor=request.user, request=request
+                    meeting,
+                    mode=request.POST.get("mode", ""),
+                    seen=request.POST.get("seen"),
+                    actor=request.user,
+                    request=request,
                 )
                 messages.success(
                     request,
@@ -699,14 +771,161 @@ def live_minutes(request, pk):
                 messages.success(request, "Minutes assembled. Review them below.")
             else:
                 raise Http404
+        except minutes_service.ChangedSince as exc:
+            messages.error(request, str(exc))
+            if what == "edit":  # their words, to copy
+                typed = [request.POST.get("text", ""), request.POST.get("private", "")]
         except agenda.AgendaError as exc:
             messages.error(request, str(exc))
-        return redirect("live_minutes", pk=meeting.pk)
+        if not typed:
+            return redirect("live_minutes", pk=meeting.pk)
     return render(
         request,
         "governance/live/minutes.html",
-        {"m": meeting, **minutes_service.review_context(meeting, request.user)},
+        {
+            "m": meeting,
+            "typed": "\n\n".join(t for t in typed if t.strip()),
+            **minutes_service.review_context(meeting, request.user),
+        },
     )
+
+
+@login_required
+def certified_minutes(request, pk):
+    """A certified PDF of approved minutes (D-MINUTES-COPY): the Secretary
+    confirms who was there and signs; the board and the manager download."""
+    from governance import certified_minutes as copies
+
+    meeting = _board_meeting(request, pk)
+    if request.method == "POST":
+        if not copies.may_sign(request.user):
+            raise Http404
+        answers = {
+            r.person_id: (
+                request.POST.get(f"there_{r.person_id}", ""),
+                request.POST.get(f"office_{r.person_id}", ""),
+            )
+            for r in copies.rows_for(meeting)
+        }
+        try:
+            copy = copies.certify(
+                meeting,
+                answers=answers,
+                approval_id=_posted_id(request, "approval"),
+                replaces=_posted_id(request, "replaces"),
+                listed=request.POST.get("listed", ""),
+                actor=request.user,
+                request=request,
+            )
+        except copies.CopyError as exc:
+            messages.error(request, str(exc))
+            return _certified_page(request, meeting, answers, status=400)
+        messages.success(
+            request,
+            "Signed. The certified copy is ready to download."
+            if copies.ready(copy)
+            else "Signed. The certified copy can be downloaded once it passes the malware scan.",
+        )
+        return redirect("certified_minutes", pk=meeting.pk)
+    return _certified_page(request, meeting)
+
+
+def _posted_id(request, name) -> int | None:
+    value = request.POST.get(name, "")
+    return int(value) if len(value) < 19 and value.isascii() and value.isdigit() else None
+
+
+def _certified_page(request, meeting, answers=None, *, status=200):
+    from core import capacity
+    from documents import services as documents
+    from governance import certified_minutes as copies
+    from governance import vote_record
+
+    approval = copies.approval_of(meeting)
+    refusal = copies.refusal(meeting)
+    copy = copies.latest(approval)
+    may_sign = not refusal and copies.may_sign(request.user)
+    rows, words, how, listed = [], "", "", ""
+    if may_sign:
+        rows = copies.rows_for(meeting)
+        listed = copies.shown(rows)
+        how = copies.approval_facts(meeting, approval).words
+        for r in rows:
+            there, office = (answers or {}).get(r.person_id, ("", ""))
+            r.present = {"present": True, "absent": False}.get(there, r.present)
+            r.left_out = there == "none" if there else r.left_out
+            r.suggested = office or r.suggested
+        with system_access("certified minutes: the signer's office"):
+            office = vote_record._office_on(capacity.person_of(request.user), timezone.localdate())
+        words = copies.certificate_words(
+            office,
+            attached=copies.from_text(meeting, approval) is None,
+            day=timezone.localdate(meeting.starts_at),
+        )
+    return render(
+        request,
+        "governance/certified_minutes.html",
+        {
+            "m": meeting,
+            "approval": approval,
+            "approved_on": copies.approved_on(meeting, approval) if approval else None,
+            "refusal": refusal,
+            "copy": copy,
+            "copy_ready": copy is not None and copies.ready(copy),
+            "copy_disposed": copy is not None and documents.disposed(copy.version),
+            "attendance": copies.attendance_words(copy) if copy else [],
+            "may_sign": may_sign,
+            "narrowed": copies.narrowed(request.user),
+            "signer": copies.signer_office(),
+            "rows": rows,
+            "words": words,
+            "how": how,
+            "listed": listed,
+            "verify_on": vote_record.verify_on(),
+            "failed": answers is not None,
+        },
+        status=status,
+    )
+
+
+@login_required
+def certified_minutes_file(request, pk):
+    from django.http import FileResponse
+
+    from audit.services import record_event
+    from documents import services as documents
+    from governance import certified_minutes as copies
+
+    meeting = _board_meeting(request, pk)
+    copy = copies.latest(copies.approval_of(meeting))
+    if copy is None:
+        raise Http404
+    if not documents.downloadable(copy.version):
+        messages.error(
+            request,
+            "This file was disposed of under the records retention schedule. Its record is kept."
+            if documents.disposed(copy.version)
+            else "The certified copy can't be downloaded until it passes a malware scan. "
+            "Try again in a few minutes.",
+        )
+        return redirect("certified_minutes", pk=meeting.pk)
+    record_event(
+        "meeting.minutes_copy_opened",
+        actor=request.user,
+        request=request,
+        target=meeting,
+        metadata={"meeting_id": meeting.pk, "copy_id": copy.pk},
+    )
+    response = FileResponse(
+        copy.version.file.open("rb"),
+        as_attachment=True,
+        filename=f"certified-minutes-{copy.ref}.pdf",
+        content_type="application/pdf",
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    return response
 
 
 @login_required
@@ -716,9 +935,10 @@ def action_item(request, pk):
     from governance.models import ActionItem
 
     action = get_object_or_404(ActionItem.objects.select_related("meeting", "item"), pk=pk)
-    if action.assignee_id != request.user.pk and not policy.can(
-        request.user, "meeting.action_items"
-    ):
+    # Also for the person it is assigned to: a member who left the board reads it no more.
+    if not policy.can(request.user, "meeting.action_items"):
+        raise Http404
+    if live_chair.action_is_withheld(request.user, action):
         raise Http404
     if request.method == "POST":
         try:
@@ -729,3 +949,19 @@ def action_item(request, pk):
             messages.success(request, "Action item done.")
         return redirect("action_item", pk=action.pk)
     return render(request, "governance/live/action_item.html", {"a": action})
+
+
+@login_required
+@require_POST
+def word_motion(request):
+    """The "Word it as a motion" button (owner 2026-12-20): the typed topic back as a formal
+    motion, for the board to read and edit in the box. JSON only; nothing is saved."""
+    from governance import motion_words
+
+    try:
+        motion = motion_words.word(
+            request.POST.get("text", ""), actor=request.user, request=request
+        )
+    except motion_words.MotionWordsError as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+    return JsonResponse({"ok": True, "motion": motion})

@@ -1,0 +1,171 @@
+{
+ "branch": "part20-fix",
+ "reviewed_commit": "e892a8d415e284a504568790a75515882f69bbe3",
+ "reviewed_at": "2026-12-22 20:02 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-6431",
+   "severity": "medium",
+   "title": "Undoing a merge forgets the ownership end date the duplicate already had",
+   "file": "community/merges.py",
+   "line": 686,
+   "outcome": "fixed",
+   "note": "The recorded end is in the merge record and restored"
+  },
+  {
+   "id": "SIR-6432",
+   "severity": "low",
+   "title": "The off-site safety-backup mark is dropped when the list is saved, so the page plans to remove a backup the pruner keeps",
+   "file": "core/backup_points.py",
+   "line": 188,
+   "outcome": "fixed",
+   "note": "The list keeps the mark"
+  },
+  {
+   "id": "SIR-6433",
+   "severity": "low",
+   "title": "Off-site copies that could only be hidden are never tried again",
+   "file": "core/offsite.py",
+   "line": 346,
+   "outcome": "fixed",
+   "note": "Deleted by version, the object says which when versions can't be listed"
+  },
+  {
+   "id": "SIR-6434",
+   "severity": "low",
+   "title": "Kept questions stop matching after a web restart for people with several roles",
+   "file": "community/assistant_views.py",
+   "line": 219,
+   "outcome": "fixed",
+   "note": "Sets are put in order first"
+  },
+  {
+   "id": "SIR-6461",
+   "severity": "medium",
+   "title": "A task result that could not be emailed is not retried until some other server task or update finishes",
+   "file": "core/host_tasks.py",
+   "line": 646,
+   "outcome": "fixed",
+   "note": "A worker job every ten minutes"
+  },
+  {
+   "id": "SIR-6462",
+   "severity": "medium",
+   "title": "The new catalogue file is not mapped, so the catalogue guard fails",
+   "file": "regression/catalogue/catch_up_part20.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "Both files listed with a reason"
+  },
+  {
+   "id": "SIR-6463",
+   "severity": "medium",
+   "title": "The batch page still records a capital project approval on a budget changed since the page opened",
+   "file": "core/batch_decisions.py",
+   "line": 255,
+   "outcome": "fixed",
+   "note": "Capital projects carry a version of budget and resolution"
+  },
+  {
+   "id": "SIR-6464",
+   "severity": "low",
+   "title": "Undoing a merge drops the duplicate's recorded home ending when the keeper already owned the home",
+   "file": "community/merges.py",
+   "line": 686,
+   "outcome": "fixed",
+   "note": "As SIR-6431"
+  },
+  {
+   "id": "SIR-6465",
+   "severity": "low",
+   "title": "A role, seat or account contact the duplicate holds longer than the keeper is lost in a merge",
+   "file": "community/merges.py",
+   "line": 568,
+   "outcome": "fixed",
+   "note": "A new row from the keeper's end, for roles, seats and contacts"
+  },
+  {
+   "id": "SIR-6466",
+   "severity": "low",
+   "title": "A missing optional file makes a removed off-site backup count as kept by the lock",
+   "file": "core/offsite.py",
+   "line": 373,
+   "outcome": "fixed",
+   "note": "A name with nothing stored is left alone"
+  },
+  {
+   "id": "SIR-6467",
+   "severity": "low",
+   "title": "A failed version listing hides a backup for good instead of trying again",
+   "file": "core/offsite.py",
+   "line": 337,
+   "outcome": "fixed",
+   "note": "As SIR-6433; other errors stop the run and are tried again"
+  },
+  {
+   "id": "SIR-6468",
+   "severity": "low",
+   "title": "Safety backups already off-site carry no KEEP mark and are still pruned",
+   "file": "core/management/commands/prune_offsite_backups.py",
+   "line": 18,
+   "outcome": "fixed",
+   "note": "The server's marks count too"
+  },
+  {
+   "id": "SIR-6469",
+   "severity": "low",
+   "title": "A reseed drops the 'approved alone' record of a kept reporting basis change",
+   "file": "core/keep_config.py",
+   "line": 517,
+   "outcome": "fixed",
+   "note": "Approval records are exported last"
+  },
+  {
+   "id": "SIR-6470",
+   "severity": "low",
+   "title": "A passed disaster recovery test whose email fails is never sent again",
+   "file": "core/dr_test.py",
+   "line": 382,
+   "outcome": "fixed",
+   "note": "The decision says a passed test is sent once"
+  },
+  {
+   "id": "SIR-6471",
+   "severity": "low",
+   "title": "The kept conversation's access mark changes at every web restart",
+   "file": "community/assistant_views.py",
+   "line": 219,
+   "outcome": "fixed",
+   "note": "As SIR-6434"
+  },
+  {
+   "id": "SIR-6472",
+   "severity": "low",
+   "title": "A refused Confirm loses the forwarding addresses and choices just entered",
+   "file": "community/transfer_flow.py",
+   "line": 747,
+   "outcome": "fixed",
+   "note": "The choices and the Invite tick are shown again; Invite is off without the permission"
+  },
+  {
+   "id": "SIR-6473",
+   "severity": "low",
+   "title": "Right after a refresh the Test box page says the box's key is missing",
+   "file": "core/testcopy_tasks.py",
+   "line": 83,
+   "outcome": "fixed",
+   "note": "The key is published when the load finishes"
+  },
+  {
+   "id": "SIR-6474",
+   "severity": "low",
+   "title": "One stalled save blocks every later save of the form",
+   "file": "static/js/live-autosave.js",
+   "line": 63,
+   "outcome": "fixed",
+   "note": "A save gives up after 15 seconds"
+  }
+ ]
+}

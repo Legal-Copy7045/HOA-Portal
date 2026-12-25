@@ -3,6 +3,7 @@ the others), their read-only checks, and the plain-button styling fix. The
 Teller script and check went with Teller (D123)."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from django.core.management import CommandError, call_command
@@ -35,7 +36,7 @@ def test_secret_scripts_remove_the_old_env_copy_after_a_passed_check(name):
     assert 'BACKUP="$(env_backup .env ' in script
     after_check = script.split("manage.py check_", 1)[1]
     assert 'env_discard_backup "$BACKUP"' in after_check
-    restore = script.index('env_restore_keys .env "$BACKUP"')
+    restore = script.index('env_undo .env "$BACKUP"')
     assert restore < script.rindex('env_discard_backup "$BACKUP"')
     assert "cp .env.before" not in script
 
@@ -63,9 +64,10 @@ def test_teller_is_gone_from_the_server_scripts():
 
 
 def test_check_stripe_reports_mode_and_missing_rights(monkeypatch, capsys):
-    from payments import stripe_api
+    from payments import providers, stripe_api
 
-    monkeypatch.setattr(stripe_api, "secret_key", lambda: "rk_test_x")
+    monkeypatch.setattr(providers, "key_for_test", lambda: "rk_test_x")
+    monkeypatch.setattr(providers, "config", lambda: SimpleNamespace(held=False, problem=""))
     calls = []
 
     def fake_get(path, params=None, *, what="get"):

@@ -29,6 +29,7 @@ Run it locally: PRIVACY_DENYLIST="$(cat my-terms.txt)" BASE=origin/main HEAD=HEA
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import secrets
@@ -38,7 +39,10 @@ import sys
 import uuid
 
 SELF = ".github/scripts/privacy_guard.py"
-ALLOWED_EMAIL = re.compile(r"(^[^@\s]+@users\.noreply\.github\.com$)|(^noreply@github\.com$)|(^noreply@anthropic\.com$)", re.I)
+ALLOWED_EMAIL = re.compile(
+    r"(^[^@\s]+@users\.noreply\.github\.com$)|(^noreply@github\.com$)|(^noreply@anthropic\.com$)",
+    re.I,
+)
 CREDENTIALS = re.compile(
     r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"  # JWT (e.g. a Home Assistant token)
     r"|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{40,}"  # GitHub
@@ -60,13 +64,21 @@ ALLOWED_FIXTURES = {
 
 
 def credential(path: str, line: str) -> bool:
-    return path != SELF and (path, line.strip()) not in ALLOWED_FIXTURES and bool(CREDENTIALS.search(line))
+    return (
+        path != SELF
+        and (path, line.strip()) not in ALLOWED_FIXTURES
+        and bool(CREDENTIALS.search(line))
+    )
 
 
-SECRET_FILES = re.compile(r"(^|/)(secrets\.yaml|ha_token\.txt|geoapify_key\.txt|\.env|[^/]*\.pem)$", re.I)
+SECRET_FILES = re.compile(
+    r"(^|/)(secrets\.yaml|ha_token\.txt|geoapify_key\.txt|\.env|[^/]*\.pem)$", re.I
+)
 MAX_BYTES = 5_000_000
 IMAGES = re.compile(r"\.(jpe?g|png|webp|gif)$", re.I)
-NO_IMAGES = re.compile(r"\.(heic|heif|tiff?|dng|cr2|nef|arw)$", re.I)  # camera formats: always carry metadata
+NO_IMAGES = re.compile(
+    r"\.(heic|heif|tiff?|dng|cr2|nef|arw)$", re.I
+)  # camera formats: always carry metadata
 
 
 def git(*args: str) -> str:
@@ -91,8 +103,8 @@ def image_metadata(data: bytes) -> str | None:
                 continue
             if marker in (0xDA, 0xD9):  # start of scan / end of image
                 break
-            (length,) = struct.unpack(">H", data[i + 2:i + 4])
-            seg = data[i + 4:i + 2 + length]
+            (length,) = struct.unpack(">H", data[i + 2 : i + 4])
+            seg = data[i + 4 : i + 2 + length]
             if marker == 0xE1 and seg.startswith(b"Exif\0"):
                 return "EXIF"
             if marker == 0xE1 and seg.startswith(b"http://ns.adobe.com/xa"):
@@ -104,15 +116,17 @@ def image_metadata(data: bytes) -> str | None:
     if data[:8] == b"\x89PNG\r\n\x1a\n":
         i = 8
         while i + 8 <= len(data):
-            length, ctype = struct.unpack(">I4s", data[i:i + 8])
-            body = data[i + 8:i + 8 + length]
+            length, ctype = struct.unpack(">I4s", data[i : i + 8])
+            body = data[i + 8 : i + 8 + length]
             if ctype == b"eXIf":
                 return "EXIF"
             if ctype in (b"iTXt", b"tEXt", b"zTXt"):
                 keyword = body.split(b"\0", 1)[0].lower()
                 if keyword == b"xml:com.adobe.xmp":
                     return "XMP"
-                if keyword.startswith(b"raw profile type") and (b"exif" in keyword or b"xmp" in keyword):
+                if keyword.startswith(b"raw profile type") and (
+                    b"exif" in keyword or b"xmp" in keyword
+                ):
                     return "EXIF/XMP"
             if ctype == b"IEND":
                 break
@@ -121,7 +135,7 @@ def image_metadata(data: bytes) -> str | None:
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         i = 12
         while i + 8 <= len(data):
-            ctype, length = data[i:i + 4], struct.unpack("<I", data[i + 4:i + 8])[0]
+            ctype, length = data[i : i + 4], struct.unpack("<I", data[i + 4 : i + 8])[0]
             if ctype == b"EXIF":
                 return "EXIF"
             if ctype == b"XMP ":
@@ -135,14 +149,20 @@ def image_metadata(data: bytes) -> str | None:
 
 def check_image(path: str, data: bytes, where: str = "") -> int:
     if NO_IMAGES.search(path):
-        error(f"{where}Camera image formats aren't accepted (they carry location and camera details): "
-              "convert to PNG or JPEG without metadata", path)
+        error(
+            f"{where}Camera image formats aren't accepted (they carry location and camera details): "
+            "convert to PNG or JPEG without metadata",
+            path,
+        )
         return 1
     if IMAGES.search(path):
         found = image_metadata(data)
         if found:
-            error(f"{where}The image carries {found} metadata (camera details, often a GPS position): strip it, "
-                  "e.g. exiftool -all= <file>", path)
+            error(
+                f"{where}The image carries {found} metadata (camera details, often a GPS position): strip it, "
+                "e.g. exiftool -all= <file>",
+                path,
+            )
             return 1
     return 0
 
@@ -162,27 +182,45 @@ def made_up() -> list[str]:
     rng = secrets.SystemRandom()
 
     def word() -> str:
-        return "".join(rng.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(rng.randint(5, 9))).capitalize()
+        return "".join(
+            rng.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(rng.randint(5, 9))
+        ).capitalize()
 
     def digits(k: int) -> str:
         return "".join(rng.choice("0123456789") for _ in range(k))
 
     samples = [
         # The fixed made-up values tests use (the standard's example names, reserved domains, 555 numbers).
-        "morgan@example.org", "casey.test@example.com", "555-0142", "555-201-3344", "12 Hillcrest Lane",
-        "7 Lakeview Court", "TESTONLY-11111111-2222-3333-4444-555555555555",
+        "morgan@example.org",
+        "casey.test@example.com",
+        "555-0142",
+        "555-201-3344",
+        "12 Hillcrest Lane",
+        "7 Lakeview Court",
+        "TESTONLY-11111111-2222-3333-4444-555555555555",
     ]
     for _ in range(4):
         u = str(uuid.uuid4())
         samples += [
             f"{word().lower()}.{word().lower()}@{word().lower()}.{rng.choice(['example', 'test', 'invalid'])}",
             f"{word().lower()}+{digits(3)}@example.{rng.choice(['com', 'org', 'net'])}",
-            f"555-01{digits(2)}", f"({digits(3)}) 555-{digits(4)}", f"555.{digits(3)}.{digits(4)}",
-            f"+1 555 {digits(3)} {digits(4)}", f"555{digits(7)}",
+            f"555-01{digits(2)}",
+            f"({digits(3)}) 555-{digits(4)}",
+            f"555.{digits(3)}.{digits(4)}",
+            f"+1 555 {digits(3)} {digits(4)}",
+            f"555{digits(7)}",
             f"{rng.randint(1, 9999)} {word()} {rng.choice(['Lane', 'Court', 'Road', 'Street', 'Drive', 'Avenue'])}",
-            f"PO Box {rng.randint(1, 9999)}", f"{word()}, PA {digits(5)}", f"lot {rng.randint(1, 999)}",
-            u, u.upper(), ":".join(secrets.token_hex(1) for _ in range(6)), secrets.token_hex(16),
-            digits(9), digits(16), f"192.0.2.{rng.randint(1, 254)}", f"203.0.113.{rng.randint(1, 254)}",
+            f"PO Box {rng.randint(1, 9999)}",
+            f"{word()}, PA {digits(5)}",
+            f"lot {rng.randint(1, 999)}",
+            u,
+            u.upper(),
+            ":".join(secrets.token_hex(1) for _ in range(6)),
+            secrets.token_hex(16),
+            digits(9),
+            digits(16),
+            f"192.0.2.{rng.randint(1, 254)}",
+            f"203.0.113.{rng.randint(1, 254)}",
             f"{rng.randint(1, 80)}.{digits(6)}, -{rng.randint(1, 170)}.{digits(6)}",
             f"https://{word().lower()}.example.org/{word().lower()}-{digits(4)}",
         ]
@@ -198,6 +236,19 @@ def is_format(rule: re.Pattern, samples: list[str]) -> bool:
         return True
     seen = {m.group(0).lower() for sample in samples for m in rule.finditer(sample)}
     return len(seen) >= 2
+
+
+def broken_terms() -> list[int]:
+    """The numbers of the private terms that can't be read (``denylist`` keeps their place with a rule
+    that never matches): a check that leaves one out has not passed."""
+    lines = [line.strip() for line in os.environ.get("PRIVACY_DENYLIST", "").splitlines()]
+    broken = []
+    for n, line in enumerate((x for x in lines if x and not x.startswith("#")), 1):
+        try:
+            re.compile(line, re.I)
+        except re.error:
+            broken.append(n)
+    return broken
 
 
 def denylist() -> list[re.Pattern]:
@@ -221,8 +272,10 @@ def denylist() -> list[re.Pattern]:
             rules.append(NEVER)
             continue
         if is_format(rule, samples):
-            print(f"::warning::PRIVACY_DENYLIST term #{n} matches many different made-up values, so it is a format, "
-                  "not one of your exact real values: not checked. Replace it with the exact value (STANDARD 1.4).")
+            print(
+                f"::warning::PRIVACY_DENYLIST term #{n} matches many different made-up values, so it is a format, "
+                "not one of your exact real values: not checked. Replace it with the exact value (STANDARD 1.4)."
+            )
             rules.append(NEVER)
             continue
         rules.append(rule)
@@ -254,32 +307,102 @@ def commit_range() -> list[str]:
 
 def added_lines(sha: str):
     """(path, line) for every line the commit adds (a merge: compared with its first parent)."""
-    out = git_bytes("show", "--format=", "--patch", "-U0", "--no-color", "--no-ext-diff", "--no-textconv",
-                    "--no-renames", "--diff-merges=first-parent", sha).decode("utf-8", "replace")
-    path = None
-    for line in out.splitlines():
-        if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else None
+    out = git_bytes(
+        "show",
+        "--format=",
+        "--patch",
+        "--text",  # also a file an attribute marks as binary (-diff)
+        "-U0",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "--diff-merges=first-parent",
+        sha,
+    ).decode("utf-8", "replace")
+    path, header = None, False
+    # "\n" only: splitlines() also breaks at a form feed or a lone carriage
+    # return, and the rest of such a line would go unread.
+    for line in out.split("\n"):
+        # File headers sit between "diff --git" and the first "@@": an added
+        # line that itself starts with "++ " is content, not a header.
+        if line.startswith("diff --git "):
+            path, header = None, True
+        elif line.startswith("@@"):
+            header = False
+        elif header and line.startswith("+++ "):
+            # Git ends the path with a tab when it holds a space.
+            name = unquote_path(line[4:].removesuffix("\t"))
+            path = name[2:] if name.startswith("b/") else None
         elif line.startswith("+") and path:
             yield path, line[1:]
 
 
+@functools.lru_cache(maxsize=None)
+def binary_blob(sha: str, path: str) -> bool:
+    """A picture, font or PDF, as the check of tracked files tells: its bytes
+    match a short term by chance. Only asked once a line matched."""
+    try:
+        return b"\0" in git_bytes("cat-file", "blob", f"{sha}:{path}")[:8000]
+    except subprocess.CalledProcessError:
+        return False
+
+
+_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+
+
+def unquote_path(text: str) -> str:
+    """A patch header's path as git wrote it: plain, or quoted C-style with
+    octal bytes when it holds non-ASCII or special characters (CodeRabbit
+    sweep: a quoted path was skipped, so its added lines were never read)."""
+    if not (len(text) >= 2 and text.startswith('"') and text.endswith('"')):
+        return text
+    body, out, i = text[1:-1], bytearray(), 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\" and i + 1 < len(body):
+            nxt = body[i + 1]
+            digits = body[i + 1 : i + 4]
+            if len(digits) == 3 and all(c in "01234567" for c in digits):
+                out.append(int(digits, 8) & 0xFF)
+                i += 4
+                continue
+            out.append(_ESCAPES.get(nxt, ord(nxt) if ord(nxt) < 128 else 63))
+            i += 2
+            continue
+        out += ch.encode("utf-8")
+        i += 1
+    return out.decode("utf-8", "replace")
+
+
 def added_files(sha: str) -> list[str]:
-    out = git("show", "--format=", "--name-only", "--diff-filter=AM", "--no-renames", "--diff-merges=first-parent",
-              "-z", sha)
+    out = git(
+        "show",
+        "--format=",
+        "--name-only",
+        "--diff-filter=AM",
+        "--no-renames",
+        "--diff-merges=first-parent",
+        "-z",
+        sha,
+    )
     return [p for p in out.split("\0") if p]
 
 
 def main() -> int:
     rules = denylist()
-    problems = 0
+    problems = len(broken_terms())  # each already named by denylist()
     if not rules:
         if os.environ.get("PRIVACY_DENYLIST_REQUIRED") == "1":
-            error("PRIVACY_DENYLIST isn't available to this job: add it to the 'privacy' environment's secrets")
+            error(
+                "PRIVACY_DENYLIST isn't available to this job: add it to the 'privacy' environment's secrets"
+            )
             problems += 1
         else:
-            print("::notice::PRIVACY_DENYLIST not set here (it's checked on the default branch only): "
-                  "private terms not checked")
+            print(
+                "::notice::PRIVACY_DENYLIST not set here (it's checked on the default branch only): "
+                "private terms not checked"
+            )
 
     # 1 and part of 2/3/4: the commits this push or pull request adds
     shas = commit_range()
@@ -288,9 +411,11 @@ def main() -> int:
         an, ae, cn, ce, body = fields[0], fields[1], fields[2], fields[3], fields[4]
         for who, email in (("author", ae), ("committer", ce)):
             if not ALLOWED_EMAIL.match(email.strip()):
-                error(f"Commit {sha[:8]}: {who} email isn't a no-reply address. Use "
-                      "<id>+<user>@users.noreply.github.com (git config user.email) and turn on "
-                      "GitHub's 'Keep my email addresses private'.")
+                error(
+                    f"Commit {sha[:8]}: {who} email isn't a no-reply address. Use "
+                    "<id>+<user>@users.noreply.github.com (git config user.email) and turn on "
+                    "GitHub's 'Keep my email addresses private'."
+                )
                 problems += 1
         text = f"{an}\n{cn}\n{body}"
         if CREDENTIALS.search(text):
@@ -308,8 +433,11 @@ def main() -> int:
                 error(f"Commit {sha[:8]} adds a line that looks like a credential", path)
                 problems += 1
             for i, rule in enumerate(rules, 1):
-                if rule.search(line):
-                    error(f"Commit {sha[:8]} adds a line matching private term #{i}: rewrite that commit", path)
+                if rule.search(line) and not binary_blob(sha, path):
+                    error(
+                        f"Commit {sha[:8]} adds a line matching private term #{i}: rewrite that commit",
+                        path,
+                    )
                     problems += 1
         for path in added_files(sha):
             if SECRET_FILES.search(path):

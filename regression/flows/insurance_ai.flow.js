@@ -43,6 +43,15 @@ module.exports = {
       await owner.refused('/renewals/policies/new/');
     });
 
+    await t.step('treasurer', 'confirms the Gemini key is on a paid plan (D-AI-PAID-KEY)', async () => {
+      const treasurer = await t.as('treasurer');
+      await treasurer.go('/ops/costs/');
+      if (/Not confirmed/.test(await treasurer.text())) {
+        await treasurer.submit({}, { form: '#gemini-plan form', button: 'This key is on a paid Google plan' });
+      }
+      await treasurer.see('Paid plan confirmed');
+    });
+
     await t.step('manager', 'uploads the declarations page and gets the values filled in', async () => {
       const manager = await t.as('manager');
       const png = await declarationsPng(manager);

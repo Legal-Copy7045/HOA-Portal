@@ -7,14 +7,17 @@ only."""
 
 from __future__ import annotations
 
+import datetime
+import html
 from pathlib import Path
 from unittest import mock
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
 from community import checklist
-from community.models import HelpMark, Role
+from community.models import ContactProfile, HelpMark, Role
 from community.tests import test_owner_help as base
 from community.tests.factories import make_member
 
@@ -55,14 +58,20 @@ def test_resumable_from_help_and_the_dashboard_card(client, w):
     assert f'href="{FLOW}"' in help_page
     home = client.get(reverse("home")).content.decode()
     found = checklist.for_user(w["owner"])
-    # 0.60.0 (approved dashboard): a row of What you need to do, "Setup n of m"
-    # as its tag, Continue opening the next step of the flow.
+    # Owner 2026-12-21: one "Finish setting up · N left" item opening the list, with
+    # Not now (30 days) and Don't show again.
+    count, line = checklist.summary(found)
     assert 'data-testid="checklist-links"' in home
-    assert f"Setup {found.done} of {found.total}</span>" in home
-    assert f'href="{FLOW}' in home
-    # The row's list link is Getting started itself.
+    assert f"Finish setting up · {count} left" in home and html.escape(line) in home
+    assert 'data-testid="checklist-snooze"' in home and "Don't show again" in home
     assert f'href="{reverse("getting_started")}"' in home
-    # Dismissed: off the dashboard; the flow still opens from Help.
+    # Not now: gone for 30 days, back after.
+    client.post(reverse("getting_started"), {"action": "snooze"})
+    assert 'data-testid="checklist-links"' not in client.get(reverse("home")).content.decode()
+    today = timezone.localdate()
+    assert checklist.snoozed(w["owner"], today + datetime.timedelta(days=29))
+    assert not checklist.snoozed(w["owner"], today + datetime.timedelta(days=30))
+    # Don't show again: off the dashboard; the flow still opens from Help.
     client.post(reverse("getting_started"), {"action": "hide_all"})
     assert 'data-testid="checklist-links"' not in client.get(reverse("home")).content.decode()
     assert client.get(FLOW).status_code == 302
@@ -73,9 +82,13 @@ def test_skipped_steps_stay_waiting_on_the_card(client, w):
     page = client.get(_step_url("signin")).content.decode()
     assert f'href="{_step_url("contact")}"' in page  # Skip for now: a plain link
     client.get(_step_url("contact"))  # skipped signin
-    assert not next(s for s in checklist.steps(w["owner"]) if s.key == "signin").done
+    signin = next(s for s in checklist.steps(w["owner"]) if s.key == "signin")
+    assert not signin.done
     home = client.get(reverse("home")).content.decode()
-    assert "Add a backup sign-in method" in home
+    # This owner already has one method, so the step is a backup (SIR-1104) and optional:
+    # it isn't among what the card counts and names (#431 BUG-004).
+    assert signin.optional and signin.title.startswith("Add a backup")
+    assert "Finish setting up" in home and "a backup sign-in" not in home
     # The flow starts again at the first step still waiting.
     assert client.get(FLOW)["Location"] == _step_url("signin")
 
@@ -202,7 +215,7 @@ def test_a_saved_page_returns_to_the_flow(client, w):
     response = client.get(reverse("getting_started_go", args=["contact"]))
     assert response.status_code == 302
     assert response["Location"].startswith(reverse("my_profile") + "?next=")
-    assert response["Location"].endswith("#reach")
+    assert response["Location"].endswith("#contact")
     # Other pages show the way back while the step is remembered.
     page = client.get(reverse("mfa_index")).content.decode()
     assert 'data-testid="flow-return"' in page and _step_url("contact") in page
@@ -396,3 +409,25 @@ def test_the_flow_works_without_scripts_and_has_big_buttons(client, w):
 def test_anonymous_visitors_are_sent_to_sign_in(client, w):
     for url in (FLOW, _step_url("signin"), reverse("getting_started_go", args=["signin"])):
         assert client.get(url)["Location"].startswith(reverse("account_login"))
+
+
+def test_the_urgent_texts_step_is_done_only_by_urgent_texts(w):
+    """#481: dues reminders by text are not the urgent notices the step offers."""
+    from core.models import FeatureSetting
+    from core.scoping import system_access
+
+    owner = w["owner"]
+    FeatureSetting.objects.create(key="sms", enabled=True)
+
+    def done():
+        return next(s for s in checklist.steps(owner) if s.key == "texts").done
+
+    with system_access("t"):
+        profile, _ = ContactProfile.objects.get_or_create(person=owner.person)
+    profile.sms_number, profile.sms_verified_at = "+12155550123", timezone.now()
+    profile.sms_dues = True
+    profile.save()
+    assert not done()
+    profile.sms_opt_in = True
+    profile.save()
+    assert done()

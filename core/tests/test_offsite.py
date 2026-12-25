@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from django.core.management import CommandError, call_command
+from django.db import DataError, transaction
 from django.utils import timezone
 
 from core import health, offsite
@@ -23,7 +24,7 @@ class _Missing(Exception):
 
 class _Refused(Exception):
     def __init__(self):
-        self.response = {"Error": {"Code": "AccessDenied"}}
+        self.response = {"Error": {"Code": "ObjectLockedByBucketPolicy"}}  # as Cloudflare R2 says
 
 
 class FakeBucket:
@@ -45,7 +46,7 @@ class FakeBucket:
         return {"ContentLength": len(self.objects[Key])}
 
     def delete_object(self, Bucket, Key):
-        if self.locked:
+        if self.locked and Key.startswith("backups/"):  # the lock rule covers that folder only
             raise _Refused()
         self.objects.pop(Key, None)
 
@@ -114,6 +115,60 @@ def test_lock_check_passes_only_when_the_bucket_refuses_a_delete(bucket):
     assert AuditEvent.objects.filter(
         action="system.offsite_lock_checked", metadata__locked=False
     ).exists()
+
+
+@pytest.mark.django_db
+def test_a_proof_of_another_bucket_or_a_check_that_could_not_tell_shows(
+    settings, bucket, monkeypatch
+):
+    """#527: System administration kept showing the last proven lock."""
+    call_command("check_offsite_lock", stdout=io.StringIO())
+    call_command("backup_heartbeat", "--kind", "local")
+    call_command("backup_heartbeat", "--kind", "offsite")
+    assert offsite.lock_proof()[0] and not offsite.lock_proof()[1]
+
+    def broken():
+        raise offsite.OffsiteError("RequestTimeout")
+
+    with monkeypatch.context() as m:
+        m.setattr(offsite, "lock_probe", broken)
+        with pytest.raises(CommandError, match="RequestTimeout"):
+            call_command("check_offsite_lock")
+    proven, unproven = offsite.lock_proof()
+    assert proven and unproven
+    detail = health._backups()[1]
+    assert "lock verified" in detail and "the last check could not tell" in detail
+    settings.BACKUP_S3_BUCKET = "another-bucket"
+    assert offsite.lock_proof()[0] is None
+    assert "lock not verified" in health._backups()[1]
+    call_command("check_offsite_lock", stdout=io.StringIO())
+    proven, unproven = offsite.lock_proof()
+    assert proven and not unproven
+
+
+@pytest.mark.django_db
+def test_a_proof_names_the_storage_that_was_checked(settings, bucket, monkeypatch):
+    """#542: the storage was changed while its check ran."""
+
+    def changed_meanwhile():
+        settings.BACKUP_S3_BUCKET = "another-bucket"
+        return True
+
+    first = settings.BACKUP_S3_BUCKET
+    monkeypatch.setattr(offsite, "lock_probe", changed_meanwhile)
+    call_command("check_offsite_lock", stdout=io.StringIO())
+    assert offsite.lock_proof()[0] is None
+    settings.BACKUP_S3_BUCKET = first
+    assert offsite.lock_proof()[0]
+
+
+@pytest.mark.django_db
+def test_the_proof_and_its_place_are_written_together(bucket, monkeypatch):
+    offsite.record_lock_check(True, offsite.lock_place())
+    before = set(Heartbeat.objects.values_list("name", "at"))
+    with pytest.raises(DataError), transaction.atomic():
+        offsite.record_lock_check(True, "x" * 41)  # longer than the column
+    assert set(Heartbeat.objects.values_list("name", "at")) == before
 
 
 def _ago(hours):
@@ -210,6 +265,14 @@ def test_the_drill_records_itself_on_the_live_portal_only_when_signed():
     assert drill.index("Restore drill passed") < record
     assert drill.rindex("${#VERIFY_ARGS[@]} -eq 0", 0, record) > drill.index("Restore drill passed")
     assert "-f docker-compose.tunnel.yml" in drill[drill.rindex("LIVE=(", 0, record) : record]
+    # Not recorded by a running portal: the task fails instead of looking done
+    # (#456); with the portal down there is nothing to record it in.
+    assert "ps -q --status running web" in drill[:record]
+    assert "exit 1" in drill[record:] and "ERROR: The drill passed but could not" in drill[record:]
+    # A status question that failed is no stopped portal (#474).
+    asked = drill.index("ps -q --status running web")
+    assert "|| true" not in drill[asked : drill.index("\n", asked)]
+    assert "ERROR: The drill passed but the live portal's state" in drill[asked:record]
 
 
 def test_scripts_record_backups_and_drill_from_offsite():
@@ -229,7 +292,7 @@ def test_scripts_record_backups_and_drill_from_offsite():
 
 def test_the_version_label_goes_off_site_and_is_shown_sanitised():
     backup = (POC / "backup.sh").read_text()
-    assert re.search(r"for f in [^;]*HMAC-SHA256 APP_VERSION[^;]*; do", backup)
+    assert re.search(r"for f in [^;]*APP_VERSION[^;]* HMAC-SHA256; do", backup)
     drill = (POC / "restore-drill.sh").read_text()
     assert '--name "$REMOTE-APP_VERSION"' in drill and "|| rm -f" in drill
     assert "tr -cd 'a-z0-9.-'" in drill and "${VERSION:-unknown}" in drill

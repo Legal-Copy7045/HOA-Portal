@@ -59,6 +59,9 @@ CLASSES = (
 CLASS_LABELS = dict(CLASSES)
 
 
+ABOUT_PREFIX = "document."  # core.email.mail_about areas of these emails
+
+
 class SendError(ValueError):
     """A refusal the page shows."""
 
@@ -96,6 +99,8 @@ class Document:
     # asked, and its deadline starts, only then; a held or unsent mailing
     # starts nothing).
     after_mailed: Callable[[set, object, object], None] | None = field(repr=False, default=None)
+    # Its own record says which person mailed it, through the service too (#499).
+    names_sender: bool = False
     # Owner 2026-12-12: who may Send by paper mail. ``mail.print`` (board and
     # manager, through Paper mail) unless the kind names a narrower right of
     # its own (ARC decision letters: ``arc.letter_mail``, ARC reviewers too).
@@ -177,6 +182,42 @@ def _direct_ok(user, doc: Document) -> bool:
 def _already_mailed(doc: Document) -> bool:
     """A mailing of this document that was not closed as not sent."""
     return mailed_since(doc.kind, doc.key)
+
+
+def _mailed_before(doc: Document) -> str:
+    """ "sent" once a mailing of this document went out, "sending" while the mail service
+    has it or may have it, "waiting" while one waits in Paper mail, else ""."""
+    from comms import combine, papermail, print_mail, service_send
+    from comms.models import Mailing, ProviderMailing
+
+    found = ""
+    with system_access("document send: mailed before"):
+        for mailing in Mailing.objects.filter(
+            shared_values__document__kind=doc.kind, shared_values__document__key=str(doc.key)
+        ):
+            event = papermail.closing_event(mailing)
+            if event is not None and event.kind == "discarded":
+                continue
+            if event is not None:
+                return "sent"
+            # In a combined mailing, that one has the news (#583).
+            mailing = combine.holder(mailing) or mailing
+            event = papermail.closing_event(mailing)
+            if event is not None and event.kind != "discarded":
+                return "sent"
+            if (
+                service_send.pending(mailing)
+                or service_send.to_check(mailing)
+                or print_mail.uncertain_letters(mailing)  # it may have been mailed (#499)
+            ):
+                found = "sending"
+            elif print_mail.none_sent(mailing):  # refused by the service: still to mail
+                found = found or "waiting"
+            elif ProviderMailing.objects.filter(mailing=mailing).exists():
+                return "sent"
+            else:
+                found = found or "waiting"
+    return found
 
 
 def mailed_since(kind: str, key: str, since=None) -> bool:
@@ -289,14 +330,19 @@ def offer(user, doc: Document) -> dict | None:
     from comms import services as comms
 
     groups = mail_groups(doc)
+    can_mail = may_mail(user, doc) and bool(groups)
+    before = _mailed_before(doc) if can_mail else ""
+    again = before and not can(user, "mail.print")  # their second send is refused (_mail_direct)
     return {
         "doc": doc,
         "preference": preference_lines(doc),
         "can_email": doc.email_ok and bool(email_targets(doc)),
-        "can_mail": may_mail(user, doc) and bool(groups),
+        "can_mail": can_mail and not again,
+        # Asked "send it again?" (#490); a second copy stays possible.
+        "mailed_before": before,
         # Owner 2026-12-12: every letter can go by the mail service; someone
         # who may send it but not mail is told who does.
-        "mail_by_others": not may_mail(user, doc) and bool(groups),
+        "mail_by_others": (again or not may_mail(user, doc)) and bool(groups),
         "letters": len(groups),
         "classes": [(k, CLASS_LABELS[k]) for k in doc.classes],
         "default_class": doc.default_class,
@@ -312,7 +358,7 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
     from django.conf import settings
 
     from core import pdf
-    from core.email import KIND_HEADER, NOTICE
+    from core.email import KIND_HEADER, NOTICE, mail_about
     from core.site_name import short_name
 
     # The emailed copy is never folded into an envelope: plain (D180).
@@ -341,7 +387,9 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
         )
         message.attach(doc.filename, data, "application/pdf")
         try:
-            message.send()
+            # Its matter, so the list of sent email checks recusal (D-SENT-LIST).
+            with mail_about(f"{ABOUT_PREFIX}{doc.kind}", doc.key):
+                message.send()
             sent += 1
         except Exception:
             failed += 1
@@ -597,12 +645,13 @@ def render_letter(spec: dict, letter: dict, *, final: bool) -> bytes | None:
         return None
 
 
-def mailing_mailed(mailing, when, by=None) -> None:
+def mailing_mailed(mailing, when, by=None, sender=None) -> None:
     """A mailing of a document was mailed (``papermail.record_mailed``):
     tell the document (``Document.after_mailed``), with the homes written
     to, and who marked it mailed (``by``: a person, or None when the
-    print-and-mail service reported it). A document that is gone, or has no
-    such step, is left alone."""
+    print-and-mail service reported it; ``sender`` pressed Send then, kept by
+    a document that names who mailed it, ``Document.names_sender``). A
+    document that is gone, or has no such step, is left alone."""
     from comms.papermail import DOCUMENT
 
     spec = (mailing.shared_values or {}).get(DOCUMENT)
@@ -615,7 +664,7 @@ def mailing_mailed(mailing, when, by=None) -> None:
     if doc.after_mailed is None:
         return
     lots = {int(g["lot"]) for g in (mailing.groups or []) if g.get("lot")}
-    doc.after_mailed(lots, when, by)
+    doc.after_mailed(lots, when, by or (sender if doc.names_sender else None))
 
 
 def matter_of(spec: dict):
@@ -624,3 +673,27 @@ def matter_of(spec: dict):
         return load(str(spec["kind"]), str(spec["key"]), None).matter
     except (Http404, KeyError, TypeError):
         return None
+
+
+# Kinds that can no longer be sent once the home sold or the record moved on,
+# while the record itself is still there to judge.
+RECORDS = {
+    "collection_notice": "ledger.CollectionCase",
+    "payment_plan": "ledger.PaymentPlan",
+    "resale_certificate": "ledger.ResaleRequest",
+    "email_request": "community.Person",
+}
+
+
+def record_of(spec: dict):
+    """The own-matter object of a document already sent (or None): also one
+    that may not be sent any more, such as a notice from before a sale."""
+    from django.apps import apps
+
+    found = matter_of(spec)
+    model = RECORDS.get(str(spec.get("kind")))
+    pk = str(spec.get("key", "")).partition("-")[0]
+    if found is not None or model is None or not pk.isdigit():
+        return found
+    with system_access("document sent: whose matter it is"):
+        return apps.get_model(model).objects.filter(pk=int(pk)).first()

@@ -89,9 +89,9 @@ class ReviewForm(forms.Form):
         label="A photo of the work (optional)",
         required=False,
         widget=forms.ClearableFileInput(
-            attrs={"accept": "image/jpeg,image/png,image/heic,image/heif"}
+            attrs={"accept": "image/jpeg,image/png,image/heic,image/heif,image/webp"}
         ),
-        help_text="JPEG, PNG or HEIC, up to 10 MB. Location and camera details are removed. "
+        help_text="JPEG, PNG, HEIC or WebP, up to 10 MB. Location and camera details are removed. "
         "The board checks every photo before it shows.",
     )
     photo_caption = forms.CharField(
@@ -571,12 +571,15 @@ def vendor_review_decide(request, pk, action):
     reason = request.POST.get("reason", "")
     try:
         if action in ("approve", "decline"):
+            if not request.POST.get("version"):  # a page from before the versions (0.174)
+                raise svc.ReviewError(svc.OLD_PAGE)
             svc.decide(
                 actor=request.user,
                 review=review,
                 approve=action == "approve",
                 reason=reason,
                 request=request,
+                seen=request.POST.get("version", "")[:40],
             )
             messages.success(
                 request,
@@ -591,6 +594,7 @@ def vendor_review_decide(request, pk, action):
                 hide=action == "hide",
                 reason=reason,
                 request=request,
+                seen=request.POST.getlist("report"),
             )
             messages.success(
                 request, "Hidden. The writer is told why." if action == "hide" else "Kept visible."

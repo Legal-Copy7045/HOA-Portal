@@ -47,6 +47,20 @@ def _logged_in(sender, request, user, **kwargs):
     factor = _factor(request, user)
     if factor:
         metadata["factor"] = factor
+    if request is not None and getattr(request, "_device_trusted", False):
+        metadata["remembered_device"] = True
+    if request is not None:
+        # Owner 2026-12-21: owners stay signed in; a remembered device rolls on.
+        from accounts import owner_session
+
+        owner_session.apply_on_login(request, user)
+        from accounts import passkey_nudge
+
+        passkey_nudge.on_login(request, user)
+        if getattr(request, "_device_trusted", False):
+            request._remember_device_for = user
+        else:
+            owner_session.mark_remember(request, user)
     record_event(
         "auth.login",
         request=request,
@@ -99,7 +113,16 @@ def _login_failed(sender, credentials, request=None, **kwargs):
         target=account,
         outcome=Outcome.FAILURE,
         subject_hash=hash_identifier(identifier) if identifier else "",
+        metadata=country(request),
     )
+
+
+def country(request) -> dict:
+    """The visitor's country as Cloudflare gives it (two letters; never the address),
+    for Sign-in insights (owner 2026-12-21: friction or attacks?)."""
+    value = request.META.get("HTTP_CF_IPCOUNTRY", "") if request is not None else ""
+    ok = len(value) == 2 and value.isascii() and value.isalpha()
+    return {"country": value.upper()} if ok else {}
 
 
 def _user_saved(sender, instance, update_fields=None, **kwargs):
@@ -150,6 +173,9 @@ def connect_optional_signals() -> None:
     from accounts.new_methods import tell_added, tell_removed
 
     authenticator_added.connect(tell_added, weak=False, dispatch_uid="new_method_told")
+    from accounts.passkey_nudge import on_added
+
+    authenticator_added.connect(on_added, weak=False, dispatch_uid="passkey_nudge_added")
     authenticator_removed.connect(tell_removed, weak=False, dispatch_uid="removed_method_told")
     authenticator_removed.connect(
         _mfa("mfa.authenticator_removed"), weak=False, dispatch_uid="audit_mfa_removed"
@@ -179,11 +205,50 @@ def connect_optional_signals() -> None:
     password_reset.connect(_password("password.reset"), weak=False, dispatch_uid="audit_pw_reset")
 
     def _locked(sender, request, username, ip_address, **kwargs):
+        from accounts.models import User
+        from core.scoping import system_access
+
+        with system_access("lockout: the account"):
+            account = User.objects.filter(email__iexact=username).first() if username else None
         record_event(
             "auth.lockout",
             request=request,
+            target=account,
             outcome=Outcome.DENIED,
             subject_hash=hash_identifier(username) if username else "",
+            metadata=country(request),
         )
 
     user_locked_out.connect(_locked, weak=False, dispatch_uid="audit_lockout")
+
+    # Owner 2026-12-21 (Sign-in insights): a wrong or expired emailed code, and a
+    # wrong app code, recovery code or failed passkey, are recorded like a wrong
+    # password (ids and the country only).
+    from allauth.account.signals import login_code_rejected
+    from allauth.mfa.signals import authentication_failed
+
+    def _code_rejected(sender, request, user, last_attempt=False, **kwargs):
+        record_event(
+            "auth.code_rejected",
+            request=request,
+            actor=None,
+            target=user,
+            outcome=Outcome.FAILURE,
+            metadata={**country(request), "last_attempt": bool(last_attempt)},
+        )
+
+    def _mfa_failed(sender, request, user, authenticator=None, reauthentication=False, **kwargs):
+        if reauthentication:
+            return  # a signed-in person's re-check, not a failed sign-in
+        kind = str(getattr(authenticator, "type", "") or "")[:20]
+        record_event(
+            "auth.mfa_failed",
+            request=request,
+            actor=None,
+            target=user,
+            outcome=Outcome.FAILURE,
+            metadata={**country(request), "type": kind},
+        )
+
+    login_code_rejected.connect(_code_rejected, weak=False, dispatch_uid="audit_code_rejected")
+    authentication_failed.connect(_mfa_failed, weak=False, dispatch_uid="audit_mfa_failed")

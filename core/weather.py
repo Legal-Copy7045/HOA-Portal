@@ -19,8 +19,10 @@ Two kinds of read:
 
 * ``reading()``: the current conditions, today's rain so far and the
   forecast (next hour, 48 hours, 8 days, weather alerts) from one forecast
-  read, kept 30 minutes in the shared cache, so web and the helper reuse what
-  the worker read (D-WEATHER-PAGE: the weather page costs no extra read).
+  read, kept 30 minutes in the shared cache (``weather:<place>``). The helper
+  and the weather page don't read that entry: ``community.weather_now`` keeps
+  its own copy of the worker's read (D-WEATHER-PAGE: the weather page costs no
+  extra read; catch-up #332 SIR-508).
 * ``past_hours(day)``: one day's hourly rain from the historic service (the
   rain watch, for yesterday).
 """
@@ -28,6 +30,7 @@ Two kinds of read:
 from __future__ import annotations
 
 import datetime as _dt
+import http.client
 import json
 import re
 import urllib.error
@@ -50,6 +53,16 @@ RULE = "weather.location"
 # "40.70, -79.80": latitude then longitude, in decimal degrees.
 LOCATION_RE = re.compile(r"^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$")
 ICON_RE = re.compile(r"^[a-z0-9-]{1,40}$")
+# Icons that say nothing of a storm. The service documents its storm icons as part of a larger set
+# that is asked for separately, so a storm it only puts in words still counts (catch-up #337).
+_PLAIN = frozenset(
+    {
+        "", "clear-day", "clear-night", "partly-cloudy-day", "partly-cloudy-night",
+        "cloudy", "fog", "rain", "sleet", "snow", "wind",
+    }
+)  # fmt: skip
+_STORM_WORDS = re.compile(r"\b(thunderstorm|hail)s?\b", re.I)
+_MAYBE_WORDS = re.compile(r"\b(possible|chance|risk|slight|no)\b", re.I)
 # An alert's link: only a plain https page on a .gov host (the weather service's).
 ALERT_URL_RE = re.compile(r"^https://[a-z0-9.-]+\.gov/[^\s<>\"']{0,300}$")
 TIMEOUT = 20
@@ -59,6 +72,11 @@ KEEP_SECONDS = 30 * 60
 
 class WeatherError(Exception):
     pass
+
+
+class WeatherRefused(WeatherError):
+    """The key is refused or its reads are used up: nothing comes until someone acts, so a
+    scheduled read fails where System status shows it (#333 SIR-051)."""
 
 
 def parse_location(text: str) -> tuple[float, float] | None:
@@ -111,18 +129,18 @@ def _get(base: str, loc: tuple[float, float], query: dict, *, at: int | None = N
             data = response.read(MAX_BYTES + 1)
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 403):
-            raise WeatherError("The weather service refused the key.") from None
+            raise WeatherRefused("The weather service refused the key.") from None
         if exc.code == 429:
-            raise WeatherError("The weather service's monthly reads are used up.") from None
+            raise WeatherRefused("The weather service's monthly reads are used up.") from None
         raise WeatherError("The weather service refused the request.") from None
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
         # ``from None``: the request (and its header) stays out of tracebacks.
         raise WeatherError("The weather service did not answer.") from None
     if len(data) > MAX_BYTES:
         raise WeatherError("The weather service's answer was too large.")
     try:
         data = json.loads(data)
-    except ValueError:
+    except (ValueError, RecursionError):  # a deeply nested body too (catch-up #337, SIR-511)
         raise WeatherError("The weather service's answer could not be read.") from None
     if not isinstance(data, dict) or data.get("error") or data.get("message"):
         raise WeatherError("The weather service refused the request.")
@@ -157,8 +175,7 @@ def _number(value, low, high):
 
 
 def _current(raw: dict) -> dict:
-    icon = raw.get("icon") if isinstance(raw.get("icon"), str) else ""
-    icon = icon if ICON_RE.match(icon) else ""
+    icon = _icon(raw)
     summary = raw.get("summary") if isinstance(raw.get("summary"), str) else ""
     summary = " ".join(summary.split())[:80]
     return {
@@ -168,7 +185,7 @@ def _current(raw: dict) -> dict:
         "rain_in": _number(raw.get("precipIntensity"), 0, 20),  # this hour's rate
         "icon": icon,
         "summary": summary,
-        "is_day": (not icon.endswith("-night")) if icon else None,
+        "is_day": _is_day(raw),
     }
 
 
@@ -176,12 +193,29 @@ def _text(value, limit: int) -> str:
     return " ".join(value.split())[:limit] if isinstance(value, str) else ""
 
 
-def _icon(value) -> str:
+def _sent_icon(raw: dict) -> str:
+    value = raw.get("icon")
     return value if isinstance(value, str) and ICON_RE.match(value) else ""
 
 
+def _icon(raw: dict) -> str:
+    """The icon sent, or the storm the summary names when the icon doesn't."""
+    icon = _sent_icon(raw)
+    words = _text(raw.get("summary"), 160)
+    storm = _STORM_WORDS.search(words)
+    if storm and icon in _PLAIN and not _MAYBE_WORDS.search(words):
+        return storm[1].lower()
+    return icon
+
+
+def _is_day(raw: dict) -> bool | None:
+    icon = _sent_icon(raw)
+    return (not icon.endswith("-night")) if icon else None
+
+
 def _kind(value) -> str:
-    return value if value in ("rain", "snow", "sleet", "ice", "none") else ""
+    """Pirate Weather's precipType; "ice" is freezing rain, "mixed" more than one at once."""
+    return value if value in ("rain", "snow", "sleet", "ice", "mixed", "none") else ""
 
 
 def _details(raw: dict) -> dict:
@@ -198,6 +232,9 @@ def _details(raw: dict) -> dict:
         "storm_mi": _number(raw.get("nearestStormDistance"), 0, 10000),
         "snow_today_in": _number(raw.get("currentDaySnow"), 0, 200),
         "precip_kind": _kind(raw.get("precipType")),
+        "chance": _number(raw.get("precipProbability"), 0, 1.01),
+        # Near-surface smoke in µg/m³ (version 2; -999 when the model has none: dropped).
+        "smoke": _number(raw.get("smoke"), 0, 5000),
     }
 
 
@@ -220,11 +257,12 @@ def _forecast(data: dict) -> dict:
     minutely = data.get("minutely") if isinstance(data.get("minutely"), dict) else {}
     hourly = data.get("hourly") if isinstance(data.get("hourly"), dict) else {}
     out = {
-        "next_hour": _text(minutely.get("summary"), 120),
         "minutes": [
             {
-                "in_hr": _number(m.get("precipIntensity"), 0, 20) or 0.0,
+                # Missing stays None: never read as a dry minute (catch-up #338).
+                "in_hr": _number(m.get("precipIntensity"), 0, 20),
                 "chance": _number(m.get("precipProbability"), 0, 1.01) or 0.0,
+                "kind": _kind(m.get("precipType")),
             }
             for m in _rows(minutely, 61)
         ],
@@ -232,7 +270,9 @@ def _forecast(data: dict) -> dict:
         "hours": [
             {
                 "at": _at(h.get("time")),
-                "icon": _icon(h.get("icon")),
+                "icon": _icon(h),
+                # A storm named only in words replaces the icon that said night (#574).
+                "night": _sent_icon(h).endswith("-night"),
                 "temp_f": _number(h.get("temperature"), -100, 150),
                 "chance": _number(h.get("precipProbability"), 0, 1.01) or 0.0,
                 "kind": _kind(h.get("precipType")),
@@ -242,7 +282,7 @@ def _forecast(data: dict) -> dict:
         "days": [
             {
                 "at": _at(d.get("time")),
-                "icon": _icon(d.get("icon")),
+                "icon": _icon(d),
                 "summary": _text(d.get("summary"), 80),
                 "high_f": _number(d.get("temperatureHigh"), -100, 150),
                 "low_f": _number(d.get("temperatureLow"), -100, 150),
@@ -311,8 +351,9 @@ def reading(loc: tuple[float, float] | None = None, *, fresh: bool = False) -> d
         loc,
         {"units": "us", "version": 2},
     )
-    raw = data.get("currently") or {}
-    if not isinstance(raw, dict):
+    raw = data.get("currently")
+    # Missing or the wrong shape is no reading at all, never an empty one (catch-up #338).
+    if not isinstance(raw, dict) or not raw:
         raise WeatherError("The weather service's answer could not be read.")
     result = {
         "current": _current(raw),

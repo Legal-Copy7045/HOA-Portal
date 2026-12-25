@@ -245,6 +245,49 @@ def test_a_reviewer_adding_their_own_home_is_refused_and_nothing_changes(
     assert not arc.is_recused(world.user("arc_reviewer"), a_review)
 
 
+def _a_with_photo(world, req):
+    import io
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from PIL import Image
+
+    from documents.attachments import attach
+
+    raw = io.BytesIO()
+    Image.new("RGB", (60, 40), "green").save(raw, "JPEG")
+    photo = SimpleUploadedFile("back yard.jpg", raw.getvalue(), content_type="image/jpeg")
+    attach(req, photo, actor=world.user("sole_owner"))
+
+
+@pytest.mark.scenario("arc.acknowledgements")
+@pytest.mark.parametrize("who", ["sole_owner", "manager", "president"])
+def test_a_the_printed_form_brings_the_plans_and_photos(world, as_, effects, a_review, who):
+    """D-ARC-PAPER-FILES: for a neighbor who signs on paper."""
+    import io
+
+    from pypdf import PdfReader
+
+    _a_with_photo(world, a_review)
+    effects.mark()
+    response = as_(who).get(reverse("arc_signoff_form", args=[a_review.pk]))
+    assert response.status_code == 200
+    pages = [p.extract_text() for p in PdfReader(io.BytesIO(response.content)).pages]
+    assert "Attachment 1 of 1" in pages[-1] and "back yard.jpg" in pages[-1]
+    (event,) = effects.audit("attachment.downloaded")
+    assert event.actor_id == world.user(who).pk and event.metadata["view"] == "paper form"
+    assert effects.emails == []
+
+
+@pytest.mark.scenario("arc.acknowledgements")
+@pytest.mark.parametrize("who", ["joint_a", "paper_owner"])
+def test_a_other_owners_never_print_the_form_with_its_plans(world, as_, effects, a_review, who):
+    _a_with_photo(world, a_review)
+    effects.mark()
+    response = as_(who).get(reverse("arc_signoff_form", args=[a_review.pk]))
+    assert response.status_code == _a_scope_code(who, 403)
+    assert effects.audit("attachment.downloaded") == []
+
+
 def _a_add_by_hand(client, req, lot):
     return client.post(reverse("arc_signoff_action", args=[req.pk, "add_lot"]), {"lot": lot.label})
 
@@ -1996,6 +2039,122 @@ def test_b_president_sees_the_consent_adopted_with_a_resolution_once_all_four_si
         assert any(B_POLICY in m.subject for m in effects.emailed(member)), member
 
 
+@pytest.mark.scenario("board.agenda")
+@pytest.mark.parametrize(
+    "who", [*P.BOARD, "manager", *B_HOMEOWNERS, *B_HOUSEHOLD, "former_owner", "auditor", "sysadmin"]
+)
+def test_b_only_the_board_and_manager_download_a_vote_record(world, as_, effects, b_consent, who):
+    """D-VOTE-RECORD: made on the first download and kept, audited by ids."""
+    from governance.models import BoardDecisionRecord
+
+    for member in P.BOARD:
+        _b_sign(as_, member, b_consent)
+    effects.mark()
+    url = reverse("agenda_vote_record", args=[b_consent.pk])
+    response = as_(who).post(url)
+    if who in (*P.BOARD, "manager"):
+        assert response.status_code == 200
+        first = b"".join(response.streaming_content)
+        assert first.startswith(b"%PDF-")
+        assert b"".join(as_(who).post(url).streaming_content) == first
+        assert _b_count(BoardDecisionRecord) == 1
+        [made] = effects.audit("agenda.vote_record_made")
+        assert set(made.metadata) == {"decision_id", "record_id"}
+        assert len(effects.audit("agenda.vote_record_opened")) == 2
+    else:
+        assert response.status_code == 404
+        assert _b_count(BoardDecisionRecord) == 0
+        assert _b_audited(effects) == []
+    assert effects.emails == []
+
+
+@pytest.mark.scenario("board.agenda")
+@pytest.mark.parametrize(
+    "who",
+    [
+        *P.BOARD,
+        "manager",
+        "auditor",
+        "sysadmin",
+        "arc_reviewer",
+        "sole_owner",
+        "tenant",
+        "authorized",
+        "former_owner",
+    ],
+)
+def test_b_only_the_secretary_signs_certified_minutes(world, as_, effects, who):
+    """D-MINUTES-COPY: the Secretary certifies approved minutes; the board and
+    the manager download them; everyone else gets 404; nobody is emailed."""
+    from core import pdf
+    from governance import certified_minutes as copies
+    from governance import services
+    from governance.models import CertifiedMinutes, Meeting
+
+    m = _b_meeting(world, started=True)
+    Meeting.objects.filter(pk=m.pk).update(status="held")
+    m.refresh_from_db()
+    data = pdf.render([("normal", "Typed minutes (persona)")])
+    president = world.user("president")
+    services.upload_minutes(
+        m,
+        file=SimpleUploadedFile("minutes.pdf", data, content_type="application/pdf"),
+        actor=president,
+    )
+    m.refresh_from_db()
+    services.approve_minutes(m, actor=president)
+    effects.mark()
+    page = reverse("certified_minutes", args=[m.pk])
+    answers = {f"there_{r.person_id}": "present" for r in copies.rows_for(m)}
+    answers["approval"] = copies.approval_of(m).pk
+    answers["listed"] = copies.shown(copies.rows_for(m))
+    signed = as_(who).post(page, answers)
+    assert signed.status_code == (302 if who == "secretary" else 404)
+    assert _b_count(CertifiedMinutes) == (1 if who == "secretary" else 0)
+    if who != "secretary":
+        assert _b_audited(effects) == []
+        as_("secretary").post(page, answers)
+    allowed = who in (*P.BOARD, "manager")
+    assert as_(who).get(page).status_code == (200 if allowed else 404)
+    response = as_(who).get(reverse("certified_minutes_file", args=[m.pk]))
+    assert response.status_code == (200 if allowed else 404)
+    if allowed:
+        assert b"".join(response.streaming_content).startswith(b"%PDF-")
+    [made] = effects.audit("meeting.minutes_certified")
+    assert set(made.metadata) == {"meeting_id", "copy_id"}
+    assert effects.emails == []
+
+
+@pytest.mark.scenario("board.agenda")
+@pytest.mark.parametrize(
+    "who", [*P.BOARD, "manager", *B_HOMEOWNERS, *B_HOUSEHOLD, "former_owner", "auditor", "sysadmin"]
+)
+def test_b_only_the_board_and_manager_draft_a_motion_with_the_ai(world, as_, effects, who):
+    """D-MOTION-DRAFT: a draft for the box, from the item's words; nothing is saved."""
+
+    item = _b_item(world)
+    effects.mark()
+    clauses = {"background": [], "decisions": ["the Board of Directors adopts the policy"]}
+    with (
+        mock.patch("core.ai_usage.usable", return_value=True),
+        mock.patch("core.ai.draft_resolution", return_value=clauses) as ai,
+    ):
+        response = as_(who).post(
+            reverse("agenda_draft_motion"), {"style": "motion", "item": item.pk}
+        )
+    if who in (*P.BOARD, "manager"):
+        assert response.status_code == 200
+        assert response.json()["motion"] == "The Board of Directors adopts the policy."
+        assert len(effects.audit("agenda.motion_drafted")) == 1
+    else:
+        assert response.status_code == 403
+        ai.assert_not_called()
+        assert effects.audit("agenda.motion_drafted") == []
+    item.refresh_from_db()
+    assert item.motion_text == f"Moved: {B_POLICY}." and item.state == "proposed"
+    assert effects.emails == []
+
+
 @pytest.mark.scenario("board.agenda", persona="director")
 def test_b_director_objects_and_a_unanimous_consent_lapses_to_the_next_meeting(
     world, as_, b_consent
@@ -2092,7 +2251,7 @@ def test_b_treasurer_cannot_send_an_item_about_their_own_home_and_the_refusal_is
     item = _b_item(world, lot=world["treasurer"].lot)
     effects.mark()
     response = _b_send_for_consent(as_, "treasurer", item)
-    assert response.status_code == 302  # back to the item, with the reason
+    assert response.status_code == 400  # the item again, with the reason and what was typed
     assert _b_count(BoardDecision, item=item) == 0 and effects.emails == []
     [refused] = effects.audit("policy.own_matter_refused")
     assert refused.actor_id == world.user("treasurer").pk
@@ -3412,7 +3571,8 @@ def test_b_board_member_approves_one_objects_to_one_and_skips_one_in_one_confirm
     assert "You are approving 1 and objecting to 1." in summary
     assert _b_count(BoardVote, person=world[who].person) == 0  # nothing until confirmed
     effects.mark()
-    assert c.post(reverse("decisions"), {"action": "confirm"}).status_code == 302
+    confirm = {"action": "confirm", "reviewed_list": c.session["decisions_batch"]["id"]}
+    assert c.post(reverse("decisions"), confirm).status_code == 302
     with system_access("persona: votes"):
         votes = {
             v.decision_id: v
@@ -3473,7 +3633,10 @@ def test_b_variant_a_batch_records_whether_a_fresh_check_was_there(
         session.save()
     choices = {f"choice_{x.pk}": "approve" for x in b_three_consents}
     c.post(reverse("decisions"), {"action": "review", **choices})
-    response = c.post(reverse("decisions"), {"action": "confirm"})
+    response = c.post(
+        reverse("decisions"),
+        {"action": "confirm", "reviewed_list": c.session["decisions_batch"]["id"]},
+    )
     assert "reauthenticate" not in response["Location"]  # D168: never asked again
     with system_access("persona: votes"):
         flags = set(
@@ -3528,7 +3691,6 @@ def _b_source_item(source_key):
 def _b_sign_with_the_worker(as_, effects, item, members=P.BOARD):
     """Each member signs on the page; what the adoption queues for the worker runs as the
     worker would once the request commits (as the unit suite's background_worker)."""
-    from unittest import mock
 
     from core import background
 
@@ -4224,6 +4386,8 @@ def test_c_a_login_off_the_board_gets_404_on_every_board_signature_page_and_send
         assert client.get(url).status_code == 404, (who, url)
     response = client.post(reverse("signature_new"), _c_send_form(world, c_library_doc))
     assert response.status_code == 404
+    placed = _c_send_form(world, c_library_doc) | {"spot_preset": "place"}
+    assert client.post(reverse("signature_new"), placed).status_code == 404
     response = client.post(
         reverse("signature_action", args=[c_to_treasurer.pk]),
         {"action": "cancel", "reason": "Persona"},
@@ -4233,6 +4397,43 @@ def test_c_a_login_off_the_board_gets_404_on_every_board_signature_page_and_send
     assert _c_status(c_to_treasurer) == "open"
     assert effects.emails == [] and effects.audit("esign.sent") == []
     assert effects.audit("esign.cancelled") == []
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", P.BOARD)
+def test_c_a_board_member_places_a_signature_on_the_page_before_anyone_is_asked(
+    world, as_, effects, c_library_doc, who
+):
+    """D-ESIGN-PLACE: nobody is emailed until Send; the slot has the place clicked."""
+    from documents.models import SignatureEnvelope, SigningDraft
+
+    signer = next(k for k in P.BOARD if k != who)
+    client = as_(who)
+    effects.mark()
+    response = client.post(
+        reverse("signature_new"),
+        _c_send_form(world, c_library_doc, signer) | {"spot_preset": "place"},
+    )
+    draft = SigningDraft.objects.get(created_by=world.user(who))
+    url = reverse("signature_place", args=[draft.pk])
+    assert response["Location"] == url
+    assert _c_rows(SignatureEnvelope) == [] and effects.emails == []
+    assert as_(signer).get(url).status_code == 404, "a draft is its sender's alone"
+    client = as_(who)
+    where = [{"person": world[signer].person.pk, "page": 2, "x": 0.5, "y": 0.5}]
+    response = client.post(
+        url,
+        {"action": "send", "places": json.dumps(where), "seen": client.get(url).context["seen"]},
+    )
+    [envelope] = _c_rows(SignatureEnvelope)
+    assert response["Location"] == reverse("signature_detail", args=[envelope.pk])
+    assert _c_slot(envelope, world.user(signer)).spot[:3] == (2, 306.0, 396.0)
+    [message] = effects.emailed(signer)
+    assert envelope.title in message.subject
+    assert len(effects.emails) == 1
+    [sent] = effects.audit("esign.sent")
+    assert sent.metadata["spots"] == 1
+    assert not SigningDraft.objects.filter(pk=draft.pk).exists()
 
 
 @pytest.mark.scenario("esign.envelope")
@@ -4280,7 +4481,7 @@ def test_c_a_board_member_signs_their_own_slot_and_the_signature_is_recorded(
     assert event.original_sha256 == envelope.original_sha256
     [audited] = effects.audit("esign.signed")
     assert audited.actor_id == world.user(who).pk
-    assert set(audited.metadata) <= {"envelope_id", "slot_id", "method"}
+    assert set(audited.metadata) <= {"envelope_id", "slot_id", "method", "picture"}
     assert _c_status(envelope) == "open", "the other signer has not signed yet"
     assert f"Sign: {envelope.title}" not in [i.title for i in items_for(world.user(who))]
 
@@ -4614,13 +4815,15 @@ def test_c_every_signed_in_persona_verifies_a_signed_copy_and_nothing_is_stored(
 
 @pytest.mark.scenario("esign.verify")
 @pytest.mark.parametrize("who", [*P.BOARD, "manager", "sole_owner", "tenant", "committee_member"])
-def test_c_looking_up_a_signing_id_shows_the_signers_to_the_board_only(
+def test_c_looking_up_a_signing_id_shows_its_signers_to_everyone_who_may_verify(
     world, as_, c_completed, who
 ):
+    # D-VERIFY-PUBLIC (owner 2026-12-21): the code printed on a completed signing
+    # shows its title, signers and date to anyone holding it, the public page
+    # included, so the signed-in page shows the same to everyone who may verify.
     page = as_(who).get(reverse("signature_verify"), {"ref": c_completed.ref}).content.decode()
-    shown = 'data-testid="verify-signers"' in page
-    assert shown is (who in P.BOARD), who
-    assert (_c_name(world, "treasurer") in page) is (who in P.BOARD)
+    assert 'data-testid="verify-signers"' in page, who
+    assert _c_name(world, "treasurer") in page, who
 
 
 @pytest.mark.scenario("esign.verify", persona="sole_owner")
@@ -5522,6 +5725,7 @@ def _c_run_reading(reading, items):
 
     with (
         mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
+        mock.patch("core.ai.paid_key", return_value=True),
         mock.patch("core.ai.read_governing_documents", return_value=items),
     ):
         docread.run_reading(reading.pk)
@@ -5533,7 +5737,10 @@ def c_proposal(world, c_declaration):
     from community import docread
     from community.models import RuleProposal
 
-    with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+    with (
+        mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
+        mock.patch("core.ai.paid_key", return_value=True),
+    ):
         reading = docread.request_reading(actor=world.user("president"))
     _c_run_reading(reading, [_c_item()])
     [proposal] = _c_rows(RuleProposal, reading=reading)
@@ -5610,7 +5817,10 @@ def test_c_a_login_off_the_board_gets_403_on_the_step_and_nothing_is_listed_read
         ),
         (_c_step("late_fees"), {"proposal_action": f"reject:{c_proposal.pk}"}),
     ):
-        with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+        with (
+            mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
+            mock.patch("core.ai.paid_key", return_value=True),
+        ):
             assert client.post(url, data).status_code == 403, (who, data)
     assert _c_rows(GoverningSource, kind="bylaws") == []
     assert len(_c_rows(DocumentReading)) == readings
@@ -5645,6 +5855,7 @@ def test_c_reading_needs_the_gemini_key_and_with_it_is_queued_for_the_worker(
     effects.mark()
     with (
         mock.patch("core.ai.api_key", return_value=api_key),
+        mock.patch("core.ai.paid_key", return_value=True),
         mock.patch("community.tasks.read_governing_documents.defer") as defer,
     ):
         page = as_("president").get(_c_step()).content.decode()
@@ -5674,7 +5885,10 @@ def test_c_the_reading_keeps_only_known_rules_and_checks_each_quote_against_the_
     from community import docread
     from community.models import DocumentReading, RuleProposal
 
-    with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+    with (
+        mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
+        mock.patch("core.ai.paid_key", return_value=True),
+    ):
         reading = docread.request_reading(actor=world.user("president"))
     effects.mark()
     _c_run_reading(
@@ -5809,7 +6023,10 @@ def test_c_a_proposal_that_loosens_a_control_is_saved_alone_only_in_setup_mode(
     from community import docread
     from community.models import RuleProposal, RuleProposalDecision
 
-    with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+    with (
+        mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
+        mock.patch("core.ai.paid_key", return_value=True),
+    ):
         reading = docread.request_reading(actor=world.user("president"))  # set-up
     _c_run_reading(
         reading, [_c_item(key="invoice.dual_approval_cents", value="9000.00", confidence=95)]

@@ -12,6 +12,8 @@ import subprocess  # nosec B404 - runs git and the guard in a temporary reposito
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / ".github" / "scripts" / "privacy_guard.py"
 
@@ -149,4 +151,111 @@ def test_an_exact_real_value_still_fails_main_without_repeating_it(tmp_path):
     result = _run(tmp_path, env, [*FORMATS, EXACT])
     assert result.returncode == 1
     assert f"private term #{len(FORMATS) + 1}" in result.stdout
+    assert EXACT not in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("fictional \u00e9 x.txt", "owner = '{}'\n"),
+        ("fictional-notes.txt", "++ a list item\nowner = '{}'\n"),
+        ("fictional-page.txt", "one page\x0cowner = '{}'\n"),
+    ],
+    ids=["non_ascii_and_a_space", "a_line_like_a_header", "after_a_form_feed"],
+)
+def test_no_added_line_escapes_the_patch_reader(tmp_path, name, text):
+    """Stand-in SIR-001 and SIR-511: git ends a spaced path with a tab, and
+    an added line may itself look like a file header."""
+    env = _repo(tmp_path, "nothing private\n")
+
+    def git(*args):
+        return subprocess.run(  # noqa: S603  # nosec B603 B607
+            ["git", "-C", str(tmp_path), *args],  # noqa: S607
+            check=True,
+            env=env,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    base = git("rev-parse", "HEAD")
+    (tmp_path / name).write_text(text.format(EXACT))
+    git("add", ".")
+    git("commit", "-qm", "add")
+    git("rm", "-q", name)
+    git("commit", "-qm", "rm")
+    result = _run(tmp_path, {**env, "BASE": base}, [*FORMATS, EXACT])
+    assert result.returncode == 1, result.stdout
+
+
+def test_an_attribute_never_hides_added_lines(tmp_path):
+    """Release 0.158 review (#457 EXP-004): "-diff" makes git call a file binary."""
+    env = _repo(tmp_path, "nothing private\n")
+
+    def git(*args):
+        return subprocess.run(  # noqa: S603  # nosec B603 B607
+            ["git", "-C", str(tmp_path), *args],  # noqa: S607
+            check=True,
+            env=env,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    base = git("rev-parse", "HEAD")
+    (tmp_path / ".gitattributes").write_text("*.txt -diff\n")
+    (tmp_path / "fictional.txt").write_text(f"owner = '{EXACT}'\n")
+    git("add", ".")
+    git("commit", "-qm", "add")
+    git("rm", "-q", "fictional.txt")
+    git("commit", "-qm", "rm")
+    result = _run(tmp_path, {**env, "BASE": base}, [*FORMATS, EXACT])
+    assert result.returncode == 1, result.stdout
+
+
+def test_the_bytes_of_a_picture_are_not_read_as_words(tmp_path):
+    """Stand-in SIR-3509: they match a short term by chance."""
+    env = _repo(tmp_path, "nothing private\n")
+
+    def git(*args):
+        return subprocess.run(  # noqa: S603  # nosec B603 B607
+            ["git", "-C", str(tmp_path), *args],  # noqa: S607
+            check=True,
+            env=env,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    base = git("rev-parse", "HEAD")
+    (tmp_path / "fictional.woff2").write_bytes(b"wOF2\0\1" + EXACT.encode() + b"\0\n")
+    git("add", ".")
+    git("commit", "-qm", "add")
+    result = _run(tmp_path, {**env, "BASE": base}, [*FORMATS, EXACT])
+    assert result.returncode == 0, result.stdout
+
+
+def test_a_quoted_patch_path_is_read(tmp_path):
+    """CodeRabbit sweep (infra-ci-1): git quotes a path holding non-ASCII
+    characters; its added lines are still checked, also when a later commit
+    deletes them again."""
+    assert guard.unquote_path('"b/fictional-\\303\\251.txt"') == "b/fictional-\u00e9.txt"
+    assert guard.unquote_path("b/plain.txt") == "b/plain.txt"
+    env = _repo(tmp_path, "nothing private\n")
+
+    def git(*args):
+        return subprocess.run(  # noqa: S603  # nosec B603 B607
+            ["git", "-C", str(tmp_path), *args],  # noqa: S607
+            check=True,
+            env=env,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    base = git("rev-parse", "HEAD")
+    odd = tmp_path / "fictional-\u00e9.txt"
+    odd.write_text(f"owner = '{EXACT}'\n")
+    git("add", ".")
+    git("commit", "-qm", "add")
+    git("rm", "-q", odd.name)
+    git("commit", "-qm", "rm")
+    result = _run(tmp_path, {**env, "BASE": base}, [*FORMATS, EXACT])
+    assert result.returncode == 1, result.stdout
     assert EXACT not in result.stdout

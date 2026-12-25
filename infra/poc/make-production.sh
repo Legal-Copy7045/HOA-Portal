@@ -35,6 +35,7 @@ APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
 source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 ENV_FILE="$APP_DIR/.env"
 HSTS_YEAR=31536000
 KEYS=(DEPLOYMENT_STAGE SEED_DEMO_ALLOWED EMAIL_REDIRECT_ALL_TO BOARD_SEAT_SECOND_APPROVAL
@@ -55,6 +56,7 @@ trap 'finish' EXIT
 recreate_app() {
   # "|| return 1": inside `if ! recreate_app` set -e is off, so without it a
   # failed start would be hidden by the next lines' success.
+  keep_running_version
   "${COMPOSE[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 240 web worker || return 1
   cloudflared_edge_only
   egress_firewall_refresh

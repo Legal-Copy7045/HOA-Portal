@@ -217,7 +217,7 @@ REGISTRY: dict[str, RuleSpec] = {
             "legal papers, and everywhere else unless you set an everyday name below; charges "
             "already posted keep their wording.",
         ),
-        # D-EVERYDAY-TERM (Steve 2026-12-18): the official title above can be
+        # D-EVERYDAY-TERM (owner 2026-12-18): the official title above can be
         # long ("Common Facility Assessment"); owners read this shorter name on
         # pages, statements, emails, letters and the help assistant. Legal
         # papers and the books keep the official title (community/terms.py).
@@ -292,6 +292,17 @@ REGISTRY: dict[str, RuleSpec] = {
             None,
             "Dues",
             "Blank means no courtesy emails. Formal notices are the printed letters.",
+        ),
+        RuleSpec(
+            "texts.dues_reminder_days",
+            "Days before a payment is due to text owners who chose {term} reminders",
+            INT,
+            "3",
+            "Notices",
+            "Only owners who turned on {Term} reminders on My profile, and only when automatic "
+            "payments or a credit won't cover it. Sent once a month, in the daytime. 0 means "
+            "no reminder texts.",
+            maximum=28,
         ),
         RuleSpec(
             "accounting.1099_threshold_cents",
@@ -1051,7 +1062,7 @@ REGISTRY: dict[str, RuleSpec] = {
             "Voting thresholds",
             "The Act needs at least 80% of the votes in the association, or more if the "
             "Declaration says so (68 Pa.C.S. § 5220). A Declaration that says less (Oak Creek's "
-            "says three-quarters) cannot go below the Act: check with counsel.",
+            "says three-quarters) cannot go below the Act.",
         ),
         RuleSpec(
             "vote.termination_basis",
@@ -1443,12 +1454,20 @@ REGISTRY: dict[str, RuleSpec] = {
         ),
         RuleSpec(
             "tax.1099_misc_categories",
-            "Expense category codes reported on Form 1099-MISC instead of 1099-NEC",
+            "Expense category codes reported on Form 1099-MISC, box 3 (other income)",
             TEXT,
             "",
             "Books and close",
-            "For example rent paid for a meeting room. Separated by spaces; blank: all on "
-            "1099-NEC (services).",
+            "For example prizes and awards. Rents have their own list. Separated by spaces; "
+            "blank: all on 1099-NEC (services).",
+        ),
+        RuleSpec(
+            "tax.1099_rent_categories",
+            "Expense category codes reported on Form 1099-MISC, box 1 (rents)",
+            TEXT,
+            "",
+            "Books and close",
+            "For example rent paid for a meeting room. Separated by spaces; blank: none.",
         ),
         RuleSpec(
             "tax.federal_form",
@@ -1578,7 +1597,7 @@ REGISTRY: dict[str, RuleSpec] = {
             DAYS,
             "730",
             "Privacy",
-            "Former owners and contacts: phone, mailing address, extra contact methods and "
+            "Former owners and contacts: phone, mailing address, photo, extra contact methods and "
             "directory choices are cleared; names and records are kept. 0 means never.",
         ),
         # D58: self-service account recovery. Board security policy; the
@@ -1753,7 +1772,7 @@ REGISTRY: dict[str, RuleSpec] = {
         ),
         RuleSpec(
             "invitations.letter_days",
-            "Days a printed invitation letter's sign-up code stays valid",
+            "Days a printed invitation letter's activation code stays valid",
             DAYS,
             "30",
             "Invitations",
@@ -1764,11 +1783,11 @@ REGISTRY: dict[str, RuleSpec] = {
         ),
         RuleSpec(
             "statements.pay_code_days",
-            "Days a paper statement's pay code works",
+            "Days a statement's pay code works",
             DAYS,
             "60",
             "Online payments",
-            "Only with the Pay codes on paper statements feature. Each statement printed for "
+            "Only with the Pay codes on statements feature. Each statement mailed or emailed to "
             "a home where no owner has signed up gets a new code; older ones keep working "
             "until they run out. 14 to 120.",
             maximum=120,
@@ -2140,6 +2159,37 @@ REGISTRY.update(
                 maximum=30,
                 minimum=1,
             ),
+            # Owner 2026-12-21 ("frictionless ... it's an HOA portal, not a nuclear
+            # facility"; owners sign in about once a month to pay): owners stay signed
+            # in, and a device that did the second step is remembered, for this many
+            # days from last use. Board and staff keep the server's 12 hours and are
+            # always asked (accounts.owner_session).
+            RuleSpec(
+                "security.owner_session_days",
+                "Days an owner stays signed in on their own device",
+                INT,
+                "90",
+                "Security",
+                "Owners only (no board seat, office or staff role now or in the last 30 days): "
+                "counted from the last time they used the portal. Board and staff are signed "
+                "out after 12 hours. Between 1 and 365.",
+                maximum=365,
+                minimum=1,
+            ),
+            RuleSpec(
+                "security.owner_device_days",
+                "Days an owner's device skips the second sign-in step",
+                INT,
+                "90",
+                "Security",
+                "After an owner signs in with an emailed code and their app or text code, that "
+                "browser is remembered, so next time the emailed code is enough. It is "
+                "forgotten once it has not been used to sign in with an emailed code for this "
+                "many days. Changing a passkey, app or password forgets every device. Board and "
+                "staff are always asked. 0 turns it off; at most 365.",
+                maximum=365,
+                minimum=0,
+            ),
             RuleSpec(
                 "insurance.second_approval_cents",
                 "Insurance settlement needing two board approvals to accept",
@@ -2289,6 +2339,24 @@ REGISTRY.update(
                     "Hold every balance, including new charges",
                     "Hold only balances owed before the first day",
                 ),
+            ),
+            # G3 (go-live plan, owner 2026-12-21): owners sign up early and
+            # nothing is charged until the first portal charge (ledger/go_live.py).
+            RuleSpec(
+                "golive.first_charge_on",
+                "Go-live: first portal charge (nothing is due through the portal before it)",
+                DATE,
+                None,
+                GO_LIVE_GROUP,
+                "The day the portal starts taking payments, usually the first {term} it posts "
+                "(e.g. April 1). Before it: no {term} for an earlier month is posted, automatic "
+                "payments charge nothing, no one-time payment is taken, and owners read that "
+                "nothing is due yet, with the first month the portal collects; they pay earlier "
+                "months the way they do today. Owners can still "
+                "activate their accounts and save a payment method or set up automatic payments. "
+                "Blank: the portal takes payments as soon as a charge is posted.",
+                citation_required=True,
+                optional=True,
             ),
         ]
     }
@@ -3202,6 +3270,21 @@ def rule(key: str):
     return _parse(REGISTRY[key], raw)
 
 
+def rule_at(key: str, at) -> object:
+    """The rule's value (parsed) as it stood at the moment ``at``, from its history:
+    for a row that keeps the terms it was made under. Before the board recorded one
+    it is the default; a value kept without its history (a reseeded server) counts
+    as it is now."""
+    from community.models import GoverningRule
+
+    spec = REGISTRY[key]
+    kept = GoverningRule.history.filter(key=key)
+    row = kept.filter(history_date__lte=at).order_by("-history_date", "-history_id").first()
+    if row is None and not kept.exists():
+        return rule(key)
+    return _parse(spec, row.value if row and row.value != "" else default_of(spec))
+
+
 def rule_with_citation(key: str) -> tuple[object, str]:
     raw, citation, _origin = _resolve(key)
     return _parse(REGISTRY[key], raw), citation
@@ -3498,6 +3581,17 @@ REGISTRY["weather.location"] = RuleSpec(
 
 # The weather right now (D-WEATHER-WIDGET, owner 2026-12-19): the dashboard's weather card and
 # how often the weather is read for it and the helper's remark.
+REGISTRY["inspection.owner_cost_source"] = RuleSpec(
+    "inspection.owner_cost_source",
+    "Where your documents make an owner pay for damage to the stormwater facilities",
+    TEXT,
+    "Declaration § 3.3",
+    "Inspections",
+    "Named when the board starts a violation from an inspection finding an owner caused: "
+    "the notice says the owner pays the cost of putting it right, under this section. "
+    "Leave blank to say it without naming a section.",
+    optional=True,
+)
 REGISTRY["weather.dashboard"] = RuleSpec(
     "weather.dashboard",
     "Show the weather on the dashboard",
@@ -3624,6 +3718,8 @@ OPERATIONAL_KEYS: frozenset[str] = frozenset(
         "statements.paper_frequency",
         "statements.paper_every_home",
         "welcome.after_sale",
+        # Notices: how early the opt-in dues reminder text goes out.
+        "texts.dues_reminder_days",
         # Books and close: bookkeeping routines and coding.
         "books.auto_close",
         "books.auto_close_year",
@@ -3634,6 +3730,7 @@ OPERATIONAL_KEYS: frozenset[str] = frozenset(
         "books.rule_suggest_after",
         "tax.nonqualifying_accounts",
         "tax.1099_misc_categories",
+        "tax.1099_rent_categories",
         # Budget preparation: rounding of the proposed amount.
         "budget.assessment_rounding_cents",
         # Vendors: the onboarding link and the insurance the board expects.

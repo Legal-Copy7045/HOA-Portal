@@ -35,6 +35,7 @@ command -v python3 >/dev/null || { echo "python3 is needed (apt-get install pyth
 BACKUP_ROOT="${HOA_BACKUP_DIR:-/var/backups/hoa-portal}"
 KEY_FILE="${HOA_BACKUP_KEY:-/root/hoa-backup.key}"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 env_value() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '"'"'"; }
 ENVIRONMENT_NAME="$(env_value ENVIRONMENT)"
 [ "${ENVIRONMENT_NAME:-production}" = production ] \
@@ -68,20 +69,37 @@ COPY_DB="hoa_maskcopy_$(LC_ALL=C tr -cd '0-9TZ' <<<"$STAMP" | tr 'TZ' 'tz')"
   || { echo "Refusing: bad temporary database name." >&2; exit 1; }
 
 drop_copy() {
-  psql_db postgres -v db="$COPY_DB" >/dev/null 2>&1 <<'SQL' || true
+  psql_db postgres -v db="$COPY_DB" >/dev/null 2>&1 <<'SQL'
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :'db';
 DROP DATABASE IF EXISTS :"db";
 SQL
 }
+# The temporary database can hold real records until it is masked: said to be gone
+# only when Postgres says so, asked a few times while it restarts: within the 30 s the
+# server tasks give a stopped task before they kill it.
 finish() {
-  local rc=$?
+  local rc=$? try
+  trap - EXIT
   echo "==> Deleting the temporary database $COPY_DB"
-  drop_copy
+  for try in 1 2 3 4 5 6; do
+    drop_copy && exit "$rc"
+    [ "$try" -eq 6 ] || sleep "${DROP_RETRY_SECONDS:-4}"
+  done
+  echo "ERROR: the temporary database $COPY_DB could not be deleted and may hold real records: send the copy again, which deletes it first." >&2
+  [ "$rc" -ne 0 ] || rc=1
   exit "$rc"
 }
 trap finish EXIT
 
-drop_copy
+# One left by an earlier run that could not delete it, whatever its backup was.
+LEFT="$(psql_db postgres <<'SQL'
+SELECT datname FROM pg_database WHERE datname ~ '^hoa_maskcopy_[0-9]{8}t[0-9]{4}z$';
+SQL
+)" || { echo "Refusing: the database server does not answer." >&2; exit 1; }
+while IFS= read -r db; do
+  [[ "$db" =~ ^hoa_maskcopy_[0-9]{8}t[0-9]{4}z$ ]] && [ "$db" != "$LIVE_DB" ] || continue
+  COPY_DB="$db" drop_copy || { echo "Refusing: an earlier temporary database could not be deleted." >&2; exit 1; }
+done <<<"$LEFT"
 echo "==> Restoring the backup into the temporary database $COPY_DB"
 psql_db postgres -v db="$COPY_DB" -v owner="$OWNER_USER" >/dev/null <<'SQL'
 CREATE DATABASE :"db" OWNER :"owner";
@@ -95,9 +113,13 @@ echo "==> Masking the copy (every person fictional; refuses if anything real is 
 "${COMPOSE[@]}" run --rm -T --no-deps migrate manage mask_copy --copy-db "$COPY_DB"
 
 echo "==> Encrypting the masked copy to the test box and uploading it"
-# Straight from pg_dump into the sealer: the masked dump is never on disk.
-PGPASSWORD="$OWNER_PW" "${COMPOSE[@]}" exec -T -e PGPASSWORD postgres \
-  pg_dump -h 127.0.0.1 -U "$OWNER_USER" -d "$COPY_DB" -Fc --no-owner --no-acl \
-  | "${COMPOSE[@]}" exec -T worker python manage.py testcopy_seal --stamp "$STAMP"
+# Straight from pg_dump into the sealer: the masked dump is never on disk. The end
+# mark follows only a pg_dump that finished: without it the sealer uploads nothing.
+dump_masked() {
+  PGPASSWORD="$OWNER_PW" "${COMPOSE[@]}" exec -T -e PGPASSWORD postgres \
+    pg_dump -h 127.0.0.1 -U "$OWNER_USER" -d "$COPY_DB" -Fc --no-owner --no-acl </dev/null \
+    && printf 'HOA-MASKED-DUMP-WHOLE'
+}
+dump_masked | "${COMPOSE[@]}" exec -T worker python manage.py testcopy_seal --stamp "$STAMP"
 
 echo "Sent a masked copy of the backup of $STAMP to the test box (test-copies/ in the backup bucket)."
