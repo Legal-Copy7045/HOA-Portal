@@ -206,3 +206,28 @@ def test_no_returned_check_fee_is_added_by_itself(client, w):
     sync.poll_recorded()
     assert fees.count() == before
     assert ledger.balance(w["lot"].pk) == 15_000
+
+
+@pytest.mark.parametrize("status", ["won", "warning_closed", "prevented"])
+def test_a_question_already_over_asks_nothing_of_the_board(client, w, status):
+    _payment, ch_id = _paid(client, w)
+    w["fake"].disputes[ch_id] = [{"id": "dp_over00001", "amount": 10_000, "status": status}]
+    sync.poll_recorded()
+    assert not _alerts(AlertKind.DISPUTE)
+
+
+def test_part_of_a_payment_taken_back_is_the_boards_to_correct(client, w):
+    payment, ch_id = _paid(client, w)
+    w["fake"].disputes[ch_id] = [{"id": "dp_part00001", "amount": 4_000, "status": "lost"}]
+    sync.poll_recorded()
+    (alert,) = _alerts(AlertKind.DISPUTE)
+    assert "correct the account" in alert.detail and _reversals(payment) == 0
+
+
+def test_a_refund_of_a_payment_taken_back_says_the_payer_may_have_it_twice(client, w):
+    _payment, ch_id = _paid(client, w)
+    w["fake"].take_back(ch_id)
+    w["fake"].refunds[ch_id] = [{"id": "re_tb000002", "amount": 1_000, "status": "succeeded"}]
+    sync.poll_recorded()
+    (alert,) = _alerts(AlertKind.REFUND)
+    assert "twice" in alert.detail

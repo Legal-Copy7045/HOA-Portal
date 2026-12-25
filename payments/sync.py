@@ -59,6 +59,7 @@ MONEY_TAKEN = {
     "appeal_needs_response",
     "appeal_under_review",
 }
+SETTLED = {"won", "prevented", "warning_closed"}
 PAYMENT_TYPES = {"charge", "payment"}
 REFUND_TYPES = {"refund", "payment_refund", "payment_failure_refund"}
 
@@ -360,7 +361,7 @@ RECENT_HOURS = 2  # the 15-minute check looks back this far (missed runs, clock 
 
 
 @internal("payments poll")
-def poll_recent_refunds(now=None, since=None, limit_pages: int = 5) -> int:
+def poll_recent_refunds(now=None, since=None, limit_pages: int = 5, *, strict: bool = False) -> int:
     """Every 15 minutes (owner 2026-12-17: "I'd like it to show quicker than
     overnight"): refunds and disputes made on the Stripe account in the last
     ``RECENT_HOURS`` (or after ``since``), one list call each, whoever made them (in the
@@ -369,7 +370,7 @@ def poll_recent_refunds(now=None, since=None, limit_pages: int = 5) -> int:
     "Refund to record" item, or is recorded by itself when it matches an
     approved refund request, within about 15 minutes. Ones already seen are
     skipped without another call. The daily check stays the safety net
-    (``poll_missed_refunds``)."""
+    (``poll_missed_refunds``). ``strict``: a list Stripe did not give is an error."""
     if not config().available:
         return 0
     now = now or timezone.now()
@@ -380,8 +381,10 @@ def poll_recent_refunds(now=None, since=None, limit_pages: int = 5) -> int:
         (stripe_api.list_recent_disputes, EventKind.DISPUTE_SEEN),
     ):
         try:
-            items = list(_paged(fetch, {"created": {"gte": since}}, limit_pages))
+            items = list(_paged(fetch, {"created": {"gte": since}}, limit_pages, whole=strict))
         except stripe_api.StripeError:
+            if strict:
+                raise
             continue
         seen = set(
             StripeEvent.objects.filter(
@@ -419,13 +422,14 @@ def poll_missed_refunds(now=None) -> int:
     """The daily look for refunds and disputes the 15-minute check missed, on payments of
     any age (``poll_recorded`` reads each payment only for ``WATCH_DAYS``): back a week, or
     to a day before the last daily check that finished when the portal was down for longer,
-    however long that was."""
+    however long that was. When Stripe gives no list it fails, so that day's check is not
+    recorded as finished and the next one looks back as far."""
     now = now or timezone.now()
     since = now - datetime.timedelta(days=DAILY_LOOK_BACK_DAYS)
     last = StripeReconciliation.objects.order_by("-ran_at").values_list("ran_at", flat=True).first()
     if last is not None:
         since = min(since, last - datetime.timedelta(days=1))
-    return poll_recent_refunds(now, since, ALL_PAGES)
+    return poll_recent_refunds(now, since, ALL_PAGES, strict=True)
 
 
 def watch_one(payment: StripePayment) -> None:
@@ -515,7 +519,7 @@ def _watch(payment: StripePayment) -> None:
         dispute_id, amount = str(dispute.get("id") or ""), int(dispute.get("amount") or 0)
         if dispute_id:
             with transaction.atomic():
-                _dispute_seen(payment, dispute_id, amount)
+                _dispute_seen(payment, dispute_id, amount, str(dispute.get("status") or ""))
 
 
 def _surcharge_due(payment) -> PaymentAlert | None:
@@ -558,6 +562,12 @@ def _refund_seen(payment, refund_id: str, amount: int, status: str, last4: str) 
         f"A refund of {format_cents(amount)} was made at Stripe for "
         f"{payment.lot.label}. Record it on the home's account (reverse or adjust)."
     )
+    if StripeEvent.objects.filter(payment=payment, kind=EventKind.RETURNED).exists():
+        detail = (
+            f"A refund of {format_cents(amount)} was made at Stripe for {payment.lot.label}, "
+            "but the bank took that payment back too, so the payer may have the money twice. "
+            "Check it at Stripe and charge the home for the refund if so."
+        )
     if matched.get("recorded"):
         detail = f"A refund of {format_cents(amount)} was made at Stripe for {payment.lot.label}."
     alert = _alert(
@@ -574,7 +584,7 @@ def _refund_seen(payment, refund_id: str, amount: int, status: str, last4: str) 
         )
 
 
-def _dispute_seen(payment, dispute_id: str, amount: int) -> None:
+def _dispute_seen(payment, dispute_id: str, amount: int, status: str) -> None:
     if not _event(payment, EventKind.DISPUTE_SEEN, dispute_id, amount):
         return
     record_event(
@@ -583,7 +593,14 @@ def _dispute_seen(payment, dispute_id: str, amount: int) -> None:
         target=payment.checkout,
         metadata={"checkout_id": payment.checkout_id},
     )
-    if payment.method == Method.BANK:
+    if payment.method == Method.BANK and status in SETTLED:
+        return  # a bank's question that is over and took nothing
+    if payment.method == Method.BANK and status in MONEY_TAKEN:
+        detail = (  # not the whole payment, which Stripe says does not happen
+            f"The payer's bank took back {format_cents(amount)} of a bank payment for "
+            f"{payment.lot.label}. Check it in the Stripe dashboard and correct the account."
+        )
+    elif payment.method == Method.BANK:
         # The payer's bank asks for proof that the payment was authorized.
         detail = (
             f"The payer's bank is asking about a bank payment of {format_cents(amount)} for "
