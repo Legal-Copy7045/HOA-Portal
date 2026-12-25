@@ -1,0 +1,100 @@
+{
+ "branch": "claude/project-thread-jk2tu9",
+ "reviewed_commit": "c76c4427107dcb75bc564d4de7f45d1d71e951af",
+ "reviewed_at": "2026-12-25 02:49 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Bank information counts as fresh when the bank feed only reached the bridge, not the bank",
+   "file": "ledger/bank_news.py",
+   "line": 25,
+   "outcome": "fixed",
+   "note": "bank_news counts the bank's own balance date; a feed in trouble without one counts for nothing"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A special assessment late fee posted by the board cancels the home's monthly late fee",
+   "file": "ledger/late_fee_auto.py",
+   "line": 104,
+   "outcome": "fixed",
+   "note": "_typed leaves out fees posted on a special assessment"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "Turning on automatic late fees charges every old special assessment installment at once",
+   "file": "ledger/late_fee_auto.py",
+   "line": 192,
+   "outcome": "fixed",
+   "note": "installments late before it was turned on, or with a typed fee since, stay with people"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Old bank data counts as fresh whenever the feed merely answered",
+   "file": "ledger/bank_news.py",
+   "line": 25,
+   "outcome": "fixed",
+   "note": "as SIR-001"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A stop stays on the page after a day that ran and left every home to a person",
+   "file": "ledger/collection_auto.py",
+   "line": 336,
+   "outcome": "fixed",
+   "note": "the stop is cleared on any day that sent nothing and wasn't stopped"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "'The first notice isn't marked as mailed' stays after it was marked, until the notice days pass",
+   "file": "ledger/collection_auto.py",
+   "line": 465,
+   "outcome": "fixed",
+   "note": "a step the portal is waiting to take never shows an old reason"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "People are asked at once for a step that only waited for the reminder week or the notice days",
+   "file": "ledger/collection_auto.py",
+   "line": 467,
+   "outcome": "fixed",
+   "note": "patience counts from the day the portal may take the step"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "An already mailed notice prints as a blank page while its home is on hold",
+   "file": "comms/sendable.py",
+   "line": 130,
+   "outcome": "fixed",
+   "note": "a prepared mailing still prints; sending stays refused by print_mail.on_hold"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The email about a notice stopped by a hold says it was not mailed even when PostGrid still has it",
+   "file": "ledger/collection_auto.py",
+   "line": 396,
+   "outcome": "fixed",
+   "note": "the email says PostGrid may still have the letter, and to cancel it"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A stop caused only by special assessment late fees sends people to a list that is empty",
+   "file": "ledger/late_fee_auto.py",
+   "line": 253,
+   "outcome": "fixed",
+   "note": "the stop names and links the assessment's page"
+  }
+ ]
+}

@@ -8,7 +8,8 @@ these keeps its statement back for a person:
   the last statement;
 * the bank shows a deposit that may be this owner's and isn't on the account yet,
   so the statement would ask for money already paid;
-* its account is with the attorney, who then does the writing.
+* its account is with the attorney, who then does the writing;
+* collection is on hold for it (a bankruptcy, a dispute): a person decides whether to write.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ DEPOSIT_DAYS = 45
 ROSE = "its balance went up much more than usual since the last statement"
 DEPOSIT = "a bank deposit that may be this owner's payment isn't on the account yet"
 ATTORNEY = "its account is with the association's attorney, who writes to the owner instead"
+HOLD = "collection is on hold for this home, so a person decides whether to write to it"
 
 
 def _rose(lot_id: int, account_id, since: datetime.date, seen_at, allowed: int) -> bool:
@@ -98,11 +100,12 @@ def concerns(
     ``since``: the day the last statement showed; ``seen_at``: when it was made, if
     known; ``months``: the months whose
     assessment was charged after it; ``rise_cents``: how much more is still usual."""
-    from ledger import carried_stage, services
+    from ledger import carried_stage, collection_holds, services
 
     allowed = sum(services.monthly_assessment_cents(m) for m in months) + rise_cents
     deposits = _deposits(timezone.localdate(), since)
     attorney = _with_attorney({lot for _i, lot, _a in rows})
+    held = collection_holds.in_force_map()
     out = {}
     for index, lot_id, account_id in rows:
         if (
@@ -111,6 +114,8 @@ def concerns(
             or carried_stage.with_attorney(lot_id)  # brought over from before the portal (D169)
         ):
             out[index] = ATTORNEY
+        elif lot_id in held and held[lot_id].account_id in (None, account_id):
+            out[index] = HOLD
         elif account_id in deposits:
             out[index] = DEPOSIT
         elif _rose(lot_id, account_id, since, seen_at, allowed):

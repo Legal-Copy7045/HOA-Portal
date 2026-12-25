@@ -16,7 +16,7 @@ from audit.services import record_event
 from community.models import CommunityProfile, Lot
 from community.rules import rule, rule_with_citation
 from community.terms import charge_term, official_term, term_text
-from core import conflicts
+from core import conflicts, needs
 from core.locks import lock
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
@@ -1120,6 +1120,21 @@ RULE_PRICED_FEES = frozenset(
 )
 
 
+def _refuse_late_fee(lot: Lot, amount_cents: int) -> None:
+    """One typed on a home's account: only the board's cited fee, never on a held home
+    or in the period without late fees."""
+    from ledger import collection_holds, go_live
+
+    if not late_fee_cited():
+        raise LedgerError(LATE_FEE_UNCITED)
+    if go_live.before_first_charge() or (go_live.covers_all() and go_live.running()):
+        raise LedgerError("No late fee can be charged yet: the period without late fees runs.")
+    if amount_cents > int(rule("late_fee.cents")):
+        raise LedgerError("That is more than the late fee the board set.")
+    if held := collection_holds.refusal(lot.pk):
+        raise LedgerError(held)
+
+
 def _priced_by_rule(key: str, amount_cents: int) -> bool:
     """True when ``amount_cents`` is exactly the fee a cited rule sets."""
     if key not in RULE_PRICED_FEES:
@@ -1166,6 +1181,7 @@ def post_charge(
             raise LedgerError(
                 "Late fees are switched off on this server (LEDGER_LATE_FEES_ENABLED)."
             )
+        _refuse_late_fee(lot, amount_cents)
     if amount_cents <= 0 or not description.strip():
         raise LedgerError("A charge needs a positive amount and a description.")
     posted_on = posted_on or timezone.localdate()
@@ -2356,13 +2372,16 @@ def open_case(*, lot: Lot, notes: str = "", actor, request=None) -> CollectionCa
             from ledger.accounts import current_account_id
 
             case = CollectionCase.objects.create(
-                lot=lot, account_id=current_account_id(lot.pk), opened_by=actor, notes=notes
+                lot=lot,
+                account_id=current_account_id(lot.pk),
+                opened_by=_user(actor),
+                notes=notes,
             )
     except IntegrityError as exc:
         raise LedgerError("This home already has an open collection case.") from exc
     record_event(
         "collection.opened",
-        actor=actor,
+        actor=_user(actor),
         request=request,
         target=case,
         metadata={"lot_id": lot.pk, "balance_cents": balance(lot.pk)},
@@ -3325,13 +3344,29 @@ def set_case_follow_up(case: CollectionCase, on, *, actor, request=None) -> Coll
 # --- Late fees (decision D21: definable, automatic only when switched on) --------------
 
 
+def late_fee_cited() -> bool:
+    """The late fee is set, with the board resolution that sets it. The Declaration
+    names interest but no late fee, so without one nobody may charge it
+    (D-LATE-FEE-AUTO)."""
+    fee, citation = rule_with_citation("late_fee.cents")
+    return bool(fee) and bool((citation or "").strip())
+
+
+LATE_FEE_UNCITED = needs.rule(
+    "No late fee can be charged yet: the board sets one by resolution. Record the amount with "
+    "the resolution as its citation in Community settings.",
+    "late_fee.cents",
+)
+
+
 def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
     """Lots whose dues for this month are still open (unpaid, in whole or in
     part) on ``on``, past the grace period of the late-fee rule, and have no
     late fee for the month yet (D33-acctfix-2). Other open charges, such as a
     charge not yet due, never make the month's dues late; a credit that paid
-    the dues (a prepayment) means they are not late. ``balance_cents`` is
-    what is still open of that month's dues."""
+    the dues (a prepayment) means they are not late, and so does a bank payment
+    sent in time that is still on its way (``payments.bank_status.paid_in_time``).
+    ``balance_cents`` is what is still open of that month's dues."""
     on = on or timezone.localdate()
     fee = rule("late_fee.cents")
     grace = rule("late_fee.grace_days")
@@ -3341,9 +3376,11 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
     out = []
     # D76: no late fee while the home keeps a payment plan (rule
     # payment_plan.suspend_late_fees, fixed on each plan).
-    from ledger import go_live
+    from ledger import collection_holds, go_live
     from ledger.payment_plans import late_fee_suspended
+    from payments.bank_status import paid_in_time
 
+    on_hold = collection_holds.in_force_map()
     # Per account (review BUG-004, 0.44.0): a seller's plan never stops the buyer's fee.
     suspended = late_fee_suspended(on)
     from community import owned_homes
@@ -3362,6 +3399,7 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
                 on < late_from
                 or entry.lot_id in already
                 or entry.lot_id not in owned
+                or (entry.lot_id in on_hold and _held_account(entry, on_hold[entry.lot_id]))
                 or (entry.lot_id, entry.account_id) in suspended
                 # The go-live grace period holds dues owed before it began
                 # (or every month that falls late inside it, when it covers all).
@@ -3371,11 +3409,14 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
             open_cents = _allocation().state_as_of(entry.lot_id, on).open.get(entry.pk, 0)
             if open_cents <= 0:
                 continue  # this month's dues are paid (or reversed)
+            if paid_in_time(entry, open_cents, late_from, on):
+                continue
             out.append(
                 {
                     "lot": entry.lot,
                     "balance_cents": open_cents,
                     "late_from": late_from,
+                    "entry": entry,
                     # The fee belongs with the dues it penalises (BUG-002).
                     "account_id": entry.account_id,
                 }
@@ -3383,15 +3424,23 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
     return out
 
 
+def _held_account(entry: LedgerEntry, hold) -> bool:
+    """The hold is for the account that owes this charge, not a seller's."""
+    return hold.account_id is None or entry.account_id == hold.account_id
+
+
 @internal("ledger service")
 def post_late_fees(
     *, year: int, month: int, actor, request=None, on=None, skip_lots=frozenset()
 ) -> int:
     """Post the late fee to each late lot for the month (once per lot and month).
-    The board does this by button; SYSTEM only when automatic posting is on.
-    ``skip_lots``: lot ids whose fee for the month was waived on Month close."""
+    The board does this by button; SYSTEM only under the board's standing approval
+    (``ledger.late_fee_auto``). ``skip_lots``: lot ids whose fee for the month was
+    waived on Month close, or waits for a person."""
     if actor is SYSTEM:
-        if not rule("late_fee.auto_apply"):
+        from ledger import late_fee_auto
+
+        if not late_fee_auto.on():
             return 0
     else:
         _authorize(actor, "late_fee.post")
@@ -3402,6 +3451,8 @@ def post_late_fees(
         raise LedgerError(
             "Set the late fee amount (with its citation) in Community settings first."
         )
+    if not late_fee_cited():
+        raise LedgerError(LATE_FEE_UNCITED)
     _refuse_closed(on or timezone.localdate(), "The date of the fee")
     period = _period(year, month)
     created = 0
@@ -3519,7 +3570,7 @@ def _budget_notice_on_release(comm, release, actor, request) -> None:
     Budget.objects.filter(pk=budget.pk).update(**{field: release.released_at})
     record_event(
         "budget.notice_sent",
-        actor=actor,
+        actor=_user(actor),
         request=request,
         target=budget,
         metadata={

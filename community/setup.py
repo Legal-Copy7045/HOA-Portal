@@ -321,7 +321,7 @@ STEPS: list[Step] = [
         "late_fees",
         "Late fees",
         "How many days after the due date a payment counts as late, the late fee for each "
-        "late month, whether late fees post by themselves after that grace period, and "
+        "late month, and "
         "whether an owner's payment goes to the monthly charge before late fees and other "
         "charges. Reminders and notices are the next step, Collections.",
         # "Dues" is named only for its Pennsylvania note; the rules come by key.
@@ -336,8 +336,9 @@ STEPS: list[Step] = [
         "notice, the second notice, the final notice (intent to lien) and a referral to counsel "
         "come due, the smallest past-due amount the policy acts on, and the fee for a check the "
         "bank returns. The portal shows each home's next step and its date; a person clicks "
-        "every step, and nothing is charged without a rule you record here. Also the days a "
-        "delinquency notice gives to bring the account current, the day of the month for a "
+        "every step unless the board turns on the first two notices in Automations, and nothing is "
+        "charged without a rule you record here. Also the days a delinquency notice gives to "
+        "bring the account current, the day of the month for a "
         "courtesy email to owners with a past-due balance, and an optional go-live grace "
         "period: from its first to its last day, balances owed before the first day carry "
         "no late fees or interest and get no new collection notice.",

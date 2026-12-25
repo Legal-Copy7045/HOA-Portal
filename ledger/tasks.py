@@ -1,5 +1,3 @@
-import contextlib
-
 from django.utils import timezone
 from procrastinate.contrib.django import app
 
@@ -87,19 +85,25 @@ def own_era_check(timestamp: int) -> int:
     return sum(len(detach_before_ownership(lot, actor=SYSTEM)) for lot in lots)
 
 
-@schedule.local("41 6 * * *")  # daily (community time)
+@schedule.local("31 11 * * *")  # daily, after the bank feed (community time)
 @app.task(queue="maintenance", queueing_lock="late_fees")
 def late_fees(timestamp: int) -> int:
-    """Only when the board switched on late_fee.auto_apply (off by default)."""
-    from ledger.services import post_late_fees
+    """Only while the board's standing approval is in force (D-LATE-FEE-AUTO)."""
+    from ledger import late_fee_auto
 
-    if not rule("late_fee.auto_apply"):
+    return late_fee_auto.run()
+
+
+@schedule.local("47 11 * * 1-5")  # working days, after the bank feed (community time)
+@app.task(queue="maintenance", queueing_lock="collection_notices")
+def collection_notices(timestamp: int) -> str | int:
+    """The reminder email and the first two notices, only while the board's
+    standing approval is in force (D-COLLECT-AUTO)."""
+    if environment.paused("collection_notices"):  # the test box (D132)
         return 0
-    today = timezone.localdate()
-    try:
-        return post_late_fees(year=today.year, month=today.month, actor=SYSTEM)
-    except LedgerError:
-        return 0
+    from ledger import collection_auto
+
+    return collection_auto.run()
 
 
 @schedule.local("17 9 * * *")  # daily; does nothing unless the board set the day (community time)
@@ -167,15 +171,11 @@ def overdue_interest(timestamp: int) -> int:
 @app.task(queue="maintenance", queueing_lock="special_assessments")
 def special_assessments(timestamp: int) -> int:
     """Post special assessment installments due today (or missed earlier);
-    once per home and installment, so re-runs are harmless (D75). Late fees
-    on them only when late fees post by themselves."""
+    once per home and installment, so re-runs are harmless (D75). Their late
+    fees go with the others (``late_fees``)."""
     from ledger import special_assessments as sa
 
-    posted = sa.post_due()
-    if rule("late_fee.auto_apply"):
-        with contextlib.suppress(sa.SpecialAssessmentError):
-            posted += sa.post_late_fees(actor=SYSTEM)
-    return posted
+    return sa.post_due()
 
 
 @schedule.local("37 6 * * *")  # daily, 06:37 community time

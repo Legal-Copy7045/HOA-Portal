@@ -231,3 +231,12 @@ Status: **changed** = rewritten in 0.60.0 (this inventory's branch); **specific*
 |---|---|---|---|---|---|---|
 | Your request arrived (D-ROUTINE-ANSWERS) | an owner's request comes in while "Requests acknowledged" is on | the person who asked, at their sign-in address | `[OCF] Request #N received` | that a person answers it and by when; for a general question, up to five documents every owner may open; the request's link | `governance/routine_answers.py:received` | specific |
 | Paper statements the portal didn't send (D-STATEMENT-AUTO) | the automation did not mail a month's statements | the board | `The paper statements for <month> were not mailed` | why, what to do, link to Paper mail | `comms/statement_autosend.py:_tell_board` | specific |
+
+## Added in 0.189.0 (collection notices, late fees and standard notices by themselves)
+
+| Email | Trigger | To | Subject | What it says | Code | Status |
+|---|---|---|---|---|---|---|
+| Collection notices were not sent (D-COLLECT-AUTO) | the day's automatic collection notices stopped: old bank information, more notices than allowed, a mail service that can't be used | the board | `[OCF] Collection notices were not sent` | why, that it tries again the next working day or they can be sent by hand, link to Collections (no home named) | `ledger/collection_auto.py:_tell_board` | new |
+| A collection notice was not mailed (D-COLLECT-AUTO) | PostGrid did not take a notice the portal sent, or the home was put on hold first | the board | `[OCF] A collection notice was not mailed`, or `[OCF] A collection notice was stopped by the hold` | that the email copy may have gone out, what to do, link to the mailing (no home named) | `ledger/collection_auto.py:failed` | new |
+| Late fees were not posted (D-LATE-FEE-AUTO) | the month's automatic late fees stopped at one of the board's limits or on old bank information | the board | `[OCF] Late fees were not posted` | why, that it tries again tomorrow or a board member posts them, link to Late this month (no home named) | `ledger/late_fee_auto.py:_tell_board` | new |
+| A standard notice was not sent (D-NOTICE-AUTO) | a budget or board meeting notice was left to a person, or PostGrid did not take its letters | the board | `[OCF] ` and what was not sent | why and what to do, link to the notice or its mailing | `comms/notice_auto.py:_tell_board` | new |

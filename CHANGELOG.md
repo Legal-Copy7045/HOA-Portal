@@ -11,6 +11,35 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.189.0 — 2026-12-25
+
+The portal can send the first two collection notices, post late fees and send the standard notices of an adopted budget or a board meeting. Every part is off until the board turns it on, and anything unusual still waits for a person. A home can be put on hold so that nobody writes to it by mistake, and a late fee now always needs the board resolution that sets it.
+
+- Action needed: After installing, no late fee can be charged, by hand or by the portal, until the board resolution that sets it is recorded as the citation of the late fee amount in Community settings.
+- Action needed: After installing, late fees that post automatically today stop. To go on, a board member proposes Post the late fees on Settings, Automations, and another board member approves it.
+
+### Added
+
+- Collection notices: on working days the portal can send the collection policy's reminder email, first notice and second notice, on paper and by email. The final notice and everything after it stay with people.
+- A home with an open billing question, a payment plan, a payment on its way, a high balance or a board member in it waits for a person, and the page says why. Old bank information stops the whole day.
+- Hold collection for a home: hardship, a dispute, a bankruptcy or a payment on its way. The board or the manager places the hold; only the board lifts it. No reminder, notice or late fee goes out while it stands.
+- Late fees can post by themselves within limits the board approves: the highest fee, the most homes in a month and the age of the bank information.
+- Adopting the budget or calling a board meeting can send its standard notice, by email and on paper together. The estimated cost shows at the decision. Annual and special owners' meetings are never included.
+
+### Changed
+
+- A late fee can't be more than the amount the board set, and can't be charged in the period without late fees at the start.
+- A home on hold gets no paper statement by itself, and in a bankruptcy no monthly statement email. A person decides whether to write.
+
+### Removed
+
+- The setting Post late fees automatically. An automation with limits and a second board member's approval takes its place.
+
+### Fixed
+
+- A bank payment sent inside the grace days counts on the day it was sent, so no late fee is charged while it is on its way. If the payment fails, the fee follows.
+- When the grace days end in the next month, the late fee is posted then. Until now that month was never charged.
+
 ## 0.188.0 — 2026-12-25
 
 An approved expense claim can be credited to the claimant's homeowner account instead of being paid out. One reimbursement request can hold several items, decided and paid in one step. Nobody approves, credits or pays their own claim, also as the only board member.

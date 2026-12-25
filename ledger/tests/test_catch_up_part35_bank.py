@@ -16,6 +16,7 @@ from django.utils import timezone
 from community.tests.factories import LotFactory
 from core import background
 from core.models import BackgroundRun
+from core.policy import SYSTEM
 from ledger import allocation, anomalies
 from ledger import services as ledger_services
 from ledger.bankfeeds import (
@@ -550,7 +551,7 @@ def test_a_charge_posted_while_the_account_is_read_waits_for_the_next_look(w, mo
     lot = LotFactory()
     day = datetime.date(2026, 3, 2)
     first = ledger_services.post_charge(
-        lot=lot, kind="late_fee", amount_cents=500, posted_on=day, description="A", actor=w["board"]
+        lot=lot, kind="other_charge", amount_cents=500, posted_on=day, description="A", actor=SYSTEM
     )
     real = allocation.load_book
 

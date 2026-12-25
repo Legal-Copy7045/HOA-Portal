@@ -322,9 +322,10 @@ app, or after 14 days. Nobody was emailed about it.
    Reminders, payment plans and referrals are recorded by hand. Late fees:
    the board posts them from the late list with a button (allowed while
    `LEDGER_LATE_FEES_ENABLED` is true, the default; set it to false in
-   `.env` as an emergency off switch). They are posted automatically only
-   if the board switches on "Post late fees automatically after the grace
-   period" (`late_fee.auto_apply`, off by default) in Community settings.
+   `.env` as an emergency off switch), once the fee is recorded with the
+   board resolution that sets it: the Declaration provides for interest, not
+   for a late fee. They are posted automatically only if the board turns on
+   "Post the late fees" on Settings, Automations (off by default).
 5. **Reports**: Reports page; every report downloads as CSV.
 
 ## Filling in the governing rules

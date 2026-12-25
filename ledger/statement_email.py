@@ -418,11 +418,20 @@ def _pay_url(account) -> str:
 
 def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
     """Every active account's statement for the month, each at most once."""
+    from ledger import collection_holds
+    from ledger.models_auto import HoldReason
+
     term = charge_term()
     accounts = emails = 0
     with system_access("statement emails"):
         rows = list(Account.objects.active().select_related("lot").order_by("lot__number"))
+    # A bill is never emailed by itself to an owner in bankruptcy; My account still has
+    # it (D-COLLECT-AUTO).
+    holds = collection_holds.in_force_map()
     for account in rows:
+        hold = holds.get(account.lot_id)
+        if hold is not None and hold.reason == HoldReason.BANKRUPTCY:
+            continue
         try:
             n = send_for_account(account, year=year, month=month, term=term)
         except Exception:

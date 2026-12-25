@@ -115,6 +115,34 @@ words: automatic automatically automate paper statements mail themselves postgri
 4. From then on the portal sends each batch once the month's assessment is posted. My items shows what it held back, and why.
 Any board member can turn it off at once.
 
+### Have the first two collection notices sent by themselves
+for: community.manage_rules
+page: automations
+words: automatic automatically collection reminder first second notice letter overdue policy portal sends turn on off
+1. Send one collection notice through PostGrid yourself first, and look at what arrives.
+2. Open [[Automations]] and find Send the first two collection notices.
+3. Fill in the limits, choose the expense line and propose it. Another board member approves it.
+4. My items then shows only the homes the portal left to you, and why. The final notice and what follows are always yours.
+Any board member can turn it off at once.
+
+### Hold collection for a home
+for: collections.manage
+page: collections
+words: hold pause stop hardship dispute bankruptcy bankrupt payment on its way letters late fee
+1. Open [[Collections]] (under Finance) and choose the home.
+2. Open Hold collection for this home, choose the reason and add a note if it helps.
+3. Choose Hold collection. No reminder, notice or late fee goes out.
+The board lifts the hold on the same page. You can't hold or lift your own home.
+
+### Have late fees posted by themselves
+for: community.manage_rules
+page: automations
+words: automatic automatically penalty grace period resolution portal posts turn on off
+1. Have the board set the late fee by resolution. The Declaration provides for interest, not for a late fee.
+2. Record the fee, with that resolution, and the grace days in the Setup guide, under Late fees.
+3. Open [[Automations]] and find Post the late fees. Fill in the limits and propose it. Another board member approves it.
+A home with a payment on its way is left to you, and only the board waives a fee.
+
 ### Follow up on overdue balances
 for: collections.manage
 page: collections

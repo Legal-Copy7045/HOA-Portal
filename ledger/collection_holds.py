@@ -1,0 +1,106 @@
+"""Holding a home's account back from collection (D-COLLECT-AUTO, owner 2026-12-24:
+homes on hardship plans, in dispute, in bankruptcy or with a payment in flight are
+a person's).
+
+While a hold is in force no reminder email, notice or late fee goes to the home,
+from the portal or by hand; interest and the attorney's work are not touched. The
+board or the manager places one; only the board lifts it. Never on one's own home
+(D65). The reason is kept with the hold, never in the audit record.
+"""
+
+from __future__ import annotations
+
+from django.db import transaction
+
+from audit.services import record_event
+from core import conflicts
+from core.locks import lock
+from core.policy import require
+from core.scoping import system_access
+from ledger.accounts import current_account_id
+from ledger.models_auto import CollectionHold, HoldReason
+from ledger.services import LedgerError
+
+PLACE, LIFT = "collections.manage", "collections.refer"
+
+
+class HoldError(LedgerError):
+    """A refusal the page shows."""
+
+
+def _newest() -> dict[int, CollectionHold]:
+    with system_access("collection holds"):
+        rows = CollectionHold.objects.order_by("lot_id", "-id").distinct("lot_id")
+        return {r.lot_id: r for r in rows if not r.lifted}
+
+
+def in_force_map() -> dict[int, CollectionHold]:
+    """The hold in force for each held home."""
+    return {k: r for k, r in _newest().items() if _applies(r)}
+
+
+def _applies(row: CollectionHold) -> bool:
+    """A hold ends with the ownership it was placed for."""
+    return row.account_id is None or row.account_id == current_account_id(row.lot_id)
+
+
+def in_force(lot_id: int) -> CollectionHold | None:
+    with system_access("collection hold"):
+        row = CollectionHold.objects.filter(lot_id=lot_id).order_by("-id").first()
+    return row if row is not None and not row.lifted and _applies(row) else None
+
+
+def words(row: CollectionHold) -> str:
+    return f"On hold: {row.get_reason_display()}"
+
+
+def refusal(lot_id: int) -> str:
+    """Why no reminder, notice or late fee goes to this home, or ""."""
+    if in_force(lot_id) is None:
+        return ""
+    return "Collection is on hold for this home. The board lifts the hold on the home's account."
+
+
+def _own(actor, lot, action, request) -> None:
+    conflicts.refuse(actor, lot, area="collection", action=action, request=request, error=HoldError)
+
+
+def place(lot, *, reason: str, note: str = "", actor, request=None) -> CollectionHold:
+    require(actor, PLACE)
+    _own(actor, lot, "hold", request)
+    note = " ".join((note or "").split())[:500]
+    if reason not in HoldReason.values:
+        raise HoldError("Choose the reason.")
+    if reason == HoldReason.OTHER and not note:
+        raise HoldError("Say why in the note.")
+    with transaction.atomic():
+        lock(CollectionHold, lot.pk)
+        now = in_force(lot.pk)
+        if now is not None and (now.reason, now.note) == (reason, note):
+            return now
+        return _add(lot, "placed", actor, request, reason=reason, note=note)
+
+
+def lift(lot, *, note: str = "", actor, request=None) -> CollectionHold:
+    require(actor, LIFT)
+    _own(actor, lot, "lift_hold", request)
+    with transaction.atomic():
+        lock(CollectionHold, lot.pk)
+        if in_force(lot.pk) is None:
+            raise HoldError("This home is not on hold.")
+        note = " ".join((note or "").split())[:500]
+        return _add(lot, "lifted", actor, request, lifted=True, note=note)
+
+
+def _add(lot, step: str, actor, request, **fields) -> CollectionHold:
+    row = CollectionHold.objects.create(
+        lot=lot, account_id=current_account_id(lot.pk), recorded_by=actor, **fields
+    )
+    record_event(
+        "collections.hold",
+        actor=actor,
+        request=request,
+        target=lot,
+        metadata={"lot_id": lot.pk, "step": step},
+    )
+    return row
