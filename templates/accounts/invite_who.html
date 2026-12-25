@@ -9,7 +9,7 @@
   <form method="post" novalidate>{% csrf_token %}
     {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
     <fieldset class="choices"><legend class="sr-only">Your name</legend>
-      {% for o in owners %}<label class="choice"><input type="radio" name="owner" value="{{ o.id }}"{% if forloop.first %} checked{% endif %} required> {{ o.name }}</label>{% endfor %}
+      {% for o in owners %}<label class="choice"><input type="radio" name="owner" value="{{ o.id }}"{% if owners|length == 1 %} checked{% endif %} required> {{ o.name }}</label>{% endfor %}
     </fieldset>
     <div class="form-actions"><button type="submit" class="block"{% clarity_unmask %}>Continue</button></div>
   </form>

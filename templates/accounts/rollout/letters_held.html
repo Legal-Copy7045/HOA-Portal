@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Letters to a rented home · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Add the owner's mailing address first</h1>
+    <p class="subtitle">No letter was made yet.</p></div></div>
+  <section class="card" data-testid="letters-held">
+    <p>A tenant lives at {{ held|length|pluralize:"this home,these homes" }}, and the owner has no mailing address of their own on record. The letter carries a code that activates the owner's account, and it would arrive where the tenant opens the mail.</p>
+    <form method="post" action="{% if mail %}{% url 'rollout_letters_mail' %}{% else %}{% url 'rollout_letters' %}{% endif %}"{% if not mail %} data-download{% endif %}>{% csrf_token %}
+      {% for pk in person_ids %}<input type="hidden" name="person" value="{{ pk }}">{% endfor %}
+      {% for pk in held_ids %}<input type="hidden" name="seen" value="{{ pk }}">{% endfor %}
+      <ul class="list">
+      {% for h in held %}<li>
+        <p><strong>{{ h.lot.label }}</strong>: {% for p in h.owners %}{% if can_open_people %}<a href="{% url 'person_detail' p.pk %}#contact">Add {{ p.display_name }}'s mailing address</a>{% else %}{{ p.display_name }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+        <label class="choice"><input type="checkbox" name="to_home" value="{{ h.owners.0.pk }}"> Send it to {{ h.lot.label }} anyway: I checked that the owner will get it</label>
+      </li>{% endfor %}
+      </ul>
+      <p class="small muted">{% if held|length == 1 %}If you leave the box empty, this home gets no letter.{% else %}A home whose box you leave empty gets no letter.{% endif %}{% if others %} The letters for the other {{ others }} owner{{ others|pluralize }} you chose are made either way.{% endif %}</p>
+      <div class="form-actions"><button type="submit">{% if mail %}{% icon "paper-mail" %} Send the letters by mail{% else %}{% icon "download" %} Print the letters{% endif %}</button><a class="btn secondary" href="{% url 'rollout' %}">Back to Invitations</a></div>
+    </form>
+  </section>
+{% endblock %}

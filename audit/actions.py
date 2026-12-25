@@ -106,6 +106,14 @@ _SPECS = [
         "person_id",
         "user_id",
     ),
+    # D59 as amended 2026-12-25: a login that never set up a way to sign in sent itself
+    # a new setup link, at the address it had confirmed (ids only).
+    _spec(
+        "auth.setup_link_self_sent",
+        "Sent themselves a new setup link",
+        "person_id",
+        "user_id",
+    ),
     _spec("mfa.authenticator_added", "Authenticator added", "type"),
     # BUG-001/002: a passkey or app added from a phone-code session.
     _spec(
@@ -278,6 +286,13 @@ _SPECS = [
         "Printed invitation letters made",
         "count",
         "skipped",
+        "person_ids",
+        # Letters a board member sent to a home with a tenant (D-LETTER-TENANT, #676).
+        "to_tenant_home",
+    ),
+    _spec(
+        "invite.letters_to_tenant_home",
+        "Invitation letters mailed to a home with a tenant, as the board member confirmed",
         "person_ids",
     ),
     _spec("invite.letters_mailed", "Printed invitation letters recorded as mailed", "count"),

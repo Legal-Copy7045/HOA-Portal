@@ -15,7 +15,7 @@
     <div class="field{% if form.email.errors %} has-error{% endif %}">
       <label for="id_email">Your email address</label>
       <input type="email" name="email" id="id_email" value="{{ form.email.value|default:'' }}" autocomplete="email" maxlength="254" required{% if form.email.errors %} aria-invalid="true" aria-describedby="id_email_errors"{% endif %}>
-      {% if form.email.errors %}<ul class="errorlist" id="id_email_errors" role="alert">{% for e in form.email.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+      {% if form.email.errors %}<div id="id_email_errors" role="alert"><ul class="errorlist">{% for e in form.email.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
     </div>
     <div class="form-actions"><button type="submit" class="block">Email me a link</button></div>
   </form>

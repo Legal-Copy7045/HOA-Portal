@@ -180,9 +180,9 @@ def test_device_page_asks_again_on_an_unknown_answer(client):
 # --- Setup link expired or never finished ---------------------------------------------
 
 
-def test_setup_page_explains_and_offers_ask_the_board(client):
+def test_setup_page_explains_and_offers_the_link_by_email(client):
     page = client.get(reverse("signin_help_setup")).content.decode()
-    assert "new setup link" in page and "Ask the board" in page
+    assert "Email me a new setup link" in page and "the board sends yours" in page
     assert '<label for="id_email">Your email address</label>' in page
 
 

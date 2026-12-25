@@ -35,7 +35,7 @@
 /* ---------- Base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; font-family: var(--font); font-size: 17px; line-height: 1.55; color: var(--ink); background: var(--bg); }
+body { margin: 0; font-family: var(--font); font-size: 1.0625rem; line-height: 1.55; color: var(--ink); background: var(--bg); }
 h1, h2, h3 { line-height: 1.25; margin: 0 0 .5rem; color: var(--ink); }
 h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -.01em; }
 h2 { font-size: 1.15rem; font-weight: 650; margin-top: 1.75rem; }
@@ -605,7 +605,7 @@ details.signin-password[open] > summary strong::after { transform: translateY(2p
 .wizard-pay-card.cheapest { border-color: var(--green-700); }
 .wizard-pay-card .value { font-size: 1.3rem; font-weight: 700; }
 .wizard-pay-card button[type=submit] { margin-top: auto; }
-.wizard-cheapest { position: absolute; top: -.7rem; left: 50%; transform: translateX(-50%); background: var(--green-700); color: #fff; font-size: .72rem; font-weight: 600; padding: .1rem .55rem; border-radius: 99px; white-space: nowrap; }
+.wizard-cheapest { position: absolute; top: -.7rem; left: 50%; transform: translateX(-50%); background: var(--green-700); color: #fff; font-size: .8rem; font-weight: 600; padding: .1rem .55rem; border-radius: 99px; white-space: nowrap; }
 @media (max-width: 560px) { .wizard-pay-cards { grid-template-columns: 1fr; gap: 1rem; } }
 .wizard-covered { display: flex; gap: .6rem; align-items: flex-start; border: 1px solid var(--success-line); background: var(--success-bg); border-radius: var(--radius); padding: .8rem .9rem; margin: .5rem 0 1rem; }
 .wizard-helpers { border: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .6rem; }
@@ -1171,8 +1171,9 @@ ul.links a:hover { text-decoration: underline; }
 .rules .rule-form { flex: 1 1 22rem; margin: 0; }
 .rules li.attention { background: linear-gradient(90deg, var(--warning-bg), transparent 60%); margin: 0 -1rem; padding-left: 1rem; padding-right: 1rem; }
 .rule-value { text-align: right; }
-.steps { display: flex; gap: .5rem; list-style: none; padding: 0; margin: 1rem 0; counter-reset: step; font-size: .8rem; color: var(--muted); }
-.steps li { flex: 1; counter-increment: step; border-top: 3px solid var(--line); padding-top: .4rem; }
+.steps { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 1rem 0; counter-reset: step; font-size: .87rem; color: var(--muted); }
+/* Larger text (#672): the labels wrap, then the steps stack, instead of running off a phone. */
+.steps li { flex: 1 1 5.5rem; min-width: 0; overflow-wrap: break-word; counter-increment: step; border-top: 3px solid var(--line); padding-top: .4rem; }
 .steps li::before { content: counter(step) ". "; font-weight: 700; }
 .steps li.current { border-color: var(--green-700); color: var(--ink); font-weight: 600; }
 .code-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; text-transform: uppercase; font-size: 1.15rem; }
@@ -3813,3 +3814,7 @@ table.facts-table tr.section-row h3 { margin: 0; }
 /* D-BILL-READ: a warning to confirm before an uploaded bill becomes a draft invoice. */
 .bill-caution { min-width: 0; }
 .bill-caution > div { min-width: 0; overflow-wrap: anywhere; }
+
+/* Set up an authenticator app (#669): a phone has the app on it, so it gets the button; a computer gets the code to scan. */
+.on-touch { display: none; }
+@media (pointer: coarse) { .on-touch { display: block; } .on-pointer { display: none; } }

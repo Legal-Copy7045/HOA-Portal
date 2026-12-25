@@ -16,6 +16,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
+from accounts import enrollment
 from accounts.models import User
 
 # (value, label, URL name): the order they are offered in.
@@ -114,11 +115,24 @@ def _defer_request(user_id: int) -> None:
 @never_cache
 @require_http_methods(["GET", "POST"])
 def signin_help_setup(request):
-    """Setup link expired or never finished: ask the board for a new one."""
+    """Setup link expired or never finished: a new one by email, or through the board
+    for a seat, office or staff role (accounts.setup_requests decides, in the worker)."""
     from allauth.core import ratelimit
 
     if request.user.is_authenticated:
         return redirect("home")
+    if request.method == "POST" and request.POST.get("who") == "me":
+        # From "Your setup link expired": the login this browser was just signed out of.
+        user_id = enrollment.remembered(request)
+        if user_id:
+            limited = ratelimit.consume_or_429(
+                request, action="setup_link_request", key=f"id:{user_id}"
+            )
+            if limited:
+                return limited
+            _defer_request(user_id)
+            return render(request, "accounts/signin_help_setup_sent.html")
+        return redirect("signin_help_setup")
     form = SetupLinkRequestForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         email = form.cleaned_data["email"].strip().lower()

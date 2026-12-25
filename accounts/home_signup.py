@@ -53,7 +53,11 @@ ASK_BOARD_PER_DAY = 3
 DAY_SECONDS = 24 * 3600
 # "Someone tried to invite this address" emails to one address a day, from every owner.
 TAKEN_NOTICES_PER_ADDRESS = 2
-NOT_THAT_ADDRESS = "We can't invite them at that address. Check it, or use Tell the board."
+# Only for the inviter's own address: nothing is said about anyone else's (#668).
+OWN_ADDRESS = (
+    "That's your own email. Each owner needs their own email address. A co-owner without one "
+    "keeps getting paper mail."
+)
 NOT_ME_SALT = "accounts.home_signup.not_me"
 NOT_ME_DAYS = 30
 
@@ -144,8 +148,8 @@ def close_letter_siblings(invitation: Invitation, *, request=None) -> int:
         )
         for other in others:
             other.revoked_at = now
-            other.token_hash = ""  # nosec B105 - clearing a hash, not a secret
-            other.save(update_fields=["revoked_at", "token_hash"])
+            other.set_token_hash("")
+            other.save(update_fields=["revoked_at", "token_hash", "past_hashes"])
             record_event(
                 "invite.revoked",
                 request=request,
@@ -403,7 +407,7 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
                 "Use Tell the board to ask them."
             )
         if typed == normalize_email_address(user.email):
-            raise HomeSignupError(NOT_THAT_ADDRESS)
+            raise HomeSignupError(OWN_ADDRESS)
         if User.objects.filter(email=typed).exists():
             # The page answers as if it were sent (catch-up #310): whether an
             # address has a login is never told. No invitation is made; the

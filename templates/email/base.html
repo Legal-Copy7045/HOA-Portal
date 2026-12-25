@@ -87,7 +87,7 @@ a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important
 </td></tr>
 <tr><td class="foot px" style="background:#f5f8f6;padding:22px 28px 24px 28px;border-top:1px solid #e3ebe6;font-family:Segoe UI,Helvetica,Arial,sans-serif;">
 <p class="muted" style="margin:0 0 10px 0;font-size:13px;line-height:1.55;color:#5b6b63;">{{ footer }}</p>
-<p style="margin:0;font-size:13px;line-height:1.55;"><a class="link" href="{{ portal_url }}" style="color:{{ brand }};font-weight:bold;text-decoration:none;">Open the portal</a><span class="muted" style="color:#a3b2aa;">&nbsp;&nbsp;&middot;&nbsp;&nbsp;</span><a class="link" href="{{ profile_url }}" style="color:{{ brand }};font-weight:bold;text-decoration:none;">Change your notices (My profile)</a></p>
+<p style="margin:0;font-size:13px;line-height:1.55;"><a class="link" href="{{ portal_url }}" style="color:{{ brand }};font-weight:bold;text-decoration:none;">Open the portal</a>{% if profile_url %}<span class="muted" style="color:#a3b2aa;">&nbsp;&nbsp;&middot;&nbsp;&nbsp;</span><a class="link" href="{{ profile_url }}" style="color:{{ brand }};font-weight:bold;text-decoration:none;">Change your notices (My profile)</a>{% endif %}</p>
 <p class="muted" style="margin:12px 0 0 0;font-size:12px;line-height:1.5;color:#8a988f;">{{ association }} &middot; Please do not reply to this message.</p>
 </td></tr>
 </table>

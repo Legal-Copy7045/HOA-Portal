@@ -43,6 +43,9 @@ ALLOWED_URL_NAMES |= BRANDING_URL_NAMES
 # Public pages with nothing about an owner (D-TEXT-CHOICES, D-PRIVACY-POLICY):
 # linked from the sign-in steps, so they open half-way through setup too.
 PUBLIC_URL_NAMES = {"text_terms", "privacy_policy"}
+# The browser's own requests for the installable app's files (the same for everyone, no
+# personal data): sent to the setup pages they queued a stray message on each step.
+PUBLIC_URL_NAMES |= {"pwa_service_worker", "pwa_manifest"}
 ALLOWED_URL_NAMES |= PUBLIC_URL_NAMES
 
 
@@ -80,6 +83,12 @@ def _url_name(request) -> str | None:
 
 def _is_static(request) -> bool:
     return request.path_info.startswith("/" + settings.STATIC_URL.lstrip("/"))
+
+
+def _is_page_load(request) -> bool:
+    """A page the person opened, not a request the browser or a script made on its own."""
+    mode = request.headers.get("Sec-Fetch-Mode", "")
+    return request.method == "GET" and mode in ("", "navigate")
 
 
 def _is_allowed(request) -> bool:
@@ -132,7 +141,9 @@ class RequireMFAMiddleware:
                     "reason": "expired" if request.session.get(enrollment.SESSION_KEY) else "none"
                 },
             )
+            user_id = user.pk
             logout(request)
+            enrollment.remember_who(request, user_id)
             return redirect("account_setup_expired")
         if (
             user is not None
@@ -140,9 +151,9 @@ class RequireMFAMiddleware:
             and not _is_allowed(request)
             and not has_second_factor(user)
         ):
-            messages.info(
-                request,
-                "Set up a passkey or an authenticator app to continue. Every account needs one.",
-            )
+            if _is_page_load(request):
+                messages.info(
+                    request, "Choose how you'll sign in to continue. Every account needs one way."
+                )
             return redirect("mfa_index")
         return self.get_response(request)

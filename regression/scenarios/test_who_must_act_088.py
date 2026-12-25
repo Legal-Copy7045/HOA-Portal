@@ -165,9 +165,17 @@ def _topic(world, settings):
 
 
 def _setup_link(world, settings):
+    from allauth.account.models import EmailAddress
+
     from accounts.setup_requests import record_request
 
-    assert record_request(world.user("unenrolled").pk) == "recorded"
+    # Confirmed when they activated, as every sign-up does.
+    user = world.user("unenrolled")
+    EmailAddress.objects.update_or_create(user=user, email=user.email, defaults={"verified": True})
+    # An owner gets the link by email, three times a day; after that the board is asked
+    # (D59 as amended 2026-12-25).
+    asked = [record_request(world.user("unenrolled").pk) for _ in range(4)]
+    assert asked == ["sent", "sent", "sent", "recorded"]
     return (
         reverse("person_detail", args=[world["unenrolled"].person.pk]),
         "asked for a new setup link",

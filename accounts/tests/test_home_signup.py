@@ -110,8 +110,8 @@ def test_signing_up_closes_the_others_on_the_letter(client, board, paper_on, cou
     client.post(reverse("invite_who"), {"owner": str(_invs(morgan)[0].pk)})
     client.post(reverse("invite_accept"), {"step": "email", "email": "morgan@example.com"})
     number = re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
-    client.post(reverse("invite_accept"), {"step": "code", "code": number})
-    response = client.post(reverse("invite_accept"), {"step": "passwordless"})
+    # The right code makes the login: nothing more to press (#670).
+    response = client.post(reverse("invite_accept"), {"step": "code", "code": number})
     assert response["Location"] == reverse("mfa_index")
     user = User.objects.get(email="morgan@example.com")
     assert not user.has_usable_password()
@@ -123,7 +123,7 @@ def test_signing_up_closes_the_others_on_the_letter(client, board, paper_on, cou
     # The letter's code no longer works for anyone.
     other = Client()
     page = other.post(reverse("invite_code"), {"code": _pdf_code(data)})
-    assert page.status_code == 200 and b"That code doesn" in page.content
+    assert page.status_code == 404 and b"This code was already used" in page.content
 
 
 def test_one_owner_on_the_letter_goes_straight_on(client, board, paper_on):
@@ -421,7 +421,7 @@ def test_which_owner_are_you_never_offers_an_owner_with_a_role(client, board, pa
     assert "Morgan Lee (demo)" in page and "Casey Lee (demo)" not in page
     casey_inv = _invs(casey)[0]
     response = client.post(reverse("invite_who"), {"owner": str(casey_inv.pk)})
-    assert response.status_code == 200 and "Pick your name." in response.content.decode()
+    assert response.status_code == 200 and "Pick your name to go on." in response.content.decode()
 
 
 def _owned_lot(person):

@@ -6,13 +6,45 @@ lock you out until two board members reset it. Add the new one first, then
 remove the old.
 """
 
+from allauth.core import context
 from allauth.mfa.adapter import DefaultMFAAdapter
 from allauth.mfa.models import Authenticator
 
 STRONG = (Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN)
 
 
+# What the passkey is kept on, from the browser's own words: (in the User-Agent, name).
+_DEVICES = (
+    ("iPhone", "iPhone"),
+    ("iPad", "iPad"),
+    ("Android", "Android device"),
+    ("CrOS", "Chromebook"),
+    ("Macintosh", "Mac"),
+    ("Windows", "Windows computer"),
+    ("Linux", "Linux computer"),
+)
+
+
+def device_name(user_agent: str) -> str:
+    """ "iPhone", "Windows computer" ... (the kind of device only), or "Passkey"."""
+    return next((name for sign, name in _DEVICES if sign in (user_agent or "")), "Passkey")
+
+
 class MFAAdapter(DefaultMFAAdapter):
+    def generate_authenticator_name(self, user, type) -> str:
+        """A new passkey is named after the device it is made on, never "Master key"."""
+        if type != Authenticator.Type.WEBAUTHN:
+            return super().generate_authenticator_name(user, type)
+        request = context.request
+        name = device_name(request.headers.get("User-Agent", "") if request else "")
+        taken = {
+            a.wrap().name
+            for a in Authenticator.objects.filter(user_id=user.pk, type=Authenticator.Type.WEBAUTHN)
+        }
+        if name not in taken:
+            return name
+        return next(f"{name} {n}" for n in range(2, len(taken) + 3) if f"{name} {n}" not in taken)
+
     def can_delete_authenticator(self, authenticator: Authenticator) -> bool:
         if authenticator.type not in STRONG:
             return True
