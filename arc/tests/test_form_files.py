@@ -380,17 +380,22 @@ def test_files_and_details_hidden_in_a_pdf_stay_behind_and_its_fonts_do_not():
         (name, *_rest) = fonts
         fonts[NameObject("/JS")] = fonts.raw_get(name)  # a font may have any name
         resources[NameObject("/Attached")] = stream(b"attached-file")
-        picture = stream(
-            _photo(exif=exif),
-            Subtype=NameObject("/Image"),
-            Width=NumberObject(80),
-            Height=NumberObject(40),
-            ColorSpace=NameObject("/DeviceRGB"),
-            BitsPerComponent=NumberObject(8),
-            Filter=NameObject("/DCTDecode"),
-            Metadata=stream(b"where-it-was-taken"),
-        )
-        resources[NameObject("/XObject")] = DictionaryObject({NameObject("/Pic"): picture})
+        jpeg = NameObject("/DCTDecode")
+        named = writer._add_object(jpeg)  # the filter may be a reference, alone or in a list
+        pictures = {
+            NameObject(name): stream(
+                _photo(exif=exif),
+                Subtype=NameObject("/Image"),
+                Width=NumberObject(80),
+                Height=NumberObject(40),
+                ColorSpace=NameObject("/DeviceRGB"),
+                BitsPerComponent=NumberObject(8),
+                Filter=packed,
+                Metadata=stream(b"where-it-was-taken"),
+            )
+            for name, packed in (("/Pic", jpeg), ("/Pic2", named), ("/Pic3", ArrayObject([named])))
+        }
+        resources[NameObject("/XObject")] = DictionaryObject(pictures)
 
     raw = _pdf("Plan", edit=hide)
     hidden = (b"attached-file", b"CameraMaker", b"where-it-was-taken")

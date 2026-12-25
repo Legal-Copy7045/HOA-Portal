@@ -1,0 +1,49 @@
+{
+ "branch": "claude/project-thread-0jf3ko",
+ "reviewed_commit": "0321ff491998484452d6a3b7bc32f5a37efe0fcf",
+ "reviewed_at": "2026-12-25 00:46 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A malware-blocked file still leaves no audit record when the new document is made inside a caller's own transaction",
+   "file": "documents/services.py",
+   "line": 159,
+   "outcome": "catch-up",
+   "note": "Low; queued for catch-up.",
+   "issue": "#635"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Attachments that total just under 30 MB pass the limit one by one, then the join refuses them all",
+   "file": "documents/pdf_sheets.py",
+   "line": 422,
+   "outcome": "catch-up",
+   "note": "Low; queued for catch-up.",
+   "issue": "#635"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Photo conversion runs while the books' one lock (and other shared rows) is held",
+   "file": "ledger/books/opening.py",
+   "line": 159,
+   "outcome": "catch-up",
+   "note": "Low; queued for catch-up.",
+   "issue": "#635"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "CodeRabbit: details in a picture stay when its filter is named by a reference",
+   "file": "documents/pdf_sheets.py",
+   "line": 232,
+   "outcome": "fixed",
+   "note": "The filter is followed before it is compared; a test covers a reference alone and in a list."
+  }
+ ]
+}

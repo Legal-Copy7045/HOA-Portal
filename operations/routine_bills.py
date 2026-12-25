@@ -145,7 +145,10 @@ def problem(invoice, st: standing.State) -> str:
         return unlike
     if bills._vendor_changed(invoice.vendor):
         return "the vendor's record was changed lately"
-    if _duplicate(invoice, [a.sha256 for a in attachments_for(invoice)]):
+    found = _duplicates(invoice, [a.sha256 for a in attachments_for(invoice)])
+    if "booked" in found:
+        return "the bank may have paid it already: a line of this amount is an expense in the books"
+    if found:
         return "it may be a duplicate"
     # The standing approval stands in for the invoice's own, so it must carry as
     # many board approvals as the invoice would need (as SEC-002 for contracts).
@@ -174,6 +177,8 @@ def _unlike_the_bill(invoice) -> str:
     bill = (bills.bill_view(invoice) or {}).get("bill")
     if bill is None:
         return "the portal didn't read its bill itself"
+    if bill.document_kind != "bill" or bill.already_paid:
+        return "it may be a quote, a statement or a bill already paid"
     if bill.total_cents != invoice.amount_cents:
         return "the amount entered isn't the one read on the bill"
     number = (bill.invoice_number or "").strip().casefold()
@@ -203,11 +208,14 @@ def _creeping(invoice, st: standing.State) -> bool:
     )
 
 
-def _duplicate(invoice, hashes: list[str]) -> bool:
+def _duplicates(invoice, hashes: list[str]) -> set[str]:
+    """The kinds of what already looks like it (``operations.bills.Duplicate``)."""
     from operations import bills
 
-    return any(
-        bills.possible_duplicates(
+    return {
+        dup.kind
+        for sha in hashes or [""]
+        for dup in bills.possible_duplicates(
             vendor=invoice.vendor,
             number=invoice.number,
             amount_cents=invoice.amount_cents,
@@ -215,8 +223,7 @@ def _duplicate(invoice, hashes: list[str]) -> bool:
             sha256=sha,
             exclude_invoice_id=invoice.pk,
         )
-        for sha in hashes or [""]
-    )
+    }
 
 
 def approve_if_routine(invoice) -> bool:

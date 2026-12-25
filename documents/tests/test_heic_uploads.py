@@ -315,8 +315,15 @@ def test_the_converter_gets_no_settings_or_keys(monkeypatch):
         return heic.subprocess.CompletedProcess(args, 0, stdout=b"\xff\xd8\xff")
 
     monkeypatch.setattr(heic.subprocess, "run", run)
+    # Only where this Python's own library is, which some builds need to start.
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/pretend/lib")
+    monkeypatch.setenv("DJANGO_SECRET_KEY", "pretend")
     heic.to_jpeg(b"x")
-    assert seen["env"] == {} and "-I" in seen["args"] and seen["timeout"] <= 30
+    assert seen["env"] == {"LD_LIBRARY_PATH": "/pretend/lib"}
+    assert "-I" in seen["args"] and seen["timeout"] <= 30
+    monkeypatch.delenv("LD_LIBRARY_PATH")
+    heic.to_jpeg(b"x")
+    assert seen["env"] == {}
 
 
 # --- By email -------------------------------------------------------------------------------

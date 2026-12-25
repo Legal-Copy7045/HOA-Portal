@@ -19,6 +19,17 @@ The note on who emailed a paper ARC form (D-ARC-SENDER) joined after that review
 - **SEC-001, EXP-004 (low):** only reviewers read the comment of an answer that a neighbor replaced.
 - **SEC-002, BUG-003 (info):** the release notes say exactly what a recused board member does not get.
 
+## The round on the final version (2026-12-25)
+
+Two fresh reviewers read the release on 0.182.0's final version: 0 critical, high or medium, 2 low, 2 info. Three are fixed; SIR-603 (words) goes in 0.183.1.
+
+- **SIR-001 (low):** a refused second confirmation of a scanned signature no longer moves its objection to another home.
+- **SIR-601 (low):** the emails about a neighbor's answer say "before the request is decided", which also holds during an appeal.
+- **SIR-602 (info):** a paper form with several neighbors passes the request on after its last row, so the rows' order changes nothing.
+- **SIR-603 (info), 0.183.1:** the reminder rule's label and the setup manual still say texts are for owners only.
+
+After the first CI run a third, short round read the fix for the photo converter on one test computer: nothing but SIR-751 (low, words, 0.183.1): the board manual's line on who can get texts.
+
 ## Left for later
 
 - **EXP-001 (low), #637:** the buyer of a home is emailed the denial of the seller's request, without its reasons.

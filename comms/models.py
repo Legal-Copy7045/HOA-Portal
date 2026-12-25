@@ -2278,10 +2278,17 @@ def _staff_hidden(roles, user, path: str = ""):
     # D-EMAIL-DOC with #606: a file of the email was filed in the library, where it is
     # now a paper of a private agenda item about this member's own matter. The library
     # closes it to them, so the email it came in is closed too, words and files, and
-    # any email with the same file, whatever form it was filed with.
-    from documents.models import DocumentVersion, own_item_document_ids
+    # any email with the same file, whatever form it was filed with. The auditor reads
+    # no paper of an executive session, so no email with one either.
+    from documents.models import (
+        DocumentVersion,
+        executive_session_document_ids,
+        own_item_document_ids,
+    )
 
-    own = own_item_document_ids(user) if user is not None else ()
+    own = set(own_item_document_ids(user)) if user is not None else set()
+    if user is not None and not policy.can(user, "meeting.view_executive"):
+        own |= set(executive_session_document_ids())
     if own:
         why = "inbox: papers of one's own private matter"
         filed = InboxAction.objects.unscoped(why).filter(

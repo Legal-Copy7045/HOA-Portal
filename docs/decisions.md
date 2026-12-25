@@ -4822,9 +4822,9 @@ Left as it is, on purpose:
 
 **Owner's request** (2026-12-22): asked whether these charges need to be coded in the accounting, then "Yes" to having the portal draft a coded invoice for the board to approve when a service's real monthly bill comes in; and "Can we pull in postgrid real bill?".
 
-**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From last month on, when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
+**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From the first month the association pays (D-SERVICE-TOPUPS; before 0.184.0, last month), when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
 
-**Never entered**: an estimate, a typed price, an open month, a month before the choice, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
+**Never entered**: an estimate, a typed price, an open month, a month before the first one the association pays, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
 
 **Who entered it**: the board member who chose the expense line, so another one approves it. If the vendor's conflict disclosure later names that member, or they leave the board, the portal stops until another one saves the choice (D65). A vendor added here waits for the board's approval like any other when Vendor onboarding is on (D-VENDOR-APPROVAL); its bills are entered after that. The invoice names no contract, so a contract never pre-approves it.
 
@@ -5070,7 +5070,7 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Only on a paid Gemini key**: an emailed file is read only once a board member has confirmed the key's plan (D-AI-PAID-KEY). Until then the switch can't be turned on and each form is filled in by hand. One exception, the same as for an upload: an insurance page or a PDF bank statement that a person opens themselves goes to the older readers, which may still read during the 14 days of D-AI-PAID-KEY-OLDER. Taking names out first was not chosen: a scan or a photo can't be cleaned before it is read, and the form needs the name and the home.
 
-**A paper of a member's own private matter**: once a file filed from an email is attached to a private agenda item about a board member, the library closes it to them, and so the whole email is closed to them too: its words often say what the file does. Any other email with the same file is closed too, and a copy they had opened.
+**A paper of a member's own private matter**: once a file filed from an email is attached to a private agenda item about a board member, the library closes it to them, and so the whole email is closed to them too: its words often say what the file does. Any other email with the same file is closed too, and a copy they had opened. The auditor, who reads no paper of an executive session, sees no email with one either.
 
 **A signed amendment ballot is not read by itself**: one the portal matched is its teller's alone; one it could not file but whose reference or QR code it can read stays in the Inbox with a note. Where Read documents is on, a late safety scan is followed by a second look for the reference before anything is read. Residual: a photo whose code can't be read, with no reference in the words, looks like any other file.
 
@@ -5320,6 +5320,8 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Naming the vendor**: every telling word of its name, or two words where the name has two, or the words of a line a person matched to that vendor before, when they say who was paid and no other vendor fits. One shared word ("Smith") waits for a person once. So does a line with other words beside the name: a transfer to somebody else can carry the vendor in its memo.
 
 **A payment recorded already**: a line also waits when a payment of that amount to the vendor is recorded and not seen at the bank, whatever its date, or when its check number is already used. Another vendor's recorded payment of the same amount doesn't hide a line that names this vendor, and the bank feed's own match leaves such a line.
+
+**Paid before the bill arrived** (a vendor that takes its money from the bank): a line already booked as an expense, naming the vendor, for the bill's amount within 45 days of its date counts as a possible duplicate wherever a bill is entered, so nothing enters or approves that bill by itself.
 
 **Another amount is never settled by itself here**: an ordinary bill is exact, so a difference is more likely a mistake. A vendor that charges for use has its own automation with a tolerance, and its exceptions are in the same list (`settle.OWN_MATCHERS`, `settle.MORE_ROWS`).
 

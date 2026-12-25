@@ -773,6 +773,18 @@ def test_the_weekly_run_checks_a_kept_update_first(host):
 
 
 @needs_bash
+def test_an_update_of_the_monitoring_alone_is_not_called_unchecked(host):
+    """0.183.1 SIR-506: the check of the kept update, just before, still found the outage."""
+    _kept_in_an_outage(host, falco="0.41.0")
+    _cands(host, falco="0.42.0")
+    waits = host / "bin" / "systemd-run"  # the tunnel is back right after that check
+    waits.write_text(f'#!/usr/bin/env bash\nrm -f "{host}/away"\n')
+    result = _run(host)
+    assert _state(host, "run").startswith("updated "), result.stdout + result.stderr
+    assert not _state(host, "unchecked")  # the tunnel is up: the earlier update is checked too
+
+
+@needs_bash
 def test_only_one_check_waits_at_a_time(host):
     _kept_in_an_outage(host)
     systemctl = host / "bin" / "systemctl"

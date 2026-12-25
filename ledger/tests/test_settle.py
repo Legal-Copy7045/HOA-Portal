@@ -21,7 +21,7 @@ from ledger.bankfeeds import imports, matching, reversal, services, settle
 from ledger.bankfeeds.models import ImportBatch
 from ledger.bankfeeds.settle import SettleError
 from ledger.books import coding, funds
-from ledger.books.models import Fund, GLEntry, PeriodClose
+from ledger.books.models import Fund, GLCategory, GLEntry, PeriodClose
 from ledger.models import AccountingSetup, BankMatch, BankSettlement, BankTransaction
 from ledger.tests.test_import_safety import _commit, _import
 from operations import services as operations
@@ -277,6 +277,31 @@ def test_an_old_line_is_not_this_bills_payment(w):
     bill(w, day=DAY.replace(day=25))
     line(w, day=2)
     held("dated long before or after")
+
+
+def test_a_bill_the_bank_paid_before_it_arrived_is_pointed_out(w):
+    """A vendor that takes its money from the bank: the line is an expense already."""
+    from operations import bills
+
+    paid = line(w, day=11)
+    coding.code_line(paid, GLCategory.objects.get(key="insurance"), actor=w["board"])
+    asked = {"number": "B-9", "amount_cents": 50_000, "invoice_date": DAY}
+
+    def booked(vendor="lawns", **over):
+        found = bills.possible_duplicates(vendor=w[vendor], **{**asked, **over})
+        return [d.pk for d in found if d.kind == "booked"]
+
+    assert booked() == [paid.pk]
+    (caution,) = [
+        c
+        for c in bills.typed_warnings(vendor=w["lawns"], user=w["board"], **asked)
+        if "The bank paid" in c.text
+    ]
+    assert "$500.00 on Jun 11, 2026" in caution.text and caution.group == bills.DUPLICATE
+    assert not booked("ponds") and not booked(amount_cents=50_001)
+    assert not booked(invoice_date=DAY.replace(month=9))
+    coding.uncode(coding.coded_entries().get(), reason="wrong line", actor=w["board"])
+    assert not booked()
 
 
 def close_june():
@@ -588,6 +613,8 @@ def test_other_words_beside_the_vendors_name_wait_once(w):
     after = bill(w, number="B-2")
     line(w, text=text, day=20)
     assert settle.settle_waiting() == 1 and state(after) == "paid"
+    short = settle._words("ZELLE TO AMY LEE BRAMBLEWICK LAWNS")
+    assert settle._others(short, [w["lawns"].name])
 
 
 @pytest.mark.parametrize(

@@ -173,7 +173,26 @@ _COMMON_WORDS = frozenset(
 
 # Words around a name in a bank line that name nobody.
 _FILLER = frozenset(
-    ["account", "acct", "date", "descr", "entry", "from", "invoice", "invoices", "memo", "number"]
+    [
+        "account",
+        "acct",
+        "and",
+        "com",
+        "date",
+        "des",
+        "descr",
+        "entry",
+        "for",
+        "from",
+        "indn",
+        "inv",
+        "invoice",
+        "invoices",
+        "memo",
+        "number",
+        "the",
+        "usa",
+    ]
 )
 
 
@@ -288,7 +307,7 @@ def _others(line_words: list[str], names: list[str]) -> bool:
     last = line_words[-1] if line_words else ""
     return any(
         w.isalpha()
-        and len(w) >= 4
+        and len(w) >= 3  # "Amy Lee"
         and w not in known
         and not (w == last and any(k.startswith(w) for k in known))
         for w in line_words
@@ -347,6 +366,29 @@ class _Names:
                 # The words name somebody else as well as before, or better.
                 return self.vendors[learned], "learned" if learned in top else ""
         return (self.vendors[learned], "learned") if learned is not None else (None, "")
+
+
+def booked_lines(names, cents: int, day, *, days: int) -> list[BankTransaction]:
+    """Payments of ``cents`` near ``day`` that name one of ``names`` and were booked as an
+    expense, not as a bill's payment. A service's top-ups have their own check."""
+    from datetime import timedelta
+
+    from ledger.books import coding
+
+    try:
+        near = (day - timedelta(days=days), day + timedelta(days=days))
+        ids = coding.coded_entries().filter(
+            transaction__amount_cents=-cents,
+            transaction__posted_on__range=near,
+            service_topup__isnull=True,
+        )
+        lines = BankTransaction.objects.filter(
+            pk__in=ids.values("transaction_id"), void__isnull=True
+        )
+        found = list(lines.order_by("posted_on", "pk"))
+    except OverflowError:
+        return []
+    return [x for x in found if any(n and _score(_words(x.description), n) for n in names)]
 
 
 # --- The lines and the bills ----------------------------------------------------------

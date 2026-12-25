@@ -229,7 +229,8 @@ def known_addresses(vendor) -> list[str]:
 class Duplicate:
     """Something already in the portal that looks like the same bill."""
 
-    kind: str  # "invoice", "claim", "topup" or "bill" (uploaded, not entered yet)
+    # "invoice", "claim", "topup", "booked" (a bank line) or "bill" (uploaded, not entered yet)
+    kind: str
     pk: int
     text: str  # one plain sentence
     url: str
@@ -306,7 +307,29 @@ def possible_duplicates(
         from operations import service_topups
 
         out += service_topups.like_topups(names, amount_cents, invoice_date)
+        out += _booked(names, amount_cents, invoice_date)
     return out
+
+
+def _booked(names, cents: int, day) -> list[Duplicate]:
+    """Payments the books have as an expense already, without a bill: a vendor that
+    takes its money from the bank is paid before its bill arrives."""
+    from ledger.bankfeeds import settle
+
+    if day is None:
+        return []
+    return [
+        Duplicate(
+            "booked",
+            line.pk,
+            f"The bank paid {format_cents(cents)} on {line.posted_on:%b} {line.posted_on.day}, "
+            f"{line.posted_on.year}, on a line with this vendor's name, and it is already an "
+            "expense in the books: this bill may be paid.",
+            reverse("books_coding"),
+            False,
+        )
+        for line in settle.booked_lines(names, cents, day, days=CLAIM_DAYS)
+    ]
 
 
 def _same_file(sha256: str, invoices, add, out: list, exclude_reading_id) -> None:
@@ -441,7 +464,28 @@ def for_user(pk, user) -> BillReading | None:
     association's, not the uploader's); None (a 404) for anyone else."""
     if not can(user, "invoice.enter"):
         return None
-    return BillReading.objects.select_related("invoice", "created_by").filter(pk=pk).first()
+    rows = BillReading.objects.select_related("invoice", "created_by")
+    reading = rows.filter(pk=pk).first()
+    return None if reading is None or _private_paper(reading, user) else reading
+
+
+def _private_paper(reading: BillReading, user) -> bool:
+    """The very file is a paper of an executive session that the library keeps from this
+    person (their own private matter, or they read none), so the bill is closed too."""
+    from documents.models import (
+        DocumentVersion,
+        executive_session_document_ids,
+        own_item_document_ids,
+    )
+
+    closed = set(own_item_document_ids(user))
+    if not can(user, "meeting.view_executive"):
+        closed |= set(executive_session_document_ids())
+    file = attachment(reading) if closed else None
+    return (
+        file is not None
+        and DocumentVersion.objects.filter(document_id__in=closed, sha256=file.sha256).exists()
+    )
 
 
 def bill_of(reading: BillReading) -> BillRead:
@@ -872,7 +916,7 @@ def warnings(
     if vendor is not None:
         out = _payment_warnings(bill, vendor) + _vendor_changed(vendor)
         out += _service_warning(vendor, bill.vendor_name, user)
-    out += _email_warnings(reading, vendor)
+    out += email_warnings(reading, vendor)
     if reading.state in (BillState.FAILED, BillState.NOT_SCANNED):
         # Whoever wrote the file can make reading it fail. (AI switched off is
         # the association's own choice, the same as typing an invoice in.)
@@ -898,7 +942,7 @@ def warnings(
     return out
 
 
-def _email_warnings(reading: BillReading, vendor) -> list[Caution]:
+def email_warnings(reading: BillReading, vendor) -> list[Caution]:
     """A bill that came by email: the Inbox's phishing reasons, and a sender
     not known for this vendor (nor the board or manager sending it on)."""
     from comms import inbox_documents
