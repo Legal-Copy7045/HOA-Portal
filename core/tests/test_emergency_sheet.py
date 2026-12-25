@@ -249,8 +249,9 @@ def test_the_printed_actor_is_one_the_console_accepts(admin, monkeypatch):
         emergency_sheet.print_sheet(admin)
 
 
-def test_every_page_and_button_a_step_names_is_there(admin, director):
+def test_every_page_and_button_a_step_names_is_there(admin, director, settings):
     """Steps A, C and D: the bold words are on the page the step means."""
+    settings.DEPLOYMENT_STAGE = "poc"  # as a new server is installed
     from accounts import mfa_reset
     from accounts.models import VerificationMethod
 

@@ -42,6 +42,7 @@ from comms.models import (
     MailingKind,
     MailPiece,
     PaperMailSettings,
+    ProviderMailing,
     WindowStyle,
 )
 from core import imb, pdf
@@ -707,7 +708,6 @@ def record_mailed(
             )
     if not by_service:
         from comms import print_mail
-        from comms.models import ProviderMailing
 
         with system_access("service mailing"):
             sent = ProviderMailing.objects.filter(mailing=mailing).exists()
@@ -890,10 +890,26 @@ MARGIN = pdf.HOUSE_MARGIN
 WINDOW_W = 3.9 * IN  # the text width inside a 4.5 inch window, with room
 
 
+def _mailed_at(mailing: Mailing) -> datetime.datetime | None:
+    """When its letters were mailed, or handed to a print-and-mail service: who
+    they were to does not change after."""
+    event = closing_event(mailing) if mailing.pk else None
+    if event is None or event.mailed_on is None:
+        return None
+    end = timezone.make_aware(datetime.datetime.combine(event.mailed_on, datetime.time.max))
+    from comms import print_mail
+
+    with system_access("mailing status"):
+        handed = ProviderMailing.objects.filter(mailing=mailing).values_list("sent_at", flat=True)
+        if handed and print_mail.none_sent(mailing):
+            handed = []  # the service mailed none: a person did, on ``mailed_on``
+        return min(event.recorded_at, end, *handed)
+
+
 def _letters(mailing: Mailing) -> list[dict]:
     from community.services import paper_mail_letters
 
-    letters = paper_mail_letters(mailing.groups)
+    letters = paper_mail_letters(mailing.groups, at=_mailed_at(mailing))
     for i, letter in enumerate(letters):
         letter.setdefault("index", i)
     return letters

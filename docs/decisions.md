@@ -1019,7 +1019,7 @@ The owner's instruction: "as automated as possible with the treasurer only havin
 
 ### D71-tax. Tax documents at year end (owner, 2026-11-27: "Yes, add it to the books work")
 
-1. **Form 1120-H worksheet** (Finance → More finance → **Tax worksheet**, board and auditor, `tax.view`; page, PDF and CSV, audited): exempt-function income (assessments, late fees and other member charges, and categories marked as member income) apart from gross income (line 2 interest, line 7 other); line 15 directly connected deductions (none by default: the preparer decides); line 18 the $100 specific deduction; line 19 taxable income; line 20 tax at rule `tax.hoa_rate_bp` (30%, IRC § 528(b)). The two qualification tests are computed: 60% of gross income from exempt-function income, 90% of spending (reserves set aside included; accounts in `tax.nonqualifying_accounts`, default 6400 and 6900, excluded) on association property. A failed test is a year-close exception: "Form 1120 may be needed". The IRS form itself is not filled in and nothing is filed: the worksheet is for the preparer to copy from.
+1. **Form 1120-H worksheet** (Finance → More finance → **Tax worksheet**, board and auditor, `tax.view`; page, PDF and CSV, audited): exempt-function income (assessments, late fees and other member charges, and categories marked as member income) apart from gross income (line 2 interest, line 7 other); line 15 directly connected deductions (none by default: the preparer decides); line 18 the $100 specific deduction; line 19 taxable income; line 20 tax at rule `tax.hoa_rate_bp` (30%, IRC § 528(b)). The two qualification tests are computed: 60% of gross income from exempt-function income, 90% of spending (money moved to the reserve is NOT spending until the reserve spends it, Treas. Reg. § 1.528-6(a): left out of Boxes C and D and shown on its own line, corrected 2026-12-25 after the review of the rest of the portal, issue 708; accounts in `tax.nonqualifying_accounts`, default 6400 and 6900, excluded) on association property. A failed test is a year-close exception: "Form 1120 may be needed". The IRS form itself is not filled in and nothing is filed: the worksheet is for the preparer to copy from.
 2. **1099s**: per vendor yearly totals (`vendor_1099_totals`) at or over `accounting.1099_threshold_cents` ($2,000 default, the threshold for payments after 2025; the preparer confirms), split between 1099-NEC and 1099-MISC by `tax.1099_misc_categories`; an IRS IRIS CSV upload file and recipient copies (PDF). **The portal stores no taxpayer identification numbers** (neither the association's EIN nor a vendor's TIN): the TIN columns are empty for the person completing the filing in IRIS from the W-9, and the copies say so. "W-9 on file" and "gets a 1099" are asked of one function each (`ledger.books.tax.w9_on_file`, `needs_1099`): today the vendor's tick and every vendor; at merge they switch to vendor onboarding (D79). The portal does not upload or keep W-9s.
 3. **Deadlines**: the federal Form 1120-H (15th day of the 4th month after the fiscal year, IRC § 6072(a)), Forms 1099 (January 31, IRC § 6071(c)) and the PA Department of State annual report for nonprofit corporations (15 Pa.C.S. § 146) are put on Recurring deadlines with reminders (once; at the year close or from the Tax worksheet), each with its citation and "confirm with your preparer". The package's tax folder holds the worksheet, the IRIS file, the recipient copies and the deadlines.
 
@@ -5440,3 +5440,33 @@ Credit the board had approved to refund still paid the next charge posted before
 - **Only while the home owes something.** When the balance says that nothing is due, the credit pays the charge as before, so nobody gets a reminder or a late fee for a charge they were told they don't owe. In that case the refund, once made, is still a line of its own.
 - **A request still waiting for approval keeps nothing**: it may be refused.
 - **Not chosen**: moving the money afterwards, when the refund is recorded, since an automatic payment made in between would already have charged too little.
+
+## D-MONEY-FIGURES. Checks the bank has paid, and budget figures that agree (money check, 2026-12-25; #713, #714, #715)
+
+**A check matched to its bank line has cleared**, as one on a reconciled statement: refund checks and vendor checks. No press is needed. Undoing the match makes it an issued check again.
+
+**A check cashed late** is matched at any time after it was written when the bank line carries its number. Without the number the 45 days stay. A check that was voided is never matched: if the bank pays it after all, its line waits for a person.
+
+**One bank line, one place in the books**: a line that has a category isn't offered for matching and can't be matched or recorded as an owner's payment until the category is undone.
+
+**The next yearly payment** My account names leaves today's credit for the months before it, which use it up. The amount taken never was wrong, only the sentence.
+
+**Budget lines are the operating fund's.** What the reserve pays uses nothing of the operating budget, on the invoice, the budget page and the statements; the statements list it apart, "(reserve fund)". Owners' Budget and money reads Other income from all its accounts, and shows the reserve contribution apart from other transfers such as the November sweep.
+
+**Next year's draft from actual spending** says which days the figures cover when that is not a whole year. It doesn't project them to twelve months: some bills come once a year, and a made-up figure is harder to check than a plain note.
+
+**An adopted budget always puts its monthly amount on the schedule** for its first month, also when it keeps today's amount, so raising this year's amount later never carries into the adopted year. An unchanged amount is not announced as a change. A budget adopted in its own year at the same amount schedules nothing, as before.
+
+**The November sweep** takes off what operating still owes the reserve on a loan, on a row of its own, before it works out what goes to the reserve and to owners. The loan counts toward the reserve's target, so its repayment never overfills it.
+
+**Left as they are**: the points money.md lists as accepted, such as a yearly payer with one month of credit, whose page names the yearly payment while one month's payment comes first.
+## D-REACH. Every message reaches the people it is for, once (2026-12-25)
+A check of everything the portal sends found places where a message was lost, sent twice or prepared for the wrong co-owner.
+- **Refused for now is not refused for good.** An announcement goes on past an address the email service refuses, and only that address is tried again. Held mail that can't go when the hold opens keeps its copy for six more days instead of being marked skipped. Six days, because a release is resumed for seven.
+- **A notice that can't go by email goes on paper**, whichever email service is used, and when a held one is skipped. While Bounced email is on, a new notice to an address known to bounce goes straight on paper. With it off nobody could see or clear a bounce, so the portal tries the address again and mails the letter when it bounces.
+- **Paper only for who needs it.** A failed statement email makes a letter for the owners left without a statement, not for the whole home (the owner's rule: post as little as possible).
+- **A letter to co-owners follows the deed.** One who has left it is no longer named and their address is not used; a letter already mailed keeps its names.
+- **People added to a conversation stay for the owners they were added under.** The board can add someone again.
+- **A login is optional** (owner's rule, 2026-12-17), so an announcement also goes to owners who chose email and can't sign in, with its whole text instead of a link.
+- **Statements go on paper while an owner's email bounces** (bounces are one of the owner's exceptions to posting as little as possible), while Bounced email is on, and by email again once the address is fixed or marked fixed. The paper statement fee is never charged for them: it is for owners who chose paper. A household member's bouncing address changes nothing.
+**Not changed**: a statement that bounces is not sent again that month; the next one goes on paper.

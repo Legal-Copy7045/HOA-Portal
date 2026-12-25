@@ -702,6 +702,29 @@ elif [ "$DUE" = "t" ]; then
   publish_offsite_points
 fi
 
+# An update or start cut off before the portal's containers were started: nothing else would
+# start them, and the portal would stay down until someone came to the console (#728).
+if [ "$UPDATED" -eq 0 ] && [ -n "$(left_unstarted)" ]; then
+  echo "=== $(date -u +%FT%TZ) the portal was left stopped by a start that was cut off: starting it" >>"$LOG"
+  # Before the worker starts and emails the update's result.
+  psql_run >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET message = 'The last update was cut off, for example by a power failure. The server started the portal again by itself. Check the version shown here, and install the release again if it is not the one you meant.'
+ WHERE id = 1 AND state = 'failed' AND message LIKE 'The last update did not record its result%';
+SQL
+  if bash "$APP_DIR/infra/poc/start-portal.sh" >>"$LOG" 2>&1; then
+    TL_STATE=info; TL_TEXT="The portal was down after a start that was cut off. The server started it again by itself."
+  else
+    TL_STATE=problem; TL_TEXT="The portal was down after a start that was cut off, and starting it again failed. The server tries three times."
+  fi
+  echo "=== $(date -u +%FT%TZ) $TL_TEXT" >>"$LOG"
+  psql_run -v state="$TL_STATE" -v text="$TL_TEXT" >/dev/null 2>&1 <<'SQL' || true
+INSERT INTO core_opsevent (at, kind, key, state, message, count)
+VALUES (now(), 'updates', 'update', :'state', :'text', 0);
+SQL
+  UPDATED=1  # server tasks wait for the next minute, as after an update
+fi
+
 # Server tasks (D36). Not in the same run as an update (which restarts the
 # portal and can use most of the service's time limit): next minute instead.
 # Before the migration that adds them, process_host_task does nothing. Never one

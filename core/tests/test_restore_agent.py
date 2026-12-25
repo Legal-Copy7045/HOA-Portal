@@ -396,7 +396,7 @@ def test_restore_script_steps_in_order():
 
 
 def test_safety_backups_are_kept_by_the_clean_up():
-    assert "--keep) KEEP_MARK=1 ;;" in BACKUP
+    assert "--keep) KEEP_MARK=1; HERE_IS_ENOUGH=1 ;;" in BACKUP
     assert "! -exec test -e '{}/KEEP' ';'" in BACKUP
 
 

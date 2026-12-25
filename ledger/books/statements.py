@@ -396,7 +396,8 @@ def budget_vs_actual(
     Each account counts once, on the first line that reads it. The reserve
     contribution line's actual is the contribution set aside
     (``reserve_due.contribution_by_month``, F4); any other transfer into the
-    reserve is its own row."""
+    reserve is its own row. Expense lines are the operating budget's: what the
+    reserve paid in the same category is a row of its own too (#715)."""
     from ledger import reserve_due
     from ledger.models import Budget, BudgetStatus, IncomeSource, LineKind
 
@@ -410,9 +411,8 @@ def budget_vs_actual(
     actual = {r["account"]: r for r in stmt["income_rows"] + stmt["expense_rows"]}
     # Other income is the operating fund's: interest the reserve earns stays
     # the reserve's and is never operating income against the budget.
-    op_income = {
-        r["account"]: r for r in income_statement(start, end, Fund.OPERATING, basis)["income_rows"]
-    }
+    op = income_statement(start, end, Fund.OPERATING, basis)
+    operating = {r["account"]: r for r in op["income_rows"] + op["expense_rows"]}
     income = income_accounts()
     used: set[str] = set()
     from_operating: set[str] = set()
@@ -436,13 +436,15 @@ def budget_vs_actual(
                     months = list(contribution)
             else:
                 other = line.kind == LineKind.INCOME and line.income_source == IncomeSource.OTHER
-                read = op_income if other else actual
+                operating_only = other or line.kind == LineKind.EXPENSE
+                read = operating if operating_only else actual
                 for a in _line_accounts(line, income):
-                    if a in read and a not in used:
+                    if a in actual and a not in used:
                         used.add(a)
-                        if other:
+                        if operating_only:
                             from_operating.add(a)
-                        months = [x + y for x, y in zip(months, read[a]["months"], strict=True)]
+                        if a in read:
+                            months = [x + y for x, y in zip(months, read[a]["months"], strict=True)]
             by_line[id(line)] = {
                 "line": line,
                 "name": line.name,
@@ -460,17 +462,17 @@ def budget_vs_actual(
         for r in stmt[key]
         if r["account"] not in used
     ]
-    # The reserve's share of an account other income reads (its interest).
+    # The reserve's share of an account a line reads (its interest, a bill it paid).
+    expenses = {r["account"] for r in stmt["expense_rows"]}
     for name in sorted(from_operating):
-        rest = [
-            t - o for t, o in zip(actual[name]["months"], op_income[name]["months"], strict=True)
-        ]
+        own = operating[name]["months"] if name in operating else [0] * n
+        rest = [t - o for t, o in zip(actual[name]["months"], own, strict=True)]
         if any(rest):
             unbudgeted.append(
                 {
                     "name": f"{name} (reserve fund)",
                     "actual_total": sum(rest),
-                    "kind": LineKind.INCOME,
+                    "kind": LineKind.EXPENSE if name in expenses else LineKind.INCOME,
                     "months": rest,
                 }
             )
@@ -658,6 +660,12 @@ def tax_worksheet(fiscal_year: int, basis: str | None = None) -> dict:
     other_rows = [r for r in stmt["income_rows"] if r["account"] not in member]
     other = sum(r["total"] for r in other_rows)
     gross = exempt + other
+    # The 60% test as the Form 1120-H worksheet works it out (tax.form_1120h):
+    # insurance claim proceeds repay a repair and are left out of gross income.
+    proceeds = set(
+        GLCategory.objects.filter(key="insurance_proceeds").values_list("account", flat=True)
+    )
+    receipts = gross - sum(r["total"] for r in other_rows if r["account"] in proceeds)
     return {
         "fiscal_year": fiscal_year,
         "basis": basis,
@@ -666,8 +674,8 @@ def tax_worksheet(fiscal_year: int, basis: str | None = None) -> dict:
         "other_income_rows": [(r["account"], r["total"]) for r in other_rows],
         "other_income_cents": other,
         "gross_income_cents": gross,
-        "exempt_share_percent": round(exempt * 100 / gross) if gross else None,
-        "passes_60_percent": gross == 0 or exempt * 100 >= 60 * gross,
+        "exempt_share_percent": round(exempt * 100 / receipts) if receipts else None,
+        "passes_60_percent": receipts == 0 or exempt * 100 >= 60 * receipts,
         "expenses_cents": stmt["expense_total"],
         "note": (
             "Homeowners associations commonly file Form 1120-H (Internal Revenue Code § 528): "

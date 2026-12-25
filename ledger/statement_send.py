@@ -640,10 +640,32 @@ def former_letters(account: Account, as_of: datetime.date) -> list[dict]:
     return list(groups.values())
 
 
-def plan(lot, *, channel: str, period: str, actor, account: Account | None = None) -> Plan:
+def _letters_for(groups: list[dict], only) -> list[dict]:
+    """The letters with only these people on them (None: everyone)."""
+    from community.services import _names
+
+    if only is None:
+        return groups
+    out = []
+    for g in groups:
+        keep = [
+            (pid, name) for pid, name in zip(g["people"], g["names"], strict=True) if pid in only
+        ]
+        if keep:
+            names = [name for _pid, name in keep]
+            out.append(
+                {**g, "people": [p for p, _n in keep], "names": names, "owner_names": _names(names)}
+            )
+    return out
+
+
+def plan(
+    lot, *, channel: str, period: str, actor, account: Account | None = None, only=None
+) -> Plan:
     """Who would get the home's statement and how (read-only). ``account``:
     only the system's mailed fallback names one (``_given_account``); a page
-    always sends the home's current account."""
+    always sends the home's current account. ``only``: letters to these
+    people alone (the same fallback)."""
     from comms import services as comms
 
     require(actor, "statements.send")
@@ -660,14 +682,14 @@ def plan(lot, *, channel: str, period: str, actor, account: Account | None = Non
         # Sold since: that account's own owners by mail, never the new owners.
         if channel != MAIL:
             raise StatementSendError("A former owners' statement goes by mail.")
-        out.letters = former_letters(account, as_of)
+        out.letters = _letters_for(former_letters(account, as_of), only)
         if out.letters:
             out.service = comms.print_mail_outlook(len(out.letters), _pages(account, key, as_of))
         out.recent = _recent(account)
         return out
     if channel in (EMAIL, CHOSEN):
         out.emails = email_recipients(account)
-    out.letters = letter_groups(lot, channel)
+    out.letters = _letters_for(letter_groups(lot, channel), only)
     reached = {r["name"] for r in out.emails} | {n for g in out.letters for n in g["names"]}
     out.left_out = sorted(n for n in _people(account).values() if n not in reached)
     if out.letters:
@@ -892,6 +914,7 @@ def send(
     actor,
     request=None,
     account: Account | None = None,
+    only=None,
 ) -> dict:
     """Send the home's statement now. ``again`` confirms a second send
     within ``RECENT_MINUTES``; ``mail_class`` how letters go (0.71.0:
@@ -924,7 +947,7 @@ def send(
         raise StatementSendError("Choose how to mail it.")
     certified = mail_class != document_send.FIRST_CLASS
     receipt = mail_class == document_send.CERTIFIED_RECEIPT
-    p = plan(lot, channel=channel, period=period, actor=actor, account=given)
+    p = plan(lot, channel=channel, period=period, actor=actor, account=given, only=only)
     if p.nobody:
         raise StatementSendError(
             "Nobody on this account can be sent the statement this way: "

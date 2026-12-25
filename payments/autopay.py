@@ -1715,12 +1715,15 @@ def _monthly_held(account_id) -> set[str]:
     )
 
 
-def annual_amount(lot_id: int, account_id: int, first: str, through: str = "") -> tuple[list, int]:
+def annual_amount(
+    lot_id: int, account_id: int, first: str, through: str = "", *, spent: int = 0
+) -> tuple[list, int]:
     """(open assessment charges among the months, what an annual charge for
     ``first``..``through`` costs; twelve months by default): each month's
     assessment at its open amount when posted (0 once paid, or while a
     monthly automatic charge pays it) or the monthly amount when not posted
-    yet, less any credit not yet applied (D47)."""
+    yet, less any credit not yet applied (D47). ``spent``: how much of that
+    credit the months before ``first`` use up first."""
     from ledger import allocation
 
     periods = periods_between(first, through or _add(first, ANNUAL_MONTHS - 1))
@@ -1740,7 +1743,17 @@ def annual_amount(lot_id: int, account_id: int, first: str, through: str = "") -
     need = sum(0 if p in held else posted.get(p, _monthly_cents(p)) for p in periods)
     credit = _credit_and_on_the_way(lot_id, account_id, views)
     views.sort(key=lambda v: (v.entry.period, v.entry.pk))
-    return views, max(need - credit, 0)
+    return views, max(need - max(credit - spent, 0), 0)
+
+
+def _dues_before(account, first: str) -> int:
+    """The monthly charges still to come before the month ``first``: they use up
+    today's credit before a yearly payment does (#674)."""
+    this = _period(_from_day())
+    if first <= this:
+        return 0
+    before = [p for p in periods_between(this, first) if p < first]
+    return sum(_monthly_cents(p) for p in before if not _posted(account, p))
 
 
 def _is_current(lot_id: int, account_id: int) -> bool:
@@ -3390,7 +3403,8 @@ def _next_annual(account, st: State) -> tuple[datetime.date, int, int, datetime.
         return None
     when = max(due_on, _from_day())
     first, through = annual_window(account.pk, _period(due_on))
-    _views, base = annual_amount(account.lot_id, account.pk, first, through)
+    spent = _dues_before(account, _period(due_on))
+    _views, base = annual_amount(account.lot_id, account.pk, first, through, spent=spent)
     return when, base, fees.surcharge(base, _surcharge_method(st.method)), due_on
 
 

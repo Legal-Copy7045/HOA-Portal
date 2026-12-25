@@ -61,7 +61,8 @@ run this whole procedure on the test box, with the kit.
    back, delete its connector there so it can never serve the portal again.
 4. **Run the one install command** on the new server (the same command as the
    first install, D94), choosing the latest release tag and pasting the tunnel
-   token when asked. When it finishes, the portal answers at its usual address
+   token when asked. Setting up the empty database can take 15 minutes; if the command
+   stops with an error, run it again. When it finishes, the portal answers at its usual address
    with an empty database.
 5. **Put the keys back.** Sign in with the temporary first-officer link the
    install prints, open System administration → **Restore from a recovery kit**, upload the
@@ -69,8 +70,11 @@ run this whole procedure on the test box, with the kit.
    key, the master encryption key and the off-site read-only key in place, so the
    new server can list and fetch the off-site backups.
 6. **Restore the data.** System administration → **Restore from a backup** → choose the
-   newest off-site backup → type RESTORE. The portal restarts with the restored
-   data and files; sign in again with your own passkey or app.
+   newest off-site backup made before the server was lost → type RESTORE. The portal restarts with the restored
+   data and files; sign in again with your own passkey or app. Then System
+   administration → **Make this the production site** (a new server starts as a test
+   system, and a restore doesn't change that) and **Open mail to the community**:
+   until then owners get no email.
 7. **Check it.** System administration should be green. Then:
    - Keys and connections → **Test** each service (email, SimpleFIN, Stripe,
      Gemini, storage).

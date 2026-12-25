@@ -900,7 +900,10 @@ def check_new_run(trigger: str = "restart"):
     then says the next check confirms the new run, ``overview``)."""
     try:
         notice_new_epoch()
-        report = verify()
+        # A run just started has no off-site anchors to compare with, and the
+        # container a restore uses can't open the bucket (#729).
+        report = verify(use_offsite=False)
+        report.offsite = "not compared yet"
         return record(report, trigger)
     except Exception:  # the new run stands; the nightly check verifies it
         logger.warning("record_chain.new_run_check_failed", exc_info=True)

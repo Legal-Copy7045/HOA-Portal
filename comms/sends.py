@@ -76,6 +76,8 @@ ABOUT_WORDS = {
     "autopay_lapsed": "Yearly automatic payment not made",
     "autopay_late": "Automatic payment for a month posted late",
     "arc_signoff_closed": "Neighbor acknowledgment closed",
+    "announcement": "Announcement",
+    "monthly_statement": "Monthly statement",
 }
 DOCUMENT_ABOUT = "document."  # comms.document_send.ABOUT_PREFIX: a document sent by email
 
@@ -94,6 +96,8 @@ SUBJECT_PERMISSION = {
     "": "owner_comms.view",
     "work_order": "workorder.manage",
     "owner_comm": "owner_comms.view",
+    "announcement": "owner_comms.view",
+    "monthly_statement": "owner_comms.view",
 }
 NO_SUBJECT_CLOSED = "Subject not shown: you can't open this item"
 NO_SUBJECT_PRIVATE = "Subject not kept: it is about someone's own login"

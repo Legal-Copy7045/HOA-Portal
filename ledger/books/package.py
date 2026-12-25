@@ -419,6 +419,7 @@ def _owner_subledger(start, end) -> bytes:
 
 
 def _disbursement_files(start, end, who) -> dict[str, bytes]:
+    from ledger import disbursements
     from ledger.models import DisbursementBatch, DisbursementCheck, DisbursementCheckEvent
 
     batches = []
@@ -447,6 +448,8 @@ def _disbursement_files(start, end, who) -> dict[str, bytes]:
             "line__lot"
         ):
             ev = "; ".join(f"{e.get_kind_display()} {e.on}" for e in events.get(c.pk, []))
+            if not ev and disbursements.check_status(c) == "cleared":
+                ev = "Cleared by the bank"
             checks.append(
                 [
                     c.number,

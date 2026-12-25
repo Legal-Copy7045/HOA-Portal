@@ -77,6 +77,8 @@ def budget_view(invoice, memo: dict | None = None) -> dict:
     invoices on one page (``ledger.services.budget_position``)."""
     from ledger import services as ledger_services
 
+    if invoice.fund == "reserve":  # never uses up an operating line (#715)
+        return {"found": False, "fiscal_year": None, "adopted": False, "reserve": True}
     pos = ledger_services.budget_position(
         invoice.category_id, invoice.invoice_date, exclude_invoice=invoice, memo=memo
     )

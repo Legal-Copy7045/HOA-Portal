@@ -61,8 +61,10 @@ def collection_recipients(lot_id: int) -> list[str]:
     return sorted(out)
 
 
-def recipients(lot_id: int) -> list[str]:
-    """Consented notice addresses of the current owners on the deed."""
+def recipients(lot_id: int, *, working: bool = False) -> list[str]:
+    """Consented notice addresses of the current owners on the deed.
+    ``working``: without any known not to accept mail (``comms.bounces``)."""
+    from comms.bounces import Blocked
     from community.models import ContactProfile, Ownership, Person
     from community.services import email_on_file, notice_emails
 
@@ -78,14 +80,15 @@ def recipients(lot_id: int) -> list[str]:
             ).values_list("person_id", flat=True)
         )
     out: set[str] = set()
+    blocked = Blocked() if working else None
     for person in people:
         if person.pk not in consent:
             continue
         address = email_on_file(person)
         if not address:
             continue  # BUG-004: a switched-off login (or no email) gets paper only
-        out.add(address.strip().lower())
-        out |= {e.strip().lower() for e in notice_emails(person) if e}
+        found = {address.strip().lower()} | {e.strip().lower() for e in notice_emails(person) if e}
+        out |= {e for e in found if not (blocked and blocked(person.pk, e))}
     return sorted(out)
 
 
@@ -125,8 +128,10 @@ def current_owner_recipients(lot_id: int, account_id: int) -> list[str]:
 
 
 def recipients_by_lot() -> dict[int, list[str]]:
-    """``recipients`` for every home at once (lot id -> addresses), in a
-    fixed number of queries (the opening statement run, D169)."""
+    """``recipients`` (``working``) for every home at once (lot id ->
+    addresses), in a fixed number of queries (the opening statement run,
+    D169): an owner with no working one gets a letter (``paper_mail_groups``)."""
+    from comms.bounces import Blocked
     from community.models import ContactMethod, ContactMethodKind, ContactProfile, Ownership
     from community.services import email_on_file
 
@@ -145,6 +150,7 @@ def recipients_by_lot() -> dict[int, list[str]]:
             if value:
                 extras.setdefault(person_id, set()).add(value.strip().lower())
     out: dict[int, set[str]] = {}
+    blocked = Blocked()
     for o in owns:
         if o.person_id not in consent:
             continue
@@ -152,9 +158,10 @@ def recipients_by_lot() -> dict[int, list[str]]:
         address = email_on_file(person)
         if not address:
             continue  # BUG-004: a switched-off login (or no email) gets paper only
-        found = out.setdefault(o.lot_id, set())
-        found.add(address.strip().lower())
-        found |= extras.get(o.person_id, set())
+        found = {address.strip().lower()} | extras.get(o.person_id, set())
+        found = {e for e in found if not blocked(o.person_id, e)}
+        if found:
+            out.setdefault(o.lot_id, set()).update(found)
     return {lot_id: sorted(v) for lot_id, v in out.items()}
 
 

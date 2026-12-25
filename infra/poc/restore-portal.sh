@@ -75,12 +75,14 @@ SRC="$WORK/backup"
 mkdir -m 700 "$SRC"
 STOPPED=0
 SAFETY=""
-# An earlier restore that did not finish: web and worker are stopped, so what needs them runs
-# in a container of its own.
+# An earlier restore that did not finish, or a portal that is down: what needs web or the
+# worker runs in a container of its own.
 AGAIN=0
 IN_WORKER=("${COMPOSE[@]}" exec -T worker)
 if half_restored; then
   AGAIN=1
+fi
+if [ "$AGAIN" -eq 1 ] || [ -n "$(services_not_ready worker)" ]; then
   IN_WORKER=("${COMPOSE[@]}" run --rm -T --no-deps worker)
 fi
 
@@ -289,4 +291,9 @@ echo "==> Starting the portal"
 start_portal || { echo "ERROR: the portal did not answer after the restore; see docker compose logs web." >&2; exit 1; }
 STOPPED=0
 "${COMPOSE[@]}" exec -T web python manage.py backup_heartbeat --kind local >/dev/null 2>&1 || true
-echo "Restored the backup of $STAMP (release ${LABEL}, $([ "$WHERE" = local ] && echo "on the server" || echo "off-site copy")). Safety backup of the state before: ${SAFETY:-none} (kept). Everyone signs in again."
+# A new server is installed as a test system, and a restore brings back records, not settings.
+TEST_SYSTEM=""
+if [ "$WHERE" = offsite ] && [ "$(env_stage "$APP_DIR/.env")" = poc ]; then
+  TEST_SYSTEM=" This server is set up as a test system. If it is the community's portal now, finish with System administration, Make this the production site."
+fi
+echo "Restored the backup of $STAMP (release ${LABEL}, $([ "$WHERE" = local ] && echo "on the server" || echo "off-site copy")). Safety backup of the state before: ${SAFETY:-none} (kept). Everyone signs in again.$TEST_SYSTEM"

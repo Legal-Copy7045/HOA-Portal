@@ -69,6 +69,7 @@ from core.money import format_cents
 from core.policy import BOARD, SYSTEM, can, require, roles_for
 from core.scoping import internal, system_access
 from ledger.models import (
+    AccountingSetup,
     CheckEventKind,
     CheckPrintSettings,
     DisbursementBatch,
@@ -439,14 +440,24 @@ def _approved_alone(batch) -> bool:
 
 @internal("disbursement state")
 def check_status(check: DisbursementCheck) -> str:
-    """issued | cleared | voided. A check on a reconciled bank statement is
-    cleared even without its own cleared record."""
+    """issued | cleared | voided. A check on a reconciled bank statement, or
+    matched to its bank line, is cleared even without its own cleared record;
+    undoing the match makes it issued again."""
     event = DisbursementCheckEvent.objects.filter(check_record=check).first()
     if event is not None:
         return event.kind
-    if ReconciledItem.objects.filter(kind="check", object_id=check.pk).exists():
-        return CheckEventKind.CLEARED
-    return "issued"
+    return CheckEventKind.CLEARED if _paid_by_bank([check.pk]) else "issued"
+
+
+def _paid_by_bank(check_ids) -> set[int]:
+    """The checks on a reconciled statement or matched to a bank line."""
+    from ledger.bankfeeds.matching import matched_ids
+
+    ids = list(check_ids)
+    if not ids:
+        return set()
+    reconciled = ReconciledItem.objects.filter(kind="check", object_id__in=ids)
+    return set(reconciled.values_list("object_id", flat=True)) | matched_ids("check", ids)
 
 
 @internal("disbursement state")
@@ -1191,16 +1202,12 @@ def _count_checks_to_write(actor, batches) -> dict[int, int]:
     events: dict[int, str] = {}
     for event in DisbursementCheckEvent.objects.filter(check_record_id__in=check_ids):
         events.setdefault(event.check_record_id, event.kind)  # as check_status's .first()
-    reconciled = set(
-        ReconciledItem.objects.filter(kind="check", object_id__in=check_ids).values_list(
-            "object_id", flat=True
-        )
-    )
+    paid = _paid_by_bank(check_ids)
 
     def status(check) -> str:  # check_status, from the rows read above
         if check.pk in events:
             return events[check.pk]
-        return CheckEventKind.CLEARED if check.pk in reconciled else "issued"
+        return CheckEventKind.CLEARED if check.pk in paid else "issued"
 
     to_issue = [
         line
@@ -1411,10 +1418,19 @@ def mark_cleared(
     if check_status(check) != "issued":
         raise DisbursementError("Only an issued check can be marked cleared.")
     _refuse_payment(actor, [line], "clear", request)
+    from ledger.bankfeeds import matching
+
     with transaction.atomic(), system_access("clear check"):
+        # The matching lock first, as when a check is voided.
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         _lock(_CHECK_LOCK, 0)
         if check_status(check) != "issued":
             raise DisbursementError("Only an issued check can be marked cleared.")
+        if bank_transaction is not None:
+            try:
+                matching.refuse_taken(bank_transaction)
+            except matching.BankFeedError as exc:
+                raise DisbursementError(str(exc)) from exc
         from ledger import check_numbers
 
         if bank_transaction is not None and check_numbers.bank_line_used(bank_transaction):
@@ -1467,7 +1483,7 @@ def refuse_check_reversal(entry: LedgerEntry) -> None:
 def void_check(
     check: DisbursementCheck, *, reason: str, actor, request=None
 ) -> DisbursementCheckEvent:
-    """Void an issued, uncleared check: a refund's entry is reversed (the
+    """Void an issued check the bank has not paid: a refund's entry is reversed (the
     owner's credit is open again) and the line can get a new check."""
     require(actor, "disbursement.void")
     reason = _clean_text(reason, 150).replace("\n", " ")
@@ -1481,6 +1497,8 @@ def void_check(
     _refuse_own_refund(actor, line.batch, "void", request)
     today = timezone.localdate()
     with transaction.atomic(), system_access("void check"):
+        # The matching lock first: a bank line can't be matched to the check meanwhile.
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         _lock(_CHECK_LOCK, 0)
         if check_status(check) != "issued":
             raise DisbursementError("Only an issued check that has not cleared can be voided.")

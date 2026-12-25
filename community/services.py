@@ -4637,9 +4637,22 @@ def decide_seat_nomination(nomination, *, approve: bool, actor, request=None):
     return nomination
 
 
+def _working_notice_emails(person: Person, address: str, blocked) -> list[str]:
+    """Where official notices go for someone who chose email (``address``:
+    ``email_on_file``): that address and the extra ones they gave, without
+    any known not to accept mail (``comms.bounces.Blocked``). None left: the
+    notice goes on paper."""
+    if not address:
+        return []
+    return [
+        e for e in dict.fromkeys([address, *notice_emails(person)]) if not blocked(person.pk, e)
+    ]
+
+
 def owner_notice_recipients() -> tuple[list[str], list[Person]]:
     """Official notices: (emails of current owners who consented to electronic
     notice, plus their consented extra addresses; owners who need paper)."""
+    from comms.bounces import Blocked
     from community.models import ContactProfile
 
     with system_access("notice recipients"):
@@ -4654,11 +4667,12 @@ def owner_notice_recipients() -> tuple[list[str], list[Person]]:
             )
         )
     emails, paper = [], []
+    blocked = Blocked()
     for person in owners:
         address = email_on_file(person)  # BUG-004: a switched-off login gets paper
-        if person.pk in consent and address:
-            emails.append(address)
-            emails.extend(e for e in notice_emails(person) if e not in emails)
+        to = _working_notice_emails(person, address, blocked) if person.pk in consent else []
+        if to:
+            emails.extend(to)
         else:
             paper.append(person)
     return sorted(set(emails)), paper
@@ -4669,9 +4683,10 @@ def owner_notice_plan() -> list[dict]:
     rule for every owner communication): each current owner on the deed,
     their homes, and how they get notices: ``"email"`` with their addresses
     when they agreed to electronic notice and have one (reason
-    ``"consent"``), otherwise ``"paper"`` (reason ``"no_consent"``, or
-    ``"no_email"`` when they agreed but have no address). The same rule as
-    ``owner_notice_recipients``."""
+    ``"consent"``), otherwise ``"paper"`` (reason ``"no_consent"``, or when
+    they agreed ``"no_email"`` with no address and ``"bounced"`` when none of
+    theirs accepts mail). The same rule as ``owner_notice_recipients``."""
+    from comms.bounces import Blocked
     from community.models import ContactProfile
 
     with system_access("notice recipients"):
@@ -4689,19 +4704,22 @@ def owner_notice_plan() -> list[dict]:
         for person_id, lot_id in Ownership.objects.active().values_list("person_id", "lot_id"):
             lots.setdefault(person_id, set()).add(lot_id)
     out = []
+    blocked = Blocked()
     for person in sorted(owners, key=lambda p: p.pk):
         address = email_on_file(person)  # BUG-004: a switched-off login gets paper
-        if person.pk in consent and address:
-            emails = [address] + [e for e in notice_emails(person) if e != address]
+        agreed = person.pk in consent
+        emails = _working_notice_emails(person, address, blocked) if agreed else []
+        if emails:
             channel, reason = "email", "consent"
+        elif agreed:
+            channel, reason = "paper", "bounced" if address else "no_email"
         else:
-            emails = []
-            channel, reason = "paper", "no_email" if person.pk in consent else "no_consent"
+            channel, reason = "paper", "no_consent"
         out.append(
             {
                 "person_id": person.pk,
                 "lot_ids": sorted(lots.get(person.pk, ())),
-                "emails": list(dict.fromkeys(emails)),
+                "emails": emails,
                 "channel": channel,
                 "reason": reason,
             }
@@ -4739,13 +4757,14 @@ def paper_mail_groups(*, everyone: bool = False, lot_id: int | None = None) -> l
 
     Current owners on the deed only (tenants, contacts and former owners
     never). Unless ``everyone``, an owner who agreed to official notices by
-    email and has an email address is left out, exactly as the notice emails
+    email and has an email address that accepts mail is left out, exactly as the notice emails
     decide (governance.services.send_notice, owner_notice_recipients);
     everyone else, including owners who withdrew their consent or never
     answered, gets paper. Owners of one home who share a postal address are
     named on one letter; a different address gets its own letter.
     ``lot_id`` limits it to one home. Internal: the caller checks
     ``mail.print``. Returns dicts with lot, people (ids), names, address."""
+    from comms.bounces import Blocked
     from community.models import ContactProfile
 
     with system_access("paper mail recipients"):
@@ -4771,13 +4790,22 @@ def paper_mail_groups(*, everyone: bool = False, lot_id: int | None = None) -> l
             olds.setdefault(pid, value)
     groups: dict[tuple, dict] = {}
     seen: set[tuple[int, int]] = set()
+    blocked = None if everyone else Blocked()
     for own in ownerships:
         person, lot = own.person, own.lot
         if (lot.pk, person.pk) in seen:
             continue
         seen.add((lot.pk, person.pk))
         email = email_on_file(person)  # BUG-004: a switched-off login gets paper
-        if not everyone and person.pk in consent and email:
+        if (
+            blocked is not None
+            and person.pk in consent
+            and email
+            and (
+                not blocked(person.pk, email)  # their extra addresses are read only if needed
+                or _working_notice_emails(person, email, blocked)
+            )
+        ):
             continue
         address, _source = postal_address(
             person, lot, profile=profiles.get(person.pk), old=olds.get(person.pk, ""), left=False
@@ -4795,10 +4823,28 @@ def paper_mail_groups(*, everyone: bool = False, lot_id: int | None = None) -> l
     return out
 
 
-def paper_mail_letters(groups: list[dict]) -> list[dict]:
+def _on_deed_at(rows, at: datetime.datetime) -> set[tuple[int, int]]:
+    """(person, lot) of ``rows`` on the deed at ``at``, from what was recorded
+    by then: a sale entered later, whatever its date, changes nothing."""
+    day = timezone.localdate(at)
+    was = {(r.person_id, r.lot_id, r.pk): r for r in rows}
+    for r in Ownership.history.filter(
+        id__in=[pk for _p, _l, pk in was], history_date__lte=at
+    ).order_by("history_date", "history_id"):
+        was[(r.person_id, r.lot_id, r.id)] = r
+    return {
+        (person_id, lot_id)
+        for (person_id, lot_id, _pk), r in was.items()
+        if r.start_date <= day and (r.end_date is None or r.end_date > day)
+    }
+
+
+def paper_mail_letters(groups: list[dict], *, at: datetime.datetime | None = None) -> list[dict]:
     """The letters of a saved mailing, from its ``[{"lot", "people"}]``:
     names and the postal address as they are now (the first person's
-    address), plus the home and its current account number. Internal.
+    address), plus the home and its current account number. Someone who has
+    left the deed since is left out while another of them is still on it
+    (``at``: as the records stood then, for letters already mailed). Internal.
     0.89.0: each letter's address inputs (``postal_address``'s ``profile``,
     ``old`` and ``left``) are read for every letter at once, so the Paper
     mail page of a mailing costs no query per home."""
@@ -4829,6 +4875,7 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
         rows = Ownership.objects.filter(person_id__in=person_ids, lot_id__in=lot_ids)
         on_deed = set(rows.values_list("person_id", "lot_id"))
         on_deed_now = set(rows.active().values_list("person_id", "lot_id"))
+        on_deed_then = _on_deed_at(rows, at) if at else on_deed_now
     out = []
     for index, g in enumerate(groups):
         lot = lots.get(int(g["lot"]))
@@ -4838,6 +4885,12 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
         if g.get("address"):
             address = str(g["address"])  # a forwarding address kept with the letter
         else:
+            if any((p.pk, lot.pk) in on_deed_then for p in members):
+                members = [
+                    p
+                    for p in members
+                    if (p.pk, lot.pk) in on_deed_then or (p.pk, lot.pk) not in on_deed
+                ]
             first = members[0]
             pair = (first.pk, lot.pk)
             address, _source = postal_address(
@@ -4915,11 +4968,11 @@ def delivery_choice(profile) -> str:
     return POST if profile.consent_changed_at else ""
 
 
-def statement_by_post(person, profile) -> bool:
+def statement_by_post(person, profile, blocked=None) -> bool:
     """Whether an owner on the deed gets the periodic statement on paper:
     exactly when they get no statement email (``statement_by_email``). One
     channel per person, never both (0.86.0)."""
-    return not statement_by_email(person, profile)
+    return not statement_by_email(person, profile, blocked)
 
 
 def email_on_file(person) -> str:
@@ -4938,7 +4991,7 @@ def email_on_file(person) -> str:
     return (person.email or "").strip().lower()
 
 
-def statement_by_email(person, profile) -> bool:
+def statement_by_email(person, profile, blocked=None) -> bool:
     """Whether someone gets the periodic statement email: the delivery
     choice email (D44 consent) and an email on file (``email_on_file``),
     login or not (D-NOLOGIN, owner 2026-12-17: send as little as possible by
@@ -4946,14 +4999,22 @@ def statement_by_email(person, profile) -> bool:
     HO hasn't opted into email, then we should mail everything, including
     statements": an owner who chose mail or never answered gets the
     statement on paper; 0.86.0's "keep emailing until the association mails
-    statements" and D42's "email until they answer" are gone."""
-    return delivery_choice(profile) == EMAIL and bool(email_on_file(person))
+    statements" and D42's "email until they answer" are gone. While that
+    email does not accept mail (``comms.bounces.Blocked``, passed as
+    ``blocked`` where the caller loops) it comes on paper (D-REACH)."""
+    from comms.bounces import Blocked
+
+    email = email_on_file(person)
+    if delivery_choice(profile) != EMAIL or not email:
+        return False
+    return not (Blocked() if blocked is None else blocked)(person.pk, email)
 
 
 def statement_emailed_lots(lot_ids) -> set[int]:
     """Of ``lot_ids``, the homes where at least one current owner on the deed
     gets the statement email (the rule "one owner by email is enough",
     owner 2026-12-07). Internal: the caller checks ``mail.print``."""
+    from comms.bounces import Blocked
     from community.models import ContactProfile
 
     with system_access("paper statement recipients"):
@@ -4966,10 +5027,11 @@ def statement_emailed_lots(lot_ids) -> set[int]:
             p.person_id: p
             for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
         }
+    blocked = Blocked()
     return {
         own.lot_id
         for own in ownerships
-        if statement_by_email(own.person, profiles.get(own.person_id))
+        if statement_by_email(own.person, profiles.get(own.person_id), blocked)
     }
 
 
@@ -4980,6 +5042,7 @@ def paper_statement_lots() -> tuple[set[int], set[int], set[int]]:
     asks on every board page, and since 0.88.0 every owner without the email
     choice gets paper, so building each letter's address there grew with the
     community. Internal: the caller checks ``mail.print``."""
+    from comms.bounces import Blocked
     from community.models import ContactProfile
 
     with system_access("paper statement recipients"):
@@ -4989,14 +5052,15 @@ def paper_statement_lots() -> tuple[set[int], set[int], set[int]]:
             for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
         }
     paper, emailed, asked = set(), set(), set()
+    blocked = Blocked()
     for o in ownerships:
         profile = profiles.get(o.person_id)
-        if statement_by_post(o.person, profile):
+        if statement_by_post(o.person, profile, blocked):
             paper.add(o.lot_id)
             # D-PAPERFEE: this owner asked for a statement every period.
             if profile is not None and profile.statement_every_month:
                 asked.add(o.lot_id)
-        if statement_by_email(o.person, profile):
+        if statement_by_email(o.person, profile, blocked):
             emailed.add(o.lot_id)
     return paper, emailed, asked
 
@@ -5008,6 +5072,7 @@ def paper_statement_groups(lot_ids=None) -> list[dict]:
     former owners never).
     ``lot_ids`` limits it to those homes. Internal: the caller checks
     ``mail.print``. Returns dicts with lot, people (ids), names, address."""
+    from comms.bounces import Blocked
     from community.models import ContactProfile
 
     with system_access("paper statement recipients"):
@@ -5027,12 +5092,13 @@ def paper_statement_groups(lot_ids=None) -> list[dict]:
             olds.setdefault(pid, value)
     groups: dict[tuple, dict] = {}
     seen: set[tuple[int, int]] = set()
+    blocked = Blocked()
     for own in ownerships:
         person, lot = own.person, own.lot
         if (lot.pk, person.pk) in seen:
             continue
         seen.add((lot.pk, person.pk))
-        if not statement_by_post(person, profiles.get(person.pk)):
+        if not statement_by_post(person, profiles.get(person.pk), blocked):
             continue
         # Read for everyone above; a current owner of ``lot`` has not left it.
         address, _source = postal_address(

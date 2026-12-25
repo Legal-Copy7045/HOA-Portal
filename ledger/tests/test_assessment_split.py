@@ -334,8 +334,8 @@ def test_adoption_keeping_todays_amount_adopts_a_balanced_budget(w):
     assert reserve == 96000
     assert bv.summary(budget)["balanced"]
     assert budget.versions.get(number=1).reserve_cents == 96000
-    assert not AssessmentRate.objects.filter(budget=budget).exists()
-    assert dues.amount_for(2027, 1) == 10000
+    assert AssessmentRate.objects.get(budget=budget).amount_cents == 10000
+    assert dues.next_change() is None and dues.amount_for(2027, 1) == 10000
     event = AuditEvent.objects.filter(action="budget.reserve_synced").latest("pk")
     assert event.metadata["reserve_rest_cents"] == 96000 and event.metadata["kept"] is True
     s = budget_prep.assessment_split(budget)

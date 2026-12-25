@@ -268,6 +268,7 @@ PAGES: tuple[Page, ...] = (
     Page("decisions", ("Decisions waiting for you", "Approve for the board and show code")),
     Page("recovery_kit_restore", ("Restore from a recovery kit",)),
     Page("backup_restore", ("Restore from a backup",)),
+    Page("make_production", ("Make this the production site",)),
 )
 
 
@@ -329,8 +330,8 @@ def _steps(address: str, email: str, tag: str) -> list:
         step(
             "Open the link it shows. Under System administration choose **Restore from a recovery "
             "kit** (you need the kit and its passphrase), then **Restore from a backup** and pick "
-            "the newest off-site backup made before the server was lost. Then sign in again as "
-            "you always did."
+            "the newest off-site backup made before the server was lost. Sign in again and **Make "
+            "this the production site**, or owners get no email."
         ),
     ]
 

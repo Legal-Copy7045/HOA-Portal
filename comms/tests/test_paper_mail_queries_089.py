@@ -48,7 +48,8 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # D-MEETING-PREP manager +1: which automations are on. D-NOTICE-AUTO +1: whether the board
 # ever let the portal send its standard notices.
 # D-SWEEP-MONEY board +1: My items asks whether opening balances are still to be recorded.
-BUDGET = {"board": 222, "manager": 100}
+# D-REACH both +1: whether the mailing was mailed, so that a mailed letter keeps its names.
+BUDGET = {"board": 223, "manager": 101}
 
 
 @pytest.fixture(autouse=True)

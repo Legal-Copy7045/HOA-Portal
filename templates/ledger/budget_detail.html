@@ -17,6 +17,7 @@
   {% if auto_notice %}<p class="small" data-testid="auto-notice">{{ auto_notice }}</p>{% endif %}
   {% workflow_stages budget %}
   {% if historic_also %}<div class="alert info" data-testid="historic-also">{% icon "info" %}<span>Historic figures for this year are also available: <a href="{% url 'historic_budget' budget.fiscal_year %}">Historic budget FY{{ budget.fiscal_year }}</a> (from imported history, unaudited). This portal budget is the one that counts.</span></div>{% endif %}
+  {% if budget.notes and budget.status == "draft" %}<p class="small" data-testid="budget-notes">{{ budget.notes }}</p>{% endif %}
   {% include "ledger/_monthly_assessment.html" %}
   {% include "ledger/_assessment_split.html" with audience="board" %}
   {% if paper_homes %}<div class="alert info" data-testid="paper-notices">{% icon "paper-mail" %}<span>{{ paper_homes }} home{{ paper_homes|pluralize }} need{{ paper_homes|pluralize:"s," }} a paper copy of the notice. <a href="{% url 'paper_mail_new' %}?budget={{ budget.pk }}&amp;stage={% if budget.status == 'adopted' %}adopted{% else %}proposed{% endif %}">Prepare paper notices</a></span></div>{% endif %}

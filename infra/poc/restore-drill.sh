@@ -64,7 +64,10 @@ if [ "$FROM_OFFSITE" -eq 1 ]; then
     > "$SRC/MANIFEST.json" 2>/dev/null || rm -f "$SRC/MANIFEST.json"
 fi
 if [ -z "$SRC" ]; then
-  SRC="$(ls -1d "$BACKUP_ROOT"/*/ 2>/dev/null | sort | tail -1)" || SRC=""
+  # HMAC-SHA256 is written last: a folder without it is a backup that was cut off.
+  SRC="$(ls -1 "$BACKUP_ROOT"/*/HMAC-SHA256 2>/dev/null | sort | tail -1)" || SRC=""
+  SRC="${SRC%/HMAC-SHA256}"
+  [ -n "$SRC" ] || SRC="$(ls -1d "$BACKUP_ROOT"/*/ 2>/dev/null | sort | tail -1)" || SRC=""
 fi
 SRC="${SRC%/}"
 [ -n "$SRC" ] && [ -f "$SRC/db.dump.enc" ] || { echo "No backup found (looked in $BACKUP_ROOT)." >&2; exit 1; }

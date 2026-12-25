@@ -101,6 +101,7 @@ not_persona:
   backup_now_0520.yaml: server_or_deployment
   backup_signin_060.yaml: server_or_deployment
   safety_backup_offsite.yaml: server_or_deployment  # 0.186.0 the server script goes on when a safety backup is whole here but cannot go off-site; the restore pages and their roles are unchanged
+  recovery_728.yaml: server_or_deployment  # what the server does by itself; no page or role changes
   browser_ops_136.yaml: server_or_deployment
   clarity_mask_079.yaml: server_or_deployment
   clarity_signup.yaml: server_or_deployment
@@ -189,6 +190,7 @@ not_persona:
   catch_up_part38.yaml: server_or_deployment  # Catch-up part 38: ended pay codes, own-matter disposals and one-person steps; narrower than before, no new permission (documents/tests/test_catch_up_part38.py)
   catch_up_part39.yaml: server_or_deployment  # Catch-up part 39: vendor approvals, withheld records and server scripts; narrower than before, no new permission (operations/tests/test_catch_up_part39.py)
   catch_up_money.yaml: server_or_deployment  # Money points before launch: whose card, waits for opening balances, refund checks and late fees; narrower than before, no new permission (payments/tests/test_catch_up_650.py)
+  paid_checks_figures.yaml: server_or_deployment  # Checks the bank has paid and budget figures: corrections of what pages say, no new permission (ledger/tests/test_catch_up_714.py)
   check_asked.yaml: tooling  # D-CHECK-ASKED: the button that asks for the check, tested on each page in core/tests/test_check_asked.py
   sysadmin_dashboard.yaml: layout_or_wording  # D-SYSADMIN: presentation only; who opens each area is unchanged, tested in core/tests/test_sysadmin_dashboard.py and the URL matrix
   update_notes_141.yaml: layout_or_wording
@@ -211,5 +213,6 @@ not_persona:
   bank_taken_back_1225.yaml: tooling  # D-BANK-TAKEN-BACK: background checks reverse a returned bank payment; the returned payment walk (test_area_bank_payments.py) covers who sees it
   autopay_posted_late_1225.yaml: tooling  # D-AUTOPAY-LATE: the hourly charge run and one email; who may set up or stop autopay is unchanged
   refund_hold_1225.yaml: tooling  # D-REFUND-HOLD: how credit is applied; who asks for, approves and cancels a refund is unchanged
+  messages_reach_1225.yaml: tooling  # D-REACH: background sends (retries, the paper copy, held mail, who a letter names), each tested in its own area across the people it reaches; who may add people, open mail or mail letters is unchanged
   where_you_are_068.yaml: layout_or_wording
 baseline_b083: []
