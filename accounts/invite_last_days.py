@@ -87,11 +87,7 @@ def _passes_the_hold(invitation) -> bool:
     link would end the working one and never arrive."""
     from comms import mailhold
 
-    return (
-        not mailhold.active()
-        or mailhold.signups_open()
-        or mailhold.address_allowed(invitation.email)
-    )
+    return not mailhold.invitation_held(invitation.email)
 
 
 def _never_went(now) -> list[Invitation]:

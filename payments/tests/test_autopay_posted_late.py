@@ -349,13 +349,15 @@ def test_money_already_on_its_way_for_that_month_is_not_counted_twice(client, aw
     assert on(LATE + 1, lambda: autopay.posted_late_cents(aw["lot"].pk)) == {}
 
 
-@pytest.mark.parametrize("why", ["setup", "opening"])
+@pytest.mark.parametrize("why", ["setup", "opening", "paused"])
 def test_a_month_that_is_not_charged_now_is_asked_for(client, aw, on, monkeypatch, why):
     _enrol(client, aw)
     on(LATE, lambda: _post_dues(aw))
     assert on(LATE + 1, lambda: autopay.posted_late_cents(aw["lot"].pk))
     if why == "setup":
         monkeypatch.setattr(autopay, "_no_real_money", lambda: True)
+    elif why == "paused":
+        monkeypatch.setattr("payments.autopay_pause.paused", lambda: True)
     else:
         monkeypatch.setattr(opening_hold, "waiting_lot_ids", lambda: {aw["lot"].pk})
     assert on(LATE + 1, lambda: autopay.posted_late_cents(aw["lot"].pk)) == {}

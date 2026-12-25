@@ -3517,6 +3517,22 @@ def _account(account):
         return Account.objects.filter(pk=account).first()
 
 
+ON_HOLD_LINE = (
+    "Automatic payments are on hold right now, so this is not being paid automatically. If you "
+    "pay it yourself, it is not charged again."
+)
+
+
+@internal("autopay: nothing is charged now")
+def on_hold(lot_id: int) -> bool:
+    """Whether nothing is charged for this home whatever its set-up: the board paused every
+    automatic payment, a restore holds them, the opening balances are still to load, or
+    setup mode holds real money."""
+    from payments import autopay_pause, opening_hold
+
+    return autopay_pause.paused() or opening_hold.holds(lot_id) or _no_real_money()
+
+
 @internal("autopay statement")
 def describe_for_statement(account) -> str | None:
     """One sentence for the monthly statement email (an Account or its id):
@@ -3534,6 +3550,8 @@ def describe_for_statement(account) -> str | None:
             "Automatic payments are paused because a payment didn't go through. Please pay "
             "from My account and set up your payment method again to restart them."
         )
+    if on_hold(account.lot_id):
+        return ON_HOLD_LINE
     retry_on = _retry_on(st)
     if retry_on is not None:
         return (
@@ -3573,15 +3591,17 @@ def describe_for_statement(account) -> str | None:
 @internal("autopay statement")
 def statement_line(account) -> tuple[str, int] | None:
     """(``describe_for_statement``, what of the amount due now the owner still has to pay):
-    0 when automatic payments cover it; -1 when they can't be counted on now (paused, a
-    payment tried again, a review waiting), so everything due is asked for as before. None
+    0 when automatic payments cover it; -1 when they can't be counted on now (paused, on
+    hold, a payment tried again, a review waiting), so everything due is asked for as before. None
     when they are not set up."""
     account = _account(account)
     text = describe_for_statement(account)
     if text is None:
         return None
     st = state(account.pk)
-    if st.status == PAUSED or _retry_on(st) is not None or _waiting_review(account) is not None:
+    if text == ON_HOLD_LINE or st.status == PAUSED or _retry_on(st) is not None:
+        return text, -1
+    if _waiting_review(account) is not None:
         return text, -1
     short = shortfall(account.lot_id)
     if short is None:
@@ -3599,12 +3619,12 @@ def statement_line(account) -> tuple[str, int] | None:
 @internal("autopay retry")
 def retry_cents(lot_id: int) -> int:
     """What the second try of a failed automatic payment will pay in a few days (before
-    any fee); 0 when none is planned."""
+    any fee); 0 when none is planned or nothing is charged now."""
     account = _current_account(lot_id) if autopay_enabled() else None
     if account is None:
         return 0
     st = state(account.pk)
-    if st.status != ON or _retry_on(st) is None:
+    if st.status != ON or _retry_on(st) is None or on_hold(lot_id):
         return 0
     return _still_to_pay((st.last_failure or st.earlier_failure).attempt, st)
 
@@ -3635,9 +3655,7 @@ def posted_late_cents(lot_id: int) -> dict[str, int]:
     """{period: cents} of the months posted after their week, which automatic payments
     charge a few days after telling the payers. What they would charge, as
     ``_charge_posted_late`` has it: less credit and bank payments on their way, and
-    nothing while real money is held."""
-    from payments import opening_hold
-
+    nothing while they are on hold."""
     account = _current_account(lot_id) if autopay_enabled() else None
     if account is None:
         return {}
@@ -3645,7 +3663,7 @@ def posted_late_cents(lot_id: int) -> dict[str, int]:
     if st.status != ON or st.method is None:
         return {}
     late = _posted_late(account, st, _today())
-    if not late or _no_real_money() or lot_id in opening_hold.waiting_lot_ids():
+    if not late or on_hold(lot_id):
         return {}
     costs = {period: _late_cost(account, st, period)[0] for period, _due_on in late}
     return {period: cents for period, cents in costs.items() if cents >= flow.MIN_CENTS}

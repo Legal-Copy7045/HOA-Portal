@@ -113,7 +113,7 @@ def _deadline_words(req) -> str:
     if rule("arc.deemed_approval"):
         return (
             f"Decide by {day}. If the committee has not decided by then, the request is "
-            "approved without a vote."
+            "approved without a vote. A township permit it needs still has to be checked."
         )
     return f"Decide by {day}."
 

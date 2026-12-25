@@ -109,3 +109,34 @@ def test_a_yearly_payment_due_this_month_takes_all_the_credit(client, aw):
     _enrol_yearly(client, aw, "card")
     _when, base = _next_yearly(aw)
     assert base == 11 * MONTHLY
+
+
+@pytest.mark.parametrize(
+    ("where", "value"),
+    [("autopay_pause.paused", True), ("opening_hold.held", True), ("autopay._no_real_money", True)],
+    ids=["board_pause", "opening_balances", "setup_mode"],
+)
+def test_nothing_is_said_to_be_paid_while_every_charge_is_on_hold(
+    client, aw, monkeypatch, where, value
+):
+    _enrol(client, aw, "card")
+    _clear_other_charges(aw)
+    _post_dues(aw)
+    assert _line(aw).to_pay_cents == 0
+    monkeypatch.setattr(f"payments.{where}", lambda *a: value)
+    line = _line(aw)
+    assert line.to_pay_cents == MONTHLY and autopay.ON_HOLD_LINE in line.text
+    assert "will be paid automatically" not in line.text
+
+
+@pytest.mark.parametrize("paused", [True, False])
+def test_a_second_try_that_is_on_hold_is_asked_for(
+    client, aw, monkeypatch, django_capture_on_commit_callbacks, paused
+):
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    aw["fake"].outcomes[_events()[0].payment_method_id] = ["decline:insufficient_funds"]
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay.run()
+    monkeypatch.setattr("payments.autopay_pause.paused", lambda: paused)
+    assert autopay.retry_cents(aw["lot"].pk) == (0 if paused else MONTHLY)

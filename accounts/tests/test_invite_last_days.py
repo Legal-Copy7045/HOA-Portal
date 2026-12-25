@@ -218,3 +218,14 @@ def test_a_buyer_before_closing_still_gets_the_reminder(pat):
         )
     with _later(days=6):
         assert [i.person_id for i in invite_last_days.due()] == [pat.pk]
+
+
+def test_a_new_board_member_is_reminded_while_sign_ups_are_closed(pat, monkeypatch):
+    """Their invitation goes out then, so the reminder does too (D-GOLIVE-FIXES)."""
+    from comms import mailhold
+
+    monkeypatch.setattr(mailhold, "active", lambda: True)
+    monkeypatch.setattr(mailhold, "signups_open", lambda: False)
+    monkeypatch.setattr(mailhold, "waiting_addresses", lambda: {"pat@example.test"})
+    with _later(days=6):
+        assert [i.person_id for i in invite_last_days.due()] == [pat.pk]

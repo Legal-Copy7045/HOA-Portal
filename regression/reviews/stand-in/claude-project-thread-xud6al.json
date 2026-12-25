@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-xud6al",
- "reviewed_commit": "3be824fc7552ba59098f9aa39b700bc4802da355",
- "reviewed_at": "2026-12-25 17:27 UTC",
+ "reviewed_commit": "6956d34a7681253512d7a7270f0200357655d3f6",
+ "reviewed_at": "2026-12-25 17:33 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -239,6 +239,62 @@
    "title": "The setup manual still says the reminder email goes to owners with a login",
    "file": "docs/manual/sysadmin-setup.md",
    "line": 622,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "medium",
+   "title": "Statement emails say an automatic payment pays the bill, and drop how to pay, while every automatic payment is paused or waiting",
+   "file": "payments/autopay.py",
+   "line": 3584,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "Reminders and automatic collection wait for a month posted late that a board-wide pause keeps from being charged",
+   "file": "payments/autopay.py",
+   "line": 3648,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "The last-days invitation reminder skips a new board member or sysadmin whose invitation does pass the message hold",
+   "file": "accounts/invite_last_days.py",
+   "line": 85,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "medium",
+   "title": "While all automatic payments are paused or wait for the opening balances, statement emails say nothing is left to pay and drop the pay link",
+   "file": "payments/autopay.py",
+   "line": 3584,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "Reminders and collection steps still count on a month posted late or a second try while the board has paused all automatic payments",
+   "file": "payments/autopay.py",
+   "line": 3634,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "A board member or sysadmin invited before launch gets no last-days reminder, although their invitation passes the message hold",
+   "file": "accounts/invite_last_days.py",
+   "line": 85,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-904",
+   "severity": "info",
+   "title": "The vote emails say the request is approved without a vote at the deadline, also when a township permit keeps it waiting",
+   "file": "arc/review_emails.py",
+   "line": 113,
    "outcome": "fixed"
   }
  ]
