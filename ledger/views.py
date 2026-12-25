@@ -2151,6 +2151,10 @@ def resale_detail(request, pk):
                 resale.issue_problems(obj, request.user) if issuing or correcting else []
             ),
             "signs_as": resale.signatory(request.user) if issuing or correcting else None,
+            # What the certificate will state from the home's violation records,
+            # shown before Issue (rest review 12-25).
+            "on_file": resale.violations_on_file(obj.lot) if issuing or correcting else [],
+            "on_file_links": policy.can(request.user, "violation.view_all"),
             "correcting": correcting,
             "revisions": revisions,
             "current_revision": revisions[-1] if revisions else None,

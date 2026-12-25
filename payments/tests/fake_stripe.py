@@ -156,7 +156,9 @@ class FakeStripe:
             data = [
                 self._pi(pi)
                 for pi in self.intents.values()
-                if pi.get("customer") == params.get("customer") and pi.get("created", 0) >= since
+                # Without a customer, Stripe lists every payment (the catch-up after a restore).
+                if ("customer" not in params or pi.get("customer") == params.get("customer"))
+                and pi.get("created", 0) >= since
             ]
             return 200, {"data": data, "has_more": False}
         if method == "POST" and parts[:2] == ["v1", "payment_methods"] and parts[-1] == "detach":

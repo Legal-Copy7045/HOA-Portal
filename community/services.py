@@ -313,7 +313,12 @@ def record_ownership(
     ownership_type: str = OwnershipType.SOLE,
     actor,
     request: HttpRequest | None = None,
+    stays: bool = False,
 ) -> Ownership:
+    """``stays``: a transfer re-records an owner who was on the deed the day
+    before (adding a spouse, a trust). They never stopped owning, so their
+    delivery choice is kept and no welcome-after-sale letter goes to anyone
+    recorded with them that way (#706)."""
     _authorize(actor, "ownership.manage")
     _refuse_own_account(actor, lot, "record_ownership", request)
     if ownership_type not in OwnershipType.values:
@@ -325,7 +330,8 @@ def record_ownership(
             system_access("record_ownership"),
             _periods_change(lot.pk, actor=actor, request=request),
         ):
-            _reset_delivery_on_becoming_owner(person, actor=actor, request=request)
+            if not stays:
+                _reset_delivery_on_becoming_owner(person, actor=actor, request=request)
             account = _account_for(lot, start_date)
             _refuse_before_sale(account)
             ownership = Ownership.objects.create(
@@ -428,12 +434,48 @@ def _welcome_after_sale(ownership: Ownership) -> None:
         return
 
     def send():
+        # Not a sale when someone who owned the home before is on the deed
+        # with them (a spouse or a trust added by a transfer that keeps the
+        # owner, #706): read at commit, when everyone is recorded.
+        with system_access("welcome after sale"):
+            before = Ownership.objects.filter(
+                lot_id=ownership.lot_id, start_date__lt=ownership.start_date
+            ).values_list("person_id", flat=True)
+            household_stays = (
+                Ownership.objects.filter(
+                    lot_id=ownership.lot_id,
+                    start_date=ownership.start_date,
+                    person_id__in=list(before),
+                )
+                .exclude(person_id=ownership.person_id)
+                .exists()
+            )
+        if household_stays:
+            return
         try:
             welcome_letter.send_after_sale(person, lot)
         except Exception as exc:  # mail trouble never undoes the sale
             logger.warning("welcome.after_sale_failed", extra={"exc_type": type(exc).__name__})
 
     transaction.on_commit(send)
+
+
+def _open_turns_of_leavers() -> None:
+    """After a sale is saved: volunteer turns held by someone who can no
+    longer take part open again and the committee is told (#706). Never
+    undoes the sale; the daily volunteering run does the same."""
+    from core import features
+
+    if not features.enabled("volunteering"):
+        return
+    try:
+        from operations.volunteering import release_departed
+
+        release_departed()
+    except Exception as exc:
+        logger.warning(
+            "volunteer.release_after_sale_failed", extra={"exc_type": type(exc).__name__}
+        )
 
 
 def end_ownership(
@@ -473,6 +515,7 @@ def end_ownership(
         _sync_account_closing(ownership.account_id)
         if leaves and end_date <= today():
             _revoke_pay_codes(ownership.account_id, "owner_left", actor, request)
+            transaction.on_commit(_open_turns_of_leavers)
         _audit(
             "ownership.ended",
             actor=actor,
@@ -542,7 +585,22 @@ def transfer_lot(
                 raise CommunityError(str(exc)) from exc
             # 0.88.0: the owners' "Sale to a new owner" request closes.
             close_transfer_requests(lot, actor=actor, request=request)
+            # Review 12-25 (#706): the sellers' open ARC requests close, and an
+            # open violation notice waits for a notice of the buyer's own.
+            _close_sellers_matters(lot, transfer_date)
     return created
+
+
+def _close_sellers_matters(lot: Lot, transfer_date: datetime.date) -> None:
+    """What a sale leaves behind in architectural review and violations, taken
+    care of by the portal itself (each audited as a workflow step, with ids
+    only): nothing is approved for a former owner, and the buyer is never held
+    to a notice in the seller's name."""
+    from arc import services as arc_services
+    from compliance import services as compliance_services
+
+    arc_services.close_for_sale(lot, sold_on=transfer_date)
+    compliance_services.home_sold(lot)
 
 
 def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request):
@@ -607,6 +665,7 @@ def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request)
                 ownership_type=ownership_type,
                 actor=actor,
                 request=request,
+                stays=person.pk in continuing,
             )
             for person in new_owners
         ]
@@ -4078,6 +4137,30 @@ def set_ownership_type(
     return ownership
 
 
+def _person_for_change(change, *, actor, request) -> Person:
+    """The person an approved request adds: the one already on record with
+    this email and name (a spouse who signs in as a household member, say),
+    else a new record. Without this a second record held the ownership and
+    their login never became an owner (review 2026-12-25, issue 705). Only
+    when exactly one such person exists; the requester is told nothing about
+    whose address it is."""
+    from community.register_import import same_person_name
+
+    email = (change.email or "").strip()
+    if email:
+        found = [
+            p
+            for p in Person.objects.filter(
+                Q(email__iexact=email) | Q(user__email__iexact=email), merged_into__isnull=True
+            ).distinct()
+            if same_person_name(change.name, p.display_name)
+            or same_person_name(change.name, p.legal_name)
+        ]
+        if len(found) == 1:
+            return found[0]
+    return record_person(display_name=change.name, email=change.email, actor=actor, request=request)
+
+
 def _approve_owner_change(change, account: Account, *, actor, request):
     """Make an approved deed change through the ownership services. Returns
     the person added, if any."""
@@ -4091,9 +4174,13 @@ def _approve_owner_change(change, account: Account, *, actor, request):
                 "The deed is dated before this account began: record this owner from the"
                 " home's page (Owners), where an earlier date is handled."
             )
-        person = record_person(
-            display_name=change.name, email=change.email, actor=actor, request=request
-        )
+        person = _person_for_change(change, actor=actor, request=request)
+        # Someone who becomes an owner is not kept as this home's contact
+        # (as a transfer does): their access now comes from the ownership.
+        for contact in AccountContact.objects.filter(
+            account=account, person=person, end_date__isnull=True
+        ):
+            end_account_contact(contact, actor=actor, request=request)
         added = record_ownership(
             person=person,
             lot=account.lot,
@@ -4210,9 +4297,7 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
                 )
             elif change.action == AccountChangeAction.ADD:
                 _refuse_own_owner_change(change, actor)
-                person = record_person(
-                    display_name=change.name, email=change.email, actor=actor, request=request
-                )
+                person = _person_for_change(change, actor=actor, request=request)
                 add_account_contact(
                     account, person=person, kind=change.kind, actor=actor, request=request
                 )

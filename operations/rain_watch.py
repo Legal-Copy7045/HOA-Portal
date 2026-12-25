@@ -7,7 +7,8 @@ helper): yesterday's hours from the historic service and today's rain so far
 from the current reading, in the community's time zone and never a forecast.
 That is four reads a day of the key's 10,000 a month. When a day's rain is
 over a plan's amount (Declaration Exhibit C: "after every run-off event > 1
-inch of rain"), an after-storm inspection is opened for that plan, due
+inch of rain"), or yesterday's and today's together are (one storm that ran
+over midnight), an after-storm inspection is opened for that plan, due
 ``rain_days`` after the rain, and the plan's assignee (else the board) is told
 by email with the due date; it waits in their My items until filed. Nothing is
 sent about anyone; only the community's location, rounded to about a
@@ -113,9 +114,68 @@ def daily_hundredths(
     return {day: hundredths(total) for day, total in days.items()}
 
 
+# Days the watch did not run (the server or the weather service was down) are
+# read from the historic service on the next run, this many days back at most.
+CATCH_UP_DAYS = 5
+
+
+def _missed_days(code: str, today: _dt.date) -> list[_dt.date]:
+    """The days before yesterday with no total kept for this place, once the
+    watch has run here at all (a new place has no past to make up)."""
+    from operations.inspection_models import RainReading
+
+    yesterday = today - _dt.timedelta(days=1)
+    start = yesterday - _dt.timedelta(days=CATCH_UP_DAYS)
+    kept = set(
+        RainReading.objects.filter(station=code, day__lt=yesterday).values_list("day", flat=True)
+    )
+    if not kept:
+        return []
+    start = max(start, min(kept))
+    days = [start + _dt.timedelta(days=n) for n in range((yesterday - start).days)]
+    return [day for day in days if day not in kept]
+
+
+def _catch_up(loc, code: str, today: _dt.date) -> dict[_dt.date, int]:
+    """Rain on the days missed since the last run, each read in full or left
+    for the next run."""
+    out: dict[_dt.date, int] = {}
+    for day in _missed_days(code, today):
+        try:
+            hours = weather.past_hours(day, loc)
+        except weather.WeatherError:
+            log.warning("Rain watch: a missed day could not be read; the next run tries again")
+            break
+        if _whole_day(hours, day):
+            out[day] = daily_hundredths(hours).get(day, 0)
+    return out
+
+
+def _two_days(plan, day: _dt.date, totals: dict, code: str) -> bool:
+    """One storm over midnight: neither day passes the plan's amount alone,
+    the two together do. Opened for ``day`` (the second), once: not when the
+    day before already has its own after-storm inspection."""
+    from operations.inspection_models import Inspection, Reason
+
+    before = day - _dt.timedelta(days=1)
+    if before not in totals or day not in totals or not totals[day] or not totals[before]:
+        return False
+    if max(totals[day], totals[before]) > plan.rain_hundredths:
+        return False
+    both = totals[day] + totals[before]
+    if both <= plan.rain_hundredths:
+        return False
+    if Inspection.objects.filter(
+        plan=plan, reason=Reason.STORM, storm_on=before, started_by__isnull=True
+    ).exists():
+        return False
+    return _open_storm(plan, day, both, code)
+
+
 def check(today: _dt.date | None = None) -> int:
-    """Read yesterday and today, keep the totals, open after-storm
-    inspections where a plan's amount was passed. Returns how many opened."""
+    """Read yesterday and today (and the days missed since the last run), keep
+    the totals, open after-storm inspections where a plan's amount was passed.
+    Returns how many opened."""
     from operations.inspection_models import InspectionPlan, RainReading
 
     loc = location()
@@ -125,8 +185,9 @@ def check(today: _dt.date | None = None) -> int:
     today = today or timezone.localdate()
     totals = rain_by_day(loc, today)
     code = place_key(loc)
+    totals = {**_catch_up(loc, code, today), **totals}
     opened = 0
-    for day in (today - _dt.timedelta(days=1), today):
+    for day in sorted(totals):
         if day not in totals:
             continue  # not read: keep what was there, open nothing
         amount = totals[day]
@@ -134,10 +195,15 @@ def check(today: _dt.date | None = None) -> int:
             station=code, day=day, defaults={"hundredths": amount, "read_at": timezone.now()}
         )
         _refresh_drafts(day, amount, code)
+        storm = False
         for plan in plans:
-            if amount > plan.rain_hundredths and _open_storm(plan, day, amount, code):
+            if amount > plan.rain_hundredths:
+                storm = True
+                opened += _open_storm(plan, day, amount, code)
+            elif _two_days(plan, day, totals, code):
+                storm = True
                 opened += 1
-        if any(amount > plan.rain_hundredths for plan in plans):
+        if storm:
             _ask_helpers(day)
     return opened
 

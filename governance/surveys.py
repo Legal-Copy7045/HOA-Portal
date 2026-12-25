@@ -37,7 +37,6 @@ from core.site_name import short_name
 from core.text import single_line
 from governance.models import (
     TEXT_ANSWER_MAX,
-    CommitteeMembership,
     QuestionKind,
     Survey,
     SurveyAnswer,
@@ -79,11 +78,9 @@ def audience_people(survey: Survey) -> set[int]:
     contacts may read a residents survey but are not asked to answer)."""
     if survey.audience == SurveyAudience.COMMITTEE:
         with system_access("survey audience"):
-            return set(
-                CommitteeMembership.objects.filter(committee_id=survey.committee_id)
-                .active()
-                .values_list("person_id", flat=True)
-            )
+            # A member who sold their home is no longer asked (#706), as
+            # ``in_audience`` already refuses them.
+            return policy.serving_committee_people(survey.committee_id)
     with system_access("survey audience"):
         people = set(Ownership.objects.active().values_list("person_id", flat=True))
         if survey.audience == SurveyAudience.RESIDENTS:

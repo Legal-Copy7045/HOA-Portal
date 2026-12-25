@@ -100,9 +100,14 @@ def board_agenda(timestamp: int) -> int:
     """D124: close written consents past their deadline (a lapsed one moves
     to the next board meeting) and feed the agenda from its approval sources
     and the governance calendar."""
+    from core.job_parts import Parts
     from governance import agenda, packet_notice
 
-    closed = agenda.close_due()
-    reminded = agenda.send_reminders()
-    told = packet_notice.send_due()  # D197: the board packet is ready
-    return closed + reminded + told + agenda.sync_sources()
+    # Each part on its own, so one that raises never holds up the others.
+    parts = Parts("board_agenda")
+    closed = parts.run("close", agenda.close_due)
+    reminded = parts.run("remind", agenda.send_reminders)
+    told = parts.run("packet", packet_notice.send_due)  # D197: the board packet is ready
+    synced = parts.run("sync", agenda.sync_sources)
+    parts.finish()
+    return closed + reminded + told + synced

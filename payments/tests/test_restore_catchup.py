@@ -1,0 +1,212 @@
+"""After a restore from a backup the portal has forgotten the payments made
+since it (review 2026-12-25, core/restored.py, payments/restore_catchup.py):
+automatic payments charge nothing new and nobody is chased until it has asked
+the payment service what was paid. With nothing missing the jobs resume by
+themselves; otherwise the board gets the list and a sysadmin resumes them.
+
+The "restore" here is a rollback to a savepoint taken where the backup was,
+then the mark ``restore-portal.sh`` leaves. A fake stands in for the payment
+service: nothing reaches the network."""
+
+import datetime
+import time
+from unittest import mock
+
+import pytest
+from django.core import mail
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.models import AuditEvent
+from comms.models import BoardNotice
+from community.models import Role
+from community.tests.factories import make_member
+from core import environment, restored
+from core.scoping import system_access
+from payments import autopay, autopay_pause, restore_catchup
+from payments.models import AutopayAttempt, StripePayment
+from payments.tests.test_autopay import _enrol, _intent_posts, _post_dues
+
+pytestmark = pytest.mark.django_db
+
+URL = reverse("backup_restore")
+
+
+def _stamp(hours_ago: int = 30) -> str:
+    """A backup's name, as backup.sh writes it (UTC, to the minute)."""
+    return (timezone.now() - datetime.timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H%MZ")
+
+
+def _notices() -> list[str]:
+    """What the board was told: emails that went, then notices still waiting."""
+    waiting = BoardNotice.objects.exclude(subject="").order_by("id")
+    return [m.subject for m in mail.outbox] + [n.subject for n in waiting]
+
+
+def _told(subject: str) -> list:
+    return [m for m in mail.outbox if subject in m.subject]
+
+
+def _mfa(client, user):
+    client.force_login(user)
+    session = client.session
+    session["account_authentication_methods"] = [
+        {"method": "mfa", "type": "totp", "at": time.time(), "reauthenticated": True}
+    ]
+    session.save()
+
+
+@pytest.fixture
+def lost_charge(client, aw, django_capture_on_commit_callbacks):
+    """The month's automatic payment was taken after the backup, then the
+    backup was restored more than a day later."""
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    backup = transaction.savepoint()  # the nightly backup, before the due day's run
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay.run()
+    assert len(_intent_posts(aw["fake"])) == 1  # the owner's card was charged
+    transaction.savepoint_rollback(backup)  # Restore from a backup
+    aw["fake"].idempotent.clear()  # over 24 hours later: the same key is a new charge
+    with system_access("t"):
+        assert AutopayAttempt.objects.count() == 0  # the portal has forgotten the charge
+    restored.mark(_stamp())  # restore-portal.sh: manage.py mark_restored
+    mail.outbox.clear()  # the receipt of the payment the restore forgot
+    return aw
+
+
+def test_a_restore_older_than_a_day_never_charges_the_month_again(
+    lost_charge, django_capture_on_commit_callbacks
+):
+    aw = lost_charge
+    assert autopay_pause.paused() and autopay_pause.paused_now()
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay.charge_due(aw["due"] + datetime.timedelta(days=2))
+        autopay.run()
+    charges = _intent_posts(aw["fake"])
+    assert len(charges) == 1, f"the card was charged {len(charges)} times for one month"
+
+
+def test_a_missing_payment_is_listed_for_the_board_and_the_hold_stays(
+    lost_charge, django_capture_on_commit_callbacks
+):
+    aw = lost_charge
+    with django_capture_on_commit_callbacks(execute=True):
+        assert restore_catchup.run() == "missing"
+        assert restore_catchup.run() == "missing"  # the next quarter hour
+    assert restored.holding_now()
+    sent = _told("Restored from a backup: 1 online payment(s) to record again")
+    assert sent and len(mail.outbox) == len(sent)  # told once, not every quarter hour
+    assert len({tuple(m.to) for m in sent}) == len(sent)
+    body = sent[0].body
+    assert "1 Alpha Way" in body and "$206.00" in body  # with the card surcharge
+    assert "Resume automatic jobs" in body
+    told = AuditEvent.objects.filter(action=restored.MISSING_TOLD)
+    assert [e.metadata["missing"] for e in told] == [1]  # once, a count only
+    with system_access("t"):
+        assert StripePayment.objects.count() == 0  # nothing was recorded by a guess
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay.charge_due(aw["due"] + datetime.timedelta(days=2))
+    assert len(_intent_posts(aw["fake"])) == 1
+
+
+def test_with_no_payment_missing_the_jobs_resume_by_themselves(
+    client, aw, django_capture_on_commit_callbacks
+):
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    restored.mark(_stamp(hours_ago=3))  # restored before the due day's run
+    assert environment.paused("autopay") and environment.paused("courtesy_reminders")
+    with django_capture_on_commit_callbacks(execute=True):
+        assert restore_catchup.run() == "resumed"
+    assert not restored.holding_now() and not environment.paused("autopay")
+    assert _told("Restored from a backup: no payment was lost")
+    event = AuditEvent.objects.get(action=restored.RESUMED)
+    assert event.actor is None
+    assert event.metadata["missing"] == 0 and event.metadata["by_person"] is False
+    with django_capture_on_commit_callbacks(execute=True):
+        assert restore_catchup.run() == ""  # nothing held any more
+        autopay.run()
+    assert len(_intent_posts(aw["fake"])) == 1  # the month is charged, once
+
+
+def test_the_hold_stays_while_the_payment_service_cannot_be_asked(lost_charge):
+    from payments import stripe_api
+
+    with mock.patch.object(
+        stripe_api, "list_payment_intents", side_effect=stripe_api.StripeError(503, "down")
+    ):
+        assert restore_catchup.run() == "waiting"
+    assert restored.holding_now() and _notices() == []
+
+
+def test_a_community_without_online_payments_resumes_at_once(db):
+    restored.mark(_stamp())
+    assert restored.holding_now()
+    assert restore_catchup.run() == "resumed"
+    assert not restored.holding_now()
+    assert _notices() == ["Restored from a backup: automatic jobs are running again"]
+
+
+def test_late_fees_and_unfinished_sends_wait_too(aw, monkeypatch):
+    from comms import tasks as comms_tasks
+    from ledger import tasks as ledger_tasks
+
+    restored.mark(_stamp())
+    posted, resumed = [], []
+    monkeypatch.setattr(ledger_tasks, "rule", lambda key: True)
+    monkeypatch.setattr("ledger.late_fee_auto.run", lambda: posted.append(1) or 1)
+    monkeypatch.setattr("comms.service_send.resume_stalled", lambda: resumed.append(1) or 1)
+    assert ledger_tasks.late_fees(0) == 0 and posted == []
+    assert comms_tasks.resume_print_mail_sends(0) == 0 and resumed == []
+    restored.resume()
+    assert ledger_tasks.late_fees(0) == 1
+    assert comms_tasks.resume_print_mail_sends(0) == 1
+
+
+def test_only_a_sysadmin_resumes_and_the_board_is_told_what_is_still_missing(
+    client, lost_charge, django_capture_on_commit_callbacks
+):
+    aw = lost_charge
+    with pytest.raises(PermissionDenied):
+        restore_catchup.resume_by_person(aw["owner"])
+    with pytest.raises(PermissionDenied):
+        restore_catchup.resume_by_person(aw["board"])
+    _mfa(client, aw["board"])
+    assert client.post(URL, {"action": "resume_jobs"}).status_code == 403
+    assert restored.holding_now()
+
+    admin = make_member(roles=[Role.SYSADMIN])
+    _mfa(client, admin)
+    page = client.get(URL)
+    assert page.status_code == 200
+    assert "This portal was restored from the backup of" in page.content.decode()
+    assert "Resume automatic jobs" in page.content.decode()
+    assert "Stripe" not in page.content.decode().split('id="what-happens"')[0]
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client.post(URL, {"action": "resume_jobs"}, follow=True)
+    assert "1 online payment(s) made since the backup are still not recorded" in (
+        response.content.decode()
+    )
+    assert not restored.holding_now()
+    event = AuditEvent.objects.get(action=restored.RESUMED)
+    assert event.actor == admin
+    assert event.metadata["missing"] == 1 and event.metadata["by_person"] is True
+    assert "After the restore" not in client.get(URL).content.decode()
+    assert _told("Restored from a backup: automatic jobs were resumed")
+
+
+def test_the_mark_command_takes_only_a_backup_stamp():
+    from django.core.management import CommandError, call_command
+
+    with pytest.raises(CommandError):
+        call_command("mark_restored", backup="../../etc/passwd")
+    assert not restored.holding_now()
+    call_command("mark_restored", backup="2026-12-24T0715Z")
+    mark = restored.pending_now()
+    assert mark.backup == "2026-12-24T0715Z"
+    assert mark.backup_at == datetime.datetime(2026, 12, 24, 7, 15, tzinfo=datetime.UTC)
+    event = AuditEvent.objects.get(action=restored.MARKED)
+    assert event.metadata == {"backup": "2026-12-24T0715Z"}  # nothing personal

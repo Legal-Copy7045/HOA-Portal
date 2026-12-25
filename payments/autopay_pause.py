@@ -61,9 +61,20 @@ def _row():
 def paused() -> bool:
     """Every automatic payment is paused."""
     try:
-        return bool(request_cache.remember("autopay.pause_all", _row).paused)
+        if request_cache.remember("autopay.pause_all", _row).paused:
+            return True
     except Exception:  # unreadable (a migration pending): charge nothing
         return True
+    return _restored()
+
+
+def _restored() -> bool:
+    """Right after a restore from a backup nothing new is charged until the
+    portal knows what was paid since (``core.restored``): the restored
+    records have forgotten those payments."""
+    from core import restored
+
+    return restored.holding_now()
 
 
 @contextlib.contextmanager
@@ -77,14 +88,14 @@ def sending():
 
     with transaction.atomic():
         row = AutopayPauseAll.objects.select_for_update().get(pk=AutopayPauseAll.get().pk)
-        yield not row.paused
+        yield not row.paused and not _restored()
 
 
 def paused_now() -> bool:
     """``paused`` read from the database, for a run already under way."""
     from payments.models import AutopayPauseAll
 
-    return AutopayPauseAll.objects.filter(paused=True).exists()
+    return AutopayPauseAll.objects.filter(paused=True).exists() or _restored()
 
 
 def state():

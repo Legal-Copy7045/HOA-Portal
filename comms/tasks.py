@@ -317,8 +317,10 @@ def resume_held_mail(timestamp: int) -> int:
     """Re-queue an unfinished release, then discard held messages kept over
     60 days (``mailhold_release.expire_old``, review 0.85.0 L3)."""
     from comms import mailhold_release
+    from core import restored
 
-    queued = mailhold_release.resume_stalled()
+    # After a restore, what the backup still had as unfinished may have gone already.
+    queued = 0 if restored.holding() else mailhold_release.resume_stalled()
     return queued + mailhold_release.expire_old()
 
 
@@ -353,7 +355,10 @@ def owner_notices(timestamp: int) -> int:
 def resume_print_mail_sends(timestamp: int) -> int:
     """Queue again the print-and-mail sends a stopped worker left unfinished."""
     from comms import service_send
+    from core import restored
 
+    if restored.holding():  # after a restore: a letter the backup had as unsent may be mailed
+        return 0
     return service_send.resume_stalled()
 
 
@@ -392,5 +397,8 @@ def after_commit_sends(timestamp: int) -> int:
     recovery alerts among them, and the board notices that have not gone yet
     (comms/board_notice.py, catch-up #290)."""
     from comms import after_commit, board_notice
+    from core import restored
 
-    return after_commit.sweep() + board_notice.sweep()
+    # After a restore the owners' sends wait; the board's own notices still go.
+    owners = 0 if restored.holding() else after_commit.sweep()
+    return owners + board_notice.sweep()

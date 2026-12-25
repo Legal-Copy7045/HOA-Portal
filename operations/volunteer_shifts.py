@@ -732,12 +732,17 @@ def send_reminders(today) -> int:
         days_to = (s.day - today).days
         # The day is part of the key: a shift moved to another day reminds again.
         key = f"{s.pk}:{s.day.isoformat()}"
-        for ahead, words in ((7, "in a week"), (1, "tomorrow")):
-            if days_to == ahead and people and vol._once(a, None, f"shift_{ahead}d:{key}"):
+        # A morning's run that was missed is made up on the next (vol.REMINDER_WINDOWS).
+        for ahead in (7, 1):
+            if (
+                vol.reminder_due(days_to) == ahead
+                and people
+                and vol._once(a, None, f"shift_{ahead}d:{key}")
+            ):
                 url = _page(s)
                 vol._send(
                     vol._emails_of(p.person_id for p in people),
-                    f"Your shift is {words}: {a.title}",
+                    f"Your shift is {vol.starts_words(days_to)}: {a.title}",
                     f"{when(s)}{_label(s)}."
                     + (f" Where: {a.places}." if a.places else "")
                     + " If you can't make it, sign in to say so.",

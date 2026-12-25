@@ -111,6 +111,10 @@ def violation_detail(request, pk):
     actions = [t for t in services.VIOLATION.available(v, request.user) if t.action != "respond"]
     # Own matters (D65): a notice about one's own home reads as the owner's.
     own = conflicts.page_context(request.user, v, services.VIOLATION)
+    # A former owner reads the notice as it stood when they left (#706).
+    history = services.history_for(request.user, v)
+    photos = _photos(v, request.user)
+    v = services.as_it_stood(request.user, v, history)
     return render(
         request,
         "compliance/detail.html",
@@ -118,12 +122,12 @@ def violation_detail(request, pk):
             **own,
             "obj": v,
             "actions": actions,
-            "history": services.VIOLATION.history(v),
+            "history": history,
             "action_url_name": "violation_action",
             # Owners see only their own written responses, never an earlier
             # owner's (review A4); the board sees them all.
             "responses": v.responses.for_user(request.user),
-            "photos": _photos(v),
+            "photos": photos,
             # 0.91.0 (D204): put it on the board agenda, where the board decides it.
             "put_agenda": record_sources.put_offer(request.user, "violation", v),
             "can_respond": any(
@@ -138,10 +142,14 @@ def violation_detail(request, pk):
     )
 
 
-def _photos(v):
+def _photos(v, user):
     from documents.services import scan_allows_download
 
-    files = list(attachments.attachments_for(v))
+    files = [
+        f
+        for f in attachments.attachments_for(v)
+        if services.in_readers_time(user, v, f.uploaded_at)
+    ]
     for f in files:
         f.thumbnail = f.content_type.startswith("image/") and scan_allows_download(
             attachments.current_scan(f)
@@ -234,11 +242,20 @@ def violation_photo(request, pk):
 
 @login_required
 def violation_file(request, pk, file_id):
-    return attachments.serve(request, _get(request, pk), file_id)
+    v = _get(request, pk)
+    # A former owner opens only the files from their own time (#706).
+    later = [
+        f.pk
+        for f in attachments.attachments_for(v)
+        if not services.in_readers_time(request.user, v, f.uploaded_at)
+    ]
+    return attachments.serve(request, v, file_id, exclude_ids=later)
 
 
 @login_required
 def violation_letter(request, pk):
     v = _get(request, pk)
     record_event("violation.letter_downloaded", request=request, actor=request.user, target=v)
-    return attachments.pdf_response(services.notice_letter(v), f"violation-notice-{v.pk}.pdf")
+    return attachments.pdf_response(
+        services.notice_letter(v, reader=request.user), f"violation-notice-{v.pk}.pdf"
+    )

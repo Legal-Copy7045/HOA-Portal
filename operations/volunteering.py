@@ -961,6 +961,73 @@ def assignable_people(activity) -> list:
     )
 
 
+LEFT_NOTE = "No longer takes part (home sold or login off)"
+
+
+def release_departed(today=None) -> int:
+    """Open again every coming or running turn whose holder can no longer take
+    part (they sold their home, or their login is off): the seller can't back
+    out or mark it done, so the week would sit "Taken" until it was missed
+    (#706). The backup list is asked as for a back-out and the people who run
+    the activity get one line. Called when an ownership ends and by the daily
+    run, so a sale recorded for a later day is picked up on that day."""
+    today = today or timezone.localdate()
+    with system_access("volunteering: turns held by people who left"):
+        held = list(
+            VolunteerTurn.objects.filter(
+                holder__isnull=False,
+                ends_on__gte=today,
+                activity__kind=ActivityKind.TURNS,
+                activity__state__in=(ActivityState.OPEN, ActivityState.CLOSED),
+            )
+            .exclude(pk__in=VolunteerDone.objects.values_list("turn_id", flat=True))
+            .select_related("holder__user")
+        )
+    opened = 0
+    for row in held:
+        if _person_takes_part(row.holder):
+            continue
+        with transaction.atomic(), system_access("volunteering: open a turn its holder left"):
+            turn = _locked_turn(row)
+            if turn.holder_id != row.holder_id:
+                continue
+            left_user = row.holder.user
+            if left_user is not None:
+                # The record's "by" is the person whose leaving opened it.
+                _change(
+                    turn,
+                    action=TurnAction.CLEARED,
+                    holder_id=None,
+                    actor=left_user,
+                    note=LEFT_NOTE,
+                )
+            else:
+                turn.holder_id = None
+                turn.save(update_fields=["holder"])
+            _end_swaps_for(turn, SwapState.WITHDRAWN, SYSTEM)
+            transaction.on_commit(lambda turn=turn: _tell_holder_left(turn))
+        _audit_turn("volunteer.turn_opened_holder_left", turn, None, None)
+        opened += 1
+    return opened
+
+
+def _tell_holder_left(turn) -> None:
+    activity = turn.activity
+    if activity.state == ActivityState.OPEN:
+        _tell_backups_open(turn)
+    url = link("volunteer_manage", activity.pk)
+    _send(
+        runner_emails(activity),
+        f"A turn is open again: {activity.title}, {_when(turn)}",
+        "The volunteer who had this turn no longer takes part (their home was sold or "
+        "their login is off), so the turn is open again."
+        + (" The backup list was asked." if activity.state == ActivityState.OPEN else "")
+        + " If nobody takes it, a committee member covers it.",
+        url,
+        {url: "See the turn"},
+    )
+
+
 # --- Swaps -------------------------------------------------------------------------------------
 
 
@@ -1482,11 +1549,9 @@ def runner_emails(activity) -> list[str]:
         from community.services import board_emails
 
         return board_emails()
-    from governance.models import CommitteeMembership
-
     with system_access("volunteering: the committee members who run it"):
-        ids = CommitteeMembership.objects.active().filter(committee_id=activity.committee_id)
-        return _emails_of(ids.values_list("person_id", flat=True))
+        # Only members who still own a home or sit on the board (#706).
+        return _emails_of(policy.serving_committee_people(activity.committee_id))
 
 
 def _when(turn) -> str:
@@ -1648,6 +1713,29 @@ def _record_notice(activity, turn, kind) -> bool:
         return False
 
 
+# A reminder missed on its morning (the server was off or restarting when the
+# daily run was due) still goes on the next run, once, while it is of use: the
+# week-ahead one for two more days, the day-ahead one on the day itself.
+REMINDER_WINDOWS = ((7, 5), (1, 0))
+
+
+def reminder_due(days_to: int) -> int | None:
+    """Which reminder (7 or 1 days ahead) fits ``days_to`` days before the day."""
+    for ahead, last in REMINDER_WINDOWS:
+        if last <= days_to <= ahead:
+            return ahead
+    return None
+
+
+def starts_words(days_to: int) -> str:
+    """When it starts in words (today, tomorrow, in a week, in 6 days), by the real distance."""
+    if days_to <= 0:
+        return "today"
+    if days_to == 1:
+        return "tomorrow"
+    return "in a week" if days_to == 7 else f"in {days_to} days"
+
+
 def send_reminders(today=None, *, again: bool = False) -> int:
     """The daily run (``again``: a later try the same morning). Raises
     ``MailNotSent`` at its end when the mail service failed for some: those are not
@@ -1679,6 +1767,7 @@ def _send_reminders(today=None) -> int:
     today = today or timezone.localdate()
     sent = 0
     expire_swaps()
+    release_departed(today)
     # Closed sign-up still has its holders' turns to remind about; only open
     # activities invite people to take an open turn.
     for activity in VolunteerActivity.objects.filter(
@@ -1692,12 +1781,11 @@ def _send_reminders(today=None) -> int:
             url = link("volunteer_turn", turn.pk)
             if turn.holder_id is not None:
                 for ahead, kind in ((7, "week_before"), (1, "day_before")):
-                    if days_to == ahead and _once(activity, turn, kind):
-                        when = "a week" if ahead == 7 else "tomorrow"
+                    if reminder_due(days_to) == ahead and _once(activity, turn, kind):
                         _send(
                             _emails_of([turn.holder_id]),
                             f"Your turn: {activity.title}, {_when(turn)}",
-                            f"Your turn starts {'in ' if ahead == 7 else ''}{when}. Mark it "
+                            f"Your turn starts {starts_words(days_to)}. Mark it "
                             "done with a photo when you finish. "
                             + (
                                 "Can't do it? Offer a swap."

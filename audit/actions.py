@@ -1427,6 +1427,22 @@ _SPECS = [
     _spec("system.auto_install_refused", "Automatic release installs refused", "stage"),
     _spec("backup.files_exported", "File store exported (backup)", "count"),
     _spec("backup.files_imported", "File store imported (restore)", "count", "overwrite", "failed"),
+    # After a restore from a backup (core/restored.py): the jobs that charge or
+    # chase people wait until the payments made since the backup are known.
+    _spec("system.restore_marked", "Restored from a backup: automatic jobs held", "backup"),
+    _spec(
+        "system.restore_payments_missing",
+        "Payments made since the restored backup are not in the portal",
+        "backup",
+        "missing",
+    ),
+    _spec(
+        "system.restore_jobs_resumed",
+        "Automatic jobs resumed after a restore",
+        "backup",
+        "missing",
+        "by_person",
+    ),
     _spec("feature.switched", "Feature switched on or off", "feature", "enabled", "people"),
     _spec(
         "feature.switch_proposed",
@@ -2666,6 +2682,12 @@ _SPECS = [
     ),
     _spec("volunteer.turn_taken", "Volunteer took a turn", "activity_id", "turn_id"),
     _spec("volunteer.turn_backed_out", "Volunteer backed out of a turn", "activity_id", "turn_id"),
+    _spec(
+        "volunteer.turn_opened_holder_left",
+        "Volunteer turn opened again: its holder no longer takes part",
+        "activity_id",
+        "turn_id",
+    ),
     _spec(
         "volunteer.turn_assigned",
         "Committee assigned or cleared a volunteer turn",

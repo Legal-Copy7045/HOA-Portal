@@ -10,15 +10,30 @@ def arc_deemed_approvals(timestamp: int) -> int:
     """Deemed approvals, then (owner 2026-12-01) requests sent back and not
     resubmitted in time close as withdrawn, and requests too few people may
     decide go onto the next board meeting's agenda."""
-    from arc.services import lapse_unresubmitted, refer_short_requests, settle_returns
-
-    settle_returns()  # owner 2026-12-14: one return vote sends it back (before deemed)
-    done = apply_deemed_approvals()
-    lapse_unresubmitted()
-    refer_short_requests()
     from arc import completion
+    from arc.services import (
+        close_sold_requests,
+        lapse_unresubmitted,
+        refer_short_requests,
+        settle_returns,
+    )
+    from core.job_parts import Parts
 
-    completion.auto_complete()  # owner 2026-12-14: 18 months after the approval
+    # Each part on its own: one request that raises in one of them never keeps
+    # the others from running, today or on any later day.
+    parts = Parts("arc_deemed_approvals")
+    # Review 12-25 (#706): a sold home's open requests close, never approve.
+    parts.run("sold", close_sold_requests)
+    from compliance.services import home_sold
+
+    parts.run("sold_notices", home_sold)  # the same for an open violation notice
+    # Owner 2026-12-14: one return vote sends it back (before deemed).
+    parts.run("returns", settle_returns)
+    done = parts.run("deemed", apply_deemed_approvals)
+    parts.run("lapse", lapse_unresubmitted)
+    parts.run("refer", refer_short_requests)
+    parts.run("complete", completion.auto_complete)  # 18 months after the approval
+    parts.finish()
     return done
 
 

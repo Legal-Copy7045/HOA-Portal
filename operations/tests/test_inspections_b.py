@@ -260,9 +260,11 @@ def test_a_strange_icon_or_long_summary_is_never_passed_on(w):
 
 def test_light_rain_and_forecast_rain_open_nothing(w):
     _set_location("40.70, -79.80")
-    # Exactly 1.00 in yesterday (not over), and hours not yet over today.
+    # Exactly 1.00 in yesterday (not over), and hours not yet over today. No rain
+    # so far today: with some, the two days together are one storm over the amount
+    # (test_missed_mornings.py).
     past = _past({8: 1.0})
-    patcher, _ = _service(past, _now(today_in=0.4))
+    patcher, _ = _service(past, _now(today_in=0.0))
     with patcher:
         assert rain_watch.check() == 0
     assert not Inspection.objects.exists()

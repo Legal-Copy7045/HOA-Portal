@@ -274,6 +274,12 @@ STOPPED=1
 "${COMPOSE[@]}" stop web worker >/dev/null 2>&1
 
 load_backup "$SRC" || { echo "ERROR: loading the backup $STAMP failed." >&2; exit 1; }
+# Before the worker starts: automatic payments, reminders and late fees wait until the portal
+# has asked for the payments made since this backup (core/restored.py), so nobody is charged
+# twice or chased for something the restored records have forgotten.
+echo "==> Holding automatic payments and reminders until payments made since the backup are known"
+manage_owner mark_restored --backup "$STAMP" >/dev/null \
+  || { echo "ERROR: the restored portal could not be marked as restored." >&2; exit 1; }
 # Whole again, before anyone works in it: a later restore must take a safety backup first.
 rm -f "$RESTORE_MARKER"
 

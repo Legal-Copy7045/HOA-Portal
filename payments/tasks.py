@@ -26,6 +26,10 @@ def poll_open_checkouts(timestamp: int) -> int:
     # 2026-12-17); an approved refund request is recorded by itself then.
     count = close_before_first_charge()
     count += run() + poll_processing() + poll_saved_bank() + poll_recent_refunds()
+    # After a restore from a backup: are the payments made since it all here?
+    from payments import restore_catchup
+
+    restore_catchup.run()
     if _autopay_on():
         count += poll_setups()
     return count
