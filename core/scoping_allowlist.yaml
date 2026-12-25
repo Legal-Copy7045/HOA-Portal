@@ -547,6 +547,7 @@
   "batch_for": {uses: 1, reason: "paper statement batches"}
   "for_lot": {uses: 1, reason: "paper statements for a home"}
 "comms/papermail.py":
+  "_mailed_at": {uses: 1, reason: "when a mailing was handed to a print-and-mail service: its time only, on pages that already hold the mailing"}
   "_no_live_mailing": {uses: 1, reason: "legacy notices"}
   "_on_the_layer": {uses: 1, reason: "legacy notices"}
   "_pieces": {uses: 2, reason: "mail pieces"}

@@ -887,17 +887,11 @@ class NotNow(Exception):
 def _for_good(exc: Exception) -> bool:
     """Whether the mail service refused this very message or its address, so
     that sending it again would only be refused again."""
-    import smtplib
-
     from comms.email_backup import MESSAGE_FAULTS
+    from core.email import smtp_refused_for_good
 
     cause = exc.__cause__
-    if isinstance(cause, smtplib.SMTPRecipientsRefused):
-        codes = [answer[0] for answer in cause.recipients.values()]
-        return bool(codes) and all(code >= 500 for code in codes)
-    if isinstance(cause, smtplib.SMTPDataError):
-        return cause.smtp_code >= 500
-    return getattr(cause, "code", "") in MESSAGE_FAULTS
+    return smtp_refused_for_good(cause) or getattr(cause, "code", "") in MESSAGE_FAULTS
 
 
 def _contact(person):

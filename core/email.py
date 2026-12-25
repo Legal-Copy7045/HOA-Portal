@@ -43,6 +43,15 @@ class EmailUnavailable(Exception):
     """The mail server could not be reached; shown as a friendly page."""
 
 
+def smtp_refused_for_good(cause) -> bool:
+    """Whether an SMTP server refused this very message or every address of
+    it (5xx), not mail in general."""
+    if isinstance(cause, smtplib.SMTPRecipientsRefused):
+        codes = [answer[0] for answer in cause.recipients.values()]
+        return bool(codes) and all(code >= 500 for code in codes)
+    return isinstance(cause, smtplib.SMTPDataError) and cause.smtp_code >= 500
+
+
 FAILURE_CACHE_KEY = "email:last_failure"
 # The same without sign-in mail, for the pages of someone not signed in: a code asked for there
 # must not change them, or they would tell which addresses have a login (catch-up #407).
