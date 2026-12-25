@@ -205,6 +205,7 @@ def test_owners_see_the_contribution_and_the_sweep_apart(client, w):
     assert statements.RESERVE_OTHER in page.content.decode()
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_the_surplus_counts_the_sweep_also_with_months_from_the_ledger_only(db):
     """The books start in April and nothing was imported for the months before."""
     with _at(2027, 1, 2):
@@ -275,6 +276,7 @@ def test_a_draft_from_actuals_says_which_months_it_covers(client, w):
     assert 300_000 not in lines.values()  # the reserve's bill is no operating line
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_a_draft_from_the_budget_or_a_whole_year_needs_no_such_note(w):
     with _at(2027, 1, 2):
         budget = _adopt(w, 2027)
@@ -285,6 +287,7 @@ def test_a_draft_from_the_budget_or_a_whole_year_needs_no_such_note(w):
         assert budget_prep.actuals_so_far(2027) == ""
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_the_first_year_counts_from_the_day_the_books_start(db):
     with _at(2027, 4, 1):
         w = _world(opened=D(2027, 3, 31))
