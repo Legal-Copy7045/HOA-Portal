@@ -679,6 +679,27 @@ def test_a_sellers_hold_spares_no_buyer_and_one_without_owners_ends_at_the_sale(
     assert not collection_holds.PastHolds().cover(f["paid"].pk, account, DAY)
 
 
+@pytest.mark.parametrize(("sold", "spared"), [(0, False), (1, True)])
+def test_a_hold_ends_the_day_before_the_sale(f, sold, spared):
+    from community.models import Account
+    from core.scoping import system_access
+    from ledger.accounts import current_account_id
+    from ledger.models_auto import CollectionHold
+
+    account = current_account_id(f["late"].pk)
+    with system_access("t"):
+        CollectionHold.objects.create(
+            lot=f["late"],
+            reason="hardship",
+            account_id=account,
+            recorded_by=f["board"],
+            recorded_at=timezone.make_aware(datetime.datetime(2027, 7, 5, 12)),
+        )
+        closed = DAY + datetime.timedelta(days=sold)
+        Account.objects.filter(pk=account).update(closed_on=closed)
+    assert collection_holds.PastHolds().cover(f["late"].pk, account, DAY) is spared
+
+
 def test_a_failed_payment_brings_back_only_a_fee_it_would_have_paid(f):
     """#743 point 2, #749 point 25."""
     from payments.models import CheckoutState

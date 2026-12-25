@@ -312,7 +312,7 @@ def test_an_old_fee_beside_two_payments_ahead_brings_no_late_fee(w):
             description="Late fee",
         )
     _pay_ahead(w, 8000)
-    _pay_ahead(w, 4000)
+    _pay_ahead(w, 4000, reference="second")
     _amount(4100, D(2028, 2, 1))
     _post((2028, 1), (2028, 2), (2028, 3), (2028, 4))
     assert _late(w["lot"], 2028, 3) == []

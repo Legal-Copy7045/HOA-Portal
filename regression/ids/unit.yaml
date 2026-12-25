@@ -27976,3 +27976,7 @@ UNIT-62048: "governance/tests/test_adoption_dates_1225.py::test_a_budget_typed_i
 UNIT-62049: "governance/tests/test_owner_votes_1225.py::test_exactly_two_thirds_also_approves_the_special_assessment"
 UNIT-62050: "governance/tests/test_second_notice_1225.py::test_a_notice_whose_letters_were_never_sent_is_given_again"
 UNIT-62051: "governance/tests/test_second_notice_1225.py::test_the_teller_never_votes_for_another_home_by_proxy"
+UNIT-56194: "operations/tests/test_co_owner_claims.py::test_declining_an_item_is_never_left_to_someone_who_may_only_approve"
+UNIT-56195: "ledger/tests/test_collection_auto.py::test_a_bankruptcy_hold_placed_while_the_statement_is_made_stops_its_email"
+UNIT-56196: "ledger/tests/test_late_fee_auto.py::test_a_hold_ends_the_day_before_the_sale[0-False]"
+UNIT-56197: "ledger/tests/test_late_fee_auto.py::test_a_hold_ends_the_day_before_the_sale[1-True]"
