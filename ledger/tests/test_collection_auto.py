@@ -766,6 +766,31 @@ def test_no_statement_is_emailed_by_itself_in_a_bankruptcy(c, reason, sent):
     assert (c["lot_a"].pk in lots) is sent and c["lot_b"].pk in lots
 
 
+def test_a_bankruptcy_hold_placed_while_the_statement_is_made_stops_its_email(due):
+    from community.models import Account
+    from core.scoping import system_access
+    from ledger import statement_email
+    from ledger.accounts import current_account_id
+
+    _consent(due["owner_a"].person)
+    with system_access("t"):
+        account = Account.objects.get(pk=current_account_id(due["lot_a"].pk))
+    before = len(mail.outbox)
+    real = statement_email._body
+
+    def placed_meanwhile(*args, **kwargs):
+        collection_holds.place(due["lot_a"], reason="bankruptcy", actor=due["board"])
+        return real(*args, **kwargs)
+
+    with (
+        mock.patch.object(statement_email, "_body", side_effect=placed_meanwhile) as made,
+        mock.patch.object(statement_email, "_mail_after_failed_email") as by_mail,
+    ):
+        sent = statement_email.send_for_account(account, year=TODAY().year, month=TODAY().month)
+    assert made.called and sent == 0 and not by_mail.called
+    assert not [m for m in mail.outbox[before:] if due["owner_a"].email in m.to]
+
+
 def test_an_interest_in_postgrid_recorded_later_stops_the_notices(due, monkeypatch):
     """The approval of somebody PostGrid's disclosure names since: no email goes
     without its letter either."""
@@ -775,7 +800,7 @@ def test_an_interest_in_postgrid_recorded_later_stops_the_notices(due, monkeypat
     assert collection_auto.run() == "stopped"
     assert "conflict of interest" in collection_auto.stopped().reason
     assert not ServiceSend.objects.unscoped("t").exists()
-    assert not [m for m in mail.outbox[before:] if due["owner"].email in m.to]
+    assert not [m for m in mail.outbox[before:] if due["owner_a"].email in m.to]
 
 
 def test_a_notice_that_cannot_go_takes_nobodys_place(due):
