@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-uu74yi",
- "reviewed_commit": "2e1cee8438ccc460553fa74238b4ab274cfbe0f8",
- "reviewed_at": "2026-12-25 08:35 UTC",
+ "reviewed_commit": "13b1326c33574841e1de4f184552d480cf3401ea",
+ "reviewed_at": "2026-12-25 08:58 UTC",
  "reviewer": "release-security-review",
  "status": "done",
  "passes": 2,
@@ -365,8 +365,10 @@
    "title": "The portal still accepts by itself a certificate sent to a changed address when a person asked for it",
    "file": "operations/vendor_onboarding.py",
    "line": 2019,
-   "outcome": "fixed",
-   "note": "Fixed before CI, with a test where behavior changed"
+   "outcome": "open",
+   "history": [
+    "fixed: Fixed before CI, with a test where behavior changed"
+   ]
   }
  ]
 }
