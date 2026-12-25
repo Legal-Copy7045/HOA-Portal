@@ -650,6 +650,8 @@ def _hearing_paragraphs(v: Violation) -> list:
     if v.hearing_at:
         when = [("para", f"**When:** {when_words(v.hearing_at)}")]
         when.append(("para", f"**Where:** {pdf.plain(v.hearing_place)}"))
+        said = _letter_step(v, "hearing").note.removeprefix(hearing_words(v)).lstrip(". ")
+        when += [("para", said)] if (said := pdf.plain(said)) else []
     else:
         when = pdf.paragraphs(pdf.plain(_letter_step(v, "hearing").note))
     return [
