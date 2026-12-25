@@ -1729,17 +1729,17 @@ def _tell_alone(key: str, actor, basis: str) -> None:
         BASIS_STANDING: "within the limit the board approved on Automations",
     }.get(basis, "after the approval rule's waiting days")
     subject = f"Done by one person: {REGISTRY[key].name}"
+    done = f'{_name(actor)} completed "{REGISTRY[key].name}" alone, {how}'
+    link = _rules_url()
+    body = f"{done}. It is recorded and audited. The rule can be tightened on Approval rules."
     if basis == BASIS_STANDING:
         from django.urls import reverse
 
         link = reverse("automations")
-        where = "Automations lists it, and any board member can turn this off there."
-    else:
-        link, where = _rules_url(), "The rule can be tightened on Approval rules."
-    body = (
-        f'{_name(actor)} completed "{REGISTRY[key].name}" alone, {how}. It is recorded '
-        f"and audited. {where}"
-    )
+        body = (
+            f"{done}. It is recorded and audited. Automations lists it, and any board "
+            "member can turn this off there."
+        )
 
     def send():
         try:
