@@ -450,6 +450,7 @@ MEMBER_READS = {
                 # The email usage counter's limits (0.87.0), with the board.
                 "email.usage_limits",
                 # Server tasks (D35)
+                "system.hold_updates",  # the portal's own night installs (D-AUTO-RELEASE)
                 "system.run_task",
                 "system.view_tasks",
                 # The emergency sheet is in its envelope (D-EMERGENCY-SHEET), with the board
