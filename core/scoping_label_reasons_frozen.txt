@@ -1071,7 +1071,6 @@ ledger/payment_slips.py :: homes :: 1
 ledger/payment_slips.py :: slips :: 1
 ledger/period_statements.py :: download :: 1
 ledger/resale.py :: current_insurance :: 1
-ledger/resale.py :: facts :: 2
 ledger/resale.py :: governing_documents :: 1
 ledger/resale.py :: issue_problems :: 1
 ledger/resale.py :: signatory :: 1

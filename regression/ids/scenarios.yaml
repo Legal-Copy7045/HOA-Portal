@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-8057
+# highest issued: SCN-8241
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6883,3 +6883,4 @@ SCN-8052: "scenarios: area_governance::test_a_a_denial_is_appealed_once_and_the_
 SCN-8056: "scenarios: area_governance::test_a_the_checker_sees_the_requester_sent_the_form_in_and_can_still_confirm_it"
 SCN-8057: "scenarios: area_governance::test_a_the_applicant_is_never_shown_who_sent_the_form_in"
 SCN-7901: "scenarios: area_ops_vendors::test_a_sysadmin_types_where_things_are_kept_and_the_board_never_sees_it"
+SCN-8241: "scenarios: people_governance_more::test_a_sale_closes_the_sellers_open_request_and_restarts_the_notice"
