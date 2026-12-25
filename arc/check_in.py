@@ -7,8 +7,8 @@ before it decides, and may still ask for changes.
 
 A person still looks at a request with something missing, one somebody returned as
 incomplete or sent back before, one made from a paper or an email, one of the type "Other", and one
-with a scanned form nobody has checked. Neighbor acknowledgments read from a scan have
-their own switch (rule ``arc.signoff_auto_confirm``).
+with a scanned form nobody has checked. Neighbor acknowledgments read from a scan always
+wait for a person (D-ARC-LOOK).
 """
 
 from __future__ import annotations

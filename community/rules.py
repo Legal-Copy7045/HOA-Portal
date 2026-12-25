@@ -456,14 +456,6 @@ REGISTRY: dict[str, RuleSpec] = {
             "a new one.",
         ),
         RuleSpec(
-            "arc.signoff_auto_confirm",
-            "Accept neighbor acknowledgments read from scanned forms without a person checking",
-            BOOL,
-            "false",
-            "Architectural review",
-            "Off: a board member or the manager confirms each signature read from a scanned form.",
-        ),
-        RuleSpec(
             "arc.signoff_respond_days",
             "Days neighbors are asked to respond within",
             DAYS,
@@ -3028,6 +3020,10 @@ RETIRED: dict[str, str] = {
         "D-LATE-FEE-AUTO (owner 2026-12-24): replaced by the automation Post the late fees, with "
         "its limits and a second board member's approval."
     ),
+    "arc.signoff_auto_confirm": (
+        "D-ARC-LOOK (owner 2026-12-25): a person looks at every document uploaded for an ARC "
+        "request, so a scanned acknowledgment form always waits for someone to confirm it."
+    ),
     "inspection.rain_station": (
         "D-INSPECT (owner 2026-12-19): the rain watch reads an open weather service at the "
         "community's location (weather.location), not an airport's station."
@@ -3712,7 +3708,6 @@ OPERATIONAL_KEYS: frozenset[str] = frozenset(
         "workorder.estimate_over_percent",
         "contract.missing_invoice_grace_days",
         # Architectural review: how neighbors are reminded and read.
-        "arc.signoff_auto_confirm",
         "arc.approval_reminder_days",
         "arc.approval_unacknowledged_days",
         "arc.signoff_first_reminder_days",

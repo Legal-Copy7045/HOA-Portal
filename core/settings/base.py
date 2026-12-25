@@ -84,7 +84,7 @@ SECRET_BALLOT_MIX_MIN = max(2, env.int("SECRET_BALLOT_MIX_MIN", default=5))
 
 # ARC neighbor sign-off (Milestone 3): single-use links expire after this
 # many days. Gemini reads scanned signed forms when a key is set; a person
-# confirms what it reads unless the board switches on automatic confirming.
+# always confirms what it reads (D-ARC-LOOK).
 SIGNOFF_LINK_DAYS = env.int("SIGNOFF_LINK_DAYS", default=14)
 
 # Off-site backups (Milestone 4): an S3-compatible bucket the HOA owns,

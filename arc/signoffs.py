@@ -15,14 +15,13 @@
   that shows that one request's summary and plans, and nothing else.
 * A printable form prefilled from the request can be signed on paper,
   scanned and uploaded; Gemini proposes what each signature says, and a
-  person confirms it unless the board switched on automatic confirming.
+  person always confirms it (D-ARC-LOOK).
 * Acknowledgements inform the reviewers. They never decide the request:
   that stays with the committee, with recusal.
 """
 
 from __future__ import annotations
 
-import contextlib
 import datetime
 import hashlib
 import logging
@@ -771,13 +770,12 @@ def respond(
         if actor is None or not may_answer_in_portal(actor, signoff):
             raise PermissionDenied("signoff")
     elif channel in (SignoffChannel.PAPER, SignoffChannel.AI):
-        if actor is not SYSTEM and not can(actor, "arc.intake"):
-            raise PermissionDenied("signoff")
-        if actor is not SYSTEM:
-            from arc.services import is_recused
+        from arc.services import is_recused
 
-            if is_recused(actor, signoff.arc_request):
-                raise PermissionDenied("recused")
+        if actor in (None, SYSTEM) or not can(actor, "arc.intake"):  # always a person
+            raise PermissionDenied("signoff")
+        if is_recused(actor, signoff.arc_request):
+            raise PermissionDenied("recused")
     elif channel != SignoffChannel.LINK:
         raise SignoffError("Unknown channel.")
     with transaction.atomic(), system_access("record signoff"):
@@ -1441,16 +1439,15 @@ def run_reading(reading: ScanReading) -> int:
         return 0
     by_ref = {f"SO-{r.pk}": r for r in rows}
     created = 0
-    auto = bool(rule("arc.signoff_auto_confirm"))
     for item in found:
         signoff = by_ref.get(str(item.get("reference", "")).strip().upper())
         # The form is signed to acknowledge, never to object (owner 2026-12-02).
         # An older printed form may still carry a ticked "I object": that
-        # proposal is flagged for a person (never confirmed automatically),
-        # and confirming it still records only the acknowledgement.
+        # proposal is flagged for whoever checks it, and confirming it still
+        # records only the acknowledgement.
         objection = item.get("objection_marked") is True
         position = PROPOSAL_OBJECTION_MARKED if objection else SignoffState.ACKNOWLEDGED
-        proposal = SignoffProposal.objects.create(
+        SignoffProposal.objects.create(
             reading=reading,
             signoff=signoff,
             signer_name=single_line(str(item.get("signer_name", "")))[:200],
@@ -1459,21 +1456,12 @@ def run_reading(reading: ScanReading) -> int:
             confidence=max(0, min(int(item.get("confidence") or 0), 100)),
         )
         created += 1
-        if (
-            auto
-            and signoff
-            and not objection
-            and proposal.signer_name
-            and proposal.confidence >= 80
-        ):
-            with contextlib.suppress(SignoffError):
-                confirm_proposal(proposal, actor=SYSTEM)
     ScanReading.objects.filter(pk=reading.pk).update(state="done")
     record_event(
         "arc.scan_reading_done",
         actor=None,
         target=req,
-        metadata={"proposals": created, "automatic": auto},
+        metadata={"proposals": created},
     )
     return created
 
@@ -1493,19 +1481,18 @@ def confirm_proposal(
     retarget: SignoffRequest | None = None,
     request=None,
 ) -> SignoffResponse:
-    """A person (or SYSTEM when automatic confirming is on) accepts what the
+    """A person accepts what the
     reader proposed, optionally correcting it. Recorded as a paper sign-off
     with the scanned form as evidence: the neutral acknowledgement only,
     whatever the scan shows (a paper form never records an objection, and
     never "no objection" either, BUG-001). A proposal flagged with an older
     form's "I object" keeps its flag, which the committee sees on the list."""
-    if actor is not SYSTEM and not can(actor, "arc.intake"):
-        raise PermissionDenied("signoff")
-    if actor is not SYSTEM:
-        from arc.services import is_recused
+    from arc.services import is_recused
 
-        if is_recused(actor, proposal.reading.arc_request):
-            raise PermissionDenied("recused")
+    if actor is SYSTEM or not can(actor, "arc.intake"):
+        raise PermissionDenied("signoff")
+    if is_recused(actor, proposal.reading.arc_request):
+        raise PermissionDenied("recused")
     if proposal.state != "pending":
         raise SignoffError("This has already been dealt with.")
     if retarget is not None and retarget.arc_request_id != proposal.reading.arc_request_id:
@@ -1526,7 +1513,7 @@ def confirm_proposal(
             signoff,
             position=SignoffState.ACKNOWLEDGED,
             signer_name=signer_name or proposal.signer_name,
-            channel=SignoffChannel.AI if actor is SYSTEM else SignoffChannel.PAPER,
+            channel=SignoffChannel.PAPER,
             actor=actor,
             signed_on=proposal.signed_on,
             evidence_attachment_id=reading.attachment_id,
@@ -1534,7 +1521,7 @@ def confirm_proposal(
             hold=True,
         )
         SignoffProposal.objects.filter(pk=proposal.pk).update(
-            signoff=signoff, state="confirmed", decided_by=None if actor is SYSTEM else actor
+            signoff=signoff, state="confirmed", decided_by=actor
         )
     proposal.signoff = signoff
     # Only now, so the emails know of an objection on the form.

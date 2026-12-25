@@ -465,7 +465,8 @@ def _arc(request=None) -> list[Section]:
     if deemed:
         review_line += (
             " If no decision is made in that time, the request is approved automatically"
-            f"{deemed_cite}."
+            f"{deemed_cite}. If you uploaded a township permit, a committee member still checks "
+            "it before you may start."
         )
     steps.items.append(review_line)
     steps.items.append(

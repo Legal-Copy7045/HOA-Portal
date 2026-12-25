@@ -312,7 +312,7 @@ def _permit_uploaded(obj, actor):
     """D119, D172: the owner submits only once a permit that counts is on file
     (not one the committee returned, not one whose scan did not pass) for
     every kind the board requires one for."""
-    if not owns_lot(actor, obj):
+    if actor is not SYSTEM and not owns_lot(actor, obj):
         return "Only an owner of this home can submit the permit."
     if not permit_files(obj):
         return "Upload the township permit first."
@@ -2609,7 +2609,7 @@ def permits_requested(req: ArcRequest) -> str:
                 .order_by("-decided_at", "-pk")
                 .first()
             )
-        if last is not None and last.conditions:
+        if last is not None and last.conditions and not permit_to_check(last):
             out.append(last.conditions)
     return " ".join(out)
 
@@ -3012,6 +3012,14 @@ def decide_permit(
         )
 
 
+# The condition of a deemed approval whose permit is uploaded already (D-ARC-LOOK).
+PERMIT_TO_CHECK = "A committee member checks the township permit you uploaded."
+
+
+def permit_to_check(decision) -> bool:
+    return decision.deemed and decision.conditions == PERMIT_TO_CHECK
+
+
 def apply_deemed_approvals(today: datetime.date | None = None) -> int:
     """Daily: approve requests whose review clock ran out, if the Declaration says so.
 
@@ -3021,7 +3029,9 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
     is never deemed approved (the full approval needs a person to confirm
     the permit). D172: when a permit the board requires is not on file, the
     expired clock gives a deemed approval pending the permit, never a full
-    one, so the requirement cannot be bypassed by waiting."""
+    one, so the requirement cannot be bypassed by waiting. D-ARC-LOOK: one
+    that is on file goes to the committee's permit check, since nobody has
+    looked at it yet."""
     if not rule("arc.deemed_approval"):
         return 0
     today = today or timezone.localdate()
@@ -3041,8 +3051,13 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
                 # D172: a required permit cannot be bypassed by the clock. The
                 # deemed approval then stands pending the permit; a person
                 # still confirms it before the full approval.
-                missing = permit_gap(req)
-                if missing:
+                uploaded = permit_files(req)
+                missing = permit_gap(req, files=uploaded)
+                to_check = bool(uploaded) and not missing
+                if to_check:
+                    outcome = ArcState.APPROVED_PENDING_PERMIT
+                    action, conditions = "approve_pending_permit", PERMIT_TO_CHECK
+                elif missing:
                     outcome = ArcState.APPROVED_PENDING_PERMIT
                     action = "approve_pending_permit"
                     conditions = (
@@ -3062,6 +3077,8 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
                     actor=SYSTEM,
                     deemed=True,
                 )
+                if to_check:
+                    ARC.apply(req, "submit_permit", actor=SYSTEM)
         except WorkflowError:
             # Decided by a person in the meantime: leave it, carry on with the rest.
             continue
@@ -3221,7 +3238,15 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
         body += [("normal", "**Conditions:**"), *pdf.paragraphs(pdf.plain(decision.conditions))]
     if decision.reasons:
         body += [("normal", "**Reasons:**"), *pdf.paragraphs(pdf.plain(decision.reasons))]
-    if decision.outcome == ArcState.APPROVED_PENDING_PERMIT:
+    if permit_to_check(decision):
+        body += [
+            (
+                "para",
+                "This approval is conditional. Do not start any work yet: a committee member "
+                "checks that the permit matches the project, and then sends the full approval.",
+            ),
+        ]
+    elif decision.outcome == ArcState.APPROVED_PENDING_PERMIT:
         body += [
             (
                 "para",

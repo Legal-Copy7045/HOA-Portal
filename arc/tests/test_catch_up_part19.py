@@ -32,7 +32,6 @@ from arc.models import (
 from arc.tests import test_owner_completes_0108, test_signoff_deadlines, test_two_votes_send_back
 from comms import after_commit, bounces
 from comms.models import AfterCommitSend, OutgoingEmail
-from core.policy import SYSTEM
 from core.scoping import system_access
 from documents.attachments import attach
 from documents.tests.helpers import pdf
@@ -169,7 +168,7 @@ def test_a_form_taken_off_after_it_was_read_confirms_nothing(neighbors):
         )
     _remove(req, form, neighbors["applicant"])
     with pytest.raises(signoffs.SignoffError, match="removed from the request"):
-        signoffs.confirm_proposal(proposal, actor=SYSTEM)
+        signoffs.confirm_proposal(proposal, actor=neighbors["board"])
     neighbors["right"].refresh_from_db()
     assert neighbors["right"].state == SignoffState.PENDING
     # Nor is it offered on the request's page.

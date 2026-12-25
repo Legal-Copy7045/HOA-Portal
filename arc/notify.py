@@ -161,6 +161,12 @@ NEXT_STEP = {
     ),
 }
 
+# D-ARC-LOOK: the review time ran out with the permit uploaded and not yet looked at.
+PERMIT_CHECK_STEP = (
+    "Do not start the work yet: a committee member checks the permit you uploaded and then gives "
+    "the full approval. You don't need to upload it again. Keep the decision letter."
+)
+
 # D-APPEAL-CLEAR (owner 2026-12-24): a denial's button says what it is for.
 DENIAL_BUTTON = "Read the decision or appeal"
 APPEAL_DENIED_BUTTON = "Read the board's decision"
@@ -271,7 +277,12 @@ def decision_email(
             f"Your request \u201c{title}\u201d{at} is approved because the review period "
             f"ended on {day:%B} {day.day}, {day.year} without a decision (deemed approval)."
         )
+    from arc.services import permit_to_check
+
+    waits = permit_to_check(decision)
     todo = NEXT_STEP.get(decision.outcome, "Read the decision letter.")
+    if waits:
+        todo = PERMIT_CHECK_STEP
     if decision.is_appeal:
         todo = "Read the board's decision letter on the request's page."
         if decision.outcome == ArcState.DENIED:
@@ -300,6 +311,8 @@ def decision_email(
         # Owner 2026-12-12: "What to do" starts with the acknowledgment, and
         # the button reads Acknowledge Approval (send_decision_email names it).
         todo = ACK_STEP.get(decision.outcome, f"Acknowledge the approval. {todo}")
+        if waits:
+            todo = f"Acknowledge the approval. {PERMIT_CHECK_STEP}"
         if decision.is_appeal and decision.outcome == ArcState.APPROVED_WITH_CONDITIONS:
             from arc.services import APPEAL_FINAL
 

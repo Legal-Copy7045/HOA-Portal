@@ -1,0 +1,73 @@
+{
+ "branch": "arc-look",
+ "reviewed_commit": "ed09a529c54a6928c1340d310bdd5b9b2a17a904",
+ "reviewed_at": "2026-12-25 12:12 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-4860",
+   "severity": "medium",
+   "title": "Permit check has nobody to do it, and nobody is told, when every ARC reviewer is recused",
+   "file": "arc/services.py",
+   "line": 3030,
+   "outcome": "catch-up",
+   "note": "Needs every committee member recused and the deemed-approval rule on; the board appoints another reviewer. Written in D-ARC-LOOK."
+  },
+  {
+   "id": "SIR-4861",
+   "severity": "medium",
+   "title": "Revised plans can still be fully approved by the clock with nobody having looked at them",
+   "file": "arc/services.py",
+   "line": 3020,
+   "outcome": "catch-up",
+   "note": "A deemed approval follows the Declaration; a community whose Declaration asks for written approval keeps the rule off. Written in D-ARC-LOOK."
+  },
+  {
+   "id": "SIR-4862",
+   "severity": "medium",
+   "title": "After a deemed approval's permit is returned, the owner is asked to upload 'A committee member checks the township permit you uploaded.'",
+   "file": "arc/services.py",
+   "line": 2579,
+   "outcome": "fixed",
+   "note": "Fixed on this branch."
+  },
+  {
+   "id": "SIR-4863",
+   "severity": "medium",
+   "title": "Acknowledgment page and reminder say the owner may start work while the permit is still unchecked",
+   "file": "arc/approval_notice.py",
+   "line": 837,
+   "outcome": "fixed",
+   "note": "Fixed on this branch."
+  },
+  {
+   "id": "SIR-4864",
+   "severity": "low",
+   "title": "A permit still being scanned, or whose scan failed, is treated as not uploaded when the clock runs out",
+   "file": "arc/services.py",
+   "line": 3003,
+   "outcome": "catch-up",
+   "note": "Rare, and the owner is asked again."
+  },
+  {
+   "id": "SIR-4865",
+   "severity": "low",
+   "title": "The ARC manual still says automatic confirmation can be on",
+   "file": "docs/manual/arc.md",
+   "line": 62,
+   "outcome": "fixed",
+   "note": "Fixed on this branch."
+  },
+  {
+   "id": "SIR-4866",
+   "severity": "low",
+   "title": "respond() still lets the system record a paper acknowledgment",
+   "file": "arc/signoffs.py",
+   "line": 773,
+   "outcome": "fixed",
+   "note": "Fixed on this branch."
+  }
+ ]
+}

@@ -417,12 +417,6 @@ GUIDES: dict[str, Guide] = {
         "reminders go on until it stops them.",
         "30 days (Board choice).",
     ),
-    "arc.signoff_auto_confirm": Guide(
-        BOARD,
-        "Not covered by the Act. Neighbor acknowledgments are information for the reviewers; the "
-        "decision stays with the committee under the Declaration.",
-        "Off: a person checks each acknowledgment read from a scanned form (Board resolution).",
-    ),
     "arc.signoff_respond_days": Guide(
         BOARD,
         "Not covered by the Act. Neighbor acknowledgments inform the reviewers; the review "

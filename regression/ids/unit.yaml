@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-60141
+# highest issued: UNIT-60149
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -939,7 +939,7 @@ UNIT-943: "arc/tests/test_signoffs.py::test_applicant_sees_answers_on_their_requ
 UNIT-944: "arc/tests/test_signoffs.py::test_printable_form_lists_each_neighbor"
 UNIT-945: "arc/tests/test_signoffs.py::test_staff_enter_a_paper_answer"
 UNIT-946: "arc/tests/test_signoffs.py::test_reading_proposes_and_a_person_confirms"
-UNIT-947: "arc/tests/test_signoffs.py::test_automatic_confirming_when_the_board_switches_it_on"
+UNIT-947: "arc/tests/test_signoffs.py::test_a_scanned_form_always_waits_for_a_person"
 UNIT-948: "arc/tests/test_signoffs.py::test_no_key_means_enter_by_hand"
 UNIT-949: "arc/tests/test_signoffs.py::test_recused_reviewer_cannot_handle_sign_offs"
 UNIT-950: "community/tests/test_accounts.py::test_co_owner_with_an_earlier_deed_date_joins_the_open_account"
@@ -13000,7 +13000,7 @@ UNIT-15098: "arc/tests/test_permit_required.py::test_a_permit_for_one_kind_does_
 UNIT-15099: "arc/tests/test_permit_required.py::test_matching_votes_work_as_today_with_the_permit_on_file"
 UNIT-15100: "arc/tests/test_permit_required.py::test_an_appeal_cannot_approve_while_a_required_permit_is_missing"
 UNIT-15101: "arc/tests/test_permit_required.py::test_deemed_approval_without_the_permit_stands_pending_the_permit"
-UNIT-15102: "arc/tests/test_permit_required.py::test_deemed_approval_is_full_when_the_permit_is_on_file_or_not_required"
+UNIT-15102: "arc/tests/test_permit_required.py::test_deemed_approval_is_full_when_no_permit_is_required"
 UNIT-15103: "arc/tests/test_permit_required.py::test_permits_uploaded_before_the_conditional_approval_count_at_once"
 UNIT-15104: "arc/tests/test_permit_required.py::test_after_a_return_only_newer_permits_count"
 UNIT-15105: "arc/tests/test_permit_required.py::test_a_returned_permit_does_not_count_for_an_appeal_approval"
@@ -27430,3 +27430,6 @@ UNIT-54072: "community/tests/test_first_day_setup.py::test_the_board_is_sent_to_
 UNIT-54073: "community/tests/test_first_day_setup.py::test_a_number_confirmed_by_a_call_gets_a_code_by_text"
 UNIT-54074: "community/tests/test_first_day_setup.py::test_the_shortcut_ends_a_code_waiting_for_another_number"
 UNIT-54075: "community/tests/test_first_day_setup.py::test_while_a_code_waits_the_page_keeps_its_number_and_no_try_is_lost"
+UNIT-60147: "arc/tests/test_permit_required.py::test_a_permit_nobody_looked_at_waits_when_the_review_time_runs_out"
+UNIT-60148: "arc/tests/test_permit_required.py::test_a_permit_that_does_not_match_goes_back_after_the_time_ran_out"
+UNIT-60149: "arc/tests/test_permit_required.py::test_the_owner_is_told_to_wait_for_the_check_not_to_upload_again"

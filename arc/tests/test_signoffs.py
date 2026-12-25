@@ -363,33 +363,25 @@ def test_reading_proposes_and_a_person_confirms(w, settings):
     assert response.channel == "paper" and response.evidence_attachment_id == reading.attachment_id
 
 
-def test_automatic_confirming_when_the_board_switches_it_on(w, settings):
-    community.set_rule(
-        key="arc.signoff_auto_confirm", value="true", citation="Board resolution", actor=SYSTEM
-    )
+def test_a_scanned_form_always_waits_for_a_person(w, settings):
+    """Owner 2026-12-25 (D-ARC-LOOK): also where the board had turned the old setting on."""
+    from community.models import GoverningRule
+    from community.rules import REGISTRY, RETIRED
+
+    key = "arc.signoff_auto_confirm"
+    assert key in RETIRED and key not in REGISTRY
+    GoverningRule.objects.create(key=key, value="true", citation="Board resolution")
     reading = _reading(
         w,
         settings,
-        lambda w: [
-            {
-                "lot": w["paper_lot"],
-                "signer_name": "Pat Paper",
-                "confidence": 92,
-            },
-            {
-                "lot": w["portal_lot"],
-                "position": "approve",
-                "signer_name": "Smudged",
-                "confidence": 40,
-            },
-        ],
+        lambda w: [{"lot": w["paper_lot"], "signer_name": "Pat Paper", "confidence": 99}],
     )
-    states = {p.signoff.lot_id: p.state for p in reading.proposals.all()}
-    assert states == {w["paper_lot"].pk: "confirmed", w["portal_lot"].pk: "pending"}
+    proposal = reading.proposals.get()
+    assert proposal.state == "pending"
     with system_access("t"):
-        auto = SignoffResponse.objects.get(signoff__lot=w["paper_lot"])
-    # A paper form only acknowledges (owner 2026-12-02).
-    assert auto.channel == "ai" and auto.position == "acknowledged"
+        assert not SignoffResponse.objects.filter(signoff__lot=w["paper_lot"]).exists()
+    with pytest.raises(PermissionDenied):
+        signoffs.confirm_proposal(proposal, actor=SYSTEM)
 
 
 def test_no_key_means_enter_by_hand(w, settings):

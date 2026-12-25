@@ -699,7 +699,7 @@ The 1099 threshold ($2,000 by default; flags vendors on the 1099 worksheet, the 
 
 ### Step 21. Architectural review
 
-Days to check a request is complete, days to decide, whether a request is deemed approved if not decided in time, days to appeal (all from the Declaration, each with its citation); neighbor acknowledgments: accept scanned forms read by Gemini without a person checking (no), days neighbors have to respond (14), first and last reminders (7 and 2 days before), and what happens at the deadline (proceed, or wait). Links: **ARC request types (required submittals)**, **Home neighbors**.
+Days to check a request is complete, days to decide, whether a request is deemed approved if not decided in time, days to appeal (all from the Declaration, each with its citation); neighbor acknowledgments: days neighbors have to respond (14), first and last reminders (7 and 2 days before), and what happens at the deadline (proceed, or wait). Links: **ARC request types (required submittals)**, **Home neighbors**.
 
 ### Step 22. Violations
 
