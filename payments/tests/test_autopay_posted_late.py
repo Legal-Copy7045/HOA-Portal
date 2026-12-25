@@ -306,3 +306,17 @@ def test_the_next_month_posted_too_is_not_called_unpaid(client, aw, on):
 
     before, after = on(LATE, post)
     assert before == after == 15_000  # only the charges automatic payments never pay
+
+
+def test_an_installment_the_next_month_takes_is_not_called_unpaid(client, aw, on):
+    _enrol(client, aw)
+    autopay.set_installments(aw["owner"], aw["lot"], include=True)
+
+    def post():
+        _post_dues(aw)
+        before = autopay.shortfall(aw["lot"].pk)["left_cents"]
+        _levy(aw, aw["due"])
+        return before, autopay.shortfall(aw["lot"].pk)["left_cents"]
+
+    before, after = on(LATE, post)
+    assert before == after == 15_000

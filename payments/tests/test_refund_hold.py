@@ -2,6 +2,7 @@
 charge posted before it is made stays open, and the refund then takes the credit. A fake
 stands in for api.stripe.com."""
 
+import datetime
 from unittest import mock
 
 import pytest
@@ -172,6 +173,46 @@ def test_one_the_board_recorded_by_hand_keeps_nothing(approved):
     with system_access("t"):
         alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
     assert "then cancel the request" in alert.detail
+    _says_do_not_repeat(approved)  # from the moment Stripe shows it
     payments.record_refund(alert, actor=approved["board"])
     assert refund_requests.status(approved["req"]) == refund_requests.APPROVED
     assert refund_requests.held_by_account(lot) == {}
+    _says_do_not_repeat(approved)
+
+
+def _says_do_not_repeat(w):
+    """A second refund at Stripe would give the money away twice."""
+    late = timezone.now() + datetime.timedelta(days=10)
+    (step,) = refund_requests.describe(w["req"], w["board"])["stripe_steps"]
+    assert "Don't make this refund again" in step
+    with mock.patch.object(timezone, "now", return_value=late):
+        [item] = refund_requests.board_items(w["board"])
+    assert item.title.startswith("Cancel the refund") and "Don't make it again" in item.detail
+    assert refund_requests.remind(late) == 0
+
+
+def test_one_that_failed_at_stripe_is_still_to_be_made(approved):
+    """Nothing went back: the credit stays kept, also once its item is closed."""
+    approved["fake"].refunds[approved["payment"].charge_id] = [
+        {"id": "re_test_fail1", "amount": 5_000, "status": "failed"}
+    ]
+    sync.poll_recorded()
+    with system_access("t"):
+        alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
+        assert "Make it again, or cancel" in alert.detail and "by hand" not in alert.detail
+        PaymentAlert.objects.filter(pk=alert.pk).update(resolved_at=timezone.now())
+    account = approved["payment"].entry.account_id
+    assert refund_requests.held_by_account(approved["lot"].pk) == {account: 5_000}
+    assert len(refund_requests.describe(approved["req"], approved["board"])["stripe_steps"]) > 1
+    assert refund_requests.remind(timezone.now() + datetime.timedelta(days=10)) == 1
+
+
+def test_one_made_after_the_payment_was_reversed_has_nothing_to_record(approved):
+    ledger.reverse_entry(approved["payment"].entry, reason="Bank", actor=approved["board"])
+    approved["fake"].refunds[approved["payment"].charge_id] = [
+        {"id": "re_test_rev1", "amount": 5_000, "status": "succeeded"}
+    ]
+    sync.poll_recorded()
+    with system_access("t"):
+        alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
+    assert alert.detail.endswith("Cancel its approved refund request too.")

@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-010zpz",
- "reviewed_commit": "c9b312633a4859002fef6622e09b341ccf1bd7a5",
- "reviewed_at": "2026-12-25 13:20 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "257acb596d2753e9ae8b196906bb6148bbe2e847",
+ "reviewed_at": "2026-12-25 14:32 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 4,
+ "passes": 6,
  "findings": [
   {
    "id": "BUG-001",
@@ -164,6 +164,87 @@
    "outcome": "catch-up",
    "note": "low; unlikely or no money goes wrong",
    "issue": "#744"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "A refund already made and recorded by hand is still asked for, so it can be made twice",
+   "file": "payments/refund_requests.py",
+   "line": 1070,
+   "outcome": "fixed",
+   "note": "same fix as SIR-511"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "A refund that failed at Stripe counts as made by hand, so its credit is no longer kept",
+   "file": "payments/refund_requests.py",
+   "line": 207,
+   "outcome": "fixed",
+   "note": "a failed refund keeps its credit"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "My account still says included installments won't be paid by autopay when a late month is charged first",
+   "file": "payments/autopay.py",
+   "line": 3789,
+   "outcome": "fixed",
+   "note": "same fix as SIR-514"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "info",
+   "title": "Some common ways to print a tax number still don't stop a certificate from being read",
+   "file": "operations/certificate_reader.py",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "same fix as SIR-515"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "medium",
+   "title": "A refund already made and recorded by hand is still asked for on My items, on the request's page and in the reminder email",
+   "file": "payments/refund_requests.py",
+   "line": 1070,
+   "outcome": "fixed",
+   "note": "a refund already made is never asked for again"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "'Record it by hand' is added to refusals where recording by hand is refused too, and is cut off in the longest one",
+   "file": "payments/refund_requests.py",
+   "line": 692,
+   "outcome": "fixed",
+   "note": "the note says what is left to do"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Credit kept for an approved refund is let go when a refund that failed at Stripe is closed with a note",
+   "file": "payments/refund_requests.py",
+   "line": 195,
+   "outcome": "fixed",
+   "note": "a failed refund keeps its credit"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "With a month posted late, My account still calls installments unpaid that the usual month's charge will collect",
+   "file": "payments/autopay.py",
+   "line": 3784,
+   "outcome": "fixed",
+   "note": "installments the usual month takes are left out"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "info",
+   "title": "A tax number under 'Tax I.D.', 'E.I.N.' or 'Federal ID' without dashes doesn't stop the certificate from being read",
+   "file": "operations/certificate_reader.py",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "more spellings are known"
   }
  ]
 }

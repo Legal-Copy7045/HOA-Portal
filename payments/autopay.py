@@ -3769,6 +3769,7 @@ def shortfall(lot_id: int) -> dict | None:
         paid = allocation.on_the_way_to(lot_id, pending, entries, account=account.pk) - credit
         return max(total - max(paid, 0), 0)
 
+    with_usual: list = []
     if kind == ANNUAL:
         first, through = annual_window(account.pk, _period(due_on))
         views, _cost = annual_amount(lot_id, account.pk, first, through)
@@ -3784,8 +3785,13 @@ def shortfall(lot_id: int) -> dict | None:
         # The usual month comes after a late one, on its own due day, when it is posted already.
         usual = _next_usual(account, st)
         after = _period(usual[3]) if usual is not None else period
-        if after != period and (more := _assessment(lot_id, account.pk, after)) is not None:
-            owed -= still_open([more])
+        if after != period:
+            if (more := _assessment(lot_id, account.pk, after)) is not None:
+                owed -= still_open([more])
+            if st.pays_installments and _late_notice(account, period) is not None:
+                # A late month is charged alone: the usual one takes the installments too.
+                with_usual = [v for v in installments if v.entry.posted_on <= _month_end(after)]
+                owed -= still_open(with_usual)
         if st.pays_installments and _late_notice(account, period) is None:
             end = _month_end(period)
             collected += [v for v in installments if v.entry.posted_on <= end]
@@ -3806,7 +3812,7 @@ def shortfall(lot_id: int) -> dict | None:
         "late": any(
             v.due_on < _today() and still_open([v], every) > 0
             for v in open_now
-            if v.entry.pk not in {c.entry.pk for c in collected}
+            if v.entry.pk not in {c.entry.pk for c in [*collected, *with_usual]}
         ),
         "annual": kind == ANNUAL,
         "with_installments": pays_them,

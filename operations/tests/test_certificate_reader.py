@@ -427,6 +427,13 @@ def test_a_w9_is_known_by_any_hyphen():
 
 
 @pytest.mark.parametrize(
+    "words", ["Federal Tax I.D. No.", "E.I.N.", "Federal ID", "tax-ID", "FEIN"]
+)
+def test_a_tax_number_is_known_however_its_name_is_written(words):
+    assert reader.NAMED_NUMBER.search(f"{words} 000000000")
+
+
+@pytest.mark.parametrize(
     "pages",
     [("",), (CERTIFICATE, ""), ("Faxed 12/01/2026 page 1 of 1",)],
     ids=["a scan", "a scan behind it", "a scan with a stamp"],
