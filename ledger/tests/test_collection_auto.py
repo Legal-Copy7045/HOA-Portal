@@ -909,6 +909,7 @@ def test_nobody_reads_the_bankruptcy_hold_on_their_own_former_account(sold, clie
         client.force_login(user)
         page = client.get(reverse("collections")).content.decode()
         assert ("bankruptcy" in page) is shown and ("Former owner: paused" in page) is not shown
+        assert ("former-lift" in page) is shown
 
 
 def test_a_prepared_notice_stays_stopped_after_a_sale_in_bankruptcy(due):
@@ -921,6 +922,15 @@ def test_a_prepared_notice_stays_stopped_after_a_sale_in_bankruptcy(due):
         due["lot_a"], new_owners=[buyer.person], transfer_date=TODAY(), actor=SYSTEM
     )
     assert collection_holds.in_force(due["lot_a"].pk) is None
-    assert "bankruptcy" in print_mail.on_hold(result.mailing)
+    said = print_mail.on_hold(result.mailing)  # kept with the send: never the reason
+    assert "on hold" in said and "bankruptcy" not in said
     with pytest.raises(print_mail.PrintMailError, match="on hold"):
         print_mail.check_send(result.mailing, actor=due["board"], category=due["postage"])
+
+
+def test_a_lifted_hold_stays_lifted_after_the_next_sale(c):
+    lot = c["lot_a"]
+    CollectionHold.objects.create(lot=lot, recorded_by=c["board"], reason="dispute")  # no account
+    collection_holds.lift(lot, actor=c["board"])
+    with mock.patch.object(collection_holds, "current_account_id", return_value=999_999):
+        assert collection_holds.in_force(lot.pk) is None and not collection_holds.in_force_map()

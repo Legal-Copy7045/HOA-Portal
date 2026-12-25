@@ -59,3 +59,4 @@ Two fresh reviewers (design and line-level logic) read everything added since th
 - **SIR-521 (low), fixed:** a board member or manager read the bankruptcy hold on their own former account.
 - **SIR-522 (low), fixed:** a notice prepared before a bankruptcy hold could be sent by hand after the sale.
 - **SIR-524, SIR-525 (low):** left for the catch-up releases (#743).
+- **The fixes, read by two more fresh reviewers:** 2 low, both fixed. A hold placed while a home had no owner's account came back at the next sale after it was lifted, and a stopped notice named the bankruptcy on the mailing page. A third point (a button on one's own row) was not real: the button isn't shown there, and a test now says so.

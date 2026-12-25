@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-jk2tu9",
- "reviewed_commit": "c01aa5b3d3046239e82f794a09c2b57747eacd89",
- "reviewed_at": "2026-12-25 13:18 UTC",
+ "reviewed_commit": "17f9e2aa2f8e45a3f08dfda90ff3fcf54be6deb8",
+ "reviewed_at": "2026-12-25 13:19 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -385,6 +385,42 @@
    "outcome": "catch-up",
    "note": "low: only a packet with more than 20 papers",
    "issue": "#743"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "A lifted hold that was placed while a home had no owner's account comes back at the next sale",
+   "file": "ledger/collection_holds.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "a lift is kept on the account of the hold it ends; test"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "info",
+   "title": "The row of one's own former account still offers 'Lift the hold', which is always refused",
+   "file": "ledger/views.py",
+   "line": 1397,
+   "outcome": "not-real",
+   "note": "the button is inside the row's may_act block, so it isn't shown on one's own row; test"
+  },
+  {
+   "id": "SIR-528",
+   "severity": "low",
+   "title": "A lifted hold comes back at the next sale when it was placed while the home had no owner's account",
+   "file": "ledger/collection_holds.py",
+   "line": 44,
+   "outcome": "fixed",
+   "note": "same as SIR-526"
+  },
+  {
+   "id": "SIR-529",
+   "severity": "low",
+   "title": "A stopped send shows the bankruptcy hold to a board member or manager on their own home's mailing",
+   "file": "comms/print_mail.py",
+   "line": 938,
+   "outcome": "fixed",
+   "note": "the message no longer gives the reason; test"
   }
  ]
 }

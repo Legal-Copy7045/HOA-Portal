@@ -47,13 +47,16 @@ def _standing(rows) -> dict[int, CollectionHold]:
     return out
 
 
+def _newest() -> list[CollectionHold]:
+    """The newest row of each account of each home, newest first."""
+    with system_access("collection holds"):
+        rows = CollectionHold.objects.order_by("lot_id", "account_id", "-id")
+        return sorted(rows.distinct("lot_id", "account_id"), key=lambda r: -r.pk)
+
+
 def in_force_map() -> dict[int, CollectionHold]:
     """The hold in force for each held home."""
-    with system_access("collection holds"):
-        # The newest row of each account of each home.
-        rows = CollectionHold.objects.order_by("lot_id", "account_id", "-id")
-        rows = sorted(rows.distinct("lot_id", "account_id"), key=lambda r: -r.pk)
-    return _standing(rows)
+    return _standing(_newest())
 
 
 def in_force(lot_id: int) -> CollectionHold | None:
@@ -125,9 +128,11 @@ def lift(lot, *, note: str = "", actor, request=None, former=None) -> Collection
                 error=HoldError,
             )
             return _add(lot, "lifted", actor, request, account_id=account.pk, **fields)
-        if in_force(lot.pk) is None:
+        now = in_force(lot.pk)
+        if now is None:
             raise HoldError("This home is not on hold.")
-        return _add(lot, "lifted", actor, request, **fields)
+        # On the account of the hold it ends, so it stays lifted after the next sale.
+        return _add(lot, "lifted", actor, request, account_id=now.account_id, **fields)
 
 
 def _add(lot, step: str, actor, request, **fields) -> CollectionHold:
