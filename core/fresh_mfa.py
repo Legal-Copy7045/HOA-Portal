@@ -352,6 +352,12 @@ REGISTRY: dict[str, str] = {
     "core.browser_ops_views:_recovery_kit": "Make a recovery kit",
     "core.browser_ops_views:_recovery_kit_download": "Download a recovery kit",
     "core.browser_ops_views:_recovery_kit_restore": "Restore from a recovery kit",
+    # Owner 2026-12-24: the typed lines say where the keys to everything are kept.
+    "core.browser_ops_views:emergency_sheet_lines": "See where things are kept (the emergency "
+    "sheet's typed lines)",
+    "core.emergency_sheet:print_sheet": "Print the emergency sheet once lines are typed in",
+    "core.browser_ops_views:emergency_sheet_print": "Print the emergency sheet once lines are "
+    "typed in",
     "core.recovery_kit:take": "Download a recovery kit",
     "core.server_task_views:_backup_restore": "Restore the live portal from a backup",
     "core.host_tasks:check_restore": "Restore the live portal from a backup",

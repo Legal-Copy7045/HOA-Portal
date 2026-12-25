@@ -4,6 +4,7 @@ import datetime
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.urls import reverse
 from django.utils import timezone
 
@@ -17,6 +18,7 @@ from comms.tests.test_print_mail import (
 )
 from community.models import Role
 from community.tests.factories import make_member
+from core.scoping import system_access
 from documents.attachments import attachments_for
 from documents.models import ScanResult
 from operations.models import Invoice
@@ -40,13 +42,17 @@ def _sent(w, settings):  # noqa: F811
     return print_mail.send(mailing, actor=w["board"], category=w["postage"])
 
 
+def _estimate(month):
+    return sum(p.cents for p in trueup.suggested(*trueup.month_dates(month)))
+
+
 def _this_month():
     return timezone.localdate().replace(day=1)
 
 
 def test_a_higher_bill_enters_the_difference_as_postgrids_invoice(w, settings):  # noqa: F811
     result = _sent(w, settings)
-    assert trueup.estimated_cents(_this_month()) == result.estimated_cents == 106
+    assert _estimate(_this_month()) == result.estimated_cents == 106
     row = trueup.record(month=_this_month(), bill_cents=200, actor=w["manager"])
     assert row.difference_cents == 94 and row.estimated_cents == 106
     invoice = row.invoice
@@ -91,9 +97,9 @@ def test_other_months_and_test_mode_mailings_are_not_counted(w, settings):  # no
 
     _case, _letter, mailing = _case_copy(w)
     print_mail.send(mailing, actor=w["board"], category=w["postage"])  # test key: not live
-    assert trueup.estimated_cents(_this_month()) == 0
+    assert _estimate(_this_month()) == 0
     last = (_this_month() - datetime.timedelta(days=1)).replace(day=1)
-    assert trueup.estimated_cents(last) == 0
+    assert _estimate(last) == 0
     assert ProviderMailing.objects.unscoped("t").filter(live=False).count() == 1
 
 
@@ -274,3 +280,216 @@ def test_a_correction_works_once_its_approved_entry_is_reversed(w, settings):  #
     # Nothing was edited: the original entry is still approved.
     entry.refresh_from_db()
     assert adjustments.status(entry) == "approved"
+
+
+# --- Several bills a month, each with its own mailings (D-POSTGRID-BILLS) ----------------------
+
+
+def _sent_on(row, day):
+    """Move a mailing to a day (the table is append-only: a test's shortcut)."""
+    at = timezone.make_aware(datetime.datetime.combine(day, datetime.time(21, 0)))
+    with connection.cursor() as cur:
+        cur.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        cur.execute("ALTER TABLE comms_providermailing DISABLE TRIGGER USER")
+        cur.execute("UPDATE comms_providermailing SET sent_at = %s WHERE id = %s", [at, row.pk])
+        cur.execute("ALTER TABLE comms_providermailing ENABLE TRIGGER USER")
+    return row
+
+
+@pytest.fixture
+def three(w, settings):  # noqa: F811
+    """Three mailings of $1.06, on the 10th, 11th and 20th of last month."""
+    last = (_this_month() - datetime.timedelta(days=1)).replace(day=1)
+    rows = [
+        _sent_on(_sent(w, settings).provider_mailing, last.replace(day=n)) for n in (10, 11, 20)
+    ]
+    return {**w, "rows": rows, "day": lambda n: last.replace(day=n)}
+
+
+def _bill(t, first, last, number, cents, **over):
+    return trueup.record(
+        starts_on=t["day"](first),
+        ends_on=t["day"](last),
+        bill_number=number,
+        bill_cents=cents,
+        actor=t["board"],
+        **over,
+    )
+
+
+def test_each_bill_covers_its_own_mailings_and_none_counts_twice(three):
+    # PostGrid's own clock was a day ahead: sent on the 10th and 11th, billed the 11th.
+    first = _bill(three, 11, 11, "TEST-0001", 212)
+    assert (first.estimated_cents, first.difference_cents) == (212, 0)
+    with system_access("test"):
+        assert first.pieces.count() == 2
+    assert trueup.label(first).endswith(f"11, {first.month:%Y}")
+    # The next bill's dates meet the first one's: only what is left counts.
+    second = _bill(three, 11, 20, "TEST-0002", 150)
+    assert (second.estimated_cents, second.difference_cents) == (106, 44)
+    assert second.invoice.number == "PG-BILL-TEST-0002"
+    assert trueup.open_pieces() == []
+
+
+def test_the_same_bill_is_never_entered_twice(three):
+    _bill(three, 11, 11, "TEST-0001", 212)
+    for number, first, last in (
+        ("test-0001", 12, 20),  # the number, however it is typed
+        ("", 11, 12),  # no number: dates that meet another bill's
+    ):
+        with pytest.raises(trueup.TrueUpError, match="already entered"):
+            _bill(three, first, last, number, 212)
+    assert _bill(three, 12, 20, "", 106).difference_cents == 0
+
+
+def test_the_person_says_which_mailings_are_on_the_bill(three):
+    a, b, _c = (f"m{r.pk}" for r in three["rows"])
+    row = _bill(three, 11, 11, "TEST-0001", 106, pieces=[b])
+    assert row.estimated_cents == 106 and row.difference_cents == 0
+    assert next(p.key for p in trueup.open_pieces()) == a
+    with pytest.raises(trueup.TrueUpError, match="another bill"):
+        _bill(three, 11, 20, "TEST-0002", 106, pieces=[b])
+    with pytest.raises(trueup.TrueUpError):
+        _bill(three, 11, 20, "TEST-0002", 106, pieces=["m999999", "x"])
+
+
+def test_a_mailing_whose_invoice_was_voided_counts_in_full_when_billed(three):
+    from operations import services as ops
+
+    row = three["rows"][0]
+    ops.INVOICE.apply(row.invoice, "void", actor=three["board2"], note="Paid by somebody else")
+    assert [p.key for p in trueup.open_pieces()] == [f"m{r.pk}" for r in three["rows"][1:]]
+    assert _bill(three, 11, 11, "TEST-0001", 212).difference_cents == 106
+
+
+def test_a_corrected_bill_frees_its_mailings(three):
+    first = _bill(three, 11, 11, "TEST-0001", 212)
+    trueup.reverse(first, reason="Wrong total", actor=three["board"])
+    assert len(trueup.open_pieces()) == 3
+    again = _bill(three, 11, 11, "TEST-0001", 220)
+    assert again.invoice.number == "PG-BILL-TEST-0001-2"
+
+
+def test_a_month_entered_before_bills_had_dates_still_covers_its_mailings(three):
+    with system_access("test"):
+        PostGridTrueUp.objects.create(
+            month=three["day"](1),
+            bill_cents=318,
+            estimated_cents=318,
+            difference_cents=0,
+            entered_by=three["board"],
+        )
+    assert trueup.open_pieces() == []
+    with pytest.raises(trueup.TrueUpError, match="entered for the whole month"):
+        _bill(three, 11, 20, "TEST-0002", 100)
+
+
+def test_dates_that_make_no_sense_are_refused(three):
+    with pytest.raises(trueup.TrueUpError):
+        _bill(three, 20, 11, "TEST-0001", 100)
+    today = timezone.localdate()
+    for first, last in (
+        (today + datetime.timedelta(days=1), today + datetime.timedelta(days=2)),
+        (today - datetime.timedelta(days=500), today),
+        (None, None),
+    ):
+        with pytest.raises(trueup.TrueUpError):
+            trueup.record(starts_on=first, ends_on=last, bill_cents=1, actor=three["board"])
+    assert not PostGridTrueUp.objects.unscoped("t").exists()
+
+
+def test_the_page_lists_the_mailings_and_takes_the_checked_ones(three, client):
+    client.force_login(three["manager"])
+    url, day = reverse("postgrid_bill"), three["day"]
+    dates = {"starts_on": f"{day(11)}", "ends_on": f"{day(11)}"}
+    page = client.get(url, dates).content.decode()
+    assert page.count('name="piece"') == 3 and page.count(" checked>") == 2
+    assert 'data-testid="postgrid-estimate">$2.12<' in page
+    a = f"m{three['rows'][0].pk}"
+    data = {"action": "record", "listed": "1", "piece": [a], "number": "TEST-0001", **dates}
+    client.post(url, {**data, "bill": "1.06"})
+    row = PostGridTrueUp.objects.unscoped("t").get()
+    assert (row.estimated_cents, row.bill_number, row.starts_on) == (106, "TEST-0001", day(11))
+    page = client.get(url, dates).content.decode()
+    assert "TEST-0001" in page and page.count('name="piece"') == 2
+    # Nothing checked is an answer too: the whole bill is the difference.
+    del data["piece"]
+    client.post(url, {**data, "number": "TEST-0002", "bill": "1.00"})
+    assert PostGridTrueUp.objects.unscoped("t").get(bill_number="TEST-0002").difference_cents == 100
+
+
+def test_outside_service_costs_adds_a_months_bills_and_what_is_on_none(three):
+    from core import service_costs
+
+    _bill(three, 11, 11, "TEST-0001", 200)
+    month = three["day"](1)
+
+    def figure():
+        return service_costs._postgrid([month], {}, lambda service: True).figures[month]
+
+    assert (figure().micros, figure().kind) == (3_060_000, service_costs.ESTIMATED)
+    _bill(three, 12, 20, "TEST-0002", 110)
+    assert (figure().micros, figure().kind) == (3_100_000, service_costs.TYPED)
+
+
+def test_a_numbered_bill_after_a_whole_month_entry_covers_the_later_mailings(three):
+    day = three["day"]
+    entered = timezone.make_aware(datetime.datetime.combine(day(15), datetime.time(12, 0)))
+    with system_access("test"):
+        PostGridTrueUp.objects.create(
+            month=day(1),
+            bill_cents=212,
+            estimated_cents=212,
+            difference_cents=0,
+            entered_by=three["board"],
+            entered_at=entered,
+        )
+    late = f"m{three['rows'][2].pk}"
+    assert [p.key for p in trueup.open_pieces()] == [late]
+    with pytest.raises(trueup.TrueUpError, match="entered for the whole month"):
+        _bill(three, 11, 20, "TEST-0002", 106)  # may be the bill already entered
+    with pytest.raises(trueup.TrueUpError, match="entered for the whole month"):
+        _bill(three, 20, 20, "TEST-0002", 106, pieces=[])
+    assert _bill(three, 20, 20, "TEST-0002", 106).difference_cents == 0
+
+
+def test_a_refused_bill_keeps_what_was_typed_and_checked(three, client):
+    client.force_login(three["manager"])
+    url, day = reverse("postgrid_bill"), three["day"]
+    b = f"m{three['rows'][1].pk}"
+    data = {
+        "action": "record",
+        "listed": "1",
+        "piece": [b],
+        "number": "TEST-0009",
+        "starts_on": f"{day(11)}",
+        "ends_on": f"{day(11)}",
+        "bill": "a lot",
+    }
+    page = client.post(url, data)
+    text = page.content.decode()
+    assert page.status_code == 400 and "bill total" in text
+    assert text.count(" checked>") == 1 and f'value="{b}" checked' in text
+    assert 'value="TEST-0009"' in text and 'value="a lot"' in text
+    assert f'value="{day(11)}"' in text
+
+
+@pytest.mark.parametrize(
+    ("first", "last"), [("0001-01-01", "0001-01-02"), ("9999-12-01", "9999-12-31")]
+)
+def test_a_year_at_the_edge_of_the_calendar_shows_the_usual_page(three, client, first, last):
+    client.force_login(three["manager"])
+    page = client.get(reverse("postgrid_bill"), {"starts_on": first, "ends_on": last})
+    assert page.status_code == 200 and "postgrid-pieces" in page.content.decode()
+
+
+def test_a_mailing_without_an_invoice_is_not_added_to_the_bill_that_has_it(three):
+    from core import service_costs
+    from operations import services as ops
+
+    row = three["rows"][0]
+    ops.INVOICE.apply(row.invoice, "void", actor=three["board2"], note="Paid by somebody else")
+    _bill(three, 10, 20, "TEST-0001", 318)
+    month = three["day"](1)
+    figure = service_costs._postgrid([month], {}, lambda service: True).figures[month]
+    assert (figure.micros, figure.kind) == (3_180_000, service_costs.TYPED)

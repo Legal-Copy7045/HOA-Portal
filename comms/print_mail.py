@@ -1074,6 +1074,16 @@ def _send_postgrid(
     )
 
 
+def enters_invoice(which: str) -> bool:
+    """Whether a mailing enters the service's invoice. Not PostGrid's while it
+    is topped up in advance (the top-up is the expense) or not on the
+    association's account yet, today being before its first month included
+    (D-SERVICE-TOPUPS)."""
+    from operations import service_topups
+
+    return which != POSTGRID or service_topups.owed_on(which, timezone.localdate())
+
+
 def _record_estimated(
     mailing: Mailing,
     *,
@@ -1102,7 +1112,7 @@ def _record_estimated(
         if papermail.closing_event(mailing) is not None or provider_mailing(mailing):
             raise PrintMailError(f"This mailing was marked meanwhile; cancel on {name}.")
         invoice = None
-        if live and estimated > 0:
+        if live and estimated > 0 and enters_invoice(which):
             from operations import services as ops
 
             bill = (
