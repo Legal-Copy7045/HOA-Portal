@@ -704,7 +704,8 @@ fi
 
 # Server tasks (D36). Not in the same run as an update (which restarts the
 # portal and can use most of the service's time limit): next minute instead.
-# Before the migration that adds them, process_host_task does nothing.
-if [ "$UPDATED" -eq 0 ]; then
+# Before the migration that adds them, process_host_task does nothing. Never one
+# found in a half-restored database: it may be an old request (#606).
+if [ "$UPDATED" -eq 0 ] && ! half_restored; then
   process_host_task
 fi

@@ -1,0 +1,147 @@
+{
+ "branch": "claude/project-thread-eluy4i",
+ "reviewed_commit": "ecc8ee2a3072a6fedef16ddf77b5264289461419",
+ "reviewed_at": "2026-12-24 17:47 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "An applicant with no email address is no longer flagged once a co-owner is emailed the denial",
+   "file": "arc/notify.py",
+   "line": 377,
+   "outcome": "open",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A denial email refused at the applicant's address stops the co-owners' emails",
+   "file": "arc/notify.py",
+   "line": 129,
+   "outcome": "open",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "An appeal near the 4,000-character limit loses its end without warning",
+   "file": "templates/arc/_appeal.html",
+   "line": 17,
+   "outcome": "open",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The appeal reminder goes to an applicant whose login is switched off or whose address bounced",
+   "file": "arc/appeals.py",
+   "line": 195,
+   "outcome": "open",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "Appeal form promises reviewers 'who took no part', which is false for an appeal referred to a board meeting",
+   "file": "templates/arc/_appeal.html",
+   "line": 14,
+   "outcome": "open",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "'The board ... will email you its final decision' is not true for every owner who sees it",
+   "file": "templates/arc/_appeal.html",
+   "line": 8,
+   "outcome": "open",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "An appeal reason with line breaks near the 4000-character limit loses its end without a word",
+   "file": "templates/arc/_appeal.html",
+   "line": 17,
+   "outcome": "open",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "An appeal approved with conditions: its email does not say the decision is final, though the manual says it does",
+   "file": "arc/notify.py",
+   "line": 290,
+   "outcome": "open",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The denial box without its QR code runs two sentences together",
+   "file": "arc/approval_notice.py",
+   "line": 738,
+   "outcome": "open",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-506",
+   "severity": "info",
+   "title": "A reply to the appeal reminder is not matched to its request",
+   "file": "arc/appeals.py",
+   "line": 203,
+   "outcome": "open",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-507",
+   "severity": "info",
+   "title": "Release bookkeeping for the appeal change is not in the branch yet",
+   "file": "regression/ids/unit.yaml",
+   "line": 3,
+   "outcome": "open",
+   "history": [
+    "not-real: IDs are now assigned (UNIT-51341 to 51368, SCN-8051 to 8052). VERSION and CHANGELOG are the release's own step: this pull request is folded into one."
+   ]
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "When the applicant's denial email fails but a co-owner's goes, the page no longer warns anyone",
+   "file": "arc/notify.py",
+   "line": 390,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "The page says 'Not emailed to the applicant' about a decision the applicant was emailed, once their address is removed",
+   "file": "arc/notify.py",
+   "line": 389,
+   "outcome": "fixed"
+  }
+ ]
+}

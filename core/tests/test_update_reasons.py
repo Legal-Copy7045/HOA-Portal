@@ -219,6 +219,7 @@ def _ahead(
     on_main: bool = True,
     down: str = "",
     pinned: str = "",
+    taken_back: str = "",
 ) -> subprocess.CompletedProcess:
     """The decision from "is the checkout newer than the release" to the
     rebuild, with stand-ins: HEAD is ahead of the target (or not)."""
@@ -232,6 +233,7 @@ running_is_current() {{ {"return 0" if running_current else "return 1"}; }}
 running_label() {{ echo "v0.77.0 (189dae11)"; }}
 portal_services_down() {{ printf '%s' "{down}"; }}
 docs_only_between() {{ return 1; }}
+release_taken_back() {{ printf '%s' "{taken_back}"; [ -n "{taken_back}" ]; }}
 g() {{
   case "$1" in
     rev-parse) case "$*" in *--short*) echo abc1234 ;; *HEAD*) echo aaaa ;; *) echo bbbb ;; esac ;;
@@ -271,6 +273,14 @@ def test_a_checkout_newer_than_the_release_and_running_is_left_alone():
     done = _ahead(running_current=True)
     assert done.returncode == 4
     assert "REASON: newer-than-release" in done.stdout and "REBUILD" not in done.stdout
+
+
+def test_a_running_release_that_was_taken_back_is_named(tmp_path):
+    """#606 point 8: it was called deployed on purpose, and the hint was --ref main."""
+    done = _ahead(running_current=True, taken_back="v0.78.1")
+    assert done.returncode == 15 and "REASON: release-gone" in done.stdout
+    assert "The portal runs v0.78.1, a release that was taken back" in done.stderr
+    assert "on purpose" not in done.stdout + done.stderr and "REBUILD" not in done.stdout
 
 
 def test_a_checkout_newer_than_the_release_with_a_service_down_is_rebuilt():

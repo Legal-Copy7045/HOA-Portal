@@ -236,9 +236,13 @@ def own_item_document_ids(user) -> set[int]:
 
 def packets_with_recused_copy_document_ids(user):
     """The full board packets (and the auditor's copies) of meetings where
-    this person has their own recused copy (D197)."""
+    this person has their own recused copy (D197). None for the sole board member, who reads
+    all (D177)."""
+    from core import sole_board
     from governance.models import MeetingPacket
 
+    if sole_board.applies(user):
+        return MeetingPacket.objects.none().values("document_id")
     mine = MeetingPacket.objects.filter(variant="recused", member_id=getattr(user, "pk", None))
     return MeetingPacket.objects.filter(
         variant__in=["board", "auditor"], meeting_id__in=mine.values("meeting_id")

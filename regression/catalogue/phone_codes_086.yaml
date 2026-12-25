@@ -13,7 +13,7 @@
   since: "0.86.0"
   docs: docs/decisions.md
   match: ["^unit:accounts/tests/test_phone_eligibility.py::test_(the_person_page_shows_no_note|the_board_note_shows_each_reason|invitations_marks_an_elevated|the_note_is_for_the_board_only)", "^manual:board sees why phone codes are not offered$"]
-- feature: "Message hold (D173): on production while the hold is on, the option reads available after go-live and enrolment sends nothing; with the hold off, or off production, it sends"
+- feature: "Message hold (D173): on production while the hold is on, the option reads available once owner accounts open and enrolment sends nothing; with the hold off, or off production, it sends"
   since: "0.86.0"
   docs: docs/decisions.md
   match: ["^unit:accounts/tests/test_phone_eligibility.py::test_(with_the_hold_on|with_the_hold_off|the_hold_only_applies)", "^manual:phone codes read available after go-live under the mail hold$"]

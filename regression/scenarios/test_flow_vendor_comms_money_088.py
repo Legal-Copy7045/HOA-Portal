@@ -84,7 +84,12 @@ def test_flow_a_vendor_from_invitation_to_active(world, as_, effects, settings, 
             break
         effects.mark()
         assert (
-            as_(key).post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"])).status_code
+            as_(key)
+            .post(
+                reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]),
+                {"seen": vo.approved_version(rnd)},
+            )
+            .status_code
             == 302
         )
         approved.add(key)
@@ -102,7 +107,8 @@ def test_flow_a_vendor_from_invitation_to_active(world, as_, effects, settings, 
     if manager:  # the inviter is not on the board: refused, nothing recorded
         effects.mark()
         assert as_("manager").post(
-            reverse("vendor_onboarding_action", args=[rnd.pk, "approve"])
+            reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]),
+            {"seen": vo.approved_version(rnd)},
         ).status_code in (302, 403, 404)
         assert effects.nothing_changed(), effects.changes()
 

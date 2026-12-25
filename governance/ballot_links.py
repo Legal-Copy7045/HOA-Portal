@@ -15,7 +15,6 @@ person, never a credential on its own.
 
 from __future__ import annotations
 
-import datetime
 import hashlib
 import logging
 import secrets
@@ -42,7 +41,7 @@ def _link(token: str) -> str:
     return settings.PORTAL_BASE_URL + reverse("ballot_link", args=[token])
 
 
-def _keep(target: Vote | Election, person_id: int, token: str) -> None:
+def _keep(target: Vote | Election, person_id: int, token: str, *, send=None) -> None:
     is_vote = isinstance(target, Vote)
     with transaction.atomic(), system_access("ballot link"):
         BallotLink.objects.create(
@@ -50,6 +49,7 @@ def _keep(target: Vote | Election, person_id: int, token: str) -> None:
             vote=target if is_vote else None,
             election=None if is_vote else target,
             token_hash=_hash(token),
+            send_id=send.pk if send is not None else None,
         )
 
 
@@ -133,6 +133,17 @@ def _open(target) -> bool:
     return window.is_open(target)
 
 
+def _done_before_the_id(linked, send) -> set[int]:
+    """Who a send begun before links kept their send (#597) had reached, so the update emails
+    nobody twice: links made since it began, up to the vote's reminder."""
+    column = "election" if isinstance(linked, Election) else "vote"
+    ours = BallotLink.objects.filter(**{column: linked})
+    since = ours.filter(send_id__isnull=True, created_at__gte=send.created_at)
+    if linked.reminder_sent_at:
+        since = since.filter(created_at__lt=linked.reminder_sent_at)
+    return set(since.values_list("person_id", flat=True))
+
+
 def deliver(send) -> None:
     """Send one opening's personal links (``comms.after_commit``). A person
     whose email the mail service took keeps their link, so another try writes
@@ -151,17 +162,10 @@ def deliver(send) -> None:
     linked = amendments.amendments(target)[0].vote if model is AmendmentBallot else target
     if not _open(target) or not _open(linked):
         return  # closed or canceled since: a link would open nothing
-    column = "election" if isinstance(linked, Election) else "vote"
     with system_access("ballot links: already sent"):
-        links = BallotLink.objects.filter(**{column: linked}, created_at__gte=send.created_at)
-        if linked.reminder_sent_at:
-            # A reminder's link is made before its email goes, so it is no proof that one
-            # did (#516 SIR-503). At worst somebody gets the opening email as well.
-            links = links.exclude(
-                created_at__gte=linked.reminder_sent_at,
-                created_at__lt=linked.reminder_sent_at + datetime.timedelta(minutes=10),
-            )
-        done = set(links.values_list("person_id", flat=True))
+        # Only this send's own: a reminder's link is no proof that an email went (#516).
+        links = BallotLink.objects.filter(send_id=send.pk)
+        done = set(links.values_list("person_id", flat=True)) | _done_before_the_id(linked, send)
     wanted = set(send.lot_ids or [])
     reached: set[int] = set()
     sent = held = missed = 0
@@ -169,7 +173,7 @@ def deliver(send) -> None:
         if not homes & wanted:
             continue
         if person_id not in done:
-            how = _send_one(send_mail, target, linked, person)
+            how = _send_one(send_mail, target, linked, person, send)
             if not how:
                 missed += 1
                 continue
@@ -195,7 +199,7 @@ def deliver(send) -> None:
     paper_voting.letters_for_unsent_links(target, send, left)
 
 
-def _send_one(send_mail, target, linked, person) -> str:
+def _send_one(send_mail, target, linked, person, send) -> str:
     """One person's link: "sent", "held" by the message hold, or "" when it did not go.
     It is kept only once the mail service took the email, so a kept link means a sent one:
     a worker that dies in between sends the person another email, never none."""
@@ -209,7 +213,7 @@ def _send_one(send_mail, target, linked, person) -> str:
         taken = bool(send_mail(subject, body, None, [email]))
         if not taken and not mailhold.held_on_purpose(email):
             return ""  # held on purpose: released later, with a link that works
-        _keep(linked, person.pk, token)
+        _keep(linked, person.pk, token, send=send)
     except Exception as exc:
         logger.warning("ballot_links.email_failed", extra={"exc_type": type(exc).__name__})
         return ""

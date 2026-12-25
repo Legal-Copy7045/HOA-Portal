@@ -1458,6 +1458,7 @@
   "approved_minutes": {uses: 1, reason: "packet: approved minutes"}
   "financial_summary": {uses: 1, reason: "packet: receivables totals"}
   "open_items": {uses: 1, reason: "packet: open-item counts"}
+  "rebuild_coming": {uses: 1, reason: "nightly, no actor: the coming meetings whose board packet names a paper withheld since; rebuilds with the first builder's choices, shows nothing"}
 "governance/paper_voting.py":
   "_attachment_for.attachment": {uses: 1, reason: "voting notice: renders the home's coded ballot PDF for the owner who chose email (sent only to that home's notice addresses)"}
   "_homes": {uses: 1, reason: "homes without a ballot email at a vote opening (system task, counts only)"}
@@ -2161,7 +2162,8 @@
   "tasks": {uses: 2, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
 "operations/volunteer_calls.py":
   "_answers": {uses: 1, reason: "the answers to one request for help the reader may open (or the daily run); names follow the activity's names rule"}
-  "remove_helper": {uses: 2, reason: "The runners of one help-when-needed list end one named person's place on it and that person's open answers; who runs it is checked first."}
+  "remove_helper": {uses: 1, reason: "The runners of one help-when-needed list end one named person's place on it and that person's open answers; who runs it is checked first."}
+  "remove_helper.end_their_yes": {uses: 1, reason: "that person's open yes ends with their place on the list; called by remove_helper, which checks who runs it"}
 "operations/volunteer_shifts.py":
   "_on": {uses: 1, reason: "who is on each shift of a visible activity; names follow the activity's names rule, neighbors get the count"}
   "_others": {uses: 1, reason: "one person's shifts of the same activity, to keep them off two at one time; their own when they sign up"}

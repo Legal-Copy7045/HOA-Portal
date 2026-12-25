@@ -485,6 +485,30 @@ def test_a_home_with_one_of_two_entries_reversed_says_what_to_do(w):
     assert alpha.skipped == "Already loaded: left out."
 
 
+def test_a_balance_moved_to_another_account_is_still_loaded(w):
+    """#609: a sale recorded with an earlier date reverses the entry and posts a copy."""
+    from ledger.models import LedgerEntry
+
+    rows = [("1 Alpha Way", "120.00", "")]
+    result = opening_import.check(_csv(w, rows), as_of=AS_OF)
+    action = opening_import.send(
+        actor=w["a"],
+        request=fresh(w["a"]),
+        lines=opening_import.lines_of(result),
+        as_of=AS_OF,
+        citation="Board resolution 2027-03",
+    )
+    delayed.agree(action, actor=w["b"], request=fresh(w["b"]))
+    (owed,) = _entries(w["alpha"])
+    services.reverse_entry(owed, actor=w["a"], reason="Moved")
+    keep = ("lot_id", "kind", "amount_cents", "reference", "posted_on", "account_id")
+    fields = {f: getattr(owed, f) for f in keep}
+    with system_access("t"):
+        LedgerEntry.objects.create(moved_from=owed, description=owed.description, **fields)
+    (alpha,) = opening_import.check(_csv(w, rows), as_of=AS_OF).rows
+    assert alpha.skipped == "Already loaded: left out."
+
+
 def test_the_took_effect_email_names_the_homes_still_to_load(owners_on_board, monkeypatch):
     """Catch-up #426 (SIR-102, SIR-605): the sender's home and the agreeing member's."""
     w = owners_on_board
