@@ -196,6 +196,12 @@ def services() -> list[tuple[str, str]]:
             "and signatures) and bank statements, and helps the board word motions and letters. "
             "People check what matters most." + _emails_read() + helper,
         ),
+        (
+            features.enabled("claude_connector"),
+            "Claude (AI, by Anthropic)",
+            "When a board member connects it: what that member's own portal pages show, which can "
+            "name owners, their homes and their requests. It can't change anything.",
+        ),
         (file_store.on_r2(), "File storage", "Documents and photos kept in the portal."),
         (
             offsite.configured(),

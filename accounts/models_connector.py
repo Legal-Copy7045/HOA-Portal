@@ -89,8 +89,9 @@ class ConnectorGrant(ScopedModel):
     access_hash = models.CharField(max_length=64, unique=True)
     access_expires_at = models.DateTimeField()
     refresh_hash = models.CharField(max_length=64, unique=True)
-    # The refresh token this one replaced: seen again, the connection ends.
-    previous_refresh_hash = models.CharField(max_length=64, blank=True, db_index=True)
+    # The part every refresh token of this connection starts with: one that
+    # carries it but isn't the current one was used before, so the connection ends.
+    family_hash = models.CharField(max_length=64, unique=True)
     # The login's session generation when it connected: signing out everywhere
     # (a password change, recovery or MFA reset bumps it) ends the connection.
     session_generation = models.PositiveIntegerField(default=0)

@@ -140,7 +140,7 @@ def remove(*, actor, request, user_ids=None) -> Result:
     where another way in remains."""
     policy.require(actor, PERMISSION)
     fresh_mfa.require(request)
-    from accounts import suspension
+    from accounts import connector, suspension
 
     staff = {u.pk: name for u, name in suspension.staff_logins()}
     candidates = with_password()
@@ -166,6 +166,8 @@ def remove(*, actor, request, user_ids=None) -> Result:
                 target=user,
                 metadata={"bulk": user_ids is None},
             )
+            # Like a password change: Claude is signed out with the browsers.
+            connector.end_for_user(user, "signed_out", request=request)
             transaction.on_commit(lambda uid=uid: _tell(uid))
         if uid == actor.pk and request is not None:
             # Keep the sysadmin's own session (Django ties it to the password).

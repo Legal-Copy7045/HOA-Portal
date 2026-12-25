@@ -348,6 +348,98 @@ def test_refresh_rotates_and_an_old_refresh_token_ends_the_connection(client, bo
     assert _mcp(client, new["access_token"], "tools/list").status_code == 401
 
 
+def test_any_earlier_refresh_token_ends_the_connection(client, board, on):
+    """Two refreshes later the first token is still known (review SIR-501)."""
+    client_id, tokens = _tokens(client, board)
+    data = {"grant_type": "refresh_token", "client_id": client_id}
+    latest = tokens["refresh_token"]
+    for _ in range(2):
+        latest = client.post(reverse("oauth_token"), {**data, "refresh_token": latest}).json()[
+            "refresh_token"
+        ]
+    # A made-up token without the connection's own part ends nothing.
+    bad = client.post(reverse("oauth_token"), {**data, "refresh_token": "guess." + latest[-20:]})
+    assert bad.status_code == 400
+    assert ConnectorGrant.objects.unscoped("t").get(user=board).ended_at is None
+    old = client.post(reverse("oauth_token"), {**data, "refresh_token": tokens["refresh_token"]})
+    assert old.status_code == 400
+    grant = ConnectorGrant.objects.unscoped("t").get(user=board)
+    assert grant.ended_reason == ConnectorGrant.Ended.REFRESH_REUSED
+
+
+def test_a_removed_password_or_a_new_server_key_ends_the_connection(client, board, on, monkeypatch):
+    """Both sign the person out of their browsers, so of Claude too (SIR-504, SIR-003)."""
+    from django.core.management import call_command
+
+    from accounts import password_purge
+
+    _tokens(client, board)
+    board.set_password("Long-enough-9-words")
+    board.save(update_fields=["password"])
+    monkeypatch.setattr(password_purge, "other_way_in", lambda ids: set(ids))
+    monkeypatch.setattr(password_purge.policy, "require", lambda *a, **k: None)
+    monkeypatch.setattr(password_purge.fresh_mfa, "require", lambda *a, **k: None)
+    password_purge.remove(actor=board, request=None, user_ids=[board.pk])
+    ended = ConnectorGrant.objects.unscoped("t").filter(ended_reason="signed_out")
+    assert ended.count() == 1
+    monkeypatch.undo()
+    connector_client = ConnectorClient.objects.unscoped("t").first()
+    ConnectorGrant.objects.unscoped("t").create(
+        client=connector_client,
+        user=board,
+        scope="hoa.read",
+        resource=connector.resource_url(),
+        expires_at=timezone.now() + timedelta(days=1),
+        access_hash="a" * 64,
+        access_expires_at=timezone.now(),
+        refresh_hash="b" * 64,
+        family_hash="c" * 64,
+    )
+    call_command("end_all_sessions")
+    assert ended.count() == 2
+
+
+def test_odd_requests_never_reach_the_audit_or_break(client, board, on):
+    token = _tokens(client, board)[1]["access_token"]
+    assert _mcp(client, token, "tools/call", {"name": "Pat\x00 Doe"}).status_code == 200
+    event = AuditEvent.objects.filter(action="connector.call").latest("pk")
+    assert event.metadata["tool"] == "unknown"
+    deep = client.post(
+        reverse("mcp_endpoint"),
+        data="[" * 60000,
+        content_type="application/json",
+        HTTP_AUTHORIZATION="Bearer " + token,
+    )
+    assert deep.status_code == 400
+
+
+def test_a_state_too_long_to_give_back_is_refused(client, board, on):
+    params = _authorize_params(_client_id(client, board), state="s" * 501)
+    assert client.get(reverse("oauth_authorize"), params).status_code == 400
+
+
+def test_a_long_list_keeps_what_is_due_soonest():
+    from core.my_items import Item
+
+    def item(title, **extra):
+        return Item(area="A", title=title, detail="", url="/", **extra)
+
+    today = timezone.localdate()
+    rows = [item(f"later {n}") for n in range(60)]
+    rows += [item("urgent", tone="danger"), item("late", due=today - timedelta(days=3))]
+    shown = [r["title"] for r in connector_tools._item_rows(rows)]
+    assert shown[:3] == ["late", "urgent", "later 0"] and len(shown) == connector_tools.MAX_ROWS
+
+
+def test_the_privacy_policy_names_claude_only_while_it_is_on(on):
+    from community import privacy_policy
+
+    name = "Claude (AI, by Anthropic)"
+    assert name in dict(privacy_policy.services())
+    features.set_feature(connector.FEATURE, False, actor=SYSTEM)
+    assert name not in dict(privacy_policy.services())
+
+
 def test_an_expired_access_token_gets_401(client, board, on):
     tokens = _tokens(client, board)[1]
     ConnectorGrant.objects.unscoped("t").update(

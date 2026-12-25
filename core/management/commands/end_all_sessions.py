@@ -9,5 +9,8 @@ class Command(BaseCommand):
     help = "Sign everyone out (every session ends)."
 
     def handle(self, *args, **options):
+        from accounts import connector
+
         count, _ = Session.objects.all().delete()
+        connector.end_all("signed_out")  # Claude connections are sign-ins too
         self.stdout.write(f"Ended {count} sessions.")

@@ -104,10 +104,7 @@ class Migration(migrations.Migration):
                 ("access_hash", models.CharField(max_length=64, unique=True)),
                 ("access_expires_at", models.DateTimeField()),
                 ("refresh_hash", models.CharField(max_length=64, unique=True)),
-                (
-                    "previous_refresh_hash",
-                    models.CharField(blank=True, db_index=True, max_length=64),
-                ),
+                ("family_hash", models.CharField(max_length=64, unique=True)),
                 ("session_generation", models.PositiveIntegerField(default=0)),
                 ("calls", models.PositiveIntegerField(default=0)),
                 ("ended_at", models.DateTimeField(blank=True, null=True)),
