@@ -26,3 +26,6 @@
 - feature: "After a restore from a backup, automatic payments, late fees, reminders and scheduled owner mail wait until payments made since the backup are checked; an update backs up before migrating; the recovery kit carries the audit and books package keys; backups older than the last key rotation are marked"
   since: "0.189.2"
   match: ["^unit:payments/tests/test_restore_catchup.py::", "^unit:core/tests/test_after_restore_scripts.py::", "^unit:core/tests/test_environment.py::test_jobs_wait_in_production_right_after_a_restore"]
+- feature: "The Form 1120-H worksheet leaves transfers to the reserve out of Boxes C and D and shows them on their own line; the statements' 60% figure matches the worksheet"
+  since: "0.189.3"
+  match: ["^unit:ledger/tests/test_reserve_not_spent_1120h.py::"]
