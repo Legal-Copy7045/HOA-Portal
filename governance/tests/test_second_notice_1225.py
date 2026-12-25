@@ -59,7 +59,10 @@ def _send(w, meeting):
 
         with system_access("t"):
             MailingEvent.objects.create(
-                mailing_id=state.release.mailing_id, kind="mailed", mailed_on=timezone.localdate()
+                mailing_id=state.release.mailing_id,
+                kind="mailed",
+                mailed_on=timezone.localdate(),
+                recorded_by=w["board"][0],
             )
     return comm
 

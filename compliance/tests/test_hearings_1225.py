@@ -367,8 +367,8 @@ def test_a_buyer_told_of_the_hearing_is_told_the_decision(
 
 
 def test_the_board_sees_by_when_to_mail_the_hearing_letter(w, client):
-    _hearing(w, days=20)
+    v = _hearing(w, days=20)
     client.force_login(w["board"])
-    page = client.get(reverse("violation_detail", args=[w["v"].pk])).content.decode()
-    by = services.hearing_letter_by(w["v"])
+    page = client.get(reverse("violation_detail", args=[v.pk])).content.decode()
+    by = services.hearing_letter_by(v)
     assert f"mail the hearing notice by {by:%B} {by.day}, {by.year}" in page

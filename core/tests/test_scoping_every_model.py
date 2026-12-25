@@ -37,6 +37,8 @@ NOT_OWNED: dict[str, str] = {
 # person or one object the caller already holds in scope.
 HISTORY_READS = {
     # When the seller's end of one home on one day was recorded: only the time leaves.
+    # Homes with an owner when a vote opened: a count of homes, never who owned them.
+    ("community/owned_homes.py", "rows = Ownership.history.as_of(moment).filter("),
     ("core/policy.py", "at = Ownership.history.filter(id__in=list(ended), end_date=day)"),
     ("core/policy.py", "Ownership.history.filter(person_id=person.pk"),
     ("documents/models.py", "Ownership.history.filter(person_id=roles.person_id"),
