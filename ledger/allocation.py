@@ -420,7 +420,7 @@ def month_paid(
     rows = {e.pk: _Entry.of(e) for e in [*found, *unposted]}
     # The copy of a moved payment names what the original paid, not what the payer chose.
     moved = {e.pk for e in found if e.moved_from_id}
-    applied, at_once, days = [], defaultdict(list), []
+    applied, days = [], []
     for source, target, cents, kind, day in PaymentApplication.objects.filter(
         lot_id=charge.lot_id, effective_on__lte=on
     ).values_list("source_id", "charge_id", "amount_cents", "kind", "effective_on"):
@@ -428,8 +428,6 @@ def month_paid(
             continue
         applied.append((source, target, cents, kind))
         days.append((day, source, target, cents))
-        if rows[target].kind == "special_assess" and day == rows[source].posted_on:
-            at_once[source].append(target)
     chosen = defaultdict(list, {k: [int(c) for c in v] for k, v in chosen.items()})
     for source, target, cents, kind in applied:
         if kind == DIRECTED and cents > 0 and source not in moved and target not in chosen[source]:
@@ -475,14 +473,11 @@ def month_paid(
     before_now = {e.id for e in paid} - ids
     if pays(month, now, [r for r in applied if r[0] in before_now]):
         return True
-    # A payment that paid all there was to pay, and no more, paid the fees in it on purpose.
+    # Nobody ticked anything, but the amount says what it was for: all there was to pay, or
+    # an installment. Any other payment is for the dues first, wherever the law put it.
     for e in paid:
-        if e.kind == "payment" and _paid_it_all(rows[e.id], charges, days):
-            at_once[e.id] += [t for _d, s, t, _c in days if s == e.id and t in fees]
-    # An installment paid the day the money came was paid by it, though nobody ticked it. One
-    # that took money left over from before didn't: that was paid ahead for the dues.
-    for source, targets in at_once.items():
-        chosen[source] += [t for t in targets if t not in chosen[source]]
+        if e.kind == "payment" and not chosen[e.id]:
+            chosen[e.id] = _meant_for(rows[e.id], charges, fees, days)
     money = [e for e in paid if not (e.kind != "payment" and fees & set(chosen[e.id]))] + fakes
     wanted = {c for e in money for c in chosen[e.id]}
     return pays(
@@ -495,14 +490,26 @@ def month_paid(
     )
 
 
-def _paid_it_all(payment: _Entry, charges: list[_Entry], days: list) -> bool:
-    """Whether ``payment`` left no charge open on its own day, and nothing of it over.
-    ``days``: the applications, as (day, source, target, cents)."""
-    day = payment.posted_on
-    used = sum(c for d, s, _t, c in days if s == payment.id and d <= day)
-    live = {e.id: e.amount for e in charges if e.posted_on <= day}
-    paid = sum(c for d, _s, t, c in days if t in live and d <= day)
-    return used == -payment.amount and paid >= sum(live.values())
+def _meant_for(payment: _Entry, charges: list[_Entry], fees: set[int], days: list) -> list[int]:
+    """The installments and fees whose exact amount ``payment`` was, with or without the
+    fees and dues open that day; none when it was another amount. ``days``: the
+    applications, as (day, source, target, cents)."""
+    day, cents = payment.posted_on, -payment.amount
+    left = {e.id: e.amount for e in charges if e.posted_on <= day}
+    for on, source, target, paid in days:
+        if target in left and on <= day and source != payment.id:
+            left[target] -= paid
+    parts = [e.id for e in charges if e.kind == "special_assess" and left.get(e.id, 0) > 0]
+    late = [pk for pk in fees if left.get(pk, 0) > 0]
+    fee = sum(left[pk] for pk in late)
+    dues = sum(max(left.get(e.id, 0), 0) for e in charges if e.kind == "assessment")
+    for some in [parts, *([pk] for pk in parts)] if parts else [[]]:
+        rest = cents - sum(left[pk] for pk in some)
+        if rest == fee + dues or (some and rest == fee):
+            return some + late
+        if some and rest in (0, dues):
+            return some
+    return []
 
 
 def _less_refunds(paid: list[_Entry], refunds: list[_Entry], applied: list) -> list[_Entry]:

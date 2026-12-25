@@ -100,26 +100,21 @@ def only_the_rise_is_open(entry, on: datetime.date) -> bool:
     )
     # Two payments made at the same amount (two owners, or one in parts) count as one.
     together: dict[int, dict[str, int]] = {}
-    joint_fees: dict[int, int] = {}
     for source, months in paid.items():
         months = {m: cents for m, cents in months.items() if cents > 0}
         then = _amount_then(months, paid_on[source], dues)
-        fee = fees.get(source, 0)
+        # Only from a payment that reached beyond its own day: one that paid what was owed
+        # paid the fees in it on purpose.
+        ahead = any(f"{m}-01" > f"{paid_on[source]}" for m in months)
+        fee = fees.get(source, 0) if ahead else 0
         if _rise_since(entry.period, months, then, dues, fee) >= open_cents:
             return True
-        joint_fees[then] = joint_fees.get(then, 0) + fee
         joint = together.setdefault(then, {})
         for m, cents in months.items():
             joint[m] = joint.get(m, 0) + cents
     # From each month on: one paid in part long ago takes nothing from the later ones.
     return any(
-        _rise_since(
-            entry.period,
-            {m: c for m, c in months.items() if m >= first},
-            then,
-            dues,
-            joint_fees[then],
-        )
+        _rise_since(entry.period, {m: c for m, c in months.items() if m >= first}, then, dues)
         >= open_cents
         for then, months in together.items()
         for first in months

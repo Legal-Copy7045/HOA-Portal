@@ -371,3 +371,17 @@ def test_a_check_for_a_fee_that_came_back_changes_no_installment(lot, board):
         created_at=timezone.make_aware(datetime.datetime(2027, 6, 1, 9)),
     )
     assert payment_plans._taken_by_law(plan, on) == 25_00
+
+
+def test_a_year_of_dues_paid_ahead_is_not_an_open_installments_money(lot, board):
+    """SIR-702: the law put 300.00 of it on the installment; the dues were still paid."""
+    may = _dues(lot, 5)
+    _pay(lot, 45_00, D(2027, 5, 1), board)
+    special = _add(lot, EntryKind.SPECIAL_ASSESSMENT, 300_00, D(2027, 5, 15), may)
+    _pay(lot, 6 * 45_00, D(2027, 5, 20), board)  # June to November
+    for month in range(6, 12):
+        _dues(lot, month)
+    assert _open(lot)[special.pk] == 30_00
+    assert not _late(lot, 11, D(2027, 11, 25))
+    _dues(lot, 12)
+    assert _late(lot, 12, D(2027, 12, 25))
