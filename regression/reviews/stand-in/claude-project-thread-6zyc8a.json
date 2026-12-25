@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-6zyc8a",
  "reviewed_commit": "e80bd69342bbb00c34f28cc12239f5113c905250",
- "reviewed_at": "2026-12-25 17:05 UTC",
+ "reviewed_at": "2026-12-25 17:45 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -641,6 +641,15 @@
    "line": 515,
    "outcome": "fixed",
    "note": "Says to check the account first"
+  },
+  {
+   "id": "SIR-841",
+   "severity": "low",
+   "title": "The backup before an update used the check meant only for calling an update installed",
+   "file": "infra/poc/lib.sh",
+   "line": 867,
+   "outcome": "fixed",
+   "note": "Own helper, backup_can_run"
   }
  ]
 }

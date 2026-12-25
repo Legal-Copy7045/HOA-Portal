@@ -260,13 +260,15 @@ def test_the_backup_before_an_update_runs_with_the_web_site_down(tmp_path, down,
     script = tmp_path / "infra/poc/backup.sh"
     script.parent.mkdir(parents=True)
     script.write_text(f"echo 'Backup done: /backups/2027-01-01T0200Z'; exit {backup}\n")
+    lib = (POC / "lib.sh").read_text()
+    checks = lib[lib.index("backup_can_run() {") : lib.index("# heartbeat_line <short")]
     stubs = f"""set -euo pipefail
 APP_DIR={tmp_path}; AHEAD=0; TARGET=new
 g() {{ echo core/migrations/0099_x.py; }}
 stop() {{ echo "STOPPED $1 $2"; exit "$1"; }}
 services_not_ready() {{ for s in "$@"; do if [ "$s" = "{down}" ]; then echo "$s"; fi; done; }}
 """
-    done = _bash(stubs + block + "echo WENT ON", tmp_path / "bin")
+    done = _bash(stubs + checks + block + "echo WENT ON", tmp_path / "bin")
     assert outcome in done.stdout, done.stdout + done.stderr
     stopped = not down and backup
     assert done.returncode == (18 if stopped else 0)
