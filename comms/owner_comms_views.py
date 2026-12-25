@@ -14,8 +14,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from comms import owner_comms
-from comms.models import CommunicationDecision, OwnerCommunication
-from core import fresh_resume, policy
+from comms.models import CommunicationDecision, CommunicationKind, OwnerCommunication
+from core import approval_rules, fresh_resume, policy
 from core.conflicts import OwnMatterError
 from core.scoping import system_access
 from documents.attachments import pdf_response
@@ -86,6 +86,15 @@ def owner_communication(request, pk):
             "can_print": policy.can(request.user, "mail.print"),
             "max_reminders": owner_comms.MAX_REMINDERS,
             "prelaunch": owner_comms.is_prelaunch(comm),
+            # D-SIMPLER: the letters and their price, before an announcement goes out.
+            "cost": (
+                owner_comms.announcement_cost(comm)
+                if comm.kind == CommunicationKind.ANNOUNCEMENT
+                and not owner_comms.is_prelaunch(comm)
+                and st.state == owner_comms.WAITING
+                else None
+            ),
+            "writer_may_send": approval_rules.starter_may_approve(owner_comms.rule_of(comm)),
             "preview": (
                 owner_comms.prelaunch_preview()
                 if owner_comms.is_prelaunch(comm) and st.state == owner_comms.WAITING

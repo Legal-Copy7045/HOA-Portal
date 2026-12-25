@@ -13,6 +13,7 @@ from django.urls import reverse
 from community.models import Person, Role
 from community.tests.factories import LotFactory, make_member
 from core import approval_rules
+from core.tests.approval_before import before_0870
 from operations import vendor_onboarding as vo
 from operations.models import (
     OnboardingLink,
@@ -146,8 +147,9 @@ def test_the_board_approves_and_the_vendor_can_be_paid(w):
     assert all("vendor@example.test" not in m.to for m in mail.outbox)
 
 
-def test_who_adds_it_does_not_approve_it(w):
+def test_who_adds_it_does_not_approve_it(w, monkeypatch):
     """The same approval rule as a submitted form (D181): never weaker."""
+    before_0870(monkeypatch, "vendor.activate")
     assert approval_rules.needs_second(vo.RULE)
     vendor = vo.add_vendor_without_form(
         fields={"name": NEW["name"]}, vendor_type=VendorType.ONLINE, actor=w["b1"]
@@ -468,7 +470,8 @@ def test_in_setup_mode_approve_shows_and_asks_for_the_check_itself(w, age):
     assert rnd.vendor.active
 
 
-def test_outside_setup_mode_whoever_added_it_still_cannot_approve(w):
+def test_outside_setup_mode_whoever_added_it_still_cannot_approve(w, monkeypatch):
+    before_0870(monkeypatch, "vendor.activate")
     rnd, client = _asked_by(w["b1"], w, age=0)
     page = client.get(reverse("vendor_onboarding_review", args=[rnd.pk])).content.decode()
     assert "Approve for the board" not in page and "approve-alone" not in page

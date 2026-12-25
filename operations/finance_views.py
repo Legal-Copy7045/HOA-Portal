@@ -786,11 +786,13 @@ def invoice_detail(request, pk):
     from operations.reimbursements import claim_for_invoice
 
     claim = claim_for_invoice(inv)
+    first_bill = inv.state in ("draft", "pending_approval") and services.first_bill(inv)
     return render(
         request,
         "operations/invoice_detail.html",
         {
             "obj": inv,
+            "first_bill": first_bill and claim is None,
             "approvals": inv.approvals.select_related("approver"),
             "payments": _payments(inv, user),
             # D-ROUTINE-BILLS: approved under the board's list, or why it wasn't.

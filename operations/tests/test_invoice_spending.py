@@ -18,6 +18,7 @@ from core import my_items
 from core.append_only import AppendOnlyError
 from core.policy import SYSTEM
 from core.scoping import system_access
+from core.tests.approval_before import before_0870
 from ledger.models import Budget, BudgetLine
 from operations import services, spending
 from operations.demo_files import attach_sample_invoice, sample_pdf
@@ -356,7 +357,8 @@ def test_a_quote_is_never_approved_for_another_vendor(w):
     assert spending.approved_estimate(wo) is None
 
 
-def test_the_board_member_who_entered_an_estimate_does_not_approve_it(w):
+def test_the_board_member_who_entered_an_estimate_does_not_approve_it(w, monkeypatch):
+    before_0870(monkeypatch, "workorder.estimate")
     wo = _work_order(w)
     estimate = spending.record_estimate(wo, amount_cents=50000, quote=sample_pdf(), actor=w["b1"])
     assert spending.estimate_block_reason(estimate, w["b1"])
@@ -541,9 +543,10 @@ def _my_titles(user):
     return [i.title for i in items_for(user)]
 
 
-def test_a_waiting_estimate_reaches_the_board_in_my_items(w):
+def test_a_waiting_estimate_reaches_the_board_in_my_items(w, monkeypatch):
     """2026-12-12 sweep (owner report on write-offs): an estimate waiting for a
     board member's approval was shown only on the work order."""
+    before_0870(monkeypatch, "workorder.estimate")
     wo = _work_order(w)
     entered = spending.record_estimate(wo, amount_cents=50000, quote=sample_pdf(), actor=w["b1"])
     title = f"Approve an estimate of $500.00: {wo}"
@@ -561,9 +564,10 @@ def test_a_waiting_estimate_reaches_the_board_in_my_items(w):
     assert f"Approve an estimate of $700.00: {wo}" not in _my_titles(w["b1"])
 
 
-def test_the_entrant_of_an_estimate_sees_waiting_not_a_button(w, client):
+def test_the_entrant_of_an_estimate_sees_waiting_not_a_button(w, client, monkeypatch):
     """Owner report 2026-12-12: "Waiting for another board member" instead
     of an Approve button the service refuses; setup mode still allows it."""
+    before_0870(monkeypatch, "workorder.estimate")
     from unittest import mock
 
     from core import setup_mode

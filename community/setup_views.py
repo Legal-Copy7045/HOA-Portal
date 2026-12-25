@@ -1292,7 +1292,7 @@ def _save_security_level(request, s):
         messages.info(
             request,
             "Lowering the security level was proposed: a second board member agrees, then it "
-            "takes effect after 7 days' notice to the board.",
+            "takes effect after the notice on Approval rules (24 hours to start with).",
         )
     return None
 

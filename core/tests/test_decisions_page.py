@@ -237,7 +237,7 @@ def test_a_sensitive_kind_needs_a_fresh_check_on_the_one_clock(w):
         batch_decisions.Decision("seat_nomination", w["seat"].pk, "approve"),
     ]
     # 20 minutes old: past the Medium window (15).
-    out = batch_decisions.record_all(chosen, actor=w["b2"], request=fresh(w["b2"], age=1200))
+    out = batch_decisions.record_all(chosen, actor=w["b2"], request=fresh(w["b2"], age=2400))
     assert [o.ok for o in out] == [False, False]
     assert "passkey or authenticator" in out[0].message
     with system_access("t"):

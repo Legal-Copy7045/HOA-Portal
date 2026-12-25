@@ -41,12 +41,12 @@ def test_the_loosened_limits_owner_approved():
     assert settings.MFA_TRUST_ENABLED is False  # our own owners-only remembered device
 
 
-def test_owner_days_are_governing_rules_with_defaults_of_90():
+def test_owner_days_are_governing_rules_with_their_defaults():
     from community.rules import rule
 
     assert int(rule("security.owner_session_days")) == 90
-    assert int(rule("security.owner_device_days")) == 90
-    assert owner_session.session_days() == 90 and owner_session.device_days() == 90
+    assert int(rule("security.owner_device_days")) == 365  # D-SIMPLER
+    assert owner_session.session_days() == 90 and owner_session.device_days() == 365
 
 
 def test_longer_owner_days_count_as_loosening():
@@ -171,7 +171,7 @@ def test_an_old_or_forged_cookie_is_ignored():
     owner = make_member(lots=[LotFactory()])
     r = _req(owner)
     _with_code_record(r, owner)
-    r.COOKIES[owner_session.COOKIE] = _cookie_for(owner, at=time.time() - 91 * 86400)
+    r.COOKIES[owner_session.COOKIE] = _cookie_for(owner, at=time.time() - 366 * 86400)
     assert not owner_session.trusted(r, owner)
     r.COOKIES[owner_session.COOKIE] = signing.Signer(salt="other").sign_object(
         [[owner_session._fingerprint(owner), int(time.time())]]
@@ -198,7 +198,7 @@ def test_the_cookie_is_set_only_when_ticked():
     response = HttpResponse()
     owner_session.remember(r, response)
     cookie = response.cookies[owner_session.COOKIE]
-    assert cookie["httponly"] and cookie["max-age"] == 90 * owner_session.DAY
+    assert cookie["httponly"] and cookie["max-age"] == 365 * owner_session.DAY
     r2 = RequestFactory().post("/", {})
     owner_session.mark_remember(r2, owner)
     assert not hasattr(r2, "_remember_device_for")
@@ -512,16 +512,18 @@ def test_a_held_method_on_a_remembered_device_is_still_emailed(django_capture_on
     assert any("sign-in method changed" in m.subject for m in mail.outbox)
 
 
-def test_no_passkey_question_after_a_remembered_sign_in():
-    """SIR-853: a passkey added then would wait 24 hours."""
+@pytest.mark.parametrize("board", [False, True])
+def test_the_passkey_question_after_a_remembered_sign_in(board):  # UNIT-54405
+    """SIR-853: not where a passkey added then would wait (a board login); an
+    owner's works at once (D-SIMPLER), so it is offered."""
     from allauth.account.internal.flows.login import record_authentication
 
-    owner = make_member(lots=[LotFactory()])
+    owner = make_member(lots=[LotFactory()], board=board)
     r = _req(owner)
     record_authentication(r, owner, method="code", email=owner.email)
     r.session[owner_session.TRUSTED_KEY] = "strong"
     passkey_nudge.on_login(r, owner)
-    assert not r.session.get(passkey_nudge.OFFER_KEY)
+    assert bool(r.session.get(passkey_nudge.OFFER_KEY)) is not board
 
 
 def test_an_owner_with_an_app_and_phone_codes_can_still_e_sign_when_remembered():
@@ -542,10 +544,10 @@ def test_an_owner_with_an_app_and_phone_codes_can_still_e_sign_when_remembered()
 
 
 def test_the_held_email_says_it_waits_24_hours(django_capture_on_commit_callbacks):
-    """SIR-872: an app-only owner's held method email names the wait."""
+    """SIR-872: a held method's email names the wait (a board login, D-SIMPLER)."""
     from accounts import new_methods
 
-    owner = make_member(lots=[LotFactory()])
+    owner = make_member(lots=[LotFactory()], board=True)
     r = _req(owner)
     r.session[owner_session.TRUSTED_KEY] = "strong"
     auth = Authenticator.objects.create(user=owner, type=Authenticator.Type.WEBAUTHN, data={})

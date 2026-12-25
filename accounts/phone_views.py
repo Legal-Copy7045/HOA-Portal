@@ -18,7 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts import phone_signin
 from accounts.auth import has_second_factor
@@ -383,12 +383,35 @@ def new_method(request):
             )
         return redirect("mfa_new_method")
     rows = new_methods.pending_for(request.user)
-    wait = new_methods.wait()
+    wait = new_methods.wait_for(request.user)
     return render(
         request,
         "accounts/new_method.html",
         {"rows": rows, "wait": new_methods.hours_words(wait) if wait else ""},
     )
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def new_method_not_me(request, token):
+    """ "This wasn't me" from the email about a new passkey or app (D-SIMPLER): a
+    sign-in help step that needs no sign-in, since the person may be locked out.
+    GET shows what will happen; only the POST removes it (mail scanners open
+    links)."""
+    from accounts import new_methods
+    from accounts.views import _limited
+
+    page = "accounts/new_method_not_me.html"
+    if request.method == "POST":
+        if _limited("code_ip", request):
+            return render(request, page, {"limited": True}, status=429)
+        if new_methods.remove_not_me(token, request=request):
+            return render(request, page, {"done": True})
+        return render(request, page, {"invalid": True}, status=404)
+    row = new_methods.for_not_me(token)
+    if row is None:
+        return render(request, page, {"invalid": True}, status=404)
+    return render(request, page, {"kind": row.kind})
 
 
 @login_required

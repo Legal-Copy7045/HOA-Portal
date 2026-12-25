@@ -466,7 +466,19 @@ def test_shortening_the_window_is_one_board_member_at_once(board):
     assert rule(WINDOW) == 15
 
 
-def test_a_window_above_the_preset_takes_the_lowering_path(board):
+@pytest.fixture
+def preset_15(monkeypatch):
+    """A preset below the setting's ceiling (30 minutes, which Medium starts at)."""
+    from core import security_level
+
+    monkeypatch.setitem(
+        security_level.RULE_PRESETS,
+        WINDOW,
+        {**security_level.RULE_PRESETS[WINDOW], security_level.MEDIUM: 15},
+    )
+
+
+def test_a_window_above_the_preset_takes_the_lowering_path(board, preset_15):
     from community import services as community
     from community.rules import rule
     from core import security_level
@@ -491,7 +503,7 @@ def test_a_window_above_the_preset_takes_the_lowering_path(board):
     assert AuditEvent.objects.filter(action="security.window_lengthening_proposed").exists()
 
 
-def test_a_direct_shortening_cancels_a_waiting_lengthening(board):
+def test_a_direct_shortening_cancels_a_waiting_lengthening(board, preset_15):
     from community import services as community
 
     action = community.set_rule(

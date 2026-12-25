@@ -225,7 +225,7 @@ def test_eligible_login_gets_a_single_use_link(client, django_capture_on_commit_
     assert response["Location"] == reverse("recovery_continue")
     assert token not in str(client.session.items())
     page = client.get(reverse("recovery_continue"))
-    assert b"Start account recovery?" in page.content and b"48 hours" in page.content
+    assert b"Start account recovery?" in page.content and b"24 hours" in page.content
     client.post(reverse("recovery_continue"))
     # Used once: the link no longer opens anything.
     assert client.get(reverse("recovery_link", args=[token])).status_code == 404
@@ -270,8 +270,8 @@ def test_start_alerts_every_email_the_text_number_and_the_board(
     fake.send.side_effect = lambda to, body: sent.append((to, body)) or mock.Mock(ok=True)
     with mock.patch("comms.sms.provider", return_value=fake):
         row = _start(client, owner, django_capture_on_commit_callbacks)
-    assert row.status == "waiting" and row.wait_hours == 48 and row.lock_hours == 48
-    assert row.ready_at - row.started_at == datetime.timedelta(hours=48)
+    assert row.status == "waiting" and row.wait_hours == 24 and row.lock_hours == 24
+    assert row.ready_at - row.started_at == datetime.timedelta(hours=24)
     to_person = [m for m in mail.outbox if "Someone asked to recover" in m.subject]
     assert sorted(m.to[0] for m in to_person) == [
         "extra@example.com",
@@ -336,6 +336,9 @@ def test_asking_again_during_the_wait_sends_no_link(client, django_capture_on_co
 
 def test_still_waiting_notices_are_capped_per_day(client, django_capture_on_commit_callbacks):
     """D87 (R2-004): asking again and again cannot flood the person's inboxes."""
+    community.set_rule(
+        key="recovery.wait_hours", value="72", citation="R-1", actor=make_member(board=True)
+    )
     owner = _owner()
     _start(client, owner, django_capture_on_commit_callbacks)
     assert _send(owner, django_capture_on_commit_callbacks) == "waiting"
@@ -547,8 +550,8 @@ def test_the_form_is_rate_limited_per_address(client):
 def test_minimums_and_maximums_are_enforced_on_the_settings():
     board = make_member(board=True)
     for key, value in (
-        ("recovery.wait_hours", "24"),
-        ("recovery.wait_hours", "47"),
+        ("recovery.wait_hours", "12"),
+        ("recovery.wait_hours", "23"),
         ("recovery.wait_hours", "337"),
         ("recovery.lock_hours", "12"),
         ("recovery.lock_hours", "721"),
@@ -575,12 +578,13 @@ def test_the_lock_may_last_up_to_30_days_like_its_approval_rule():
 def test_the_minimum_wait_holds_even_if_the_stored_value_is_lower():
     GoverningRule.objects.create(key="recovery.wait_hours", value="10")
     GoverningRule.objects.create(key="recovery.lock_hours", value="1")
-    assert recovery.wait_hours() == 48
+    assert recovery.wait_hours() == 24
     assert recovery.lock_hours() == 24
 
 
-def test_defaults_are_48_hours():
-    assert recovery.wait_hours() == 48 and recovery.lock_hours() == 48
+def test_defaults_are_24_hours():
+    """D-SIMPLER (owner 2026-12-25): a day each, not two."""
+    assert recovery.wait_hours() == 24 and recovery.lock_hours() == 24
 
 
 def test_a_change_applies_only_to_requests_started_afterwards(
@@ -592,7 +596,7 @@ def test_a_change_applies_only_to_requests_started_afterwards(
     community.set_rule(key="recovery.wait_hours", value="96", citation="R-2", actor=board)
     community.set_rule(key="recovery.lock_hours", value="72", citation="R-2", actor=board)
     before.refresh_from_db()
-    assert (before.wait_hours, before.lock_hours) == (48, 48)
+    assert (before.wait_hours, before.lock_hours) == (24, 24)
     from django.test import Client
 
     second = _owner("second@example.com")
@@ -708,13 +712,13 @@ def test_directory_choice_stays_open_during_the_lock(locked):
     assert profile.in_directory and not profile.weekly_digest
 
 
-def test_the_lock_ends_after_48_hours(locked):
+def test_the_lock_ends_after_24_hours(locked):
     owner, row = locked
-    later = row.completed_at + datetime.timedelta(hours=48, minutes=1)
+    later = row.completed_at + datetime.timedelta(hours=24, minutes=1)
     with mock.patch("django.utils.timezone.now", return_value=later):
         assert recovery.locked_until(owner) is None
         community.record_notice_choice(user=owner, consent=True)
-    almost = row.completed_at + datetime.timedelta(hours=47)
+    almost = row.completed_at + datetime.timedelta(hours=23)
     with mock.patch("django.utils.timezone.now", return_value=almost):
         assert recovery.locked_until(owner) == row.lock_until
 
@@ -789,7 +793,7 @@ def test_signin_help_explains_recovery_and_the_board_reset(client):
     response = client.get(reverse("signin_help_device"), {"have": "no"})
     assert response["Location"] == reverse("recovery_request")
     page = client.get(reverse("recovery_request")).content.decode()
-    assert "48 hours" in page and "two board members" in page
+    assert "24 hours" in page and "two board members" in page
 
 
 def test_recovery_request_page_is_a_sign_in_step(client):

@@ -26,6 +26,7 @@ from community.models import (
     Person,
 )
 from community.tests.factories import LotFactory, days_ago, make_member
+from core import approval_rules
 from core.append_only import AppendOnlyError
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -303,7 +304,10 @@ def test_email_needs_an_email_on_record_and_a_note(w):
         )
 
 
-def test_not_without_a_fresh_check(w, rf):
+def test_not_without_a_fresh_check_once_the_board_switches_it_on(w, rf):
+    approval_rules._record(
+        "community.delivery_request", approval_rules.FRESH, True, actor=None, how="test"
+    )
     request = rf.post("/")
     request.user = w["board"]
     request.session = {}

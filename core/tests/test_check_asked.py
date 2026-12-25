@@ -152,6 +152,7 @@ DECIDED_ON = {
     "ledger.capital_contribution": "capital_contribution_detail",
     "ledger.petty_cash_count": "petty_cash",
     "owner_comms.approve": "owner_communication",
+    "owner_comms.announcement": "owner_communication",
     "owner_comms.prelaunch": "owner_communication",
     "mail_hold.signups_open": "mail_hold",
     "inbox.purge": "inbox",

@@ -334,11 +334,45 @@ def _starter_may_approve(key: str, amount_cents) -> bool:
 
 
 def _own_amount_allows(invoice) -> bool:
+    """Whether one may approve this bill of one's own: the board's amount covers it, and
+    it is not the vendor's first (``first_bill``)."""
+    return _within_own_amount(invoice) and not first_bill(invoice)
+
+
+def _within_own_amount(invoice) -> bool:
     """Whether the board's amount for one's own bills covers ``invoice``. Never one
     fixed at two approvals when it was submitted, whatever the rule says today."""
     return approvals_required(invoice) < 2 and _starter_may_approve(
         INVOICE_RULE, invoice.amount_cents
     )
+
+
+FIRST_BILL = (
+    "This is the first bill from this vendor and you entered or sent it in: another board "
+    "member approves it. After that, the approval rule for invoices applies."
+)
+# An invoice in one of these states was never approved.
+_NEVER_APPROVED = ("draft", "pending_approval", "rejected", "void")
+
+
+def first_bill(invoice: Invoice) -> bool:
+    """No other bill of this vendor was ever approved. Such a bill always needs
+    a second person, whatever its amount or the approval rule (D-SIMPLER, owner
+    2026-12-25): one board member may add a vendor alone, so nobody else has
+    looked at it yet. A voided bill counts if it was approved first."""
+    others = Invoice.objects.filter(vendor_id=invoice.vendor_id).exclude(pk=invoice.pk)
+    return not (
+        others.exclude(state__in=_NEVER_APPROVED).exists()
+        or InvoiceApproval.objects.filter(
+            invoice__in=others.exclude(state__in=("draft", "pending_approval")),
+            decision=ApprovalDecision.APPROVE,
+        ).exists()
+    )
+
+
+def _first_bill_only(invoice: Invoice) -> bool:
+    """The board's amount covers it: only the vendor's first bill rule asks for someone else."""
+    return _within_own_amount(invoice) and first_bill(invoice)
 
 
 def approvals_required(invoice: Invoice) -> int:
@@ -404,6 +438,10 @@ def _contract_period(invoice) -> str:
 
     gave = User.objects.filter(pk__in=contract_approvers(contract))
     if sum(not own_interest(u, invoice) for u in gave) < _approvals_by_rule(invoice):
+        return ""
+    # A contract one person entered and approved alone doesn't stand in for the
+    # second person a vendor's first bill needs.
+    if first_bill(invoice) and not contract_approvers(contract) - {contract.entered_by_id}:
         return ""
     # Never past the contract's total (not to exceed): such an invoice needs
     # the usual approvals, with the warning on its page (0.55).
@@ -614,6 +652,8 @@ def _not_entrant(obj, actor):
         and not _own_amount_allows(obj)
         and not _alone(obj, "invoice.approve")
     ):
+        if _first_bill_only(obj):
+            return FIRST_BILL
         return f"You {_their_step(obj, actor)} this invoice; other board members must approve it."
     return None
 
@@ -1066,8 +1106,10 @@ def approve(
                     _own_refusal(
                         actor,
                         invoice,
-                        f"You {_their_step(invoice, actor)} this invoice; other board members "
-                        "must approve it.",
+                        FIRST_BILL
+                        if _first_bill_only(invoice)
+                        else f"You {_their_step(invoice, actor)} this invoice; other board "
+                        "members must approve it.",
                         request,
                     )
                 )
