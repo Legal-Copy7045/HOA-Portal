@@ -493,6 +493,19 @@ def rows_as_read(user, rows) -> list:
     ]
 
 
+OWNER_FIX_LABEL = "Owner photo of the fix"
+
+
+def other_owners_files(v, user) -> list[int]:
+    """The photos of the fix that another owner added (``readable_files``): they never use up
+    the room for ``user``'s own (#703)."""
+    from documents.attachments import attachments_for
+
+    added = list(attachments_for(v).filter(label=OWNER_FIX_LABEL))
+    mine = {f.pk for f in readable_files(user, v, added)}
+    return [f.pk for f in added if f.pk not in mine]
+
+
 def owner_may_add_photo(actor, v: Violation) -> bool:
     """An owner of the lot (on the deed, not view-only or a former owner) may
     add a photo showing the fix while the notice is open."""

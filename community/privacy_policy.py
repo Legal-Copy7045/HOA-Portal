@@ -239,6 +239,7 @@ def edit_context(text: str | None = None, error: str = "") -> dict:
 def periods() -> list[tuple[str, str]]:
     """(what, how long) for the periods the settings hold today."""
     from analytics.services import KEEP_MONTHS, WORD_KEEP_DAYS
+    from comms import sent_detail
     from community import assistant, retention
     from community.rules import rule
     from core import features
@@ -255,6 +256,18 @@ def periods() -> list[tuple[str, str]]:
         (
             "The cell number of a manager or board member who never had a home here",
             f"Cleared {retention.STAFF_CELL_DAYS} days after their last role ends.",
+        ),
+        (
+            "The email address of a former owner",
+            "Kept with the association's records of who owned each home.",
+        ),
+        (
+            "The list of email the portal sent",
+            f"{sent_detail.KEEP_DAYS // 365} years.",
+        ),
+        (
+            "Email you send to the association",
+            "Until someone on the board or the manager removes it.",
         ),
         (
             "Network addresses in the security log",

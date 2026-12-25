@@ -30,7 +30,12 @@ submitted = test_arc.submitted
 def _decide(w, outcome, conditions="", reasons=""):
     req = submitted(w)
     decision = services.decide(
-        req, outcome=outcome, conditions=conditions, reasons=reasons, actor=w["reviewer"]
+        req,
+        outcome=outcome,
+        conditions=conditions,
+        reasons=reasons,
+        citation="Declaration § 9.3" if outcome == ArcState.DENIED else "",
+        actor=w["reviewer"],
     )
     req.refresh_from_db()
     return req, decision

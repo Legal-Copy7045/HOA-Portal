@@ -334,7 +334,7 @@ def recused(user) -> list[dict]:
             for d in BoardDecision.objects.filter(
                 path=DecisionPath.CONSENT, result__isnull=True, closes_at__gt=timezone.now()
             ).select_related("item"):
-                if me.pk not in d.eligible and agenda._is_own(me, d.item):
+                if me.pk not in agenda.asked(d) and agenda._is_own(me, d.item):
                     out.append(
                         _recused(
                             "board_consent",

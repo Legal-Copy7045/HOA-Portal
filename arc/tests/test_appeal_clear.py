@@ -35,7 +35,13 @@ submitted = test_arc.submitted
 
 def _deny(w, reasons="Too tall"):
     req = submitted(w)
-    decision = services.decide(req, outcome=ArcState.DENIED, reasons=reasons, actor=w["reviewer"])
+    decision = services.decide(
+        req,
+        outcome=ArcState.DENIED,
+        reasons=reasons,
+        actor=w["reviewer"],
+        citation="Declaration § 9.3",
+    )
     req.refresh_from_db()
     return req, decision
 
@@ -73,7 +79,13 @@ def test_every_denial_letter_says_not_to_start_the_work(w):
     assert services.NO_WORK == "Do not start this work. It has not been approved."
     assert text.index("Denied") < text.index(services.NO_WORK) < text.index("Reasons:")
     _appeal(w, req)
-    services.decide_appeal(req, outcome=ArcState.DENIED, reasons="We agree", actor=w["board"])
+    services.decide_appeal(
+        req,
+        outcome=ArcState.DENIED,
+        reasons="We agree",
+        citation="Declaration §9.3",
+        actor=w["board"],
+    )
     req.refresh_from_db()
     on_appeal = req.decisions.get(is_appeal=True)
     text = _letter(req, on_appeal)
@@ -99,7 +111,12 @@ def test_without_appeal_days_letter_and_email_name_no_deadline(w, outcome):
     _no_deadline(w)
     req = submitted(w)
     decision = services.decide(
-        req, outcome=outcome, reasons="Too tall", conditions="Black only", actor=w["reviewer"]
+        req,
+        outcome=outcome,
+        reasons="Too tall",
+        conditions="Black only",
+        citation="Declaration § 9.3",
+        actor=w["reviewer"],
     )
     req.refresh_from_db()
     assert req.appeal_due_on is None
@@ -118,7 +135,13 @@ def test_the_letter_never_changes_after_it_was_sent(w):
     req, decision = _deny(w)
     before = _letter(req, decision)
     _appeal(w, req)
-    services.decide_appeal(req, outcome=ArcState.DENIED, reasons="We agree", actor=w["board"])
+    services.decide_appeal(
+        req,
+        outcome=ArcState.DENIED,
+        reasons="We agree",
+        citation="Declaration §9.3",
+        actor=w["board"],
+    )
     req.refresh_from_db()
     assert req.appeal_due_on is None and _letter(req, decision) == before
     old, denial = _deny(w)
@@ -155,7 +178,12 @@ def test_one_appeal_only_whatever_the_board_decides(client, w, outcome):
     with pytest.raises(WorkflowError):
         _appeal(w, req)
     services.decide_appeal(
-        req, outcome=outcome, reasons="Our view", conditions="Black only", actor=w["board"]
+        req,
+        outcome=outcome,
+        reasons="Our view",
+        conditions="Black only",
+        citation="Declaration §9.3",
+        actor=w["board"],
     )
     req.refresh_from_db()
     assert req.state == ArcState.APPEAL_DECIDED
@@ -301,7 +329,13 @@ def test_an_appeal_approved_with_conditions_says_it_is_final(w):
 def test_a_denied_appeal_says_not_to_start_and_offers_no_appeal(w):
     req, _ = _deny(w)
     _appeal(w, req)
-    services.decide_appeal(req, outcome=ArcState.DENIED, reasons="We agree", actor=w["board"])
+    services.decide_appeal(
+        req,
+        outcome=ArcState.DENIED,
+        reasons="We agree",
+        citation="Declaration §9.3",
+        actor=w["board"],
+    )
     decision = req.decisions.get(is_appeal=True)
     mail.outbox.clear()
     notify.send_decision_email(decision.pk)
@@ -458,7 +492,9 @@ def test_the_board_is_asked_in_my_items_until_it_votes(client, w):
     page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
     assert "The owner&#x27;s appeal" in page or "The owner's appeal" in page
     assert "We will move it back" in page.split('data-testid="appeal-reason"')[1][:200]
-    services.decide_appeal(req, outcome=ArcState.DENIED, reasons="No", actor=w["board"])
+    services.decide_appeal(
+        req, outcome=ArcState.DENIED, reasons="No", citation="Declaration §9.3", actor=w["board"]
+    )
     assert asked not in _areas(w["board"])
 
 
@@ -474,7 +510,9 @@ def test_the_board_members_who_may_decide_are_emailed(w):
     assert message.subject == f"[Board] Appeal to decide: ARC request #{req.pk}"
     assert appeals.appeal_link(req) in message.body
     assert "We will move it back" not in message.body
-    services.decide_appeal(req, outcome=ArcState.DENIED, reasons="No", actor=w["board"])
+    services.decide_appeal(
+        req, outcome=ArcState.DENIED, reasons="No", citation="Declaration §9.3", actor=w["board"]
+    )
     mail.outbox.clear()
     assert appeals.send_board_email(req.pk) == 0 and mail.outbox == []
 
@@ -521,7 +559,9 @@ def test_one_login_is_asked_exactly_when_it_is_among_those_who_may_vote(w):
     own = make_member(board=True, lots=[w["lot"]])
     both = make_member(board=True, roles=[Role.ARC_REVIEWER])
     req = submitted(w)
-    services.decide(req, outcome=ArcState.DENIED, reasons="Too tall", actor=both)
+    services.decide(
+        req, outcome=ArcState.DENIED, reasons="Too tall", actor=both, citation="Declaration § 9.3"
+    )
     req.refresh_from_db()
     people = [own, both, w["board"], w["reviewer"], w["manager"], w["owner"]]
     seen = {}

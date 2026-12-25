@@ -1,0 +1,100 @@
+{
+ "branch": "part46",
+ "reviewed_commit": "ae0017142a84930b3ad53a32cc0f6c3374decffd",
+ "reviewed_at": "2026-12-25 08:32 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-4839",
+   "severity": "medium",
+   "title": "Charge again in a closed month can bill the buyer for the seller's month",
+   "file": "ledger/services.py",
+   "line": 789,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4840",
+   "severity": "medium",
+   "title": "A prorated month charged again is dated before the owner's start and lands on no owner's account",
+   "file": "ledger/services.py",
+   "line": 789,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4841",
+   "severity": "medium",
+   "title": "A month charged again after the grace period is late at once and can bring an automatic late fee",
+   "file": "ledger/services.py",
+   "line": 789,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4842",
+   "severity": "low",
+   "title": "Two Charge again requests at the same moment can charge the month twice",
+   "file": "ledger/services.py",
+   "line": 771,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4843",
+   "severity": "low",
+   "title": "Charge again posts an amount the person did not see",
+   "file": "templates/ledger/lot.html",
+   "line": 74,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4844",
+   "severity": "low",
+   "title": "A written-off charge the owner later paid counts as unpaid in the year's credit",
+   "file": "ledger/disbursements.py",
+   "line": 625,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4845",
+   "severity": "low",
+   "title": "A yearly automatic payment still collects a month that was reversed and is no longer posted",
+   "file": "payments/autopay.py",
+   "line": 1732,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4846",
+   "severity": "low",
+   "title": "A refused check clearing is recorded as a step the sole board member took alone",
+   "file": "operations/vendor_checks.py",
+   "line": 497,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4847",
+   "severity": "low",
+   "title": "The fiscal year's first month can still change after the imported history was closed",
+   "file": "ledger/services.py",
+   "line": 718,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4848",
+   "severity": "low",
+   "title": "Bills are still paid from bank lines after the automation is turned off mid-run",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 781,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  }
+ ]
+}

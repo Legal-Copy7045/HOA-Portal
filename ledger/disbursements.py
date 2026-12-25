@@ -620,10 +620,14 @@ def assessments_paid(year: int) -> list[tuple[Account, int]]:
     """Each ownership account (open or dormant) with what it paid towards the
     {term}s of fiscal year ``year``, in address order, accounts that paid
     nothing left out. Paid = the charge less what is still open on it
-    (open-item allocation); reversed charges count for nothing."""
+    (open-item allocation) and less what the board wrote off as bad debt
+    and the owner never paid after all (#708);
+    reversed charges count for nothing."""
     from ledger.allocation import charges
+    from ledger.writeoffs import recovered_on
 
     start, end = fiscal_year_range(year)
+    back = recovered_on()
     accounts = Account.objects.select_related("lot").filter(opened_on__lt=end)
     out = []
     for account in accounts:
@@ -632,7 +636,8 @@ def assessments_paid(year: int) -> list[tuple[Account, int]]:
             if c.entry.kind != EntryKind.ASSESSMENT or c.reversed:
                 continue
             if start <= c.entry.posted_on < end:
-                paid += max(0, c.original_cents - max(0, c.open_cents))
+                lost = max(0, c.written_off_cents - back.get(c.entry.pk, 0))
+                paid += max(0, c.original_cents - max(0, c.open_cents) - lost)
         if paid > 0:
             out.append((account, paid))
     return sorted(out, key=lambda pair: (home_sort_key(pair[0].lot), pair[0].opened_on))
@@ -1432,9 +1437,13 @@ def mark_cleared(
             except matching.BankFeedError as exc:
                 raise DisbursementError(str(exc)) from exc
         from ledger import check_numbers
+        from ledger.bankfeeds import settle
 
-        if bank_transaction is not None and check_numbers.bank_line_used(bank_transaction):
-            raise DisbursementError("That bank line already cleared another check.")
+        if bank_transaction is not None:
+            if check_numbers.bank_line_used(bank_transaction):
+                raise DisbursementError("That bank line already cleared another check.")
+            if settle.pays_bills(bank_transaction):
+                raise DisbursementError(settle.PAYS_BILL)
         event = DisbursementCheckEvent.objects.create(
             check_record=check,
             kind=CheckEventKind.CLEARED,

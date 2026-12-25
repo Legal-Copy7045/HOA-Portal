@@ -568,6 +568,13 @@ class AccountRec:
         adjusted = self.adjusted_bank
         return None if adjusted is None else adjusted - self.book_cents
 
+    @property
+    def difference_words(self) -> str:
+        """The same words on every page: "books are $45.00 higher than the bank"."""
+        from ledger.books.workbench import direction
+
+        return direction(self.difference) if self.difference else ""
+
     def summary(self) -> dict:
         return {
             "connection_id": self.setup.connection_id,

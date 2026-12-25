@@ -497,6 +497,12 @@ _SPECS = [
     _spec("community.profile_changed", "Community profile changed"),
     # D125: the community's time zone (IANA names, never personal).
     _spec("community.short_name_changed", "Community short name changed", "from", "to"),
+    _spec(
+        "community.fiscal_year_start_changed",
+        "First month of the fiscal year changed",
+        "from",
+        "to",
+    ),
     _spec("community.time_zone_changed", "Community time zone changed", "from", "to"),
     # 0.64.1: the homes' shared town, state and ZIP line. Only whether one is
     # set (no addresses in the audit log); the value is in the profile history.
@@ -2435,6 +2441,14 @@ _SPECS = [
         # first owners charged by day for their first month (a count).
         "without_owner",
         "prorated",
+    ),
+    _spec(
+        "ledger.assessment_charged_again",
+        "Monthly charge added again after its reversal",
+        "lot_id",
+        "period",
+        "amount_cents",
+        "instead_of",
     ),
     _spec("ledger.payment_recorded", "Owner payment recorded", "lot_id", "amount_cents"),
     _spec(

@@ -145,6 +145,8 @@ def books_close(request):
     setup = next((c for c in ev.checks if c.key == "setup"), None)
     first = setup.open_items[0] if setup and setup.open_items else None
     setup_url = first.obj if first and isinstance(first.obj, str) else reverse("books_accounts")
+    # Books that are set up but lack a bank account say so, never "not set up".
+    left_out = bclose.accounts_left_out(setup)
     return render(
         request,
         "ledger/books/close.html",
@@ -155,6 +157,7 @@ def books_close(request):
             # "Not checked yet" line on every check that reads the books.
             "needs_setup": bool(first) and not ev.is_closed,
             "setup_check": setup,
+            "setup_missing_account": bool(left_out),
             "waiting_checks": sum(1 for c in ev.checks if c.status == "pending"),
             "months": _month_list(),
             "years": _year_list(),
@@ -303,8 +306,16 @@ def books_action(request):
                 actor=user,
                 request=request,
                 skip_lots=bclose.waived_late_fee_lots(period),
+                only_lots={r["lot"].pk for r in bclose.late_fee_rows(period)[0]},
             )
-            messages.success(request, f"{n} late fee(s) posted.")
+            if n:
+                messages.success(request, f"{n} late fee{'' if n == 1 else 's'} posted.")
+            else:
+                messages.info(
+                    request,
+                    f"No late fee was posted: no home owes one for {start:%B %Y} now (paid "
+                    "since, waived, on a payment plan, or posted already).",
+                )
         elif action == "close":
             if period.startswith("FY"):
                 bclose.close_year(int(period[2:]), actor=user, request=request)

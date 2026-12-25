@@ -1,0 +1,6 @@
+# Access review of 0.183.0 (2026-12-25): the restricted pages tried as the logins
+# the page matrix doesn't use.
+- feature: "Every restricted page tried as a tenant, an authorized contact, a former owner, a committee member and someone whose board seat and roles all ended today: each opens only the pages named for it, none shows another home, and a new restricted page joins the sweep by itself"
+  since: "0.196.0"
+  docs: docs/claude/authorization.md
+  match: ["^unit:core/tests/test_role_page_sweep.py::"]

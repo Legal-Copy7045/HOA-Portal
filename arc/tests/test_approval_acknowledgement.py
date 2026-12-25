@@ -115,7 +115,11 @@ def test_every_approval_keeps_the_wording_and_prints_it(w, outcome, conditions):
 def test_a_denial_has_no_approval_wording(w):
     req = submitted(w)
     decision = services.decide(
-        req, outcome=ArcState.DENIED, reasons="Too tall", actor=w["reviewer"]
+        req,
+        outcome=ArcState.DENIED,
+        reasons="Too tall",
+        actor=w["reviewer"],
+        citation="Declaration § 9.3",
     )
     assert not DecisionNotice.objects.filter(decision=decision).exists()
     assert "About this approval" not in pdf_text(services.decision_letter(req, decision))
@@ -235,7 +239,13 @@ def test_the_approval_email_attaches_the_letter_with_the_wording(w):
 
 def test_a_denial_email_stays_link_only(w):
     req = submitted(w)
-    decision = services.decide(req, outcome=ArcState.DENIED, reasons="Setback", actor=w["reviewer"])
+    decision = services.decide(
+        req,
+        outcome=ArcState.DENIED,
+        reasons="Setback",
+        actor=w["reviewer"],
+        citation="Declaration § 9.3",
+    )
     mail.outbox.clear()
     notify.send_decision_email(decision.pk)
     assert mail.outbox and not any(_pdf_attachments(m) for m in mail.outbox)

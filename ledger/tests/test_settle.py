@@ -631,6 +631,9 @@ def test_other_words_beside_the_vendors_name_wait_once(w):
     assert settle.settle_waiting() == 1 and state(after) == "paid"
     short = settle._words("ZELLE TO AMY LEE BRAMBLEWICK LAWNS")
     assert settle._others(short, [w["lawns"].name])
+    shorter = settle._words("ZELLE TO LI WU MEMO BRAMBLEWICK LAWNS")
+    assert settle._others(shorter, [w["lawns"].name])
+    assert not settle._others(settle._words("ACH TO BRAMBLEWICK LAWNS PA"), [w["lawns"].name])
 
 
 @pytest.mark.parametrize(
@@ -659,3 +662,26 @@ def test_a_line_that_cleared_a_check_pays_no_bill(w, monkeypatch):
     assert settle.settle_waiting() == 0 and settle.waiting() == []
     with pytest.raises(SettleError, match="already cleared a check"):
         settle.settle(used, [invoice], actor=w["board"])
+
+
+def test_a_line_that_paid_a_bill_clears_no_check(w):
+    from operations import vendor_checks
+
+    other = bill(w, number="B-9")
+    (check,) = vendor_checks.issue([other.pk], first_number="7001", issued_on=DAY, actor=w["board"])
+    invoice, paid = bill(w), line(w)
+    settle.settle(paid, [invoice], actor=w["board"])
+    with pytest.raises(vendor_checks.VendorCheckError, match="a bill's payment"):
+        vendor_checks.mark_cleared(
+            check, on=paid.posted_on, bank_transaction=paid, actor=w["board"]
+        )
+    assert vendor_checks.status(check) == "issued"
+
+
+def test_a_payment_recorded_since_the_lines_were_read_stops_it(w, monkeypatch):
+    invoice, _paid = bill(w), line(w)
+    rows = settle._all_rows()
+    assert rows[0].ready
+    paid_by_hand(w, day=DAY)
+    monkeypatch.setattr(settle, "_all_rows", lambda: rows)
+    assert settle.settle_waiting() == 0 and state(invoice) == "approved"

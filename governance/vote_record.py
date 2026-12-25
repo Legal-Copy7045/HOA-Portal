@@ -146,13 +146,13 @@ def verify_on() -> bool:
     return features.enabled("esign")
 
 
-def _office_on(person, on: datetime.date) -> str:
+def _office_on(person, on: datetime.date, *, acted: bool = False) -> str:
     """The office held on ``on``, without the association's name ("President",
     "Treasurer and Secretary", "Director"); "Board member" when the portal
-    holds no seat or office for that day."""
+    holds no seat or office for that day. ``acted``: they voted on it."""
     if person is None:
         return "Board member"
-    return capacity.board_offices([person.pk], on)[person.pk]
+    return capacity.board_offices([person.pk], on, acted=acted)[person.pk]
 
 
 VOTE_WORDS = {
@@ -300,7 +300,7 @@ def facts(result: BoardDecisionResult, *, made_at=None) -> Facts:
             lines.append(
                 VoteLine(
                     name=_name_at(person, day),
-                    office=_office_on(person, _local(day).date()),
+                    office=_office_on(person, _local(day).date(), acted=True),
                     vote=VOTE_WORDS.get(v.choice, v.get_choice_display()),
                     how=how,
                     at=at if how else None,
@@ -308,8 +308,11 @@ def facts(result: BoardDecisionResult, *, made_at=None) -> Facts:
                 )
             )
         voted = {v.person_id for v in votes}
+        # A merged record's vote is the kept one's; someone who left before a unanimous
+        # consent was adopted without them says so (#680).
+        answered = set(agenda._kept(voted).values())
         for pk in decision.eligible:
-            if pk not in voted:
+            if pk not in voted and agenda._kept([pk])[pk] not in answered:
                 person = people.get(pk)
                 lines.append(
                     VoteLine(

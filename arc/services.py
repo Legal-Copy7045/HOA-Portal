@@ -175,6 +175,16 @@ def _may_complete(obj, actor):
         latest = obj.decisions.order_by("-decided_at", "-id").first()
         if latest is None or latest.outcome == ArcState.DENIED:
             return "A denied project cannot be marked complete."
+    if (
+        obj.state == ArcState.APPROVED_WITH_CONDITIONS
+        and obj.appeal_due_on
+        and timezone.localdate() <= obj.appeal_due_on
+    ):
+        # Closing it would end the owner's right to appeal the conditions (#684).
+        return (
+            f"The owner can appeal the conditions until {long_date(obj.appeal_due_on)}: mark it "
+            "complete after that. The owner can mark it complete themselves any time."
+        )
     return None
 
 
@@ -888,7 +898,10 @@ ARC = Workflow(
             "arc.submit",
             "Mark my project complete",
             guard=_owner_may_complete,
-            confirm="Is the work finished? Marking it complete closes the request.",
+            confirm=(
+                "Is the work finished? Marking it complete closes the request. If it was "
+                "approved with conditions, they can't be appealed after that."
+            ),
         ),
         Transition(
             "auto_complete",
@@ -1786,6 +1799,10 @@ def refer_if_short(req: ArcRequest, stage: str) -> bool:
     with system_access("arc referral"):
         lot = req.lot
     what = "ARC appeal" if stage == VoteStage.APPEAL else "ARC request"
+    if stage == VoteStage.APPEAL:
+        # The review's own item, when the request was decided on its page: the appeal gets
+        # one of its own, with its own title (#684).
+        agenda.close_source_items("arc_referral", req.pk, "Decided on the request's page")
     agenda.add_item(
         title=f"{what} #{req.pk}: {req.title}"[:200],
         description=(
@@ -2131,7 +2148,12 @@ def permit_conditions(req: ArcRequest, outcome: str, conditions: str) -> str:
     )
 
 
-def _check_common(outcome, reasons, conditions, citation, *, appeal: bool) -> str:
+CITATION_EXAMPLE = "e.g. Declaration Article VI"
+
+
+def _check_common(
+    outcome, reasons, conditions, citation, *, appeal: bool, at_meeting: bool = False
+) -> str:
     if outcome == ArcState.APPROVED_WITH_CONDITIONS and not conditions.strip():
         raise ArcError("State the conditions.")
     if outcome == ArcState.APPROVED_PENDING_PERMIT and not conditions.strip():
@@ -2145,12 +2167,15 @@ def _check_common(outcome, reasons, conditions, citation, *, appeal: bool) -> st
         raise ArcError("Say what needs to change (the owner reads your comments).")
     if appeal and not reasons.strip():
         raise ArcError("Give the board's reasons.")
-    citation = citation.strip() or _default_citation()
-    # Owner 2026-12-09 (0.88.0): "an ARC approval doesn't need a citation".
-    # A denial (and an appeal's decision) still names the governing section
-    # it rests on; an approval uses the ARC rule's citation when there is one.
-    if not citation and (outcome == ArcState.DENIED or appeal):
-        raise ArcError("Cite the governing section the denial rests on (e.g. Declaration §9.3).")
+    citation = citation.strip()
+    # Owner 2026-12-09 (0.88.0): "an ARC approval doesn't need a citation": it uses the ARC
+    # rule's when there is one. A denial names the section it rests on itself: the review
+    # period's section is never its ground (#684). A vote taken at a board meeting has no
+    # field for one, and its letter names the meeting.
+    if outcome != ArcState.DENIED:
+        return citation or _default_citation()
+    if not citation and not at_meeting:
+        raise ArcError(f"Cite the governing section the denial rests on ({CITATION_EXAMPLE}).")
     return citation
 
 
@@ -2398,7 +2423,7 @@ def record_board_meeting_votes(
         raise ArcError("Choose the ARC outcome the board decided.")
     conditions = permit_conditions(req, outcome, conditions or "")
     citation = _check_common(
-        outcome, reasons or "", conditions, "", appeal=stage == VoteStage.APPEAL
+        outcome, reasons or "", conditions, "", appeal=stage == VoteStage.APPEAL, at_meeting=True
     )
     at_meeting = single_line(at_meeting)[:200]
     if not at_meeting:
@@ -2589,6 +2614,12 @@ def settle_after_referral(req: ArcRequest, stage: str, *, request=None):
     enough = [g for g in groups if len(g) >= need]
     if len(enough) != 1:
         return None
+    # A permit the board requires since the votes: the approval waits for it (D172). It stops
+    # neither the daily job nor another reviewer's vote (stand-in SIR-502).
+    try:
+        _require_permit_on_file(req, enough[0][0].outcome, appeal=stage == VoteStage.APPEAL)
+    except ArcError:
+        return None
     return _apply_agreed(req, stage, enough[0], need, actor=SYSTEM, request=request)
 
 
@@ -2676,6 +2707,35 @@ def settle_returns() -> int:
     return count
 
 
+def settle_decisions() -> int:
+    """Daily, before the deemed approvals: a request in review or on appeal whose votes
+    already agree in enough number (the board lowered the number since they were cast) is
+    decided by them, applied by the system with the voters named (#684). Without this a
+    denial could turn into an automatic approval at the deadline."""
+    with system_access("arc decision sweep"):
+        pks = list(
+            ArcRequest.objects.filter(state__in=(ArcState.IN_REVIEW, ArcState.APPEAL)).values_list(
+                "pk", flat=True
+            )
+        )
+    count = 0
+    for pk in pks:
+        try:
+            with transaction.atomic():
+                locked = (
+                    ArcRequest.objects.unscoped("arc decision sweep")
+                    .select_for_update()
+                    .filter(pk=pk)
+                    .first()
+                )
+                stage = vote_stage(locked)
+                if stage is not None and settle_after_referral(locked, stage) is not None:
+                    count += 1
+        except WorkflowError:
+            continue  # a required permit is missing again, or a person decided meanwhile
+    return count
+
+
 def _apply_agreed(req, stage, matching, need, *, actor, request=None):
     """Apply the decision the ``matching`` votes agree on (BUG-001 rules)."""
     outcome = matching[0].outcome
@@ -2715,11 +2775,9 @@ def lapse_unresubmitted(today: datetime.date | None = None) -> int:
     days = rule("arc.resubmit_days")
     if not days:
         return 0
-    cutoff = timezone.now() - datetime.timedelta(days=days)
-    if today is not None:
-        cutoff = timezone.make_aware(
-            datetime.datetime.combine(today - datetime.timedelta(days=days), datetime.time())
-        )
+    # Whole days: the last day the owner was told (``resubmit_by``) is theirs to the end (#684).
+    first = (today or timezone.localdate()) - datetime.timedelta(days=days)
+    cutoff = timezone.make_aware(datetime.datetime.combine(first, datetime.time()))
     with system_access("lapse sent-back requests"):
         stale = list(
             ArcRequest.objects.filter(
@@ -3017,10 +3075,12 @@ def decide_permit(
         raise ArcError("Choose confirm, return or deny.")
     if outcome != ArcState.APPROVED and not reasons.strip():
         raise ArcError("Give the reasons (what does not match).")
-    citation = citation.strip() or _default_citation()
-    # Owner 2026-12-14: confirming a permit needs no citation; a denial does.
-    if outcome == ArcState.DENIED and not citation:
-        raise ArcError("Cite the governing section the denial rests on (e.g. Declaration §9.3).")
+    citation = citation.strip()
+    # Owner 2026-12-14: confirming a permit needs no citation; a denial does, its own.
+    if outcome != ArcState.DENIED:
+        citation = citation or _default_citation()
+    elif not citation:
+        raise ArcError(f"Cite the governing section the denial rests on ({CITATION_EXAMPLE}).")
     _refuse_recused(actor, req, action, request, WorkflowError)
     # Owner 2026-12-14 (card, after the 0.108 review's BUG-001): any committee
     # member checks and confirms a submitted permit, also the one whose vote

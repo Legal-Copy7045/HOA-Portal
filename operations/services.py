@@ -582,7 +582,11 @@ def _leaves_enough(invoice, actor) -> None:
 
     if BillReading.objects.filter(invoice=invoice, created_by=actor).exists():
         return  # barred already, whoever submits it
-    board = set(User.objects.filter(person__in=board_people_now()).values_list("pk", flat=True))
+    board = {
+        u.pk
+        for u in User.objects.filter(person__in=board_people_now())
+        if u.pk == actor.pk or not own_interest(u, invoice)
+    }
     left = board - submitters(invoice)
     need = _approvals_by_rule(invoice)
     enough_without = actor.pk in board and (not left or len(left) + 1 >= need)

@@ -833,6 +833,7 @@ def lot_ledger(request, pk):
             "propose_only_ids": {
                 e.pk for e in page if not services.reverses_alone(request.user, e)
             },
+            "charge_again": {} if own else services.charge_again_choices(lot, entries),
             # A refund by check is taken back by voiding the check (#650).
             "refund_check_ids": disbursements.check_entry_ids(e.pk for e in page),
             "own_matter": own,
@@ -992,6 +993,21 @@ def lot_ledger_action(request, pk, action):
                 entry, reason=request.POST.get("reason", ""), actor=actor, request=request
             ),
             "Reversal posted.",
+        )
+    elif action == "chargeagain":
+        entry = get_object_or_404(
+            LedgerEntry.objects.for_user(actor), pk=request.POST.get("entry"), lot=lot
+        )
+        shown = request.POST.get("cents", "")
+        _flash(
+            request,
+            lambda: services.charge_month_again(
+                entry,
+                seen_cents=int(shown) if shown.isdecimal() else 0,  # 0: never the amount
+                actor=actor,
+                request=request,
+            ),
+            "The month is charged again.",
         )
     elif action == "hold":
         _flash(

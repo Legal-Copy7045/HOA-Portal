@@ -116,7 +116,16 @@ def _day(d) -> str:
 
 
 def _meeting_day(meeting) -> datetime.date:
-    return timezone.localdate(meeting.starts_at)
+    """The day it was held. Minutes assembled before that was used name the planned day in
+    their title, and copies of them keep it (#681)."""
+    from governance import live_meeting, live_minutes
+
+    planned, held = timezone.localdate(meeting.starts_at), live_meeting.board_day(meeting)
+    if planned == held:
+        return held
+    minutes = live_minutes.minutes_of(meeting)
+    title = minutes.text.partition("\n")[0] if minutes is not None else ""
+    return planned if live_minutes._day(meeting.starts_at) in title else held
 
 
 # --- What can be copied, and who signs --------------------------------------------------------

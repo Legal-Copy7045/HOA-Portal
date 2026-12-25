@@ -1732,9 +1732,10 @@ def annual_amount(
     views = []
     for view in allocation.charges(lot_id, open_only=False, account=account_id):
         entry = view.entry
-        if entry.kind != "assessment" or entry.period not in periods or view.reversed:
+        if entry.kind != "assessment" or entry.period not in periods or entry.reverses_id:
             continue
-        if entry.reverses_id:
+        if view.reversed:  # charged again only by hand: nothing is coming for it (#708)
+            posted.setdefault(entry.period, 0)
             continue
         open_ = 0 if entry.period in held else view.open_cents
         posted[entry.period] = posted.get(entry.period, 0) + open_

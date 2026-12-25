@@ -88,6 +88,7 @@ class Check:
     # Finance review U2: a check that needs the books set up, while they are
     # not, reads "Not started" (neutral) instead of a green OK.
     pending: str = ""
+    note: str = ""  # one plain line under the result, whatever it is
 
     @property
     def open_items(self) -> list[Item]:
@@ -501,6 +502,16 @@ CHECK_KEYS = {
 }
 
 
+LEFT_OUT = "account-left-out:"
+
+
+def accounts_left_out(setup: Check | None) -> int:
+    """How many bank accounts are missing from books that are otherwise set
+    up (0: something else is missing too, or nothing is)."""
+    left = setup.open_items if setup else []
+    return len(left) if all(i.key.startswith(LEFT_OUT) for i in left) else 0
+
+
 def _setup_check() -> Check:
     check = Check(
         "setup",
@@ -559,7 +570,7 @@ def _setup_check() -> Check:
         if conn.pk not in in_books:
             check.items.append(
                 Item(
-                    f"account:{conn.pk}",
+                    f"{LEFT_OUT}{conn.pk}",
                     f"{conn.label} is not in the books",
                     "Choose its fund (operating or reserve).",
                     obj=url,
@@ -670,8 +681,10 @@ def _reconciliation_checks(end: datetime.date) -> tuple[Check, Check, list]:
 
 
 def _assessment_check(key: str) -> Check:
+    from community import owned_homes
     from community.models import Lot
     from ledger.models import EntryKind, LedgerEntry
+    from ledger.services import _prorate_on, first_owner_start
 
     check = Check(
         "assessments",
@@ -691,18 +704,26 @@ def _assessment_check(key: str) -> Check:
         check.skipped = "Before the books' start."
         return check
     with system_access("books: assessments posted"):
-        lots = Lot.objects.count()
-        posted = (
-            LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period=key)
-            .values("lot_id")
-            .distinct()
-            .count()
+        posted = set(
+            LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period=key).values_list(
+                "lot_id", flat=True
+            )
         )
-    if posted < lots:
+        # Only the homes the posting charges (D175): one with no owner on the 1st is not,
+        # unless its first owner's days are.
+        owned, others = owned_homes.split(Lot.objects.order_by("pk"), start)
+        missing = [x for x in owned if x.pk not in posted]
+        if _prorate_on():
+            missing += [
+                x
+                for x in others
+                if x.pk not in posted and first_owner_start(x.pk, year, month) is not None
+            ]
+    if missing:
         check.items.append(
             Item(
                 "",
-                term_text(f"{lots - posted} home(s) without the {{term}} for {start:%B %Y}"),
+                term_text(f"{len(missing)} home(s) without the {{term}} for {start:%B %Y}"),
                 term_text("Post the month's {terms} on Owner accounts."),
                 obj=reverse("ledger_home"),
                 explainable=False,
@@ -711,8 +732,32 @@ def _assessment_check(key: str) -> Check:
     return check
 
 
+def late_fee_rows(period: str, on_the_way: list | None = None) -> tuple[list[dict], int]:
+    """(the homes late at the month's end that still are today, how many of
+    the late ones no longer are). The check and "Post all" read this one list,
+    so what is asked for is what can be posted: a home that has paid since, or
+    has a payment plan now, owes no fee and never holds the month open.
+    ``on_the_way``, a list, is given the homes that paid in time by bank."""
+    from ledger.services import late_fee_candidates
+
+    start, end = periods.month_bounds(period)
+    today = timezone.localdate()
+    # Before the month's end, only homes already past the grace days.
+    rows = late_fee_candidates(
+        year=start.year, month=start.month, on=min(today, end), on_the_way=on_the_way
+    )
+    if not rows or today <= end:
+        return rows, 0
+    still = {
+        r["lot"].pk: r for r in late_fee_candidates(year=start.year, month=start.month, on=today)
+    }
+    # Today's amount: part of the month may have been paid since.
+    due = [still[r["lot"].pk] for r in rows if r["lot"].pk in still]
+    return due, len(rows) - len(due)
+
+
 def _late_fee_check(key: str) -> Check:
-    from ledger.services import late_fee_candidates, late_fee_cited
+    from ledger.services import late_fee_cited
 
     check = Check(
         "late_fees",
@@ -727,9 +772,15 @@ def _late_fee_check(key: str) -> Check:
     if not late_fee_cited():
         check.skipped = "The late fee names no board resolution, so none is charged."
         return check
-    start, end = periods.month_bounds(key)
     on_the_way: list[str] = []
-    rows = late_fee_candidates(year=start.year, month=start.month, on=end, on_the_way=on_the_way)
+    rows, settled = late_fee_rows(key, on_the_way)
+    if settled:
+        _start, end = periods.month_bounds(key)
+        homes = "1 home was" if settled == 1 else f"{settled} homes were"
+        check.note = (
+            f"{homes} late on {end:%B %-d} and owe{'s' if settled == 1 else ''} no late fee now: "
+            "paid since, on a payment plan, or not to be charged one."
+        )
     if on_the_way:
         waiting = (
             f" Paid in time by bank payment, cleared or still on its way: {', '.join(on_the_way)}. "

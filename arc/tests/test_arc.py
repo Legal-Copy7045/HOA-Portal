@@ -61,7 +61,11 @@ def test_full_flow_with_clock_letter_and_appeal(w):
     assert req.review_due_on == timezone.localdate() + timedelta(days=45)
     services.record_position(req, position="deny", comment="Too tall", actor=w["reviewer"])
     decision = services.decide(
-        req, outcome=ArcState.DENIED, reasons="Exceeds height limit", actor=w["reviewer"]
+        req,
+        outcome=ArcState.DENIED,
+        reasons="Exceeds height limit",
+        actor=w["reviewer"],
+        citation="Declaration §9.3",
     )
     assert decision.citation == "Declaration §9.3"
     req.refresh_from_db()
@@ -137,7 +141,13 @@ def test_no_deemed_approval_unless_the_rule_says_so(w):
 
 def test_appeal_window(w):
     req = submitted(w)
-    services.decide(req, outcome=ArcState.DENIED, reasons="No", actor=w["reviewer"])
+    services.decide(
+        req,
+        outcome=ArcState.DENIED,
+        reasons="No",
+        actor=w["reviewer"],
+        citation="Declaration §9.3",
+    )
     ArcRequest.objects.unscoped("t").filter(pk=req.pk).update(
         appeal_due_on=timezone.localdate() - timedelta(days=1)
     )
@@ -229,10 +239,22 @@ def test_board_member_applicant_cannot_complete_own_request(w):
 
 def test_denied_appeal_cannot_be_marked_complete(w):
     req = submitted(w)
-    services.decide(req, outcome=ArcState.DENIED, reasons="Too tall", actor=w["reviewer"])
+    services.decide(
+        req,
+        outcome=ArcState.DENIED,
+        reasons="Too tall",
+        actor=w["reviewer"],
+        citation="Declaration §9.3",
+    )
     req.refresh_from_db()
     services.ARC.apply(req, "appeal", actor=w["owner"], note="Please reconsider")
-    services.decide_appeal(req, outcome=ArcState.DENIED, reasons="Upheld", actor=w["board"])
+    services.decide_appeal(
+        req,
+        outcome=ArcState.DENIED,
+        reasons="Upheld",
+        citation="Declaration §9.3",
+        actor=w["board"],
+    )
     req.refresh_from_db()
     with pytest.raises(WorkflowError, match="denied"):
         services.ARC.apply(req, "complete", actor=w["manager"])

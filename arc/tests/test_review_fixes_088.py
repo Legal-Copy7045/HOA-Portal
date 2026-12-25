@@ -36,8 +36,20 @@ REVIEW, APPEAL = services.VoteStage.REVIEW, services.VoteStage.APPEAL
 
 def _decided(w):  # noqa: F811
     req = in_review(w)
-    services.decide(req, outcome=ArcState.DENIED, reasons="Too tall", actor=w["r1"])
-    services.decide(req, outcome=ArcState.DENIED, reasons="Too tall", actor=w["r2"])
+    services.decide(
+        req,
+        outcome=ArcState.DENIED,
+        reasons="Too tall",
+        actor=w["r1"],
+        citation="Declaration § 9.3",
+    )
+    services.decide(
+        req,
+        outcome=ArcState.DENIED,
+        reasons="Too tall",
+        actor=w["r2"],
+        citation="Declaration § 9.3",
+    )
     req.refresh_from_db()
     assert req.state == ArcState.DENIED
     return req
@@ -201,7 +213,13 @@ def test_a_referral_decides_nothing_while_the_votes_disagree(w):  # noqa: F811
     req = in_review(w)
     services.decide(req, outcome=ArcState.APPROVED, actor=w["r1"])
     services.decide(req, outcome=ArcState.APPROVED, actor=w["r2"])
-    services.decide(req, outcome=ArcState.DENIED, reasons="Too tall", actor=w["r3"])
+    services.decide(
+        req,
+        outcome=ArcState.DENIED,
+        reasons="Too tall",
+        actor=w["r3"],
+        citation="Declaration § 9.3",
+    )
     near_deadline(req)
     services.refer_short_requests()
     req.refresh_from_db()

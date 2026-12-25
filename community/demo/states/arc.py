@@ -26,6 +26,8 @@ def seed(c) -> None:
 
         req.refresh_from_db()
         open_state = req.state
+        if kw.get("outcome") == ArcState.DENIED and stage == arc.VoteStage.REVIEW:
+            kw.setdefault("citation", "Declaration Article VI (demo)")
         for _ in range(9):
             arc.refer_if_short(req, stage)
             req.refresh_from_db()

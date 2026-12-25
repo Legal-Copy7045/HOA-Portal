@@ -1,7 +1,7 @@
 """Pennsylvania guidance for each community setting.
 
 For every governing rule this records where the value normally comes from,
-what the Pennsylvania Uniform Planned Community Act (68 Pa.C.S. Chapter 54)
+what the Pennsylvania Uniform Planned Community Act (68 Pa.C.S. Chapters 51 to 54)
 says about it, and a worked example. Where the Act itself supplies a value
 when the community's documents are silent, that is a *fallback*: the portal
 uses it until the board records a value with its own citation.
@@ -20,7 +20,7 @@ from dataclasses import dataclass
 ACT = "68 Pa.C.S."
 
 DISCLAIMER = (
-    "Summaries of the Pennsylvania Uniform Planned Community Act (68 Pa.C.S. Chapter 54) "
+    "Summaries of the Pennsylvania Uniform Planned Community Act (68 Pa.C.S. Chapters 51 to 54) "
     "for orientation only, not legal advice. Your Declaration and Bylaws may set stricter "
     "rules."
 )
@@ -86,7 +86,7 @@ GROUP_NOTES: dict[str, str] = {
     "Resale": (
         f"A selling owner must give the buyer a certificate; the association supplies its part "
         f"within 10 days of the owner's request. The buyer may cancel within 5 days of receiving "
-        f"it ({ACT} § 5407)."
+        f"it, or until conveyance, whichever comes first ({ACT} § 5407)."
     ),
     "Voting": (
         f"Unless the Bylaws say otherwise, a meeting has a quorum if owners holding 20% of the "
@@ -100,13 +100,14 @@ GROUP_NOTES: dict[str, str] = {
     ),
     "Privacy": (
         "The Act does not say how long an association keeps owners' contact details. Records "
-        f"the Act requires (financial records, minutes, ballots, {ACT} § 5316) are kept in "
-        "full; contact details of people who have left are a board privacy policy."
+        f"the Act requires (financial records, {ACT} § 5316), and the minutes and ballots the "
+        "association keeps, are kept in full; contact details of people who "
+        "have left are a board privacy policy."
     ),
     "Notices": (
         "Pennsylvania law generally lets an association give notice by electronic means to an "
         "owner who has agreed to receive it that way. See the notice provisions of the Uniform "
-        f"Planned Community Act ({ACT} Chapter 54) and of the Nonprofit Corporation Law "
+        f"Planned Community Act ({ACT} Chapter 53) and of the Nonprofit Corporation Law "
         "(15 Pa.C.S.). "
         "Owners who have not agreed get paper notices."
     ),
@@ -490,8 +491,9 @@ GUIDES: dict[str, Guide] = {
     ),
     "records.response_days": Guide(
         BYLAWS,
-        f"Records must be reasonably available to owners ({ACT} § 5316); this setting is the "
-        "association's own response target.",
+        f"Records must be reasonably available to owners ({ACT} § 5316(a)). A copy of the annual "
+        "financial statements is due within 30 days of an owner's written request (§ 5316(b)). "
+        "This setting is the association's own response target for the rest.",
         "10 days to make records available: records policy, Board resolution 2027-03.",
     ),
     "resale.fee_cents": Guide(
@@ -503,7 +505,8 @@ GUIDES: dict[str, Guide] = {
     "resale.deadline_days": Guide(
         DECLARATION,
         f"Within 10 days of the owner's request ({ACT} § 5407). The buyer may cancel within "
-        "5 days of receiving the certificate.",
+        "5 days of receiving the certificate, or until conveyance, whichever comes first "
+        "(§ 5407(d)).",
         "10 days: 68 Pa.C.S. § 5407.",
         fallback="10",
         fallback_citation=f"{ACT} § 5407",
@@ -603,7 +606,7 @@ for _method, _words, _bp, _fixed, _cap in (
 GUIDES["notices.electronic_consent_required"] = Guide(
     BYLAWS,
     "Pennsylvania law generally permits notice by electronic means to an owner who has "
-    f"consented to it (Uniform Planned Community Act, {ACT} Chapter 54, and the Nonprofit "
+    f"consented to it (Uniform Planned Community Act, {ACT} Chapter 53, and the Nonprofit "
     "Corporation Law, 15 Pa.C.S.). "
     "Without consent, notices go by mail.",
     "On: owners choose email or mail at sign-up; Bylaws notice article.",
@@ -613,7 +616,7 @@ GUIDES["notices.one_owner_by_email_is_enough"] = Guide(
     DECLARATION,
     "Whether notice to one owner of a home counts as notice to all its owners is set by the "
     "Declaration or the Bylaws (many say notice to any co-owner is notice to all); the Act "
-    f"({ACT} Chapter 54) does not say so by itself.",
+    f"({ACT} Chapter 53) does not say so by itself.",
     "Off: every owner gets their own notice. On only with the Declaration's notice section "
     "as the citation.",
 )
@@ -977,7 +980,7 @@ GUIDES["recovery.wait_hours"] = Guide(
 GUIDES["recovery.lock_hours"] = Guide(
     BOARD,
     "Not set by the Act; a board security policy. Votes and ballots stay the owner's own "
-    f"(the association keeps ballots and records, {ACT} § 5316), so a recently recovered "
+    "(the association keeps its ballots), so a recently recovered "
     "sign-in cannot cast or change them, give a proxy, or change where notices go until the "
     "lock ends. The portal never allows less than 24 hours.",
     "48 hours: Board security policy (sign-in recovery), resolution 2026-12.",
@@ -1085,8 +1088,8 @@ _RETENTION_GUIDES = {
 }
 GUIDES["records.keep_forever"] = Guide(
     BOARD,
-    f"Not required or forbidden by the Act ({ACT} § 5316 lists records an association must "
-    "keep, some permanently, and sets no date for disposal). Keeping records forever is "
+    f"Not required or forbidden by the Act ({ACT} § 5316 has an association "
+    "keep financial records and sets no date for disposal of any). Keeping records forever is "
     "allowed; the cost is storage, and old records can be asked for in a dispute. Personal "
     "data in them (for example tax ID numbers on W-9s) is the reason vendors' W-9s keep their "
     "own period.",
@@ -1145,7 +1148,10 @@ GROUP_NOTES["Capital projects"] = (
     f"The board acts for the association in contracting for and maintaining the common elements "
     f"({ACT} § 5302(a), § 5303). Spending reserve funds on the components they were set aside for "
     f"is a board decision recorded by resolution; the Declaration or Bylaws may require an owner "
-    f"vote above an amount, and a special assessment follows § 5302 and the Declaration."
+    f"vote above an amount, and a special assessment follows § 5302 and the Declaration. Owners "
+    f"get notice of any capital expenditure the board approves promptly after it does, and may "
+    f"reject it within 30 days, by a majority or any larger vote the Declaration specifies "
+    f"(§ 5303(b))."
 )
 GROUP_NOTES["Insurance claims"] = (
     f"The association must carry the insurance § 5312 of the Act and the Declaration require. "
@@ -1949,8 +1955,9 @@ _VOTE_GUIDES = {
     ),
     "bylaws_amendment": (
         BYLAWS,
-        f"{ACT} § 5306(a)(6): the Bylaws say how they are amended; an amendment vote is taken "
-        "at an owners' meeting noticed at least 14 days ahead.",
+        f"{ACT} § 5306(a)(6): homes with at least 51% of the votes in the association, or the "
+        "larger share the Bylaws set, amend the Bylaws; an amendment vote is taken at "
+        "an owners' meeting noticed at least 14 days ahead.",
         "51% of all homes: Bylaws (amendment article).",
     ),
     "capital_improvement": (
@@ -1967,15 +1974,16 @@ _VOTE_GUIDES = {
     ),
     "director_removal": (
         BYLAWS,
-        f"{ACT} § 5303: owners may remove a board member at an owners' meeting; the Bylaws "
-        "set the share, commonly two-thirds of those voting.",
-        "67% of ballots cast: Bylaws (board article).",
+        f"{ACT} § 5303(f): owners may remove a board member, with or without cause, by a "
+        "two-thirds vote of all persons present and entitled to vote at an owners' meeting with "
+        "a quorum, whatever the Declaration or Bylaws say.",
+        f"67% of ballots cast: {ACT} § 5303(f).",
     ),
     "budget_rejection": (
-        BYLAWS,
-        f"{ACT} § 5303(b): owners may reject an adopted budget; the documents say what share "
-        "of all homes rejects it.",
-        "51% of all homes: Bylaws (budget article).",
+        DECLARATION,
+        f"{ACT} § 5303(b): owners may reject an adopted budget within 30 days, by a majority or "
+        "any larger vote the Declaration specifies.",
+        "51% of all homes: Declaration (budget article).",
     ),
 }
 for _vt, (_source, _law, _example) in _VOTE_GUIDES.items():

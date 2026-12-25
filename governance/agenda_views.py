@@ -475,10 +475,10 @@ def agenda_item(request, pk):
         open_consent
         and not past_deadline
         and me is not None
-        and me.pk in open_consent.eligible
+        and me.pk in agenda.asked(open_consent)
         and policy.can(user, "agenda.decide")
         and me.pk not in {p.pk for p in gone}
-        and not any(v.person_id == me.pk for v in tally["votes"])
+        and me.pk not in agenda._signed(open_consent)
     )
     eligible, excluded = agenda.voters(item)
     # Setup mode on a test system (owner 2026-11-30): name who signs.

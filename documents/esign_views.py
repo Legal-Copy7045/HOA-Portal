@@ -612,6 +612,7 @@ def _signature_verify(request):
             "by_ref_signed": SignedDocument.objects.filter(envelope=by_ref).first()
             if by_ref
             else None,
+            "replaced": esign.replaced_words(envelope) if envelope else "",
             "result_state": esign.state(result.envelope) if result and result.envelope else None,
             "max_mb": esign.VERIFY_MAX_BYTES // (1024 * 1024),
         },
