@@ -4,6 +4,7 @@
 {% block content %}
   <div class="page-head"><div><h1>Urgent texts</h1>
     <p class="subtitle">Text a short urgent notice to everyone who opted in. For emergencies only; everything else goes out as an announcement.</p></div></div>
+  {% include "comms/partials/drafts.html" with kind="urgent_text" page="urgent_notice" %}
   <div class="split">
     <section class="card">
       <h2>Send an urgent text</h2>
@@ -12,8 +13,8 @@
       {% endif %}
       {% if night %}<p class="notice tone-warning" data-testid="night-note">It's outside 9 AM to 8 PM. An urgent text goes out at once and may wake people.</p>{% endif %}
       <p class="small muted">{{ opted_in }} {{ opted_in|pluralize:"person,people" }} opted in. Each text reads "{{ SITE_NAME }} urgent:", your message, a link to sign in, and "{{ stop_note }}"</p>
-      <form method="post">{% csrf_token %}{% confirm_send title="Send this urgent text?" homes=opted_in unit="person/people" how="By text, at once" note="A text can't be taken back." %}{{ form }}
-        <div class="form-actions"><button type="submit"{% if not can_send or not opted_in %} disabled{% endif %}>Send text</button></div>
+      <form method="post" data-warn-unsaved="the text"{% if unsaved %} data-unsaved{% endif %}>{% csrf_token %}{% if draft %}<input type="hidden" name="draft" value="{{ draft.pk }}">{% endif %}{% confirm_send title="Send this urgent text?" homes=opted_in unit="person/people" how="By text, at once" note="A text can't be taken back." unless="step=save_draft" %}{{ form }}
+        <div class="form-actions"><button type="submit"{% if not can_send or not opted_in %} disabled{% endif %}>Send text</button>{% include "comms/partials/save_draft.html" %}</div>
       </form>
     </section>
     <aside><section class="card" data-testid="text-counts"><h3>Texts this month: {{ sent.total }}</h3>

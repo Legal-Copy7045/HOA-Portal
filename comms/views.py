@@ -5,8 +5,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from comms import event_types, services
-from comms.models import Announcement, AnnouncementRead, Audience, Event
+from comms import drafts, event_types, services
+from comms.models import Announcement, AnnouncementRead, Audience, Event, SavedDraft
 from core import policy
 
 
@@ -203,6 +203,11 @@ def announcements(request):
                 "body": (activity.subtitle + "\n\n" if activity.subtitle else "")
                 + activity.sign_up_words,
             }
+    draft = drafts.find(
+        request.user, drafts.ANNOUNCEMENT, (request.POST or request.GET).get("draft")
+    )
+    if request.method == "GET" and draft is not None:
+        initial = draft.data
     form = AnnouncementForm(
         request.POST or None,
         can_text=can_text,
@@ -212,8 +217,14 @@ def announcements(request):
         activities=activities,
         initial=initial,
     )
+    if request.method == "GET" and draft is not None:
+        _say_what_is_gone(request, form, draft)
     if request.method == "POST":
         policy.require(request.user, "announcement.publish")
+        if drafts.asked(request):
+            return _save_draft(request, drafts.ANNOUNCEMENT, "announcements", draft=draft) or (
+                _announcements_page(request, form, draft, unsaved=True)
+            )
         previewing = request.POST.get("step") == "preview_pdf"
         if form.is_valid():
             data = dict(form.cleaned_data)
@@ -232,7 +243,7 @@ def announcements(request):
                 data["volunteer_activity"] = volunteer_activity
             mailed = data.pop("also_mail", False) or prelaunch
             if previewing:
-                return _announcement_letter_preview(request, form, data, mailed, prelaunch)
+                return _announcement_letter_preview(request, form, data, mailed, prelaunch, draft)
             if mailed:
                 try:
                     comm = services.draft_mailed_announcement(
@@ -244,6 +255,7 @@ def announcements(request):
                     from comms import owner_comms
 
                     rule = owner_comms.rule_of(comm)
+                    drafts.done(request.user, drafts.ANNOUNCEMENT, pk=draft and draft.pk)
                     # D-SIMPLER: the writer who may send it reads it and its price next.
                     mine = not owner_comms.approval_refusal(comm, request.user, request, shown=True)
                     messages.success(
@@ -258,7 +270,7 @@ def announcements(request):
                         "published and mailed to the homes that get paper.",
                     )
                     return redirect("owner_communication", pk=comm.pk)
-                return _announcements_page(request, form)
+                return _announcements_page(request, form, draft)
             try:
                 announcement = services.publish_announcement(
                     actor=request.user, request=request, **data
@@ -266,14 +278,51 @@ def announcements(request):
             except services.CommsError as exc:
                 form.add_error(None, str(exc))
             else:
+                drafts.done(request.user, drafts.ANNOUNCEMENT, pk=draft and draft.pk)
                 messages.success(request, "Published. Members are being emailed a link.")
                 if send_text:
                     _send_text(request, announcement, text)
                 return redirect("announcements")
-    return _announcements_page(request, form)
+    return _announcements_page(request, form, draft)
 
 
-def _announcement_letter_preview(request, form, data, mailed: bool, prelaunch: bool):
+def _save_draft(request, kind, page, *args, key="", draft=None):
+    """Keep the form as a draft and go back to its page; None when there is nothing to keep."""
+    try:
+        drafts.save(request.user, kind, request.POST, key=key, draft=draft)
+    except drafts.DraftError as exc:
+        messages.error(request, str(exc))
+        return None
+    messages.success(request, "Saved as a draft. Nothing was sent; only you see it.")
+    return redirect(page, *args)
+
+
+def _say_what_is_gone(request, form, draft):
+    """A choice kept in the draft that can't be made any more: say so, never change it quietly."""
+    if lost := drafts.no_longer_offered(form, draft):
+        messages.warning(
+            request, f"Check this draft: what you chose for {', '.join(lost)} isn't offered now."
+        )
+
+
+@login_required
+@require_POST
+def draft_delete(request, kind, pk):
+    """Delete one's own draft (anyone else's is 404)."""
+    from comms import threads
+
+    draft = get_object_or_404(SavedDraft, pk=pk, user=request.user, kind=kind)
+    draft.delete()
+    messages.success(request, "Draft deleted.")
+    if kind == drafts.CORRECTION:
+        return redirect("announcement_detail", draft.key)
+    if kind == drafts.REPLY:
+        thread_kind, _, of = draft.key.rpartition("-")
+        return redirect(threads.DETAIL_URLS[thread_kind], of)
+    return redirect("announcements" if kind == drafts.ANNOUNCEMENT else "urgent_notice")
+
+
+def _announcement_letter_preview(request, form, data, mailed: bool, prelaunch: bool, draft):
     """Preview the letter (PDF), owner 2026-12-22: the letters this would
     mail, opened in a new tab before anything is submitted. It publishes,
     drafts and records nothing, whatever else is on the form."""
@@ -281,7 +330,7 @@ def _announcement_letter_preview(request, form, data, mailed: bool, prelaunch: b
 
     if not mailed:
         form.add_error(None, "Check the box to mail this announcement, then preview the letter.")
-        return _announcements_page(request, form)
+        return _announcements_page(request, form, draft)
     try:
         pdf = services.preview_mailed_announcement(
             title=data["title"],
@@ -293,7 +342,7 @@ def _announcement_letter_preview(request, form, data, mailed: bool, prelaunch: b
         )
     except services.CommsError as exc:
         form.add_error(None, str(exc))
-        return _announcements_page(request, form)
+        return _announcements_page(request, form, draft)
     response = pdf_response(pdf, "announcement-letter-preview.pdf")
     response["Content-Disposition"] = 'inline; filename="announcement-letter-preview.pdf"'
     return response
@@ -310,7 +359,7 @@ def _volunteer_activities(request):
     return linkable_activities()
 
 
-def _announcements_page(request, form):
+def _announcements_page(request, form, draft=None, *, unsaved=False):
     items = Announcement.objects.for_user(request.user)[:100]
     read = set(
         AnnouncementRead.objects.filter(user=request.user).values_list("announcement_id", flat=True)
@@ -328,7 +377,13 @@ def _announcements_page(request, form):
             "can_publish": policy.can(request.user, "announcement.publish"),
             "can_preview_letter": "also_mail" in form.fields
             and policy.can(request.user, "mail.print"),
-            "open_form": bool(form.errors) or bool(request.GET.get("volunteer")),
+            "open_form": bool(form.errors)
+            or bool(request.GET.get("volunteer"))
+            or bool(draft)
+            or unsaved,
+            "unsaved": unsaved,  # its words are only on this page: leaving asks
+            "draft": draft,
+            "drafts": drafts.mine(request.user, drafts.ANNOUNCEMENT),
         },
     )
 
@@ -383,11 +438,16 @@ def _announcement_page(request, announcement, form=None):
         else None
     )
     can_correct = can_change and corrected is None and announcement.from_committee_id is None
+    draft = None
+    if can_change:
+        draft = drafts.mine(request.user, drafts.CORRECTION, str(announcement.pk)).first()
     if can_correct and form is None:
         title = announcement.title
         if not title.startswith("Correction: "):
             title = f"Correction: {title}"[:200]
-        form = CorrectionForm(initial={"title": title, "body": announcement.body})
+        form = CorrectionForm(
+            initial=draft.data if draft else {"title": title, "body": announcement.body}
+        )
     return render(
         request,
         "comms/announcement_detail.html",
@@ -397,6 +457,7 @@ def _announcement_page(request, announcement, form=None):
             "can_change": can_change,
             "form": form if can_correct else None,
             "correction": corrected,
+            "draft": draft,
             "corrects": readable.filter(corrected_by=announcement.pk).first(),
         },
     )
@@ -416,6 +477,12 @@ def announcement_correct(request, pk):
     announcement = get_object_or_404(Announcement.objects.for_user(request.user), pk=pk)
     policy.require(request.user, "announcement.publish")
     form = CorrectionForm(request.POST)
+    key = str(announcement.pk)
+    if drafts.asked(request):
+        # Corrected meanwhile: kept all the same, and shown with the announcement to copy from.
+        return _save_draft(
+            request, drafts.CORRECTION, "announcement_detail", announcement.pk, key=key
+        ) or _announcement_page(request, announcement, form)
     if form.is_valid():
         try:
             correction = services.correct_announcement(
@@ -424,6 +491,7 @@ def announcement_correct(request, pk):
         except services.CommsError as exc:
             form.add_error(None, str(exc))
         else:
+            drafts.done(request.user, drafts.CORRECTION, key, request.POST.get("draft"))
             words = "Correction posted. Members are being emailed a link; the old one says so."
             if announcement.communication_id:
                 words += f" {STILL_GOING}"
@@ -736,6 +804,14 @@ def thread_post(request, kind, pk):
 
         raise Http404
     obj = threads.subject_for(kind, pk, request.user)
+    key = f"{kind}-{obj.pk}"
+    back = reverse(threads.DETAIL_URLS[kind], args=[obj.pk]) + "#thread"
+    if drafts.asked(request):
+        acc = threads.access(kind, obj, request.user)  # as threads.post: no box, no draft
+        if not (acc.post_internal if request.POST.get("internal") == "on" else acc.post):
+            messages.error(request, "You can read this thread but not post to it.")
+            return redirect(back)
+        return _save_draft(request, drafts.REPLY, back, key=key) or redirect(back)
     try:
         threads.post(
             kind,
@@ -748,8 +824,9 @@ def thread_post(request, kind, pk):
     except threads.ThreadError as exc:
         messages.error(request, str(exc))
     else:
+        drafts.done(request.user, drafts.REPLY, key, request.POST.get("draft"))
         messages.success(request, "Message posted.")
-    return redirect(reverse(threads.DETAIL_URLS[kind], args=[obj.pk]) + "#thread")
+    return redirect(back)
 
 
 @login_required

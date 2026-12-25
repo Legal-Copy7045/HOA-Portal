@@ -503,14 +503,18 @@ function portalWarnUnsaved() {
     if (a.href.split("#")[0] === window.location.href.split("#")[0] || !live().length) return;
     e.preventDefault();
     var names = live().map(function (f) { return f.getAttribute("data-warn-unsaved"); });
-    portalQuestion({ title: "Leave without saving?", text: "You have unsaved changes in " + names.join(", ") + ". Leaving loses them.",
+    // One form that can keep a draft offers it (D-DRAFTS).
+    var keep = live().length === 1 && live()[0].requestSubmit ? live()[0].querySelector("[data-save-draft]") : null;
+    portalQuestion({ also: keep ? "Save as draft" : "", title: "Leave without saving?", text: "You have unsaved changes in " + names.join(", ") + ". Leaving loses them.",
       yes: "Leave without saving", no: "Keep editing", danger: true }, function (yes) {
+      if (yes === "also") { keep.form.requestSubmit(keep); return; }
       if (yes) { leave(); window.location.href = a.href; }
     });
   });
   portalContent.on(function (root) { portalContent.each(root, "form[data-warn-unsaved]", "warnUnsaved", function (form) {
     form.addEventListener("input", function () { markDirty(form); });
     form.addEventListener("change", function () { markDirty(form); });
+    if (form.hasAttribute("data-unsaved")) markDirty(form); // came back with words that were not kept
     form.addEventListener("submit", function (e) {
       if (!e.defaultPrevented) leave();
     });

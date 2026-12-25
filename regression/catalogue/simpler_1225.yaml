@@ -1,5 +1,5 @@
 # D-SIMPLER (owner 2026-12-25): fewer approvals, waits and checks.
-- feature: "An announcement by mail is sent by the board member who wrote it, after the page shows how many emails and letters go out and what they cost, with a check that it's them; the manager's still needs a board member; meeting, budget and special assessment notices keep a second reader, a pre-launch send two; High asks for two others"
+- feature: "An announcement by mail is sent by the board member who wrote it, after the page shows how many emails and letters go out and what they cost, with a check that it's them; the manager's still needs a board member; notices and a pre-launch send are their writer's too since 0.202.0 (ask_1225.yaml); High asks for two others"
   since: "0.199.0"
   match: ["^unit:comms/tests/test_announcement_alone.py::", "^scenarios:.*test_a_board_member_sends_their_own_announcement", "^manual:an announcement sent by its writer"]
 - feature: "A vendor and a work-order estimate need one board member, who may be the one who entered them (another at High); a vendor's first bill always needs a second person, whatever its amount, the approval rule or a contract one person made, and its page says so; a board of one or initial setup mode is not stuck"

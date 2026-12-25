@@ -231,7 +231,7 @@ _RESET = {
         ProviderPiece ProviderPieceEvent MailPrice HeldStatement HeldStatementMark EmailSendFailure
         AfterCommitSend AfterCommitSendAttempt BoardNotice ProviderSettlement CaseLetterCopy
         PrintMailState PostGridTrueUp PostGridBillPiece ServiceSend ServiceSendStep
-        StatementRun NoticeAutoRun
+        StatementRun NoticeAutoRun SavedDraft
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
         InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant
         ThreadParticipantEnd

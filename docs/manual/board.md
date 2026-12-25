@@ -221,6 +221,12 @@ It asks for announcements and corrections, owner notices, statements, letters an
 
 Every other "are you sure" question looks the same, without the word to type. Only one is still the browser's own: closing the tab, or going Back, with changes that aren't saved. Browsers don't let a site restyle that one.
 
+## Save as draft (0.203.0)
+
+**Save as draft** beside the send button keeps what you have written on an announcement, a correction, an urgent text or a reply to a message. Nothing goes out, and you don't have to type SEND. You can save it half finished.
+
+Your announcement and urgent text drafts are listed at the top of their pages: open one to finish it, or delete it. A correction or a reply waits in its own box on the page where you wrote it, with **Delete draft** above it. Only you see your drafts, and a draft goes once it is sent. If you leave an announcement or urgent text you haven't saved, the "Leave without saving?" question offers **Save as draft** too.
+
 ## Owner notices: one notice, email and paper (0.83.0)
 
 **Where:** Board Mode → Association → Paper mail → **Owner notices** (board and manager), and My items.

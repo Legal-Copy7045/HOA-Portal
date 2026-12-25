@@ -3,11 +3,12 @@
 // app.js, which decides when to ask. One question at a time:
 //
 //   portalAsk({ title, text, facts: [[label, words]], yes, no, danger,
-//               word, simple }, answered)
+//               word, simple, also }, answered)
 //
 // answered(true) runs only when the person presses the button that names the
 // action; Cancel, Escape or leaving answers false. ``word`` (SEND) must be typed
-// before that button works. ``simple`` is a message with one OK button. Every
+// before that button works. ``also`` ("Save as draft") is a third button, answered
+// with "also". ``simple`` is a message with one OK button. Every
 // word is set with textContent, never as HTML. Without <dialog> the browser's own
 // box asks instead, so nothing goes out unasked.
 (function () {
@@ -87,6 +88,8 @@
     var no = q.simple ? null : button("secondary", q.no || "Cancel", "ask-no");
     var yes = button(q.danger ? "danger ask-yes" : "primary ask-yes", q.yes || (q.simple ? "OK" : "Yes"), "ask-yes");
     if (no) actions.appendChild(no);
+    var also = q.also ? button("secondary", q.also, "ask-also") : null;
+    if (also) actions.appendChild(also);
     actions.appendChild(yes);
     box.appendChild(actions);
 
@@ -105,6 +108,7 @@
     window.setTimeout(function () { armed = true; sync(); }, ARM_MS);
     yes.addEventListener("click", function () { if (ready()) finish(true); });
     if (no) no.addEventListener("click", function () { finish(false); });
+    if (also) also.addEventListener("click", function () { if (armed) finish("also"); });
     if (input) {
       input.addEventListener("input", sync);
       input.addEventListener("keydown", function (e) {

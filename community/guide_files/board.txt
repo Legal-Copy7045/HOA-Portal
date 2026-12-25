@@ -54,7 +54,7 @@ Your reply goes to the owner from the board. Your name is kept with it and only 
 
 ### Run a board meeting
 A meeting's page walks you through five steps: [[Notice]], [[Agenda]], [[Packet]], [[Meeting]] and [[Minutes]].
-1. [[Draft the notice]]: other board members approve it before it goes to owners. Its page says how many.
+1. [[Draft the notice]], check its wording and who gets it, then press [[Send it]] and type SEND.
 2. Build the agenda: add suggested items, or [[Add an item to this meeting]].
 3. Build the packet: the board packet and an owner packet without private items.
 4. On the day, run the meeting from its page: check-in code, motions and votes. While it is live, **Join live meeting** is at the top of your Dashboard, and you are not asked to confirm with your passkey again for the meeting's own steps. An item raised from the floor without a motion gets **Make this a motion** so the board can vote on it.

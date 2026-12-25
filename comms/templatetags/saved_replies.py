@@ -26,3 +26,20 @@ def saved_reply_box(context, kind, obj):
     if request.GET.get("for") != f"{kind}-{obj.pk}":
         chosen = None
     return inbox_speed.saved_reply_box(kind, obj, user, chosen, request)
+
+
+@register.simple_tag(takes_context=True)
+def draft_reply(context, kind, obj, acc, saved_reply):
+    """The reader's own unsent message on this thread (D-DRAFTS): ``draft``, and whether
+    it fills the box. Not while a saved reply does, and never an internal note where its
+    writer can't post one any more: sent from there it would be public."""
+    from comms import drafts
+
+    user = context.get("user")
+    if user is None or not getattr(user, "is_authenticated", False):
+        return {}
+    draft = drafts.mine(user, drafts.REPLY, f"{kind}-{obj.pk}").first()
+    if draft is None:
+        return {}
+    note_only = bool(draft.data.get("internal")) and not acc.post_internal
+    return {"draft": draft, "note_only": note_only, "fills": not note_only and not saved_reply}

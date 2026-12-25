@@ -600,6 +600,7 @@ FUNCTIONS: tuple[Function, ...] = (
             "paper_mail.yaml",
             "simpler_1225.yaml",
             "ask_1225.yaml",
+            "drafts_1225.yaml",
         ),
         (
             *_BOARD,

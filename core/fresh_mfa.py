@@ -373,7 +373,7 @@ REGISTRY: dict[str, str] = {
     "messages are sent",
     "comms.mailhold_views:mail_hold_open": "Open mail to the community (the review of held "
     "messages)",
-    # D-PRELAUNCH (0.139.0): each of the two approvals of a pre-launch send past the hold.
+    # D-PRELAUNCH (0.139.0): each approval of a pre-launch send past the hold.
     "comms.owner_comms:approve": "Approve a pre-launch send past the message hold",
     "comms.owner_comms_views:owner_communication_approve": "Approve a pre-launch send past the "
     "message hold",

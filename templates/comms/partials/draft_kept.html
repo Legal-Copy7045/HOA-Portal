@@ -1,0 +1,3 @@
+{# D-DRAFTS: a correction's or reply's own draft, and Delete. Outside its send form. Expects: draft, kind, note; words: show the text (it has no box to be in). #}
+<div data-testid="draft-kept"><p class="small muted">{{ note }} Saved {{ draft.saved_at|date:"M j, g:i A" }}, not sent, and seen only by you.</p>{% if words %}<div class="prose">{{ draft.data.body|linebreaks }}</div>{% endif %}
+  <form method="post" action="{% url 'draft_delete' kind draft.pk %}" class="inline" data-confirm="Delete this draft? It can't be brought back.">{% csrf_token %}<button type="submit" class="secondary small">Delete draft</button></form></div>
