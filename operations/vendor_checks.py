@@ -391,22 +391,39 @@ def issue(
 
 def status(check: VendorCheck) -> str:
     """issued | cleared | voided. A check whose payment is on a reconciled bank
-    statement is cleared even without its own cleared record."""
+    statement, or matched to its bank line, is cleared even without its own
+    cleared record; undoing the match makes it issued again."""
     event = VendorCheckEvent.objects.filter(check_record=check).first()
     if event is not None:
         return event.kind
-    return VendorCheckEventKind.CLEARED if _reconciled([check]) else "issued"
+    return VendorCheckEventKind.CLEARED if _paid_by_bank([check]) else "issued"
 
 
-def _reconciled(checks) -> set[int]:
-    """The payments of ``checks`` that are on a reconciled bank statement."""
+def _paid_by_bank(checks) -> set[int]:
+    """The payments of ``checks`` on a reconciled statement or matched to a bank line."""
+    from ledger.bankfeeds.matching import matched_ids
     from ledger.models import ReconciledItem
 
-    return set(
-        ReconciledItem.objects.filter(
-            kind="payment", object_id__in=[c.payment_id for c in checks]
-        ).values_list("object_id", flat=True)
+    ids = [c.payment_id for c in checks]
+    if not ids:
+        return set()
+    reconciled = ReconciledItem.objects.filter(kind="payment", object_id__in=ids)
+    return set(reconciled.values_list("object_id", flat=True)) | matched_ids("payment", ids)
+
+
+def voided_payment_ids() -> set[int]:
+    """The payments of voided checks (every item's, for a request's check). If the
+    bank pays one after all, its line is for a person to look at."""
+    from operations.models import RequestPayoutItem
+
+    paid = set(
+        VendorCheckEvent.objects.filter(kind=VendorCheckEventKind.VOIDED).values_list(
+            "check_record__payment_id", flat=True
+        )
     )
+    payouts = RequestPayoutItem.objects.filter(payment_id__in=paid).values("payout_id")
+    items = RequestPayoutItem.objects.filter(payout_id__in=payouts)
+    return paid | set(items.values_list("payment_id", flat=True))
 
 
 NOT_CLEARABLE = "Only an issued check can be marked cleared."
@@ -528,7 +545,11 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
         raise VendorCheckError(NOT_VOIDABLE)
     _claim_refusal(actor, check, "void", request)  # last, as above
     today = timezone.localdate()
+    from ledger.models import AccountingSetup
+
     with transaction.atomic():
+        # The matching lock first: a bank line can't be matched to the check meanwhile.
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         check_numbers.lock()
         if status(check) != "issued":
             raise VendorCheckError(NOT_VOIDABLE)
@@ -581,10 +602,10 @@ def register(limit: int = 300) -> list[dict]:
     checks = list(
         VendorCheck.objects.select_related("invoice__vendor", "invoice__category")[:limit]
     )
-    reconciled = _reconciled(checks)
+    paid = _paid_by_bank(checks)
     for check in checks:
         event = events.get(check.pk)
-        settled = VendorCheckEventKind.CLEARED if check.payment_id in reconciled else "issued"
+        settled = VendorCheckEventKind.CLEARED if check.payment_id in paid else "issued"
         out.append(
             {
                 "check": check,
@@ -613,22 +634,19 @@ def outstanding_checks(
     as_of: datetime.date, since: datetime.date | None = None
 ) -> list[OutstandingCheck]:
     """Vendor checks issued through ``as_of`` (after ``since``), not voided by
-    then and not reconciled (their ``InvoicePayment`` not on a statement).
-    For the Checks page and the cash-book reconciliation; the books count
+    then and not paid by the bank (their ``InvoicePayment`` not on a statement
+    nor matched to a bank line). For the Checks page; the books count
     vendor checks through their ``InvoicePayment`` (do not add these again)."""
-    from ledger.models import ReconciledItem
-
-    reconciled = set(
-        ReconciledItem.objects.filter(kind="payment").values_list("object_id", flat=True)
-    )
     events = {e.check_record_id: e for e in VendorCheckEvent.objects.filter(on__lte=as_of)}
     rows = VendorCheck.objects.filter(issued_on__lte=as_of)
     if since is not None:
         rows = rows.filter(issued_on__gt=since)
+    checks = list(rows.order_by("issued_on", "id"))
+    paid = _paid_by_bank(checks)
     out = []
-    for c in rows.order_by("issued_on", "id"):
+    for c in checks:
         event = events.get(c.pk)
-        if c.payment_id in reconciled or (event and event.kind == "voided"):
+        if c.payment_id in paid or (event and event.kind == "voided"):
             continue
         cleared = event.on if event and event.kind == "cleared" else None
         out.append(

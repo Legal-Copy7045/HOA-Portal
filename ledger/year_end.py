@@ -467,6 +467,18 @@ def owner_receivables(on: datetime.date) -> int:
         return statements.owner_receivables(on)
 
 
+def borrowed_from_reserve(on: datetime.date) -> int:
+    """What operating still owes the reserve on loans between the funds."""
+    from ledger import interfund
+    from ledger.books.models import Fund
+
+    return sum(
+        max(0, interfund.balance(loan, on).outstanding)
+        for loan in interfund.approved_loans()
+        if loan.borrower_fund == Fund.OPERATING
+    )
+
+
 def reserve_now() -> tuple[int, list]:
     """The reserve now (the books' reserve fund, cash and investments at
     principal) plus transfers already on their way to it."""
@@ -532,6 +544,7 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
             0, reserve_due.owed_in_all(today) - in_transit_to_reserve() - contribution
         )
     due = contribution
+    borrowed = borrowed_from_reserve(today)
 
     # 1. The operating fund.
     working = [[SECTION + "1. The operating fund", ""], *rows]
@@ -551,6 +564,11 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
         )
         usable -= held_for_reserve
         cash_usable -= held_for_reserve
+    if borrowed:
+        # Owed back to the reserve: never operating surplus (#715).
+        working.append(["Less money borrowed from the reserve, not repaid yet", -borrowed])
+        usable -= borrowed
+        cash_usable -= borrowed
     working.append(["Operating fund balance", usable])
     if due:
         working.append(
@@ -579,7 +597,8 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     # counts toward the target before anything else does.
     held_move = min(held_for_reserve, max(0, cash_usable + held_for_reserve))
     held_left = held_for_reserve - held_move
-    room = max(0, target_row.amount_cents - reserve - held_for_reserve)
+    # What operating borrowed is the reserve's too: its repayment fills the target.
+    room = max(0, target_row.amount_cents - reserve - held_for_reserve - borrowed)
     # What is due moves first, up to the room under the target (0.111.0
     # review BUG-002: never kept back to hold operating's minimum); what the
     # reserve has no room for is released (owner 2026-12-15: "the target caps
@@ -607,6 +626,8 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
         working.append(
             ["Plus reserve money held in operating (owed to the reserve)", held_for_reserve]
         )
+    if borrowed:
+        working.append(["Plus money lent to operating, not repaid yet", borrowed])
 
     # 3. The board's two decisions.
     working.append([SECTION + "3. The board's decisions", ""])

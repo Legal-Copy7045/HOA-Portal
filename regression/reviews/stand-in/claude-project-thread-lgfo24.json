@@ -1,0 +1,118 @@
+{
+ "branch": "claude/project-thread-lgfo24",
+ "reviewed_commit": "77bded407b986a62b27554218ec36ea3fd6b0de9",
+ "reviewed_at": "2026-12-25 06:46 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A late bank line for a voided vendor check is now matched automatically instead of being left for a person",
+   "file": "ledger/bankfeeds/matching.py",
+   "line": 238,
+   "outcome": "fixed",
+   "note": "A voided check's payment is never matched, at any age: its bank line waits for a person"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Before the portal's first charge month, the next yearly payment is overstated for a home with credit",
+   "file": "payments/autopay.py",
+   "line": 3204,
+   "outcome": "fixed",
+   "note": "Counted from the portal's first charge month"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The Checks page still counts matched checks in 'Outstanding (not cleared)'",
+   "file": "operations/vendor_checks.py",
+   "line": 637,
+   "outcome": "fixed",
+   "note": "A matched check is no longer in the page's total"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The November sweep holds back borrowed money but does not count it toward the reserve target",
+   "file": "ledger/year_end.py",
+   "line": 600,
+   "outcome": "fixed",
+   "note": "The loan counts toward the reserve's target, with a row in the working"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A vendor check recorded as voided can still be matched automatically to a bank line, now without a time limit",
+   "file": "ledger/bankfeeds/matching.py",
+   "line": 111,
+   "outcome": "fixed",
+   "note": "As SIR-001"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "The owners' surplus tile leaves out the sweep and other reserve transfers in a year with ledger-only months",
+   "file": "ledger/insights.py",
+   "line": 1163,
+   "outcome": "fixed",
+   "note": "The tile adds the other transfers"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The Checks page still counts matched checks as outstanding",
+   "file": "operations/payout_views.py",
+   "line": 560,
+   "outcome": "fixed",
+   "note": "As SIR-003"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The month close still warns about a matched refund check as outstanding",
+   "file": "ledger/books/close.py",
+   "line": 928,
+   "outcome": "fixed",
+   "note": "The close skips matched refund checks"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The year's records package leaves 'Cleared or voided' blank for checks cleared by a match",
+   "file": "ledger/books/package.py",
+   "line": 449,
+   "outcome": "fixed",
+   "note": "The list says Cleared by the bank"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Before the portal's first charge, the next yearly payment shown counts months that will never be charged",
+   "file": "payments/autopay.py",
+   "line": 3204,
+   "outcome": "fixed",
+   "note": "As SIR-002"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The draft the portal prepares by itself opens on a page that does not show the 'figures so far' note",
+   "file": "ledger/budget_prep.py",
+   "line": 767,
+   "outcome": "fixed",
+   "note": "The draft's page shows its notes"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A line linked to an investment is refused with advice that can't be followed",
+   "file": "ledger/bankfeeds/matching.py",
+   "line": 364,
+   "outcome": "fixed",
+   "note": "A message of its own for a line of an investment entry"
+  }
+ ]
+}

@@ -5440,3 +5440,23 @@ Credit the board had approved to refund still paid the next charge posted before
 - **Only while the home owes something.** When the balance says that nothing is due, the credit pays the charge as before, so nobody gets a reminder or a late fee for a charge they were told they don't owe. In that case the refund, once made, is still a line of its own.
 - **A request still waiting for approval keeps nothing**: it may be refused.
 - **Not chosen**: moving the money afterwards, when the refund is recorded, since an automatic payment made in between would already have charged too little.
+
+## D-MONEY-FIGURES. Checks the bank has paid, and budget figures that agree (money check, 2026-12-25; #713, #714, #715)
+
+**A check matched to its bank line has cleared**, as one on a reconciled statement: refund checks and vendor checks. No press is needed. Undoing the match makes it an issued check again.
+
+**A check cashed late** is matched at any time after it was written when the bank line carries its number. Without the number the 45 days stay. A check that was voided is never matched: if the bank pays it after all, its line waits for a person.
+
+**One bank line, one place in the books**: a line that has a category isn't offered for matching and can't be matched or recorded as an owner's payment until the category is undone.
+
+**The next yearly payment** My account names leaves today's credit for the months before it, which use it up. The amount taken never was wrong, only the sentence.
+
+**Budget lines are the operating fund's.** What the reserve pays uses nothing of the operating budget, on the invoice, the budget page and the statements; the statements list it apart, "(reserve fund)". Owners' Budget and money reads Other income from all its accounts, and shows the reserve contribution apart from other transfers such as the November sweep.
+
+**Next year's draft from actual spending** says which days the figures cover when that is not a whole year. It doesn't project them to twelve months: some bills come once a year, and a made-up figure is harder to check than a plain note.
+
+**An adopted budget always puts its monthly amount on the schedule** for its first month, also when it keeps today's amount, so raising this year's amount later never carries into the adopted year. An unchanged amount is not announced as a change. A budget adopted in its own year at the same amount schedules nothing, as before.
+
+**The November sweep** takes off what operating still owes the reserve on a loan, on a row of its own, before it works out what goes to the reserve and to owners. The loan counts toward the reserve's target, so its repayment never overfills it.
+
+**Left as they are**: the points money.md lists as accepted, such as a yearly payer with one month of credit, whose page names the yearly payment while one month's payment comes first.

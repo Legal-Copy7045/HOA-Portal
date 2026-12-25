@@ -30,6 +30,7 @@ from __future__ import annotations
 import datetime
 
 from django.db import transaction
+from django.utils import timezone
 
 import ledger.chart_audit
 import ledger.finance_gaps_audit  # noqa: F401  (registers the audit actions)
@@ -79,9 +80,12 @@ def _books_from(fiscal_year: int) -> tuple[datetime.date | None, dict[str, int]]
     start, end = periods.year_bounds(fiscal_year)
     if not close.books_in_use() or funds.books_start() >= end:
         return None, {}
-    stmt = statements.income_statement(start, end, basis=basis.official_basis(fiscal_year))
+    official = basis.official_basis(fiscal_year)
+    stmt = statements.income_statement(start, end, basis=official)
+    # Expenses are the operating fund's: a budget has no line for the reserve's own bills.
+    operating = statements.income_statement(start, end, funds.Fund.OPERATING, official)
     return funds.books_start(), {
-        r["account"]: r["total"] for r in stmt["income_rows"] + stmt["expense_rows"]
+        r["account"]: r["total"] for r in stmt["income_rows"] + operating["expense_rows"]
     }
 
 
@@ -136,7 +140,10 @@ def expense_actuals(fiscal_year: int, same: dict[int, int] | None = None) -> dic
     totals: dict[int, int] = {}
     for year, month in _fiscal_range(fiscal_year):
         invoices = Invoice.objects.filter(
-            state__in=["approved", "paid"], invoice_date__year=year, invoice_date__month=month
+            state__in=["approved", "paid"],
+            fund="operating",
+            invoice_date__year=year,
+            invoice_date__month=month,
         )
         if started is not None:
             spent = _before_the_books(
@@ -154,6 +161,36 @@ def expense_actuals(fiscal_year: int, same: dict[int, int] | None = None) -> dic
         if account in booked and same[pk] == pk:
             totals[pk] = totals.get(pk, 0) + booked[account]
     return totals
+
+
+def actuals_so_far(fiscal_year: int, today: datetime.date | None = None) -> str:
+    """The days the year's actual figures cover, in words, when they are not the
+    whole year ("" when they are): the year is not over, or the books start in it
+    and no bill from before them is in the portal."""
+    from ledger.books import periods
+    from operations.models import Invoice
+
+    today = today or timezone.localdate()
+    start, end = periods.year_bounds(fiscal_year)
+    first = start
+    started, _booked = _books_from(fiscal_year)
+    if started is not None and started >= start:
+        earliest = (
+            Invoice.objects.filter(
+                state__in=["approved", "paid"],
+                fund="operating",
+                invoice_date__gte=start,
+                invoice_date__lte=started,
+            )
+            .order_by("invoice_date")
+            .values_list("invoice_date", flat=True)
+            .first()
+        )
+        first = earliest.replace(day=1) if earliest else started + datetime.timedelta(days=1)
+    last = min(end, today)
+    if last < first or (first <= start and last >= end):
+        return ""
+    return f"{first:%B} {first.day} to {last:%B} {last.day}, {last.year}"
 
 
 def _accounts_without_a_line(fiscal_year: int) -> list[tuple]:
@@ -718,10 +755,17 @@ def prepare_next(
                 actor=actor,
                 request=request,
             )
+        covered = actuals_so_far(source.fiscal_year) if basis != "budget" else ""
+        part = (
+            f" The actual figures so far cover {covered}, not twelve months: check the lines "
+            "that go on all year."
+            if covered
+            else ""
+        )
         increase = f", plus {increase_bp / 100:g}%" if increase_bp else ""
         Budget.objects.filter(pk=budget.pk).update(
             notes=f"Prepared from the FY{source.fiscal_year} budget: {BASES[basis].lower()}"
-            f"{increase}.",
+            f"{increase}.{part}",
             proposed_monthly_cents=_reserve_proposal(plan, figures),
         )
     record_event(
