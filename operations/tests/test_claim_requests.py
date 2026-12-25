@@ -843,9 +843,10 @@ def test_who_credited_after_waiting_may_undo_it_and_others_read_why_not(
     _narrow(cc.PERMISSION, w.renter)
     choice = _ask(w, req)
     with monkeypatch.context() as m:
-        m.setattr(board_matrix, "_waited", lambda since: since is not None)
+        m.setattr(board_matrix, "_waited", lambda since, now=None: since is not None)
         cr.credit(req, choice_id=choice.pk, cents=TOTAL, actor=w.board2)
         row = cr.standing_credits(req)[0]
+        assert cc.undo_since(row, w.board2) and cc.undo_since(row, w.spouse) is None
         url = reverse("reimbursement_request", args=[req.pk])
         client.force_login(w.spouse)  # on the board, but did not make it
         words = client.get(url).content.decode()
@@ -856,6 +857,8 @@ def test_who_credited_after_waiting_may_undo_it_and_others_read_why_not(
         assert 'data-testid="claim-credit-undo"' in client.get(url).content.decode()
         cr.undo_credit(req, credit_id=row.pk, reason="Pay it out", actor=w.board2)
     assert cr.standing_credits(req) == []
+    # It had not really waited: such a credit is the chosen office's to undo.
+    assert cc.undo_since(row, w.board2) is None
 
 
 def test_a_masked_copy_keeps_a_credit_a_co_owner_shares(w, tools):  # noqa: F811
@@ -874,7 +877,8 @@ def test_a_masked_copy_keeps_a_credit_a_co_owner_shares(w, tools):  # noqa: F811
 def test_a_claim_with_two_approvals_split_nothing(w, tools):  # noqa: F811
     from ledger import anomalies
 
-    community.set_rule(key="invoice.dual_approval_cents", value="50000", citation="t", actor=SYSTEM)
+    for key in ("invoice.dual_approval_cents", "reimbursement.second_approval_cents"):
+        community.set_rule(key=key, value="50000", citation="t", actor=SYSTEM)
     since = TODAY - datetime.timedelta(days=5)
 
     def under():
@@ -909,7 +913,8 @@ def test_the_annual_letter_counts_only_credits_that_were_given(w, tools):  # noq
     from ledger.books import periods
 
     def given():
-        return credits_and_special(year)[0]["value"]
+        with system_access("t"):  # as the letter reads its facts
+            return credits_and_special(year)[0]["value"]
 
     ledger.post_credit(lot=w.home, amount_cents=1000, description="Goodwill", actor=w.board2)
     year = Years.of(periods.fiscal_year_of(TODAY))

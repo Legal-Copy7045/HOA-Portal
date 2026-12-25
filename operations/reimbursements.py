@@ -719,7 +719,8 @@ def refuse_payment(actor, claim, action: str, request=None) -> None:
 
 PRINTED = (
     "A check was printed for this claim, so a bank transfer could pay it twice. If the check was "
-    "destroyed, record it on Checks and void it there; then record the transfer."
+    "destroyed, a board member records it on Checks and voids it there; then the transfer can be "
+    "recorded."
 )
 
 

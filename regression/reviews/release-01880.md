@@ -35,3 +35,4 @@ Three security reviewers (bugs, claims, exposure) and the line-level logic pass 
 - **BUG-001 (low), fixed:** the annual letter counted a claim paid back as a credit, and a credit taken back, among the credits given to owners.
 - **EXP-002 (low), left for the owner's decision (#742):** a co-owner on the board may approve and pay the other owner's claim. Older than this release.
 - **BUG-002, EXP-003 (info), left for the catch-up releases (#742).**
+- **The fixes, read by a fifth reviewer:** FIX-002 (low), fixed: undoing one's own credit is only for a credit made after the chosen office let it wait. FIX-003 (info), its words fixed. FIX-001 (low) and FIX-004 (info), left for the catch-up releases (#742): the claimant of a check that was recorded only to void it reads "paid" by email, and a credit moved by a sale recorded late can count in two annual letters.

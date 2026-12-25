@@ -396,9 +396,13 @@ def standing(claim) -> ClaimCredit | None:
 
 
 def undo_since(row: ClaimCredit, actor):
-    """Whoever made the credit may undo it too: one made because the chosen
-    office let it wait (D170) opens to them again by what it waited for."""
-    return row.choice.created_at if row.credited_by_id == actor.pk else None
+    """A credit made because the chosen office let it wait (D170): whoever made
+    it may undo it too. Any other credit follows the chosen office."""
+    from core import board_matrix
+
+    asked_at = row.choice.created_at
+    mine = row.credited_by_id == actor.pk
+    return asked_at if mine and board_matrix._waited(asked_at, row.created_at) else None
 
 
 def undo_page(user, claim, row: ClaimCredit) -> dict:

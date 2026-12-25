@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-c2h566",
  "reviewed_commit": "f000a142d2ebd40849ff5547f4ba9f510e3f8945",
- "reviewed_at": "2026-12-25 11:08 UTC",
+ "reviewed_at": "2026-12-25 11:23 UTC",
  "reviewer": "release-security-review",
  "status": "done",
- "passes": 4,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -179,6 +179,45 @@
    "line": 833,
    "outcome": "fixed",
    "note": "Credits, which move no cash, are left out of the vendor payment checks; tested"
+  },
+  {
+   "id": "FIX-001",
+   "severity": "low",
+   "title": "The way out of a destroyed check emails the claimant that they were paid, and nothing corrects it",
+   "file": "operations/reimbursements.py",
+   "line": 721,
+   "outcome": "catch-up",
+   "note": "An email only; older than this release",
+   "issue": "#742"
+  },
+  {
+   "id": "FIX-002",
+   "severity": "low",
+   "title": "Whoever made a credit may undo it past the chosen office even when nothing had waited",
+   "file": "operations/claim_credit.py",
+   "line": 398,
+   "outcome": "fixed",
+   "note": "Only for a credit made after the chosen office let it wait; tested"
+  },
+  {
+   "id": "FIX-003",
+   "severity": "info",
+   "title": "The transfer refusal tells the manager to void a check, which only the board may do, and the page offers the form anyway",
+   "file": "operations/reimbursements.py",
+   "line": 721,
+   "outcome": "catch-up",
+   "note": "The words are fixed; hiding the form is left",
+   "issue": "#742"
+  },
+  {
+   "id": "FIX-004",
+   "severity": "info",
+   "title": "A credit moved to another account after its year was closed still counts in two annual letters",
+   "file": "governance/letter_facts.py",
+   "line": 910,
+   "outcome": "catch-up",
+   "note": "Older than this release, informational",
+   "issue": "#742"
   }
  ]
 }
