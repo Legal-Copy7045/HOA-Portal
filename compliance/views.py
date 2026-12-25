@@ -135,6 +135,7 @@ def violation_detail(request, pk):
             "can_respond": any(t.action in services.RESPOND_ACTIONS for t in available),
             "hearing_step": next((t for t in available if t.action == "schedule_hearing"), None),
             "hearing_from": services.earliest_hearing(),
+            "hearing_letter_by": services.hearing_letter_by(v),
             "hearing": services.hearing_words(v) if v.state == "hearing" else "",
             "letters": [(p, services.LETTERS[p]) for p in letters],
             "can_manage": policy.can(request.user, "violation.manage") and not own["own_matter"],

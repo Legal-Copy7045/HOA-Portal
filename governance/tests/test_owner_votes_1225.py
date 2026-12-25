@@ -489,6 +489,8 @@ def test_an_online_ballot_cast_before_the_paper_one_is_checked_counts_as_printed
     assert row.outcome == "kept"
     printed = "If your home votes online before the teller checks its paper ballot"
     words = " ".join(
-        text for _style, text in paper.ballot_paragraphs(ballot, pw["ref"], pw["paper_lot"])
+        text
+        for _style, text in paper.ballot_paragraphs(ballot, pw["ref"], pw["paper_lot"])
+        if isinstance(text, str)
     )
     assert printed in words

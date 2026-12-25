@@ -256,7 +256,10 @@ def _annual_meeting(item, ctx):
         when = timezone.localtime(annual.starts_at)
         out.append(("normal", f"{when:%A}, {_day(when)} at {when:%-I:%M %p}"))
         out.append(("normal", pdf.plain(f"Where: {annual.location or 'not set yet'}")))
-    days, citation = rule_with_citation("meeting.owner_notice_days")
+    if annual is None:
+        days, citation = rule_with_citation("meeting.owner_notice_days")
+    else:
+        days, citation = services.required_notice(annual)
     out += [("normal", ""), ("normal", "**Notice deadline**")]
     if days is None:
         out.append(("normal", "The owners' notice period is not set (Community settings)."))

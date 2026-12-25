@@ -293,20 +293,73 @@ def notice_opens(meeting: Meeting) -> datetime.date | None:
     )
 
 
-def notice_given_at(meeting: Meeting) -> datetime.datetime | None:
-    """When the owners had been given notice of the meeting: when it went
-    out, or the day its last letters were mailed if that is later (68 Pa.C.S.
-    § 5308(b): notice by mail is given when deposited in the mail). None
-    while it has not gone out or its letters are not recorded as mailed."""
-    if meeting.notice_sent_at is None:
-        return None
+def notice_matters(meeting: Meeting) -> dict[str, str]:
+    """The amendments, owners' votes and board elections set for the meeting: a
+    key for each, kept with the notice that names it, and the notice's line."""
+    from governance.models_amendments import Amendment
+
+    out = {}
+    for a in Amendment.objects.filter(ballot__meeting=meeting).order_by(
+        "ballot_id", "position", "pk"
+    ):
+        nature = single_line(a.summary or a.heading)
+        out[f"amendment:{a.pk}"] = (
+            f"Proposed amendment to the {a.get_document_display()}, section {a.section}"
+            f"{f': {nature}' if nature else ''}"
+        )
+    votes = Vote.objects.filter(meeting=meeting, kind=VoteKind.FORMAL, amendment__isnull=True)
+    for v in votes.order_by("pk"):
+        out[f"vote:{v.pk}"] = f"Owners' vote: {single_line(v.title)}"
+    for e in Election.objects.filter(meeting=meeting).order_by("pk"):
+        out[f"election:{e.pk}"] = f"Election of the board: {single_line(e.title)}"
+    return out
+
+
+def _notices_given(meeting: Meeting) -> list[dict]:
     from comms import services as comms
 
-    found = comms.owner_communication_given(NOTICE_KIND, meeting.pk)
-    if found is None:  # sent before notices were owner communications
+    return comms.owner_communication_given(NOTICE_KIND, meeting.pk)
+
+
+def _names(notice: dict, key: str) -> bool:
+    """A notice from before the matters were kept with it counts for every matter."""
+    named = notice["facts"].get("matters")
+    return named is None or key in named
+
+
+def notice_unnamed(meeting: Meeting) -> dict[str, str]:
+    """What was set for an owners' meeting after its notice went out, and no
+    notice names yet: a second notice has to (68 Pa.C.S. § 5308(a))."""
+    if meeting.notice_sent_at is None or meeting.kind not in OWNER_MEETING_KINDS:
+        return {}
+    sent = _notices_given(meeting)
+    if not sent:  # sent before notices were owner communications
+        return {}
+    return {
+        key: line
+        for key, line in notice_matters(meeting).items()
+        if not any(_names(n, key) for n in sent)
+    }
+
+
+def notice_given_at(meeting: Meeting, matters=()) -> datetime.datetime | None:
+    """When the owners had been given notice of the meeting (and of each of
+    ``matters``, keys of ``notice_matters``): when it went out, or the day its
+    last letters were mailed if that is later (68 Pa.C.S. § 5308(b): notice by
+    mail is given when deposited in the mail). None while it has not gone out
+    or its letters are not recorded as mailed."""
+    if meeting.notice_sent_at is None:
+        return None
+    sent = _notices_given(meeting)
+    if not sent:  # sent before notices were owner communications
         return meeting.notice_sent_at
-    given = found["given_at"]
-    return None if given is None else max(given, meeting.notice_sent_at)
+
+    def first(notices) -> datetime.datetime | None:
+        days = [n["given_at"] for n in notices if n["given_at"] is not None]
+        return min(days) if days else None
+
+    each = [first(sent)] + [first([n for n in sent if _names(n, key)]) for key in matters]
+    return None if None in each else max(*each, meeting.notice_sent_at)
 
 
 def notice_shortfall_days(meeting: Meeting, sent_at=None) -> int | None:
@@ -374,25 +427,11 @@ def notice_agenda(meeting: Meeting) -> list[str]:
     amendment"): the public agenda as owners see it (never a private item),
     then each amendment, owners' vote and board election set for the meeting."""
     from governance import agenda
-    from governance.models_amendments import Amendment
 
     found = agenda.owner_agenda(meeting)
     lines = [single_line(x) for x in found["intro"].splitlines() if x.strip()]
     lines += [f"{r['n']}. {single_line(r['title'])}" for r in found["rows"]]
-    for a in Amendment.objects.filter(ballot__meeting=meeting).order_by(
-        "ballot_id", "position", "pk"
-    ):
-        nature = single_line(a.summary or a.heading)
-        lines.append(
-            f"Proposed amendment to the {a.get_document_display()}, section {a.section}"
-            f"{f': {nature}' if nature else ''}"
-        )
-    votes = Vote.objects.filter(meeting=meeting, kind=VoteKind.FORMAL, amendment__isnull=True)
-    lines += [f"Owners' vote: {single_line(v.title)}" for v in votes.order_by("pk")]
-    lines += [
-        f"Election of the board: {single_line(e.title)}"
-        for e in Election.objects.filter(meeting=meeting).order_by("pk")
-    ]
+    lines += notice_matters(meeting).values()
     return lines
 
 
@@ -432,6 +471,7 @@ def meeting_notice_wording(meeting: Meeting) -> tuple[str, str, dict]:
         "when": values["meeting_when"],
         "where": values["meeting_where"],
         "notice days required": required_notice(meeting)[0],
+        "matters": list(notice_matters(meeting)),
     }
     body = fill(found["body"])
     from governance import statute_rules
@@ -473,8 +513,27 @@ def _notice_on_release(comm, release, actor, request) -> None:
         raise comms.owner_communication_error()(
             f"This meeting {why}, so its notice can't go out. Cancel the notice instead."
         )
+    opens = notice_opens(meeting)
+    if opens is not None and timezone.localdate(release.released_at) < opens:
+        raise comms.owner_communication_error()(
+            "The notice of an owners' meeting goes out at most 60 days before it (68 Pa.C.S. "
+            f"§ 5308(a)): approve it on or after {opens:%B} {opens.day}, {opens.year}."
+        )
+    named = (comm.facts or {}).get("matters")
+    if (
+        named is not None
+        and meeting.kind in OWNER_MEETING_KINDS
+        and set(notice_matters(meeting)) - set(named)
+    ):
+        raise comms.owner_communication_error()(
+            "A vote, an amendment or an election was added to this meeting after the notice was "
+            "drafted, and the notice doesn't name it. Cancel this notice and draft it again."
+        )
     shortfall = notice_shortfall_days(meeting, sent_at=release.released_at)
-    Meeting.objects.filter(pk=meeting.pk).update(notice_sent_at=release.released_at)
+    # A second notice names what was added; the first one's day stands for the rest.
+    Meeting.objects.filter(pk=meeting.pk, notice_sent_at__isnull=True).update(
+        notice_sent_at=release.released_at
+    )
     record_event(
         "meeting.noticed",
         actor=actor,
@@ -537,7 +596,8 @@ def draft_notice(meeting: Meeting, *, actor, deadline_id=None, request=None):
     from comms import services as comms
 
     _check_noticeable(meeting, actor)
-    if meeting.notice_sent_at:
+    again = bool(notice_unnamed(meeting))
+    if meeting.notice_sent_at and not again:
         raise GovernanceError("The notice for this meeting has already been sent.")
     if meeting.starts_at <= timezone.now():
         raise GovernanceError("This meeting's time has passed, so it can't be noticed.")
@@ -554,6 +614,7 @@ def draft_notice(meeting: Meeting, *, actor, deadline_id=None, request=None):
             body=body,
             facts=facts,
             options={"deadline_id": deadline_id} if deadline_id else {},
+            again=again,
             actor=actor,
             request=request,
         )
@@ -1909,23 +1970,32 @@ def homes_counted(vote: Vote) -> int:
     base = vote.eligible_lots or 0
     if not base or not vote.homes_not_counted or vote.opened_at is None:
         return base
-    from community import owned_homes
-
     voted = set(
         Ballot.objects.unscoped("homes counted: ballots")
         .filter(vote=vote, lot__isnull=False)
         .values_list("lot_id", flat=True)
     )
-    if not voted:
-        return base
-    late = voted - owned_homes.owned_lot_ids_at(vote.opened_at)
-    return base + min(len(late), vote.homes_not_counted)
+    return base + late_homes(voted, vote.opened_at, vote.homes_not_counted)
 
 
-def is_against(label: str) -> bool:
+def late_homes(homes: set[int], opened_at, not_counted: int | None) -> int:
+    """How many of these homes got their first owner after voting opened, at most
+    the homes that were left out of the count then."""
+    from community import owned_homes
+
+    if not homes or not not_counted or opened_at is None:
+        return 0
+    return min(len(homes - owned_homes.owned_lot_ids_at(opened_at)), not_counted)
+
+
+def is_against(label: str, vote_type: str = "") -> bool:
     """An option that says no to the question ("Against", "No"): when it leads,
-    the owners voted the question down and nothing "passed"."""
-    return " ".join((label or "").lower().split()).rstrip(".!") in (
+    the owners voted the question down and nothing "passed". On a vote to reject
+    the budget, "Reject" is the yes."""
+    words = " ".join((label or "").lower().split()).rstrip(".!")
+    if vote_type == "budget_rejection" and words in ("reject", "disapprove"):
+        return False
+    return words in (
         "against",
         "no",
         "oppose",
@@ -1991,7 +2061,7 @@ def results(vote: Vote) -> dict:
             "quorum_met": quorum_met,
             "leading": leader["option"].label if leader else ("tie" if len(leaders) > 1 else None),
             "meets_threshold": passed,
-            "voted_down": passed and is_against(leader["option"].label),
+            "voted_down": passed and is_against(leader["option"].label, vote.vote_type),
             "late_homes": eligible - vote.eligible_lots,
         }
     return {"rows": rows, "total": total, "outcome": outcome, "pending": pending}

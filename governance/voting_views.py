@@ -292,10 +292,11 @@ def _vote_row(v: Vote, user) -> dict:
             meta.append(f"opens {window.when(v.opens_at)}")
         meta.append(f"vote by {window.when(v.closes_at)}")
     if voted:
+        who = "Your proxy holder" if voted[0].by_proxy else "You"
         meta.append(
             "Your ballot was recorded"
             if v.secret
-            else f"You voted on {timezone.localtime(voted[0].cast_at):%b %-d, %Y}"
+            else f"{who} voted on {timezone.localtime(voted[0].cast_at):%b %-d, %Y}"
         )
     waiting = False
     if v.status == VoteStatus.OPEN:

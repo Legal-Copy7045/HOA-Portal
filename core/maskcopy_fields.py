@@ -1137,7 +1137,14 @@ FIELDS: dict[str, dict[str, str]] = {
     "arc.DecisionNotice": {"text": K},
     "arc.ApprovalReminder": {"channel": K},
     # --- compliance ----------------------------------------------------------------------
-    "compliance.Violation": {"category": K, "description": TEXT, "state": K},
+    "compliance.Violation": {
+        "category": K,
+        "description": TEXT,
+        "state": K,
+        "notice_citation": K,
+        "hearing_citation": K,
+        "hearing_place": TEXT,
+    },
     "compliance.OwnerResponse": {"text": TEXT},
     # --- ledger: amounts, periods and states kept; what people typed masked --------------
     "ledger.LedgerEntry": {"kind": K, "description": TEXT, "reference": REF, "period": K},

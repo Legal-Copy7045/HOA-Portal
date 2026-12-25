@@ -492,6 +492,15 @@ def owner_vote_days() -> int:
     return max(window.min_open_days(), int(notice or 0), 1)
 
 
+def _owner_vote_closes(now: datetime.datetime) -> datetime.datetime:
+    """When an owner vote opened now closes: its days counted on the local
+    clock (a clock change in between shortens nothing), then to the next hour."""
+    from governance import statute_rules
+
+    end = statute_rules.days_before(now, -owner_vote_days()) + datetime.timedelta(hours=1)
+    return end.replace(minute=0, second=0, microsecond=0)
+
+
 def _owner_vote_type(item, motion: str = "") -> str:
     """The type of an owner vote sent from a live meeting: the typed matter
     its title or motion names, else General (governance/vote_types.py)."""
@@ -539,6 +548,15 @@ def ask_owner_vote(meeting, *, actor, request=None):
             f"{what} is voted on only at a noticed owners' meeting: create the "
             "vote on Votes and surveys for that meeting."
         )
+    if item is not None:
+        # The owners' 30 days to reject a budget, before the board votes on asking them.
+        from governance import statute_rules
+
+        planned = Vote(vote_type=_owner_vote_type(item))
+        try:
+            statute_rules.check_rejection_window(planned, _owner_vote_closes(timezone.now()))
+        except statute_rules.StatuteError as exc:
+            raise LiveMeetingError(str(exc)) from exc
     for key in ("vote.quorum_percent", "vote.pass_percent"):
         value, _cite = rule_with_citation(key)
         if value is None:
@@ -590,9 +608,7 @@ def start_owner_vote(meeting, item, decision, *, actor, request=None) -> Vote | 
 
     motion = (item.motion_text or agenda.draft_motion(item)).strip()
     now = timezone.now()
-    closes = (now + datetime.timedelta(days=owner_vote_days(), hours=1)).replace(
-        minute=0, second=0, microsecond=0
-    )
+    closes = _owner_vote_closes(now)
     when = timezone.localtime(meeting.starts_at)
     try:
         vote = services.create_vote(

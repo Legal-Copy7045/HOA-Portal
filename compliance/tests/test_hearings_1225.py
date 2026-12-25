@@ -341,3 +341,34 @@ def test_a_notice_sent_before_the_words_were_kept(w):
     community.set_rule(key="violation.cure_days", value="30", citation="Rules §9", actor=SYSTEM)
     text = " ".join(pdf_text(services.notice_letter(v)).split())
     assert "Rules §9" not in text and "30 days" not in text
+
+
+def test_a_buyer_told_of_the_hearing_is_told_the_decision(
+    w, client, time_machine, django_capture_on_commit_callbacks
+):
+    v = _hearing(w)
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=3))
+    buyer = make_member(email="buyer@example.com")
+    community.transfer_lot(lot=w["lot"], new_owners=[buyer.person], actor=SYSTEM)
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=2))
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        v = W.apply(v, "uphold", actor=w["board"], note="Upheld")
+    assert any("buyer@example.com" in m.to for m in mail.outbox)
+    url = reverse("violation_detail", args=[v.pk])
+    client.force_login(buyer)
+    assert client.get(url).status_code == 200
+    # Whoever buys the home after the decision doesn't see it.
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=5))
+    later = make_member(email="later@example.com")
+    community.transfer_lot(lot=w["lot"], new_owners=[later.person], actor=SYSTEM)
+    client.force_login(later)
+    assert client.get(url).status_code == 404
+
+
+def test_the_board_sees_by_when_to_mail_the_hearing_letter(w, client):
+    _hearing(w, days=20)
+    client.force_login(w["board"])
+    page = client.get(reverse("violation_detail", args=[w["v"].pk])).content.decode()
+    by = services.hearing_letter_by(w["v"])
+    assert f"mail the hearing notice by {by:%B} {by.day}, {by.year}" in page

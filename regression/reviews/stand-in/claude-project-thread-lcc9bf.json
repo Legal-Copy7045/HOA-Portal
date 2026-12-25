@@ -1,0 +1,190 @@
+{
+ "branch": "claude/project-thread-lcc9bf",
+ "reviewed_commit": "de4b8638719fc18b68ef6ab068ffa6ffb203828d",
+ "reviewed_at": "2026-12-25 06:30 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "An election can be certified with 'no quorum, nobody elected' the moment its meeting starts, before check-in",
+   "file": "governance/elections.py",
+   "line": 927,
+   "outcome": "fixed",
+   "note": "Certifying without a quorum waits until the meeting is marked held or canceled"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A proxy holder without a home cannot finish a partly answered amendment ballot (403)",
+   "file": "governance/amendments.py",
+   "line": 837,
+   "outcome": "fixed",
+   "note": "Any question left on the ballot lets the proxy holder in"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "A successful vote to reject the budget is reported as 'voted down' when the winning option is 'Reject'",
+   "file": "governance/services.py",
+   "line": 1994,
+   "outcome": "fixed",
+   "note": "Reject is the yes of a budget rejection vote"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The buyer who was emailed about a hearing is never told the board's decision, and loses the page",
+   "file": "compliance/services.py",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "Owners at the decision keep the page and are emailed"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "The hearing notice period is counted from the day it is set, not the day a letter is mailed",
+   "file": "compliance/services.py",
+   "line": 254,
+   "outcome": "fixed",
+   "note": "The page says by when to mail the hearing letter"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "high",
+   "title": "Three new Violation text fields are not classified, so the masked copy refuses to run",
+   "file": "core/maskcopy_fields.py",
+   "line": 1140,
+   "outcome": "fixed",
+   "note": "The three fields are classified"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A successful budget rejection vote reads 'the owners voted this down' when its option is 'Reject'",
+   "file": "governance/services.py",
+   "line": 1925,
+   "outcome": "fixed",
+   "note": "Same as SIR-003"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A vote can open at a meeting whose notice never mentioned it",
+   "file": "governance/statute_rules.py",
+   "line": 397,
+   "outcome": "fixed",
+   "note": "The notice keeps the matters it named; a later one needs a second notice"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A notice sent more than 60 days early is accepted, and its warning disappears as the meeting approaches",
+   "file": "governance/meeting_workspace.py",
+   "line": 198,
+   "outcome": "fixed",
+   "note": "An owners' notice is refused before day 60 and stays flagged"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "The 'send it by' day accepts a notice that then blocks the vote",
+   "file": "governance/services.py",
+   "line": 312,
+   "outcome": "fixed",
+   "note": "Whole calendar days in both places"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "medium",
+   "title": "An election can be certified without a quorum as soon as its meeting starts",
+   "file": "governance/elections.py",
+   "line": 924,
+   "outcome": "fixed",
+   "note": "Same as SIR-001"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "medium",
+   "title": "A buyer who was told of the hearing is not told the decision",
+   "file": "compliance/services.py",
+   "line": 62,
+   "outcome": "fixed",
+   "note": "Same as SIR-004"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "medium",
+   "title": "A proxy holder without a home gets a 403 on the rest of an amendment ballot",
+   "file": "governance/amendments.py",
+   "line": 837,
+   "outcome": "fixed",
+   "note": "Same as SIR-002"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A proxy holder without a home is never reminded of votes they may cast",
+   "file": "core/my_items.py",
+   "line": 1654,
+   "outcome": "fixed",
+   "note": "Board members holding a proxy see the rows"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "An owner whose proxy holder voted is told 'you voted'",
+   "file": "templates/governance/vote_detail.html",
+   "line": 31,
+   "outcome": "fixed",
+   "note": "Says the proxy holder voted"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A live owner vote cannot open in the week before the clocks go back",
+   "file": "governance/live_chair.py",
+   "line": 593,
+   "outcome": "fixed",
+   "note": "Closing time counted on the local calendar"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A budget rejection sent from a live meeting is refused only after the board has voted",
+   "file": "governance/live_chair.py",
+   "line": 593,
+   "outcome": "fixed",
+   "note": "Refused before the board votes"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Homes that got their first owner during an election count toward the quorum but not in the total",
+   "file": "governance/elections.py",
+   "line": 914,
+   "outcome": "fixed",
+   "note": "Late first owners join the total"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "The annual meeting packet states the raw notice rule, not the days the meeting needs",
+   "file": "governance/packet_sections.py",
+   "line": 259,
+   "outcome": "fixed",
+   "note": "Uses the meeting's own notice days"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "The board's record of a violation shows today's rules, not the ones in the notice",
+   "file": "governance/record_sections.py",
+   "line": 99,
+   "outcome": "fixed",
+   "note": "Prints the notice's kept days and citations"
+  }
+ ]
+}

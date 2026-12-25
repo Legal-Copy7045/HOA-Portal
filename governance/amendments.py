@@ -667,7 +667,11 @@ def open_ballot(ballot: AmendmentBallot, *, closes_at=None, actor, request=None)
         deadline = closes_at or ballot.closes_at or meeting.starts_at
         try:
             statute_rules.check_amendment_meeting(
-                meeting, deadline, noun="amendment ballot", short="amendment ballot"
+                meeting,
+                deadline,
+                noun="amendment ballot",
+                short="amendment ballot",
+                matters=[f"amendment:{a.pk}" for a in rows],
             )
         except statute_rules.NoticeNotSentYet as exc:
             raise AmendmentNotYet(str(exc)) from exc
@@ -832,9 +836,8 @@ def cast(ballot: AmendmentBallot, *, lot_id: int, choices: dict, actor, request=
     if ballot.status != AmendmentBallotStatus.OPEN:
         require(actor, "vote.cast")
         raise AmendmentError("This ballot is not open.")
-    first = next(iter(votes(ballot)), None)
-    if first is not None:
-        gov.require_may_cast(first, actor)
+    if not any(gov.ballot_choices_for(vote, actor)["lots"] for vote in votes(ballot)):
+        require(actor, "vote.cast")  # a proxy holder without a home may, for any question left
     picked = {}
     for a in amendments(ballot):
         answer = (choices.get(a.pk) or "").strip().lower()

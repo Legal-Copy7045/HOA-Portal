@@ -2,6 +2,9 @@
 - feature: "A meeting notice states the agenda, proposed amendments, votes and elections; it can't go out for a canceled or past meeting or an owners' meeting with no agenda; unmailed letters are no notice"
   since: "0.184.0"
   match: ["^unit:governance/tests/test_meeting_notices_1225.py::", "^unit:governance/tests/test_owner_votes_1225.py::test_meeting_notice_names"]
+- feature: "A vote, amendment or election set after the notice needs a second notice; an owners' notice goes out at most 60 days ahead; an election without a quorum waits until its meeting is held; a proxy holder finishes a ballot in two visits"
+  since: "0.184.0"
+  match: ["^unit:governance/tests/test_second_notice_1225.py::"]
 - feature: "Votes to amend the Declaration or remove a director only at a noticed owners' meeting; a budget rejection vote closes within the 30 days; exact two-thirds; late first owners counted"
   since: "0.184.0"
   match: ["^unit:governance/tests/test_owner_votes_1225.py::"]

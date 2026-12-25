@@ -748,8 +748,8 @@ def owner_communication_status(kind: str, source_id: int | None = None, source_k
 
 
 def owner_communication_given(kind: str, source_id: int | None = None, source_key: str = ""):
-    """When everyone a released communication goes to had been given it, its
-    letters mailed included (``comms.owner_comms.given``)."""
+    """Every released communication of a source and when everyone it goes to had
+    been given it, its letters mailed included (``comms.owner_comms.given``)."""
     from comms import owner_comms
 
     return owner_comms.given(kind, source_id, source_key)

@@ -190,12 +190,17 @@ def notice_rule(meeting) -> dict:
     if is_demo_citation(citation):
         citation = "demo data, not a real document"
     opens = services.notice_opens(meeting)
+    went_out = timezone.localdate(meeting.notice_sent_at or timezone.now())
     return {
         "days": days,
         "citation": citation,
         "send_by": services.notice_mail_by(meeting),
-        # Only while it is too early: the notice would go out before it may.
-        "opens": opens if opens and opens > timezone.localdate() else None,
+        # Only when it is too early: it can't go out yet, or went out too soon.
+        "opens": opens if opens and opens > went_out else None,
+        # Set for the meeting since the notice went out: a second one names it.
+        "unnamed": list(services.notice_unnamed(meeting).values())
+        if meeting.status == MeetingStatus.SCHEDULED
+        else [],
         "letters_waiting": meeting.status == MeetingStatus.SCHEDULED
         and meeting.notice_sent_at is not None
         and services.notice_given_at(meeting) is None,

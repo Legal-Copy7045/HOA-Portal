@@ -328,9 +328,11 @@ def _notice_state(ballot) -> dict:
     from governance import services, statute_rules
 
     meeting = ballot.meeting
+    matters = {f"amendment:{a.pk}" for a in amendments.amendments(ballot)}
+    unnamed = bool(matters & set(services.notice_unnamed(meeting)))
     by = statute_rules.notice_deadline(meeting)
     sent = meeting.notice_sent_at
-    given = services.notice_given_at(meeting)
+    given = None if unnamed else services.notice_given_at(meeting, matters)
     return {
         "sent": sent,
         "given": given,
@@ -338,7 +340,9 @@ def _notice_state(ballot) -> dict:
         "in_time": given is not None and given <= by,
         "late": (given is not None and given > by) or (given is None and timezone.now() > by),
         # Sent, but its letters are not marked mailed: not yet notice to everyone.
-        "letters": sent is not None and given is None,
+        "letters": sent is not None and given is None and not unnamed,
+        # Sent before these amendments were added: a second notice names them.
+        "unnamed": unnamed,
     }
 
 

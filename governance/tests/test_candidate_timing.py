@@ -138,7 +138,7 @@ def test_a_nominee_who_declined_may_certify(w):
     e = elections.open_voting(w["e"], actor=w["board"], **window_kw())
     elections.close_voting(e, actor=w["board"], reason="Meeting moved")
     # Without a quorum it waits for its meeting, where more homes may be represented.
-    Meeting.objects.filter(pk=e.meeting_id).update(starts_at=timezone.now())
+    Meeting.objects.filter(pk=e.meeting_id).update(status="held")
     elections.certify(e, actor=nominee)
     e.refresh_from_db()
     assert e.state == "certified" and _refused("certify") == 0

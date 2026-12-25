@@ -28,7 +28,7 @@
       {% if vote.description %}<section class="card" id="description">{% if vote.status == "draft" %}<h2>Description</h2>{% endif %}<div class="prose">{{ vote.description|linebreaks }}</div></section>{% endif %}
       {% if my_ballots %}
         <section class="card" id="ballot-recorded"><h2>Your ballot</h2>
-          <ul class="list">{% for b in my_ballots %}<li class="voted">{% icon "check-circle" %}<span class="grow">{% if vote.secret %}{% if b.lot %}{{ b.lot.label }}: your{% else %}Your{% endif %} ballot was recorded.{% else %}{% if b.lot %}{{ b.lot.label }}: you{% else %}You{% endif %} voted on {{ b.cast_at|date:"M j, Y" }}{% if b.option %} for &ldquo;{{ b.option.label }}&rdquo;{% endif %}.{% endif %}</span></li>{% endfor %}</ul>
+          <ul class="list">{% for b in my_ballots %}<li class="voted">{% icon "check-circle" %}<span class="grow">{% if vote.secret %}{% if b.lot %}{{ b.lot.label }}: your{% else %}Your{% endif %} ballot was recorded.{% else %}{% if b.lot %}{{ b.lot.label }}: {% if b.by_proxy %}your proxy holder{% else %}you{% endif %}{% else %}You{% endif %} voted on {{ b.cast_at|date:"M j, Y" }}{% if b.option %} for &ldquo;{{ b.option.label }}&rdquo;{% endif %}.{% endif %}</span></li>{% endfor %}</ul>
         </section>
       {% endif %}
       {% if choices.can_vote %}

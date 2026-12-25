@@ -15,7 +15,13 @@ from django.core.management import CommandError, call_command
 from django.urls import reverse
 
 from community import assistant, assistant_mine, assistant_score, howtos, manuals, rules
-from community.tests.test_howtos import _board_view, _says, community, helper, switched_on  # noqa: F401
+from community.tests.test_howtos import (  # noqa: F401
+    _board_view,
+    _says,
+    community,
+    helper,
+    switched_on,
+)
 from core import ai, ai_usage, policy
 from core.models import AIUsage, FeatureSetting
 

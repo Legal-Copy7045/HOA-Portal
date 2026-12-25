@@ -13,7 +13,7 @@
       {% workflow_stages obj %}
       {% if hearing %}<div class="notice" data-testid="hearing-set"><strong>Hearing:</strong> {{ hearing }}{% if owner_view %}<p class="small">You may come and tell the board your side. You can also answer in writing below; that doesn't cancel the hearing.</p>{% endif %}</div>{% endif %}
       {% if letters|length > 1 %}<section class="card" data-testid="violation-letters"><h2>Letters{% if not owner_view %} to the owner{% endif %}</h2>
-        {% if not owner_view %}<p class="small muted">Owners with a login are emailed at once when a hearing is set and when the board decides. Send the letter to owners without one.</p>{% endif %}
+        {% if not owner_view %}<p class="small muted">Owners with a login are emailed at once when a hearing is set and when the board decides. Send the letter to owners without one{% if hearing_letter_by %}: mail the hearing notice by {{ hearing_letter_by|date:"F j, Y" }}, so they get the notice your rules ask for{% endif %}.</p>{% endif %}
         {% for part, title in letters reversed %}<div class="stack"><a class="btn secondary" href="{% url 'violation_letter' obj.pk %}?letter={{ part }}">{% icon "download" %} {{ title }}</a>{% if not owner_view %}{% if part == "notice" %}{% send_document "violation_notice" obj.pk compact=True %}{% else %}{% send_document "violation_notice" obj.pk part=part compact=True %}{% endif %}{% endif %}</div>{% endfor %}
       </section>{% endif %}
       {% if actions or own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}

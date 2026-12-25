@@ -897,7 +897,7 @@ def election_quorum(election: Election) -> dict:
     homes counted and the quorum fixed when voting opened. After two meetings
     without a quorum, those who attend are one for electing directors
     (15 Pa.C.S. § 5756(b)(1), by 68 Pa.C.S. § 5309(a)(2)). ``waiting``: its
-    meeting has not started, so more homes may still count."""
+    meeting is not marked held or canceled, so more homes may still count."""
     if election.quorum_met is not None:  # certified: as it was then
         return {"met": election.quorum_met, "waiting": False}
     meeting = election.meeting
@@ -911,7 +911,12 @@ def election_quorum(election: Election) -> dict:
             in_person, by_proxy = _represented_lots(meeting)
             homes |= in_person | by_proxy
     percent = election.quorum_percent or _quorum_percent()
-    eligible = election.eligible_lots or 0
+    from governance.services import late_homes
+
+    # A home that got its first owner since voting opened counts on both sides.
+    eligible = (election.eligible_lots or 0) + late_homes(
+        homes, election.voting_opens_at, election.homes_not_counted
+    )
     needed = -(-eligible * percent // 100)
     fallback = meeting is not None and _quorum_fallback(meeting)["elect"]
     met = bool(eligible and homes and (len(homes) >= needed or fallback))
@@ -921,10 +926,7 @@ def election_quorum(election: Election) -> dict:
         "needed": needed,
         "eligible": eligible,
         "percent": percent,
-        "waiting": not met
-        and meeting is not None
-        and meeting.status == MeetingStatus.SCHEDULED
-        and meeting.starts_at > timezone.now(),
+        "waiting": not met and meeting is not None and meeting.status == MeetingStatus.SCHEDULED,
     }
 
 
@@ -950,7 +952,8 @@ def certify(election: Election, *, actor, request=None) -> dict:
         if result["quorum"]["waiting"]:
             raise ElectionError(
                 "There is no quorum yet. Homes represented at the meeting count toward it: "
-                "certify after the meeting, once everyone there is checked in."
+                "certify after the meeting, once everyone there is checked in and the meeting is "
+                "marked held."
             )
         for r in result["rows"]:
             ElectionResult.objects.create(
@@ -1036,6 +1039,14 @@ def grant_proxy(meeting: Meeting, *, lot: Lot, holder: Person, actor, request=No
         metadata={"lot_id": lot.pk},
     )
     return proxy
+
+
+def holds_proxy(person_id: int) -> bool:
+    """Whether this person holds a live proxy for a meeting still scheduled."""
+    with system_access("my items: proxies held"):
+        return live_proxies(
+            Proxy.objects.filter(holder_id=person_id, meeting__status=MeetingStatus.SCHEDULED)
+        ).exists()
 
 
 def live_proxies(queryset, on=None):

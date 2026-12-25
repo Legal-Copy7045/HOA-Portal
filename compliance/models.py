@@ -82,8 +82,13 @@ class Violation(ScopedModel):
         # The era is the notice's, not the report's (CodeRabbit sweep): a
         # violation reported before a sale but noticed after it is the
         # buyer's notice, never the seller's.
+        # A buyer who was told of the matter while it was open is told the
+        # decision too, and may open it (the owners when the board decided).
+        decided = models.Q(
+            state__in=[ViolationState.CURED, ViolationState.UPHELD, ViolationState.DISMISSED]
+        ) & owner_era_q(roles, created_field="state_changed_at")
         return queryset.filter(noticed_at__isnull=False).filter(
-            owner_era_q(roles, created_field="noticed_at") | unresolved
+            owner_era_q(roles, created_field="noticed_at") | unresolved | decided
         )
 
     class Meta:

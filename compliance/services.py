@@ -289,6 +289,15 @@ def schedule_hearing(
     return v
 
 
+def hearing_letter_by(v: Violation) -> datetime.date | None:
+    """The last day to mail the hearing letter so that an owner without a login
+    gets the notice the rule asks for; None without a coming hearing or a rule."""
+    days = rule("violation.hearing_notice_days")
+    if v.state != S.HEARING or v.hearing_at is None or not days:
+        return None
+    return timezone.localdate(v.hearing_at) - datetime.timedelta(days=days)
+
+
 def when_words(at: datetime.datetime) -> str:
     return f"{timezone.localtime(at):%A, %B %-d, %Y, %-I:%M %p}"
 
@@ -346,7 +355,7 @@ def letters_for(v: Violation, user) -> list[str]:
         ]
 
 
-def _notice_cites(v: Violation) -> tuple[int | None, str, str]:
+def notice_cites(v: Violation) -> tuple[int | None, str, str]:
     """(days to fix it, that rule's citation, the hearing rule's) as they were when
     the notice went out. A notice from before they were kept shows today's citation
     only while the rule still gives the same days."""
@@ -445,7 +454,7 @@ def notice_letter(v: Violation, part: str = "notice") -> bytes:
 
 
 def _notice_paragraphs(v: Violation) -> list:
-    days, citation, hearing_cite = _notice_cites(v)
+    days, citation, hearing_cite = notice_cites(v)
     body = [
         ("normal", f"Observed on {v.observed_on:%B %-d, %Y}:"),
         *pdf.paragraphs(pdf.plain(v.description)),

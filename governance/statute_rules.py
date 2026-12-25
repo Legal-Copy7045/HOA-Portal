@@ -384,8 +384,10 @@ def takes_amendment(meeting) -> bool:
 
 def notice_deadline(meeting, days: int = AMENDMENT_NOTICE_DAYS) -> datetime.datetime:
     """The latest time the notice of a meeting that takes an amendment (or, with its own
-    ``days``, a removal) vote can go out: the same clock time that many days before."""
-    return days_before(meeting.starts_at, days)
+    ``days``, a removal) vote can go out: the end of the day that many calendar days
+    before, the same day the notice step says to send it by."""
+    day = timezone.localtime(days_before(meeting.starts_at, days))
+    return day.replace(hour=23, minute=59, second=59, microsecond=0)
 
 
 def days_before(moment: datetime.datetime, days: int) -> datetime.datetime:
@@ -402,11 +404,14 @@ def check_amendment_meeting(
     short: str = "Bylaws amendment vote",
     days: int = AMENDMENT_NOTICE_DAYS,
     citation: str = AMENDMENT_CITATION,
+    matters=(),
 ) -> None:
     """The meeting rules of § 5306(a)(6)(ii): a scheduled owners' meeting,
     its notice given at least 14 days before it (``days``: a removal vote's
-    own notice), and absentee ballots closing no later than it starts."""
-    from governance.services import notice_given_at
+    own notice) and naming what is voted on (``matters``, keys of
+    ``services.notice_matters``), and absentee ballots closing no later than
+    it starts."""
+    from governance.services import notice_given_at, notice_unnamed
 
     if meeting is None or meeting.kind not in OWNER_MEETING_KINDS:
         raise StatuteError(
@@ -416,7 +421,13 @@ def check_amendment_meeting(
     if meeting.status != MeetingStatus.SCHEDULED:
         raise StatuteError(f"The meeting for this {short} is not scheduled.")
     latest_notice = notice_deadline(meeting, days)
-    given = notice_given_at(meeting)
+    if set(matters) & set(notice_unnamed(meeting)):
+        raise (NoticeNotSentYet if timezone.now() <= latest_notice else StatuteError)(
+            f"The meeting's notice went out before this {short} was added and doesn't name it. "
+            "Send a second notice from the meeting's page: it has to go out by "
+            f"{_local_day(latest_notice)}, at least {days} days before the meeting ({citation})."
+        )
+    given = notice_given_at(meeting, matters)
     if given is None and meeting.notice_sent_at is not None:
         # Notice by mail counts from the day the letters are mailed (§ 5308(b)).
         wait = (
@@ -455,6 +466,11 @@ def check_amendment_vote(
     to remove a director also belongs to a noticed owners' meeting; only the
     independent reviewer is the Bylaws vote's own."""
     on_ballot = on_amendment_ballot(vote)
+    if on_ballot:
+        with system_access("amendment of a vote"):
+            matters = [f"amendment:{vote.amendment.pk}"]
+    else:
+        matters = [f"vote:{vote.pk}"]
     if not (vote.amends_bylaws or on_ballot):
         if vote.vote_type == vote_types.DECLARATION:
             # Declaration § 13.1: "at a meeting of all Lot Owners after written notice";
@@ -464,6 +480,7 @@ def check_amendment_vote(
                 closes_at,
                 noun="vote to amend the Declaration",
                 short="Declaration amendment vote",
+                matters=matters,
             )
         elif vote.vote_type == vote_types.REMOVAL:
             from governance.services import required_notice
@@ -476,14 +493,19 @@ def check_amendment_vote(
                 short="removal vote",
                 days=days or NOTICE_MIN_DAYS,
                 citation=REMOVAL_CITATION,
+                matters=matters,
             )
         return
     if on_ballot:
         check_amendment_meeting(
-            vote.meeting, closes_at, noun="amendment ballot", short="amendment ballot"
+            vote.meeting,
+            closes_at,
+            noun="amendment ballot",
+            short="amendment ballot",
+            matters=matters,
         )
     else:
-        check_amendment_meeting(vote.meeting, closes_at)
+        check_amendment_meeting(vote.meeting, closes_at, matters=matters)
     named = reviewer(vote)
     if named is None:
         raise StatuteError(

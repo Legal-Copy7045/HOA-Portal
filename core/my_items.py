@@ -1651,7 +1651,13 @@ def items_for(user) -> list[Item]:
                     nav="arc_list?mine=1",
                 )
             )
-    if can(user, "vote.cast"):
+    # Owners, and a board member without a home who holds a proxy.
+    may_vote = can(user, "vote.cast")
+    if not may_vote and roles.person_id and can(user, "vote.manage"):
+        from governance.elections import holds_proxy
+
+        may_vote = holds_proxy(roles.person_id)
+    if may_vote:
         from governance.models import Vote
         from governance.services import ballot_choices_for
         from governance.window import when
@@ -1675,7 +1681,7 @@ def items_for(user) -> list[Item]:
                         kind=BALLOT,
                     )
                 )
-    if can(user, "vote.cast"):
+    if may_vote:
         # Amendment ballots (2026-12-18): one row for all their questions.
         from governance import amendments
         from governance.window import when
