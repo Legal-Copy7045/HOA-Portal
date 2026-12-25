@@ -746,6 +746,39 @@ def propose_surplus(
     )
 
 
+# A bank can still send back a payment that shows as received: most returns come
+# within a few business days. Only a warning, so no rule of its own.
+RETURN_DAYS = 10
+
+
+@internal("disbursement credit")
+def recent_returnable(account_ids, on: datetime.date | None = None) -> list[LedgerEntry]:
+    """Bank and check payments received lately on these accounts, newest first: the
+    credit a refund pays back may rest on one the bank still sends back (#650)."""
+    from ledger.returned_checks import RETURNABLE, method_of
+    from payments.models import Method, StripePayment
+
+    since = (on or timezone.localdate()) - datetime.timedelta(days=RETURN_DAYS)
+    rows = list(
+        LedgerEntry.objects.filter(
+            account_id__in=list(account_ids),
+            kind=EntryKind.PAYMENT,
+            posted_on__gte=since,
+            reversed_by__isnull=True,
+        )
+        .select_related("lot")
+        .order_by("-posted_on", "-pk")
+    )
+    online = set(
+        StripePayment.objects.filter(entry__in=rows, method=Method.BANK).values_list(
+            "entry_id", flat=True
+        )
+    )
+    for e in rows:
+        e.paid_cents = -e.amount_cents
+    return [e for e in rows if e.pk in online or method_of(e) in RETURNABLE]
+
+
 def refund_defaults(account: Account) -> dict:
     """What a refund proposal for this account starts from."""
     payee, address, source = payee_for(account)
@@ -757,6 +790,7 @@ def refund_defaults(account: Account) -> dict:
         "mail_to": address,
         "address_source": source,
         "former": not account.is_active,
+        "recent": recent_returnable([account.pk]),
     }
 
 
@@ -1408,6 +1442,28 @@ def mark_cleared(
     return event
 
 
+@internal("disbursement reversal check")
+def check_entry_ids(entry_ids) -> set[int]:
+    """Of these ledger entries, those a refund check posted."""
+    return set(
+        DisbursementEntry.objects.filter(
+            entry_id__in=list(entry_ids), check_record__isnull=False
+        ).values_list("entry_id", flat=True)
+    )
+
+
+def refuse_check_reversal(entry: LedgerEntry) -> None:
+    """A refund paid by check is taken back by voiding the check: reversed by hand,
+    the credit would be open again while the check can still be cashed (#650)."""
+    if check_entry_ids([entry.pk]):
+        from ledger.services import LedgerError
+
+        raise LedgerError(
+            "This refund was paid by check. Void the check on Disbursements instead, which "
+            "puts the credit back; one that has cleared can't be taken back."
+        )
+
+
 def void_check(
     check: DisbursementCheck, *, reason: str, actor, request=None
 ) -> DisbursementCheckEvent:
@@ -1433,15 +1489,19 @@ def void_check(
         reversal = None
         if link is not None:
             _lock_lot(link.entry.lot_id)
-            reversal = LedgerEntry.objects.create(
-                lot_id=link.entry.lot_id,
-                posted_on=today,
-                kind=EntryKind.REVERSAL,
-                amount_cents=-link.entry.amount_cents,
-                reverses=link.entry,
-                description=f"Check #{check.number} voided, credit restored: {reason}"[:200],
-                posted_by=_user(actor),
-            )
+            # Reversed by hand before #650: the credit is open already, so only the
+            # check itself is voided.
+            reversal = LedgerEntry.objects.filter(reverses=link.entry).first()
+            if reversal is None:
+                reversal = LedgerEntry.objects.create(
+                    lot_id=link.entry.lot_id,
+                    posted_on=today,
+                    kind=EntryKind.REVERSAL,
+                    amount_cents=-link.entry.amount_cents,
+                    reverses=link.entry,
+                    description=f"Check #{check.number} voided, credit restored: {reason}"[:200],
+                    posted_by=_user(actor),
+                )
         event = DisbursementCheckEvent.objects.create(
             check_record=check,
             kind=CheckEventKind.VOIDED,

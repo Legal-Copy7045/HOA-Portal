@@ -2352,6 +2352,23 @@ REGISTRY.update(
                 citation_required=True,
                 optional=True,
             ),
+            # #652: automatic payments wait for the opening balances (payments/opening_hold.py).
+            RuleSpec(
+                "golive.no_opening_balances",
+                "Go-live: there are no opening balances to load",
+                BOOL,
+                "false",
+                GO_LIVE_GROUP,
+                "From the first portal charge on, automatic payments wait until the opening "
+                "balances are loaded and agreed, so an owner who paid ahead isn't charged for a "
+                "month already paid. Yes: no home owes or has paid ahead anything from before "
+                "the portal, so automatic payments start on the first charge day.",
+                citation_required=True,
+                bool_labels=(
+                    "No home has a balance to carry over",
+                    "Balances are loaded first",
+                ),
+            ),
         ]
     }
 )

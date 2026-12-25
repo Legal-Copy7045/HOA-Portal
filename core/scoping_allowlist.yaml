@@ -1630,6 +1630,7 @@
   "charges": {uses: 1, reason: "allocation"}
   "load_book": {uses: 1, reason: "allocation"}
   "on_the_way_to": {uses: 1, reason: "allocation: autopay sees which charges a bank payment still processing will pay, in memory only"}
+  "open_after": {uses: 1, reason: "what would have been open of a home's charges had its bank payments arrived that day, on the account as it stood; called by the late fee and interest runs after their permission check, returns amounts only"}
   "open_before": {uses: 1, reason: "allocation"}
   "post_moved": {uses: 1, reason: "allocation"}
   "state_as_of": {uses: 1, reason: "allocation"}
@@ -1838,6 +1839,7 @@
   "board_items": {uses: 1, reason: "disbursement items"}
   "board_person_ids": {uses: 1, reason: "disbursement recipients"}
   "book_cents": {uses: 1, reason: "checks in the cash book"}
+  "check_entry_ids": {uses: 1, reason: "which ledger entries belong to a refund check, so nobody reverses one by hand (#650); returns ids to the service and the ledger page only"}
   "check_status": {uses: 1, reason: "disbursement state"}
   "checks_for_account": {uses: 1, reason: "checks for owners"}
   "checks_pdf": {uses: 1, reason: "a sole board member's own-refund step, after checks_pdf refused what the actor may not print"}
@@ -1855,6 +1857,7 @@
   "outstanding_checks": {uses: 1, reason: "checks in the cash book"}
   "payee_owners": {uses: 1, reason: "disbursement payee"}
   "propose_refund": {uses: 1, reason: "refund proposal"}
+  "recent_returnable": {uses: 1, reason: "how much of a home's credit a bank can still take back (#650); shown only on the refund pages, after disbursement permission"}
   "recipient_person_ids": {uses: 2, reason: "check payees and the current owners of a credit that stays with the home"}
   "register_rows": {uses: 1, reason: "check register"}
   "reserve_surplus": {uses: 1, reason: "reserve surplus"}
@@ -2308,6 +2311,7 @@
   "board_failure_items": {uses: 1, reason: "autopay failures for the board"}
   "board_summary": {uses: 1, reason: "autopay board"}
   "bridge_text": {uses: 1, reason: "autopay bridge text"}
+  "cancel": {uses: 1, reason: "finds the login whose card it was, to email them that somebody else turned their automatic payment off (#650)"}
   "change_schedule": {uses: 1, reason: "autopay schedule"}
   "charge_approved": {uses: 1, reason: "autopay approved"}
   "charge_due": {uses: 1, reason: "autopay run"}
@@ -2359,7 +2363,7 @@
   "fell_through": {uses: 2, reason: "late fees: whether a bank payment on this charge's own account failed or came back; answers yes or no"}
   "one_time_processing": {uses: 1, reason: "autopay on the way: the current account's processing one-time payments (amount and chosen charges), never shown"}
   "one_time_processing_cents": {uses: 1, reason: "year-ahead limit"}
-  "paid_in_time": {uses: 2, reason: "late fees: bank payments on this charge's own account sent before it was late; answers yes or no"}
+  "sent_by": {uses: 2, reason: "late fees and interest: bank payments of one account, sent by a day and on their way or cleared since (amount and chosen charges); never per payer"}
 "payments/checkout.py":
   "_from_payment_intent": {uses: 1, reason: "checkout state"}
   "_payer_account": {uses: 1, reason: "payer account"}
@@ -2381,6 +2385,8 @@
   "PaymentAlert.account_ids": {uses: 4, reason: "payment alert: every account its payment is or was on (moves included), so a board member is refused their own matter; account IDs only, never shown"}
   "RefundRequest.conflict_of_interest": {uses: 1, reason: "whose payment it is and every account it was on, to refuse an own matter"}
   "StripePayment.every_account_id": {uses: 1, reason: "every account a payment is or was on (moves included), so whoever was on one is refused its refund; account IDs only, never shown"}
+"payments/opening_hold.py":
+  "waiting_lot_ids": {uses: 1, reason: "the homes a posted opening-balance file left out (#652); returns ids to the hourly task and the board's own reminders"}
 "payments/pay_codes.py":
   "_only_the_newest": {uses: 1, reason: "pay code checkout: the same home's other pay-code checkouts (no person on them), under the home's lock, so only the newest page stays payable"}
   "_row": {uses: 1, reason: "pay code: the code row matching the typed code's hash (the code is the credential), or why it ended"}

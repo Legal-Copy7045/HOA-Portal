@@ -507,6 +507,8 @@ def bank_import_review(request, pk):
             try:
                 if imports.recheck_closed_months(imp):
                     messages.info(request, imports.REOPENED)
+                if imports.recheck_repeats(imp):
+                    messages.warning(request, imports.ARRIVED)
             except BankFeedError:  # imported or discarded while this page opened
                 return redirect(request.path)
         lines = list(imp.lines.select_related("duplicate_of"))

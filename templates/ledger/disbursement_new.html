@@ -9,6 +9,7 @@
     <section class="card">
       {% include "partials/form_errors.html" %}
       <p class="small muted">{% if defaults.former %}This account is closed, so the refund is paid by check to the former owner.{% else %}Paid by check. To keep the credit on the account instead, there is nothing to do: it pays the next charges.{% endif %} Nothing is posted until another board member approves; the refund entry posts when the check is recorded as issued, with its number.</p>
+      {% include "ledger/_refund_recent.html" with recent=defaults.recent %}
       <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="kind" value="refund"><input type="hidden" name="account" value="{{ account.pk }}">{{ form }}<div class="form-actions"><button type="submit">Propose refund</button></div></form>
     </section>
   {% else %}

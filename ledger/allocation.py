@@ -235,6 +235,36 @@ def load_book(lot_id: int, *, exclude: int | None = None) -> LotBook:
     return book
 
 
+@internal("allocation")
+def open_after(lot_id: int, on: datetime.date, payments: list, *, account=ALL) -> dict[int, int]:
+    """What would have been open of each charge on ``on`` ({charge id: cents}) had
+    ``payments`` (a list of (cents, the charge ids chosen)) arrived that day: posted one
+    after another on the account as it stood then, so nothing paid later counts for or
+    against them (#650)."""
+    from ledger.models import LedgerEntry, PaymentApplication
+
+    book = LotBook(assessments_first=_assessments_first())
+    for e in LedgerEntry.objects.filter(lot_id=lot_id, posted_on__lte=on).order_by("id"):
+        book.load_entry(e)
+    rows = PaymentApplication.objects.filter(lot_id=lot_id, effective_on__lte=on)
+    for s, c, cents in rows.values_list("source_id", "charge_id", "amount_cents"):
+        if s in book.entries and c in book.entries:
+            book.load_application(s, c, cents)
+    charges = [pk for pk, e in book.entries.items() if e.amount > 0]
+    kept = None if account == ALL else resolve(lot_id, account)
+    for n, (cents, chosen) in enumerate(payments):
+        if cents > 0:
+            fake = _Entry(-(n + 1), "payment", -cents, on, None, kept)
+            book.post(fake, [int(c) for c in (chosen or []) if int(c) in book.entries])
+    return {pk: book.remaining(pk) for pk in charges}
+
+
+def covered_by(charge, on: datetime.date, payments: list, *, account=ALL) -> bool:
+    """Whether ``payments`` would have paid what was open of ``charge`` on ``on``."""
+    left = open_after(charge.lot_id, on, payments, account=account)
+    return left.get(charge.pk, 1) <= 0
+
+
 @internal("charge number")
 def _number(entry) -> None:
     from ledger.models import ChargeNumber

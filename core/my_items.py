@@ -1228,6 +1228,10 @@ def items_for(user) -> list[Item]:
         from payments.autopay import board_failure_items
 
         out.extend(board_failure_items(user))
+        # Opening balances to load before the first automatic payments (#652).
+        from payments import opening_hold
+
+        out.extend(opening_hold.my_items(user))
     # A Stripe difference proposed for closing, waiting for a second board
     # member (D-STRIPE-CLOSE).
     if can(user, "payments.difference_confirm"):

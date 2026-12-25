@@ -17,8 +17,10 @@ fund accounting.
   and the reserve target's room, count only money in the reserve account.
 * **Settled**: a transfer from operating to the reserve account, coded in
   the books (the November sweep's expected transfer, or one the board made
-  itself), pays it off, up to what is owed. Undoing that coding undoes the
-  settlement in the journal too.
+  itself), pays it off, up to what is owed. What is left of a transfer the
+  board made itself pays the months recorded after it, a row for each part
+  (#656); what a sweep moves beyond what is owed is surplus and pays nothing
+  later. Undoing the coding undoes every part in the journal too.
 * **Released**: at the November sweep the reserve target caps everything
   (owner 2026-12-15, "No, the target caps it all"): the part of what is owed
   that the reserve has no room for goes back to operating under the board's
@@ -288,15 +290,66 @@ def _pair(key: int, sides: dict[int, list[int]], taken: dict[int, int], tried: s
     return False
 
 
+def _paid_with(entry_ids) -> dict[int, int]:
+    """{transfer: how much of it has already paid what was owed}."""
+    from ledger.models import ReserveDue, ReserveDueKind
+
+    return dict(
+        ReserveDue.objects.filter(kind=ReserveDueKind.SETTLED, gl_entry_id__in=list(entry_ids))
+        .order_by()
+        .values_list("gl_entry_id")
+        .annotate(cents=Sum("amount_cents"))
+    )
+
+
+def _carry(g, today: datetime.date) -> list:
+    """The unused part of the transfer ``g`` pays what was recorded as due
+    after it, each part dated the day that was (#656). Nothing recorded since:
+    nothing to pay. Called with the books' lock held."""
+    from ledger.books import periods
+    from ledger.models import ReserveDue, ReserveDueKind
+
+    days = sorted(
+        set(
+            ReserveDue.objects.filter(
+                kind=ReserveDueKind.ACCRUED, posted_on__gte=g.posted_on, posted_on__lte=today
+            ).values_list("posted_on", flat=True)
+        )
+        # Reserve money operating came to hold for another reason (F1).
+        | {today}
+    )
+    made = []
+    for day in days:
+        left = g.amount_cents - _paid_with([g.pk]).get(g.pk, 0)
+        cents = min(left, owed_in_all(day), owed_in_all(today))
+        if cents <= 0:
+            continue
+        posted_on = periods.open_date(day)
+        made.append(
+            ReserveDue.objects.create(
+                kind=ReserveDueKind.SETTLED,
+                fiscal_year=periods.fiscal_year_of(posted_on),
+                posted_on=posted_on,
+                amount_cents=cents,
+                gl_entry=g,
+            )
+        )
+    return made
+
+
 def settle(today: datetime.date | None = None) -> int:
     """Each transfer from the operating account into the reserve account
     coded in the books, this fiscal year or the last, pays what operating
     owes, up to that amount (oldest first). A transfer made before the month
     it pays for was recorded (the way contributions were moved before
-    0.111.0) still pays it once it is."""
+    0.111.0) still pays it once it is, and so does the part of a transfer
+    that was more than what was owed on its day (#656). That also puts right
+    books where such a part was left out before: the next run counts it, in
+    new rows dated the month it pays for, or the first open day when that
+    month is closed."""
     from ledger.books import periods
     from ledger.books.models import CategoryKind, Fund, GLEntry
-    from ledger.models import ReserveDue, ReserveDueKind
+    from ledger.models import ExpectedTransferMatch, ReserveDue, ReserveDueKind
 
     today = today or timezone.localdate()
     since, _end = periods.year_bounds(periods.fiscal_year_of(today) - 1)
@@ -313,9 +366,21 @@ def settle(today: datetime.date | None = None) -> int:
             reverses__isnull=True,
             reversed_by__isnull=True,
         )
-        .exclude(pk__in=linked)
+        # What a sweep moved beyond what was owed is the board's surplus.
+        .exclude(
+            pk__in=ExpectedTransferMatch.objects.filter(gl_entry__in=linked).values("gl_entry")
+        )
         .order_by("posted_on", "id")
     )
+    # What a sweep moved pays what was owed on its day, never a month recorded
+    # later: with nothing owed then, all of it was surplus.
+    swept = set(
+        ExpectedTransferMatch.objects.filter(gl_entry__in=[g.pk for g in entries]).values_list(
+            "gl_entry_id", flat=True
+        )
+    )
+    paid = _paid_with(linked)
+    entries = [g for g in entries if paid.get(g.pk, 0) < g.amount_cents]
     made = 0
     sides: dict[int, list[int]] = {}
     taken: dict[int, int] = {}
@@ -328,24 +393,42 @@ def settle(today: datetime.date | None = None) -> int:
         return _pair(g.pk, sides, taken, set())
 
     # What earlier runs settled used up an operating side too.
+    paired: set[int] = set()
     for g in GLEntry.objects.filter(
         pk__in=linked,
         reversed_by__isnull=True,  # an undone one pays nothing, so its other side is free
         posted_on__gte=since - datetime.timedelta(days=2 * PAIR_DAYS),
     ).order_by("posted_on", "id"):
-        left_operating(g)
+        if left_operating(g):
+            paired.add(g.pk)
     for g in entries:
+        if g.pk in linked:
+            if g.pk not in paired:
+                continue  # its operating side is gone: nothing more is paid
+            with transaction.atomic():
+                _lock()
+                rows = _carry(g, today)
+            for row in rows:
+                _record(row)
+            made += len(rows)
+            continue
         if not left_operating(g):
             continue
         try:
             with transaction.atomic():
                 _lock()
+                if _paid_with([g.pk]):
+                    continue  # another run counted it meanwhile
                 # The contribution held and any other reserve money held in
                 # operating (F1): the transfer pays the reserve, never fund
                 # balance twice.
                 due = owed_in_all(today)
                 if due <= 0:
                     break
+                if g.pk in swept:
+                    due = min(due, owed_in_all(g.posted_on))
+                    if due <= 0:
+                        continue
                 row = ReserveDue.objects.create(
                     kind=ReserveDueKind.SETTLED,
                     fiscal_year=periods.fiscal_year_of(g.posted_on),

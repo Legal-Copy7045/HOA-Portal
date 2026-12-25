@@ -629,7 +629,7 @@ The board's adopted collection policy, each with its citation. Nothing has a def
 | Days given in a delinquency notice | 10 | Printed in the notices. |
 | Courtesy email day | blank (none) | A day of the month for a friendly reminder email. |
 
-The step shows the Act's lien rule (§ 5315, three years) and the Fair Debt Collection Practices Act and Fair Credit Extension Uniformity Act notes.
+The step shows the Act's lien rule (§ 5315(e), four years) and the Fair Debt Collection Practices Act and Fair Credit Extension Uniformity Act notes.
 
 ### Step 12. Online payments and automatic payments (features Online payments, Automatic payments, Bank feed; all off by default)
 

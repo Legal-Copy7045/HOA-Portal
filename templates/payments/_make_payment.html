@@ -81,7 +81,7 @@
       {% if info.waiting %}<p class="small">A bank account is waiting to be verified (you are emailed about small test deposits). It is used once verified.</p>{% endif %}
     </div>
     {% include "payments/_autopay_installments.html" %}
-    {% if mp.option == "annual" %}
+    {% if mp.option == "annual" and info.mine %}
     <details data-testid="autopay-month"><summary>Change the month</summary>
       <form method="post" action="{% url 'autopay_schedule' mp.lot.pk %}">{% csrf_token %}
         <input type="hidden" name="schedule" value="annual">
@@ -95,14 +95,14 @@
     </details>
     <form method="post" action="{% url 'autopay_cancel' mp.lot.pk %}" data-confirm="Turn off automatic payments? Nothing more is charged automatically, and the saved payment method is removed from the payment provider. You can pay by hand or set it up again any time.">{% csrf_token %}<div class="form-actions"><button type="submit" class="secondary">Turn off automatic payments</button></div></form>
     {% elif mp.autopay_other %}
-    <p data-testid="autopay-switch"><span class="status tone-success" data-testid="autopay-chip">{% if info.schedule == "annual" %}Autopay: Yearly{% else %}Autopay: Monthly{% endif %}</span> Automatic payments are on, paying {{ info.schedule_text }} from your {{ info.label }}. Switch to {% if mp.option == "annual" %}once a year{% else %}monthly{% endif %} instead; it takes effect from the next charge, and a payment already made stands.</p>
-    <form method="post" action="{% url 'autopay_schedule' mp.lot.pk %}">{% csrf_token %}
+    <p data-testid="autopay-switch"><span class="status tone-success" data-testid="autopay-chip">{% if info.schedule == "annual" %}Autopay: Yearly{% else %}Autopay: Monthly{% endif %}</span> Automatic payments are on, paying {{ info.schedule_text }} from your {{ info.label }}. {% if info.mine %}Switch to {% if mp.option == "annual" %}once a year{% else %}monthly{% endif %} instead; it takes effect from the next charge, and a payment already made stands.{% else %}Only the person whose {{ info.label }} it is can switch to {% if mp.option == "annual" %}once a year{% else %}monthly{% endif %}. You can turn automatic payments off, or set them up with your own bank account or card.{% endif %}</p>
+    {% if info.mine %}    <form method="post" action="{% url 'autopay_schedule' mp.lot.pk %}">{% csrf_token %}
       <input type="hidden" name="schedule" value="{{ mp.option }}">
       <p class="small">{{ mp.authorization }}</p>
       {% if mp.option == "annual" %}{% include "payments/_autopay_month.html" %}{% endif %}
       <label class="checkbox"><input type="checkbox" name="authorize" value="1" required> I authorize automatic payments on this schedule, as described here.</label>
       <div class="form-actions"><button type="submit">Switch to {% if mp.option == "annual" %}once a year{% else %}monthly{% endif %}</button></div>
-    </form>
+    </form>{% endif %}
     <p class="small"><a href="{% url 'my_account' %}?option={% if mp.option == 'annual' %}monthly{% else %}annual{% endif %}&amp;home={{ mp.lot.pk }}#{{ mp.anchor }}" data-pay-swap>Change the payment method or turn automatic payments off</a></p>
     {% include "payments/_autopay_how.html" %}
     {% else %}

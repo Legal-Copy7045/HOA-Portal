@@ -35,10 +35,10 @@ STEP_LAW: dict[str, list[LawNote]] = {
     "collections": [
         LawNote(
             "68 Pa.C.S. § 5315",
-            "Uniform Planned Community Act: the lien and its three-year limit",
+            "Uniform Planned Community Act: the lien and its four-year limit",
             "Unpaid assessments, late charges and fees are a lien on the home from the day they "
-            "are due; it ends unless proceedings begin within three years.",
-            "Set the days of each step so an account reaches counsel well inside three years, "
+            "are due; it ends unless proceedings begin within four years.",
+            "Set the days of each step so an account reaches counsel well inside four years, "
             "and record the board's resolution as the citation.",
         ),
         LawNote(

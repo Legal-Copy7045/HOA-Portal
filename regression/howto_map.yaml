@@ -98,3 +98,4 @@ features:
   claim_credit.yaml@0.188.0: ["Get paid back for something you bought", "Pay back an expense claim"]
   claim_requests.yaml@0.188.0: ["Get paid back for something you bought", "Pay back an expense claim", "Approve an expense claim"]
   collections_auto_1224.yaml@0.189.0: ["Have the first two collection notices sent by themselves", "Hold collection for a home", "Have late fees posted by themselves", "Have budget and board meeting notices sent by themselves"]
+  catch_up_money.yaml@0.189.1: guide_only

@@ -227,7 +227,10 @@ def board_context(request) -> dict | None:
 
     waiting = pending()
     board = _board(request.user)
+    from payments import opening_hold
+
     return {
+        "opening_wait": opening_hold.board_words(),
         "row": state(),
         "waiting": delayed.state(waiting) if waiting is not None else None,
         "can_act": board,

@@ -110,6 +110,12 @@ def propose(entry: LedgerEntry, *, reason: str, actor, request=None) -> ChargeRe
     _refuse_own(actor, entry, "reversal_propose", request)
     if len(reason) < 3:
         raise ReversalError("Give the reason for the reversal.")
+    from ledger import disbursements
+
+    try:
+        disbursements.refuse_check_reversal(entry)
+    except LedgerError as exc:  # the board could never approve it
+        raise ReversalError(str(exc)) from exc
     with transaction.atomic():
         # Append-only: the entry's advisory lock, never a row lock (core.locks).
         lock(LedgerEntry, entry.pk)

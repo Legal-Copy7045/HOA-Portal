@@ -183,14 +183,19 @@ def posting_date(year: int, month: int, policy: Policy | None = None) -> datetim
 def principal_for(lot_id: int, account_id: int, on: datetime.date, policy: Policy) -> int:
     """The past-due principal of one account on ``on``. Charges held by the
     go-live grace period (posted before its first day, while it runs) carry
-    no interest."""
+    no interest, and neither does what a bank payment pays that the owner sent by
+    ``on``, though the bank is still working on it: one that fails counts again, and
+    the next daily run that month posts the interest."""
     from ledger import allocation, go_live
+    from payments import bank_status
 
     state = allocation.state_as_of(lot_id, on, account=account_id)
     kinds = principal_kinds(policy.include_fees)
     disputed = disputed_charge_ids(lot_id)
     cutoff = on - datetime.timedelta(days=policy.grace_days)
     held_before = go_live.held_before(on)
+    sent = bank_status.sent_by(lot_id, account_id, before=on + datetime.timedelta(days=1), on=on)
+    left = allocation.open_after(lot_id, on, sent, account=account_id) if sent else {}
     total = 0
     for pk, open_cents in state.open.items():
         entry = state.entries[pk]
@@ -202,7 +207,7 @@ def principal_for(lot_id: int, account_id: int, on: datetime.date, policy: Polic
             and entry.reverses_id is None
             and (held_before is None or entry.posted_on >= held_before)
         ):
-            total += open_cents
+            total += min(open_cents, left.get(pk, open_cents))
     return total
 
 
@@ -312,8 +317,10 @@ def post_interest(*, year: int, month: int, actor, request=None) -> int:
 
 
 def run_monthly(today: datetime.date | None = None) -> int:
-    """The daily task: on or after the posting day, post this month's interest."""
-    today = today or timezone.localdate()
+    """The daily task: from the day after the posting day, post that month's interest,
+    dated the posting day. Not on the day itself: a bank payment sent later that day
+    still counts in time (``principal_for``)."""
+    today = (today or timezone.localdate()) - datetime.timedelta(days=1)
     if not features.enabled(FEATURE):
         return 0
     policy = current_policy()
