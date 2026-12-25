@@ -104,10 +104,9 @@ def only_the_rise_is_open(entry, on: datetime.date) -> bool:
     for source, months in paid.items():
         months = {m: cents for m, cents in months.items() if cents > 0}
         then = _amount_then(months, paid_on[source], dues)
-        # Only from a payment that reached beyond its own day and fell short of whole months:
-        # any other had the fees in it on purpose.
+        # Only from a payment that reached beyond its own day: one that paid what was owed
+        # paid the fees in it on purpose.
         ahead = any(f"{m}-01" > f"{paid_on[source]}" for m in months)
-        ahead = ahead and then > 0 and sum(months.values()) % then != 0
         fee = fees.get(source, 0) if ahead else 0
         if _rise_since(entry.period, months, then, dues, fee) >= open_cents:
             return True
@@ -143,18 +142,18 @@ def _amount_then(months: dict[str, int], day: datetime.date, dues) -> int:
 def _rise_since(period: str, months: dict[str, int], then: int, dues, fees: int = 0) -> int:
     """What the monthly amount rose by from ``then``, over the months this money covers up
     to ``period``, and what of it went to older ``fees``; 0 when it doesn't reach that
-    month."""
+    month, or nothing rose (``allocation.month_paid`` answers for the fees alone)."""
     if then <= 0 or not months or min(months) > period:
         return 0
     first = datetime.date.fromisoformat(f"{min(months)}-01")
     last = dues.add_months(first, (sum(months.values()) + fees) // then - 1)
     if f"{last:%Y-%m}" < period:
         return 0
-    risen, month = fees, first
+    risen, month = 0, first
     while f"{month:%Y-%m}" <= period:
         risen += max((dues.amount_for(month.year, month.month) or 0) - then, 0)
         month = dues.add_months(month, 1)
-    return risen
+    return risen + fees if risen else 0
 
 
 @internal("prepaid credit runs short after a rise")

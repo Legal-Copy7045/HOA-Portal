@@ -501,7 +501,7 @@ def _meant_for(
     soon = day + datetime.timedelta(days=PAID_AHEAD_DAYS)
     left = {e.id: e.amount for e in charges if e.posted_on <= (soon if e.kind in LAW_DUES else day)}
     for on, source, target, paid in days:
-        if target in left and on <= day and source != payment.id:
+        if target in left and (on < day or (on == day and source < payment.id)):
             left[target] -= paid
     parts = [e.id for e in charges if e.kind == "special_assess" and left.get(e.id, 0) > 0]
     late = [pk for pk in fees if left.get(pk, 0) > 0]

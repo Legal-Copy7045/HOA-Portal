@@ -431,3 +431,16 @@ def test_fees_and_dues_paid_exactly_beside_a_coming_installment(lot, board):
     _pay(lot, 300_00, D(2027, 7, 8), board)
     _dues(lot, 8)
     assert _late(lot, 8, D(2027, 8, 25))
+
+
+def test_months_paid_ahead_stay_paid_beside_an_installment_paid_that_day(lot, board):
+    """SIR-1001: the dues first, then the installment, with an older cost open."""
+    june = _dues(lot, 6)
+    _pay(lot, 45_00, D(2027, 6, 1), board)
+    _add(lot, EntryKind.LEGAL_COST, 45_00, D(2027, 6, 3), june)
+    _add(lot, EntryKind.SPECIAL_ASSESSMENT, 300_00, D(2027, 6, 5), june)
+    _pay(lot, 90_00, D(2027, 6, 5), board)  # July and August
+    _pay(lot, 300_00, D(2027, 6, 5), board)
+    for month in (7, 8):
+        _dues(lot, month)
+        assert not _late(lot, month, D(2027, month, 25))

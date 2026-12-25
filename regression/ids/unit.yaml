@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62039
+# highest issued: UNIT-62041
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -27867,3 +27867,5 @@ UNIT-62036: "ledger/tests/test_prepaid_gap.py::test_an_old_fee_beside_two_paymen
 UNIT-62037: "ledger/tests/test_law_order.py::test_dues_and_an_installment_paid_together_early_are_no_dues_paid_ahead"
 UNIT-62038: "ledger/tests/test_law_order.py::test_fees_and_dues_paid_exactly_beside_a_coming_installment"
 UNIT-62039: "ledger/tests/test_prepaid_gap.py::test_an_old_fee_paid_on_top_of_whole_months_covers_no_other_month"
+UNIT-62040: "ledger/tests/test_law_order.py::test_months_paid_ahead_stay_paid_beside_an_installment_paid_that_day"
+UNIT-62041: "ledger/tests/test_prepaid_gap.py::test_old_fees_worth_a_whole_month_bring_no_late_fee_after_a_raise"
