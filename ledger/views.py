@@ -1403,6 +1403,8 @@ def _former_rows(user) -> list:
     rows = former_owners.standings()
     for row in rows:
         row.may_act = former_owners.may_act(user, row.account)
+        if row.bankrupt and former_owners.own(user, row.account):
+            row.status = "Former owner: paused"  # the reason isn't shown to its own person
     return rows
 
 
