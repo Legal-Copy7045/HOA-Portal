@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-hrqvw2",
- "reviewed_commit": "e60f909f3f27a06865a2201b71c854d54718bd37",
- "reviewed_at": "2026-12-24 08:55 UTC",
+ "reviewed_commit": "0eb830e59b5ce10ae8089bab56d64812a9bd8737",
+ "reviewed_at": "2026-12-24 21:23 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 1,
+ "passes": 2,
  "findings": [
   {
    "id": "BUG-001",
@@ -128,9 +128,13 @@
    "severity": "low",
    "title": "Votes, elections and surveys: turning off Votes marks elections and surveys as off too, and turning off Elections or Surveys marks nothing",
    "file": "community/manuals.py",
-   "line": 88,
-   "outcome": "fixed",
-   "note": "Every feature named is read; whole only when all are off; tested"
+   "line": 355,
+   "outcome": "catch-up",
+   "history": [
+    "fixed: Every feature named is read; whole only when all are off; tested"
+   ],
+   "note": "The opening paragraph says it; the feature's own paragraphs don't yet",
+   "issue": "640"
   },
   {
    "id": "SIR-604",
@@ -138,7 +142,98 @@
    "title": "Some pieces that depend on a left-out piece are still quoted, one of them new with this change",
    "file": "community/manuals.py",
    "line": 91,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "note": "Wording only",
+   "issue": "640"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Whole manual sections about a switched-off feature are quoted with no sign that it is off, when the section's name differs from the feature's",
+   "file": "community/manuals.py",
+   "line": 361,
+   "outcome": "fixed",
+   "history": [
+    "fixed: The three sections name their feature; tested with each switched off"
+   ],
+   "note": "All seven sections of one feature name it; tested with each switched off"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "score_helper cannot start in the portal's image: PyYAML is only a development requirement",
+   "file": "community/assistant_score.py",
+   "line": 14,
+   "outcome": "fixed",
+   "note": "The question set is JSON; run inside the image, 39 of 55 by search; guarded by a test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Sections about some switched-off features are quoted with no 'switched off' mark, because the feature's name differs from the heading",
+   "file": "community/manuals.py",
+   "line": 282,
+   "outcome": "fixed",
+   "note": "Same as SIR-001"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A quote can contradict the setting it shows: 'Two board members (... (now: 3))'",
+   "file": "community/manuals.py",
+   "line": 258,
+   "outcome": "fixed",
+   "note": "The ARC manual gives no count beside a rule the board can change; tested"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "info",
+   "title": "Long paragraphs are cut inside brackets and quotation marks, so quotes start or end in mid-sentence",
+   "file": "community/manuals.py",
+   "line": 317,
+   "outcome": "catch-up",
+   "history": [
+    "fixed: Parts cut inside brackets or quotation marks are joined again; tested on every quote"
+   ],
+   "note": "Brackets and quotation marks fixed; long sentences cut at a semicolon remain",
+   "issue": "640"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "info",
+   "title": "A pull request that changes only the quoted manuals starts no tests, though the manuals are now part of the product and tested",
+   "file": ".github/changes.yaml",
+   "line": 4,
+   "outcome": "catch-up",
+   "note": "Release pull requests always run the suite",
+   "issue": "640"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "Whole manual sections about a switched-off feature are quoted with no sign that it is off, when the section's name differs from the feature's",
+   "file": "docs/manual/finance.md",
+   "line": 232,
+   "outcome": "fixed",
+   "note": "All seven sections of one feature name it; tested with each switched off"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "low",
+   "title": "A quote can contradict the setting it shows: 'Two board members (... (now: 3))'",
+   "file": "docs/manual/arc.md",
+   "line": 80,
+   "outcome": "fixed",
+   "note": "No count beside a rule the board can change; tested"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The sysadmin manual says to choose tonight on all three pages, but Restart the portal has no tonight choice",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 839,
+   "outcome": "fixed",
+   "note": "Restart the portal: come back at a quieter time"
   }
  ]
 }

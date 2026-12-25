@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-mair9x",
- "reviewed_commit": "62b2a9a0c2c065f7d3c7ad38cbceefc2cf9957ff",
- "reviewed_at": "2026-12-25 02:17 UTC",
+ "reviewed_commit": "df9ca5ca3c3d0c8d0db556a4b81fe95759beb116",
+ "reviewed_at": "2026-12-25 05:29 UTC",
  "reviewer": "release-security-review",
  "status": "done",
  "passes": 3,
@@ -65,9 +65,13 @@
    "severity": "low",
    "title": "My items asks a board member to approve a bill of their own vendor, which the service always refuses",
    "file": "core/my_items.py",
-   "line": 349,
-   "outcome": "fixed",
-   "note": "Fixed in this release with a test"
+   "line": 351,
+   "outcome": "catch-up",
+   "history": [
+    "fixed: Fixed in this release with a test"
+   ],
+   "note": "Fixed for the vendor's own name and email; the rest is SIR-523",
+   "issue": "#645"
   },
   {
    "id": "BUG-001",
@@ -201,6 +205,132 @@
    "title": "A bill paid before it was approved is settled without anyone being told",
    "file": "ledger/bankfeeds/settle.py",
    "line": 344,
+   "outcome": "catch-up",
+   "issue": "#645"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "A bank line is settled against the newer of two equal bills when the older one is more than 120 days old",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 534,
+   "outcome": "catch-up",
+   "issue": "#645"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "The invoice page can say no board member can approve it when others can, because the Board permissions fallback is not considered",
+   "file": "operations/services.py",
+   "line": 546,
+   "outcome": "catch-up",
+   "issue": "#645"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "The count of narrowed actions is wrong now that one action starts narrowed",
+   "file": "core/board_matrix_views.py",
+   "line": 141,
+   "outcome": "catch-up",
+   "issue": "#645"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "Undoing a bank line's match can take back several invoices' payments while the page speaks of a match, or of one invoice",
+   "file": "ledger/books/views.py",
+   "line": 1126,
+   "outcome": "catch-up",
+   "issue": "#645"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "A limit can't be lowered while the automation is on but not working, though the page says any board member lowers one at once",
+   "file": "operations/standing.py",
+   "line": 338,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-011",
+   "severity": "low",
+   "title": "A short payee name (Amy Lee, Bob) beside the vendor's name still lets the portal record the payment by itself",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 290,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "BUG-012",
+   "severity": "low",
+   "title": "After a vendor check is voided, the bill's replacement payment is hidden from the automation and from Bank payments to check",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 433,
+   "outcome": "catch-up",
+   "issue": "#645"
+  },
+  {
+   "id": "SEC-011",
+   "severity": "low",
+   "title": "A refused approval of one's own vendor's bill leaves no audit record",
+   "file": "operations/finance_views.py",
+   "line": 857,
+   "outcome": "catch-up",
+   "issue": "#645"
+  },
+  {
+   "id": "SEC-012",
+   "severity": "low",
+   "title": "A routine list set by one member approves that member's own bill without the fresh check, the mark or the email to the board",
+   "file": "operations/routine_bills.py",
+   "line": 162,
+   "outcome": "catch-up",
+   "issue": "#645"
+  },
+  {
+   "id": "SEC-013",
+   "severity": "info",
+   "title": "The audit record of a refused automation step doesn't say which vendor",
+   "file": "operations/routine_bills.py",
+   "line": 81,
+   "outcome": "catch-up",
+   "issue": "#645"
+  },
+  {
+   "id": "EXP-011",
+   "severity": "low",
+   "title": "A document the portal read as a quote, a statement, a receipt or already paid is still approved as a routine bill",
+   "file": "operations/routine_bills.py",
+   "line": 172,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "EXP-012",
+   "severity": "low",
+   "title": "A payee with only short names beside the vendor's name is not noticed, and the line is settled as the vendor's payment",
+   "file": "ledger/bankfeeds/settle.py",
+   "line": 290,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "EXP-013",
+   "severity": "low",
+   "title": "A billing platform's shared sender address counts as the vendor's own, and now lets a stranger's bill be entered and approved",
+   "file": "operations/bills.py",
+   "line": 965,
+   "outcome": "catch-up",
+   "issue": "#645"
+  },
+  {
+   "id": "EXP-014",
+   "severity": "low",
+   "title": "For a scan or photo, bank details and changed payment details are seen only by the AI model, so a crafted picture can be approved with nobody looking",
+   "file": "operations/bill_reader.py",
+   "line": 343,
    "outcome": "catch-up",
    "issue": "#645"
   }

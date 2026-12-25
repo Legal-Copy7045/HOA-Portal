@@ -431,9 +431,13 @@ def test_one_scanned_signature_is_recorded_once(w, django_capture_on_commit_call
         answers = signoff.responses.count()
     stale.state = "pending"  # read before the first click was saved
     with pytest.raises(signoffs.SignoffError, match="already been dealt with"):
-        signoffs.confirm_proposal(stale, actor=make_member(roles=[Role.MANAGER]))
+        signoffs.confirm_proposal(
+            stale, actor=make_member(roles=[Role.MANAGER]), retarget=rows[w["portal_lot"].pk]
+        )
     with system_access("t"):
         assert signoff.responses.count() == answers
+        # The refused click moved nothing: the mark stays with the home that signed.
+        assert SignoffProposal.objects.get(pk=stale.pk).signoff_id == signoff.pk
 
 
 def test_the_applicant_never_reads_a_comment_an_answer_replaced(

@@ -679,7 +679,9 @@ board and the sysadmins are emailed, then the agent, within a minute:
    release first) or one that does not say which release made it;
 2. takes a safety backup of the portal as it is now (kept: the 14-day clean-up
    leaves folders with a `KEEP` file; delete it by hand when no longer needed);
-   if that fails nothing is changed;
+   if that fails nothing is changed. A complete copy on the server is enough: when the
+   off-site bucket does not answer, or a new server has only the recovery kit's
+   read-only key, it says so and goes on;
 3. stops web and worker, empties the database, loads the backup, migrates it
    up to the installed release, ends every session, puts its files back, and
    starts the portal with both compose files;

@@ -1,0 +1,119 @@
+"""The safety backup before a restore, and the off-site bucket: a new server has only the
+recovery kit's read-only key, and a bucket can be out of reach on the day it matters. The
+part of backup.sh that copies off-site runs here with a fake docker."""
+
+import shutil
+import subprocess  # nosec B404 - runs the repository's own script
+from pathlib import Path
+
+import pytest
+from django.core.management import call_command
+
+from core import credentials, offsite
+from core.tests.script_env import loader_env
+
+pytestmark = pytest.mark.django_db
+BACKUP = Path("infra/poc/backup.sh")
+FILES = ("db.dump.enc", "files.tar.enc", "SHA256SUMS", "HMAC-SHA256")
+SAFETY, NIGHTLY = 1, 0
+
+
+def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails=""):
+    """Run the off-site part; (exit code, what it printed, the docker calls)."""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("bash not installed")
+    text = BACKUP.read_text()
+    part = text[text.index("copy_offsite() {") : text.index('echo "==> Removing local backups')]
+    dest = tmp_path / "backup"
+    dest.mkdir()
+    for name in (*FILES, "KEEP") if keep else FILES:
+        (dest / name).write_text("x")
+    fake = tmp_path / "docker"
+    fake.write_text(
+        '#!/usr/bin/env bash\necho "$*" >>"$CALLS"\ncase "$*" in\n'
+        '  *"offsite_configured --for-upload"*) exit "$NO_WRITE_KEY" ;;\n'
+        '  *offsite_configured*) exit "$NO_BUCKET" ;;\n'
+        "  *push_backup*) cat >/dev/null\n"
+        '    [ -z "$FAILS" ] || [[ "$*" != *"$FAILS"* ]] || exit 1 ;;\n'
+        "esac\n"
+    )
+    fake.chmod(0o755)
+    calls = tmp_path / "calls"
+    calls.write_text("")
+    ran = subprocess.run(  # noqa: S603  # nosec B603
+        [
+            bash,
+            "-c",
+            f"set -euo pipefail\ntrap 'echo TRAPPED' ERR\nCOMPOSE=({fake})\n"
+            f"STAMP=2026-12-25T0230Z\nDEST={dest}\nKEEP_MARK={keep}\n{part}\necho WENT-ON",
+        ],
+        capture_output=True,
+        text=True,
+        env={
+            **loader_env(),
+            "PATH": "/usr/bin:/bin",
+            "CALLS": str(calls),
+            "FAILS": fails,
+            "NO_BUCKET": "0" if bucket else "1",
+            "NO_WRITE_KEY": "0" if bucket and write_key else "1",
+        },
+        timeout=3 * 3600,
+    )
+    return ran.returncode, ran.stdout + ran.stderr, calls.read_text()
+
+
+@pytest.mark.parametrize("fails", ["KEEP", "db.dump.enc", "HMAC-SHA256"])
+def test_a_safety_backup_counts_when_the_bucket_fails(tmp_path, fails):
+    code, out, calls = _copy(tmp_path, keep=SAFETY, fails=fails)
+    assert code == 0 and "WENT-ON" in out and "TRAPPED" not in out
+    assert "WARNING: the off-site copy failed" in out
+    assert "--kind offsite" not in calls  # never counted as copied off-site
+
+
+def test_a_nightly_backup_still_fails_when_the_bucket_does(tmp_path):
+    code, out, calls = _copy(tmp_path, keep=NIGHTLY, fails="db.dump.enc")
+    assert code == 1 and "WENT-ON" not in out
+    assert "ERROR: the off-site copy failed; the copy on this server is complete." in out
+    assert "files.tar.enc" not in calls and "--kind offsite" not in calls
+
+
+@pytest.mark.parametrize("keep", [SAFETY, NIGHTLY])
+def test_nothing_is_uploaded_with_only_the_kits_read_only_key(tmp_path, keep):
+    code, out, calls = _copy(tmp_path, keep=keep, write_key=False)
+    assert code == 0 and "write key is not on this server; local copy only" in out
+    assert "push_backup" not in calls and "--kind offsite" not in calls
+
+
+def test_a_backup_that_goes_off_site_is_recorded_and_no_bucket_is_said(tmp_path):
+    code, out, calls = _copy(tmp_path, keep=SAFETY)
+    assert code == 0 and "WARNING" not in out
+    pushed = [c for c in calls.splitlines() if "push_backup" in c]
+    assert pushed[0].endswith("-KEEP") and pushed[-1].endswith("-HMAC-SHA256")
+    assert calls.splitlines()[-1].endswith("backup_heartbeat --kind offsite")
+    (tmp_path / "none").mkdir()
+    code, out, calls = _copy(tmp_path / "none", keep=SAFETY, bucket=False)
+    assert code == 0 and "no off-site bucket set up" in out and "push_backup" not in calls
+
+
+def _exit_code(*args) -> int:
+    try:
+        call_command("offsite_configured", *args)
+    except SystemExit as exc:
+        return exc.code
+    return 0
+
+
+def test_uploads_need_the_write_key(settings):
+    settings.BACKUP_S3_BUCKET = settings.BACKUP_S3_ACCESS_KEY_ID = ""
+    settings.BACKUP_S3_SECRET_ACCESS_KEY = ""  # nosec B105 - not set
+    settings.BACKUP_S3_READ_BUCKET = "made-up-backups"
+    settings.BACKUP_S3_READ_ACCESS_KEY_ID = "made-up-read-id"
+    settings.BACKUP_S3_READ_SECRET_ACCESS_KEY = "made-up-read-secret"  # nosec B105 - made up
+    credentials.forget()
+    assert offsite.configured() and not offsite.can_upload()
+    assert _exit_code() == 0 and _exit_code("--for-upload") == 1
+    settings.BACKUP_S3_ACCESS_KEY_ID = "made-up-write-id"
+    assert not offsite.can_upload()
+    settings.BACKUP_S3_SECRET_ACCESS_KEY = "made-up-write-secret"  # nosec B105 - made up
+    assert offsite.can_upload() and _exit_code("--for-upload") == 0

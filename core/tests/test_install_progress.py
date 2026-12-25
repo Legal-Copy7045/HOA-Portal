@@ -170,8 +170,11 @@ def _alive(pid: int) -> bool:
     except ProcessLookupError:
         return False
     # A finished child not yet reaped by anyone shows as a zombie.
-    stat = Path(f"/proc/{pid}/stat")
-    return not (stat.exists() and stat.read_text().split(") ", 1)[1].startswith("Z"))
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except (FileNotFoundError, ProcessLookupError):  # it ended just now
+        return False
+    return not stat.split(") ", 1)[1].startswith("Z")
 
 
 @pytest.mark.parametrize(("sig", "status"), [("INT", 130), ("TERM", 143)])
