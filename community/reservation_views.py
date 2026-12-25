@@ -118,10 +118,31 @@ class AreaForm(AreaRulesForm):
         return {k: v for k, v in self.cleaned_data.items() if k not in self.AREA_FIELDS}
 
 
-def _form_errors(request, form):
-    for errors in form.errors.values():
-        for error in errors:
-            messages.error(request, error)
+def _page(request, *, form, areas, can_request: bool):
+    user = request.user
+    mine = []
+    if can_request or policy.can(user, "lot.view_own"):
+        from core.scoping import own_records
+
+        mine = list(
+            own_records(Reservation.objects.for_user(user), user)
+            .select_related("area", "lot")
+            .order_by("-starts_at")[:20]
+        )
+    return render(
+        request,
+        "community/reservations.html",
+        {
+            "areas": [(a, r, reservations.rule_lines(r)) for a, r in areas],
+            "form": form,
+            "schedule": reservations.schedule(user),
+            "mine": mine,
+            "pending": list(reservations.pending_for_staff(user)),
+            "flagged": list(reservations.flagged_for_staff(user)),
+            "is_staff": policy.can(user, "reservation.manage"),
+            "can_configure": policy.can(user, "reservation.configure"),
+        },
+    )
 
 
 @login_required
@@ -148,11 +169,11 @@ def reservations_page(request):
     if request.method == "POST":
         policy.require(user, "reservation.request")
         if form is None or not form.is_valid():
-            if form is not None:
-                _form_errors(request, form)
-            else:
+            if form is None:
                 messages.error(request, "There is nothing you can book right now.")
-            return redirect("reservations")
+                return redirect("reservations")
+            # The page again, with what was typed and what to fix (#719).
+            return _page(request, form=form, areas=areas, can_request=can_request)
         area = get_object_or_404(CommonArea, pk=form.cleaned_data["area"])
         event = None
         if form.cleaned_data.get("event"):
@@ -171,36 +192,14 @@ def reservations_page(request):
                 request=request,
             )
         except reservations.ReservationError as exc:
-            messages.error(request, str(exc))
-            return redirect("reservations")
+            form.add_error(None, str(exc))
+            return _page(request, form=form, areas=areas, can_request=can_request)
         messages.success(
             request,
             "Booked." if res.state == "confirmed" else "Requested. You will get an email.",
         )
         return redirect("reservation_detail", pk=res.pk)
-    mine = []
-    if can_request or policy.can(user, "lot.view_own"):
-        from core.scoping import own_records
-
-        mine = list(
-            own_records(Reservation.objects.for_user(user), user)
-            .select_related("area", "lot")
-            .order_by("-starts_at")[:20]
-        )
-    return render(
-        request,
-        "community/reservations.html",
-        {
-            "areas": [(a, r, reservations.rule_lines(r)) for a, r in areas],
-            "form": form,
-            "schedule": reservations.schedule(user),
-            "mine": mine,
-            "pending": list(reservations.pending_for_staff(user)),
-            "flagged": list(reservations.flagged_for_staff(user)),
-            "is_staff": policy.can(user, "reservation.manage"),
-            "can_configure": policy.can(user, "reservation.configure"),
-        },
-    )
+    return _page(request, form=form, areas=areas, can_request=can_request)
 
 
 @login_required

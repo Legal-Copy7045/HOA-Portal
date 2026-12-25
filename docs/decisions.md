@@ -5499,3 +5499,17 @@ A rehearsal of the whole go-live on made-up data found six places where the port
 - **A printed invitation is "Letter not mailed yet" until it is mailed**, whether it waits, was only printed, was a test, or the service refused it.
 - **Automatic payments are not stopped while mail is held.** Owners agreed to them; the board is told in My items that no statement goes out.
 - **The first import keeps the phone and mailing address of people already in the portal** when they have none on record, after a fresh passkey or app check and only when the name matches too. It never replaces a choice; what differs is listed on the check.
+
+## D-OWNER-EASE. Owner pages made easier to use (2026-12-25)
+
+**Why**: every owner page was tried as an older owner on a phone, at 200% text, by keyboard and as a screen reader is given it (#719 to #722, 0.183.0).
+
+**Decided** (from the owner's standing wish for ease of use):
+- *A form with something to fix opens at the message naming it* (`toErrors` in `static/js/app.js`), for every form with the shared summary. A refused booking comes back filled in.
+- *Status labels*: a label never wraps (0.88.0), also with very large text on a phone; the parts around it give way instead.
+- *Autopay's words say what it pays*: the regular charge, special assessment installments only when the owner includes them, never late fees or fines.
+- *An appeal shows its answer* ("Appeal denied"), worked out from the board's decision; the stored state is unchanged. A due date shows only while a decision is still to come.
+- *A midnight deadline is written as the end of the day before.* The time itself is unchanged.
+- *Fees and fines*: owners see what isn't charged as one list. The board keeps a card for each, with its setting.
+
+**Left as is**: the statement's print size, which D43 and D-ONE-SHEET set together with its table widths; the volunteering notice on every page (D-VOLUNTEER); the reporting basis on Budget and money (D139).

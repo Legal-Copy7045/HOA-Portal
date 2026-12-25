@@ -21,6 +21,7 @@ def _title(r) -> str:
 
 @register("arc", "Architectural review", url_name="arc_list")
 def arc(user, q):
+    from arc import shown
     from arc.models import ArcRequest
 
     list_page = policy.can(user, "arc.submit") or policy.can(user, "arc.view_all")
@@ -39,7 +40,7 @@ def arc(user, q):
             url=reverse("my_history") if history_only else reverse("arc_detail", args=[r.pk]),
             snippet=snippet(q, r.description, r.types_display),
             date=r.created_at,
-            detail=f"{r.lot.label} · {r.get_state_display()}",
+            detail=f"{r.lot.label} · {shown.label(r)}",
         )
         for r in rows
     ]

@@ -1,0 +1,10 @@
+# D-OWNER-EASE (#719 to #722): what the check of every owner page found.
+- feature: "A form sent with something missing opens at the message naming it; a refused common area booking comes back with everything typed"
+  since: "0.189.5"
+  match: ["^unit:core/tests/test_owner_pages_ease.py::test_(a_booking|an_incomplete_booking|a_page_with_errors)"]
+- feature: "Phones, large text and keyboard: the calendar menu stays on the screen, the item in use never hides behind the bottom bar, form errors and email links read out properly"
+  since: "0.189.5"
+  match: ["^unit:core/tests/test_owner_pages_ease.py::test_(the_item_in_use|the_calendar_menu|an_email_reads)", "^unit:core/tests/test_phone_overflow_071.py", "^unit:arc/tests/test_appeal_answer.py::test_the_kinds_and_places"]
+- feature: "Plain words for owners: what autopay pays, an appeal's answer, due dates only while a decision is to come, deadlines at the end of a day, everyday sign-in wording, fees not charged in one list"
+  since: "0.189.5"
+  match: ["^unit:core/tests/test_owner_pages_ease.py::test_(autopay|a_midnight|a_plain|sign_in|owners_see)", "^unit:arc/tests/test_appeal_answer.py::test_a_"]

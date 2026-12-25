@@ -1285,7 +1285,7 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
                 f"**Pay online{online_from()}, the quickest way:** in the owner portal, use "
                 f"**Pay now** on My account to pay {ONLINE_METHODS}."
                 + (
-                    " Or set up autopay there so your charges are paid automatically when due."
+                    " Or set up autopay there to pay your regular charge automatically when due."
                     if autopay_on()
                     else ""
                 ),

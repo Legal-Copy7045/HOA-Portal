@@ -15,6 +15,7 @@ import datetime
 from django.urls import reverse
 from django.utils import timezone
 
+from arc import shown
 from arc.models import OPEN_STATES as ARC_OPEN
 from core import features, policy
 from core.scoping import own_records
@@ -93,10 +94,10 @@ def _arc_rows(user, show: str) -> list[dict]:
             "home": r.lot.label,
             "date": _when(r.created_at),
             "due_label": "Decision due",
-            "due": r.review_due_on,
+            "due": shown.decision_due(r),
             "overdue": False,
-            "state": r.state,
-            "state_label": r.state_label,
+            "state": shown.badge_state(r),
+            "state_label": shown.label(r),
         }
         for r in qs.order_by("-created_at")[:LIMIT]
     ]
