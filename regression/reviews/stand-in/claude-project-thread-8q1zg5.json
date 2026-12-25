@@ -239,10 +239,12 @@
    "title": "A rented home typed without commas is still missed when the owner's mailing line adds a unit without a comma",
    "file": "accounts/rollout.py",
    "line": 781,
-   "outcome": "open",
+   "outcome": "catch-up",
    "history": [
     "catch-up: Low, an unusual spelling or a wrong click; a person can still correct it"
-   ]
+   ],
+   "note": "Low, an unusual spelling or a wrong click; a person can still correct it",
+   "issue": "#753"
   },
   {
    "id": "LST-002",
@@ -250,10 +252,12 @@
    "title": "Marking a never-printed letter of an owner who left as mailed now also marks the owner who stays",
    "file": "accounts/rollout.py",
    "line": 1357,
-   "outcome": "open",
+   "outcome": "catch-up",
    "history": [
     "catch-up: Low, an unusual spelling or a wrong click; a person can still correct it"
-   ]
+   ],
+   "note": "Low, an unusual spelling or a wrong click; a person can still correct it",
+   "issue": "#753"
   }
  ]
 }
