@@ -2747,3 +2747,7 @@
   check: "With Send the standard budget and board meeting notices on: put a board meeting on the calendar about three weeks ahead. Its page says when the notice goes, to how many and about what it costs. On that day owners who chose email get it by email and the others' letters are with PostGrid, with the same words. For another meeting draft the notice yourself: the portal leaves it alone (MAN-1632)."
   steps: "Two board logins and an owner on email; over two weeks, or on the test site by running Standard budget and board meeting notices sent by the portal."
   last: "not done yet"
+- key: "a bank payment taken back on the test site"
+  check: "On the test site with Stripe test keys, sign in as an owner who owes something and pay it by bank account with Stripe's test bank whose payments are disputed. The payment clears and the charge shows as paid; within about 15 minutes of the dispute, the charge is open again on My account with a reversal line, the owner has one email saying the payment was returned, and the board has one Bank payment returned item. An hour later nothing was added twice (MAN-1690, D-BANK-TAKEN-BACK)."
+  steps: "Test site with Stripe test keys only; an owner login and a board login."
+  last: "not done yet"

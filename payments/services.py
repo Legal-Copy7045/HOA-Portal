@@ -750,6 +750,14 @@ def payment_method_summary(user, lot) -> dict | None:
     return out
 
 
+def approved_refunds_by_account(lot_id: int) -> dict[int, int]:
+    """Account -> cents of the home's approved online refunds not made yet: the ledger
+    keeps that credit for them (D-REFUND-HOLD)."""
+    from payments.refund_requests import held_by_account
+
+    return held_by_account(lot_id)
+
+
 def open_refund_requests_cents(account_id: int) -> int:
     """Account amounts of online refund requests still open on this account
     (D-REFUND-REQUEST): Disbursements counts them as reserved credit."""

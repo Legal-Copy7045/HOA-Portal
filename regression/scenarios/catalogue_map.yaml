@@ -208,5 +208,8 @@ not_persona:
   no_counsel_asides.yaml: layout_or_wording
   neighbor_objections_1224.yaml: layout_or_wording  # who sees and who decides is unchanged
   busy_warning_1223.yaml: tooling  # D-BUSY: a warning on the sysadmin pages that restart the portal; who may restart is unchanged and walked by the server tasks
+  bank_taken_back_1225.yaml: tooling  # D-BANK-TAKEN-BACK: background checks reverse a returned bank payment; the returned payment walk (test_area_bank_payments.py) covers who sees it
+  autopay_posted_late_1225.yaml: tooling  # D-AUTOPAY-LATE: the hourly charge run and one email; who may set up or stop autopay is unchanged
+  refund_hold_1225.yaml: tooling  # D-REFUND-HOLD: how credit is applied; who asks for, approves and cancels a refund is unchanged
   where_you_are_068.yaml: layout_or_wording
 baseline_b083: []

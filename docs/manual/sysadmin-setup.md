@@ -353,7 +353,7 @@ Only a restricted key (`rk_test_...` or `rk_live_...`) is accepted; a full secre
 5. Make a **live** restricted key with the same rights (in Stripe, outside Test mode) and save it on Online payments (Stripe). It can be saved before step 4, in initial setup mode too: the test reads the account and balance, the account is pinned, the board is told ("Live key saved, not in use yet"), and **no payment can be taken with it until Allow live payments is on**. Saved after step 4, it is in use at once and the board is told ("Live payments switched on"). Switching from test to live is one sysadmin's.
 6. Later changes of the keys in use need one other board member to confirm in person on the change's page (check "I confirmed this change in person with the sysadmin who made it" plus a fresh check).
 
-Costs (confirm on Stripe's pricing page): cards about 2.9% + 30 cents; ACH 0.8% capped at $5; disputes $15; failed ACH $4. The association pays all of them except the credit card surcharge.
+Costs (confirm on Stripe's pricing page): cards about 2.9% + 30 cents; ACH 0.8% capped at $5; card disputes $15; an ACH payment that fails $4, one taken back after it cleared $15. The association pays all of them except the credit card surcharge.
 
 ### 5.4 Add a bank connection (D123, D148)
 

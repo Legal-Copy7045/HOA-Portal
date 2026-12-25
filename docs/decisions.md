@@ -5413,3 +5413,30 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **The Act's text** (68 Pa.C.S. § 5315, read on the legislature's site on 2026-12-25): the lien ends after four years (§ 5315(e)), where the portal's notes said three. A payment on a past-due account goes to interest, late fees, collection costs and then the assessment unless the Declaration sets another order (§ 5315(i)); the note at the rule `ledger.assessments_before_fees` now says so, and that the portal pays the oldest charge first. The order itself is not changed here: that is the owner's choice, before the first charge.
 
 **A transfer to the reserve that covers two months** (#656): what is left of it pays the months recorded after it, a row for each part, never more than it moved. Only a transfer the board made itself: what the November sweep moves beyond what is owed is surplus the board gave the reserve, and pays nothing later. **Books that already left a part out** are put right by the next daily run, in new rows dated the month each part pays for (the first open day when that month is closed). Nothing recorded before is changed, and no closed month's figures move.
+
+## D-BANK-TAKEN-BACK. A bank payment taken back after it cleared (2026-12-25)
+
+A bank can take an ACH payment back for some weeks after it cleared. Stripe reports that as a dispute and leaves the charge "succeeded" (docs.stripe.com/payments/ach-direct-debit); the portal had expected the charge to turn "failed".
+
+- **The portal reverses it by itself**, as it does a failed charge: Stripe says such a dispute is final and always for the whole amount, so there is nothing for a person to decide. The charges are open again, the payer is emailed and the board gets an item.
+- **A card dispute stays with the board**: it can be answered and won.
+- **An inquiry** (the bank asks before it takes anything) reverses nothing. The board is asked to answer it, and the payment is followed until 120 days after the question.
+- **No fee is added.** The returned-check fee rule covers checks and payments recorded by hand; charging it for online payments would be a board decision.
+- **Not chosen**: reversing on any dispute, whatever its status, since an inquiry or a won dispute takes no money.
+
+## D-AUTOPAY-LATE. Automatic payment of a month posted late (2026-12-25)
+
+A month's charge posted more than a week after its due day was never charged automatically, and nobody was told.
+
+- **Told first, then charged**: the payers get an email with the amount and the day, three days ahead, and My account shows it. No charge without an email that went out, and a larger amount is told again.
+- **Only recent postings**: a month posted in the last 30 days, due after automatic payments were set up. Older ones stay with the owner.
+- **Not chosen**: charging at once, since the usual day has passed and the owner may have made other plans; and only telling, since the owner asked for automatic payment.
+
+## D-REFUND-HOLD. Credit approved for an online refund is kept for it (2026-12-25)
+
+Credit the board had approved to refund still paid the next charge posted before the refund was made. The balance was right, but the owner was left owing on a line called a refund, which automatic payments never pay.
+
+- **Kept aside** from approval until the refund is recorded or canceled. The month stays open under its own name and automatic payments charge all of it.
+- **Only while the home owes something.** When the balance says that nothing is due, the credit pays the charge as before, so nobody gets a reminder or a late fee for a charge they were told they don't owe. In that case the refund, once made, is still a line of its own.
+- **A request still waiting for approval keeps nothing**: it may be refused.
+- **Not chosen**: moving the money afterwards, when the refund is recorded, since an automatic payment made in between would already have charged too little.

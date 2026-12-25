@@ -769,7 +769,7 @@ def test_a_returned_yearly_payment_covers_no_month(client, aw):
     assert autopay.annual_coverage_end(account) == attempt.covers_through
     with system_access("t"):
         payment = StripePayment.objects.get()
-    aw["fake"].charges[payment.charge_id]["status"] = "failed"  # returned later
+    aw["fake"].take_back(payment.charge_id)
     sync.poll_recorded()
     autopay.poll_attempts()
     assert not autopay.covered_by_annual(account, attempt.covers_from)
@@ -840,7 +840,7 @@ def test_an_approved_year_covers_nothing_once_the_month_moved_or_the_bank_took_i
     autopay.charge_approved()
     with system_access("t"):
         payment = StripePayment.objects.get()
-    aw["fake"].charges[payment.charge_id]["status"] = "failed"  # returned later
+    aw["fake"].take_back(payment.charge_id)
     sync.poll_recorded()
     assert not autopay.covered_by_annual(account, review.covers_from)
 

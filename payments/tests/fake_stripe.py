@@ -355,6 +355,50 @@ class FakeStripe:
             pi.update(status="requires_payment_method", last_payment_error={"code": code})
             ch.update(status="failed")
 
+    def take_back(self, ch_id, *, reason="insufficient_funds", status="lost", fee=400):
+        """The bank takes a cleared bank payment back. As Stripe does it
+        (docs.stripe.com/payments/ach-direct-debit, "Transaction failures" and
+        "Disputes"): a dispute for the whole payment, already final, its amount and a fee
+        taken from the balance as an "adjustment" whose source is the dispute. The charge
+        and the PaymentIntent stay "succeeded"; the mandate can't be used again.
+        ``status="warning_needs_response"``: only an inquiry, nothing is taken; call this
+        again with "lost" when the bank decides."""
+        ch = self.charges[ch_id]
+        if ch["payment_method_details"]["type"] != "us_bank_account":
+            raise AssertionError("only a bank payment is taken back like this")
+        if ch["status"] != "succeeded":
+            raise AssertionError("a bank payment that has not cleared fails: settle_ach(ok=False)")
+        ch["disputed"] = True
+        book = self.disputes.setdefault(ch_id, [])
+        if not book:
+            book.append({"id": self._id("du"), "object": "dispute", "created": int(time.time())})
+        book[0].update(
+            charge=ch_id,
+            amount=ch["amount"],
+            reason=reason,
+            status=status,
+            livemode=self.livemode,
+        )
+        if status.startswith("warning_"):
+            return book[0]["id"]
+        bank = ch["payment_method_details"]["us_bank_account"]
+        mandate = self.mandates.get(bank.get("mandate", ""))
+        if mandate:
+            mandate["status"] = "inactive"
+        self.balance.append(
+            {
+                "id": self._id("txn"),
+                "type": "adjustment",
+                "source": book[0]["id"],
+                "amount": -ch["amount"],
+                "fee": fee,
+                "net": -ch["amount"] - fee,
+                "created": int(time.time()),
+                "livemode": self.livemode,
+            }
+        )
+        return book[0]["id"]
+
     def payout(self, items, *, amount=None):
         po_id = self._id("po")
         net = sum(b["net"] for b in items)

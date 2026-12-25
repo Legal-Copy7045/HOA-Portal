@@ -1,0 +1,247 @@
+"""A month whose charge was posted after its automatic payment week (D-AUTOPAY-LATE):
+the payers are told first, then it is charged once, a few days later. A fake stands in
+for api.stripe.com."""
+
+import datetime
+
+import pytest
+import time_machine
+from django.core import mail
+from django.core.mail.backends.base import BaseEmailBackend
+from django.utils import timezone
+
+from comms.models import OutgoingEmail
+from core.scoping import system_access
+from ledger import services as ledger
+from payments import autopay, autopay_review
+from payments.models import AutopayAttempt, AutopayEvent, AutopayEventKind, AutopayReview
+from payments.tests.test_autopay import _account, _enrol, _intent_posts, _post_dues
+from payments.tests.test_autopay_installments import _levy
+
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
+LATE = 9  # days after the due day that the month is posted
+
+
+class Refuses(BaseEmailBackend):
+    """A mail service that takes nothing."""
+
+    def send_messages(self, messages):
+        raise OSError("refused")
+
+
+@pytest.fixture
+def on(aw, monkeypatch, settings, django_capture_on_commit_callbacks):
+    """``on(n)``: the hourly charge run ``n`` days after the due day, its emails sent."""
+    settings.EMAIL_BACKEND = "core.email.RedirectingBackend"  # which records each send
+    settings.EMAIL_TRANSPORT_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    monkeypatch.setattr(autopay, "_today", timezone.localdate)
+
+    def run(n: int, do=None):
+        day = datetime.datetime.combine(aw["due"], datetime.time(12)) + datetime.timedelta(days=n)
+        with (
+            time_machine.travel(timezone.make_aware(day), tick=False),
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            return do() if do else autopay.charge_due()
+
+    return run
+
+
+def _notices():
+    with system_access("t"):
+        return list(AutopayEvent.objects.filter(kind=AutopayEventKind.LATE))
+
+
+def _pay_by_check(aw, cents: int, dues):
+    return ledger.record_payment(
+        lot=aw["lot"],
+        amount_cents=cents,
+        method="check",
+        received_on=timezone.localdate(),
+        reference="101",
+        apply_to=[dues.pk],
+        actor=aw["board"],
+    )
+
+
+def _told():
+    return [m for m in mail.outbox if "is coming up" in m.subject]
+
+
+def _day(aw, n: int) -> str:
+    return autopay._date_text(aw["due"] + datetime.timedelta(days=n))
+
+
+@pytest.mark.parametrize("method", ["card", "us_bank_account"])
+def test_the_payer_is_told_and_then_charged_once(client, aw, on, method):
+    _enrol(client, aw, method)
+    on(LATE, lambda: _post_dues(aw))
+    assert on(LATE) == 0 and not _intent_posts(aw["fake"])
+    (message,) = _told()
+    assert message.to == [aw["owner"].email]
+    assert "$200.00" in message.body and _day(aw, LATE + autopay.NOTICE_DAYS) in message.body
+    line = on(LATE + 1, lambda: autopay.status_line(aw["lot"].pk))
+    assert autopay._short_date(aw["due"] + datetime.timedelta(days=LATE + 3)) in line["text"]
+    for n in range(LATE, LATE + autopay.NOTICE_DAYS):
+        assert on(n) == 0
+    assert not _intent_posts(aw["fake"])
+    assert on(LATE + autopay.NOTICE_DAYS) == 1
+    for n in range(LATE + autopay.NOTICE_DAYS, 28):
+        on(n)
+    assert len(_intent_posts(aw["fake"])) == 1 and len(_told()) == 1
+    with system_access("t"):
+        assert AutopayAttempt.objects.get().period == aw["period"]
+
+
+def test_nothing_is_charged_unless_the_email_went_out(client, aw, on, settings):
+    _enrol(client, aw)
+    on(LATE, lambda: _post_dues(aw))
+    settings.EMAIL_TRANSPORT_BACKEND = f"{__name__}.Refuses"
+    for n in range(LATE, LATE + 5):
+        assert on(n) == 0
+    assert not _told() and not _intent_posts(aw["fake"])
+    settings.EMAIL_TRANSPORT_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    on(LATE + 5)
+    assert _day(aw, LATE + 8) in _told()[0].body  # a new day, not the first one
+    assert on(LATE + 7) == 0
+    assert on(LATE + 8) == 1
+
+
+def test_one_held_back_is_not_a_notice(client, aw, on):
+    _enrol(client, aw)
+    on(LATE, lambda: _post_dues(aw))
+    on(LATE)
+    with system_access("t"):
+        (notice,) = AutopayEvent.objects.filter(kind=AutopayEventKind.LATE)
+        assert autopay._was_told(notice)
+        held = AutopayEvent.objects.create(
+            lot=notice.lot, account=notice.account, kind=AutopayEventKind.LATE, code="2020-01"
+        )
+        OutgoingEmail.objects.create(
+            ref="t-held",
+            provider="held",
+            mail_kind="notice",
+            about=f"{autopay.POSTED_LATE_ABOUT}:{held.pk}",
+        )
+        assert not autopay._was_told(held)
+
+
+def test_paid_by_hand_first_it_is_not_charged(client, aw, on):
+    _enrol(client, aw)
+    dues = on(LATE, lambda: _post_dues(aw))
+    on(LATE)
+    _pay_by_check(aw, 20_000, dues)
+    for n in range(LATE + 1, LATE + 12):
+        assert on(n) == 0
+    assert not _intent_posts(aw["fake"]) and len(_told()) == 1
+
+
+def test_turned_off_first_it_is_not_charged(client, aw, on):
+    _enrol(client, aw)
+    on(LATE, lambda: _post_dues(aw))
+    on(LATE)
+    on(LATE + 1, lambda: autopay.cancel(aw["owner"], aw["lot"]))
+    for n in range(LATE + 1, LATE + 12):
+        assert on(n) == 0
+    assert not _intent_posts(aw["fake"])
+
+
+def test_a_larger_amount_is_told_again(client, aw, on):
+    _enrol(client, aw)
+    dues = on(LATE, lambda: _post_dues(aw))
+    part = _pay_by_check(aw, 5_000, dues)
+    on(LATE)
+    assert "$150.00" in _told()[0].body
+    ledger.reverse_entry(part, reason="Bounced", actor=aw["board"])
+    assert on(LATE + 3) == 0  # its day, but not for that amount
+    assert "$200.00" in _told()[1].body
+    assert on(LATE + 6) == 1
+
+
+def test_a_week_missed_is_told_again(client, aw, on):
+    """Automatic payments were paused by the board meanwhile, say."""
+    _enrol(client, aw)
+    on(LATE, lambda: _post_dues(aw))
+    on(LATE)
+    assert on(LATE + 11) == 0 and len(_told()) == 2
+    assert on(LATE + 14) == 1
+
+
+def test_posted_in_its_week_it_is_charged_as_usual(client, aw, on):
+    _enrol(client, aw)
+    on(5, lambda: _post_dues(aw))
+    assert on(5) == 1 and not _told()
+
+
+def test_posted_after_the_last_run_of_its_week(client, aw, on):
+    _enrol(client, aw)
+    on(autopay.CHARGE_WINDOW_DAYS, lambda: _post_dues(aw))
+    assert on(autopay.CHARGE_WINDOW_DAYS + 1) == 0 and len(_told()) == 1
+    assert on(autopay.CHARGE_WINDOW_DAYS + 4) == 1
+
+
+def test_set_up_after_the_due_day_it_starts_with_the_next_month(client, aw, on):
+    on(3, lambda: _enrol(client, aw))
+    on(LATE, lambda: _post_dues(aw))
+    for n in range(LATE, 28):
+        assert on(n) == 0
+    assert not _told()
+
+
+def test_a_month_missed_long_ago_is_left_alone(client, aw, on):
+    _enrol(client, aw)
+    on(LATE, lambda: _post_dues(aw))
+    assert on(LATE + autopay.POSTED_LATE_DAYS + 1) == 0 and not _told()
+
+
+def test_a_yearly_payers_month_before_the_year_is_covered(client, aw, on):
+    _enrol(client, aw)
+    month = (aw["due"].month + 5) % 12 + 1
+    autopay.change_schedule(aw["owner"], aw["lot"], schedule="annual", annual_month=month)
+    on(LATE, lambda: _post_dues(aw))
+    assert on(LATE) == 0 and len(_told()) == 1
+    assert on(LATE + 3) == 1
+
+
+def test_above_the_boards_limit_it_still_waits_for_the_board(client, aw, on, monkeypatch):
+    _enrol(client, aw)
+    monkeypatch.setattr(autopay, "review_cents", lambda: 10_000)
+    on(LATE, lambda: _post_dues(aw))
+    on(LATE)
+    assert "The board approves" in _told()[0].body
+    for n in range(LATE + 1, LATE + 9):
+        assert on(n) == 0
+    assert not _intent_posts(aw["fake"]) and len(_told()) == 1
+    with system_access("t"):
+        assert autopay_review.status(AutopayReview.objects.get()) == autopay_review.WAITING
+
+
+def test_the_notice_changes_nothing_about_automatic_payments(client, aw, on):
+    _enrol(client, aw)
+    before = autopay.state(_account(aw["lot"]).pk)
+    on(LATE, lambda: _post_dues(aw))
+    on(LATE)
+    assert len(_notices()) == 1 and autopay.state(_account(aw["lot"]).pk) == before
+
+
+def test_one_told_near_the_limit_is_still_charged(client, aw, on):
+    _enrol(client, aw)
+    on(LATE, lambda: _post_dues(aw))
+    last = LATE + autopay.POSTED_LATE_DAYS
+    assert on(last) == 0 and len(_told()) == 1
+    assert on(last + autopay.NOTICE_DAYS) == 1
+
+
+def test_installments_wait_for_the_next_months_charge(client, aw, on):
+    """Sent close together, the two charges would otherwise both pay the installment."""
+    _enrol(client, aw, "us_bank_account")
+    _levy(aw, aw["due"])
+    autopay.set_installments(aw["owner"], aw["lot"], include=True)
+    on(LATE, lambda: _post_dues(aw))
+    on(LATE)
+    assert "$200.00" in _told()[0].body
+    assert on(LATE + autopay.NOTICE_DAYS) == 1
+    with system_access("t"):
+        attempt = AutopayAttempt.objects.select_related("checkout").get()
+        assert attempt.checkout.base_cents == 20_000
+        assert "installments" not in aw["fake"].posts()[-1]["body"]["description"]
