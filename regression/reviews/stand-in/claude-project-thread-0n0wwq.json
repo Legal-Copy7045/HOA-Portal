@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-0n0wwq",
- "reviewed_commit": "e6228d076cadebc54b965bb673dfc4fb7df78c23",
- "reviewed_at": "2026-12-25 09:35 UTC",
+ "reviewed_commit": "0ef01558367e1836536aded16402d45428889eda",
+ "reviewed_at": "2026-12-25 10:29 UTC",
  "reviewer": "release-security-review",
  "status": "done",
- "passes": 6,
+ "passes": 7,
  "findings": [
   {
    "id": "SIR-001",
