@@ -11,6 +11,44 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.189.3 — 2026-12-25
+
+Checks, budget figures, emails and letters, and recovery. A check that the bank has paid counts as cleared by itself, announcements and notices reach everyone they are for once, and a server that lost power in the middle of an update starts the portal again by itself.
+
+- Action needed: After installing, print the emergency sheet again under System administration, Backups and recovery, because its words changed.
+- Action needed: After installing, and before owners start signing up, turn on the Bounced email feature. Notices and statements to an address that no longer accepts mail then go on paper.
+
+### Added
+
+- Owners who chose email and have no sign-in receive the whole text of an announcement by email.
+- An owner notice that bounces becomes a paper letter with Amazon SES and SMTP2GO too. The next notice to an address known to bounce goes on paper straight away.
+- Statements go on paper, without the paper statement fee, while an owner's email address bounces.
+- After a power failure in the middle of an update, the server starts the portal by itself after about 10 minutes. It never starts a portal that a person stopped or a restore that did not finish.
+- The draft of next year's budget says which months its actual figures cover.
+- The Form 1120-H worksheet shows money moved to the reserve on a line of its own.
+
+### Changed
+
+- A check matched to its line on the bank statement counts as cleared, with nothing more to press. One cashed months later is found by its number.
+- People added to a conversation stay for the owners they were added under. After a sale the board can add someone again.
+- A letter to co-owners goes to the owner who is still on the deed, at that owner's own address.
+- Budget pages show the yearly contribution to the reserve and the November sweep on separate rows, and Other income shows what came in.
+- An adopted budget keeps its monthly amount when the current year's amount is raised later.
+
+### Fixed
+
+- One refused address no longer stops an announcement for everyone after it, and a second try goes only to the addresses that were missed.
+- Emails kept by the message hold are tried again for six days when the email service is down, instead of being marked as skipped. The page says how many wait.
+- A failed statement email makes a paper statement only for the owners who were left without one.
+- A bank line that already has a category can no longer be matched to a check or an owner's payment too.
+- My account names the next yearly payment that will really be taken.
+- Bills paid from the reserve no longer use up the operating budget, and the November sweep leaves borrowed money out of what goes back to owners.
+- The Form 1120-H worksheet no longer counts money moved to the reserve as spent. It counts when the reserve spends it.
+- A first installation waits while the empty database is set up, instead of stopping with an error.
+- A backup and a restore work while the web site or the background worker is stopped.
+- A restore no longer ends with a false mismatch on Records integrity.
+- An update that changes the database goes on when only the off-site copy of its backup fails.
+
 ## 0.189.2 — 2026-12-25
 
 Corrections for the first import of owners, for homes that are sold, and for the hours after a restore from a backup. Daily jobs also catch up when the portal was off at the moment they were due.
