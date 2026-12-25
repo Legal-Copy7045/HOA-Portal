@@ -494,16 +494,12 @@ def _meant_for(
     payment: _Entry, charges: list[_Entry], fees: set[int], days: list, chosen: list[int]
 ) -> list[int]:
     """The installments and fees whose exact amount ``payment`` was, with or without the
-    fees and dues open that day; none when it was another amount. An installment due within
-    ``PAID_AHEAD_DAYS`` counts too. What the payer ticked stands, with the fees when the
+    fees and dues open that day; none when it was another amount. Dues and installments due
+    within ``PAID_AHEAD_DAYS`` count too. What the payer ticked stands, with the fees when the
     amount had them on top. ``days``: the applications, as (day, source, target, cents)."""
     day, cents = payment.posted_on, -payment.amount
     soon = day + datetime.timedelta(days=PAID_AHEAD_DAYS)
-    left = {
-        e.id: e.amount
-        for e in charges
-        if e.posted_on <= (soon if e.kind == "special_assess" else day)
-    }
+    left = {e.id: e.amount for e in charges if e.posted_on <= (soon if e.kind in LAW_DUES else day)}
     for on, source, target, paid in days:
         if target in left and on <= day and source != payment.id:
             left[target] -= paid
@@ -513,12 +509,13 @@ def _meant_for(
     if chosen:
         exact = cents == sum(left.get(pk, 0) for pk in chosen if pk not in late) + fee
         return chosen + [pk for pk in late if exact and pk not in chosen]
-    dues = sum(max(left.get(e.id, 0), 0) for e in charges if e.kind == "assessment")
-    for some in [parts, *([pk] for pk in parts)] if parts else [[]]:
+    months = [e for e in charges if e.kind == "assessment" and left.get(e.id, 0) > 0]
+    dues = {sum(left[e.id] for e in months if e.posted_on <= until) for until in (day, soon)}
+    for some in (parts, *([pk] for pk in parts), []):
         rest = cents - sum(left[pk] for pk in some)
-        if rest == fee + dues or (some and rest == fee):
+        if rest - fee in dues or (some and rest == fee):
             return some + late
-        if some and rest in (0, dues):
+        if some and (rest == 0 or rest in dues):
             return some
     return []
 

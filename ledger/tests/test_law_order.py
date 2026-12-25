@@ -405,3 +405,29 @@ def test_a_fee_paid_on_top_of_the_ticked_dues_is_no_dues_paid_ahead(lot, board):
         _pay(lot, 70_00, D(2027, month, 18), board, to=[dues])
     _dues(lot, 7)
     assert _late(lot, 7, D(2027, 7, 25))
+
+
+def test_dues_and_an_installment_paid_together_early_are_no_dues_paid_ahead(lot, board):
+    """SIR-901: 345.00 three days before July's dues and the installment were posted."""
+    june = _dues(lot, 6)
+    _pay(lot, 45_00, D(2027, 6, 1), board)
+    _pay(lot, 345_00, D(2027, 6, 28), board)
+    july = _dues(lot, 7)
+    _add(lot, EntryKind.SPECIAL_ASSESSMENT, 300_00, D(2027, 7, 5), june)
+    assert _open(lot).get(july.pk, 0) == 0
+    assert not _late(lot, 7, D(2027, 7, 25))
+    _dues(lot, 8)
+    assert _late(lot, 8, D(2027, 8, 25))
+
+
+def test_fees_and_dues_paid_exactly_beside_a_coming_installment(lot, board):
+    """SIR-902: the installment due a week later changes nothing."""
+    june = _dues(lot, 6)
+    _pay(lot, 45_00, D(2027, 6, 1), board)
+    _add(lot, EntryKind.LEGAL_COST, 150_00, D(2027, 6, 20), june)
+    _dues(lot, 7)
+    _pay(lot, 195_00, D(2027, 7, 1), board)
+    _add(lot, EntryKind.SPECIAL_ASSESSMENT, 300_00, D(2027, 7, 8), june)
+    _pay(lot, 300_00, D(2027, 7, 8), board)
+    _dues(lot, 8)
+    assert _late(lot, 8, D(2027, 8, 25))

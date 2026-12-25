@@ -319,6 +319,32 @@ def test_an_old_fee_beside_two_payments_ahead_brings_no_late_fee(w):
     assert _late(w["lot"], 2028, 4) == [4100]
 
 
+def test_an_old_fee_paid_on_top_of_whole_months_covers_no_other_month(w):
+    """SIR-903: two payments of $65.00, each a $25.00 fee and the next month's $40.00."""
+    _late_rules()
+    for day, month in ((D(2027, 12, 20), (2028, 1)), (D(2028, 1, 28), (2028, 2))):
+        with system_access("t"):
+            LedgerEntry.objects.create(
+                lot=w["lot"],
+                account_id=w["account"].pk,
+                kind="late_fee",
+                amount_cents=2500,
+                posted_on=day,
+                description="Late fee",
+            )
+        services.record_payment(
+            lot=w["lot"],
+            amount_cents=6500,
+            received_on=day,
+            reference=f"b{day.day}",
+            actor=w["board"],
+        )
+        _post(month)
+    _post((2028, 3))
+    assert _late(w["lot"], 2028, 2) == []
+    assert _late(w["lot"], 2028, 3) == [4000]
+
+
 def test_paying_part_of_the_difference_brings_no_late_fee(w):
     _late_rules()
     _pay_ahead(w, 8000)
