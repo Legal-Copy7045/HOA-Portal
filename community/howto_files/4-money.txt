@@ -507,6 +507,25 @@ words: automatic automation automations auto approve bill invoice tolerance perc
 5. To stop one, choose [[Turn off]]. It stops at once.
 The President or the Treasurer can change a tolerance with [[Set the tolerance]], up to what the board approved.
 
+### Hold the portal's own updates
+for: system.hold_updates
+page: automations
+words: update updates hold stop pause new version install night overnight tonight automatic resume
+Only when the board has turned on [[Install new versions at night]].
+1. Open [[Automations]] (under Settings). A system administrator finds the same box under System administration, Updates.
+2. The box says which version installs tonight, or why none does.
+3. Choose [[Hold updates]] and, if you like, say why. Nothing installs by itself from then on.
+4. Choose [[Let updates go on]] when you are ready.
+
+### Look at the logins that look wrong
+for: access_review.record
+page: access_review
+words: access review login logins wrong former owner officer role keep end yearly quarterly lighter
+1. Open [[Access review]] (under People). With the lighter review on, it lists only the logins that look wrong.
+2. Use the button beside a login to end its access or to open the person.
+3. To leave it, open [[Keep it]], say why and choose [[Keep the access]]. Another board member looks at your own login.
+4. Once a year choose [[Show every login]], read the list and choose [[I have reviewed this list]].
+
 ### Check a bank payment the portal couldn't match
 for: invoice.record_payment
 page: invoices

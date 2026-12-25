@@ -6,10 +6,10 @@ from django.http import HttpRequest, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 
 from community import site_time
-from core import auto_install, environment, policy, release_preview
+from core import auto_install, environment, overnight, policy, release_preview
 from core.health import CLEARABLE as health_clearable
 from core.health import SCAN_ALERT_MINUTES, SCAN_STUCK_MINUTES, run_checks
 from core.health import resources as health_resources
@@ -371,7 +371,14 @@ def _update_action(request, action, review=None):
                 status.state = "idle"
                 status.scheduled_for = None
                 status.state_changed_at = timezone.now()
-                status.save(update_fields=["state", "scheduled_for", "state_changed_at"])
+                fields = ["state", "scheduled_for", "state_changed_at"]
+                if status.overnight_commit:
+                    # The portal had put it down for tonight: it leaves this release
+                    # to people from now on (D-AUTO-RELEASE).
+                    status.auto_install_commit = status.overnight_commit
+                    status.overnight_commit = ""
+                    fields += ["auto_install_commit", "overnight_commit"]
+                status.save(update_fields=fields)
                 messages.success(request, "Tonight's update is canceled.")
             else:
                 messages.info(request, "No update is scheduled.")
@@ -382,6 +389,7 @@ def _update_action(request, action, review=None):
         elif action == "schedule_update":
             status.state = "scheduled"
             status.auto_requested = False  # a person asked (D-AUTOINSTALL)
+            status.overnight_commit = ""
             status.scheduled_for = next_update_window()
             status.state_changed_at = timezone.now()
             status.requested_by = request.user
@@ -394,6 +402,7 @@ def _update_action(request, action, review=None):
                     "requested_by",
                     "message",
                     "auto_requested",
+                    "overnight_commit",
                 ]
             )
             when = timezone.localtime(status.scheduled_for)
@@ -406,6 +415,7 @@ def _update_action(request, action, review=None):
         else:
             status.state = "requested"
             status.auto_requested = False  # a person asked (D-AUTOINSTALL)
+            status.overnight_commit = ""
             status.scheduled_for = None
             status.state_changed_at = timezone.now()
             status.requested_by = request.user
@@ -418,6 +428,7 @@ def _update_action(request, action, review=None):
                     "requested_by",
                     "message",
                     "auto_requested",
+                    "overnight_commit",
                 ]
             )
             messages.success(
@@ -462,6 +473,30 @@ def _auto_install_action(request):
     else:
         messages.success(request, "Automatic installs are off. Releases install when you ask.")
     return _update_back(request)
+
+
+@login_required
+@require_POST
+def update_hold(request):
+    """Hold the portal's own overnight installs, or let them go on (D-AUTO-RELEASE), from
+    Automations (the board) or System administration, Updates (a sysadmin)."""
+    from django.contrib import messages
+
+    from core import demo_mode
+
+    policy.require(request.user, overnight.HOLD)
+    demo_mode.refuse_switched(request)
+    on = request.POST.get("on") == "yes"
+    overnight.set_hold(request.user, on, reason=request.POST.get("reason", ""), request=request)
+    messages.success(
+        request,
+        "Updates are on hold. Nothing installs by itself until somebody lets them go on."
+        if on
+        else "Updates go on. The next one is planned when it is ready.",
+    )
+    if request.POST.get("next") == "automations":
+        return redirect(reverse("automations") + f"#{overnight.KIND}")
+    return redirect("sysadmin_area", slug="updates")
 
 
 @login_required
@@ -777,6 +812,8 @@ def status_context(request, only=None) -> dict:
         "release_preview": lambda: release_preview.summary(request.user),
         # D-AUTOINSTALL: test systems only (None on the production stage).
         "auto_install": lambda: auto_install.summary(request.user),
+        # D-AUTO-RELEASE: the live site only (None while off and nothing is held).
+        "overnight": lambda: overnight.panel(request.user),
         "can_run_task": lambda: policy.can(request.user, "system.run_task"),
         "can_view_tasks": lambda: policy.can(request.user, "system.view_tasks"),
         "last_restart": _last_restart,

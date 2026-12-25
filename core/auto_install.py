@@ -154,7 +154,7 @@ def _tell_board(actor) -> None:
         f"{display_name(actor) or 'A sysadmin'} turned on Install new releases automatically "
         "on this test system. From now on each new release installs here by itself within "
         "about 15 minutes of being released, without anyone reading its notes first. The live "
-        "site never installs by itself.\n\n"
+        "site never installs this way.\n\n"
         f"See it: {link}"
     )
     try:

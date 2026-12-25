@@ -5224,3 +5224,33 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Never**, at any amount and also as the only board member: a bill whose vendor's disclosure names them, that pays their own expense claim, or whose vendor has their own name or email address. Such a bill waits for somebody else. A contract approved by somebody with an interest in its vendor doesn't pre-approve its bills with that approval.
 
 **Trade-off**: below the amount one person can enter and approve a bill. The mark, the email to the board and the Treasurer's monthly register show it. A bill split in two isn't caught by the amount.
+
+## D-AUTO-RELEASE. New versions install at night on the live site (owner, 2026-12-24)
+
+**Asked**: step 19 of the automation review, "All 20 steps, in the suggested order". The owner approved building it, not switching it on.
+
+**Decision**: an automation on Settings, Automations, off until the board approves it there (`overnight_install`), for the live site only. The portal puts the newest release down for the coming night when all of this holds: the test site has run exactly that version for the board's number of days (3 to start) with its own checks passing the whole time; it is not a major version; every version on the way has its release notes and none has an "Action needed" line; it was never tried or canceled before; nobody holds updates. The board and the system administrators are emailed at least six hours before. If no email could be sent, nothing installs.
+
+**At night** the server asks the portal once more just before it installs. Everything above is checked again, a backup must have finished within six hours (the portal asks for one), and nobody may have used the portal in the last ten minutes or be in a live meeting. It tries every ten minutes for two hours from the nightly hour, never into the day. Without a plain yes the server installs nothing.
+
+**Holding updates**: any board member or system administrator holds them at once, with no second person, and lets them go on the same way. A person can still install a version while they are held.
+
+**The test site's report** now also says since when its own checks have passed (database, worker, file storage, errors, jobs), signed like the rest. A failing check starts the days again. A test site on an older version doesn't say it, so nothing installs.
+
+**After it**: the result is emailed to the board too, and Automations lists the last ones. After a failure that version is left to a person.
+
+**Trade-off**: a bad version can reach owners before a person has read its notes or seen it on the live site. A fault that shows only with real data isn't found by the test site's own checks. The web server gains no new power: it writes the same request as Install now, and the server installs only release tags on main. Recommended only after about a month of normal use past April 1, 2027.
+
+**Not built**: going back to the version before by itself. An update can change the database, so a person decides that.
+
+## D-ACCESS-LIGHT. A lighter access review (owner, 2026-12-24)
+
+**Asked**: step 20 of the automation review: "the portal shows only what looks wrong, such as a former officer who still has access. A full review happens once a year". Built, not switched on.
+
+**Decision**: an automation on Settings, Automations, off until the board approves it (`access_review`). While on, Access review lists only the logins that look wrong, and My items says so as soon as they do, not each quarter: board or staff access that isn't used, an office without a board seat, board or staff access without a second sign-in step, any board or staff access given since the last full review, a former owner or contact, and a login with no access left. For each, a board member ends the access or keeps it with a reason.
+
+**Kept** is a record of its own (append-only): the login, what looked wrong, the access it held, the reason and who decided. It counts for exactly that access and until the time between full reviews has passed. Anything given since brings the login back. Nobody keeps their own login; another board member does.
+
+**The full review** stays: every login, once a year (the board may choose from 90 to 366 days). It can only be recorded from the full list. A full review recorded in the last 90 days is needed before the board can turn this on. Turned off, the 90 days count again at once.
+
+**Trade-off**: access that is wrong in a way the portal doesn't notice, such as a manager's login kept in use after the contract ended without anyone ending the role, can stay for up to a year instead of a quarter.

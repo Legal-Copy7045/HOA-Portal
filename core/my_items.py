@@ -563,7 +563,11 @@ def items_for(user) -> list[Item]:
     from ledger.bankfeeds import settle
     from operations import standing
 
-    out.extend(standing.my_items(user))
+    approvals = standing.states() if standing.sees(user) else []
+    out.extend(standing.my_items(user, approvals))
+    from accounts import access_review
+
+    out.extend(access_review.my_items(user, approvals))
     out.extend(settle.my_items(user))
     # A work order's estimate and a draft contract waiting for a board
     # member's approval (2026-12-12 sweep).
@@ -1187,20 +1191,6 @@ def items_for(user) -> list[Item]:
         from community.transfer_flow import board_items as transfer_items
 
         out.extend(transfer_items(user))
-    if can(user, "access_review.record"):
-        from accounts.access_review import REVIEW_EVERY_DAYS, is_due
-
-        if is_due():
-            out.append(
-                Item(
-                    "People",
-                    "Quarterly access review",
-                    f"Review every login's access (due every {REVIEW_EVERY_DAYS} days)",
-                    reverse("access_review"),
-                    "warning",
-                    nav="access_review",
-                )
-            )
     if can(user, "payments.double_check"):
         # D169: possible double payments, for the treasurer.
         from ledger import double_payments

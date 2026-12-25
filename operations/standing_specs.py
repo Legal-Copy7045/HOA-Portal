@@ -8,6 +8,8 @@ from operations.standing import Limit, Spec, register
 BILLS_ENTER = "bills_enter"
 BILLS_ROUTINE = "bills_routine"
 BILLS_PAY = "bills_pay"
+OVERNIGHT = "overnight_install"  # D-AUTO-RELEASE (core.overnight.KIND)
+ACCESS = "access_review"  # D-ACCESS-LIGHT (accounts.access_review)
 
 register(
     Spec(
@@ -82,5 +84,52 @@ register(
         anchor="bank-payments",
         not_ready="ledger.bankfeeds.settle.not_ready",
         recent="ledger.bankfeeds.settle.recent",
+    )
+)
+
+# --- Looking after the portal: both loosen security, so each needs its own yes -------------
+
+register(
+    Spec(
+        OVERNIGHT,
+        title="Install new versions at night",
+        does="A new version that ran without a problem on the test site for the days below "
+        "installs at night, after a fresh backup and while nobody is using the portal. The board "
+        "and the system administrators are told by email hours before, and any one of them can "
+        "hold updates. The risk: a bad version could reach owners before a person has looked "
+        "at it.",
+        exceptions="A version that needs a step from a person, a major version, and one that "
+        "failed or was canceled once.",
+        asks="installing new versions at night by itself",
+        anchor_page="",
+        anchor="",
+        limits=(Limit("test_days", "Days on the test site first", unit="days", default=3),),
+        check="core.overnight.check_limits",
+        not_ready="core.overnight.not_ready",
+        loosens="core.overnight.loosens",
+        recent="core.overnight.recent",
+        panel="core.overnight.panel",
+        panel_template="core/partials/overnight_box.html",
+    )
+)
+register(
+    Spec(
+        ACCESS,
+        title="Lighter access review",
+        does="Instead of reading through every login each quarter, the board sees only the logins "
+        "that look wrong, as soon as they do: former owners and contacts, unused or new board and "
+        "staff access, and logins with no access left. Every login is still read once a year. "
+        "The risk: something the portal doesn't notice could stay until that yearly review.",
+        exceptions="Each login that looks wrong: a board member ends its access or keeps it with "
+        "a reason, never for their own login.",
+        asks="showing only the logins that look wrong between yearly access reviews",
+        anchor_page="access_review",
+        anchor="logins",
+        limits=(
+            Limit("full_days", "Days between full reviews", unit="days", default=365, least=90),
+        ),
+        check="accounts.access_review.check_limits",
+        not_ready="accounts.access_review.not_ready",
+        recent="accounts.access_review.recent",
     )
 )

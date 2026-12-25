@@ -281,6 +281,10 @@ FIELDS: dict[str, dict[str, str]] = {
         "check_error": K,
         # D-AUTOINSTALL: the release commit the last install went for (an identifier).
         "auto_install_commit": K,
+        # D-AUTO-RELEASE: the same, the portal's own words, and a person's reason for a hold.
+        "overnight_commit": K,
+        "overnight_note": K,
+        "hold_reason": TEXT,
     },
     "core.HostTask": {
         "kind": K,
@@ -310,7 +314,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "loaded_stamp": K,
         "loaded_release": K,
         "heartbeat_version": K,
-        "box_heartbeat": K,  # signed: a release number and two times
+        "box_heartbeat": K,  # signed: a release number and times
     },
     # --- accounts ------------------------------------------------------------------------
     "accounts.User": {
@@ -1408,6 +1412,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "accounts.RecoveryShorteningDecision": {"decision": K},
     # D-SUSPEND (0.65.0): the reason is a category; the note is free text.
     "accounts.LoginStatusEvent": {"kind": K, "reason": K, "note": TEXT},
+    # D-ACCESS-LIGHT: why a login that looked wrong was kept; the rest are codes.
+    "accounts.AccessFlagKept": {"flag": K, "access": K, "reason": TEXT},
     "arc.SignoffReminder": {"channel": K},
     # 0.88.0: a vote reminder's stage is a code; a removal has no text.
     "arc.VoteReminder": {"stage": K},

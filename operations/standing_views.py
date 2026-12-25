@@ -124,6 +124,7 @@ def _entry(spec: Spec, states: list[State], user) -> dict:
         "fields": _fields(spec, None),
         "not_ready": import_string(spec.not_ready)() if spec.not_ready and not on else "",
         "recent": import_string(spec.recent)() if spec.recent and on else [],
+        "box": import_string(spec.panel)(user) if spec.panel else None,
     }
 
 

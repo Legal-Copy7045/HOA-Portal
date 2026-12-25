@@ -1061,6 +1061,8 @@ PROTECTED = {
     "reservation_area_save": ("POST", "area"),
     "access_review": ("GET", None),
     "access_review_record": ("POST", None),
+    "access_review_keep": ("POST", None),
+    "update_hold": ("POST", None),
     # Sign-in methods CSV (owner 2026-12-07): the board only; owners 403.
     "people_signin_methods": ("GET", None),
     "retention": ("GET", None),

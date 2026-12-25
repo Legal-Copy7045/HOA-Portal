@@ -293,6 +293,17 @@ class UpdateStatus(models.Model):
     auto_install = models.BooleanField(default=False, db_default=False)
     auto_install_commit = models.CharField(max_length=40, blank=True, default="", db_default="")
     auto_requested = models.BooleanField(default=False, db_default=False)
+    # D-AUTO-RELEASE (core/overnight.py): the release commit the portal itself put down
+    # for tonight under the board's approval, blank when a person asked; and why the last
+    # night's install did not happen. A hold by a board member or a sysadmin stops those
+    # installs until somebody lifts it.
+    overnight_commit = models.CharField(max_length=40, blank=True, default="", db_default="")
+    overnight_note = models.CharField(max_length=300, blank=True, default="", db_default="")
+    hold_at = models.DateTimeField(null=True, blank=True)
+    hold_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    hold_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
 
     def __str__(self) -> str:
         return f"update status ({self.state})"
@@ -1300,6 +1311,8 @@ class TestCopyState(models.Model):
     heartbeat_at = models.DateTimeField(null=True, blank=True)
     heartbeat_version = models.CharField(max_length=40, blank=True)
     heartbeat_since = models.DateTimeField(null=True, blank=True)
+    # The test box: when one of its own checks last failed (D-AUTO-RELEASE).
+    heartbeat_trouble_at = models.DateTimeField(null=True, blank=True)
     # Production: the test box's signed heartbeat as the worker last read it. The
     # web server has no key to the bucket's writer, and checks the signature here.
     box_heartbeat = models.TextField(blank=True)

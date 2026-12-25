@@ -1,0 +1,14 @@
+# New versions at night on the live site (D-AUTO-RELEASE) and a lighter access review
+# (D-ACCESS-LIGHT), owner 2026-12-24. Both off until the board approves them.
+- feature: "New versions install at night on the live site, off until the board approves: the newest release after some days without a problem on the test site, told by email hours before, after a fresh backup and with nobody using the portal; the server installs only on the portal's plain yes"
+  since: "0.190.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:core/tests/test_overnight\\.py::", "^scenarios: overnight_access::test_.*(night|hold)", "^manual:a new version installs at night"]
+- feature: "Hold updates: any board member or sysadmin stops the portal's own installs at once and lets them go on; a person can still install"
+  since: "0.190.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:core/tests/test_overnight\\.py::test_(the_board_or|nobody_else|a_person_still)"]
+- feature: "Lighter access review, off until the board approves: only the logins that look wrong, at once, each ended or kept with a reason by another board member; every login is still read once a year"
+  since: "0.190.0"
+  docs: docs/manual/security.md
+  match: ["^unit:accounts/tests/test_access_light\\.py::", "^scenarios: overnight_access::test_.*login", "^manual:the lighter access review"]

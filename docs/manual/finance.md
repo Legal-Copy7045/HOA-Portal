@@ -104,6 +104,8 @@ Invoices of a vendor that is not approved or inactive (vendor onboarding) cannot
 
 **Who decides**: turning one on, adding a vendor or raising a limit needs a second board member. Any board member can press **Turn off** or lower a limit, at once. The President and the Treasurer can each **Set the tolerance**, up to the most the board approved; the board is emailed. Who may do that is on Settings → **Board permissions**. If you set one up as the only board member, add the board resolution that covers it once the board has passed it.
 
+Two more automations look after the portal itself: **Install new versions at night** ([sysadmin-setup.md](sysadmin-setup.md#88-updates-and-release-notes-d25-d38-d141)) and **Lighter access review** ([security.md](security.md#access-review)). Both loosen security a little, so read what each card says about the risk first.
+
 ### Contracts and their totals
 
 **Where:** Property & vendors → **Contracts**. Enter the most per invoice and, optionally, the **contract total, not to exceed** for the whole term; both are fixed once the board approves the contract. The list and the contract page show spent against the total (approved invoices, paid or not), with a warning at 80% and at 100%. An invoice that would take the contract past its total is not pre-approved: it goes to the board with a warning and needs a note. An invoice over the budget, or over its work order's estimate by more than `workorder.estimate_over_percent` (10%), is not pre-approved either. When a recurring contract's invoice has not arrived within its month, quarter or year plus `contract.missing_invoice_grace_days` (15: a monthly contract after 45 days), the board and manager get a My item ("No invoice from … in 45 days").

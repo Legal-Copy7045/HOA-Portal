@@ -552,6 +552,48 @@ SELECT state,
 SQL
 )"
 
+# overnight_go (D-AUTO-RELEASE): a release the portal itself put down for tonight, as the
+# board approved, installs only on the portal's plain "GO", given now: the test site, the
+# hold, a fresh backup, nobody using the portal, still night. Only from main, and only the
+# release it was put down for (the commit goes along). Anything else, no answer included,
+# installs nothing: the portal has put it off or taken it back, and when it said nothing it
+# is taken back here. Fails closed, unlike soak_refusal, because no person asked.
+overnight_go() {
+  local commit version out=""
+  if [ "$BRANCH" = main ] && [ "$TRACK" = main ]; then
+    commit="$(g rev-parse "$(update_target)^{commit}" 2>/dev/null | head -1)" || commit=""
+    version="$(g show "$(update_target):VERSION" 2>/dev/null | head -1 | tr -cd '0-9.' | cut -c1-20)" || version=""
+    if [[ "$commit" =~ ^[0-9a-f]{40}$ ]] && [ -n "$version" ]; then
+      out="$(timeout 120 "${COMPOSE[@]}" exec -T web python manage.py overnight_install_check \
+        --commit "$commit" --release "$version" 2>>"$LOG" </dev/null | tr -d '\r' | tail -1)" || out=""
+    fi
+  fi
+  [ "$out" != GO ] || return 0
+  echo "=== $(date -u +%FT%TZ) overnight install not started now" >>"$LOG"
+  [ "$out" != NO ] || return 1
+  psql_run >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET state = 'idle', state_changed_at = now(), overnight_commit = '',
+       overnight_note = 'The new version was not installed: the portal did not answer the last check.'
+ WHERE id = 1 AND state = 'requested' AND overnight_commit <> '';
+SQL
+  return 1
+}
+
+# Through jsonb: a database without the column answers "" (nothing put down by the portal),
+# and one that doesn't answer never makes the portal's own request look like a person's.
+OVERNIGHT=""
+if [ "$STATE" = "requested" ]; then
+  if ! OVERNIGHT="$(psql_run 2>/dev/null <<'SQL' | tr -cd '0-9a-f' | cut -c1-40
+SELECT to_jsonb(u) ->> 'overnight_commit' FROM core_updatestatus u WHERE id = 1;
+SQL
+)"; then
+    STATE=later
+  elif [ -n "$OVERNIGHT" ] && ! overnight_go; then
+    STATE=later  # a person may have asked meanwhile: the next run takes that up
+  fi
+fi
+
 # D-AUTOINSTALL: the release commit this install goes for, whatever happens to
 # it below (installed, refused or failed), so an automatic install never asks
 # twice for the same release. Tolerant of a database without the column.
@@ -682,11 +724,12 @@ SQL
   # The incident timeline (D74). Tolerant of a database without the table.
   if [ "$RESULT" = succeeded ]; then TL_STATE=info; TL_TEXT="Update installed: $MESSAGE"
   else TL_STATE=problem; TL_TEXT="Update failed. $MESSAGE"; fi
+  TL_KEY=update; [ -z "$OVERNIGHT" ] || TL_KEY=overnight  # the portal's own (core/overnight.py)
   # Nothing to tell of one that only waits: it is tried again every minute.
   if [ "$RESULT" != requested ]; then
-    psql_run -v state="$TL_STATE" -v text="${TL_TEXT:0:300}" >/dev/null 2>&1 <<'SQL' || true
+    psql_run -v key="$TL_KEY" -v state="$TL_STATE" -v text="${TL_TEXT:0:300}" >/dev/null 2>&1 <<'SQL' || true
 INSERT INTO core_opsevent (at, kind, key, state, message, count)
-VALUES (now(), 'updates', 'update', :'state', :'text', 0);
+VALUES (now(), 'updates', :'key', :'state', :'text', 0);
 SQL
   fi
   # The requester and the sysadmins are emailed the result (D98).

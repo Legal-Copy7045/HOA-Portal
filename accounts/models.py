@@ -271,6 +271,25 @@ class AccessReview(AppendOnlyModel):
         return f"Access review #{self.pk}"
 
 
+class AccessFlagKept(AppendOnlyModel):
+    """A board member looked at a login the lighter access review pointed out and left its
+    access as it is (D-ACCESS-LIGHT). It counts for this problem and exactly this access,
+    until the time between full reviews has passed."""
+
+    user = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="+")
+    flag = models.CharField(max_length=20)  # accounts.access_review's own codes
+    access = models.CharField(max_length=300, blank=True)  # what the login held, in codes
+    reason = models.CharField(max_length=300)
+    kept_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="+")
+    kept_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-kept_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Login access kept #{self.pk}"
+
+
 class RecoveryCancelledBy(models.TextChoices):
     PERSON = "person", "The person, on the recovery page"
     BOARD = "board", "A board member"
