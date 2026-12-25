@@ -97,7 +97,7 @@ END $$ LANGUAGE plpgsql;
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("governance", "0062_catch_up_0179_5"),
+        ("governance", "0063_ballot_link_send_id"),
     ]
 
     operations = [

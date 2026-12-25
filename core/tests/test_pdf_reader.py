@@ -224,7 +224,7 @@ def test_a_program_is_stopped_with_all_it_started(tmp_path):
     def ended():
         try:
             state = Path(f"/proc/{int(marker.read_text())}/stat").read_text()
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):  # the second: it ended while being read
             return True
         return state.rsplit(")", 1)[1].split()[0] == "Z"
 

@@ -548,9 +548,11 @@ def items_for(user) -> list[Item]:
                 )
             )
     # 0.55: a contract's expected invoice missing, a contract near its total.
-    from operations import spending
+    from operations import service_topups, spending
 
     out.extend(spending.my_items(user, today))
+    # A service's top-up rule to approve, and its bank lines to check.
+    out.extend(service_topups.my_items(user))
     # A work order's estimate and a draft contract waiting for a board
     # member's approval (2026-12-12 sweep).
     out.extend(spending.approval_items(user))
@@ -826,6 +828,7 @@ def items_for(user) -> list[Item]:
         )
     # D124: the board agenda (board members only; private items are the
     # board's, so their titles may show here).
+    out += _minutes_to_finish_items(user) + _minutes_to_approve_items(user)
     if can(user, "agenda.decide"):
         from governance import agenda
         from governance.models_agenda import TopicRequest, TopicRequestState
@@ -892,33 +895,6 @@ def items_for(user) -> list[Item]:
                     f"{len(mine)} vote{'s' if len(mine) != 1 else ''} said by phone at a "
                     "meeting: confirm, or say it's not what you said",
                     reverse("phone_votes"),
-                    "warning",
-                )
-            )
-        # 0.90.0 (D195): minutes waiting for my approval on my own device.
-        from governance import live_minutes
-
-        for minutes in live_minutes.to_finish(user):
-            when = timezone.localtime(minutes.meeting.starts_at).date()
-            out.append(
-                Item(
-                    "Board agenda",
-                    "Check and send the minutes of " + short_date(when),
-                    live_minutes.finish_reason(minutes),
-                    reverse("live_minutes", args=[minutes.meeting_id]),
-                    "warning",
-                )
-            )
-        for minutes in live_minutes.waiting_for(user):
-            when = timezone.localtime(minutes.meeting.starts_at).date()
-            out.append(
-                Item(
-                    "Board agenda",
-                    "Approve the minutes of " + short_date(when),
-                    "Read them and approve on your own device; published at a majority"
-                    if minutes.mode == "now"
-                    else "In the next packet: approve them at the next meeting",
-                    reverse("live_minutes", args=[minutes.meeting_id]),
                     "warning",
                 )
             )
@@ -1919,6 +1895,44 @@ def items_for(user) -> list[Item]:
         return shown[path]
 
     return [i for i in out if on(i.url)]
+
+
+def _minutes_to_finish_items(user) -> list[Item]:
+    """Minutes their chair can't finish, for a member who may (``to_finish`` asks its own
+    permission, not the one to decide agenda items, #597)."""
+    from governance import live_minutes
+
+    return [
+        Item(
+            "Board agenda",
+            "Check and send the minutes of "
+            + short_date(timezone.localtime(minutes.meeting.starts_at).date()),
+            live_minutes.finish_reason(minutes),
+            reverse("live_minutes", args=[minutes.meeting_id]),
+            "warning",
+        )
+        for minutes in live_minutes.to_finish(user)
+    ]
+
+
+def _minutes_to_approve_items(user) -> list[Item]:
+    """0.90.0 (D195): minutes waiting for my approval on my own device (``waiting_for`` asks
+    its own permission too)."""
+    from governance import live_minutes
+
+    return [
+        Item(
+            "Board agenda",
+            "Approve the minutes of "
+            + short_date(timezone.localtime(minutes.meeting.starts_at).date()),
+            "Read them and approve on your own device; published at a majority"
+            if minutes.mode == "now"
+            else "In the next packet: approve them at the next meeting",
+            reverse("live_minutes", args=[minutes.meeting_id]),
+            "warning",
+        )
+        for minutes in live_minutes.waiting_for(user)
+    ]
 
 
 def _committee_sender_items(user) -> list[Item]:

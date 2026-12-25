@@ -1451,8 +1451,8 @@ def _send_consent(item, text, captured, actor, request):
             ),
             outcome=f"Open until {_when(decision.closes_at)}. {_rule_words(mode, len(eligible))}",
             todo=(
-                f"Approve or object on the item's page by {_when(decision.closes_at)} (you "
-                "confirm with your passkey or authenticator app)."
+                f"Approve or object on the item's page by {_when(decision.closes_at)}: "
+                "sign in, then choose there."
             ),
             due=decision.closes_at,
         )

@@ -24,6 +24,15 @@ words: update install release new version upgrade
 2. Read what the new release changes, then install it and confirm it's you.
 The portal takes a backup first and is away for a few minutes.
 
+### Keep the emergency sheet right
+for: system.run_task
+page: emergency_sheet
+words: emergency sheet envelope sealed print where kept logins handwriting locked out
+1. Open [[System administration]] (under Server), open the backups area and choose Emergency sheet.
+2. Choose [[Where things are kept]], type where each login is kept and who can open it, and save. Never type a password.
+3. Choose [[Print emergency sheet]], put it in the sealed envelope and destroy the old one.
+4. Reload the page and confirm that the new one is in the envelope.
+
 ### Connect a service such as email, payments or mailing
 for: system.manage_keys
 page: keys_connections

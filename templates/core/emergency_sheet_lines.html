@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Where things are kept · Emergency sheet · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'sysadmin_area' 'backups' %}">Backups and recovery</a> / <a href="{% url 'emergency_sheet' %}">Emergency sheet</a> / Where things are kept</div>
+  <div class="page-head"><div><h1>Where things are kept</h1>
+    <p class="subtitle">What you type here is printed on the back of the emergency sheet. A line left empty is printed blank, to write on.</p></div></div>
+  <div class="alert warning" id="never-a-password">{% icon "alert" %}<span><strong>Never type a password, code or key.</strong> Say where it is kept and who can open it, such as “Safe in the study, Casey has the spare key”.</span></div>
+  {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+  <form method="post" autocomplete="off" data-testid="sheet-lines">{% csrf_token %}<input type="hidden" name="seen" value="{{ seen }}">
+    {% for title, lines in groups %}<section class="card"><h2>{{ title }}</h2>
+      <div class="form-grid">{% for line, problem in lines %}<div class="field"><label for="line-{{ line.slot }}">{{ line.label }}</label>
+        <input id="line-{{ line.slot }}" name="line-{{ line.slot }}" value="{{ line.answer.text }}" maxlength="{{ max_chars }}" autocomplete="off"{% if problem %} aria-invalid="true"{% endif %} aria-describedby="{% if problem %}error-{{ line.slot }} {% endif %}never-a-password">
+        {% if line.optional %}<label class="checkbox"><input type="checkbox" name="unused-{{ line.slot }}"{% if line.answer.unused %} checked{% endif %}> We don't have one: leave it off the sheet</label>{% endif %}
+        {% if problem %}<p class="error" id="error-{{ line.slot }}">{{ problem }}</p>{% elif not line.answer.readable %}<p class="error">What was saved here can't be opened any more. Type it again.</p>{% endif %}</div>{% endfor %}</div></section>{% endfor %}
+    <p class="small muted">Saved encrypted, and shown only to a sysadmin after a passkey or app check. When a line changes, the sheet in the envelope counts as out of date until a new one is printed and confirmed.</p>
+    <div class="form-actions"><button type="submit">Save</button> <a class="btn secondary" href="{% url 'emergency_sheet' %}">Cancel</a></div>
+  </form>
+{% endblock %}

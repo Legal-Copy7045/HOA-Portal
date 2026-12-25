@@ -11,6 +11,67 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.184.0 — 2026-12-25
+
+Outside services that are topped up in advance, such as Twilio, can be matched from the bank statement: the top-up is the expense. The board first says how each service is paid, and nothing is entered for one that somebody still pays personally. The emergency sheet can be printed with the places where each login is kept, typed in instead of handwritten.
+
+- Action needed: After installing, a board member opens Outside service costs and answers How each service is paid. Until then no service's monthly bill is entered as an invoice, also where that was already switched on. Reject or void any invoice listed there that the association doesn't owe.
+
+### Added
+
+- Outside service costs asks how each service is paid: topped up in advance, billed afterward, or not on the association's account yet.
+- For a service topped up in advance, a rule says which bank lines are its top-ups, the expense line, and the most for one top-up and for a month. Another board member approves it, and from then on the portal books each top-up within the limits by itself.
+- Only exceptions are shown to the board, on the page and in My items: a top-up over a limit, one that looks already entered, one that was undone, and money coming back.
+- The emergency sheet's lines for where each login is kept can be typed in, on Where things are kept, and are printed on its back.
+
+### Changed
+
+- A service's monthly bill is entered only when the board says it is billed afterward, from the first month the association pays.
+- PostGrid's bills can be entered as often as they come, each with its own number and dates. The page lists the mailings that are not on a bill yet, and a mailing is on one bill at most.
+- PostGrid's mailings enter no invoice while PostGrid is topped up in advance or not on the association's account yet.
+- A bill, an uploaded bill or an expense claim for the same money as a booked top-up is pointed out before it is approved.
+
+### Fixed
+
+- A bank rule no longer books a payment of an approved invoice as a second expense when the bank line names the invoice's vendor.
+
+### Security
+
+- The emergency sheet's typed lines are saved encrypted, are shown and printed only for a system administrator after a passkey or app check, and what looks like a password, code or key is refused.
+
+## 0.183.1 — 2026-12-25
+
+Approvals of a vendor count only for the record they were given for. Papers about a board member's own matter are withheld in more places, and a server update that was put off is checked again by itself.
+
+### Changed
+
+- When a vendor's record changes, earlier approvals stop counting and those board members approve again. Approvals given before this update count as before.
+- A board packet for a coming meeting is made again overnight when a paper in it became withheld from one of its readers. Packets of past meetings stay as they are.
+- "Check and send the minutes" shows in My items to everyone who may do it.
+- A server update that was put off during a network outage is checked again after a restart and every week.
+- An update started by hand on a server that runs a release taken back says so and installs nothing.
+- Correction to the notes of 0.177.1: a former owner with no working email and no mailing address is not told of a balance. My items tells the board instead.
+
+### Fixed
+
+- While a corrected certified copy of the minutes waits for its malware scan, the earlier copy, still valid, can be downloaded.
+- A board packet is made again even when a document in it was archived since, or when the member who built it no longer serves.
+- A volunteer whom the runners take off a list counts as one who dropped out, so the runners hear again once the place is filled.
+- A deed change that keeps the owner's account keeps the hours at which it was first recorded.
+- An opening balance moved to another owner's account by a backdated sale still counts as loaded.
+- A sole board member can read the records that were withheld from them while there were other members.
+
+### Security
+
+- The PDF record of a private decision is closed at once to the board member or manager whose own matter it is.
+- The scan reader takes work only from the portal's worker, never from a program inside its own container.
+- On a server where a restore stopped halfway, no server task starts, and new backup keys are kept beside the earlier ones.
+
+### Maintenance
+
+- Tests that run over midnight no longer mix two days.
+- The clean-up script for test databases refuses a server address that is not written plainly.
+
 ## 0.183.0 — 2026-12-24
 
 Architectural (ARC) decisions are plainer. A denial says not to start the work and shows how to appeal, once, by the deadline. An approval letter asks for the acknowledgment in a box under the decision. A neighbor's objection stands out to the people who decide. Text messages are no longer only for homeowners.
