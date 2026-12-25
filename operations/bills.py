@@ -469,7 +469,8 @@ def open_bills():
 
 def open_for(user):
     """The open bills this person may open (``for_user``)."""
-    from comms.models import closed_paper_ids, own_noted_emails
+    from comms.inbox import own_noted_emails
+    from comms.models import closed_paper_ids
 
     rows = open_bills()
     # Nearly always: nothing more to look up.
@@ -494,7 +495,8 @@ def _private_paper(reading: BillReading, user) -> bool:
     So is a bill from another file of the email that brought such a paper: the email
     is closed to them, and the bill's page shows its sender and links to it (#616).
     And one from an email that became an internal note about their own home (#703)."""
-    from comms.models import InboundEmail, closed_paper_ids, own_noted_emails, own_paper_email
+    from comms.inbox import own_noted_emails
+    from comms.models import InboundEmail, closed_paper_ids, own_paper_email
     from core.scoping import system_access
     from documents.models import DocumentVersion
 

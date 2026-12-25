@@ -2278,7 +2278,7 @@ def _staff_hidden(roles, user, path: str = ""):
         hidden |= Exists(noted)
     # A note on a thread about the reader's own matter, such as a neighbor's email about their
     # home: the thread keeps it from them, so the Inbox does too (#703).
-    own = own_noted_emails(user) if user is not None else ()
+    own = _own_noted_emails(user) if user is not None else ()
     if own:
         hidden |= Q(**{f"{path}pk__in": own})
     # A signed amendment ballot matched by its reference or QR code
@@ -2303,7 +2303,7 @@ def _staff_hidden(roles, user, path: str = ""):
     return hidden if papers is None else hidden | papers
 
 
-def own_noted_emails(user) -> tuple[int, ...]:
+def _own_noted_emails(user) -> tuple[int, ...]:
     """The emails that became an internal note on a request, ARC request or violation that is
     ``user``'s own matter, by the test the thread itself uses (``threads.access``)."""
     from core import request_cache

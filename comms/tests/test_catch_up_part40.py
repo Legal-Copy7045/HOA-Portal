@@ -414,8 +414,7 @@ def test_a_neighbors_email_about_ones_own_home_is_not_in_ones_inbox(client, worl
     assert "writer@else.example" in listed
     assert client.get(pages[1]).status_code == 404 and client.get(file).status_code == 404
     # Nor a bill someone opened from it.
-    upload = SimpleUploadedFile("bill.pdf", bill_pdf(), content_type="application/pdf")
-    reading = bills.upload(upload, actor=world["board"], email_id=email.pk)
+    reading = bills.upload(bill_pdf(), actor=world["board"], email_id=email.pk)
     assert reading not in bills.open_for(own) and bills.for_user(reading.pk, own) is None
     assert bills.for_user(reading.pk, world["board"]) and reading in bills.open_for(world["board"])
     client.force_login(world["board"])  # everyone else on the board reads it as before
