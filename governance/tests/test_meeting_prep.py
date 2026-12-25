@@ -14,8 +14,10 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.my_items import items_for
 from core.scoping import system_access
+from documents import services as documents
+from documents.tests.helpers import pdf as pdf_upload
 from governance import agenda, meeting_prep, packets, services
-from governance.models import AgendaItem, MeetingPacket
+from governance.models import AgendaItem, LiveMinutes, MeetingPacket
 from operations.standing_specs import MEETINGS
 from operations.tests.standing_helpers import turn_on
 
@@ -151,6 +153,41 @@ def test_the_packet_is_built_again_when_the_agenda_changed(w):
     meeting_prep.run()
     item(w)
     assert meeting_prep.run()["packets"] == 1 and built(m).count() == 2
+
+
+@pytest.mark.parametrize("live", [False, True])
+def test_its_packet_holds_the_draft_minutes_and_the_items_papers(w, live):
+    allow(w)
+
+    def paper(title, category):
+        return documents.create_document(
+            title=title,
+            category=category,
+            visibility="board",
+            file=pdf_upload(f"{title}.pdf"),
+            actor=w["b1"],
+        )
+
+    last = meeting(w, days=-20, title="December board meeting")
+    services.set_meeting_status(last, "held", actor=w["b1"])
+    minutes = paper("December minutes", "minutes")
+    m = meeting(w)
+    assert meeting_prep.run()["packets"] == 1
+    with system_access("t"):  # nobody said whose minutes they are
+        assert not built(m).get(variant="board").items.exists()
+    if live:
+        LiveMinutes.objects.create(
+            meeting=last, text="Draft", mode="next", document=minutes, edited_by=w["b1"]
+        )
+    else:
+        services.attach_minutes(last, minutes, actor=w["b1"])
+    quote = paper("Light quote", "financial")
+    item(w, document_ids=[quote.pk])
+    assert meeting_prep.run()["packets"] == 1
+    with system_access("t"):
+        packet = built(m).filter(variant="board").order_by("-pk").first()
+        held = set(packet.items.values_list("document_id", flat=True))
+    assert {minutes.pk, quote.pk} <= held
 
 
 def test_only_a_board_meeting_that_is_near(w):
@@ -295,3 +332,29 @@ def test_a_packet_a_person_built_says_who_keeps_it(w, client):
     packets.build_packet(m, variant="board", attachment_ids=[], actor=w["b1"])
     page = client.get(url).content.decode()
     assert "the portal leaves it alone" in page and "again the next morning" not in page
+
+
+def test_a_canceled_meetings_own_lines_are_nobodys_to_move(w):
+    """Its Call to order belongs to it: never counted, never put on another meeting."""
+    allow(w)
+    m = meeting(w)
+    line = agenda.add_item(title="Call to order", needs_decision=False, actor=w["b1"], meeting=m)
+    rows = AgendaItem.objects.unscoped("t")
+    rows.filter(pk=line.pk).update(kind=agenda.PROCEDURAL_KIND)
+    services.set_meeting_status(m, "cancelled", actor=w["b1"])
+    rows.filter(pk=line.pk).update(meeting=m, state="proposed")
+    following = meeting(w, days=9)
+    assert not any("canceled meeting" in x for x in meeting_prep.missing(following))
+    rows.filter(pk=line.pk).update(meeting=None)
+    with system_access("t"):
+        assert line.pk not in [i.pk for i in meeting_prep._waiting(following)]
+
+
+def test_a_canceled_notice_draft_is_missing(w, monkeypatch):
+    allow(w)
+    m = meeting(w)
+    assert "no draft yet" in meeting_prep._notice_missing(m)
+    monkeypatch.setattr(services, "notice_status", lambda _m: {"state": "cancelled"})
+    assert "was canceled" in meeting_prep._notice_missing(m)
+    monkeypatch.setattr(services, "notice_status", lambda _m: {"state": "waiting"})
+    assert meeting_prep._notice_missing(m) == ""

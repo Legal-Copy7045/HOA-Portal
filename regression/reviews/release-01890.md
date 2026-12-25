@@ -30,3 +30,21 @@ Two other checks of the money code sent five points on 2026-12-25; all are fixed
 ## Not reviewed
 
 No real notice was mailed through PostGrid and no real bank feed was read (MAN-1630 to MAN-1632).
+
+## Second round, on the release as rebuilt on 0.188.0 (2026-12-25)
+
+Three security reviewers (bugs, claims, exposure) and the line-level logic pass read the rebuilt release.
+
+**Counts:** critical 0, high 0, medium 3, low 24 (several found by more than one reviewer). All 53 claims held; the claims reviewer checked many of those about older code only in part, and says so in its notes. bandit and pip-audit found nothing.
+
+- **BUG-001 (medium), fixed:** a notice that could not be sent took one of the day's places every day, so the homes behind it waited with nobody asked.
+- **EXP-001 (medium), fixed:** a bankruptcy hold ended with the sale, and the portal then wrote to the former owner by itself about the old balance.
+- **BUG-008, SIR-508 (medium), fixed:** a board meeting's notice stopped, with nobody told, when the member who called the meeting left the board.
+- **BUG-007, SEC-002, EXP-003, SIR-516 (low), fixed:** the manager could replace the board's hold with another reason, which started the statement emails again in a bankruptcy.
+- **SEC-001, EXP-004 (low), fixed:** a board member or manager read the reason and note of a hold on their own home.
+- **BUG-002, BUG-003 (low), fixed:** a bank line with its own reference could lose its deposit to another line, and a line coded in the books still counted as unexplained.
+- **EXP-002 (low), fixed in part:** a new paper copy of a notice is refused while the home is on hold. The reprint is left for #743.
+- **SIR-511, SIR-512, SIR-518, SIR-519 (low), fixed:** a reminder the mail service refused left no record, a second reminder in one month became a task, the masked copy scrambled a reason the code compares, and the manual named people where nobody is asked.
+- **BUG-004, SIR-509 (low), decided and written down:** a late fee still waiting at the end of the next month is not charged by itself.
+- **BUG-005 (left for the owner's decision), BUG-006, EXP-005, SIR-510, SIR-513, SIR-514, SIR-515, SIR-517 (low):** left for the catch-up releases (#743).
+- **The fixes, read by a fifth reviewer:** 2 medium and 4 low, all fixed. The bankruptcy stop on a former owner's account couldn't be lifted and the pages still asked for the letter; a reminder one address always refuses kept its home waiting with nobody asked; the case page showed a board member the reason of the hold on their own home; a coded bank line that names an owner still counted; a button and a sentence promised what is refused. A hold that stands is no longer replaced: the board lifts it first.

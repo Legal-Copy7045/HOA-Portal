@@ -776,14 +776,19 @@ def _result_from(row, send: ServiceSend) -> dict:
 
 
 def _still_approved(send: ServiceSend) -> bool:
+    from comms import auto_mail
     from operations import standing
 
-    return standing.still(send.standing_id)
+    if not standing.still(send.standing_id):
+        return False
+    return not auto_mail.interested(standing.state(send.standing))
 
 
 def run(send_id: int, *, attempt: int = 0) -> dict:
     """Send the letters of one pressed Send (the worker's job). Safe to run
     again at any point: it carries on from the letters already accepted."""
+    from comms import auto_mail
+
     with system_access("service send"):
         send = ServiceSend.objects.select_related(
             "mailing", "requested_by", "category", "standing"
@@ -814,10 +819,17 @@ def run(send_id: int, *, attempt: int = 0) -> dict:
                 job,
             )
         if send.standing_id and not _still_approved(send):
-            from comms import auto_mail
-
             return _fail(
-                send, f"The board turned off or changed the automatic {auto_mail.words(send)}.", job
+                send,
+                f"The board turned off or changed the automatic {auto_mail.words(send)}, or "
+                "somebody who approved it has a conflict of interest with PostGrid now.",
+                job,
+            )
+        if send.standing_id and auto_mail.test_key():
+            return _fail(
+                send,
+                "PostGrid was given a test key, which mails nothing, before these letters went.",
+                job,
             )
         if held := print_mail.on_hold(send.mailing):
             return _fail(send, held, job)

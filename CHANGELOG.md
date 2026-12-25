@@ -58,10 +58,12 @@ An approved expense claim can be credited to the claimant's homeowner account in
 
 - Whether a claim needs a second approval goes by the request's total, not by each item.
 - The Disbursement register lists a credited claim as credited, no cash. Bank balances, deposits and cash flow leave it out.
+- A bank transfer for a claim is refused while a printed check for it could still be cashed: the check is recorded and voided on Checks first.
 
 ### Security
 
 - The claimant, and whoever entered the claim, never approve, decline, credit or pay it, also in setup mode or as the only board member. An owner of the same home never credits it.
+- A former owner's login, which is read-only, no longer withdraws an expense claim.
 
 ## 0.187.0 — 2026-12-25
 
@@ -92,6 +94,7 @@ The portal can prepare board meetings and take routine board steps by itself: bo
 The portal can mail the monthly paper statements by itself, and ask vendors for a missing W-9 or a new insurance certificate. Each part is off until the board turns it on in Settings, Automations, and anything unusual still waits for a person.
 
 - Action needed: After installing, nothing changes until the board turns a part on. Before Mail the paper statements can be turned on, send one batch of statements through PostGrid by hand and look at what arrives.
+- Action needed: The emergency sheet will show as out of date, because one of its steps is now clearer. Print it again.
 
 ### Added
 
@@ -105,10 +108,18 @@ The portal can mail the monthly paper statements by itself, and ask vendors for 
 - While the portal asks a vendor for a certificate, the board isn't reminded about the same one.
 - A statement that was held back can be marked as not needed, though not by a board member for their own home.
 
+### Fixed
+
+- A restore goes on when its safety backup is complete on the server but can't be copied off-site, and says so. Until now, a new server set up from the recovery kit refused every restore.
+
 ### Security
 
-- A W-9 is never read by the portal, because it holds a tax ID.
+- A vendor's W-9 isn't sent to be read, because it holds a tax ID: a form that asked for one, or a certificate file whose text shows one, goes to the board.
 - A board member with a declared interest in PostGrid can't turn on or change the mailing of statements.
+
+### Maintenance
+
+- The programs that read uploaded files start the same way on every test computer, and a check finds one that wouldn't.
 
 ## 0.185.0 — 2026-12-25
 
@@ -137,8 +148,9 @@ The portal can take over the routine steps of paying and matching bills: enterin
 
 - Nobody approves a bill of a vendor they are, are paid by or have a declared interest in, at any amount, also as the only board member.
 - A bill that prints bank or payment app details, or comes from a vendor whose details changed lately, always waits for a person.
+- A bill of an amount the bank already paid to its vendor, booked as an expense without a bill, is pointed out when it is entered and always waits for a person.
 
-## 0.184.0 — 2026-12-24
+## 0.184.0 — 2026-12-25
 
 Outside services that are topped up in advance, such as Twilio, can be matched from the bank statement: the top-up is the expense. The board first says how each service is paid, and nothing is entered for one that somebody still pays personally. The emergency sheet can be printed with the places where each login is kept, typed in instead of handwritten.
 
@@ -166,7 +178,7 @@ Outside services that are topped up in advance, such as Twilio, can be matched f
 
 - The emergency sheet's typed lines are saved encrypted, are shown and printed only for a system administrator after a passkey or app check, and what looks like a password, code or key is refused.
 
-## 0.183.1 — 2026-12-24
+## 0.183.1 — 2026-12-25
 
 Approvals of a vendor count only for the record they were given for. Papers about a board member's own matter are withheld in more places, and a server update that was put off is checked again by itself.
 
@@ -279,7 +291,7 @@ A vendor's bill or a home change (ARC) request that arrives by email can open as
 
 - A bill from a sender who is not known for that vendor, or from an email with signs of phishing, must be confirmed on its form, and the approver sees the same warning.
 - Files are read only after a clean malware scan and only on a Gemini key confirmed as paid, except that an insurance page or a bank statement a person opens may be read during the 14 days the portal gives the board to confirm the key. Reading by itself is limited for each sender, each day and each month.
-- When a file filed from an email is a paper of a private agenda item about a board member's own matter, the email, and any other email with the same file, is closed to that member as the paper is in the library.
+- When a file filed from an email is a paper of a private agenda item about a board member's own matter, the email, and any other email with the same file, is closed to that member as the paper is in the library. The auditor sees no email that holds a paper of an executive session.
 - An email that carries an amendment ballot's reference or code is never read by itself, also when its safety scan was late.
 - The privacy policy names the email that is read by Google Gemini.
 

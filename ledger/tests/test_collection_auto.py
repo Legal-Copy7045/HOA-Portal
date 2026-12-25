@@ -36,6 +36,8 @@ from ledger.models import (
     EntryKind,
     LedgerEntry,
 )
+from ledger.tests.test_former_owners import _consent
+from ledger.tests.test_former_owners import w as sold  # noqa: F401  (fixture)
 from operations import standing
 from operations.standing_specs import COLLECTION
 from operations.tests.standing_helpers import turn_on
@@ -750,3 +752,124 @@ def test_no_statement_is_emailed_by_itself_in_a_bankruptcy(c, reason, sent):
         statement_email.send_monthly_statements(year=TODAY().year, month=TODAY().month)
     lots = {call.args[0].lot_id for call in send.call_args_list}
     assert (c["lot_a"].pk in lots) is sent and c["lot_b"].pk in lots
+
+
+def test_an_interest_in_postgrid_recorded_later_stops_the_notices(due, monkeypatch):
+    """The approval of somebody PostGrid's disclosure names since: no email goes
+    without its letter either."""
+    monkeypatch.setattr("comms.auto_mail.interested", lambda state: True)
+    on(due)
+    before = len(mail.outbox)
+    assert collection_auto.run() == "stopped"
+    assert "conflict of interest" in collection_auto.stopped().reason
+    assert not ServiceSend.objects.unscoped("t").exists()
+    assert not [m for m in mail.outbox[before:] if due["owner"].email in m.to]
+
+
+def test_a_notice_that_cannot_go_takes_nobodys_place(due):
+    from comms import auto_mail
+
+    owe(due["lot_b"], days=35)
+    CourtesyReminder.objects.create(
+        lot=due["lot_b"],
+        period=ago(10).strftime("%Y-%m"),
+        amount_cents=150_00,
+        sent_at=timezone.now() - datetime.timedelta(days=10),
+    )
+    on(due, day_notices=1)
+    with mock.patch("comms.auto_mail.cost", side_effect=[auto_mail.Refused("too dear"), 1_50]):
+        assert collection_auto.run() == "1 sent"
+    assert held_reason(due) == "too dear"
+    assert steps(outcome="sent").get().lot == due["lot_b"]
+
+
+def test_only_the_board_changes_a_hold_and_nobody_sees_their_own(c, client):
+    lot = c["lot_a"]
+    collection_holds.place(lot, reason="bankruptcy", note="Private words", actor=c["board2"])
+    with pytest.raises(ValueError, match="lifts that hold first"):
+        collection_holds.place(lot, reason="payment", actor=c["manager"])
+    assert collection_holds.in_force(lot.pk).reason == "bankruptcy"
+    with mock.patch("ledger.views.conflicts.own_matter", return_value=True):
+        client.force_login(c["board2"])
+        page = client.get(reverse("lot_ledger", args=[lot.pk])).content.decode()
+    assert "Private words" not in page and "collection-hold" not in page
+    with mock.patch("ledger.views.conflicts.is_own", return_value=True):
+        page = client.get(reverse("collections")).content.decode()
+    assert "Bankruptcy" not in page and "Paused" in page
+
+
+def test_a_reminder_the_mail_service_refused_is_tried_again(c):
+    on(c)
+    with mock.patch("ledger.collection_policy.send_courtesy_email", return_value=0):
+        assert collection_auto.run() == "0 sent"
+    assert held_reason(c) == collection_auto.MAIL_DOWN
+    assert not [t for t in titles(c["board"]) if "eminder" in t]
+    t = cp.timelines()[c["lot_a"].pk]
+    assert collection_auto.notes([t])[t.lot.pk] == (True, collection_auto.MAIL_DOWN)
+    with mock.patch.object(collection_auto, "PATIENCE", 0):  # days later it is a person's
+        assert collection_auto.notes([t])[t.lot.pk][0] is False
+    assert collection_auto.run() == "1 sent"
+
+
+def test_no_second_reminder_in_the_same_month(due):
+    assert collection_auto._next_reminder([due["lot_b"].pk]) == {}
+    CourtesyReminder.objects.create(
+        lot=due["lot_b"], period=TODAY().strftime("%Y-%m"), amount_cents=1_00
+    )
+    (day,) = collection_auto._next_reminder([due["lot_b"].pk]).values()
+    assert day > TODAY() and day.day == 1
+
+
+def test_a_coded_line_explains_itself_and_a_reference_comes_first(due, monkeypatch):
+    from ledger.bankfeeds import matching
+    from ledger.books import coding
+
+    line = deposit(150_00, "ZELLE FROM SPOUSE LLC")
+    assert collection_auto._unnamed_deposits(TODAY()) == {150_00}
+    monkeypatch.setattr(coding, "handled_line_ids", lambda: {line.pk})
+    assert collection_auto._unnamed_deposits(TODAY()) == set()
+    named = deposit(150_00, "DEPOSIT D0007", bank_id="named")
+    item = matching.Candidate("deposit", 1, ago(2), 150_00, "D0007", 0, ("D0007",))
+    monkeypatch.setattr(matching, "_open_items", lambda today: [item])
+    assert matching.unrecorded([line, named]) == [line]
+
+
+def test_no_new_paper_copy_while_on_hold(due):
+    from comms import papermail
+
+    result = cp.take_step(due["lot_a"], cp.FIRST, actor=due["board"])
+    letter = letters().get(case=result.case)
+    collection_holds.place(due["lot_a"], reason="dispute", actor=due["board"])
+    with pytest.raises(papermail.PaperMailError, match="on hold"):
+        papermail.prepare_case_copy(letter, actor=due["board"])
+
+
+def test_after_a_sale_in_bankruptcy_a_person_decides_whether_to_write(sold, client):  # noqa: F811
+    """0.189.0 review EXP-001: the hold ended with the sale, the bankruptcy didn't."""
+    from ledger import former_owners
+    from ledger.models_auto import CollectionHold
+
+    CollectionHold.objects.create(
+        lot=sold["lot"],
+        account_id=sold["closed"].pk,
+        recorded_by=sold["board"],
+        reason="bankruptcy",
+    )
+    _consent(sold["seller_person"])
+    now = {"year": TODAY().year, "month": TODAY().month}
+    assert former_owners.email_statements(**now) == 0
+    _consent(sold["seller_person"], False)
+    assert former_owners.mail_statements(**now) == 0
+    assert not [t for t in titles(sold["board"]) if "former owner" in t]
+    with pytest.raises(former_owners.FormerOwnerError, match="bankruptcy"):
+        former_owners.take_step(sold["closed"], former_owners.STATEMENT, actor=sold["board"])
+    client.force_login(sold["board"])
+    page = client.get(reverse("collections")).content.decode()
+    assert "on hold since the sale" in page and 'data-testid="former-lift"' in page
+    client.post(
+        reverse("lot_ledger_action", args=[sold["lot"].pk, "lifthold"]),
+        {"former": sold["closed"].pk},
+    )
+    assert not collection_holds.bankrupt(sold["closed"].pk)
+    _consent(sold["seller_person"])
+    assert former_owners.email_statements(**now) == 1

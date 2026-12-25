@@ -136,10 +136,12 @@ def _refuse_own(actor, vendor, action: str, request) -> None:
 def set_rule(
     service: str, *, category_id, actor, vendor_id=None, add_vendor=False, request=None
 ) -> ServiceInvoiceRule:
-    """Start, or change, entering a service's bills, from last month's on.
+    """Start, or change, entering a service's bills, from the first month the
+    association pays.
     ``add_vendor``: put the service on the vendor list first (refused while a
     vendor of its name is there, in use or not)."""
-    from core.service_costs import add_months, first_of
+    from operations.models import ServiceBilling
+    from operations.service_topups import SERVICES
 
     require(actor, PERMISSION)
     if service not in VENDORS:
@@ -164,13 +166,18 @@ def set_rule(
         lock(ServiceInvoiceRule, list(VENDORS).index(service))
         if vendor is None:
             vendor = _add_vendor(service, actor, request)
-        # Never a month somebody else paid (D-SERVICE-TOPUPS).
-        last = max(add_months(first_of(timezone.localdate()), -1), _paid_from(service))
         rule = ServiceInvoiceRule.objects.select_for_update().filter(service=service).first()
+        # Read again under the lock of whoever says how it is paid, in the same order.
+        lock(ServiceBilling, list(SERVICES).index(service))
+        if reason := _not_billed(service):
+            raise ServiceInvoiceError(reason)
+        # From the first month the association pays, however long ago it was chosen, and
+        # never a month somebody else paid (D-SERVICE-TOPUPS).
+        first = _paid_from(service)
         if rule is None:
-            rule = ServiceInvoiceRule(service=service, first_month=last)
+            rule = ServiceInvoiceRule(service=service, first_month=first)
         elif not rule.active:
-            rule.first_month = last
+            rule.first_month = first
         rule.active, rule.vendor, rule.category = True, vendor, category
         rule.set_by, rule.set_at, rule.trouble = actor, timezone.now(), ""
         rule.save()

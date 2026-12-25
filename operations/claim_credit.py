@@ -46,6 +46,7 @@ from operations.models import (
 from operations.reimbursements import (
     ReimbursementError,
     _clean,
+    own_claim,
     payment_refusal,
     refuse_item,
     refuse_payment,
@@ -60,6 +61,7 @@ PRINTED = (
     "A check was printed for this claim, so it can't be credited now. If the check was destroyed, "
     "a board member records it on Checks and voids it there; then the credit can be asked for."
 )
+NOT_CREDITING = "A board member credits a homeowner account."
 TERMS_CHANGED = "What you agree to changed since you opened the page. Read it again."
 SHARED = "The credit belongs to the home's account, so to every owner on it, not to me alone."
 CHANGED = "The claimant has not asked for this credit, or changed their mind. Open the claim again."
@@ -152,7 +154,7 @@ def _stands(row, found: list[Home]) -> bool:
     """Whether what the claimant asked for still holds: they own that home, and
     nobody joined the account since they agreed to it as its only owner."""
     home = next((h for h in found if h.account_id == row.account_id), None)
-    return home is not None and (not home.others or SHARED in row.agreed_words)
+    return home is not None and (not home.others or row.shared)
 
 
 def asked(claim, st: dict | None = None) -> ClaimCreditChoice | None:
@@ -194,14 +196,14 @@ def blocks_payout(claim) -> str:
     )
 
 
-def _refuse_printed(invoice) -> None:
-    """No credit while a paper check may be on its way: it would pay the claim
-    twice. Holds the lock printing and recording a check take."""
+def refuse_printed(invoice, words: str = PRINTED) -> None:
+    """No credit, and no bank transfer, while a paper check may be on its way:
+    it would pay the claim twice. Holds the lock printing and recording a check take."""
     from operations import vendor_checks
 
     lock(Invoice, invoice.pk)
     if vendor_checks.printed_unrecorded(invoice):
-        raise ReimbursementError(PRINTED)
+        raise ReimbursementError(words)
 
 
 def ask(
@@ -233,12 +235,13 @@ def ask(
         words = agreement(home, left if whole_cents is None else whole_cents)
         if agreed != words:
             raise ReimbursementError(TERMS_CHANGED)
-        _refuse_printed(st["invoice"])
+        refuse_printed(st["invoice"])
         row = ClaimCreditChoice.objects.create(
             claim=claim,
             wish=CreditWish.CREDIT,
             account_id=home.account_id,
             agreed_words=words,
+            shared=home.others > 0,
             by=actor,
         )
         record_event(
@@ -293,7 +296,7 @@ def refusal(actor, claim, account, since=None) -> str:
         return own
     matter = _matter(actor, claim, account, since)
     if not can(actor, PERMISSION, matter=matter, since=since):
-        return "A board member credits a homeowner account."
+        return NOT_CREDITING
     if conflicts.is_own(actor, account.lot) or conflicts.is_own(actor, account):
         return "This credit goes to your own home's account: another board member handles it."
     return ""
@@ -343,7 +346,7 @@ def credit(claim, *, choice_id, cents, actor, request=None, whole: bool = False)
             left = claim.amount_cents - st["paid_cents"]
             if str(left) != str(cents):
                 raise ReimbursementError("What is left to pay changed. Open the claim again.")
-            _refuse_printed(st["invoice"])
+            refuse_printed(st["invoice"])
             entry = ledger_services.post_credit(
                 lot=choice.account.lot,
                 account_id=choice.account_id,
@@ -398,6 +401,27 @@ def standing(claim) -> ClaimCredit | None:
     )
 
 
+def undo_since(row: ClaimCredit, actor):
+    """A credit made because the chosen office let it wait (D170): whoever made
+    it may undo it too. Any other credit follows the chosen office."""
+    from core import board_matrix
+
+    asked_at = row.choice.created_at
+    mine = row.credited_by_id == actor.pk
+    return asked_at if mine and board_matrix._waited(asked_at, row.created_at) else None
+
+
+def undo_page(user, claim, row: ClaimCredit) -> dict:
+    """What the page says about undoing the credit that stands."""
+    if not can(user, "reimbursement.pay"):
+        return {"may_undo": False}
+    why = refusal(user, claim, row.choice.account, undo_since(row, user))
+    if why == NOT_CREDITING:
+        why = "A board member who may credit homeowner accounts undoes this credit."
+    # The page already says that their own claim is not theirs to handle.
+    return {"may_undo": not why, "why_no_undo": "" if own_claim(user, claim) else why}
+
+
 def undo(
     claim, *, credit_id, reason: str, actor, request=None, whole: bool = False
 ) -> ClaimCreditUndo:
@@ -408,7 +432,8 @@ def undo(
 
     now = standing(claim)
     account = now.choice.account if now else None
-    require_may(actor, claim, account, "undo_credit", request)
+    since = undo_since(now, actor) if now else None
+    require_may(actor, claim, account, "undo_credit", request, since)
     reason = _clean(reason, 150)
     if not reason:
         raise ReimbursementError("Give the reason for undoing the credit.")
@@ -497,6 +522,11 @@ def _journal_roles() -> dict[int, Invoice]:
     )
 
 
+def entry_ids() -> set[int]:
+    """Every account entry that pays an expense claim, moved copies included."""
+    return set(_with_copies(dict.fromkeys(ClaimCredit.objects.values_list("entry_id", flat=True))))
+
+
 def claims_on(lot) -> dict[int, int]:
     """Account entry of this home (or its id) -> the claim it pays. The home's
     ledger page points there instead of offering to reverse it, and a sale
@@ -534,9 +564,7 @@ def page(claim, st: dict, user) -> dict:
     row = standing(claim)
     if row is not None:
         out["credited"] = row
-        out["may_undo"] = can(user, "reimbursement.pay") and not refusal(
-            user, claim, row.choice.account
-        )
+        out.update(undo_page(user, claim, row))
     out["undone"] = list(
         ClaimCreditUndo.objects.filter(credit__choice__claim=claim).select_related(
             "undone_by", "credit"

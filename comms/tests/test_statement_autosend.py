@@ -150,6 +150,16 @@ def test_in_production_a_test_key_does_not_count(s, monkeypatch):
     assert statement_autosend.run() == StatementRun.STOPPED and not letters(s)
 
 
+def test_a_test_key_put_in_before_the_letters_go_stops_the_send(s, monkeypatch):
+    from core import environment
+
+    on(s)
+    assert go() == StatementRun.QUEUED
+    monkeypatch.setattr(environment, "is_production", lambda: True)
+    run_sends(batch())
+    assert not letters(s) and statement_autosend.trouble() is not None
+
+
 def test_a_batch_from_before_it_was_turned_on_is_left_to_people(s):
     monthly_run()
     turn_on(
@@ -614,7 +624,7 @@ def test_a_deposit_since_the_last_statement_counts_however_long_ago(monkeypatch,
 
     from ledger.bankfeeds import matching, owner_hints
 
-    line = SimpleNamespace(amount_cents=5000, posted_on=TODAY - datetime.timedelta(days=70))
+    line = SimpleNamespace(pk=1, amount_cents=5000, posted_on=TODAY - datetime.timedelta(days=70))
     monkeypatch.setattr(matching, "unmatched_lines", lambda limit: [line])
     hint = SimpleNamespace(account_id=7)
     monkeypatch.setattr(
@@ -644,6 +654,87 @@ def test_the_invoice_names_who_set_it_up_not_who_lowered_a_limit(s, settings, mo
     assert go() == StatementRun.QUEUED
     run_sends(batch())
     assert Invoice.objects.get().entered_by == s["board"]
+
+
+def test_a_settled_special_assessment_does_not_hide_another_charge(s):
+    with system_access("test"):
+        entry = LedgerEntry.objects.filter(lot=s["lot_a"]).first()
+        for kind, cents in (
+            (EntryKind.SPECIAL_ASSESSMENT, 1000_00),
+            (EntryKind.PAYMENT, -1000_00),
+        ):
+            LedgerEntry.objects.create(
+                lot=s["lot_a"],
+                account_id=entry.account_id,
+                posted_on=TODAY,
+                kind=kind,
+                amount_cents=cents,
+                description="Basin repair",
+            )
+    assert not rose(s["lot_a"], None)
+    charge(s["lot_a"], 900_00, on=TODAY)
+    assert rose(s["lot_a"], None)
+
+
+def test_a_charge_reversed_again_is_no_surprise(s):
+    with system_access("test"):
+        entry = LedgerEntry.objects.filter(lot=s["lot_a"]).first()
+        common = {"lot": s["lot_a"], "account_id": entry.account_id, "posted_on": TODAY}
+        rows = LedgerEntry.objects
+        rows.create(
+            **common, kind=EntryKind.SPECIAL_ASSESSMENT, amount_cents=1000_00, description="Basin"
+        )
+        wrong = rows.create(
+            **common, kind=EntryKind.OTHER_CHARGE, amount_cents=900_00, description="Mistake"
+        )
+        assert rose(s["lot_a"], None)
+        rows.create(
+            **common,
+            kind=EntryKind.REVERSAL,
+            amount_cents=-900_00,
+            description="Taken back",
+            reverses=wrong,
+        )
+    assert not rose(s["lot_a"], None)
+
+
+def _name_in_the_disclosure(monkeypatch, user):
+    from operations import service_topups, vendor_onboarding
+    from operations.models import Vendor
+
+    vendor = Vendor.objects.create(name="PostGrid interest (demo)")
+    monkeypatch.setattr(service_topups, "vendors", lambda service: [vendor])
+    monkeypatch.setattr(
+        vendor_onboarding, "person_conflicted", lambda u, pk: u == user and pk == vendor.pk
+    )
+
+
+def test_an_interest_in_postgrid_recorded_later_stops_it(s, monkeypatch):
+    on(s)
+    monthly_run()
+    _name_in_the_disclosure(monkeypatch, s["board2"])
+    assert statement_autosend.run() == StatementRun.STOPPED
+    assert "conflict of interest" in the_run().reason and letters(s) == 0
+
+
+def test_an_interest_recorded_before_the_letters_go_stops_them(s, monkeypatch):
+    on(s)
+    assert go() == StatementRun.QUEUED
+    _name_in_the_disclosure(monkeypatch, s["board"])
+    run_sends(batch())
+    assert letters(s) == 0
+    assert "stopped" in statement_autosend.recent()[0][1]
+
+
+def test_paper_mail_does_not_ask_to_print_what_is_on_its_way(s, client, settings):
+    live(s, settings)
+    on(s)
+    assert go() == StatementRun.QUEUED
+    client.force_login(s["board"])
+    for _ in range(2):  # being sent, then sent
+        page = client.get(reverse("paper_mail")).content.decode()
+        assert "auto-statements-gone" in page and "print them and mark" not in page
+        run_sends(batch())
 
 
 def test_a_home_on_hold_is_held_back(s):

@@ -822,7 +822,10 @@ FIELDS: dict[str, dict[str, str]] = {
         "files": JSON_TEXT,
         "terms_sha256": K,
     },
-    "operations.OnboardingDecision": {"decision": K, "reason": TEXT, "version": K},
+    # The version is a hash of the vendor's record. It never matches the masked one, so a vendor
+    # waiting for its second approval starts again there; emptied, two approvals of one person
+    # would clash (#615).
+    "operations.OnboardingDecision": {"decision": K, "reason": TEXT, "version": HASH},
     "operations.CertificateCheck": {"points": K, "model_name": K},
     "operations.VendorConflict": {"note": TEXT},
     "operations.VendorRequirement": {"vendor_type": K, "item": K, "citation": K},
@@ -1219,7 +1222,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "ledger.StatementEmail": {"period": K},
     "ledger.CollectionLetter": {"kind": K},
     "ledger.CollectionHold": {"reason": K, "note": TEXT},
-    "ledger.CollectionAutoStep": {"step": K, "outcome": K, "reason": TEXT},
+    "ledger.CollectionAutoStep": {"step": K, "outcome": K, "reason": K},
     "ledger.ReserveComponent": {"name": K, "category": K, "quantity": K, "notes": TEXT},
     "ledger.ReservePlanSettings": {},
     "ledger.ReserveStudySnapshot": {"components": K, "next_items": K},

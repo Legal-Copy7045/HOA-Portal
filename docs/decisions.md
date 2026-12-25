@@ -4822,9 +4822,9 @@ Left as it is, on purpose:
 
 **Owner's request** (2026-12-22): asked whether these charges need to be coded in the accounting, then "Yes" to having the portal draft a coded invoice for the board to approve when a service's real monthly bill comes in; and "Can we pull in postgrid real bill?".
 
-**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From last month on, when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
+**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From the first month the association pays (D-SERVICE-TOPUPS; before 0.184.0, last month), when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
 
-**Never entered**: an estimate, a typed price, an open month, a month before the choice, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
+**Never entered**: an estimate, a typed price, an open month, a month before the first one the association pays, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
 
 **Who entered it**: the board member who chose the expense line, so another one approves it. If the vendor's conflict disclosure later names that member, or they leave the board, the portal stops until another one saves the choice (D65). A vendor added here waits for the board's approval like any other when Vendor onboarding is on (D-VENDOR-APPROVAL); its bills are entered after that. The invoice names no contract, so a contract never pre-approves it.
 
@@ -5070,7 +5070,7 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 
 **Only on a paid Gemini key**: an emailed file is read only once a board member has confirmed the key's plan (D-AI-PAID-KEY). Until then the switch can't be turned on and each form is filled in by hand. One exception, the same as for an upload: an insurance page or a PDF bank statement that a person opens themselves goes to the older readers, which may still read during the 14 days of D-AI-PAID-KEY-OLDER. Taking names out first was not chosen: a scan or a photo can't be cleaned before it is read, and the form needs the name and the home.
 
-**A paper of a member's own private matter**: once a file filed from an email is attached to a private agenda item about a board member, the library closes it to them, and so the whole email is closed to them too: its words often say what the file does. Any other email with the same file is closed too, and a copy they had opened.
+**A paper of a member's own private matter**: once a file filed from an email is attached to a private agenda item about a board member, the library closes it to them, and so the whole email is closed to them too: its words often say what the file does. Any other email with the same file is closed too, and a copy they had opened. The auditor, who reads no paper of an executive session, sees no email with one either.
 
 **A signed amendment ballot is not read by itself**: one the portal matched is its teller's alone; one it could not file but whose reference or QR code it can read stays in the Inbox with a note. Where Read documents is on, a late safety scan is followed by a second look for the reference before anything is read. Residual: a photo whose code can't be read, with no reference in the words, looks like any other file.
 
@@ -5169,7 +5169,7 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Accepting**: when the answer is only a general liability certificate, Gemini reads it, and the portal accepts it when every point is clear: a certificate of liability insurance, naming the vendor and the association, with the insurer, limit and end date the vendor typed, a limit of at least the board's minimum, a normal term, and no days without cover. Anything else waits for the board with the points listed. Once a person returned a form, the vendor's next answer to it is the board's too. The portal keeps the points, never what the file said.
 
-**Never read**: a W-9 (it holds a tax ID), and anything on a Gemini key that isn't confirmed as paid (D-AI-PAID-KEY).
+**Never read**: a W-9 (it holds a tax ID): a form that asked for one, or a certificate file whose own text shows one, goes to the board unread. A scanned W-9 sent in place of a certificate has no text to tell it by. Also never read: anything on a Gemini key that isn't confirmed as paid (D-AI-PAID-KEY).
 
 **Trade-offs**: a forged certificate that matches in every point is accepted, as it would be by a person comparing the same points; calling the insurer is the only real check. The approval of a certificate normally needs a second person; the board's approval of the automation stands in for it, for this one document of a vendor already approved.
 
@@ -5221,9 +5221,9 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Asked**: step 18: one approval instead of two on board letters, small corrections and charge-backs under an amount, and none on a standard payment plan.
 
-**Decision**: four automations, each off until the board turns it on under its own approval rule (`automation.one_approver`: another board member, with a fresh check). The board member who entered it may finish: a journal entry in the operating fund alone, a charge-back (each with the most one may be and the most in 30 days, for charge-backs per home), and the wording of a letter to one person or company, but not one to the writer, their home or a vendor they have an interest in. An entry that another page prepares (the year-end allowance, PostGrid's correction) still waits for a second board member. It always takes a fresh passkey or app check, is recorded and audited, and the board is emailed. The limits are asked again as it is saved, one at a time. A payment plan takes effect when prepared if it is within the total and number of payments, is paid monthly from about a month on with no later payment larger than the first, has no note, and no earlier plan on the account was missed, declined or canceled.
+**Decision**: four automations, each off until the board turns it on under its own approval rule (`automation.one_approver`: another board member, with a fresh check). The board member who entered it may finish: a journal entry in the operating fund alone, a charge-back (each with the most one may be and the most in 30 days, for charge-backs per home), and the wording of a letter to one person or company, but not one to the writer, their household, their home or a vendor they have an interest in, also when the name or street is written a little differently. An entry that another page prepares (the year-end allowance, PostGrid's correction) waits for a second board member, also later on its own page and when it is reversed. It always takes a fresh passkey or app check, is recorded and audited, and the board is emailed. The limits are asked again as it is saved, one at a time. A payment plan takes effect when prepared if it is within the total and number of payments, is paid monthly from about a month on with no later payment larger than the first, has no note, and no earlier plan on the account was missed, declined or canceled. The board is emailed each time.
 
-**Unchanged**: refunds, write-offs, settlements, the reserve fund, loans between funds, the Annual Board Letter, two reviewers on home changes, and own matters: nobody decides about their own home. The manager still decides nothing.
+**Unchanged**: refunds, write-offs, settlements, the reserve fund, loans between funds, the Annual Board Letter, two reviewers on home changes, and own matters: nobody decides about their own home. The manager still decides nothing, but may prepare a payment plan, and one within the board's terms then starts; the switch says so.
 
 **Trade-off**: this removes the second look on purpose, so a wrong small entry is seen afterwards, in the email and on the page, not before. The 30-day total keeps a large amount from being split.
 
@@ -5233,9 +5233,9 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Decision**: an automation the board turns on (off until then) with the most notices in a day, the amount above which a home is a person's, the most one letter may cost, and how old the bank information may be. The cited collection policy decides when a step is due. It can't be turned on before one collection notice went through PostGrid by a person's click.
 
-**No work where waiting is enough** (owner, 2026-12-25: lean toward automation and simplicity): a payment on its way, an unnamed deposit of what the home owes, a credit still to be made and a day with too many notices only delay the step. The page says why; My items asks nobody. Too many notices are spread over the next working days, the longest due first, instead of stopping them all. Late fees still stop above their limit, because charging only some homes would be unfair.
+**No work where waiting is enough** (owner, 2026-12-25: lean toward automation and simplicity): a payment on its way, an unnamed deposit of what the home owes, a credit still to be made and a day with too many notices only delay the step. The page says why; My items asks nobody. Too many notices are spread over the next working days, the longest due first, instead of stopping them all; one that can't go takes nobody's place. A late fee that still waits at the end of the next month is not charged by itself. Late fees still stop above their limit, because charging only some homes would be unfair.
 
-**Holds**: the portal knew plans and attorney cases, but not hardship, a dispute or a bankruptcy. The board or the manager can now hold a home, with a reason; only the board lifts it. A hold also stops notices by hand, the courtesy email and late fees, so nobody writes to that home by mistake. Interest goes on. It ends with a sale. Owners don't see it, and the audit record doesn't hold the reason.
+**Holds**: the portal knew plans and attorney cases, but not hardship, a dispute or a bankruptcy. The board or the manager can now hold a home, with a reason; only the board lifts it. A hold also stops notices by hand, the courtesy email and late fees, so nobody writes to that home by mistake. Interest goes on. A hold that stands is not replaced: the board lifts it first. It ends with a sale, except that a bankruptcy still keeps every statement and notice about the old balance from the former owner until the board lifts it on Collections. Owners don't see it, a board member on their own home included, and the audit record doesn't hold the reason.
 
 **Statements to a home on hold** (2026-12-25): the paper statement that mails itself is held back for a person. The monthly email the owner chose goes on, except in a bankruptcy.
 
@@ -5263,7 +5263,7 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Changing the words is drafting it yourself**: any draft a person made for that budget or meeting, even one canceled, makes the notice a person's.
 
-**Not included**: annual and special owners' meetings (68 Pa.C.S. § 5308 sets what their notice must say, and a flaw can undo the vote), the proposed budget, special assessments, a meeting only the manager put on the calendar, and one with no place or too few days left.
+**Not included**: annual and special owners' meetings (68 Pa.C.S. § 5308 sets what their notice must say, and a flaw can undo the vote), the proposed budget, special assessments, a meeting nobody on the board that day put on the calendar, and one with no place or too few days left.
 
 **All or nothing**: if the paper letters can't go, the emails don't either.
 
@@ -5322,6 +5322,8 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Naming the vendor**: every telling word of its name, or two words where the name has two, or the words of a line a person matched to that vendor before, when they say who was paid and no other vendor fits. One shared word ("Smith") waits for a person once. So does a line with other words beside the name: a transfer to somebody else can carry the vendor in its memo.
 
 **A payment recorded already**: a line also waits when a payment of that amount to the vendor is recorded and not seen at the bank, whatever its date, or when its check number is already used. Another vendor's recorded payment of the same amount doesn't hide a line that names this vendor, and the bank feed's own match leaves such a line.
+
+**Paid before the bill arrived** (a vendor that takes its money from the bank): a line already booked as an expense, naming the vendor, for the bill's amount within 45 days of its date counts as a possible duplicate wherever a bill is entered, so nothing enters or approves that bill by itself.
 
 **Another amount is never settled by itself here**: an ordinary bill is exact, so a difference is more likely a mistake. A vendor that charges for use has its own automation with a tolerance, and its exceptions are in the same list (`settle.OWN_MATCHERS`, `settle.MORE_ROWS`).
 
@@ -5384,6 +5386,17 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 **Never**, at any amount and also as the only board member: a bill whose vendor's disclosure names them, that pays their own expense claim, or whose vendor has their own name (its legal and trade names too) or email address. Such a bill waits for somebody else. A contract approved by somebody with an interest in its vendor doesn't pre-approve its bills with that approval.
 
 **Trade-off**: below the amount one person can enter and approve a bill. The mark, the email to the board and the Treasurer's monthly register show it. A bill split in two isn't caught by the amount.
+
+## D-CHILD-ENV. One way to start another program with its own environment (2026-12-25)
+
+0.178.0, 0.179.2 and 0.183.0 each lost a CI run of about 50 minutes to one cause: code or a test started a second Python with a small environment, and the Python on one of the owner's test computers cannot start without `LD_LIBRARY_PATH` (D160). It worked everywhere else, so nobody saw it before CI, and each place was mended alone.
+
+**Choices**:
+- *One helper* (`core/child_env.py`) gives a child what it is handed plus that one variable, and nothing else of this process. The readers of uploaded files still get none of the portal's settings or keys. New for them: the folder of the running Python's own library is added when the variable is not set, a fixed path and no secret.
+- *The guard reads the source* and asks it of every start with an environment of its own, also a shell script's, since a script may start Python further on. What it can't follow, it names. Test files from before the helper are listed there with their number of starts, which may only go down: they pass on the stand-in, and move to the helper in a later release.
+- *A stand-in for that Python*, asked for with `HOA_RUNNER_PYTHON=1`, not always on: it is for a person or a release looking for this fault, and the usual runs stay as they were.
+
+**Not chosen**: changing the owner's test computer, which stays his to decide.
 
 ## D-PRACTICE-YEAR. What the practice first year found (2026-12-25)
 

@@ -111,6 +111,27 @@ def test_a_services_top_ups_teach_nothing(w, monkeypatch):
     assert learned_rules.learn() == 0
 
 
+@pytest.mark.parametrize("what", ["top_up", "ended"])
+def test_words_after_the_first_three_count_too(w, monkeypatch, what):
+    """A learned rule holds three words; a top-up's or an ended rule may hold later ones."""
+    allow(w)
+    words = f"{NAME} AUTOPAY"
+    coded(w, text=f"ACH {words}")
+    if what == "top_up":
+        monkeypatch.setattr(learned_rules, "_top_ups", lambda: [words])
+    else:
+        r = coding.save_rule(
+            name="Electric",
+            contains=words,
+            sign="out",
+            category=_cat("utilities"),
+            apply_now=False,
+            actor=w["board"],
+        )
+        coding.end_rule(r, actor=w["board"])
+    assert learned_rules.learn() == 0
+
+
 def test_money_a_person_put_in_the_other_fund_teaches_nothing(w):
     allow(w)
     for day in (3, 10, 17):

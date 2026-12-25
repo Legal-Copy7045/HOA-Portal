@@ -317,3 +317,27 @@ def test_the_meetings_page_says_when_the_portal_will_not_send(n):
     assert "will leave the notice to you" in notice_auto.meeting_words(nowhere)
     late = meeting(n, days=3)
     assert "fewer days are left" in notice_auto.meeting_words(late)
+
+
+def test_an_interest_in_postgrid_recorded_later_stops_a_notice(n, monkeypatch):
+    """The approval of somebody PostGrid's disclosure names since: no email goes
+    without its letter either."""
+    monkeypatch.setattr("comms.auto_mail.interested", lambda state: True)
+    on(n)
+    meeting(n)
+    notice_auto.run()
+    assert not comms()
+    assert "conflict of interest" in runs()[0].reason
+
+
+def test_a_meeting_called_by_somebody_who_left_the_board_since_still_goes(n):
+    from community.models import BoardSeat
+
+    on(n)
+    m = meeting(n)
+    Meeting = type(m)
+    Meeting.objects.filter(pk=m.pk).update(created_at=timezone.now() - datetime.timedelta(days=30))
+    seats = BoardSeat.objects.unscoped("t").filter(person__user=n["board"])
+    seats.update(ended_on=TODAY() - datetime.timedelta(days=1), end_reason="resigned")
+    assert notice_auto.called_by_board(Meeting.objects.get(pk=m.pk))
+    assert notice_auto.run() == 1

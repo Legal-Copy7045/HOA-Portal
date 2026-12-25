@@ -70,10 +70,10 @@ REVIEWED: dict[str, tuple[int, str]] = {
         "who entered a contract may finish it alone",
     ),
     "operations/onboarding_views.py": (1, "words beside the Approve button"),
-    "operations/payout_views.py": (2, "the one who claimed withdraws, a claim or a request"),
     "operations/request_views.py": (2, "an owner's own request"),
     "templates/accounts/board/recovery.html": (2, "words; the refusal decides the button"),
     "templates/accounts/suspended_logins.html": (1, "Withdraw instead of Decline"),
+    "templates/arc/_appeal.html": (1, "words: a co-owner reads that an owner of the home sent it"),
     "templates/community/my_lot.html": (1, "the one who asked withdraws"),
     "templates/community/person_detail.html": (
         2,

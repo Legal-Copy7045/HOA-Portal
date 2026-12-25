@@ -825,7 +825,8 @@ def lot_ledger(request, pk):
             },
             "own_matter": own,
             "own_note": conflicts.note_for(lot, request.user),
-            "hold": collection_holds.in_force(lot.pk),
+            # On one's own home it stays unseen, as for every owner.
+            "hold": None if own else collection_holds.in_force(lot.pk),
             "hold_reasons": HoldReason.choices,
             "can_hold": policy.can(request.user, collection_holds.PLACE) and not own,
             "can_lift": policy.can(request.user, collection_holds.LIFT) and not own,
@@ -959,10 +960,15 @@ def lot_ledger_action(request, pk, action):
             "On hold: no reminder, notice or late fee goes to this home until the board lifts it.",
         )
     elif action == "lifthold":
+        former = request.POST.get("former", "")  # a former owner's account, from Collections
         _flash(
             request,
             lambda: collection_holds.lift(
-                lot, note=request.POST.get("note", ""), actor=actor, request=request
+                lot,
+                note=request.POST.get("note", ""),
+                actor=actor,
+                request=request,
+                former=int(former) if former.isdecimal() else None,
             ),
             "The hold is lifted.",
         )
@@ -1346,6 +1352,8 @@ def collections(request):
         if t is not None:
             t.may_take = cp.may_take(request.user, t)
             t.auto_taking, t.auto_waits = notes.get(lot.pk, (False, ""))
+            if t.hold is not None:
+                _hide_own_hold(t, conflicts.is_own(request.user, lot))
         delinquent.append((lot, bal, services.aging_columns(a), t))
     cases = list(CollectionCase.objects.for_user(request.user).select_related("lot"))
     page = paginate(request, delinquent, COLLECTIONS_PAGE_SIZE)
@@ -1384,6 +1392,7 @@ def collections(request):
             **_carried_context(request),
             # Owner 2026-12-02: former owners still owing on their old account.
             "former_rows": _former_rows(request.user),
+            "can_lift": policy.can(request.user, collection_holds.LIFT),
         },
     )
 
@@ -1460,24 +1469,33 @@ def collection_detail(request, pk):
             and not own["own_matter"]
             and policy.can(request.user, "collections.manage")
             and policy.can(request.user, "mail.print")
-            and not sold,
+            and not sold
+            and collection_holds.in_force(case.lot_id) is None,
             # A reprint is addressed to today's owners, so it is refused once sold (#490).
             "can_reprint": can_collect and not sold,
             "action_url_name": "collection_action",
             # 0.55.0: the packet for counsel and the policy's next step.
             "can_packet": policy.can(request.user, "collections.refer") and not own["own_matter"],
-            "policy_step": _policy_step(case),
+            "policy_step": _policy_step(case, own["own_matter"]),
             **_case_plan(request, case, own["own_matter"]),
         },
     )
 
 
-def _policy_step(case):
+def _policy_step(case, own_matter: bool):
     from ledger import collection_policy as cp
 
     if case.state == "closed" or not cp.active():
         return None
-    return cp.timeline(case.lot, case=case)
+    t = cp.timeline(case.lot, case=case)
+    _hide_own_hold(t, own_matter)
+    return t
+
+
+def _hide_own_hold(t, own_matter: bool) -> None:
+    """Why one's own home is on hold is not theirs to see, as for every owner."""
+    if own_matter and t.hold is not None:
+        t.status = "Paused"
 
 
 def _case_plan(request, case, own_matter: bool) -> dict:

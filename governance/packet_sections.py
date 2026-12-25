@@ -364,12 +364,11 @@ def _reserves(item, ctx):
 @details("govcal:records_retention", "records_retention", "records_disposal")
 def _retention(item, ctx):
     from documents import retention
-    from documents.models import Document
     from documents.own_matters import withheld_as_own_matter
 
     due = retention.due(ctx.as_of)
     visible = set(
-        Document.objects.for_user(ctx.actor, own_matters=True)
+        library(ctx.actor, own_matters=True)
         .filter(pk__in={d.document.pk for d in due})
         .values_list("pk", flat=True)
     )
@@ -748,7 +747,6 @@ def recused_members(meeting) -> dict:
     own matter (D65) is on this meeting's agenda, and the manager whose own a
     private item is, as the item's page has it (0.179.6): they get their own copy
     without those items' details (coordinator's decision, 0.90.0)."""
-    from core import sole_board
     from governance import agenda
 
     # The items the meeting's agenda lists, tabled ones it ended with too
@@ -756,9 +754,9 @@ def recused_members(meeting) -> dict:
     items = [r["item"] for r in agenda.numbered(meeting, board=True) if r["item"] is not None]
     out: dict = {}
     for person in agenda.serving_people():
-        if person.user_id is None or sole_board.applies(person.user):
-            continue  # a sole board member reads all, also when the portal rebuilds (D177)
-        own = {item.pk for item in items if agenda._is_own(person, item)}
+        if person.user_id is None:
+            continue
+        own = {item.pk for item in items if agenda.is_own_item(person.user, item)}
         if own:
             out[person.user] = own
     serving = {p.user for p in agenda.serving_people() if p.user_id is not None}
@@ -781,17 +779,37 @@ def _head(item, ctx) -> list:
     return out
 
 
+def library(actor, *, own_matters: bool = False):
+    """The library documents whoever makes a packet may put in it: a person's own, and for
+    one the portal builds (D-MEETING-PREP) all but the copies made for one reader. Who may
+    read the packet is judged as for any other."""
+    from core.policy import SYSTEM
+    from documents.models import (
+        Document,
+        auditor_packet_document_ids,
+        recused_copy_document_ids,
+        signed_copies,
+    )
+
+    if actor is not SYSTEM:
+        return Document.objects.for_user(actor, own_matters=own_matters)
+    found = Document.objects.unscoped("the portal builds the board's packet")
+    for hidden in (auditor_packet_document_ids(), recused_copy_document_ids(None)):
+        found = found.exclude(pk__in=hidden).exclude(pk__in=signed_copies(hidden))
+    return found
+
+
 def item_documents(item, ctx) -> list:
     """The documents the board added to this item, as this packet may hold
     them: current, not archived; the owner packet only owner-wide ones."""
-    from documents.models import Document, Visibility
+    from documents.models import Visibility
     from governance.models_agenda import AgendaItem
 
     ids = AgendaItem.documents.through.objects.filter(agendaitem_id=item.pk).values_list(
         "document_id", flat=True
     )
     # Whoever makes the packet: the copy of a member whose own matter the item is leaves it out.
-    docs = Document.objects.for_user(ctx.actor, own_matters=True).filter(
+    docs = library(ctx.actor, own_matters=True).filter(
         pk__in=list(ids), archived=False, current_version__isnull=False
     )
     if ctx.owner:

@@ -102,8 +102,10 @@ def attachment_choices(user, variant: str, *, own_matters: bool = False):
     owner-wide (owner packet) or owner-wide and board-only (board packet).
     Never lot or committee documents, and never other packets. ``own_matters``: a rebuild
     keeps the first build's choices, also what is withheld from its builder since (#606)."""
+    from governance.packet_sections import library
+
     return (
-        Document.objects.for_user(user, own_matters=own_matters)
+        library(user, own_matters=own_matters)
         .filter(
             archived=False,
             current_version__isnull=False,
@@ -951,6 +953,7 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
     builder, attachments and minutes), which makes their copy and hides the
     full packet from them. ``made_private``: an item was just made private, so a copy
     someone already has can still hold it. Whether it rebuilt."""
+    from core import sole_board
     from governance import packet_sections
 
     latest = MeetingPacket.objects.filter(
@@ -962,7 +965,13 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
     meeting = Meeting.objects.get(pk=meeting_id)
     if meeting.status == MeetingStatus.CANCELLED:
         return False
-    recused = packet_sections.recused_members(meeting)
+    # A sole board member reads all (D177): nothing is made again for them alone. Whoever joins
+    # them ends that, so a build and the minutes still record whose own matter it is.
+    recused = {
+        user: ids
+        for user, ids in packet_sections.recused_members(meeting).items()
+        if not sole_board.applies(user)
+    }
     copies = MeetingPacket.objects.filter(
         meeting=meeting, variant=PacketVariant.RECUSED, built_at__gte=latest.built_at
     )

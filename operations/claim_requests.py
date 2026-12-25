@@ -163,8 +163,7 @@ def submit(rows: list[dict], *, startup: bool = False, actor, request=None):
 
 def withdraw(req, *, actor, request=None) -> None:
     """Every item that still waits."""
-    if req.submitted_by_id != actor.pk:
-        raise ReimbursementError("Only the person who submitted the claim can withdraw it.")
+    rb.refuse_withdrawal(actor, req)
     with transaction.atomic():
         waiting = _locked(req, "awaiting")
         if not waiting:
@@ -383,7 +382,8 @@ def undo_credit(req, *, credit_id, reason: str, actor, request=None) -> None:
     claims = items(req)
     now = standing_credits(req)
     account = now[0].choice.account if now else None
-    claim_credit.require_may(actor, claims[0], account, "undo_credit", request)
+    since = claim_credit.undo_since(now[0], actor) if now else None
+    claim_credit.require_may(actor, claims[0], account, "undo_credit", request, since)
     with transaction.atomic():
         lock(ReimbursementClaim, *[c.pk for c in claims])
         rows = standing_credits(req)
@@ -446,9 +446,7 @@ def credit_page(req, claims, states: dict, st: dict, user) -> dict:
             "credited_by": rows[0].credited_by,
             "created_at": rows[0].created_at,
         }
-        out["may_undo"] = can(user, "reimbursement.pay") and not claim_credit.refusal(
-            user, claims[0], rows[0].choice.account
-        )
+        out.update(claim_credit.undo_page(user, claims[0], rows[0]))
     approved = [c for c in claims if states[c.pk]["status"] == "approved"]
     if st["status"] != "approved" or not approved:
         return out

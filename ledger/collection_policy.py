@@ -66,6 +66,10 @@ class CollectionPolicyError(ValueError):
     """A refusal the page shows."""
 
 
+class MailNotTaken(CollectionPolicyError):
+    """The mail service took none of the reminder's emails: try again later."""
+
+
 def active() -> bool:
     """The board has recorded a policy (the first notice's days)."""
     return rule(STEP_RULES[FIRST]) is not None
@@ -593,7 +597,7 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
         )
     taken = send_courtesy_email(lot, emails, owed, today)
     if not taken:
-        raise CollectionPolicyError(
+        raise MailNotTaken(
             "The mail service did not take the reminder, so it is not recorded: try again later."
         )
     record_event(

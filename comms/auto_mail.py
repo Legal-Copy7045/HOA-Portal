@@ -29,6 +29,11 @@ def live_wanted() -> bool:
     return environment.is_production()
 
 
+def test_key() -> bool:
+    """PostGrid holds a key that mails nothing where real letters are due."""
+    return bool(print_mail.configured()[0] and print_mail.test_mode() and live_wanted())
+
+
 def service_problem() -> str:
     """Why nothing can be mailed through PostGrid now, or ""."""
     if not print_mail.feature_on():
@@ -40,7 +45,7 @@ def service_problem() -> str:
     ok, _why = print_mail.configured()
     if not ok:
         return "PostGrid isn't connected"
-    if print_mail.test_mode() and live_wanted():
+    if test_key():
         return "PostGrid has a test key, which mails nothing"
     return ""
 
@@ -59,6 +64,31 @@ def refuse_own(actor, action: str, request) -> None:
         service_topups._refuse_own(actor, "postgrid", action, request)
     except service_topups.TopUpError as exc:
         raise standing.StandingError(str(exc)) from exc
+
+
+def interested(state) -> bool:
+    """D65: somebody whose approval it is was named in PostGrid's disclosure since."""
+    from operations import service_topups
+    from operations.vendor_onboarding import person_conflicted
+
+    return any(
+        person_conflicted(user, vendor.pk)
+        for vendor in service_topups.vendors("postgrid")
+        for user in state.people
+    )
+
+
+def problem(state) -> str:
+    """Why nothing is prepared under this approval now, or "": asked before anything is
+    drafted, so that the email never goes without its letter."""
+    if why := service_problem():
+        return why
+    if interested(state):
+        return (
+            "a board member who approved the automatic mailing has a conflict of interest "
+            "with PostGrid now, so others need to approve it"
+        )
+    return ""
 
 
 def cost(mailing, most: int) -> int:

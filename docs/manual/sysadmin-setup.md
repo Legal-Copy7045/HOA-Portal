@@ -440,7 +440,7 @@ Urgent alerts, dues reminders and payment messages as texts to people who confir
 1. The association's Twilio account and a sending number that US carriers accept: an ordinary US number needs Twilio's **A2P 10DLC** registration, a toll-free number needs Twilio's toll-free verification. The portal does not check this; Twilio's console guides you through it. When it asks for the privacy policy and the terms, give your portal's address followed by `/texting/`: that page opens without signing in, before texts are switched on. Set the **Sign-in help contact** (Community settings) first, so the page says who to ask.
 2. Keys and connections → **Text messages (Twilio)**: **Account SID** (AC + 32 hex), **Auth token**, **Sending number** (+1... form), and optionally **Send the test text to** your own mobile (used for the test only, never saved). With Twilio's test credentials nothing is delivered.
 3. A board member: Features → **Urgent text messages**. The board sends urgent texts from the announcement form (Urgent texts).
-4. If a step is missing, the **Text messages** card on My profile says so: a sysadmin gets a link to the Twilio details, a board member reads who can set them, and a sysadmin with no home here, no board seat and no manager role reads that this login has no choices.
+4. Once the feature is on, the **Text messages** card shows on My profile, and says if a step is missing: a sysadmin gets a link to the Twilio details, a board member reads who can set them, and a sysadmin with no home here, no board seat and no manager role reads that this login has no choices.
 5. My profile then shows the sending number with **Add to contacts**: a contact card with the association's name, logo, the number, the portal's address and the board's email (the first email address in the Sign-in help contact, else in the letters' contact line).
 
 ### 5.10 Push notification keys (VAPID)
@@ -764,7 +764,7 @@ Tasks with their own page (marked "…") ask for a **fresh passkey or authentica
 
 Replaces the portal's database and files with a backup point you choose (`local:<stamp>` or `offsite:<stamp>`, from the list).
 
-1. A safety backup of the portal as it is now is taken first (kept, not cleaned up).
+1. A safety backup of the portal as it is now is taken first (kept, not cleaned up). It goes off-site too when it can; the copy on the server is enough to go on.
 2. The portal stops; the database and files are replaced; it is brought up to the installed release; it starts again. Several minutes without the portal.
 3. Everything entered after that backup is no longer in the portal (it stays in the safety backup). Logins and authenticators are the ones in the backup; everyone signs in again; Keys and connections values go back to what they were.
 4. If anything fails, the server puts the safety backup back.
@@ -785,7 +785,7 @@ Not in the kit, on purpose: the Django secret key, the database passwords and th
 
 Kits made from 0.53.0 on state the ids (one-way fingerprints, never the keys) of the backup key, the key-encryption key and the off-site endpoint's host; older kits still open.
 
-**Restore from a recovery kit** (only on a new server): install with the one-time command, sign in, System administration → Recovery kit → **Restore from a recovery kit**: **Recovery kit file**, **Its passphrase**, **Type RESTORE to confirm**, then **Restore the keys** (a fresh check; a board member who did not ask approves, or you alone while setup mode is on). The task's page shows **What it would replace**: each key id on this server now and from the kit. It is refused on a server whose setup is complete ("Restore from a recovery kit is only for a new server, before its setup is complete"), so a kit cannot replace the keys of a working portal. Then **Restore from a backup** with the newest off-site backup. Full procedure: [docs/disaster-recovery.md](../disaster-recovery.md).
+**Restore from a recovery kit** (only on a new server): install with the one-time command, sign in, System administration → Recovery kit → **Restore from a recovery kit**: **Recovery kit file**, **Its passphrase**, **Type RESTORE to confirm**, then **Restore the keys** (a fresh check; a board member who did not ask approves, or you alone while setup mode is on). The task's page shows **What it would replace**: each key id on this server now and from the kit. It is refused on a server whose setup is complete ("Restore from a recovery kit is only for a new server, before its setup is complete"), so a kit cannot replace the keys of a working portal. Then **Restore from a backup** with the newest off-site backup made before the server was lost. Full procedure: [docs/disaster-recovery.md](../disaster-recovery.md).
 
 System administration and My items say when the kit is out of date.
 
@@ -840,7 +840,7 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 | **Repair the update agent** / **Repair the health check timer** (System administration → Repair) | Re-installs either one; when the agent is stopped, the health timer picks the request up. | Confirm |
 | **Reseed with demo data** (Site settings → Demo data; test portals only) | Replaces everything with a fictional dataset after a backup; real logins are kept. | Type **RESEED** |
 
-**When someone is using the portal** (D-BUSY): Restart the server, Restart the portal and Install now say how many people used the portal in the last 10 minutes, what type of member each is (board member, manager, committee member, owner, tenant and so on; never a name) and whether a live meeting is in progress. To go ahead anyway, check the box above the button; to spare them, choose tonight. If more people arrive after you opened the page, it asks once more. You are not counted yourself, and the page says when you are also signed in on another phone or computer. A page left open that only refreshes itself does not count as use. Restarts and updates scheduled for tonight go ahead without asking.
+**When someone is using the portal** (D-BUSY): Restart the server, Restart the portal and Install now say how many people used the portal in the last 10 minutes, what type of member each is (board member, manager, committee member, owner, tenant and so on; never a name) and whether a live meeting is in progress. To go ahead anyway, check the box above the button; to spare them, choose tonight (Restart the server, Install now) or come back at a quieter time (Restart the portal). If more people arrive after you opened the page, it asks once more. You are not counted yourself, and the page says when you are also signed in on another phone or computer. A page left open that only refreshes itself does not count as use. Restarts and updates scheduled for tonight go ahead without asking.
 
 ### 8.8 Updates and release notes (D25, D38, D141)
 

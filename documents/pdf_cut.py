@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import io
 import logging
-import os
 import re
 import subprocess  # nosec B404 - one fixed command, no shell
 import sys
@@ -32,6 +31,7 @@ def first_pages(data: bytes, pages: int) -> bytes | None:
     """The file itself when it has at most ``pages`` pages, else a copy of
     the first ones. None when its pages can't be counted or cut: the caller
     then doesn't send it."""
+    from core.child_env import loader_env
     from core.pdf_reader import shut_out_children
 
     if not _one.acquire(timeout=2 * SECONDS):
@@ -45,7 +45,7 @@ def first_pages(data: bytes, pages: int) -> bytes | None:
             stderr=subprocess.DEVNULL,
             timeout=SECONDS,
             check=False,
-            env=_env(),
+            env=loader_env(),  # none of the portal's settings or keys
         )
     except (subprocess.TimeoutExpired, OSError) as exc:
         logging.getLogger(__name__).warning("pdf not cut", extra={"exc_type": type(exc).__name__})
@@ -55,13 +55,6 @@ def first_pages(data: bytes, pages: int) -> bytes | None:
     if done.returncode == SHORT_ENOUGH:
         return data
     return done.stdout if done.returncode == 0 and done.stdout else None
-
-
-def _env() -> dict[str, str]:
-    """Nothing of the portal's settings or keys; only where this Python's own
-    library is, which some builds need to start at all."""
-    path = os.environ.get("LD_LIBRARY_PATH")
-    return {"LD_LIBRARY_PATH": path} if path else {}
 
 
 def _names(content: bytes) -> set[bytes]:

@@ -45,7 +45,7 @@ def test_a_passed_test_counts_for_a_quarter_and_a_little(backups):
     assert "Recovery test: passed" in dr_test.recent()[0][1]
 
 
-@pytest.mark.parametrize("days,outcome", [(101, "passed"), (3, "failed")])
+@pytest.mark.parametrize("days,outcome", [(100.01, "passed"), (3, "failed")])
 def test_a_late_or_failed_test_doesnt(backups, days, outcome):
     recovery_test(days, outcome)
     allow()

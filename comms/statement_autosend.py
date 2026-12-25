@@ -243,8 +243,7 @@ def run(today: datetime.date | None = None) -> str:
         return "nothing"
     row = approval.approval
     try:
-        problem = auto_mail.service_problem()
-        if problem:
+        if problem := auto_mail.problem(approval):
             raise Stopped(problem)
         if not row.category.active:
             raise Stopped("its expense line is no longer used")
@@ -355,12 +354,27 @@ def _went(row: StatementRun) -> str:
     return f"{words}; {held} held back" if held else words
 
 
-def panel(waiting: bool) -> dict:
-    """For Paper mail (``waiting``: a statement batch isn't mailed yet): whether it is
-    on, what stopped, and whether the portal is about to mail the batch."""
+def _gone(batch) -> bool:
+    """This period's ``batch`` was mailed, or the portal handed it to PostGrid and the send
+    hasn't failed: nobody prints it."""
+    if batch is None:
+        return False
+    if papermail.closing_event(batch) is not None:  # one marked not sent is no batch
+        return True
+    row = _run_of(batch.statement_period)
+    if row is None or row.outcome != StatementRun.QUEUED or row.mailing_id != batch.pk:
+        return False
+    end = service_send.end_step(row.send)
+    return end is None or end.kind != ServiceSendStep.FAILED
+
+
+def panel(waiting: bool, batch=None) -> dict:
+    """For Paper mail (``waiting``: a statement batch isn't mailed yet; ``batch``: this
+    period's): whether it is on, what stopped, and whether the portal is about to mail it."""
     on = standing.shown(STATEMENTS)
     return {
         "on": on,
         "trouble": trouble() if waiting else None,
         "taking": bool(waiting and on and _takes(paper_statements.current())),
+        "gone": _gone(batch),
     }

@@ -39,6 +39,7 @@ from core import conflicts
 from core.locks import lock
 from core.money import format_cents
 from core.policy import can, require
+from core.scoping import system_access
 from ledger.books import funds, periods
 from ledger.books.models import Fund
 from ledger.models_adjustments import (
@@ -52,6 +53,7 @@ from ledger.models_adjustments import (
 JOURNAL_NAME = "Adjusting entries"
 ACTION = "books.journal_approve"
 MAX_LINES = 20
+REPEAT_MINUTES = 5  # the same entry again within this is a form sent twice
 FILE_LABEL = "Journal entry"
 
 RULE = "books.adjustment"  # its approval rule (D181, core.approval_rules)
@@ -285,6 +287,30 @@ def small(total_cents: int, lines) -> bool:
     return one_approver.journal(total_cents, {ln.fund for ln in lines})
 
 
+def _allowance_words(reason: str) -> bool:
+    from ledger.books import allowance
+
+    return reason.startswith(allowance._reason_start("").rstrip(": "))
+
+
+def _from_a_page(entry) -> bool:
+    """Whether another page prepared the entry (the year-end allowance, PostGrid's
+    bill), or the one it reverses: a second board member approves it."""
+    from comms.models import PostGridTrueUp
+
+    if entry.reverses_id and _from_a_page(entry.reverses):
+        return True
+    if _allowance_words(entry.reason):
+        return True
+    with system_access("journal entry: whether PostGrid's bill prepared it"):
+        return PostGridTrueUp.objects.filter(journal_entry_id=entry.pk).exists()
+
+
+def small_entry(entry) -> bool:
+    """Whether the board member who entered it may finish it alone (D-ONE-APPROVER)."""
+    return small(entry.total_cents, list(entry.lines.all())) and not _from_a_page(entry)
+
+
 def _refuse_date(day: datetime.date | None) -> None:
     start = funds.books_start()
     if start is None:
@@ -298,6 +324,20 @@ def _refuse_date(day: datetime.date | None) -> None:
     if day > timezone.localdate():
         raise JournalError("An entry cannot be dated in the future.")
     periods.refuse_closed(day, error=JournalError, what="The entry's date")
+
+
+def _refuse_repeat(actor, **same) -> None:
+    """A form sent twice makes one entry: a small one is in the books at once, with nobody
+    else to notice the second (D-ONE-APPROVER)."""
+    lock(JournalEntry, f"typed:{actor.pk}")
+    since = timezone.now() - datetime.timedelta(minutes=REPEAT_MINUTES)
+    before = JournalEntry.objects.filter(entered_by=actor, entered_at__gte=since, **same)
+    for entry in before.order_by("-pk")[:5]:
+        if status(entry) in ("waiting", Outcome.APPROVED):
+            raise JournalError(
+                f"You just saved this entry as {entry.number}. If you need another one like it, "
+                "say in the reason how it differs."
+            )
 
 
 def enter(
@@ -329,10 +369,12 @@ def enter(
         lines = _clean_lines(lines)
     kinds = _claim_accounts(lines, actor=actor, request=request) if reverses is None else {}
     total = sum(x.debit_cents for x in lines)
-    alone = can(actor, ACTION) and approval_rules.alone(
-        RULE, actor, request, within_limit=typed and small(total, lines)
-    )
+    prepared = _allowance_words(reason) or (reverses is not None and _from_a_page(reverses))
+    fits = typed and not prepared and small(total, lines)
+    alone = can(actor, ACTION) and approval_rules.alone(RULE, actor, request, within_limit=fits)
     with transaction.atomic():
+        if typed and reverses is None:
+            _refuse_repeat(actor, entry_on=entry_on, reason=reason, basis=basis, total_cents=total)
         if reverses is not None:
             # Append-only: an advisory lock, never a row lock (core.locks).
             lock(JournalEntry, reverses.pk)
@@ -452,9 +494,8 @@ def _decide(entry, outcome, note, actor, request, *, alone="") -> JournalDecisio
         if alone == approval_rules.BASIS_STANDING:
             from operations import one_approver
 
-            lines = list(entry.lines.all())
             one_approver.still_within(
-                one_approver.ONE_JOURNAL, lambda: small(entry.total_cents, lines), JournalError
+                one_approver.ONE_JOURNAL, lambda: small_entry(entry), JournalError
             )
         if outcome == Outcome.APPROVED:
             _refuse_date(entry.entry_on)
@@ -505,7 +546,7 @@ def approve(entry: JournalEntry, *, note: str = "", actor, request=None) -> Jour
             words="A different board member must approve an entry you entered.",
             error=JournalError,
             started_at=entry.entered_at,
-            within_limit=small(entry.total_cents, entry.lines.all()),
+            within_limit=small_entry(entry),
         )
     if not alone:  # an entry's only own matter is who entered it, checked above
         conflicts.refuse(

@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-c2h566",
- "reviewed_commit": "70b9a00dc1f6530102346937dfaa1ddab1e5c929",
- "reviewed_at": "2026-12-25 03:06 UTC",
- "reviewer": "stand-in",
+ "reviewed_commit": "21aa083d8cb799b7878c0b6aa30c35708eade7b6",
+ "reviewed_at": "2026-12-25 12:24 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -86,6 +86,151 @@
    "line": 69,
    "outcome": "fixed",
    "note": "4a748272"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "The annual letter's \"Credits to owners' accounts\" counts expense claims paid back as credits, and counts an undone credit too",
+   "file": "governance/letter_facts.py",
+   "line": 905,
+   "outcome": "fixed",
+   "note": "The letter leaves out claims paid back as credits and credits taken back within the year; tested"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "info",
+   "title": "A check for a request with several items reads as reconciled only by its first item's payment",
+   "file": "operations/vendor_checks.py",
+   "line": 407,
+   "outcome": "catch-up",
+   "note": "Low or informational, older than this release or only for signed-in board members",
+   "issue": "#742"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A former owner's read-only login can still withdraw an expense claim",
+   "file": "operations/reimbursements.py",
+   "line": 359,
+   "outcome": "fixed",
+   "note": "A former owner's read-only login withdraws nothing, one claim or a request; tested"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A bank transfer can be recorded for a claim or request whose printed check is still outstanding, so it can be paid twice",
+   "file": "operations/reimbursements.py",
+   "line": 724,
+   "outcome": "fixed",
+   "note": "No bank transfer while a printed check is not recorded, for a claim or a request; tested"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "A board member who shares the claimant's home can approve and pay the claim alone, though the portal treats a shared home as an own matter elsewhere",
+   "file": "operations/reimbursements.py",
+   "line": 386,
+   "outcome": "catch-up",
+   "note": "Low or informational, older than this release or only for signed-in board members",
+   "issue": "#742"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "One request can hold a web thread and an open database transaction for up to 50 one-by-one malware scans",
+   "file": "operations/claim_requests.py",
+   "line": 116,
+   "outcome": "catch-up",
+   "note": "Low or informational, older than this release or only for signed-in board members",
+   "issue": "#742"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Items of a request that already had two approvals are flagged 'just under the two-approval limit'",
+   "file": "ledger/anomalies.py",
+   "line": 472,
+   "outcome": "fixed",
+   "note": "Claims that had two approvals are left out of the just-under rule; tested"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A credit made under the 'waited N days' fallback cannot be undone by the board member who made it, and the page does not say why",
+   "file": "operations/claim_credit.py",
+   "line": 405,
+   "outcome": "fixed",
+   "note": "Whoever made the credit may undo it, and the page says who may; tested"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "On a masked test copy, a waiting credit to a home with several owners silently lapses",
+   "file": "core/maskcopy_fields.py",
+   "line": 785,
+   "outcome": "fixed",
+   "note": "The agreement to a shared account is a field of its own; tested"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A claim credited to a homeowner account is reported as a vendor payment by the anomaly checks",
+   "file": "ledger/anomalies.py",
+   "line": 391,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Credits, which move no cash, are left out of the vendor payment checks; tested"
+   ],
+   "note": "Every vendor payment check leaves out credits, which move no cash; tested"
+  },
+  {
+   "id": "FIX-001",
+   "severity": "low",
+   "title": "The way out of a destroyed check emails the claimant that they were paid, and nothing corrects it",
+   "file": "operations/reimbursements.py",
+   "line": 721,
+   "outcome": "catch-up",
+   "note": "An email only; older than this release",
+   "issue": "#742"
+  },
+  {
+   "id": "FIX-002",
+   "severity": "low",
+   "title": "Whoever made a credit may undo it past the chosen office even when nothing had waited",
+   "file": "operations/claim_credit.py",
+   "line": 398,
+   "outcome": "fixed",
+   "note": "Only for a credit made after the chosen office let it wait; tested"
+  },
+  {
+   "id": "FIX-003",
+   "severity": "info",
+   "title": "The transfer refusal tells the manager to void a check, which only the board may do, and the page offers the form anyway",
+   "file": "operations/reimbursements.py",
+   "line": 721,
+   "outcome": "catch-up",
+   "note": "The words are fixed; hiding the form is left",
+   "issue": "#742"
+  },
+  {
+   "id": "FIX-004",
+   "severity": "info",
+   "title": "A credit moved to another account after its year was closed still counts in two annual letters",
+   "file": "governance/letter_facts.py",
+   "line": 910,
+   "outcome": "catch-up",
+   "note": "Older than this release, informational",
+   "issue": "#742"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "An automatic packet can offer an outdated text of the live minutes for approval",
+   "file": "governance/meeting_prep.py",
+   "line": 223,
+   "outcome": "catch-up",
+   "note": "0.187.0's own code, not an expense claim; needs minutes sent twice, corrected in between and a packet built before the majority approves; the board sees and corrects the text",
+   "issue": "#742"
   }
  ]
 }

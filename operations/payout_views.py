@@ -256,7 +256,7 @@ def reimbursement_detail(request, pk):
             else [],
             "own_claim_words": rb.own_claim_words(user) if own["own_matter"] else "",
             "clean_receipt": rb.has_clean_receipt(claim),
-            "can_withdraw": st["status"] == "awaiting" and claim.submitted_by_id == user.pk,
+            "can_withdraw": st["status"] == "awaiting" and rb.may_withdraw(user, claim),
             "can_pay": st["status"] == "approved"
             and policy.can(user, "reimbursement.pay")
             and not refusal
@@ -427,7 +427,7 @@ def _request_page(request, req, sent: dict | None = None):
                 r["clean_receipt"] for r in rows if r["st"]["status"] == "awaiting"
             ),
             "own_claim_words": rb.own_claim_words(user) if own["own_matter"] else "",
-            "can_withdraw": st["status"] == "awaiting" and req.submitted_by_id == user.pk,
+            "can_withdraw": st["status"] == "awaiting" and rb.may_withdraw(user, req),
             "can_pay": st["status"] == "approved"
             and policy.can(user, "reimbursement.pay")
             and not refusal

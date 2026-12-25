@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-0n0wwq",
- "reviewed_commit": "19daa060ad78f6c0421d592aa52e146008ae2c04",
- "reviewed_at": "2026-12-25 02:43 UTC",
- "reviewer": "stand-in",
+ "reviewed_commit": "4e1e0736b475cf9ff3eacdbabae5544911ba50d8",
+ "reviewed_at": "2026-12-25 12:16 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
- "passes": 2,
+ "passes": 9,
  "findings": [
   {
    "id": "SIR-001",
@@ -47,9 +47,12 @@
    "severity": "medium",
    "title": "The year-end allowance and PostGrid's correcting entry are posted by one person at once, while the page says they wait for a second board member",
    "file": "ledger/books/adjustments.py",
-   "line": 329,
+   "line": 508,
    "outcome": "fixed",
-   "note": "fixed before the release, with the change under review"
+   "history": [
+    "fixed: fixed before the release, with the change under review"
+   ],
+   "note": "What a page prepared, and its reversal, always waits for a second member, also when approved later; tested"
   },
   {
    "id": "SIR-502",
@@ -176,6 +179,205 @@
    "line": 57,
    "outcome": "fixed",
    "note": "fixed before the release, with the change under review"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "The year-end allowance and PostGrid's correcting entry can still be approved by the one board member who proposed them",
+   "file": "ledger/books/adjustments.py",
+   "line": 508,
+   "outcome": "fixed",
+   "note": "What a page prepared, and its reversal, always waits for a second member, also when approved later; tested"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A request of the type \"Other\" starts its review by itself, though the module says a person looks at it",
+   "file": "arc/check_in.py",
+   "line": 88,
+   "outcome": "fixed",
+   "note": "A person looks at a request of the type Other"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The person who prepared an allowance or PostGrid correction can approve it alone, although it must wait for a second board member",
+   "file": "ledger/books/adjustments.py",
+   "line": 508,
+   "outcome": "fixed",
+   "note": "What a page prepared, and its reversal, always waits for a second member, also when approved later; tested"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "The own-home and own-vendor check for agreeing a letter alone misses abbreviated streets and shorter company names",
+   "file": "operations/one_approver.py",
+   "line": 113,
+   "outcome": "fixed",
+   "note": "Streets, company names, people's names and the household are compared loosely; any doubt goes to a second member"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A writer can still agree a letter to their own vendor or household alone when the name or street is written slightly differently",
+   "file": "operations/one_approver.py",
+   "line": 100,
+   "outcome": "fixed",
+   "note": "Streets, company names, people's names and the household are compared loosely; any doubt goes to a second member"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "With standard payment plans on, the manager alone puts a plan in force and the board is not emailed",
+   "file": "ledger/payment_plans.py",
+   "line": 314,
+   "outcome": "fixed",
+   "note": "The board is emailed each time, and the switch says that the manager may prepare one"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "The manager's own bookings alone can start a bank line rule, which only the board may make by hand",
+   "file": "ledger/books/learned_rules.py",
+   "line": 107,
+   "outcome": "fixed",
+   "note": "The switch says that the manager's bookings count"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "medium",
+   "title": "After any canceled board meeting the portal always reports items left on it, and following its advice puts a second 'Call to order' on the next agenda as a motion",
+   "file": "governance/meeting_prep.py",
+   "line": 323,
+   "outcome": "fixed",
+   "note": "A canceled meeting's own procedural lines are neither counted nor moved"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "A notice draft that was canceled is not listed as missing, so the page says nothing is missing while no notice exists",
+   "file": "governance/meeting_prep.py",
+   "line": 302,
+   "outcome": "fixed",
+   "note": "A canceled draft is listed as missing"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "A home change request of the type 'Other' goes straight to review, though the check-in promises that a person looks at it",
+   "file": "arc/check_in.py",
+   "line": 88,
+   "outcome": "fixed",
+   "note": "A person looks at a request of the type Other"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "The Payment plans page still says another board member approves every plan when standard plans start by themselves",
+   "file": "templates/ledger/payment_plans.html",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "The page says when a standard plan starts at once"
+  },
+  {
+   "id": "FIX-001",
+   "severity": "medium",
+   "title": "ledger/payment_plans.py line 336 is 114 characters: the ci stage's lint fails",
+   "file": "ledger/payment_plans.py",
+   "line": 336,
+   "outcome": "fixed",
+   "note": "Shortened; lint passes"
+  },
+  {
+   "id": "FIX-002",
+   "severity": "low",
+   "title": "One board member can still reverse alone an entry that another page prepared",
+   "file": "ledger/books/adjustments.py",
+   "line": 454,
+   "outcome": "fixed",
+   "note": "Reversing what a page prepared needs two people"
+  },
+  {
+   "id": "FIX-003",
+   "severity": "low",
+   "title": "auto_match holds back only lines with an approved open bill, and only while bills_pay is on",
+   "file": "ledger/books/coding.py",
+   "line": 482,
+   "outcome": "catch-up",
+   "note": "Older than this release: automatic matching, not the coding rules",
+   "issue": "#741"
+  },
+  {
+   "id": "FIX-004",
+   "severity": "low",
+   "title": "A household member's name is matched only word for word, though the text promises 'written a little differently'",
+   "file": "operations/one_approver.py",
+   "line": 116,
+   "outcome": "fixed",
+   "note": "Streets, company names, people's names and the household are compared loosely; any doubt goes to a second member"
+  },
+  {
+   "id": "FIX-005",
+   "severity": "low",
+   "title": "A household member's name with a two-letter surname, or 'Mrs.' with a middle name left out, is still not recognized",
+   "file": "operations/one_approver.py",
+   "line": 134,
+   "outcome": "fixed",
+   "note": "Only titles and initials are dropped, so short last names count; tested"
+  },
+  {
+   "id": "FIX-006",
+   "severity": "info",
+   "title": "The manager's Paper mail budget goes from 97 to 98 without saying which query was added",
+   "file": "core/tests/test_query_budget.py",
+   "line": 258,
+   "outcome": "not-real",
+   "note": "The comment above the budgets names it: the manager's My items asks once which automations are on"
+  },
+  {
+   "id": "FIX-007",
+   "severity": "medium",
+   "title": "An automatic packet can offer another meeting's minutes (executive or annual) for approval as the previous board meeting's",
+   "file": "governance/packets.py",
+   "line": 214,
+   "outcome": "fixed",
+   "note": "An automatic packet takes only the previous meeting's own minutes while they wait; tested"
+  },
+  {
+   "id": "FIX-008",
+   "severity": "low",
+   "title": "Automatic packets keep a private item's owner-wide paper in the auditor's copy",
+   "file": "governance/meeting_prep.py",
+   "line": 212,
+   "outcome": "fixed",
+   "note": "Papers come with their items, not as chosen attachments"
+  },
+  {
+   "id": "FIX-009",
+   "severity": "medium",
+   "title": "An automatic packet now leaves out the draft minutes of a live meeting sent for approval at the next meeting",
+   "file": "governance/meeting_prep.py",
+   "line": 215,
+   "outcome": "fixed",
+   "note": "Also those sent from the live meeting; tested"
+  },
+  {
+   "id": "FIX-010",
+   "severity": "low",
+   "title": "Older unapproved minutes are still offered as the previous board meeting's",
+   "file": "governance/packets.py",
+   "line": 653,
+   "outcome": "fixed",
+   "note": "Automatic packets look at the previous meeting only; the form's default stays a person's choice"
+  },
+  {
+   "id": "FIX-011",
+   "severity": "low",
+   "title": "Without the clean-scan setting, an item's paper stays out of the .zip after its scan turns clean",
+   "file": "governance/meeting_prep.py",
+   "line": 197,
+   "outcome": "fixed",
+   "note": "The mark holds the scan's result"
   }
  ]
 }

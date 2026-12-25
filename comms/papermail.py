@@ -640,6 +640,10 @@ def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
     if case_account_closed(case):
         # Its letter goes to the owners of today, about their own account.
         raise PaperMailError(CASE_ACCOUNT_CLOSED)
+    from ledger import collection_holds
+
+    if held := collection_holds.refusal(case.lot_id):
+        raise PaperMailError(held)
     defaults = source_defaults(template=letter.kind)
     with transaction.atomic():
         mailing = create_mailing(

@@ -110,7 +110,6 @@ def _send_day(meeting, days_ahead: int) -> datetime.date:
 
 def _meetings(today: datetime.date, days_ahead: int) -> list:
     """The board meetings whose notice is due, that a board member called."""
-    from community.services import board_user_ids
     from governance.models import Meeting, MeetingKind, MeetingStatus
 
     with system_access("automatic notices: board meetings"):
@@ -120,20 +119,22 @@ def _meetings(today: datetime.date, days_ahead: int) -> list:
                 kind=MeetingKind.BOARD,
                 status=MeetingStatus.SCHEDULED,
                 notice_sent_at__isnull=True,
-                created_by__in=board_user_ids(),
                 starts_at__gt=timezone.now(),
             )
-            if _send_day(m, days_ahead) <= today
+            if _send_day(m, days_ahead) <= today and called_by_board(m)
         ]
     done = _drafted(MEETING, [m.pk for m in rows])
     return [m for m in rows if m.pk not in done]
 
 
 def called_by_board(meeting) -> bool:
-    """A board member put it on the calendar; any other meeting's notice is a person's."""
-    from community.services import board_user_ids
+    """Somebody on the board that day put it on the calendar, whether or not they left
+    the board since; any other meeting's notice is a person's."""
+    from community.models import BoardSeat
 
-    return meeting.created_by_id in board_user_ids()
+    with system_access("automatic notices: who called the meeting"):
+        seats = BoardSeat.objects.active(timezone.localdate(meeting.created_at))
+        return seats.filter(person__user_id=meeting.created_by_id).exists()
 
 
 def _problem(kind: str, source) -> str:
@@ -204,7 +205,7 @@ def _go(kind: str, source, row, most: int) -> None:
     release = owner_comms.release_standing(comm, standing=row)
     cents = 0
     if release.mailing is not None:
-        if problem := auto_mail.service_problem():
+        if problem := auto_mail.problem(standing.state(row)):
             raise auto_mail.Refused(problem)
         cents = auto_mail.cost(release.mailing, most)
         service_send.queue(release.mailing, actor=SYSTEM, category=row.category, standing=row)

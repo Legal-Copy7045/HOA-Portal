@@ -1257,10 +1257,17 @@ def test_a_paper_is_sent_with_the_key_that_was_checked(monkeypatch):
 
 
 def test_the_pdf_cutter_gets_no_setting_of_the_portals(monkeypatch):
+    from core.child_env import loader_env
     from documents import pdf_cut
 
     monkeypatch.setenv("DJANGO_SECRET_KEY", "test-value-not-real")
-    monkeypatch.delenv("LD_LIBRARY_PATH", raising=False)
-    assert pdf_cut._env() == {}
     monkeypatch.setenv("LD_LIBRARY_PATH", "/pretend/lib")
-    assert pdf_cut._env() == {"LD_LIBRARY_PATH": "/pretend/lib"}
+    handed = []
+
+    def run(args, **kwargs):
+        handed.append(kwargs["env"])
+        return pdf_cut.subprocess.CompletedProcess(args, 0, stdout=b"")
+
+    monkeypatch.setattr(pdf_cut.subprocess, "run", run)
+    pdf_cut.first_pages(b"x", 1)
+    assert handed == [loader_env()] and set(handed[0]) == {"LD_LIBRARY_PATH"}
