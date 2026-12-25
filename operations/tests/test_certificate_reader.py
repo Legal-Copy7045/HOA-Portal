@@ -39,14 +39,28 @@ TYPED = {
 }
 
 
-def one_page() -> bytes:
-    """A real page, without text, as a scan is: the portal reads it to its end."""
+CERTIFICATE = "Certificate of liability insurance, issued as a matter of information only. " * 5
+
+
+def pdf_of(*pages: str) -> bytes:
+    """A real PDF with these pages; "" is a page without text, as a scan's is."""
     import io
+    import textwrap
 
-    from pypdf import PdfWriter
+    from pypdf import PdfReader, PdfWriter
 
-    out, writer = io.BytesIO(), PdfWriter()
-    writer.add_blank_page(width=612, height=792)
+    from core import pdf as house
+
+    writer, out = PdfWriter(), io.BytesIO()
+    for text in pages:
+        if text:
+            lines = [
+                f"BT /F1 10 Tf 72 {700 - 14 * n} Td ({house.escape(line)}) Tj ET"
+                for n, line in enumerate(textwrap.wrap(text, 80))
+            ]
+            writer.append(PdfReader(io.BytesIO(house.render_pages([lines]))))
+        else:
+            writer.add_blank_page(width=612, height=792)
     writer.write(out)
     return out.getvalue()
 
@@ -98,7 +112,7 @@ def on(w):
     return turn_on(CERTIFICATES, by=w["b1"], second=w["b2"])
 
 
-def submitted(w, items=("coi_gl",), answers=None):
+def submitted(w, items=("coi_gl",), answers=None, pages=(CERTIFICATE,)):
     """The vendor sent the form in; only this update's answers, as its page saves them."""
     rnd = vo.request_update(w["vendor"], items=list(items), actor=w["b1"])
     if set(items) == {"coi_gl"}:
@@ -106,7 +120,7 @@ def submitted(w, items=("coi_gl",), answers=None):
         from operations.tests.vendor_helpers import pdf
 
         rnd.refresh_from_db()
-        vo.upload_file(rnd, "coi_gl", pdf("coi.pdf", one_page()))
+        vo.upload_file(rnd, "coi_gl", pdf("coi.pdf", pdf_of(*pages)))
         rnd.refresh_from_db()
         return rnd, vo.submit(rnd)
     return rnd, fill_and_submit(rnd, answers)
@@ -389,17 +403,34 @@ def test_a_vendor_of_whoever_turned_it_on_waits_for_the_board(w):
 
 
 @pytest.mark.parametrize(
-    "words", ["Form W-9 (Rev. March 2024)", "Request for Taxpayer Identification"]
+    "words",
+    [
+        "Form W-9 (Rev. March 2024)",
+        "Request for Taxpayer Identification",
+        "EIN 00-1234567",
+        "SSN 000 00 0000",
+    ],
 )
-def test_a_file_that_shows_a_w9_is_never_sent_to_be_read(w, monkeypatch, words):
-    from operations import pdf_text
-
+def test_a_file_that_shows_a_w9_is_never_sent_to_be_read(w, words):
     on(w)
-    _rnd, sub = submitted(w)
-    monkeypatch.setattr(pdf_text, "pdf_text", lambda data: (f"Certificate\n{words}", True))
+    _rnd, sub = submitted(w, pages=(CERTIFICATE, words + ". " + CERTIFICATE))
     process(sub)
     assert w["read"] == []
-    assert "also holds a W-9" in str(CertificateCheck.objects.get(submission=sub).points)
+    assert "may also hold a W-9" in str(CertificateCheck.objects.get(submission=sub).points)
+
+
+@pytest.mark.parametrize(
+    "pages",
+    [("",), (CERTIFICATE, ""), ("Faxed 12/01/2026 page 1 of 1",)],
+    ids=["a scan", "a scan behind it", "a scan with a stamp"],
+)
+def test_a_scanned_page_is_never_sent_to_be_read(w, pages):
+    """What it shows isn't known: it may be a W-9 with its tax number (#735)."""
+    on(w)
+    _rnd, sub = submitted(w, pages=pages)
+    assert process(sub) == "unclear"
+    assert w["read"] == [] and expires(w) == OLD
+    assert "scanned page" in reader.unclear(sub)[0]
 
 
 def test_a_file_not_read_to_its_end_waits_unread(w, monkeypatch):
@@ -407,7 +438,7 @@ def test_a_file_not_read_to_its_end_waits_unread(w, monkeypatch):
 
     on(w)
     _rnd, sub = submitted(w)
-    monkeypatch.setattr(pdf_text, "pdf_text", lambda data: ("Certificate", False))
+    monkeypatch.setattr(pdf_text, "pdf_pages", lambda data: ([CERTIFICATE], False))
     process(sub)
     assert w["read"] == []
 

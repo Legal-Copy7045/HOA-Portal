@@ -163,8 +163,8 @@ register(
         title="Accept a vendor's clear insurance certificate",
         does="The portal reads a new certificate and, when every point is clear and the cover is "
         "at least what the board requires, updates the vendor's date.",
-        exceptions="An unclear certificate, lower cover than the board requires, and any form with "
-        "a W-9 or another document in it.",
+        exceptions="An unclear or scanned certificate, lower cover than the board requires, "
+        "and any form with a W-9 or another document in it.",
         asks="accepting vendors' clear insurance certificates by itself",
         anchor_page="vendors",
         anchor="vendor-chase",

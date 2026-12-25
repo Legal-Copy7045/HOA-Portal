@@ -45,7 +45,14 @@ LONGEST_DAYS = 400  # a policy runs for a year, from the end of the one before
 MAX_DOLLARS = 100_000_000
 
 UNREAD = "the portal couldn't read it"
-W9_WORDS = re.compile(r"\bform\s+w-?9\b|request\s+for\s+taxpayer\s+identification", re.IGNORECASE)
+W9_WORDS = re.compile(
+    r"\bform\s+w-?9\b|taxpayer\s+identification|backup\s+withholding", re.IGNORECASE
+)
+_DASH = r"\s?[-\u2010-\u2015]\s?"  # as printed: a hyphen or a dash, perhaps with spaces
+TAX_NUMBER = re.compile(
+    rf"(?<![\d-])(?:\d{{3}}(?:{_DASH}|\s)\d{{2}}(?:{_DASH}|\s)\d{{4}}|\d{{2}}{_DASH}\d{{7}})(?![\d-])"
+)
+PAGE_LETTERS = 200  # a page with fewer is a scan, perhaps with a line stamped on it
 
 
 def not_ready() -> str:
@@ -152,7 +159,7 @@ def _read(submission) -> tuple[list[str], str]:
     from core import ai
     from documents.models import ScanResult
     from operations import vendor_crypto
-    from operations.pdf_text import pdf_text
+    from operations.pdf_text import pdf_pages
 
     rnd = submission.round
     vendor = rnd.vendor
@@ -178,11 +185,15 @@ def _read(submission) -> tuple[list[str], str]:
     except Exception as exc:  # the store or the key: the board looks, whatever it was
         logger.warning("operations.certificate_unopened", extra={"exc_type": type(exc).__name__})
         return [UNREAD], ""
-    text, whole = pdf_text(data)
+    pages, whole = pdf_pages(data)
     if not whole:  # what the rest holds isn't known: never sent to the reading service
         return [UNREAD], ""
-    if W9_WORDS.search(text):  # with its tax number. A scan has no text to look at.
-        return ["the file also holds a W-9"], ""
+    text = "\n".join(pages)
+    if W9_WORDS.search(text) or TAX_NUMBER.search(text):
+        return ["the file may also hold a W-9 or a tax number"], ""
+    # What a scanned page shows isn't known: it may be a W-9 (#735).
+    if not pages or any(len("".join(p.split())) < PAGE_LETTERS for p in pages):
+        return ["the file is a scan, or has a scanned page, so the portal doesn't read it"], ""
     try:
         raw = ai.read_certificate(data)
     except ai.AIError:
