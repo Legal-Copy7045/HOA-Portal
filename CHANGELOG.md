@@ -11,6 +11,33 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.181.0 — 2026-12-24
+
+A vendor's bill or a home change (ARC) request that arrives by email can open as a filled-in form. The portal reads the email and its files, says what each one looks like, and a person checks the form and saves it. Nothing in an email saves, approves, pays or answers anything by itself.
+
+- Action needed: After installing, a board member confirms on Outside service costs that the Gemini key is on a paid Google plan, if nobody has. Then open Community settings, Association inbox: add a topic address for bills, such as invoices, tagged Vendor bills, and press Read documents beside it and beside the ARC address. Run the inbox connection test to see that both addresses arrive.
+
+### Added
+
+- An email in the Inbox lists its documents, with what each one looks like and one button that opens the matching form filled in: a bill, a contract, a quote, an insurance paper, a bank statement or a document for the library.
+- Each topic address has a Read documents switch, off until the board turns it on, for mail that arrives from then on. Any other email can be read with Read it and suggest.
+- A new type of topic address, Vendor bills, which is never in the list of addresses owners are given.
+- An ARC request by email opens Make it a new item with the project, its type, the home and the owner filled in, and shows the home's open requests first. A paper ARC request can also be uploaded to Add a document.
+- A bill or a request written only in an email's words is read too, and a bill becomes a PDF of that email.
+
+### Changed
+
+- A forwarded email is kept whole: the part under the forwarding line is no longer cut off as an earlier message.
+- An email stays in the Inbox until each of its documents is saved, and then says where each one went.
+
+### Security
+
+- A bill from a sender who is not known for that vendor, or from an email with signs of phishing, must be confirmed on its form, and the approver sees the same warning.
+- Files are read only after a clean malware scan and only on a Gemini key confirmed as paid, except that an insurance page or a bank statement a person opens may be read during the 14 days the portal gives the board to confirm the key. Reading by itself is limited for each sender, each day and each month.
+- When a file filed from an email is a paper of a private agenda item about a board member's own matter, the email, and any other email with the same file, is closed to that member as the paper is in the library. The auditor sees no email that holds a paper of an executive session.
+- An email that carries an amendment ballot's reference or code is never read by itself, also when its safety scan was late.
+- The privacy policy names the email that is read by Google Gemini.
+
 ## 0.180.0 — 2026-12-24
 
 Restarting the server or the portal, or installing an update at once, now warns when someone else is using the portal. The help assistant can look up a board member's "why" or "what if" question in the board's manuals and quote them.

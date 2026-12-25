@@ -1109,6 +1109,7 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
     """A person confirms the preview: the included lines are stored as one
     append-only batch. Warnings (wrong period, overlap, mostly duplicates,
     dates read one of two ways) must be confirmed explicitly."""
+    from documents.add_document import record_saved
     from ledger.bankfeeds import services
     from ledger.bankfeeds.models import ImportBatch
 
@@ -1186,6 +1187,7 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
         imp.committed_at = timezone.now()
         imp.new_lines = new
         imp.save(update_fields=["status", "committed_by", "committed_at", "new_lines"])
+        record_saved(imp, actor=_user(actor), request=request)
     if new:
         services._apply_coding_rules()
     record_event(

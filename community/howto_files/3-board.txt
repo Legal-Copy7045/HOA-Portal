@@ -524,3 +524,24 @@ words: add document upload file scan paper letter quote agreement certificate in
 3. Read what it looks like. Agree, or open [[It's something else]] and choose.
 4. Compare each filled-in value with the file, correct it and save the form.
 Nothing is filed, sent or shown to owners until you save. An unfinished upload is deleted after 7 days.
+
+### Turn an emailed bill or ARC request into a filled-in form
+for: document.add
+page: inbox
+feature: inbox
+words: email forward invoice bill arc request inbox attachment read document
+1. Forward the email to the address your board set up for it, such as invoices@.
+2. Open [[Inbox]] (under Association) and open the email. [[Documents]] says what each file looks like.
+3. Nothing read yet? Choose [[Read it and suggest]].
+4. Choose the button under the file. The form opens filled in: compare it with the file, then save.
+Nothing is saved, approved or paid until you save the form.
+
+### Have emailed documents read when they arrive
+for: inbox.configure
+page: community_settings
+feature: inbox
+words: email address invoices topic read documents ai gemini switch automatic
+1. Open [[Outside service costs]] from the Finance overview. If it asks, check the plan and choose [[This key is on a paid Google plan]]. Nothing is sent on a free one.
+2. Open [[Community settings]].
+3. In [[Association inbox]], under [[Topic addresses]], add invoices tagged [[Vendor bills]], if it isn't there.
+4. Choose [[Read documents]] beside the address. New mail to it is sent to Google Gemini and suggested as a form.

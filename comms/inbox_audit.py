@@ -43,7 +43,13 @@ _ACTIONS = (
     (
         "inbox.topic_saved",
         "A topic address added or switched on or off",
-        ("topic_id", "kind", "active", "arc_reviewers_see"),
+        ("topic_id", "kind", "active", "arc_reviewers_see", "read_by_ai"),
+    ),
+    # D-EMAIL-DOC: kinds, counts and field names, never what was read.
+    (
+        "inbox.document_read",
+        "The files of an Inbox email read by AI, as a suggestion",
+        ("email_id", "count", "kinds", "fields", "automatic"),
     ),
     # Inbox speed (0.74.0): ids, counts and dates only.
     (

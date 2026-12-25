@@ -353,6 +353,42 @@ class _Closed(Exception):
     """The ballot closed or was certified before the lock was taken."""
 
 
+def _printed(data: bytes, content_type: str) -> list[str]:
+    """A file's own words, in pieces short enough to be looked through whole."""
+    from community.docread import extract_pages
+    from operations.pdf_text import pdf_text
+
+    if content_type == "application/pdf":
+        text, _whole = pdf_text(data)
+    else:
+        text = "\n".join(extract_pages(data, content_type) or [])
+    step = MAX_SCAN_TEXT - 500  # a reference on the seam is in the next piece
+    return [text[i : i + MAX_SCAN_TEXT] for i in range(0, min(len(text), 200_000), step)]
+
+
+def mentions_ballot(email, files) -> bool:
+    """A ballot's reference or QR code, valid or not, is in the email's words
+    or in one of ``files``, the ones that would be read."""
+    from arc import paper_qr
+
+    if _references_in(email.subject, "subject") or _references_in(email.text, "text"):
+        return True
+    for att in files:
+        if att.size > paper_qr.MAX_BYTES:
+            continue
+        try:
+            with att.file.open("rb") as handle:
+                data = handle.read(paper_qr.MAX_BYTES + 1)
+            texts, _whole = paper_qr.read_texts(data, att.content_type)
+            texts = [*texts, *_printed(data, att.content_type)]
+        except Exception as exc:  # one unreadable file: try the next
+            logger.info("amendment.paper_file_unreadable", extra={"exc_type": type(exc).__name__})
+            continue
+        if any(_references_in(text, "qr") for text in texts):
+            return True
+    return False
+
+
 def from_inbox(email) -> AmendmentPaperScan | None:
     """Match one new Inbox email to a home's paper ballot by its reference
     (subject, text, or a QR code in a released file). Exactly one valid

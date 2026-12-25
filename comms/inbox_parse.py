@@ -97,6 +97,9 @@ class Parsed:
     # 0.77.0: the HTML part's links as (words shown, address), for the
     # phishing check only (``inbox_phishing``); never stored as they are.
     links: list[tuple[str, str]] = field(default_factory=list)
+    # D-EMAIL-DOC: the whole text of a forwarded email. ``text`` stops where
+    # the earlier message starts, which in a forward is what was sent on.
+    forwarded: str = ""
 
     @property
     def sender_domain(self) -> str:
@@ -305,6 +308,29 @@ def trim(text: str) -> str:
             break
     trimmed = "\n".join(lines).strip()
     return trimmed or text.strip()
+
+
+_FORWARD_HEAD = re.compile(
+    r"^\s*(?:-{2,}\s*Forwarded message\s*-{2,}|Begin forwarded message:)\s*$", re.I
+)
+_FORWARD_SUBJECT = re.compile(r"^\s*(?:fwd?|fw)\s*:", re.I)
+
+
+def forwarded_text(text: str, subject: str) -> str:
+    """The whole of a forwarded email, or "" when it isn't one. Gmail and
+    Apple Mail say so on a line of their own; Outlook only in the subject,
+    above the same "From: ... Subject: ..." block a reply has."""
+    lines = text.split("\n")
+    head = next((i for i, line in enumerate(lines) if _FORWARD_HEAD.match(line)), None)
+    start = _quote_start(lines)
+    if head is None or (start is not None and start < head):
+        # A forward further down is part of what a reply quotes.
+        if start is None or not _FORWARD_SUBJECT.match(subject or ""):
+            return ""
+        head = start
+    # Apple Mail puts "> " in front of every line it sends on.
+    lines[head + 1 :] = [re.sub(r"^\s*> ?", "", line) for line in lines[head + 1 :]]
+    return "\n".join(lines).strip()
 
 
 # --- Authentication-Results (RFC 8601) -------------------------------------------------------
@@ -733,6 +759,7 @@ def parse(
         out.encrypted = True
         out.text = ENCRYPTED
         return out
+    out.forwarded = forwarded_text(text, out.subject)[:MAX_TEXT].strip()
     text = trim(text)[:MAX_TEXT].strip()
     if not text and (out.attachments or out.attachments_dropped):
         text = ATTACHMENTS_ONLY

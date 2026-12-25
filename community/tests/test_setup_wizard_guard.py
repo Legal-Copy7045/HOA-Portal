@@ -299,6 +299,13 @@ def test_the_inbox_speed_settings_are_on_the_inbox_step(client, board):
         assert words in page, words
 
 
+def test_reading_emailed_documents_is_on_the_inbox_step(client, board):
+    """D-EMAIL-DOC: the switch beside each topic address, and that it is off."""
+    page = _page(client, "inbox")
+    for words in ("Read documents", "invoices@", "Google Gemini", "off until the board"):
+        assert words in page, words
+
+
 def test_the_mail_hold_is_on_the_notices_step(client, board):
     """D173: the pre-launch message hold is a setting, so the Setup guide links
     to it on the notices step (its state also shows on the Review step on

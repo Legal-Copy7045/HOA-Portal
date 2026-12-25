@@ -33,6 +33,7 @@ from django.utils import timezone
 
 from comms import inbox, inbox_match, inbox_parse, inbox_receive
 from comms.bounces import FAILURE_WORDS, MailboxError, tls_context
+from comms.models import InboxHold
 from core.scoping import system_access
 
 logger = logging.getLogger(__name__)
@@ -392,6 +393,11 @@ def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) 
     if route.skip:
         return {"count": "skipped", "topics": topics}
     match = inbox_match.match(parsed, route, now=now)
+    if parsed.forwarded and match.hold in (InboxHold.TOPIC, InboxHold.OTHER):
+        # D-EMAIL-DOC: new mail that sends another email on is kept whole, so
+        # the board, and the phishing check, see what was forwarded. A reply
+        # to a thread is still cut to its new words.
+        parsed.text = parsed.forwarded
     email, new = inbox_receive.store(
         parsed, raw, route, match, mailbox_uid=f"{state.uid_validity}:{uid}", now=now
     )

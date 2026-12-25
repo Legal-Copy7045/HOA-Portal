@@ -591,6 +591,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.InboxActionTag": {},
     # 0.77.0: the phishing check's reasons name domains: placeholder text on the test box.
     "comms.InboxPhishingCheck": {"codes": K, "reasons": TEXT},
+    # D-EMAIL-DOC: what the AI read in an email's file.
+    "comms.InboundReading": {"kind": K, "details": JSON_TEXT, "note": TEXT, "model_name": K},
     "comms.InboxAction": {"kind": K, "state": K, "subject_kind": K, "note": TEXT},
     # Inbox speed (0.74.0): the board's own words.
     "comms.InboxFilingRule": {"name": TEXT, "match": K, "value": TEXT, "item_kind": K},

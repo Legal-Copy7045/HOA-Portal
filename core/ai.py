@@ -285,6 +285,10 @@ class AIError(RuntimeError):
         self.status = status
 
 
+class AIUnreachable(AIError):
+    """The service gave no answer at all, so the same request may work later."""
+
+
 PROMPT = (
     "This is a scanned paper form on which neighbors sign to acknowledge that they have "
     "been told about a homeowner's proposed architectural alteration. Each signature block "
@@ -407,14 +411,14 @@ def _generate_json(
         ai_usage.record(
             feature, model, None, ok=False, held=held, maybe_billed=True, reason=_lost(exc)
         )
-        raise AIError("The reading service could not be reached.") from exc
+        raise AIUnreachable("The reading service could not be reached.") from exc
     except Exception as exc:
         # Any other failure (a reset connection, a cut-off reply) still
         # settles the reservation (release review BUG-003).
         model = tried_model(exc, model)
         log.warning("gemini request failed", extra={"exc_type": type(exc).__name__})
         ai_usage.record(feature, model, None, ok=False, held=held, maybe_billed=True, reason="lost")
-        raise AIError("The reading service could not be reached.") from exc
+        raise AIUnreachable("The reading service could not be reached.") from exc
     usage = payload.get("usageMetadata") if isinstance(payload, dict) else None
     try:
         text = payload["candidates"][0]["content"]["parts"][0]["text"]
@@ -1394,6 +1398,7 @@ SORT_KINDS = (
     "insurance_policy",
     "insurance_certificate",
     "bank_statement",
+    "arc_request",
     "owner_letter",
     "official_notice",
     "governing_document",
@@ -1419,6 +1424,7 @@ SORT_TEXT_FIELDS = (
     "cancel_notice_days",
     "renews_for_months",
     "about",
+    "project_type",
 )
 _SORT_VALUE = {
     "type": "OBJECT",
@@ -1445,7 +1451,9 @@ SORT_SYSTEM = (
     "agreement for services, signed or ready to sign); quote (a price offered for work not "
     "yet agreed); insurance_policy (the association's own policy or its declarations page); "
     "insurance_certificate (a certificate showing that another company, such as a "
-    "contractor, is insured); bank_statement; owner_letter (a letter, complaint or request "
+    "contractor, is insured); bank_statement; arc_request (a homeowner asks to change their "
+    "own home or yard, such as a fence, deck, shed, roof, paint, solar panels or a tree, or a "
+    "filled-in application form for that); owner_letter (any other letter, complaint or request "
     "from a homeowner or resident); official_notice (from a court, a government office, a "
     "tax authority, a utility regulator or a lawyer writing for someone else); "
     "governing_document (a declaration, bylaws, rules or an amendment to them); minutes (of "
@@ -1457,9 +1465,11 @@ SORT_SYSTEM = (
     "company: the business that sent it, or the other side of the contract; for "
     "insurance_certificate the business that is insured. insurer: the insurance company, only "
     "for insurance_certificate. person: the "
-    "homeowner who wrote it, only for owner_letter. home_address: the street address of "
-    "that homeowner's home, only for owner_letter. reference: the document's own quote, "
-    "contract or case number; never a bank account, card, tax or Social Security number. "
+    "homeowner who wrote it, only for owner_letter and arc_request. home_address: the street "
+    "address of that homeowner's home, only for owner_letter and arc_request. project_type: the "
+    "type of change in one or two words, such as Fence, only for arc_request. reference: the "
+    "document's own quote, contract or case number; never a bank account, card, tax or Social "
+    "Security number. "
     "document_date, starts_on, ends_on, deadline (the date by which the association must "
     "answer or act): YYYY-MM-DD, only a full date written in the file. For "
     "insurance_certificate, ends_on is when the liability cover ends. amount: for a "

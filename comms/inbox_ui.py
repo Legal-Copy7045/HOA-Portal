@@ -794,6 +794,7 @@ TOPIC_DEFAULT = {
     InboxTopicKind.FINANCE: "request",
     InboxTopicKind.RECORDS: "records",
     InboxTopicKind.GENERAL: "topic",
+    InboxTopicKind.BILLS: "request",
 }
 
 
@@ -839,9 +840,16 @@ def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
     if not text and email.attachments_only:
         text = "(attachments only)"
     subject = " ".join((email.subject or "").split())[:200] or "Email to the association"
-    request_type = "billing" if email.topic_kind == InboxTopicKind.FINANCE else "general"
+    billing = (InboxTopicKind.FINANCE, InboxTopicKind.BILLS)
+    request_type = "billing" if email.topic_kind in billing else "general"
     lot_id = lots[0].pk if len(lots) == 1 else None
     person_id = person.pk if person is not None else None
+    from comms import inbox_documents
+
+    if inbox_documents.sent_on(email):
+        # D-EMAIL-DOC: the board or the manager sent it on for an owner:
+        # never the sender's own name or home.
+        lot_id = person_id = None
     if kind == "arc":
         # 0.71.0: a blank paper application matched by its reference names the
         # home (and the owner) it was printed for. Only a prefill: the person
@@ -853,7 +861,7 @@ def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
         if paper is not None:
             lot_id = paper["lot_id"]
             person_id = person_id or paper["person_id"]
-    return {
+    values = {
         "kind": kind,
         "person": person_id,
         "lot": lot_id,
@@ -861,7 +869,19 @@ def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
         "title": subject,
         "description": text,
         "request_type": request_type,
+        "project_type": "",
     }
+    if kind == "arc":
+        # D-EMAIL-DOC: what was read in the email and its files. The words
+        # stay the sender's own; the home and person only where nothing surer
+        # is known.
+        read = inbox_documents.arc_values(email, actor, lot_id=lot_id)
+        values["title"] = read.get("title") or subject
+        values["project_type"] = read.get("project_type", "")
+        values["lot"] = lot_id or read.get("lot")
+        values["person"] = person_id or read.get("person")
+        values["from_files"] = bool(read)
+    return values
 
 
 def _copy_attachments(email: InboundEmail, obj, actor, request) -> int:
@@ -890,7 +910,7 @@ def _copy_attachments(email: InboundEmail, obj, actor, request) -> int:
                     upload,
                     actor=actor,
                     label="From email",
-                    allowed={"pdf", "png", "jpg", "jpeg"},
+                    allowed={"pdf", "png", "jpg", "jpeg", "docx", "txt"},
                     request=request,
                 )
             copied += 1
@@ -1062,7 +1082,16 @@ def item_url(kind: str, pk) -> str:
 
     from comms.threads import DETAIL_URLS
 
-    name = DETAIL_URLS.get(kind) or {"records_request": "records_request_detail"}.get(kind)
+    name = DETAIL_URLS.get(kind) or {
+        "records_request": "records_request_detail",
+        # D-EMAIL-DOC: what an email's file was filed as.
+        "bill": "invoice_bill",
+        "document": "document_detail",
+        "contract": "contract_detail",
+        "vendor": "renewal_vendor",
+        "policy": "renewal_policy",
+        "bank_import": "bank_import_review",
+    }.get(kind)
     if not name or pk is None:
         return ""
     try:
@@ -1240,6 +1269,7 @@ def settings_context(user) -> dict:
         "topics": list(InboxTopicAddress.objects.all()),
         "topic_kinds": InboxTopicKind.choices,
         "domain": domain,
+        "ai_ready": _ai_ready(),
         "blocks": list(InboxBlockedSender.objects.filter(unblocked_at__isnull=True)),
         # Tags (0.73.0): active first, then archived.
         "tags": sorted(InboxTag.objects.all(), key=lambda t: (not t.active, t.name_key)),
@@ -1255,6 +1285,12 @@ def settings_context(user) -> dict:
         "item_kinds": _rule_item_kinds(),
         "replies": list(InboxSavedReply.objects.all()),
     }
+
+
+def _ai_ready() -> bool:
+    from documents.add_document import ai_ready
+
+    return ai_ready()
 
 
 def _rule_item_kinds() -> list[tuple[str, str]]:
@@ -1324,6 +1360,23 @@ def _reply_local() -> str:
 LOCAL_PART_CHARS = set("abcdefghijklmnopqrstuvwxyz0123456789.-_")
 
 
+def set_topic_reading(topic: InboxTopicAddress, *, on: bool, actor, request=None):
+    """D-EMAIL-DOC: whether mail sent to this address from now on is read by
+    the AI service (comms.inbox_documents). Mail already here is not."""
+    policy.require(actor, "inbox.configure")
+    if bool(topic.read_since) == on:
+        return topic
+    if on and not _ai_ready():
+        raise InboxUIError(
+            "Reading needs a Gemini key on a paid Google plan: confirm it on Outside service "
+            "costs first."
+        )
+    topic.read_since = timezone.now() if on else None
+    topic.save(update_fields=["read_since"])
+    _audit_topic(topic, actor, request)
+    return topic
+
+
 def add_topic(*, local_part: str, kind: str, label: str = "", actor, request=None):
 
     policy.require(actor, "inbox.configure")
@@ -1367,6 +1420,7 @@ def _audit_topic(topic, actor, request) -> None:
             "kind": topic.kind,
             "active": topic.active,
             "arc_reviewers_see": topic.arc_reviewers_see,
+            "read_by_ai": bool(topic.read_since),
         },
     )
 
@@ -1384,7 +1438,7 @@ def published_topics() -> list[tuple[str, str]]:
         return []
     return [
         (f"{t.local_part}@{domain}", t.label or t.get_kind_display())
-        for t in InboxTopicAddress.objects.filter(active=True)
+        for t in InboxTopicAddress.objects.filter(active=True).exclude(kind=InboxTopicKind.BILLS)
     ]
 
 

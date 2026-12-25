@@ -1,0 +1,244 @@
+{
+ "branch": "claude/project-thread-v5cqnr",
+ "reviewed_commit": "12efa1ec5480aac68362738e4ff9f6ffbee35567",
+ "reviewed_at": "2026-12-24 06:20 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A 90-180 KB Word file emailed by a stranger exhausts the worker's memory",
+   "file": "comms/inbox_documents.py",
+   "line": 212,
+   "outcome": "fixed",
+   "note": "Word files are read as a stream, each letter once; constant memory"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Filing an attachment also files away the ARC request written in the email, or a file nobody identified",
+   "file": "comms/inbox_documents.py",
+   "line": 497,
+   "outcome": "fixed",
+   "note": "The email's own words and unsure files keep the email waiting"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "One outside sender can use up each day's automatic readings and the portal-wide monthly AI allowance",
+   "file": "comms/inbox_documents.py",
+   "line": 144,
+   "outcome": "fixed",
+   "note": "20 readings a day per sender, 40 per domain, half the month's allowance for mail read by itself"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A former manager or board member stays a known sender for every vendor whose bills they once forwarded",
+   "file": "operations/bills.py",
+   "line": 884,
+   "outcome": "fixed",
+   "note": "A bill the board sent on never makes that address known for the vendor (email_sent_on)"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "The AI's free sentence is shown as the portal's own words",
+   "file": "templates/comms/inbox/_documents.html",
+   "line": 6,
+   "outcome": "fixed",
+   "note": "Shown as the AI's words, not checked; dropped when it holds a link or an email address"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "A bill written in an email becomes one run-on paragraph in its PDF",
+   "file": "comms/inbox_documents.py",
+   "line": 440,
+   "outcome": "fixed",
+   "note": "The email's line breaks are kept in the PDF"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "Opening a bill marks the email Filed before anyone checked or saved it",
+   "file": "documents/add_places.py",
+   "line": 422,
+   "outcome": "fixed",
+   "note": "Filed only once the record is saved; until then Opened, not saved yet"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A board-forwarded ARC request can still open in the forwarder's own name and home",
+   "file": "comms/inbox_documents.py",
+   "line": 590,
+   "outcome": "fixed",
+   "note": "The board or manager sender's person and home are never filled in"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "After one failed reading run, the email can never be read again from the page",
+   "file": "comms/inbox_views.py",
+   "line": 628,
+   "outcome": "fixed",
+   "note": "The read button comes back after a failed run"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Opening the form of a bill, policy or statement already files the email, although nothing was saved",
+   "file": "comms/inbox_documents.py",
+   "line": 464,
+   "outcome": "fixed",
+   "note": "Bills, policies and statements count only when saved"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "The email is filed while its own words, or a file nobody could classify, still wait",
+   "file": "comms/inbox_documents.py",
+   "line": 485,
+   "outcome": "fixed",
+   "note": "The email's own words and unsure files keep the email waiting"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "The form opens from an old copy, not from what the email's page shows now",
+   "file": "comms/inbox_documents.py",
+   "line": 390,
+   "outcome": "fixed",
+   "note": "The button posts the form it names; an old copy is refreshed or the page says it changed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "medium",
+   "title": "The audit record of a refused own-household ARC paper request is rolled back",
+   "file": "documents/add_views.py",
+   "line": 364,
+   "outcome": "fixed",
+   "note": "The own-household refusal runs before the transaction, so its audit row stays"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A button on 'The email itself' leads to a 404 when the email has no words",
+   "file": "comms/inbox_documents.py",
+   "line": 343,
+   "outcome": "fixed",
+   "note": "The email's own words are offered only when it has some"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A double press makes a second copy and says someone else filed it; a cut-off hand-over reads as Filed",
+   "file": "comms/inbox_documents.py",
+   "line": 388,
+   "outcome": "fixed",
+   "note": "One lock per person and file; an open hand-over says so and a cut-off one is given back"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Read again that fails hides the good reading",
+   "file": "comms/inbox_documents.py",
+   "line": 288,
+   "outcome": "fixed",
+   "note": "A good reading is preferred over a later failed one"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A short AI outage or a restart leaves new mail unread for good",
+   "file": "comms/inbox_documents.py",
+   "line": 143,
+   "outcome": "fixed",
+   "note": "All rows saved at once; new mail is tried again for 30 minutes"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A document can still be filed from an email deleted as junk",
+   "file": "documents/add_document.py",
+   "line": 532,
+   "outcome": "fixed",
+   "note": "Nothing is filed from a deleted email; deleting ends open copies"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The public privacy policy names the vendor bills address",
+   "file": "community/privacy_policy.py",
+   "line": 216,
+   "outcome": "fixed",
+   "note": "The policy no longer names the address"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A text-only email to any other address has no 'Read it and suggest' button",
+   "file": "comms/inbox_documents.py",
+   "line": 322,
+   "outcome": "fixed",
+   "note": "The settings say which mail offers the button"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A Word ARC application gets no suggestion when uploaded, and is dropped when emailed",
+   "file": "documents/add_places.py",
+   "line": 146,
+   "outcome": "fixed",
+   "note": "Word and text ARC requests have a form and are kept with the request"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "The email's history has no link for most kinds of filed document",
+   "file": "comms/inbox_documents.py",
+   "line": 67,
+   "outcome": "fixed",
+   "note": "The history links to vendors, policies and bank imports too"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "'Fill in the request' opens the ARC form for an ARC reviewer",
+   "file": "templates/comms/inbox/_documents.html",
+   "line": 11,
+   "outcome": "fixed",
+   "note": "The button shows only to people who may open that form"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "A reply whose quoted history holds a forward is kept whole",
+   "file": "comms/inbox_parse.py",
+   "line": 324,
+   "outcome": "fixed",
+   "note": "Only a forward outside the quoted reply is kept"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "match_project_type does not match its own example, 'fence' to 'Fences and walls'",
+   "file": "documents/add_places.py",
+   "line": 270,
+   "outcome": "fixed",
+   "note": "Singular words match plural project types"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "info",
+   "title": "inbox.md names the wrong migration for InboundReading",
+   "file": "docs/claude/inbox.md",
+   "line": 181,
+   "outcome": "fixed",
+   "note": "Migration number corrected"
+  }
+ ]
+}

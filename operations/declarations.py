@@ -33,6 +33,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
+from django.utils import timezone
 
 from audit.services import record_event
 from core.policy import can, require
@@ -582,6 +583,19 @@ def mark_filed(reading: DeclarationsReading, document) -> None:
             document=document
         )
         reading.document = document
+
+
+def mark_saved(reading: DeclarationsReading | None, *, actor, request=None) -> None:
+    """A policy was saved from the reading, with its page or another file: the
+    email it came in, if any, is told once."""
+    if reading is None:
+        return
+    first = DeclarationsReading.objects.filter(pk=reading.pk, saved_at__isnull=True)
+    if first.update(saved_at=timezone.now()):
+        from documents.add_document import record_saved
+
+        reading.refresh_from_db()
+        record_saved(reading, actor=actor, request=request)
 
 
 def prefill(reading: DeclarationsReading, *, kind: str | None = None, coverage=None) -> dict:

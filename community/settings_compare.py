@@ -607,6 +607,9 @@ def _inbox(words: _Words) -> dict:
         out[f"{key}.arc"] = _yes(
             f"Topic address {a.local_part}@: ARC reviewers see it", a.arc_reviewers_see, "Yes", "No"
         )
+        out[f"{key}.reads"] = _yes(
+            f"Topic address {a.local_part}@: reads documents", bool(a.read_since), "Yes", "No"
+        )
         out[f"{key}.label"] = words(f"Topic address {a.local_part}@: label", a.label)
     for t in InboxTag.objects.order_by("name_key"):
         out[f"tag.{t.name_key}"] = _yes(f"Tag {t.name}", t.active, "In use", "Archived")

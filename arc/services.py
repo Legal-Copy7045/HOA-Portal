@@ -219,6 +219,10 @@ def _may_accept(obj, actor):
 
     if made_from_email("arc", obj.pk):
         return "A board member or ARC reviewer marks a request made from an email complete."
+    from documents.add_document import made
+
+    if made("arc.arcrequest", obj.pk):
+        return "A board member or ARC reviewer marks a request made from a paper complete."
     return None
 
 

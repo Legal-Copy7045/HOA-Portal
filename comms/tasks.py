@@ -196,6 +196,19 @@ def poll_inbox(timestamp: int) -> dict:
     return inbox_reader.poll()
 
 
+@app.periodic(cron="1-59/2 * * * *")  # every 2 minutes; only for addresses switched on
+@app.task(queue="maintenance", queueing_lock="read_inbox_documents", lock="read_inbox_documents")
+def read_inbox_documents(timestamp: int) -> dict:
+    """Read the documents in new email to the addresses the board chose
+    (D-EMAIL-DOC). Apart from ``poll_inbox``, so a slow AI service never
+    holds up the mail."""
+    from comms import inbox_documents, inbox_reader
+
+    if not inbox_reader.active():
+        return {"state": "off"}
+    return inbox_documents.read_new()
+
+
 @schedule.local("41 3 * * *")  # nightly (community time)
 @app.task(queue="maintenance", queueing_lock="inbox_daily")
 def inbox_daily(timestamp: int) -> dict:

@@ -194,7 +194,7 @@ def services() -> list[tuple[str, str]]:
             "Reads some papers the board or manager files, such as letters to the association, "
             "contracts, vendors' bills, scanned documents, signed forms (with their names, homes "
             "and signatures) and bank statements, and helps the board word motions and letters. "
-            "People check what matters most." + helper,
+            "People check what matters most." + _emails_read() + helper,
         ),
         (file_store.on_r2(), "File storage", "Documents and photos kept in the portal."),
         (
@@ -204,6 +204,21 @@ def services() -> list[tuple[str, str]]:
         ),
     )
     return [(name, receives) for on, name, receives in rows if on]
+
+
+def _emails_read() -> str:
+    """Email to the association that the AI reads (D-EMAIL-DOC)."""
+    from comms import inbox_reader
+    from comms.models import InboxTopicAddress, InboxTopicKind
+
+    if not inbox_reader.active():
+        return ""
+    topics = InboxTopicAddress.objects.filter(active=True, read_since__isnull=False)
+    names = [f"{t.local_part}@" for t in topics if t.kind != InboxTopicKind.BILLS]
+    if any(t.kind == InboxTopicKind.BILLS for t in topics):  # owners aren't given that one
+        names.append("the address vendors send bills to")
+    out = " It reads an email you send to the association, and its files, when the board asks it to"
+    return f"{out}, and every email sent to {' or '.join(names)}." if names else f"{out}."
 
 
 def edit_context(text: str | None = None, error: str = "") -> dict:

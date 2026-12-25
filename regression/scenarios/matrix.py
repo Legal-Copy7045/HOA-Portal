@@ -418,6 +418,13 @@ FUNCTIONS: tuple[Function, ...] = (
         _ACTORS,
     ),
     F(
+        "documents.by_email",
+        "Documents",
+        "An emailed bill: board and manager open its form filled in; nobody else can",
+        ("email_documents_1224.yaml",),
+        _ACTORS,
+    ),
+    F(
         "document.visibility",
         "Documents",
         "A home's document for that home and the board side only; board documents for the board side only",
@@ -3006,6 +3013,7 @@ MODULES: dict[str, tuple[str, ...]] = {
         "documents/add_places.py",
         "documents/add_views.py",
     ),
+    "documents.by_email": ("comms/inbox_documents.py", "comms/inbox_views.py"),
     "esign.envelope": ("documents/esign.py", "documents/esign_views.py"),
     "esign.seal": ("documents/esign_seal.py", "core/credentials.py", "core/keys_views.py"),
     "board.annual_letter_flow": (
@@ -3652,6 +3660,11 @@ DECISIONS: dict[str, Decision] = {
         ("records_request.submit",),
     ),
     "documents.add": D(
+        tuple(k for k in _ACTORS if k not in (*_BOARD, "manager")),
+        "No login of their own (sole_no_login, paper_no_login, household_no_login, vendor)",
+        ("document.add",),
+    ),
+    "documents.by_email": D(
         tuple(k for k in _ACTORS if k not in (*_BOARD, "manager")),
         "No login of their own (sole_no_login, paper_no_login, household_no_login, vendor)",
         ("document.add",),
