@@ -656,7 +656,7 @@ def inbox_read(request, pk):
 def inbox_use(request, pk):
     """Open the form for one of the email's documents, filled in."""
     from comms import inbox_documents
-    from documents.add_document import AddError
+    from documents.services import DocumentError
 
     policy.require(request.user, "document.add")
     email = _email_post(request, pk)
@@ -670,7 +670,7 @@ def inbox_use(request, pk):
                 request=request,
             )
         )
-    except (inbox_documents.DocumentsError, AddError) as exc:
+    except (inbox_documents.DocumentsError, DocumentError) as exc:
         _error(request, exc)
     return redirect(_back(email) + "#documents")
 

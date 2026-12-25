@@ -11,7 +11,7 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
-## 0.183.1 — 2026-12-24
+## 0.183.1 — 2026-12-25
 
 Approvals of a vendor count only for the record they were given for. Papers about a board member's own matter are withheld in more places, and a server update that was put off is checked again by itself.
 
@@ -31,6 +31,7 @@ Approvals of a vendor count only for the record they were given for. Papers abou
 - A volunteer whom the runners take off a list counts as one who dropped out, so the runners hear again once the place is filled.
 - A deed change that keeps the owner's account keeps the hours at which it was first recorded.
 - An opening balance moved to another owner's account by a backdated sale still counts as loaded.
+- A board member's emailed reply to the notice of an appeal joins the ARC request it is about.
 - A sole board member can read the records that were withheld from them while there were other members.
 
 ### Security
@@ -124,7 +125,7 @@ A vendor's bill or a home change (ARC) request that arrives by email can open as
 
 - A bill from a sender who is not known for that vendor, or from an email with signs of phishing, must be confirmed on its form, and the approver sees the same warning.
 - Files are read only after a clean malware scan and only on a Gemini key confirmed as paid, except that an insurance page or a bank statement a person opens may be read during the 14 days the portal gives the board to confirm the key. Reading by itself is limited for each sender, each day and each month.
-- When a file filed from an email is a paper of a private agenda item about a board member's own matter, the email, and any other email with the same file, is closed to that member as the paper is in the library.
+- When a file filed from an email is a paper of a private agenda item about a board member's own matter, the email, and any other email with the same file, is closed to that member as the paper is in the library. The auditor sees no email that holds a paper of an executive session.
 - An email that carries an amendment ballot's reference or code is never read by itself, also when its safety scan was late.
 - The privacy policy names the email that is read by Google Gemini.
 

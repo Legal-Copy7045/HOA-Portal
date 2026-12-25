@@ -1,17 +1,22 @@
 """Scores what the help assistant picks for a set of made-up questions
-(``assistant_questions.yaml``; D-ASSISTANT-PICK, D-ASSISTANT-MANUALS): the step-by-step guides, and
+(``assistant_questions.json``; D-ASSISTANT-PICK, D-ASSISTANT-MANUALS): the step-by-step guides, and
 the manuals' sections for a board member's "why". Used by the ``score_helper`` command and by the
 tests. It reads no record of the community, and sends only those questions and the titles.
+
+In the question set, ``as`` is board (Board Mode) or owner. ``guides`` lists every guide the answer
+needs, in working order; ``or`` is another answer that is just as right; an empty list means that
+no guide fits. ``sections`` lists manual sections, any one of which answers the question (without
+it, none should be picked). Fictional questions only. It is JSON because the image has no YAML
+reader.
 """
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-
-import yaml
 
 from community import assistant, howtos, manuals
 
@@ -27,8 +32,8 @@ class Result:
 
 
 def cases() -> list[dict]:
-    path = Path(__file__).with_name("assistant_questions.yaml")
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
+    path = Path(__file__).with_name("assistant_questions.json")
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def choices(case: dict) -> list[howtos.HowTo]:

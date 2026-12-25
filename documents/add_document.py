@@ -703,7 +703,7 @@ def saving(record):
     with transaction.atomic():
         lock("documents_added_email", added.email_id)
         others = copies_of(added.email_id).filter(email_file_id=added.email_file_id)
-        if any(outcome(c) == SAVED for c in others.exclude(pk=added.pk)):
+        if any(taken(c) for c in others.exclude(pk=added.pk)):
             raise AddError(
                 "Someone has already filed this from the email. Open the email in the Inbox to "
                 "see where it went."
