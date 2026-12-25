@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-qophu0",
- "reviewed_commit": "b5f2658e848266feb8ed0114df6bcbcbe6994465",
- "reviewed_at": "2026-12-25 00:12 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "be80c1432b2a261e4c403b5d46748e0cd7507283",
+ "reviewed_at": "2026-12-25 04:30 UTC",
+ "reviewer": "release review, second round",
  "status": "done",
- "passes": 4,
+ "passes": 3,
  "findings": [
   {
    "id": "BUG-001",
@@ -276,6 +276,126 @@
    "line": 183,
    "outcome": "fixed",
    "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Starting a service's monthly bills after the first month the association pays silently skips the earlier months",
+   "file": "operations/service_invoices.py",
+   "line": 168,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The emergency sheet accepts plainly labeled passwords, dashed safe combinations and Gmail-style app passwords",
+   "file": "core/emergency_answers.py",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "With the Books feature off, or when a booking is refused, an ordinary top-up is asked about for good with no reason given",
+   "file": "operations/service_topups.py",
+   "line": 558,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "medium",
+   "title": "Starting a service's bills later than its first paid month silently skips the months in between",
+   "file": "operations/service_invoices.py",
+   "line": 168,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "set_rule reads how the service is paid and its first month before the lock choose() holds",
+   "file": "operations/service_invoices.py",
+   "line": 168,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "Ordinary words and sign-in emails that begin with 'sk' or 'gho' are refused as keys",
+   "file": "core/emergency_answers.py",
+   "line": 75,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "info",
+   "title": "The new manual check took the 'last' line of the HEIC check above it",
+   "file": "regression/manual.yaml",
+   "line": 2684,
+   "outcome": "fixed",
+   "note": "Fixed in this release"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "choose() misses a rule that is being created, so a month not owed can still be entered",
+   "file": "operations/service_topups.py",
+   "line": 147,
+   "outcome": "fixed",
+   "note": "Fixed in this release with a test"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Restarting a stopped rule goes back over the stopped months, and the look-alike check can miss how they were entered by hand",
+   "file": "operations/service_invoices.py",
+   "line": 180,
+   "outcome": "catch-up",
+   "note": "Each such invoice still waits for the board's approval",
+   "issue": "#643"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "New false positives: ordinary places and dates are refused as passwords",
+   "file": "core/emergency_answers.py",
+   "line": 75,
+   "outcome": "catch-up",
+   "note": "The line can be worded another way",
+   "issue": "#643"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "Near variants of the newly covered password forms still pass",
+   "file": "core/emergency_answers.py",
+   "line": 76,
+   "outcome": "catch-up",
+   "note": "The page says never a password; no check knows every form",
+   "issue": "#643"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "A member with a declared conflict is told to 'Book it here' where there is no button",
+   "file": "templates/core/ops/_service_topups_waiting.html",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "Fixed in this release"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "info",
+   "title": "D-SERVICE-INVOICES still says bills start last month and never before the choice",
+   "file": "docs/decisions.md",
+   "line": 4825,
+   "outcome": "fixed",
+   "note": "Fixed in this release"
   }
  ]
 }
