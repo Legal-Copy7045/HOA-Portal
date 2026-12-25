@@ -90,7 +90,7 @@ def missing(req) -> list[str]:
         if not names or any(n not in kinds for n in names):
             out.append("its type of project isn't on the list")
         if OTHER in names:
-            out.append("a person looks at what kind of project it is")
+            out.append("its type is Other, so a person looks at it")
         for value, words in (
             (req.description, "what is planned"),
             (req.location_codes, "where on the property"),

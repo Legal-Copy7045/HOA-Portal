@@ -26528,7 +26528,7 @@ UNIT-50696: "ledger/tests/test_learned_rules.py::test_a_line_naming_a_vendor_wit
 UNIT-50697: "ledger/tests/test_learned_rules.py::test_a_line_naming_a_vendor_with_an_open_bill_is_left_to_a_person[2350-approved]"
 UNIT-50698: "ledger/tests/test_learned_rules.py::test_an_upload_not_entered_yet_keeps_its_vendors_line_from_the_rules"
 UNIT-50699: "ledger/tests/test_learned_rules.py::test_money_in_teaches_nothing"
-UNIT-50700: "arc/tests/test_check_in.py::test_a_request_with_something_missing_waits_and_says_what[change4-what kind of project]"
+UNIT-50700: "arc/tests/test_check_in.py::test_a_request_with_something_missing_waits_and_says_what[change4-its type is Other]"
 UNIT-50701: "operations/tests/test_one_approver.py::test_nobody_finishes_alone_later_what_a_page_prepared[allowance]"
 UNIT-50702: "operations/tests/test_one_approver.py::test_nobody_finishes_alone_later_what_a_page_prepared[postgrid]"
 UNIT-50703: "operations/tests/test_one_approver.py::test_a_letter_to_ones_own_written_differently_needs_another_member"
