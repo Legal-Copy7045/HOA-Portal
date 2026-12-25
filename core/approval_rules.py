@@ -45,7 +45,8 @@ is emailed.
 
 The one fixed rule: own matters (D65, ``core/conflicts.py``). Nobody
 approves their own matter, payment or reset (the sole board member excepted,
-D177). It is shown on the page and cannot be edited.
+D177, but not for their own expense claim, D-CLAIM-DUTIES). It is shown on the
+page and cannot be edited.
 """
 
 from __future__ import annotations
@@ -691,8 +692,8 @@ _ENTRIES: tuple[Entry, ...] = (
         threshold="reimbursement.second_approval_cents",
         allowed=(OTHER, TWO),
         decision="D66, D77",
-        note="The claimant never approves or pays their own claim (own matter); 'one who did "
-        "not start it' is someone other than the claimant and the one who entered it.",
+        note="The claimant, and whoever entered the claim, never approve, credit or pay it: not "
+        "in setup mode, and not as the only board member. Their claim waits for another one.",
     ),
     _entry(
         "capital.approve",

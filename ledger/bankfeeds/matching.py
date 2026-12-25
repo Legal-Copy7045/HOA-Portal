@@ -57,6 +57,9 @@ class Candidate:
     refs: tuple = ()
     # A vendor payment's method (check, ach, card, other); "" for other kinds.
     method: str = ""
+    # The other payments the same check or transfer made (a reimbursement
+    # request with several items, D-CLAIM-ITEMS): matched and undone together.
+    others: tuple = ()
 
 
 def active_matches():
@@ -94,14 +97,21 @@ def _open_items(today):
         out.append(
             Candidate("deposit", d.pk, d.deposited_on, d.total_cents, f"Deposit{ref}", 0, refs)
         )
-    for p in items["payments"]:
-        if ("payment", p.pk) in taken_items:
+    open_payments = [p for p in items["payments"] if ("payment", p.pk) not in taken_items]
+    joined, inside = _paid_together(open_payments)
+    for p in open_payments:
+        if p.pk in inside:
             continue
         ref = f" · {p.reference}" if p.reference else ""
         label = f"Payment to {p.invoice.vendor.name}{ref}"
         # A vendor check's number: the automatic match needs it on the bank line.
         refs = (p.reference,) if p.method == "check" and p.reference else ()
-        out.append(Candidate("payment", p.pk, p.paid_on, -p.amount_cents, label, 0, refs, p.method))
+        rest = joined.get(p.pk, ())
+        cents = p.amount_cents + sum(o.amount_cents for o in rest)
+        others = tuple(o.pk for o in rest)
+        if rest:
+            label += f" · {len(rest) + 1} items"
+        out.append(Candidate("payment", p.pk, p.paid_on, -cents, label, 0, refs, p.method, others))
     for p in items["payouts"]:
         if ("payout", p.pk) in taken_items:
             continue
@@ -130,6 +140,26 @@ def _open_items(today):
         label = f"Check #{c.number} · {c.lot_label}"
         out.append(Candidate("check", c.pk, c.issued_on, -c.amount_cents, label, 0))
     return out
+
+
+def _paid_together(payments) -> tuple[dict[int, list], set[int]]:
+    """(the first payment of a check or transfer with several -> the others,
+    and the ids of those others): one line on the bank statement. Only while
+    all of them are open; else each is matched on its own."""
+    from operations.models import RequestPayoutItem
+
+    by_id = {p.pk: p for p in payments}
+    groups: dict[int, list[int]] = {}
+    for payout_id, payment_id in RequestPayoutItem.objects.order_by("payment_id").values_list(
+        "payout_id", "payment_id"
+    ):
+        groups.setdefault(payout_id, []).append(payment_id)
+    joined, inside = {}, set()
+    for ids in groups.values():
+        if len(ids) > 1 and all(pk in by_id for pk in ids):
+            joined[ids[0]] = [by_id[pk] for pk in ids[1:]]
+            inside.update(ids[1:])
+    return joined, inside
 
 
 def _check_number_in(line: BankTransaction, label: str) -> bool:
@@ -269,6 +299,7 @@ def suggestions(lines=None, *, limit: int | None = SUGGESTIONS_PER_LINE) -> list
                         gap,
                         item.refs,
                         item.method,
+                        item.others,
                     )
                 )
         found.sort(key=lambda c: (c.days_apart, c.kind, c.object_id))
@@ -313,6 +344,13 @@ def confirm(line: BankTransaction, *, kind: str, object_id: int, actor, request=
             object_id=int(object_id),
             confirmed_by=None if actor is SYSTEM else actor,
         )
+        for other in item.others:
+            BankMatch.objects.create(
+                transaction=line,
+                kind=kind,
+                object_id=other,
+                confirmed_by=None if actor is SYSTEM else actor,
+            )
     record_event(
         "bank_feed.match_confirmed",
         actor=None if actor is SYSTEM else actor,
@@ -356,22 +394,23 @@ def undo(match: BankMatch, *, actor, request=None) -> BankMatch:
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         if match.undoes_id or not active_matches().filter(pk=match.pk).exists():
             raise BankFeedError("This match is already undone.")
-        if ReconciledItem.objects.filter(kind=match.kind, object_id=match.object_id).exists():
+        # Everything the line was matched to goes together (D-CLAIM-ITEMS).
+        together = list(
+            active_matches().filter(transaction_id=match.transaction_id).exclude(pk=match.pk)
+        )
+        ids = [m.object_id for m in (match, *together)]
+        if ReconciledItem.objects.filter(kind=match.kind, object_id__in=ids).exists():
             raise BankFeedError("This item is on a reconciled statement; the match stays.")
         from ledger.books.close import undo_moves_closed_item
         from ledger.books.periods import is_closed
 
         if is_closed(match.transaction.posted_on):
             raise BankFeedError("This bank line is in a closed month; the match stays.")
-        if undo_moves_closed_item(match):
+        if any(undo_moves_closed_item(m) for m in (match, *together)):
             raise BankFeedError("The matched item is in a closed month; the match stays.")
-        reversal = BankMatch.objects.create(
-            transaction_id=match.transaction_id,
-            kind=match.kind,
-            object_id=match.object_id,
-            undoes=match,
-            confirmed_by=actor,
-        )
+        reversal = _undo_one(match, actor)
+        for other in together:
+            _undo_one(other, actor)
     record_event(
         "bank_feed.match_undone",
         actor=actor,
@@ -380,6 +419,16 @@ def undo(match: BankMatch, *, actor, request=None) -> BankMatch:
         metadata={"kind": match.kind, "object_id": match.object_id},
     )
     return reversal
+
+
+def _undo_one(match: BankMatch, actor) -> BankMatch:
+    return BankMatch.objects.create(
+        transaction_id=match.transaction_id,
+        kind=match.kind,
+        object_id=match.object_id,
+        undoes=match,
+        confirmed_by=actor,
+    )
 
 
 def matched_for_statement(statement_date: datetime.date) -> dict[str, set[int]]:

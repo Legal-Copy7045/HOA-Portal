@@ -239,7 +239,9 @@ class EstimateForm(forms.Form):
 
 class PaymentForm(forms.Form):
     paid_on = _date(initial=timezone.localdate)
-    method = forms.ChoiceField(choices=PaymentMethod.choices)
+    method = forms.ChoiceField(
+        choices=[c for c in PaymentMethod.choices if c[0] != PaymentMethod.CREDIT]
+    )
     amount_cents = MoneyField(label="Amount ($)")
     reference = forms.CharField(
         max_length=40,

@@ -41,12 +41,38 @@ REIMBURSEMENT = track(
     "operations.reimbursementclaim",
     [
         stage("Submitted", "awaiting", who="The board: approve or decline"),
-        stage("Approved", "approved", who="The board or manager: pay it"),
+        stage("Approved", "approved", who="The board or manager: pay it back"),
         stage("Paid", "paid"),
     ],
     [outcome("Declined", "declined"), outcome("Withdrawn", "withdrawn")],
     state=_reimbursement_state,
     visited=_reimbursement_visited,
+)
+
+
+def _request_state(req) -> str:
+    from operations import claim_requests
+
+    return claim_requests.state(req)["status"]
+
+
+def _request_visited(req) -> list[str]:
+    from operations import claim_requests
+
+    status = claim_requests.state(req)["status"]
+    return ["awaiting", *(["approved"] if status == "paid" else []), status]
+
+
+REIMBURSEMENT_REQUEST = track(
+    "operations.reimbursementrequest",
+    [
+        stage("Submitted", "awaiting", who="The board: approve or decline each item"),
+        stage("Approved", "approved", who="The board or manager: pay it back"),
+        stage("Paid", "paid"),
+    ],
+    [outcome("Declined", "declined"), outcome("Withdrawn", "withdrawn")],
+    state=_request_state,
+    visited=_request_visited,
 )
 
 INSURANCE_CLAIM = track(

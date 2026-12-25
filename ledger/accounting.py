@@ -449,7 +449,7 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
     accounts payable instead of being the expense."""
     from ledger.books import closed_figures
     from ledger.books.journal import JLine, cash_locator
-    from operations.models import InvoicePayment
+    from operations.models import InvoicePayment, PaymentMethod
 
     # Accounting setup's accounts as they were on each day (finance review
     # F7): an account changed while months are closed applies from the
@@ -525,14 +525,43 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
 
     written_off = writeoffs.JournalRoles(entries)
 
-    paid_out = disbursements.journal_roles()
+    from core import request_cache
+
+    # Once per page: My items works out the books for several periods.
+    paid_out = request_cache.remember("disbursements.journal_roles", disbursements.journal_roles)
+    # A member's expense claim put on their homeowner account (D-CLAIM-CREDIT):
+    # what is owed to them (or, while the books don't have it, the expense)
+    # against owner receivables. Its payment on the claim is the same event.
+    from operations import claim_credit
+
+    claims_credited = claim_credit.journal_roles(entries)
+    from ledger.books import accrual as books_accrual
+    from ledger.books import funds as books_funds
+
+    accrued = books_accrual.payables_of_invoices() if basis == "accrual" else {}
     for e in entries:
         gl = gl_on(e.posted_on)
         kind = e.reverses.kind if e.kind == EntryKind.REVERSAL and e.reverses else e.kind
         memo = f"{e.lot.label}: {e.get_kind_display()}"
         ref = f"L{e.pk}"
         role = paid_out.get(e.pk) or paid_out.get(e.reverses_id)
-        if role == disbursements.SURPLUS_CREDIT:
+        claim_invoice = claims_credited.get(e.pk) or claims_credited.get(e.reverses_id)
+        if claim_invoice is not None:
+            category = claim_invoice.category
+            fund, owed = accrued.get(claim_invoice.pk, (claim_invoice.fund or OP, None))
+            pair(
+                e.posted_on,
+                "Owner credits",
+                ref,
+                owed or f"{category.code} {category.name}".strip(),
+                gl["receivable"],
+                -e.amount_cents,
+                f"{e.lot.label}: expense claim {claim_invoice.number} credited",
+                e.lot,
+                dfund=fund,
+                dkind="liability" if owed else "expense",
+            )
+        elif role == disbursements.SURPLUS_CREDIT:
             # Surplus returned as a statement credit (D52): out of the fund,
             # owners owe that much less.
             pair(
@@ -720,11 +749,9 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             dfund=surplus_fund,
             cfund=fund,
         )
-    from ledger.books import accrual as books_accrual
-    from ledger.books import funds as books_funds
-
-    accrued = books_accrual.payables_of_invoices() if basis == "accrual" else {}
     for p in payments:
+        if p.method == PaymentMethod.CREDIT:
+            continue  # no cash: booked with the credit on the homeowner account
         inv = p.invoice
         expense = f"{inv.category.code} {inv.category.name}".strip()
         memo = f"{inv.vendor.name} invoice {inv.number}"[:120]
@@ -1156,7 +1183,7 @@ def _read_book_balance(as_of: datetime.date) -> int:
         or 0
     )
     paid = (
-        InvoicePayment.objects.filter(paid_on__gt=since, paid_on__lte=as_of).aggregate(
+        InvoicePayment.cash.filter(paid_on__gt=since, paid_on__lte=as_of).aggregate(
             t=Sum("amount_cents")
         )["t"]
         or 0
@@ -1186,9 +1213,9 @@ def uncleared(as_of: datetime.date) -> dict:
     gone = _cleared_ids("payment") | undone_payment_ids()
     payments = [
         p
-        for p in InvoicePayment.objects.filter(
-            paid_on__gt=since, paid_on__lte=as_of
-        ).select_related("invoice__vendor")
+        for p in InvoicePayment.cash.filter(paid_on__gt=since, paid_on__lte=as_of).select_related(
+            "invoice__vendor"
+        )
         if p.pk not in gone
     ]
     returned = [e for e in _returned_items(since, as_of) if e.pk not in _cleared_ids("returned")]

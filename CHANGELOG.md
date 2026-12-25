@@ -11,6 +11,28 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.188.0 — 2026-12-25
+
+An approved expense claim can be credited to the claimant's homeowner account instead of being paid out. One reimbursement request can hold several items, decided and paid in one step. Nobody approves, credits or pays their own claim, also as the only board member.
+
+- Action needed: After installing, note that expense claims made by the only board member wait until another board member can sign in.
+
+### Added
+
+- An approved claim can become a credit on the home's account: the claimant asks for it on the claim and agrees to what it means, and another board member credits it. The claimant can ask to be paid instead until then.
+- Undo the credit takes back both the account's side and the claim's payment, with a reason, and the claim is owed again.
+- One reimbursement request holds up to 10 items, each with its own amount, date, expense category and receipt. The board decides them together, and can decline a single item with a reason.
+- One check, bank transfer or credit covers everything approved on a request, and one bank line matches it.
+- An approver can move a claim to another expense line before anyone has approved it. The budget is checked on the new line and the claimant is told.
+
+### Changed
+
+- Whether a claim needs a second approval goes by the request's total, not by each item.
+- The Disbursement register lists a credited claim as credited, no cash. Bank balances, deposits and cash flow leave it out.
+
+### Security
+
+- The claimant, and whoever entered the claim, never approve, decline, credit or pay it, also in setup mode or as the only board member. An owner of the same home never credits it.
 ## 0.186.0 — 2026-12-25
 
 The portal can mail the monthly paper statements by itself, and ask vendors for a missing W-9 or a new insurance certificate. Each part is off until the board turns it on in Settings, Automations, and anything unusual still waits for a person.

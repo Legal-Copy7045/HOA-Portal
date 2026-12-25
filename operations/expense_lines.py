@@ -45,7 +45,7 @@ def record(
 
 def changes(*, invoice=None, claim=None) -> list[ExpenseLineChange]:
     """Its changes, oldest first."""
-    which = {"invoice": invoice} if invoice is not None else {"claim": claim}
+    which = {"invoice_id": invoice.pk} if invoice is not None else {"claim_id": claim.pk}
     return list(
         ExpenseLineChange.objects.filter(**which).select_related("was", "now", "changed_by")
     )

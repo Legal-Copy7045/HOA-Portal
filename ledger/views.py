@@ -780,7 +780,11 @@ def lot_ledger(request, pk):
         if policy.can(request.user, "payments.manage")
         else {}
     )
+    from operations import claim_credit
+
+    claims = claim_credit.claims_on(lot)  # undone from the claim, never reversed here
     for e in page:
+        e.claim_id = claims.get(e.pk)
         e.refund_payment_id = (
             refundable.get(e.pk) if getattr(e, "reversed_by", None) is None else None
         )

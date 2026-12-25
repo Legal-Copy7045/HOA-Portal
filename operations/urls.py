@@ -192,6 +192,16 @@ urlpatterns += [
         name="reimbursement_action",
     ),
     path(
+        "reimbursements/requests/<int:pk>/",
+        pv.reimbursement_request,
+        name="reimbursement_request",
+    ),
+    re_path(
+        r"^reimbursements/requests/(?P<pk>[0-9]+)/do/(?P<action>[a-z]+)/$",
+        pv.reimbursement_request_action,
+        name="reimbursement_request_action",
+    ),
+    path(
         "reimbursements/<int:pk>/receipts/<int:file_id>/",
         pv.reimbursement_file,
         name="reimbursement_file",
