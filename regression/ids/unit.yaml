@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-60141
+# highest issued: UNIT-60163
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -27313,3 +27313,16 @@ UNIT-54041: "accounts/tests/test_first_day_signup.py::test_a_letter_sent_to_anot
 UNIT-54042: "accounts/tests/test_first_day_signup.py::test_the_owner_who_stays_can_still_use_the_homes_letter"
 UNIT-54043: "accounts/tests/test_first_day_signup.py::test_the_board_hears_the_name_of_whoever_recorded_the_address_used"
 UNIT-54044: "accounts/tests/test_first_day_signup.py::test_an_old_link_of_an_account_with_no_way_to_sign_in_never_says_just_sign_in"
+UNIT-60151: "accounts/tests/test_first_day_signup.py::test_a_shared_letter_never_signs_up_a_board_member_after_the_other_owner_left[ended_today]"
+UNIT-60152: "accounts/tests/test_first_day_signup.py::test_a_shared_letter_never_signs_up_a_board_member_after_the_other_owner_left[planned_day_passed]"
+UNIT-60153: "accounts/tests/test_first_day_signup.py::test_a_mailed_letter_is_still_known_for_the_owner_who_stays"
+UNIT-60154: "accounts/tests/test_first_day_signup.py::test_a_waiting_letter_is_not_printed_for_an_owner_who_left"
+UNIT-60155: "accounts/tests/test_first_day_signup.py::test_a_letter_mailed_to_a_rented_home_is_recorded_once_it_is_made"
+UNIT-60156: "accounts/tests/test_first_day_signup.py::test_a_used_link_of_an_unfinished_account_offers_a_new_setup_link"
+UNIT-60157: "accounts/tests/test_first_day_signup.py::test_a_letter_nobody_used_says_it_expired"
+UNIT-60158: "accounts/tests/test_first_day_signup.py::test_picking_an_owner_after_the_code_was_used_says_so"
+UNIT-60159: "accounts/tests/test_first_day_signup.py::test_a_link_an_owner_sends_itself_leaves_the_boards_daily_limit"
+UNIT-60160: "accounts/tests/test_first_day_signup.py::test_a_rented_home_is_recognized_however_its_address_is_typed[7 Rented Lane-7 Rented Ln, Hillcrest-True]"
+UNIT-60161: "accounts/tests/test_first_day_signup.py::test_a_rented_home_is_recognized_however_its_address_is_typed[7 Rented Lane-7 Rented Lane Hillcrest PA 17000-True]"
+UNIT-60162: "accounts/tests/test_first_day_signup.py::test_a_rented_home_is_recognized_however_its_address_is_typed[7 Rented Lane-7 Rented Lane, Unit 2\\nHillcrest, PA 17000-True]"
+UNIT-60163: "accounts/tests/test_first_day_signup.py::test_a_rented_home_is_recognized_however_its_address_is_typed[7 Rented Lane, Hillcrest-7 Rented Ln\\nHillcrest, PA 17000-True]"

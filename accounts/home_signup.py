@@ -33,6 +33,7 @@ import time
 from django.conf import settings
 from django.core import signing
 from django.db import transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -104,16 +105,25 @@ def _not_from_a_shared_letter(invitation) -> bool:
 def shared_with_a_role(invitation) -> bool:
     """A home letter whose last open owner holds a seat, office or role, or
     owns another home too (catch-up #295), while the home has other owners
-    (release 0.142 stand-in SIR-001): another holder
+    (release 0.142 stand-in SIR-001) or the letter also went to someone who has
+    left the deed since: another holder
     of the letter could sign up as them, so the board invites them itself."""
     if not invitation.letter_lot_id or not _not_from_a_shared_letter(invitation):
         return False
     from community.models import Ownership
 
+    code = invitation.token_hash
     with system_access("home letter: other owners"):
         return (
             Ownership.objects.active()
             .filter(lot_id=invitation.letter_lot_id)
+            .exclude(person_id=invitation.person_id)
+            .exists()
+            or Invitation.objects.filter(
+                Q(token_hash=code) | Q(past_hashes__contains=[code]),
+                channel=InvitationChannel.PAPER,
+                letter_lot_id=invitation.letter_lot_id,
+            )
             .exclude(person_id=invitation.person_id)
             .exists()
         )

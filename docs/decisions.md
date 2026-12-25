@@ -5483,7 +5483,7 @@ A trial of an owner's first day (issues #657 to #673) found places where a homeo
 A printed letter carries a code that activates the owner's account, and whoever holds it chooses the email address. For a rented home with no other address on record it was printed to the home, where the tenant opens the mail.
 
 - **Held first**: where the home has a tenant on record today and the owner's letter would go to that home, nothing is made. The page asks for the owner's own mailing address, or for a checked box per home that says it goes there anyway (audited). A home left unchecked is left out; the others go on. When a co-owner has an address of their own, the home's letter goes to them.
-- **A sale ends the letter**: it is good only while the person owns the home it was made for.
-- **A first email recorded by one board member**: when a login is made at it within 30 days, the whole board is told, with the name of the member who recorded it. The owner has no extra step.
+- **A sale ends the letter**: it is good only while the person owns the home it was made for. An owner who stays can still use it, unless they hold a seat, office, role or another home: whoever left the deed may hold the same letter, so the board invites them itself.
+- **A first email recorded by one board member**: when a login is made at it within 30 days, the whole board is told, with the name of the member who recorded it. The owner has no extra step. Only an email set on the person's page: a register import would tell the board once per home at go-live, and a merge of two records already tells it.
 
 **Not covered**: the portal knows a home is rented only from a tenant on its record. A letter already waiting in Paper mail when a tenant is added is not held.

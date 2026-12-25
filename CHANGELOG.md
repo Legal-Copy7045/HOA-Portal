@@ -21,7 +21,7 @@ An owner's first day, part one: activating an account and signing in. Invitation
 
 - An owner who stopped before choosing a way to sign in can have a new setup link sent to the email address they confirmed. Board members, staff, and anyone who ever had a way to sign in still ask the board.
 - A printed invitation for a home with a tenant waits until someone adds the owner's own mailing address or confirms that the letter goes to the home.
-- The whole board is told when a login is made at an owner's first email address that one board member recorded shortly before.
+- The whole board is told when a login is made at an owner's first email address that one board member recorded on the owner's page shortly before.
 
 ### Changed
 
@@ -37,7 +37,7 @@ An owner's first day, part one: activating an account and signing in. Invitation
 
 ### Security
 
-- Open invitation letters and links stop working when the ownership ends, also on the day a planned sale takes effect. An owner who stays can still use the home's shared letter.
+- Printed invitation letters, with their code and QR link, stop working when the ownership ends, also on the day a planned sale takes effect. An owner who stays can still use the home's shared letter.
 
 ## 0.189.3 — 2026-12-25
 
