@@ -48,6 +48,26 @@ OWNER_LINE = (
 )
 
 
+# Held by the portal itself after a restore from a backup (core/restored.py).
+RESTORE_LINE = (
+    "Automatic payments are waiting while the portal checks which online payments it already "
+    "has: nothing is charged automatically until that is done. If yours is still not taken a "
+    "week after its due day, pay it here on My account."
+)
+
+
+RESTORE_BOARD_LINE = (
+    "Automatic payments wait after the restore from a backup, until the portal knows which online "
+    "payments were made since. System administration → Backups → Restore from a backup shows "
+    "what is missing, and a sysadmin can resume them there."
+)
+
+
+def owner_line() -> str:
+    """What owners read while nothing is charged automatically."""
+    return OWNER_LINE if state().paused or not _restored() else RESTORE_LINE
+
+
 class PauseError(Exception):
     """A refusal; the message is safe to show."""
 
@@ -61,9 +81,20 @@ def _row():
 def paused() -> bool:
     """Every automatic payment is paused."""
     try:
-        return bool(request_cache.remember("autopay.pause_all", _row).paused)
+        if request_cache.remember("autopay.pause_all", _row).paused:
+            return True
     except Exception:  # unreadable (a migration pending): charge nothing
         return True
+    return _restored()
+
+
+def _restored() -> bool:
+    """Right after a restore from a backup nothing new is charged until the
+    portal knows what was paid since (``core.restored``): the restored
+    records have forgotten those payments."""
+    from core import restored
+
+    return restored.holding_now()
 
 
 @contextlib.contextmanager
@@ -77,14 +108,14 @@ def sending():
 
     with transaction.atomic():
         row = AutopayPauseAll.objects.select_for_update().get(pk=AutopayPauseAll.get().pk)
-        yield not row.paused
+        yield not row.paused and not _restored()
 
 
 def paused_now() -> bool:
     """``paused`` read from the database, for a run already under way."""
     from payments.models import AutopayPauseAll
 
-    return AutopayPauseAll.objects.filter(paused=True).exists()
+    return AutopayPauseAll.objects.filter(paused=True).exists() or _restored()
 
 
 def state():
@@ -230,7 +261,7 @@ def board_context(request) -> dict | None:
     from payments import opening_hold
 
     return {
-        "opening_wait": opening_hold.board_words(),
+        "opening_wait": RESTORE_BOARD_LINE if _restored() else opening_hold.board_words(),
         "row": state(),
         "waiting": delayed.state(waiting) if waiting is not None else None,
         "can_act": board,

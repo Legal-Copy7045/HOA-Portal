@@ -1134,6 +1134,30 @@ def _committees(person, on) -> dict[int, str]:
     return dict(rows)
 
 
+def serving_committee_people(committee_id, on=None) -> set[int]:
+    """Person ids of a committee's active members who still count as members
+    here: they own a lot or sit on the board, the same rule ``roles_for``
+    applies. For mail lists and audience counts, so a seller whose row is
+    still open gets no committee mail (#706). The caller holds scope access."""
+    from community.models import BoardSeat, Ownership
+    from governance.models import CommitteeMembership
+
+    ids = set(
+        CommitteeMembership.objects.filter(committee_id=committee_id, committee__active=True)
+        .active(on)
+        .values_list("person_id", flat=True)
+    )
+    if not ids:
+        return ids
+    owners = set(
+        Ownership.objects.filter(person_id__in=ids).active(on).values_list("person_id", flat=True)
+    )
+    board = set(
+        BoardSeat.objects.filter(person_id__in=ids).active(on).values_list("person_id", flat=True)
+    )
+    return ids & (owners | board)
+
+
 def _account_contacts(person, on) -> dict:
     """Lots where this person is an account contact or tenant, by kind."""
     from django.db.models import Q

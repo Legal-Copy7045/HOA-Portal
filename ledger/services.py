@@ -449,7 +449,10 @@ def assessment_months(today: datetime.date, *, back: int = 3, ahead: int = 3) ->
     """Months to offer when posting the monthly charge (D48, replaces the
     browser's month grid): ``back`` months before this one to ``ahead`` after,
     each with how many homes already have it posted. Posting again stays safe:
-    homes already charged for a month are skipped."""
+    homes already charged for a month are skipped. ``note`` says, in one line,
+    what the list alone would hide: homes whose charge for the month was
+    reversed and not charged again, and a month posted at an amount other
+    than the one now in effect (posted ahead of a budget change)."""
     first = today.replace(day=1)
     months = []
     for offset in range(-back, ahead + 1):
@@ -466,9 +469,52 @@ def assessment_months(today: datetime.date, *, back: int = 3, ahead: int = 3) ->
             .values("period")
             .annotate(n=Count("lot_id", distinct=True))
         }
+        # Charges that still stand (not reversed), by month and amount.
+        standing: dict[str, dict[int, int]] = {}
+        for row in (
+            LedgerEntry.objects.filter(
+                kind=EntryKind.ASSESSMENT, period__in=periods, reversed_by__isnull=True
+            )
+            .order_by()
+            .values("period", "amount_cents")
+            .annotate(n=Count("lot_id", distinct=True))
+        ):
+            standing.setdefault(row["period"], {})[row["amount_cents"]] = row["n"]
+        standing_homes = {
+            row["period"]: row["n"]
+            for row in LedgerEntry.objects.filter(
+                kind=EntryKind.ASSESSMENT, period__in=periods, reversed_by__isnull=True
+            )
+            .order_by()
+            .values("period")
+            .annotate(n=Count("lot_id", distinct=True))
+        }
     out = []
     for month, period in zip(months, periods, strict=True):
         n = posted.get(period, 0)
+        amount_now = dues_amount_for(month.year, month.month) or 0
+        reversed_homes = n - standing_homes.get(period, 0)
+        # The amount most homes hold (a first month charged by the day, D175,
+        # is a smaller amount on one home and is not "the old amount").
+        amounts = standing.get(period, {})
+        usual = max(amounts, key=lambda a: (amounts[a], a)) if amounts else None
+        old_amount = usual if usual is not None and amount_now and usual != amount_now else None
+        notes = []
+        if old_amount is not None:
+            notes.append(
+                f"{month:%B %Y} was posted at the old amount ({format_cents(old_amount)}; "
+                f"the amount is now {format_cents(amount_now)}). Posting again adds nothing: "
+                "correct the difference on each home's account."
+            )
+        if reversed_homes > 0:
+            notes.append(
+                term_text(
+                    f"{month:%B %Y}: the {{term}} was reversed on {reversed_homes} "
+                    f"home{'' if reversed_homes == 1 else 's'}. Posting the month again skips "
+                    "a home once charged: check the home's account, and if the charge is still "
+                    "owed, use Charge back a cost there."
+                )
+            )
         # D175: only homes with an owner on the month's first day are charged.
         lot_count = owned_homes.counted_homes(month)
         out.append(
@@ -476,9 +522,12 @@ def assessment_months(today: datetime.date, *, back: int = 3, ahead: int = 3) ->
                 "value": period,
                 "label": f"{month:%B %Y}",
                 # The amount in effect that month (D149).
-                "amount_cents": dues_amount_for(month.year, month.month) or 0,
+                "amount_cents": amount_now,
                 "posted": bool(lot_count) and n >= lot_count,
                 "partly": 0 < n < lot_count,
+                "old_amount_cents": old_amount,
+                "reversed_homes": max(reversed_homes, 0),
+                "notes": notes,
             }
         )
     return out

@@ -104,6 +104,7 @@ def _arc_rows(user, show: str) -> list[dict]:
 
 def _violation_rows(user, show: str) -> list[dict]:
     from compliance.models import Violation
+    from compliance.services import rows_as_read
 
     qs = own_records(Violation.objects.for_user(user), user).select_related("lot")
     if show == "open":
@@ -126,7 +127,7 @@ def _violation_rows(user, show: str) -> list[dict]:
             "state": v.state,
             "state_label": v.get_state_display(),
         }
-        for v in qs.order_by("-observed_on", "-pk")[:LIMIT]
+        for v in rows_as_read(user, qs.order_by("-observed_on", "-pk")[:LIMIT])
     ]
 
 

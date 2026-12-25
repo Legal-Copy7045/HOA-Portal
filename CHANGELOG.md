@@ -11,6 +11,41 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.189.2 — 2026-12-25
+
+Corrections for the first import of owners, for homes that are sold, and for the hours after a restore from a backup. Daily jobs also catch up when the portal was off at the moment they were due.
+
+- Action needed: After installing, make a new recovery kit under System administration, Backups. It now carries two more server keys.
+
+### Added
+
+- When a home is sold, the seller's open architectural requests close as withdrawn, and the committee gets one email.
+- When a home is sold with a violation notice open, the notice goes back to Reported without a date and the board is told. The new owner sees nothing until the board presses Send notice.
+- When a home is sold, a volunteer turn the seller still held opens again and the backup list is asked. The seller's answers, guests and volunteer slots for coming events stop counting.
+- After a restore from a backup, automatic payments, late fees, reminders and most scheduled emails to owners wait until the portal has checked which online payments were made since that backup. With none missing they resume by themselves; otherwise the board gets the list and a sysadmin presses Resume automatic jobs.
+- An update that changes the database takes a backup on the server first, by itself, whenever the database and the web site are running.
+- Owner accounts and the draft budget say when a month was posted at the old amount, and when a home's monthly charge was reversed and not charged again.
+
+### Changed
+
+- Import homes and owners matches an email to a person only when the name agrees too. Two owners who share an email are both added, the second without the email, and the check page lists them.
+- Item 10 of the resale certificate states every violation record of the home that was not withdrawn or marked cured, including one still under review and one upheld and later closed. The request page shows these lines before the certificate is issued.
+- Item 9 of the resale certificate lists every insurance policy in force.
+- The board can mark a notice cured after upholding it, and record a notice closed as upheld as put right, so the resale certificate stops stating it.
+- The restore list marks backups made before the last change of the key-encryption key.
+
+### Fixed
+
+- Adding someone who already signs in to a home's deed makes that same person the owner, instead of a second record.
+- Adding a spouse or a trust with Transfer to new owner no longer switches the owner who stays from email to paper.
+- An architectural request is never approved by the deadline for someone who no longer owns the home.
+- A change waiting out its notice period that can't be carried out ends as "Did not take effect" and the board is told. It no longer holds up later changes.
+- The monthly charge, volunteer reminders and the rain watch catch up after the portal was off, and one storm that runs over midnight counts as one.
+
+### Security
+
+- The new owner of a home never sees the former owner's answers and photos on a violation notice, and the former owner sees nothing recorded after the sale.
+
 ## 0.189.1 — 2026-12-25
 
 Corrections to payments and the books before owners pay through the portal. Automatic payments wait for the opening balances, a bank payment counts on the day it was sent, and refunds, returned payments and transfers to the reserve are recorded more exactly.

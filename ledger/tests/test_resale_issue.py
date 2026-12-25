@@ -677,8 +677,8 @@ def test_item_10_is_alterations_only(ready):
     text = _text(services.resale_certificate(ready["obj"]))
     item10 = re.search(r" 10\. (.*?) 11\. ", text).group(1)
     assert "Unapproved architectural change" in item10 and "Trash" not in item10
-    assert "Additional information: other open notices on the Unit" in text
-    assert "Trash and recycling (notice of" in text.split("other open notices")[1]
+    assert "Additional information: other notices and reported matters on file" in text
+    assert "Trash and recycling (notice of" in text.split("reported matters on file")[1]
 
 
 def test_who_may_download_is_unchanged(client, ready):

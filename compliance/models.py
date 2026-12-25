@@ -5,6 +5,7 @@ No fines are assessed here (decision: tracking only until PA law is reviewed).
 
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Cast
 from django.utils import timezone
 
 from core.append_only import ScopedAppendOnlyModel
@@ -73,9 +74,74 @@ class Violation(ScopedModel):
         # The era is the notice's, not the report's (CodeRabbit sweep): a
         # violation reported before a sale but noticed after it is the
         # buyer's notice, never the seller's.
-        return queryset.filter(noticed_at__isnull=False).filter(
-            owner_era_q(roles, created_field="noticed_at") | unresolved
+        # Set aside at a sale (#706): the notice was the seller's, also when
+        # the sale was recorded with an earlier date, so the home's present
+        # owners see it only once they are sent one of their own (never when
+        # the board withdraws it instead).
+        return (
+            queryset.filter(noticed_at__isnull=False)
+            .exclude(lot_id__in=roles.account_lot_ids, pk__in=cls._set_aside())
+            .filter(
+                owner_era_q(roles, created_field="noticed_at")
+                | unresolved
+                | models.Q(pk__in=cls.noticed_in_former_time(roles))
+            )
         )
+
+    @classmethod
+    def _set_aside(cls):
+        """Notices whose last such step is the sale, not a notice sent since."""
+        from core.models import WorkflowEvent
+
+        last = (
+            WorkflowEvent.objects.filter(
+                workflow="violation",
+                object_id=Cast(models.OuterRef("pk"), models.CharField()),
+                action__in=("home_sold", "send_notice"),
+            )
+            .order_by("-created_at", "-pk")
+            .values("action")[:1]
+        )
+        return (
+            cls._base_manager.filter(state__in=(ViolationState.OPEN, ViolationState.DISMISSED))
+            .alias(last_step=models.Subquery(last))
+            .filter(last_step="home_sold")
+            .values("pk")
+        )
+
+    @classmethod
+    def noticed_in_former_time(cls, roles) -> dict:
+        """{violation id: when its notice went out to them} for notices first
+        sent while this person owned the home and sent again to a later owner
+        after a sale (review 12-25, #706: ``noticed_at`` is then the buyer's).
+        The seller keeps theirs as history, as it stood when they left."""
+        lots = {lot_id for lot_id, _start, _end in roles.former_periods}
+        if not lots:
+            return {}
+        from core.models import WorkflowEvent
+
+        homes = dict(
+            cls._base_manager.filter(lot_id__in=lots, noticed_at__isnull=False).values_list(
+                "pk", "lot_id"
+            )
+        )
+        if not homes:
+            return {}
+        ends = {period[:3]: period[3:] for period in roles.former_moments}
+        out = {}
+        for object_id, at in WorkflowEvent.objects.filter(
+            workflow="violation", action="send_notice", object_id__in=[str(pk) for pk in homes]
+        ).values_list("object_id", "created_at"):
+            pk, day = int(object_id), timezone.localdate(at)
+            for lot_id, start, end in roles.former_periods:
+                if lot_id != homes[pk]:
+                    continue
+                began, moment = ends.get((lot_id, start, end), (None, None))
+                if day == start and began is not None and at < began:
+                    continue  # their own seller's, that morning
+                if start <= day < end or (day == end and moment is not None and at < moment):
+                    out[pk] = max(at, out.get(pk, at))
+        return out
 
     class Meta:
         ordering = ["-created_at"]

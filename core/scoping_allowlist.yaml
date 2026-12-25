@@ -249,6 +249,7 @@
   "_apply_agreed": {uses: 1, reason: "send back"}
   "_has_neighbors": {uses: 1, reason: "neighbors on a request"}
   "_latest_return": {uses: 1, reason: "arc permit returns"}
+  "_left_on": {uses: 1, reason: "system, at a sale or in the daily job (no reader): the day the applicant left the deed of the request's home, so the request closes and is never deemed approved; nothing is shown"}
   "_not_recused_ids": {uses: 1, reason: "arc recusal of deciders"}
   "_participants": {uses: 1, reason: "arc participants"}
   "_record_decision": {uses: 1, reason: "decision timestamps"}
@@ -262,6 +263,8 @@
   "add_owner_files": {uses: 1, reason: "add files to arc draft"}
   "add_permit_files": {uses: 1, reason: "add permit to arc request"}
   "apply_deemed_approvals": {uses: 1, reason: "deemed approvals"}
+  "close_for_sale": {uses: 1, reason: "system, called by the transfer a board member records: the sold home's open requests of the sellers, to close them as withdrawn; only a count goes back"}
+  "close_sold_requests": {uses: 1, reason: "system, daily job with no actor: open requests whose applicant no longer owns the home (sales dated ahead or entered step by step)"}
   "create_request": {uses: 1, reason: "create arc request"}
   "create_request_for_owner": {uses: 1, reason: "arc request for owner"}
   "decision_letter": {uses: 1, reason: "decision letter"}
@@ -605,6 +608,7 @@
   "_household_person_ids": {uses: 1, reason: "rsvp household members"}
   "_household_since": {uses: 1, reason: "rsvp household start"}
   "_invited_without_login": {uses: 1, reason: "rsvp household: committee members"}
+  "_left_before": {uses: 1, reason: "counts only: which answering people have no active login that may still open this event (sold, switched off), so their answer stops counting; no name is shown from it"}
   "_lot_label": {uses: 1, reason: "rsvp household label"}
   "answer": {uses: 1, reason: "own rsvp"}
   "answers_with_names": {uses: 1, reason: "rsvp names for the board"}
@@ -930,12 +934,14 @@
   "_refuse_self_grant": {uses: 1, reason: "self-grant check"}
   "_reopen_account": {uses: 1, reason: "community accounts"}
   "_reset_email_choice_on_new_address": {uses: 1, reason: "D-NOLOGIN: reset an email choice when the email on record changes (internal, after the caller checked person.manage or system import)"}
+  "_signs_in_already": {uses: 1, reason: "whether the person being added to the deed already has a working login, so no invitation is sent; a yes or no only"}
   "_sole_self_grant_refusal": {uses: 1, reason: "sole board: self-grant lot"}
   "_staff_change_notice": {uses: 1, reason: "staff contact change notice"}
   "_sync_account_closing": {uses: 1, reason: "sets one account's closing date from its own ownerships, inside a change the board was authorized to make"}
   "_tell_change_requester": {uses: 1, reason: "account change: who asked"}
   "_transfer": {uses: 1, reason: "transfer_lot"}
   "_welcome_after_sale": {uses: 1, reason: "welcome after sale"}
+  "_welcome_after_sale.send": {uses: 1, reason: "system, after the transfer commits: the new owners of the home for the welcome letter; an owner who was already on the deed is left out"}
   "add_account_contact": {uses: 2, reason: "add account contact: lot; add account contact"}
   "add_contact_method": {uses: 1, reason: "add contact method"}
   "approve_sysadmin": {uses: 1, reason: "approve_sysadmin"}
@@ -973,6 +979,7 @@
   "own_profile.read": {uses: 1, reason: "One person's contact profile, by the id the caller already may see: for their checklist, and yes or no whether to check the address"}
   "owner_notice_plan": {uses: 1, reason: "notice recipients"}
   "owner_notice_recipients": {uses: 1, reason: "notice recipients"}
+  "owners_all_left": {uses: 1, reason: "the day the owners on record at a moment had all left the deed (a request or notice of a sold home); a date only"}
   "paper_mail_groups": {uses: 1, reason: "paper mail recipients"}
   "paper_mail_letters": {uses: 1, reason: "paper mail letters"}
   "paper_statement_groups": {uses: 1, reason: "paper statement recipients"}
@@ -1077,6 +1084,7 @@
   "save": {uses: 1, reason: "welcome letter save"}
   "values": {uses: 1, reason: "welcome letter owners"}
 "compliance/services.py":
+  "home_sold": {uses: 1, reason: "system, called by the transfer and the daily job: the sold home's open notices, to put them back to Reported for a fresh notice to the new owner"}
   "notice_letter": {uses: 1, reason: "violation notice letter"}
   "respond": {uses: 2, reason: "SEC-002: one violation's owner responses, written by the owner of that home through the service; owner response"}
   "set_follow_up": {uses: 1, reason: "follow-up"}
@@ -1873,6 +1881,8 @@
   "_treasurer_or_board": {uses: 1, reason: "treasurer exists"}
   "flags": {uses: 1, reason: "double payment check"}
   "mark_checked": {uses: 1, reason: "double payment check"}
+"ledger/dues.py":
+  "posted_from": {uses: 1, reason: "board pages only (budget draft, Owner accounts): which months already have the monthly charge posted, as month numbers; no home or person is read out"}
 "ledger/duties.py":
   "build": {uses: 2, reason: "SEC-002: bank signers and check signers for the separation-of-duties check (board financial controls); segregation of duties"}
 "ledger/exports.py":
@@ -1989,13 +1999,14 @@
 "ledger/resale.py":
   "_prefill": {uses: 3, reason: "resale certificate prefill for the board member preparing it: the last certificate and settings"}
   "current_insurance": {uses: 1, reason: "resale certificate insurance"}
-  "facts": {uses: 2, reason: "resale certificate; resale certificate facts"}
+  "facts": {uses: 1, reason: "the certificate's figures and statements for one home, built after resale.require for people who may prepare it; the home is the one the request names"}
   "governing_documents": {uses: 1, reason: "resale certificate governing documents"}
   "issue_problems": {uses: 1, reason: "resale certificate: what issue needs"}
   "prefill": {uses: 1, reason: "resale certificate: the board's form starts from the last issued certificate's answers (or the old standing settings); shown only on a page for resale.manage"}
   "signatory": {uses: 1, reason: "resale: signatory"}
   "special_assessment_schedule": {uses: 2, reason: "resale: special assessments; resale certificate special assessments"}
   "surplus_credit_cents": {uses: 2, reason: "resale: surplus credits; resale certificate surplus credits"}
+  "violations_on_file": {uses: 2, reason: "the certificate's item 10 for one home, built for people who may prepare it (ledger.resale): that home's violation records by category and dates, and whether the reader may open each"}
 "ledger/resale_history.py":
   "history": {uses: 1, reason: "resale history: audit events about a request the reader opened through its scoped queryset"}
 "ledger/reserve_due.py":
@@ -2274,6 +2285,7 @@
   "join_backup": {uses: 1, reason: "whether the person already has an active backup entry (their own person id)"}
   "leave_backup": {uses: 1, reason: "ends the person's own backup entry (filtered to their own person id)"}
   "mark_done": {uses: 2, reason: "who holds the turn (an id) for the holder-or-runner check before any photo is read, and whether the locked turn already has a done record"}
+  "release_departed": {uses: 2, reason: "system, at a sale and in the daily job (no reader): coming turns held by someone who may no longer volunteer, and the locked turn being opened again"}
   "runner_emails": {uses: 1, reason: "addresses of the activity's committee members for alerts; the worker and services have no reader"}
   "set_state": {uses: 2, reason: "whether an activity has its turns yet before opening, and ending its waiting offers and trades at closing; the runner check ran first"}
   "swap_for": {uses: 1, reason: "one swap, then returned only to the asker, the person asked, any volunteer for an open offer, or the board side"}
@@ -2434,6 +2446,10 @@
   "steps": {uses: 1, reason: "refund request page after payments.manage or refund_approve on the request: its own steps only"}
   "stripe_amount": {uses: 1, reason: "refund request: whether a card surcharge is still owed back on this payment (a yes/no)"}
   "tell_owners": {uses: 1, reason: "system, no actor, once a refund is booked: reads the home's notice emails to tell its owners; nothing is shown"}
+"payments/restore_catchup.py":
+  "_lines": {uses: 1, reason: "system, after a restore: the home of each online payment missing from the books, for the list emailed to the board (home number and amount only)"}
+  "_online_payments_used": {uses: 1, reason: "system: whether any online payment exists at all, to skip the check after a restore; a yes or no"}
+  "missing_since": {uses: 1, reason: "system, after a restore with no actor: which payment references the books already hold, to find those made since the backup"}
 "payments/saved_bank.py":
   "_end": {uses: 1, reason: "saved bank end"}
   "_failed": {uses: 2, reason: "checkout state; saved bank failed"}

@@ -490,7 +490,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "transfer.sale",
         "People",
         "Sale: leaving owner told by email or a Paper mail letter to the forwarding address, then read-only; buyer sees only their time; only another board member transfers",
-        ("transfer_flow_058.yaml",),
+        ("transfer_flow_058.yaml", "rest_review_1225.yaml"),
         ("sole_owner", "paper_owner", "buyer", "manager", "sysadmin", "president"),
     ),
     # Finance, second batch (test_finance_more.py)
@@ -3330,6 +3330,7 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
     },
     "contact.staff_change": {
         "rule:notices.electronic_consent_required": "notice consent, not a contact change",
+        "feature:volunteering": "opens a seller's volunteer turns at a sale, not a contact change",
         "feature:directory": (
             "the Neighbor directory switch decides what Board and committees shows "
             "(0.89.0), not who may change a contact or who is told"

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import datetime
+import logging
 
 from django.db import models, transaction
 from django.utils import timezone
@@ -37,6 +38,8 @@ from core.workflow import (
     stage,
     you_or,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class ArcError(ValueError):
@@ -451,6 +454,25 @@ def _automatic(obj, actor):
     return None if actor is SYSTEM else "This happens when the last acknowledgment is in."
 
 
+def _portal_only(obj, actor):
+    """Never a person's step, so never shown to anyone, not even disabled."""
+    return None if actor is SYSTEM else NotForYou("The portal does this when the home is sold.")
+
+
+# What a sale closes: everything the seller could still have withdrawn (an
+# approval pending a township permit is not an approval yet). An appeal stays
+# with the board, and a decided request stays decided.
+SALE_CLOSES = {
+    ArcState.DRAFT,
+    ArcState.NEIGHBORS,
+    ArcState.SUBMITTED,
+    ArcState.IN_REVIEW,
+    ArcState.APPROVED_PENDING_PERMIT,
+    ArcState.PERMIT_REVIEW,
+    ArcState.CHANGES_REQUESTED,
+}
+
+
 # --- Who does the completeness check, and the review period (WD-BOARD-029, WD-BOARD-011) ---
 #
 # The completeness check (``arc.intake``) is open to the manager, the committee
@@ -789,6 +811,17 @@ ARC = Workflow(
             "Closed: not resubmitted in time",
             guard=_automatic,
         ),
+        # Review 12-25 (#706): the home was sold while the request was open. The
+        # portal closes it itself (the seller can no longer withdraw, the buyer
+        # never sees it), so nothing is approved for someone who has left.
+        Transition(
+            "sold",
+            SALE_CLOSES,
+            ArcState.WITHDRAWN,
+            "arc.submit",
+            "Closed: the home was sold",
+            guard=_portal_only,
+        ),
         Transition(
             "appeal",
             APPEALABLE,
@@ -950,6 +983,7 @@ DECISION_ACTIONS = {
     "resubmit",
     "resubmit_neighbors",
     "lapse",
+    "sold",
 }
 # D119: the owner's permit uploads carry this label.
 PERMIT_LABEL = "Township permit"
@@ -2587,19 +2621,30 @@ def settle_returns() -> int:
     with system_access("arc return sweep"):
         pks = list(ArcRequest.objects.filter(state=ArcState.IN_REVIEW).values_list("pk", flat=True))
     count = 0
+    first_error = None
     for pk in pks:
-        with transaction.atomic():
-            locked = (
-                ArcRequest.objects.unscoped("arc return sweep")
-                .select_for_update()
-                .filter(pk=pk, state=ArcState.IN_REVIEW)
-                .first()
+        # One request that raises is skipped (its changes rolled back) and the
+        # others still go back; the job fails at the end so it is seen.
+        try:
+            with transaction.atomic():
+                locked = (
+                    ArcRequest.objects.unscoped("arc return sweep")
+                    .select_for_update()
+                    .filter(pk=pk, state=ArcState.IN_REVIEW)
+                    .first()
+                )
+                if locked is None:
+                    continue
+                need = required_votes(locked, VoteStage.REVIEW)
+                if _return_if_enough(locked, VoteStage.REVIEW, need, actor=SYSTEM) is not None:
+                    count += 1
+        except Exception as exc:
+            logger.error(
+                "arc.return_sweep_failed", extra={"request_id": pk, "error": type(exc).__name__}
             )
-            if locked is None:
-                continue
-            need = required_votes(locked, VoteStage.REVIEW)
-            if _return_if_enough(locked, VoteStage.REVIEW, need, actor=SYSTEM) is not None:
-                count += 1
+            first_error = first_error or exc
+    if first_error is not None:
+        raise first_error
     return count
 
 
@@ -2984,8 +3029,14 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
     count = 0
     with system_access("deemed approvals"):
         overdue = list(ArcRequest.objects.filter(state=ArcState.IN_REVIEW, review_due_on__lt=today))
+    first_error = None
     for req in overdue:
         try:
+            if applicant_left(req):
+                # Never an approval for someone who no longer owns the home (#706):
+                # a sale recorded late or step by step is closed here instead.
+                _close_sold(req, _left_on(req))
+                continue
             with transaction.atomic():
                 # D172: a required permit cannot be bypassed by the clock. The
                 # deemed approval then stands pending the permit; a person
@@ -3014,8 +3065,89 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
         except WorkflowError:
             # Decided by a person in the meantime: leave it, carry on with the rest.
             continue
+        except Exception as exc:  # one bad record never holds up the others
+            logger.error(
+                "arc.deemed_failed", extra={"arc_id": req.pk, "exc_type": type(exc).__name__}
+            )
+            first_error = first_error or exc
+            continue
         count += 1
+    if first_error is not None:
+        raise first_error
     return count
+
+
+def _left_on(req: ArcRequest) -> datetime.date | None:
+    """The day the home was sold: the applicant owned it and no longer does,
+    and neither does anyone who owned it with them when they asked. None while
+    one of them still owns it, and when the applicant never did (a request
+    staff entered for someone else)."""
+    from community.models import Ownership
+    from community.services import owners_all_left
+
+    with system_access("arc: has the applicant sold"):
+        owned = Ownership.objects.filter(lot_id=req.lot_id, person_id=req.applicant_id).exists()
+    return owners_all_left(req.lot_id, req.created_at) if owned else None
+
+
+def applicant_left(req: ArcRequest) -> bool:
+    """The home was sold since the applicant asked (``_left_on``)."""
+    return _left_on(req) is not None
+
+
+def _close_sold(req: ArcRequest, sold_on: datetime.date | None) -> bool:
+    """Close one open request as withdrawn because the home was sold, and tell
+    the committee in one line (after commit). False when a person got there first."""
+    when = f" on {long_date(sold_on)}" if sold_on else ""
+    try:
+        req = ARC.apply(
+            req, "sold", actor=SYSTEM, note=f"The home was sold{when}: closed as withdrawn."
+        )
+    except WorkflowError:
+        return False
+
+    def tell():
+        from comms import threads
+
+        try:
+            threads.notify_staff("arc", req, event="home_sold")
+        except Exception as exc:  # mail trouble never undoes the sale
+            logger.warning("arc.sold_notice_failed", extra={"exc_type": type(exc).__name__})
+
+    transaction.on_commit(tell)
+    return True
+
+
+def close_sold_requests() -> int:
+    """Daily: the same for a sale that was recorded step by step, or dated
+    ahead, so no page or clock is needed to notice it."""
+    with system_access("arc: open requests of owners who left"):
+        open_ones = list(ArcRequest.objects.filter(state__in=SALE_CLOSES))
+    count, first_error = 0, None
+    for req in open_ones:
+        try:
+            sold_on = _left_on(req)
+            if sold_on is not None and _close_sold(req, sold_on):
+                count += 1
+        except Exception as exc:  # one bad record never holds up the others
+            logger.error(
+                "arc.sold_close_failed", extra={"arc_id": req.pk, "exc_type": type(exc).__name__}
+            )
+            first_error = first_error or exc
+    if first_error is not None:
+        raise first_error
+    return count
+
+
+def close_for_sale(lot, *, sold_on: datetime.date | None = None) -> int:
+    """A home was sold (``community.services.transfer_lot``): every request an
+    owner who left had open on it closes as withdrawn, by the portal itself
+    (review 12-25, #706). The seller could no longer withdraw it, the buyer
+    cannot see it, and an expired review clock would have approved it. Drafts
+    too, so nothing stale is left behind. Returns how many were closed."""
+    with system_access("arc: close the sellers' open requests"):
+        open_ones = list(ArcRequest.objects.filter(lot_id=lot.pk, state__in=SALE_CLOSES))
+    return sum(1 for req in open_ones if applicant_left(req) and _close_sold(req, sold_on))
 
 
 NO_WORK = "Do not start this work. It has not been approved."

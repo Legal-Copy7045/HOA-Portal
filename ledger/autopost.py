@@ -96,6 +96,45 @@ def board_emails() -> list[str]:
     return out
 
 
+def catch_up(now=None) -> int:
+    """The daily check posts the month by itself when automatic posting is on
+    and no home has this month's charge yet: the 1st's run was lost (the
+    scheduler only makes up a run missed by a few minutes), or it failed and
+    the cause is gone (the amount is set now). A month already on some homes
+    is left to the board's Post button, as before. Returns the homes charged."""
+    if not rule("dues.auto_post"):
+        return 0
+    from community.rules import rule_at
+    from core.policy import SYSTEM
+    from ledger import go_live, services
+    from ledger.models import PostingFailure
+
+    status = services.auto_post_status(now)
+    month = status["month"]
+    if status["homes"] or not status["missed"]:
+        return 0
+    # Switched on after the 1st's run (05:23, ledger.tasks.monthly_assessments):
+    # nothing was lost, and this month is the board's to post. It starts by
+    # itself with the next 1st.
+    run_at = timezone.make_aware(datetime.datetime.combine(month, datetime.time(5, 23)))
+    if not rule_at("dues.auto_post", run_at):
+        return 0
+    if go_live.period_before_first_charge(month.year, month.month):
+        return 0
+    try:
+        return services.post_monthly_assessments(year=month.year, month=month.month, actor=SYSTEM)
+    except services.LedgerError:
+        from ledger.dues import amount_for
+
+        amount = amount_for(month.year, month.month)
+        reason = PostingFailure.ERROR if amount else PostingFailure.NO_AMOUNT
+        record_failure(status["period"], reason, now)
+        return 0
+    except Exception:
+        record_failure(status["period"], PostingFailure.ERROR, now)
+        raise
+
+
 def check_and_alert(now=None) -> bool:
     """Run daily and after the 1st's posting: email the board once a month
     while the month is missed. Returns True when an email went out."""

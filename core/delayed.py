@@ -142,10 +142,23 @@ def handler(kind: str) -> Handler:
     return _handlers()[kind]
 
 
+def _known(kind: str) -> bool:
+    """False for a kind no release registers any more (a retired feature):
+    such a notice can still be shown and canceled, and ends as "not done"
+    when its time comes, without holding up the others."""
+    return kind in _handlers()
+
+
+RETIRED_NOTE = "This feature is no longer part of the portal, so nothing was changed."
+ERROR_NOTE = "The portal ran into an error carrying this out, so nothing was changed."
+
+
 def _sensitive(kind: str) -> bool:
     """A kind whose agreement needs a fresh passkey or app check (lowering
     the security level, keeping fewer backups; D168, one window), or whose
     approval rule (D181) asks for one."""
+    if not _known(kind):
+        return False
     h = handler(kind)
     if h.rule_key:
         from core import approval_rules
@@ -172,6 +185,8 @@ def could_agree(action, user) -> bool:
     click (D-CHECK-ASKED), so a lapsed one never hides the button."""
     from core import approval_rules, setup_mode, sole_board
 
+    if not _known(action.kind):
+        return False  # a retired feature: it can only be canceled
     if action.proposed_by_id != getattr(user, "pk", None):
         return True
     key = handler(action.kind).rule_key or None
@@ -183,6 +198,8 @@ def could_agree(action, user) -> bool:
 def may_agree(action, user) -> bool:
     """``could_agree`` with the permissions ``agree`` asks, for a page that
     lists proposals of every kind."""
+    if not _known(action.kind):
+        return False
     own = handler(action.kind).agree_permission
     return (
         policy.can(user, "delayed.cancel")
@@ -437,6 +454,8 @@ def agree(action, *, actor, request=None):
     from core import approval_rules, fresh_mfa, setup_mode
 
     policy.require(actor, "delayed.cancel")
+    if not _known(action.kind):
+        raise DelayedError(RETIRED_NOTE)
     own = handler(action.kind).agree_permission
     if own:
         policy.require(actor, own)
@@ -519,7 +538,7 @@ def cancel(action, *, actor, request=None, note: str = "", _system: bool = False
     try:
         with transaction.atomic():
             _event(action, "cancelled", actor, note=note)
-            hook = handler(action.kind).on_cancel
+            hook = handler(action.kind).on_cancel if _known(action.kind) else None
             if hook is not None:
                 hook(action, actor)
             _audit("delayed.cancelled", actor, request, kind=action.kind, delayed_id=action.pk)
@@ -537,8 +556,8 @@ def cancel(action, *, actor, request=None, note: str = "", _system: bool = False
 
 def _apply(action, *, actor=None, request=None, alone: bool = False) -> State:
     """Carry the action out now (inside the caller's transaction)."""
-    h = handler(action.kind)
-    why = h.apply(action)
+    h = handler(action.kind) if _known(action.kind) else None
+    why = h.apply(action) if h is not None else RETIRED_NOTE
     kind = "failed" if why else "applied"
     _event(action, kind, actor, note=why or "", alone=alone)
     _audit(
@@ -554,7 +573,7 @@ def _apply(action, *, actor=None, request=None, alone: bool = False) -> State:
         if not why
         else f"Did not take effect: {action.summary}. {why}"
     )
-    if not why and h.applied_note is not None:
+    if not why and h is not None and h.applied_note is not None:
         note = h.applied_note(action)
         words += f" {note}" if note else ""
     if alone:
@@ -566,7 +585,7 @@ def _apply(action, *, actor=None, request=None, alone: bool = False) -> State:
 def expires_at(action) -> datetime.datetime | None:
     """When a proposal still waiting for agreement ends by itself, if its
     kind expires."""
-    hours = handler(action.kind).expires_hours
+    hours = handler(action.kind).expires_hours if _known(action.kind) else 0
     if not hours:
         return None
     return action.proposed_at + datetime.timedelta(hours=hours)
@@ -635,7 +654,46 @@ def apply_due(now=None) -> int:
                 done += 1
         except IntegrityError:
             continue  # applied by another process a moment ago
+        except Exception as exc:
+            # One notice that cannot be carried out never holds up the later
+            # ones: its own changes are rolled back, it ends as "not done"
+            # and the board is told. The error's class only, never its text.
+            logger.error(
+                "delayed.apply_failed",
+                extra={"kind": action.kind, "delayed_id": action.pk, "error": type(exc).__name__},
+            )
+            _fail(action)
     return done
+
+
+def _fail(action) -> None:
+    """End a notice whose handler raised as "failed", in its own transaction."""
+    from core.models import DelayedAction
+
+    try:
+        with transaction.atomic():
+            lock(DelayedAction, action.pk)
+            if state(action, list(action.events.all())).state != WAITING:
+                return
+            _event(action, "failed", None, note=ERROR_NOTE)
+            _audit(
+                "delayed.failed",
+                None,
+                None,
+                outcome="failure",
+                kind=action.kind,
+                delayed_id=action.pk,
+            )
+            tell_board(
+                "Not done: " + action.summary,
+                f"Did not take effect: {action.summary}. {ERROR_NOTE} It can be proposed again.",
+                _url(action),
+            )
+    except Exception as exc:  # the next run tries again; later notices go on
+        logger.error(
+            "delayed.fail_record_failed",
+            extra={"kind": action.kind, "delayed_id": action.pk, "error": type(exc).__name__},
+        )
 
 
 def board_items(user) -> list:
@@ -658,10 +716,13 @@ def board_items(user) -> list:
                 detail += f" by {when(end)}, or it lapses"
                 due = timezone.localdate(end)
             # Decisions waiting for you (D134): agree or cancel with the others.
-            kind = handler(action.kind).decision_kind or (
-                "delayed_agree_sensitive" if _sensitive(action.kind) else "delayed_agree"
-            )
-            decision = (kind, action.pk)
+            if _known(action.kind):
+                kind = handler(action.kind).decision_kind or (
+                    "delayed_agree_sensitive" if _sensitive(action.kind) else "delayed_agree"
+                )
+                decision = (kind, action.pk)
+            else:  # a retired feature: it can only be canceled, on its page
+                detail = "This feature is no longer part of the portal: cancel it"
         else:
             title = action.summary
             detail = f"Takes effect {when(st.effective_at)} unless a board member cancels it"

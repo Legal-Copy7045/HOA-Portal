@@ -215,7 +215,18 @@ def test_buyer_sees_unresolved_notice_but_not_the_sellers_reply(sold_lot, client
     from django.urls import reverse
 
     client.force_login(sold_lot["buyer"])
-    response = client.get(reverse("violation_detail", args=[sold_lot["unresolved"].pk]))
+    url = reverse("violation_detail", args=[sold_lot["unresolved"].pk])
+    # Review 12-25 (#706): nothing for the buyer until the board sends them a
+    # notice of their own; the seller's was in the seller's name.
+    assert client.get(url).status_code == 404
+    from compliance import services as compliance
+    from compliance.models import Violation
+    from core.scoping import system_access
+
+    with system_access("t"):
+        again = Violation.objects.get(pk=sold_lot["unresolved"].pk)
+    compliance.VIOLATION.apply(again, "send_notice", actor=sold_lot["board"])
+    response = client.get(url)
     assert response.status_code == 200
     assert b"SELLER-PRIVATE-REPLY" not in response.content
     assert sold_lot["board"].email.encode() not in response.content  # role, not email

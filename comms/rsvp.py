@@ -770,6 +770,30 @@ def initial_extras(household: Household) -> dict:
 # --- Totals and the head count ------------------------------------------------------------
 
 
+def _left_before(event: Event, person_ids) -> set[int]:
+    """Of these people, those who answered or took a slot for a coming event
+    and may no longer answer (they sold their home, or their login is off).
+    They can't change the answer themselves, so it stops counting: the places,
+    the head count and the slot are free again (#706). An event that has
+    started keeps its record as it was. People without a login (answered for
+    by their household) are never dropped here."""
+    if not person_ids or event.starts_at <= timezone.now():
+        return set()
+    from accounts.models import User
+
+    with system_access("rsvp: who may still answer"):
+        users = list(User.objects.filter(person__in=list(person_ids)).select_related("person"))
+        return {
+            u.person.pk
+            for u in users
+            if not (
+                u.is_active
+                and policy.can(u, "event.rsvp")
+                and Event.objects.for_user(u).filter(pk=event.pk).exists()
+            )
+        }
+
+
 def tally(event: Event) -> dict:
     """People by answer, and each household's part (the committee's head
     count). A household's people not in the portal count with its answer:
@@ -778,6 +802,8 @@ def tally(event: Event) -> dict:
     with system_access("rsvp tally"):
         rows = list(EventRsvp.objects.filter(event=event).select_related("person").order_by("id"))
         extras = {(x.lot_id, x.tenant): x for x in EventRsvpHousehold.objects.filter(event=event)}
+    left = _left_before(event, {r.person_id for r in rows})
+    rows = [r for r in rows if r.person_id not in left]
     # R-1: answers and counts saved for a home by people who no longer live
     # there are their own (answers) or dropped (counts), never the new
     # household's.
@@ -927,7 +953,8 @@ def sign_up(slot: VolunteerSlot, *, actor, request=None) -> VolunteerSignup:
             signups = VolunteerSignup.objects.filter(slot=slot)
             if signups.filter(person_id=person_id).exists():
                 raise RsvpError("You are already signed up for this.")
-            if signups.count() >= slot.capacity:
+            taken = set(signups.values_list("person_id", flat=True))
+            if len(taken - _left_before(event, taken)) >= slot.capacity:
                 raise RsvpError("That slot is full.")
         try:
             with transaction.atomic():
@@ -1001,6 +1028,8 @@ def slots_for(event: Event, user) -> list[SlotView]:
         signups = list(
             VolunteerSignup.objects.filter(slot__in=slots).select_related("person").order_by("id")
         )
+    left = _left_before(event, {s.person_id for s in signups})
+    signups = [s for s in signups if s.person_id not in left]
     out = []
     for slot in slots:
         mine = [s for s in signups if s.slot_id == slot.pk]
@@ -1017,15 +1046,18 @@ def slots_for(event: Event, user) -> list[SlotView]:
 
 def answers_with_names(event: Event, user) -> list[EventRsvp]:
     """Every answer with the person's name: the board, and the members of
-    the committee running a Social event (0.72.0)."""
+    the committee running a Social event (0.72.0). Only the answers the head
+    count counts (``_left_before``)."""
     if not can_see_names(user, event):
         require(user, "event.rsvp_names")
     with system_access("rsvp names for the board"):
-        return list(
+        rows = list(
             EventRsvp.objects.filter(event=event)
             .select_related("person")
             .order_by("answer", "person__display_name")
         )
+    left = _left_before(event, {r.person_id for r in rows})
+    return [r for r in rows if r.person_id not in left]
 
 
 def export_rows(event: Event, user, request=None) -> tuple[list[str], list[list]]:

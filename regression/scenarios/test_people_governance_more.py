@@ -716,6 +716,37 @@ def test_a_sale_tells_the_leaving_owner_and_leaves_them_read_only(
     assert lot.street_address not in text or client.get(reverse("my_account")).status_code != 200
 
 
+@pytest.mark.scenario("transfer.sale", persona="sole_owner")
+def test_a_sale_closes_the_sellers_open_request_and_restarts_the_notice(world, as_, effects):
+    """Nothing of the seller's is left running for the buyer (#706): the open
+    architectural request closes as withdrawn, and an open violation notice goes
+    back to Reported until the board sends the new owner one of their own."""
+    from arc import services as arc
+    from arc.models import ArcRequest
+    from compliance.models import Violation
+    from core.scoping import system_access
+
+    request = arc.create_request(
+        lot=world.lots["sole_owner"],
+        title="Side fence (persona)",
+        description="4 ft black",
+        actor=world.user("sole_owner"),
+    )
+    notice = _notice(world, _violation(world))
+    assert notice.state == "noticed"
+    _sell(world, as_, effects, "sole_owner", "sole_owner", post=False)
+    with system_access("persona sale"):
+        request = ArcRequest.objects.get(pk=request.pk)
+        notice = Violation.objects.get(pk=notice.pk)
+    assert request.state == "withdrawn"
+    assert effects.audit("arc.sold")
+    assert notice.state == "open"  # shown as Reported
+    assert effects.audit("violation.home_sold")
+    # The board sees it waiting for a fresh notice; the seller keeps theirs as it stood.
+    assert as_("secretary").get(reverse("violation_detail", args=[notice.pk])).status_code == 200
+    assert as_("sole_owner").get(reverse("violation_detail", args=[notice.pk])).status_code == 200
+
+
 @pytest.mark.scenario("transfer.sale")
 @pytest.mark.parametrize("who", ["buyer"])
 def test_the_buyer_sees_the_home_and_not_the_sellers_time(world, as_, who):

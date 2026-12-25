@@ -39,6 +39,8 @@ HISTORY_READS = {
     # When the seller's end of one home on one day was recorded: only the time leaves.
     ("core/policy.py", "at = Ownership.history.filter(id__in=list(ended), end_date=day)"),
     ("core/policy.py", "Ownership.history.filter(person_id=person.pk"),
+    # One home's end dates as recorded at a moment, to answer a date.
+    ("community/services.py", "Ownership.history.filter(lot_id=lot_id, history_date__lte=at)"),
     ("documents/models.py", "Ownership.history.filter(person_id=roles.person_id"),
 }
 

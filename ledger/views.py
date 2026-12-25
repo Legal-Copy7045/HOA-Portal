@@ -282,7 +282,7 @@ def my_account(request):
 def _autopay_paused_words() -> str:
     from payments import autopay_pause, opening_hold
 
-    return autopay_pause.OWNER_LINE if autopay_pause.paused() else opening_hold.OWNER_LINE
+    return autopay_pause.owner_line() if autopay_pause.paused() else opening_hold.OWNER_LINE
 
 
 def _autopay_waits(lot_id: int) -> bool:
@@ -2153,6 +2153,10 @@ def resale_detail(request, pk):
                 resale.issue_problems(obj, request.user) if issuing or correcting else []
             ),
             "signs_as": resale.signatory(request.user) if issuing or correcting else None,
+            # What the certificate will state from the home's violation records,
+            # shown before Issue (rest review 12-25).
+            "on_file": resale.violations_on_file(obj.lot) if issuing or correcting else [],
+            "on_file_links": policy.can(request.user, "violation.view_all"),
             "correcting": correcting,
             "revisions": revisions,
             "current_revision": revisions[-1] if revisions else None,

@@ -521,6 +521,12 @@ def _approved_message(change) -> tuple[str, str]:
             " (for example, the email already belongs to a login). Send it from their"
             " record under People.",
         )
+    if change.adds_person and change.will_invite:
+        # No invitation was needed (services._signs_in_already).
+        return (
+            "success",
+            "Approved: the account is updated. They sign in with the login they already have.",
+        )
     if change.adds_person:
         return (
             "success",
@@ -758,6 +764,7 @@ def my_history(request):
 
     from arc.models import ArcRequest
     from compliance.models import Violation
+    from compliance.services import rows_as_read as violations_as_read
     from ledger import period_statements
     from ledger.disbursements import checks_for_account
     from ledger.letters import balance_questions
@@ -811,7 +818,9 @@ def my_history(request):
             .filter(era)
             .select_related("lot"),
             "arc": ArcRequest.objects.for_user(request.user).select_related("lot"),
-            "violations": Violation.objects.for_user(request.user).select_related("lot"),
+            "violations": violations_as_read(
+                request.user, Violation.objects.for_user(request.user).select_related("lot")
+            ),
             "resales": ResaleRequest.objects.for_user(request.user).select_related("lot"),
         },
     )

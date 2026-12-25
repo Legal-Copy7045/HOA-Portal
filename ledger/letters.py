@@ -2006,8 +2006,8 @@ def _other_notice_lines(f) -> list:
         ("gap", ""),
         (
             "form",
-            "Additional information: other open notices on the Unit (not alterations or "
-            f"improvements): {_rb(f.other_notices)}.",
+            "Additional information: other notices and reported matters on file for the Unit "
+            f"(not alterations or improvements): {_rb(f.other_notices)}.",
         ),
     ]
 

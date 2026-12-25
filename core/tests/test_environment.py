@@ -185,7 +185,19 @@ def test_people_facing_jobs_are_paused_unless_run_by_hand(test_box, job, monkeyp
         assert environment.paused(other)
 
 
+@pytest.mark.django_db
 def test_jobs_run_normally_in_production(settings):
+    assert not any(environment.paused(j.name) for j in environment.PEOPLE_FACING_JOBS)
+
+
+@pytest.mark.django_db
+def test_jobs_wait_in_production_right_after_a_restore_from_a_backup(settings):
+    """core/restored.py: until the payments made since the backup are known."""
+    from core import restored
+
+    restored.mark("2026-12-24T0715Z")
+    assert all(environment.paused(j.name) for j in environment.PEOPLE_FACING_JOBS)
+    restored.resume()
     assert not any(environment.paused(j.name) for j in environment.PEOPLE_FACING_JOBS)
 
 

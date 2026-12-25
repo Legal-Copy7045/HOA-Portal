@@ -240,10 +240,20 @@ def by_hand(name: str):
 
 def paused(name: str) -> bool:
     """True when the people-facing job ``name`` must not run now: on the test
-    box, unless a sysadmin started this very job by hand."""
+    box, unless a sysadmin started this very job by hand; anywhere, right
+    after a restore from a backup (``core.restored``)."""
     if name not in JOBS_BY_NAME:
         raise KeyError(f"{name} is not a people-facing job")
-    if not is_test() or _by_hand.get() == name:
+    if _by_hand.get() == name:
+        return False
+    if not is_test():
+        # After a restore from a backup, until the payments made since it are
+        # known (core/restored.py): nobody is charged twice or chased.
+        from core import restored
+
+        if restored.holding():
+            logger.info("environment.job_held_after_restore", extra={"job": name})
+            return True
         return False
     logger.info("environment.job_paused", extra={"job": name})
     return True
