@@ -1,18 +1,21 @@
 {
  "branch": "claude/project-thread-2pqjyb",
- "reviewed_commit": "ef070d33a83cd2a57405f5e64962b169e29f6090",
- "reviewed_at": "2026-12-25 19:41 UTC",
+ "reviewed_commit": "13f8e87f2dbd4434196d9e02cc568075b321df78",
+ "reviewed_at": "2026-12-25 20:13 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 3,
  "findings": [
   {
    "id": "SIR-501",
-   "severity": "medium",
+   "severity": "low",
    "title": "A late fee a board member typed is charged a second time when the month was posted late",
    "file": "ledger/late_fee_auto.py",
-   "line": 157,
-   "outcome": "fixed"
+   "line": 173,
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
   },
   {
    "id": "SIR-502",
@@ -52,7 +55,8 @@
    "title": "A bank payment returned after about two months never brings its fee to Late this month, as month close promises",
    "file": "ledger/late_fee_auto.py",
    "line": 149,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "issue": "#759"
   },
   {
    "id": "BUG-001",
@@ -103,6 +107,46 @@
    "outcome": "catch-up",
    "note": "Older code, not changed here; only the sole board member could read it about their own home.",
    "issue": "#759"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A held collection notice leaves My items even when the mail service may still print its letter",
+   "file": "core/my_items.py",
+   "line": 2088,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "A late fee typed after the portal's own day, more than a month after the due-day date, is charged a second time",
+   "file": "ledger/late_fee_auto.py",
+   "line": 174,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "After a sale, the late fee of a former owner in bankruptcy is listed and posted (fix of SIR-503 incomplete)",
+   "file": "ledger/collection_holds.py",
+   "line": 125,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "One late fee typed for the next month also cancels the fee of a month posted late",
+   "file": "ledger/late_fee_auto.py",
+   "line": 172,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "My items tells a board member that their own home is on hold, and asks for a step they are refused",
+   "file": "core/my_items.py",
+   "line": 2101,
+   "outcome": "fixed"
   }
  ]
 }
