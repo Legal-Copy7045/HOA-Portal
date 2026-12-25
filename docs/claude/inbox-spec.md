@@ -274,7 +274,7 @@ Cloudflare's sending product (Email Service, in beta on the paid Workers plan) i
  | Kept, with "(attachments only)".
  | 
 | An attachment fails the scan
- | The email is kept; the file is held in quarantine and shown as "Blocked: failed the safety scan".
+ | The email is kept; the file is held in quarantine and shown as "Blocked: failed the safety scan". A HEIC photo is scanned, then kept as a JPEG (D-HEIC); one that can't be read, or that the scanner gave no answer for, is not kept and the email says which.
  | 
 | The inbox password expires or is changed at the provider
  | The health check turns red; the board is told once a day until it is fixed. No mail is lost.

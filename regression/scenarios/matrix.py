@@ -288,7 +288,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "arc.request",
         "ARC",
         "ARC request: owners apply, others 404, reviewers open it, applicant recused, manager never decides",
-        ("arc_approval_ack.yaml",),
+        ("arc_approval_ack.yaml", "heic_photos_1224.yaml"),
         (
             "sole_owner",
             "joint_a",
@@ -1853,7 +1853,7 @@ FUNCTIONS += (
         "arc.acknowledgements",
         "ARC",
         "0.62.0/D142: affected homes are asked to acknowledge; neighbors answer and sign as owner of the home asked",
-        ("arc_affected_acknowledgements_062.yaml",),
+        ("arc_affected_acknowledgements_062.yaml", "arc_paper_files_1224.yaml"),
     ),
     F(
         "arc.multiple_choices",
@@ -2989,7 +2989,7 @@ MODULES: dict[str, tuple[str, ...]] = {
     "help.getting_started": ("community/checklist.py",),
     "payments.how_to_pay_variants": ("payments/services.py", "payments/costs.py"),
     # --- governance area part A (B084, fork a) ---
-    "arc.acknowledgements": ("arc/signoffs.py", "arc/signoff_views.py"),
+    "arc.acknowledgements": ("arc/signoffs.py", "arc/signoff_views.py", "arc/form_files.py"),
     "arc.multiple_choices": ("arc/choices.py", "arc/views.py"),
     "arc.paper_inbox": ("arc/paper.py", "arc/paper_views.py"),
     "arc.two_votes": ("arc/services.py", "arc/views.py"),

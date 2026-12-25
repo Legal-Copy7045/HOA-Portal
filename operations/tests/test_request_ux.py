@@ -72,7 +72,7 @@ def test_owner_form_with_address_and_type_descriptions(client, w):
     assert "Your assessment, a charge or a payment on your account." in page
     assert 'type="radio" name="request_type"' in page
     assert "Filter the list" not in page  # no date filters for owners
-    assert 'accept="image/*,application/pdf" multiple' in page
+    assert 'accept="image/*,.heic,.heif,application/pdf" multiple' in page
 
 
 def test_two_homes_are_chosen_by_address(client, w):

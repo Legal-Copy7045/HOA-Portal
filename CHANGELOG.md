@@ -11,6 +11,31 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.182.0 — 2026-12-24
+
+iPhone photos (HEIC) and WebP pictures can be uploaded wherever a photo is taken, and are kept as ordinary JPEGs. The paper form neighbors sign for a home change (ARC) request now prints with the request's plans and photos behind it.
+
+### Added
+
+- HEIC, HEIF and WebP photos are accepted on ARC requests, signed neighbor forms and permits, violations, owner requests, receipts and bills, claims, paper ballots, the document library, Add a document, profile and sign-in page pictures, and in email sent to the association's inbox. Each is turned upright and kept as a JPEG. The original file is not kept, except inside an email that brought it.
+- The paper neighbor form a person prints from an ARC request is followed by the plans and photos a neighbor sees online, each page labeled with the form's reference and the file's name. A file that cannot be printed is named on the form with the reason, and the form can also be printed without them.
+
+### Changed
+
+- A refused file says what to upload instead, such as saving a drawing as a PDF, and an email in the Inbox says why a photo in it was not kept.
+- The mailed neighbor form and paper reminders go without the plans and photos, so postage does not rise, and say where to see them.
+- The ARC vote and appeal forms say that the owner reads the comments given with a decision, approvals included.
+
+### Fixed
+
+- A damaged HEIC photo in a vendor review is refused with a message instead of an error page.
+
+### Security
+
+- A HEIC or WebP photo is opened only after a clean malware scan, in a separate process with limits on time, memory and size, and the portal's own processes no longer let such a process read their settings.
+- Plans and photos are laid out for printing in a separate, limited process, without links, scripts, attached files or a photo's location, and each printed file is recorded as a download.
+- An emailed amendment ballot stays in the Inbox for a person when another photo in the same email could not be kept.
+
 ## 0.181.0 — 2026-12-24
 
 A vendor's bill or a home change (ARC) request that arrives by email can open as a filled-in form. The portal reads the email and its files, says what each one looks like, and a person checks the form and saves it. Nothing in an email saves, approves, pays or answers anything by itself.

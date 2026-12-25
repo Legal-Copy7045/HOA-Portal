@@ -87,6 +87,7 @@ EXEMPT = {
     "operations/vendor_checks.py": "checks on pre-printed check stock (D52, Check printing)",
     "ledger/disbursements.py#checks": "the same check stock and its alignment test",
     "documents/esign_pdf.py": "stamps the signing footer on the original's own pages",
+    "arc/form_files.py": "the line above each plan or photo printed behind arc/form_pdf.py's form",
     "documents/esign_seal.py": "a one-line seal test, never printed",
     "comms/inbox_documents.py": "an email's own words kept as a file (D-EMAIL-DOC), not a letter",
     "reports/pdf.py": "builds core/report_pdf.ReportDoc",

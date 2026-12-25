@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-7828
+# highest issued: SCN-8050
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6868,3 +6868,13 @@ SCN-7825: "scenarios: email_documents::test_nobody_else_opens_an_emailed_documen
 SCN-7826: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[view_only]"
 SCN-7827: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[unenrolled]"
 SCN-7828: "scenarios: email_documents::test_nobody_else_opens_an_emailed_document[anonymous]"
+SCN-8041: "scenarios: heic_photos::test_an_owner_adds_an_iphone_photo_to_their_request[sole_owner]"
+SCN-8042: "scenarios: heic_photos::test_an_owner_adds_an_iphone_photo_to_their_request[joint_a]"
+SCN-8043: "scenarios: heic_photos::test_an_owner_adds_an_iphone_photo_to_their_request[two_lots]"
+SCN-8044: "scenarios: heic_photos::test_someone_elses_request_takes_no_photo_from_them[tenant]"
+SCN-8045: "scenarios: heic_photos::test_someone_elses_request_takes_no_photo_from_them[former_owner]"
+SCN-8046: "scenarios: area_governance::test_a_the_printed_form_brings_the_plans_and_photos[sole_owner]"
+SCN-8047: "scenarios: area_governance::test_a_the_printed_form_brings_the_plans_and_photos[manager]"
+SCN-8048: "scenarios: area_governance::test_a_the_printed_form_brings_the_plans_and_photos[president]"
+SCN-8049: "scenarios: area_governance::test_a_other_owners_never_print_the_form_with_its_plans[joint_a]"
+SCN-8050: "scenarios: area_governance::test_a_other_owners_never_print_the_form_with_its_plans[paper_owner]"

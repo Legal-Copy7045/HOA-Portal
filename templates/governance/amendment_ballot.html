@@ -34,7 +34,7 @@
       <form method="post" action="{% url 'amendment_paper_mailed' ballot.pk %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}
         <p><label for="paper-ref">Reference printed on the ballot</label><input id="paper-ref" name="reference" required placeholder="AMD-12-K7M2QXRT" autocomplete="off"></p>
         <p><label for="paper-arrived">When it arrived (if before today's entry)</label><input id="paper-arrived" type="datetime-local" name="arrived"><span class="small muted">A ballot that reached the association before voting closed counts even if you add it later. Leave empty for now.</span></p>
-        <p><label for="paper-file">Scan or photo of the ballot</label><input id="paper-file" type="file" name="file" accept="image/jpeg,image/png,application/pdf" required></p>
+        <p><label for="paper-file">Scan or photo of the ballot</label><input id="paper-file" type="file" name="file" accept="image/jpeg,image/png,image/heic,image/heif,image/webp,.heic,.heif,.webp,application/pdf" required></p>
         <div class="form-actions"><button type="submit" class="secondary">Add the paper ballot</button></div></form></details>{% endif %}
   </section>{% endif %}
 
@@ -62,7 +62,7 @@
             <div class="form-actions"><button type="submit" class="secondary">Save the signing date</button></div></form></details>
         {% if record.signed %}<details{% if not record.recorded %} open{% endif %}><summary>{% if record.recorded %}Correct the recording{% else %}Record it in the county{% endif %}</summary>
           <form method="post" action="{% url 'amendment_recorded' ballot.pk %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}<div class="field">{{ recorded_form.on.label_tag }}{{ recorded_form.on }}</div><div class="field">{{ recorded_form.instrument.label_tag }}{{ recorded_form.instrument }}<span class="small muted">{{ recorded_form.instrument.help_text }}</span></div>
-            <p><label for="recorded-file">Recorded copy (the county's stamped pages){% if record.recorded %}, if it changed{% endif %}</label><input id="recorded-file" type="file" name="file" accept="image/jpeg,image/png,application/pdf"{% if not record.recorded %} required{% endif %}></p>
+            <p><label for="recorded-file">Recorded copy (the county's stamped pages){% if record.recorded %}, if it changed{% endif %}</label><input id="recorded-file" type="file" name="file" accept="image/jpeg,image/png,image/heic,image/heif,image/webp,.heic,.heif,.webp,application/pdf"{% if not record.recorded %} required{% endif %}></p>
             {% if record.recorded %}<div class="field">{{ recorded_form.note.label_tag }}{{ recorded_form.note }}</div>{% endif %}
             <div class="form-actions"><button type="submit">Save the recording</button></div></form></details>{% endif %}
       {% endif %}

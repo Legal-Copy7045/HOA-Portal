@@ -608,7 +608,8 @@ def items_for(user) -> list[Item]:
                         f"Mail a paper reminder: request #{r.pk} · {r.title}",
                         f"{len(due)} neighbor{'' if len(due) == 1 else 's'} without a portal "
                         "login: print the acknowledgment form and mail it",
-                        reverse("arc_signoff_form", args=[r.pk]),
+                        # Without the plans and photos, like the copy the portal mails.
+                        reverse("arc_signoff_form", args=[r.pk]) + "?files=0",
                         "info",
                     )
                 )

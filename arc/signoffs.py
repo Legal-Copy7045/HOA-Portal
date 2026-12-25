@@ -981,14 +981,63 @@ DEFAULT_TYPES = ["Landscape", "Building exterior", "Satellite dish", "Other"]
 LOCATIONS = [("front", "Front"), ("side", "Side"), ("rear", "Rear"), ("other", "Other")]
 
 
-def signoff_form_pdf(req: ArcRequest, *, actor=None) -> bytes:
+def hidden_from_neighbors(req: ArcRequest) -> set[int]:
+    """Files a neighbor never sees: those the applicant took off, and the
+    township permits (Aikido #15, owner 2026-12-16: neighbors see the plans
+    only, never permit papers)."""
+    from arc.services import PERMIT_LABEL, removed_file_ids
+    from documents.attachments import attachments_for
+
+    permits = attachments_for(req).filter(label__startswith=PERMIT_LABEL)
+    return set(removed_file_ids(req)) | set(permits.values_list("pk", flat=True))
+
+
+def neighbor_files(req: ArcRequest):
+    """The plans and photos a neighbor sees: on their page, and printed
+    behind the paper form (``arc.form_files``)."""
+    from arc.signoff_views import SIGNED_FORM_LABELS
+    from documents.attachments import attachments_for
+
+    return (
+        attachments_for(req)
+        .exclude(label__in=SIGNED_FORM_LABELS)
+        .exclude(pk__in=hidden_from_neighbors(req))
+    )
+
+
+FILES_NOT_ENCLOSED = (
+    "The plans and photos uploaded with this request are not printed with this copy. To see "
+    "them, sign in to the owners' portal and open the request, or ask the association."
+)
+
+
+def _pages(n: int) -> str:
+    return "1 page" if n == 1 else f"{n} pages"
+
+
+def _form_files_words(files) -> dict:
+    """The attachments as item 9 of the form lists them."""
+    printed = []
+    for n, f in enumerate(files.printed, start=1):
+        pages = _pages(f.pages)
+        if f.total > f.pages:
+            pages = f"first {f.pages} of {f.total} pages; see the rest in the portal"
+        printed.append(f"Attachment {n}: {f.name} ({pages})")
+    return {"printed": printed, "left_out": [f"{name}: {why}" for name, why in files.left_out]}
+
+
+def signoff_form_pdf(
+    req: ArcRequest, *, actor=None, with_files: bool = False, request=None
+) -> bytes:
     """The association's alteration request form, prefilled from the request:
     owner and address, dates, contact, type, location, scope, materials, the
     left and right neighbors (and any others) with signature lines, the
-    attachments reminder, the conditions, and the owner's signature. Laid out
+    attachments, the conditions, and the owner's signature. Laid out
     by ``arc.form_pdf`` (owner 2026-12-02); a neighbor signs to acknowledge,
-    never to object on paper."""
-    from arc import form_pdf, paper
+    never to object on paper. ``with_files``: the plans and photos a neighbor
+    sees online are printed after it (``arc.form_files``); without them (the
+    copy that is mailed: five sheets fit an envelope) it says where they are."""
+    from arc import form_files, form_pdf, paper
     from arc.models import ArcProjectType
     from community.models import CommunityProfile, ContactProfile
 
@@ -1037,33 +1086,48 @@ def signoff_form_pdf(req: ArcRequest, *, actor=None) -> bytes:
             {"heading": f"{side} neighbor: name and address", "recorded": [], "reference": ""}
             for side in ("Left", "Right")
         ]
-    return form_pdf.draw_form(
-        {
-            "legal_name": profile.legal_name,
-            "reference": f"ARC-{req.pk}",
-            "return_to": profile.arc_form_return_to
-            or "Please return the completed form to the association's management office.",
-            "owner": applicant.display_name,
-            "start": form_pdf.long_date(req.planned_start),
-            "address": req.lot.legal_label,
-            "finish": form_pdf.long_date(req.planned_completion),
-            "phone": contact.phone if contact else "",
-            "email": email or "",
-            "types": [(t, t.lower() in chosen) for t in types],
-            "other_type": ", ".join(
-                n for n in req.type_names if n.lower() not in [t.lower() for t in types]
-            ),
-            "locations": [(label, v in req.location_codes) for v, label in LOCATIONS],
-            "location_detail": req.location_detail or "",
-            "scope": f"{req.title}. {req.description}"[:1800],
-            "materials": (req.materials or "")[:1200],
-            "neighbors": neighbors,
-            "conditions": profile.arc_form_conditions or DEFAULT_CONDITIONS,
-            # 0.71.0: the reference, its QR code and how to email the signed
-            # form to the association's inbox (arc.paper).
-            "paper": paper.form_paper_block(paper.reference_for_request(req, actor)),
-        }
-    )
+    reference = paper.reference_for_request(req, actor)
+    data = {
+        "legal_name": profile.legal_name,
+        "reference": f"ARC-{req.pk}",
+        "return_to": profile.arc_form_return_to
+        or "Please return the completed form to the association's management office.",
+        "owner": applicant.display_name,
+        "start": form_pdf.long_date(req.planned_start),
+        "address": req.lot.legal_label,
+        "finish": form_pdf.long_date(req.planned_completion),
+        "phone": contact.phone if contact else "",
+        "email": email or "",
+        "types": [(t, t.lower() in chosen) for t in types],
+        "other_type": ", ".join(
+            n for n in req.type_names if n.lower() not in [t.lower() for t in types]
+        ),
+        "locations": [(label, v in req.location_codes) for v, label in LOCATIONS],
+        "location_detail": req.location_detail or "",
+        "scope": f"{req.title}. {req.description}"[:1800],
+        "materials": (req.materials or "")[:1200],
+        "neighbors": neighbors,
+        "conditions": profile.arc_form_conditions or DEFAULT_CONDITIONS,
+    }
+
+    def draw(words: dict, *, attachments: bool = False) -> bytes:
+        # 0.71.0: the reference, its QR code and how to email the signed
+        # form to the association's inbox (arc.paper).
+        block = paper.form_paper_block(reference, attachments=attachments)
+        return form_pdf.draw_form({**data, "files": words, "paper": block})
+
+    if not with_files:
+        left = {"not_with_this_copy": FILES_NOT_ENCLOSED}
+        return draw(left if neighbor_files(req).exists() else {})
+    files = form_files.gather(req)
+    if files.printed:
+        form = draw(_form_files_words(files), attachments=True)
+        whole = form_files.behind(form, files, reference=reference.text)
+        if whole is not None:
+            form_files.record(req, files, actor=actor, request=request)
+            return whole
+        files = form_files.not_joined(files)
+    return draw(_form_files_words(files))
 
 
 def application_form_pdf(ref, *, owner_name: str = "", neighbor_names: bool = True) -> bytes:

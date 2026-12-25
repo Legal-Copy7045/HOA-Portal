@@ -47,7 +47,7 @@ from core.text import single_line
 from documents.models import AddedDocument, ScanResult
 from documents.pdf_cut import first_pages
 from documents.services import DocumentError, scan_allows_download
-from documents.validation import UploadRejected, check_upload, safe_filename
+from documents.validation import UploadInfected, UploadRejected, safe_filename, take_upload
 
 log = logging.getLogger(__name__)
 
@@ -120,15 +120,16 @@ def upload(
 
     require(actor, PERMISSION)
     try:
-        kind = check_upload(uploaded, allowed=set(ALLOWED))
+        uploaded, kind = take_upload(uploaded, allowed=set(ALLOWED))
+    except UploadInfected as exc:
+        _record_blocked(actor, request)
+        raise AddError(str(exc)) from exc
     except UploadRejected as exc:
         raise AddError(str(exc)) from exc
     _room(actor)
     result = scan(uploaded)[0]
     if result == ScanResult.INFECTED:
-        record_event(
-            "document.upload_blocked", actor=actor, request=request, metadata={"reason": "malware"}
-        )
+        _record_blocked(actor, request)
         raise AddError("The file was flagged by the malware scanner and was not stored.")
     added = AddedDocument(
         original_filename=safe_filename(uploaded.name, kind.ext),
@@ -168,6 +169,12 @@ def upload(
     begin(added, actor=actor)
     added.refresh_from_db()
     return added
+
+
+def _record_blocked(actor, request) -> None:
+    record_event(
+        "document.upload_blocked", actor=actor, request=request, metadata={"reason": "malware"}
+    )
 
 
 def _room(actor) -> None:

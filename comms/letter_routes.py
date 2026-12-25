@@ -60,6 +60,7 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "accounts/services.py:email_request_letters_pdf": (DOCUMENT, "email_request"),
     "arc/services.py:decision_letter": (DOCUMENT, "arc_decision"),
     "arc/form_pdf.py:draw_form": (DOCUMENT, "arc_signoff_form"),
+    "arc/form_files.py:behind": (PART, "arc_signoff_form"),
     "compliance/services.py:notice_letter": (DOCUMENT, "violation_notice"),
     "ledger/letters.py:notice_pdf": (DOCUMENT, "collection_notice"),
     "ledger/letters.py:payment_plan_pdf": (DOCUMENT, "payment_plan"),

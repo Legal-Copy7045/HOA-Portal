@@ -89,9 +89,9 @@ class ReviewForm(forms.Form):
         label="A photo of the work (optional)",
         required=False,
         widget=forms.ClearableFileInput(
-            attrs={"accept": "image/jpeg,image/png,image/heic,image/heif"}
+            attrs={"accept": "image/jpeg,image/png,image/heic,image/heif,image/webp"}
         ),
-        help_text="JPEG, PNG or HEIC, up to 10 MB. Location and camera details are removed. "
+        help_text="JPEG, PNG, HEIC or WebP, up to 10 MB. Location and camera details are removed. "
         "The board checks every photo before it shows.",
     )
     photo_caption = forms.CharField(

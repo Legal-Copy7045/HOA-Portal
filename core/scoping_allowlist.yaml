@@ -355,6 +355,7 @@
   "file_on_arc_request": {uses: 1, reason: "inbox paper form filed"}
   "issue_reply_code": {uses: 1, reason: "inbox reply code"}
   "known_addresses": {uses: 1, reason: "inbox known addresses"}
+  "lost_photo": {uses: 1, reason: "Yes or no: a photo in this one email was not kept; for the worker, no person to scope by"}
   "people_for_address": {uses: 1, reason: "inbox sender match"}
   "released_files": {uses: 1, reason: "inbox paper form files"}
   "return_amendment_paper": {uses: 1, reason: "inbox: a paper ballot the teller returns goes back to the inbox item it came from (ids only)"}
@@ -368,8 +369,8 @@
   "read_email": {uses: 1, reason: "The worker, or a person with inbox.act, reads one email's own files; what is read is shown only on that email's page"}
   "read_new": {uses: 1, reason: "The worker, as the portal: new mail to the addresses the board switched reading on for; no person to scope by"}
   "rows_for": {uses: 1, reason: "The files and readings of the one email the person's own Inbox scope already opened"}
-  "sent_on": {uses: 1, reason: "Yes or no: a board member's or the manager's checked address sent it, so their own name and home are not filled in"}
   "senders": {uses: 1, reason: "Addresses that sent bills the board approved, to compare with a new bill's sender; yes or no reaches the page"}
+  "sent_on": {uses: 1, reason: "Yes or no: a board member's or the manager's checked address sent it, so their own name and home are not filled in"}
   "start_reading": {uses: 1, reason: "How often this one email was read, to name the next run; a number only"}
   "use": {uses: 2, reason: "One email's own file, copied for a person with inbox.act and document.add; a file of another email is 404"}
 "comms/inbox_filing.py":
