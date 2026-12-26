@@ -5874,7 +5874,7 @@ Owner: "fix them", on the list of what a phone tryout of the board's pages found
 - *A row's button goes under its text* on a phone (My items). Beside it, the text was left a column one word wide.
 - *A report is a list of cards on a phone*, each figure with its column's name. Before, the CSV file was the phone's way to read a report; a table scrolled sideways away from the address each figure belongs to.
 - *The live meeting's page order is what a phone shows*: the item being discussed, its vote and the chair's Next button, then the agenda, then who's here. A computer keeps its three columns.
-- *A label (chip) holds a few words, never a sentence*: chips never wrap, so a sentence made the page wider than the phone. The sentence stands beside it as text.
+- *A label (chip) holds a few words, never a sentence*: chips never wrap, so a sentence made the page wider than the phone. The sentence stands beside it as text. Only when the reader has set the browser's own text to about double may a chip take two lines.
 - *Forms that share a page have ids of their own.* Two boxes with one id left the second without a name for a screen reader.
 - *A new person or committee that isn't saved* comes back with what was typed.
 
