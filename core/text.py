@@ -14,3 +14,10 @@ def single_line(value: str | None) -> str:
         category = unicodedata.category(ch)
         out.append(" " if category in ("Cc", "Cf", "Cs", "Zl", "Zp") else ch)
     return " ".join("".join(out).split())
+
+
+def ended(text: str) -> str:
+    """A title at the end of a sentence: with a period, unless it ends with
+    its own question mark, exclamation point or period (#690)."""
+    text = (text or "").rstrip()
+    return text if text.endswith((".", "?", "!")) else f"{text}."

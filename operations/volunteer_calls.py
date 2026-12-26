@@ -523,7 +523,7 @@ def _tell_asked(call, person_ids, *, again=False) -> None:
     many = "helper" if call.helpers_needed == 1 else "helpers"
     vol._send(
         vol._emails_of(person_ids),
-        f"{'Still needed' if again else 'Can you help?'} {call.activity.title}, {when(call)}",
+        f"{'Still needed:' if again else 'Can you help?'} {call.activity.title}, {when(call)}",
         f"{call.what}\n\nWhen: {when(call)}\n"
         + (f"Where: {call.place}\n" if call.place else "")
         + f"{call.helpers_needed} {many} needed. Sign in to say whether you can come. You are "

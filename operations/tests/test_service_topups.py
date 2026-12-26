@@ -178,9 +178,10 @@ def test_another_board_member_approves_the_rule_before_anything_is_booked(
 def test_one_board_member_may_approve_alone_only_where_the_rule_page_says_so(t):
     approval_rules._record("service.topup", approval_rules.APPROVERS, "one", actor=None, how="t")
     rule = _propose(t)
-    if st.state(rule).status == "waiting":  # its fresh check is asked on the press
-        with pytest.raises(st.TopUpError):
-            st.approve(rule.pk, actor=t["board"])
+    # The rule page says one is enough, and the approval is recorded as one made alone.
+    assert st.state(rule).status == "approved"
+    used = AuditEvent.objects.get(action="approval_rules.completed_alone")
+    assert used.actor == t["board"]
 
 
 def test_a_changed_rule_leaves_the_old_one_in_force_until_it_is_approved(t):

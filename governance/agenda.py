@@ -2861,6 +2861,22 @@ def awaiting_signature(user) -> list:
 # --- A meeting's agenda ------------------------------------------------------------------------
 
 
+def renew_words(item, old: re.Pattern, new: str, *, after: str) -> None:
+    """The portal's own sentence on an open item, brought up to date: it takes the place of
+    ``old``, or follows ``after``. What people wrote stays, and an item whose text the board is
+    approving by written consent keeps it (review BUG-005)."""
+    with transaction.atomic():
+        locked = _locked(item)
+        if locked.state not in EDITABLE or _open_consent(locked) is not None:
+            return
+        text, found = old.subn(lambda _m: new, locked.description, count=1)
+        if not found:
+            text = text.replace(after, after + new, 1)
+        if text != locked.description:
+            _items().filter(pk=item.pk).update(description=text)
+        item.description = text
+
+
 def close_source_items(key: str, object_id: int, note: str) -> None:
     """The record's own step was finished outside the agenda: its open items are noted, so
     nothing asks the board for it again, also one the board voted on that was never applied.

@@ -716,7 +716,7 @@ def notice_letter(v: Violation, part: str = "notice", *, reader=None) -> bytes:
     # The owners of record when the notice went out (SEC-001: never later
     # owners, since a former owner may download their era's notice again).
     # The moment, not the day: a notice sent on the morning of a sale is the seller's.
-    names, salutation, address = lot_letter_recipient(lot, at=moment)
+    names, _salutation, address = lot_letter_recipient(lot, at=moment)
     # The date to fix it by now on the record is the new owner's, not theirs.
     cure_by = None if earlier else v.cure_by
     # House style (0.58.0): the owners at the envelope window.
@@ -732,7 +732,9 @@ def notice_letter(v: Violation, part: str = "notice", *, reader=None) -> bytes:
             }[part]
         ],
         subject=f"{v.get_category_display()}: {lot.legal_label}",
-        salutation=f"Dear {pdf.plain(salutation)},",
+        # Everyone on the deed: the same notice goes to a co-owner at another
+        # address too (#690).
+        salutation=f"Dear {pdf.plain('Owner' if names == 'The Owner' else names)},",
     )
     if part == "hearing":
         body += _hearing_paragraphs(v)
@@ -774,7 +776,9 @@ def _notice_paragraphs(v: Violation, cure_by) -> list:
             "para",
             f"You may respond in writing by signing in to the owner portal at "
             f"{pdf.portal_address()}, "
-            "and you may ask "
+            "or, with or without an account, by writing to "
+            f"{pdf.plain(pdf.letter_contact(CommunityProfile.get())).rstrip('.')}. "
+            "You may also ask "
             "for a hearing before the board as provided in the governing documents"
             + (f" ({hearing_cite})" if hearing_cite else "")
             + ".",

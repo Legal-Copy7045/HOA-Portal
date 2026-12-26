@@ -16,7 +16,7 @@ from audit.services import record_event
 from community.models import Lot
 from community.rules import rule, rule_with_citation
 from community.terms import charge_term, official_term, term_text
-from core import conflicts, needs
+from core import conflicts, needs, pdf
 from core.locks import lock
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
@@ -3914,7 +3914,7 @@ def budget_notice_wording(budget: Budget, stage: str) -> tuple[str, str, dict]:
     values = {
         **found["values"],
         "association": profile.legal_name or settings.SITE_NAME,
-        "contact": profile.letter_contact or "the association's management office",
+        "contact": pdf.letter_contact(profile),
     }
 
     def fill(text: str) -> str:

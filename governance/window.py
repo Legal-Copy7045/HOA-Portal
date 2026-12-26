@@ -34,7 +34,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from community.rules import rule
-from core import policy
+from core import pdf, policy
 from core.lists import safe_cell
 from core.policy import SYSTEM, can, require
 from core.scoping import system_access
@@ -360,9 +360,7 @@ def deliver_extension(send) -> None:
         homes = {lot_id: found for lot_id, found in homes.items() if lot_id not in pending}
     if not homes:
         return
-    from community.models import CommunityProfile
-
-    contact = CommunityProfile.get().letter_contact or "the association's management office"
+    contact = pdf.letter_contact()
     subject, body = _extension_text(target, old=old, new=new, reason=reason, contact=contact)
     # Each address on its own (review SIR-002): one the mail service refuses never stops the
     # others. A home none of whose addresses took it is tried again in a send of its own, so

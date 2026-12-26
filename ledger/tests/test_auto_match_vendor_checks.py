@@ -18,7 +18,7 @@ import pytest
 from community.models import Role
 from community.tests.factories import make_member
 from core.policy import SYSTEM
-from ledger.bankfeeds import matching
+from ledger.bankfeeds import matching, settle
 from ledger.bankfeeds.matching import active_matches
 from ledger.books import coding, funds
 from ledger.books.models import Fund, GLCategory
@@ -107,6 +107,14 @@ def test_a_reserve_transfer_is_not_taken_for_a_vendor_check_of_the_same_amount(w
         coding.code_line(line, cat, actor=w["board2"], memo="Reserve funds (test)")
     handled = coding.handled_line_ids()
     assert out.pk in handled and into.pk in handled
+
+
+def test_a_line_a_top_up_rule_deals_with_is_left_to_it(w, monkeypatch):
+    """#725: a top-up waiting for a person is not taken for a check of its amount."""
+    w["pay"](AMOUNT, "check", "5012", datetime.date(2026, 6, 17))
+    _line(w["op"], datetime.date(2026, 6, 24), -AMOUNT, "CHECK 5012")
+    monkeypatch.setattr(settle, "OWN_MATCHERS", ("ledger.tests.test_settle.every_line",))
+    assert coding.auto_match() == 0 and not active_matches().exists()
 
 
 def test_the_check_is_still_matched_by_itself_when_the_line_carries_its_number(w):

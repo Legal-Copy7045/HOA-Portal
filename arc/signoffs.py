@@ -209,6 +209,16 @@ def _require_arrange(actor, req: ArcRequest) -> None:
         raise SignoffError("Acknowledgments can be arranged only while the request is open.")
 
 
+def add_signed_form(req: ArcRequest, upload, *, actor, request=None):
+    """Keep a scanned form the neighbors signed, while the request is open: nothing is
+    added to a request already decided (#712)."""
+    from arc.signoff_views import SIGNED_FORM
+    from documents import attachments
+
+    _require_arrange(actor, req)
+    return attachments.attach(req, upload, actor=actor, label=SIGNED_FORM, request=request)
+
+
 def prepare_signoffs(req: ArcRequest, *, actor, request=None) -> int:
     """Add the neighboring lots (from the adjacency list) not already asked."""
     _require_arrange(actor, req)
@@ -311,6 +321,7 @@ def add_signoff_lot(
                     # Asked again after being removed: back on the list.
                     SignoffRequest.objects.filter(pk=existing.pk).update(
                         state=SignoffState.PENDING,
+                        created_at=timezone.now(),  # a letter from before did not ask it
                         sent_at=None,
                         last_emailed_at=None,
                         ask_round=models.F("ask_round") + 1,
@@ -1270,8 +1281,7 @@ def signoff_form_pdf(
     data = {
         "legal_name": profile.legal_name,
         "reference": f"ARC-{req.pk}",
-        "return_to": profile.arc_form_return_to
-        or "Please return the completed form to the association's management office.",
+        "return_to": profile.arc_form_return_to or "Please return the completed form to the board.",
         "owner": applicant.display_name,
         "start": form_pdf.long_date(req.planned_start),
         "address": req.lot.legal_label,
@@ -1368,7 +1378,7 @@ def application_form_pdf(ref, *, owner_name: str = "", neighbor_names: bool = Tr
                 "committee checks it before anything is filed in your name."
             ),
             "return_to": profile.arc_form_return_to
-            or "Please return the completed form to the association's management office.",
+            or "Please return the completed form to the board.",
             "owner": single_line(owner_name),
             "start": "",
             "address": lot.legal_label,

@@ -11,6 +11,46 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.197.0 — 2026-12-26
+
+People going to an event hear when it moves or is canceled, letters and texts are not sent twice by mistake, and letters name the board where no contact is set.
+
+- Action needed: After installing, enter the contact for letters under Letters and certificates, if it is still empty. Without it, letters say to write to the board.
+
+### Added
+
+- Everyone marked Going is emailed when an event's time or place changes or the board cancels it, also people without a login. The reminder goes again for the new date.
+- Sending the same urgent text again within a day, or mailing a letter that already went out, is refused until the person confirms that a second copy is meant.
+- A letter the mail service cancels after accepting it shows on My items, with any mailing cost still on the owner's account.
+- An email that arrives with more files than the Inbox takes shows the names of the files left out.
+
+### Changed
+
+- Letters refer to the board, not to a management office, when no contact is set.
+- Owners who chose email and have no login receive a committee's announcement with its whole text.
+- A violation notice says how to answer without a login and is addressed to everyone on the deed.
+- Emails to people without a login no longer point them to My profile. Only emails that take no replies say not to reply.
+- The agenda item for an architectural request that waits for a board meeting gives the date the request would be approved by itself, where that rule is on.
+- The first ten failed answers of the help assistant a day don't count against a person's questions; later ones do.
+- An executive session is no longer offered when a resolution is recorded by hand, because every owner can see a resolution.
+
+### Fixed
+
+- People who share a phone number or an email address get each reminder, text and email once.
+- An email that arrives keeps everything its sender wrote, also answers between quoted lines and text after a photo. An attached email is no longer shown as the sender's own words.
+- A letter to someone whose name can't be printed is addressed to "The Owner", and a letter with an unknown placeholder is refused with the name of the placeholder.
+- The receipt of a refund that failed no longer says that the money was returned.
+- The help assistant never says something is allowed when the rule it quotes forbids it, and compares whole numbers. A quote from a scan that nobody compared says to check the figures on the page.
+- A signed form is added to an architectural request only while the request is open.
+- A line typed into the emergency sheet while the server's encryption key is being replaced is no longer lost.
+- A missing file no longer stops the virus scan of the files behind it, and opening one explains what happened.
+- The daily matching of bank lines leaves a top-up that waits for a person alone.
+
+### Security
+
+- A plan on an architectural request can't carry the name of a signed form, which would have hidden it from the neighbors.
+- Social Security numbers, employer tax numbers and names after a title are removed from questions before they go to the AI service.
+
 ## 0.196.0 — 2026-12-26
 
 A unanimous written consent asks the directors in office now, a reversed monthly charge can be charged again, and closing a month asks only for the late fees and charges that are really due.

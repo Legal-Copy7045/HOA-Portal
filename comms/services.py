@@ -427,10 +427,8 @@ def recipients_for(audience: str) -> list[str]:
     if audience == Audience.MEMBERS:
         # Extra addresses people asked to get notices at (their own choice).
         out += notice_emails_for_users(users)
-    once: dict[str, str] = {}  # an address two people share gets one email
-    for address in out:
-        once.setdefault(address.strip().lower(), address)
-    return list(once.values())
+    # One email per address, however many people share it (#689).
+    return list({e.strip().lower(): e for e in reversed(out)}.values())[::-1]
 
 
 def owners_by_email_without_sign_in() -> list[str]:
@@ -591,16 +589,26 @@ def update_committee_event(event: Event, *, actor, request=None, **fields) -> Ev
                 target=event,
                 metadata={"fields": " ".join(sorted(changed)), "committee_id": event.committee_id},
             )
+            from comms.rsvp import tell_going_changed
+
+            tell_going_changed(event, changed)
     return event
 
 
 def cancel_event(event: Event, *, actor, request=None) -> Event:
     require(actor, "calendar.manage")
-    if event.cancelled:
-        raise CommsError("Already canceled.")
-    event.cancelled = True
-    event.save(update_fields=["cancelled"])
-    record_event("event.cancelled", actor=actor, request=request, target=event)
+    from comms.rsvp import tell_going_canceled
+
+    with transaction.atomic():
+        # On the locked row: a second press never emails everyone again.
+        locked = Event.objects.select_for_update()
+        if event.cancelled or locked.get(pk=event.pk).cancelled:
+            raise CommsError("Already canceled.")
+        event.refresh_from_db()  # the emails name the day it has now
+        event.cancelled = True
+        event.save(update_fields=["cancelled"])
+        record_event("event.cancelled", actor=actor, request=request, target=event)
+        tell_going_canceled(event)
     from operations.volunteer_shifts import event_canceled
 
     event_canceled(event)  # the runners of its volunteer shifts are told (D-VOLUNTEER-KINDS)
@@ -703,7 +711,14 @@ def paper_notice_status(meeting, user) -> dict:
     }
 
 
-def paper_copy_of_case_letter(letter, *, actor, request=None):
+def case_copy_state(letter) -> str:
+    """Whether this case letter has a paper copy already ("" when not)."""
+    from comms import papermail
+
+    return papermail.case_copy_state(letter)
+
+
+def paper_copy_of_case_letter(letter, *, actor, request=None, again: bool = True):
     """Collections hook (WT-006): prepare a one-home paper mailing from a
     collection case's letter; returns the mailing. Raises ValueError
     (PaperMailError) when it cannot be prepared."""
@@ -723,7 +738,7 @@ def paper_copy_of_case_letter(letter, *, actor, request=None):
         request=request,
         error=PaperMailError,
     )
-    return papermail.prepare_case_copy(letter, actor=actor, request=request)
+    return papermail.prepare_case_copy(letter, actor=actor, request=request, again=again)
 
 
 def paper_homes_count(user) -> int | None:

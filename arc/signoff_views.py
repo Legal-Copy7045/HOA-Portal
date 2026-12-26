@@ -229,13 +229,9 @@ def arc_signoff_action(request, pk, action):
             messages.error(request, "Choose the scanned form.", extra_tags=UPLOAD_SIGNED)
             return redirect(f"{_detail_url(req)}#signed-form-upload")
         else:
-            if not signoffs.can_arrange(user, req):
-                raise PermissionDenied
             stored = _flash(
                 request,
-                lambda: attachments.attach(
-                    req, upload, actor=user, label=SIGNED_FORM, request=request
-                ),
+                lambda: signoffs.add_signed_form(req, upload, actor=user, request=request),
                 "Signed form uploaded.",
                 error_tags=UPLOAD_SIGNED,
             )

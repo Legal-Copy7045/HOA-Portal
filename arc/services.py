@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import datetime
 import logging
+import re
 
 from django.db import models, transaction
 from django.utils import timezone
@@ -1349,10 +1350,19 @@ def _ask_neighbors_again(req: ArcRequest) -> int:
 
 
 def check_plain_label(label: str) -> None:
-    """Ordinary attachments may not carry the permit label: a typed label
-    must never pass for a township permit on file (D172)."""
-    if (label or "").strip().lower().startswith(PERMIT_LABEL.lower()):
+    """Ordinary attachments may not carry the permit label (a typed label must never pass
+    for a township permit on file, D172), nor a signed form's: those are never shown to
+    the neighbors, so a plan under that name would be hidden from them (#712)."""
+    from arc.signoff_views import SIGNED_FORM_LABELS
+
+    typed = " ".join((label or "").split()).lower()
+    if typed.startswith(PERMIT_LABEL.lower()):
         raise ArcError('Choose another description: "Township permit" is kept for permit uploads.')
+    if typed in {known.lower() for known in SIGNED_FORM_LABELS}:
+        raise ArcError(
+            "Choose another description: that one is kept for forms your neighbors signed. "
+            "Upload those under Neighbor acknowledgments."
+        )
 
 
 def add_owner_files(
@@ -1788,6 +1798,22 @@ def required_votes(req: ArcRequest, stage: str) -> int:
     return need
 
 
+_WITH_REFERENCE = "the ARC request with the minutes reference."
+_DECIDE_BY = re.compile(r" Decide it by [^:\n]{1,40}: with no decision by then [^.\n]*\.")
+
+
+def _clock_words(req: ArcRequest, stage: str) -> str:
+    """The review clock keeps running while a request waits for the meeting: the agenda
+    item says when it would be approved by itself (#712)."""
+    if stage != VoteStage.REVIEW or not req.review_due_on or not rule("arc.deemed_approval"):
+        return ""
+    day = req.review_due_on
+    return (
+        f" Decide it by {day:%B} {day.day}, {day.year}: with no decision by then the request "
+        "is approved automatically."
+    )
+
+
 def refer_if_short(req: ArcRequest, stage: str) -> bool:
     """Too few people may decide: the request goes onto the next board
     meeting's agenda (once). Returns True when it is (now) referred."""
@@ -1806,14 +1832,15 @@ def refer_if_short(req: ArcRequest, stage: str) -> bool:
         # The review's own item, when the request was decided on its page: the appeal gets
         # one of its own, with its own title (#684).
         agenda.close_source_items("arc_referral", req.pk, "Decided on the request's page")
-    agenda.add_item(
+    description = (
+        "Too few people who may decide this "
+        + ("appeal" if stage == VoteStage.APPEAL else "request")
+        + " remain (the others are recused or took part), so the board decides it at the "
+        "meeting. Record the outcome on " + _WITH_REFERENCE + _clock_words(req, stage)
+    )
+    item = agenda.add_item(
         title=f"{what} #{req.pk}: {req.title}"[:200],
-        description=(
-            "Too few people who may decide this "
-            + ("appeal" if stage == VoteStage.APPEAL else "request")
-            + " remain (the others are recused or took part), so the board decides it at the "
-            "meeting. Record the outcome on the ARC request with the minutes reference."
-        ),
+        description=description,
         kind="other",
         needs_decision=True,
         subject_lot=lot,
@@ -1822,6 +1849,10 @@ def refer_if_short(req: ArcRequest, stage: str) -> bool:
         source=("arc_referral", req.pk),
         actor=SYSTEM,
     )
+    if item.description != description:
+        # Sent back and referred again: the open item gets the new date (stand-in SIR-506),
+        # and what the board wrote on it stays.
+        agenda.renew_words(item, _DECIDE_BY, _clock_words(req, stage), after=_WITH_REFERENCE)
     ArcRequest.objects.unscoped("arc referral").filter(pk=req.pk).update(
         referred_stage=stage, referred_at=timezone.now()
     )

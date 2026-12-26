@@ -209,6 +209,15 @@ def arc_decision(key: str, user, *, final: bool = False) -> Document | None:
     )
 
 
+def _has_address(person_id: int, lot) -> bool:
+    from community.models import Person
+    from community.services import postal_address
+
+    with system_access("document send: postal address"):
+        person = Person.objects.filter(pk=person_id).first()
+        return person is not None and bool((postal_address(person, lot)[0] or "").strip())
+
+
 def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
     """The neighbor acknowledgment form, mailed to the neighbors still asked
     (owner 2026-12-09, 0.88.0; it went to the applicant before, so the
@@ -225,6 +234,7 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
     if req is None:
         return None
     people, people_lots, waiting = [], {}, []
+    homes: dict[int, list] = {}  # an owner of two of the homes gets one letter for both
     if req.state == ArcState.NEIGHBORS:
         with system_access("document send: waiting neighbors"):
             waiting = list(
@@ -234,6 +244,7 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
             )
         for row in waiting:
             for person_id in owners_on(row.lot_id):
+                homes.setdefault(person_id, []).append(row.lot)
                 if person_id not in people_lots:
                     people.append(person_id)
                     people_lots[person_id] = row.lot
@@ -241,16 +252,27 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
     def mark_asked(lot_ids, when, by=None):
         # 0.88.0 review (C-N1, decided): the homes a mailing went to count as
         # asked, and their deadline starts, when it is actually mailed, not
-        # when it is queued; a held or unsent mailing starts nothing.
+        # when it is queued; a held or unsent mailing starts nothing. An owner
+        # of two of the homes was asked for both by their one letter (#689).
+        lot_ids = set(lot_ids)
+        lot_ids |= {
+            lot.pk
+            for person_id, first in people_lots.items()
+            if first.pk in lot_ids and _has_address(person_id, first)
+            for lot in homes[person_id]
+        }
         with system_access("document send: neighbors asked on paper"):
-            SignoffRequest.objects.filter(
+            asked = SignoffRequest.objects.filter(
                 arc_request=req,
                 state=SignoffState.PENDING,
                 sent_at__isnull=True,
                 lot_id__in=list(lot_ids),
-            ).update(sent_at=when)
+            )
+            if doc.prepared_at:  # a home added since was not asked by these letters
+                asked = asked.filter(created_at__lte=doc.prepared_at)
+            asked.update(sent_at=when)
 
-    return Document(
+    doc = Document(
         kind="arc_signoff_form",
         key=str(req.pk),
         title="Neighbor acknowledgment form",
@@ -268,6 +290,7 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
         people_lots=people_lots,
         after_mailed=mark_asked,
     )
+    return doc
 
 
 # --- Resale certificate (ledger) -------------------------------------------------------------

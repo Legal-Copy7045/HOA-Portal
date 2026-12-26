@@ -22,7 +22,8 @@ from django.utils import timezone
 from audit.models import AuditEvent
 from comms import rsvp, social
 from comms.models import Announcement, BringItem, Event, EventCategory
-from community.tests.factories import LotFactory, make_member
+from community.models import ContactProfile, Ownership
+from community.tests.factories import LotFactory, PersonFactory, days_ago, make_member
 from core import policy
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -221,6 +222,24 @@ def test_committee_email_uses_its_sender_name_and_the_same_address(w, settings):
         assert name == "Oak Creek Social Committee"
         assert address == association_address  # SPF, DKIM and DMARC unchanged
     assert all("Come." not in m.body for m in mail.outbox)
+
+
+def test_an_owner_without_a_login_gets_the_committees_whole_message(w):
+    lot = LotFactory(street_address="11 Heron Lane")
+    with system_access("t"):
+        people = [PersonFactory(email=f"{n}@example.com", user=None) for n in ("dana", "paper")]
+        for person in people:
+            Ownership.objects.create(lot=lot, person=person, start_date=days_ago(30))
+        ContactProfile.objects.create(person=people[0], electronic_notice_consent=True)
+    a = social.publish_announcement(w["event"], title="Picnic", body="Come at 3.", actor=w["ben"])
+    mail.outbox = []
+    sent = social.email_announcement(a)
+    assert sent == len(mail.outbox)
+    (whole,) = [m for m in mail.outbox if m.to == ["dana@example.com"]]
+    assert "Come at 3." in whole.body and "sign in" not in whole.body
+    assert not [m for m in mail.outbox if m.to == ["paper@example.com"]]  # chose no email
+    (linked,) = [m for m in mail.outbox if m.to == [w["bob"].email]]
+    assert "Come at 3." not in linked.body and "sign in first" in linked.body
 
 
 # --- Bring list -------------------------------------------------------------------------------

@@ -102,7 +102,11 @@ def test_a_failure_is_kept_with_its_reason_or_not_at_all(d):  # noqa: F811
 @pytest.mark.parametrize("names", [True, False])
 def test_the_sender_is_named_only_where_the_document_keeps_one(names):
     told = []
-    doc = mock.Mock(names_sender=names, after_mailed=lambda lots, when, by: told.append(by))
+    doc = mock.Mock(
+        names_sender=names,
+        people_lots={},
+        after_mailed=lambda lots, when, by: told.append(by),
+    )
     doc.pin.return_value = doc
     mailing = mock.Mock(
         shared_values={papermail.DOCUMENT: {"kind": "k", "key": "1"}}, groups=[{"lot": 3}]

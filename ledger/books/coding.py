@@ -481,6 +481,9 @@ def auto_match() -> int:
     # the same amount isn't it (D-BILL-SETTLE).
     held = settle.held_for_person()
     lines = [x for x in unhandled_lines() if x.pk not in held]
+    # Nor one a service's top-up rule deals with (#725).
+    held = settle.elsewhere(lines)
+    lines = [x for x in lines if x.pk not in held]
     if not lines:
         return 0
     # Every candidate, not the page's top three (BUG-002): a vendor payment

@@ -36,8 +36,11 @@ def _parts(message):
 
 @pytest.mark.parametrize("kind", ["notice", "statement", "digest", "board", "account", "other"])
 def test_every_kind_gets_html_and_keeps_its_plain_text(relay, kind):
+    from community.tests.factories import make_member
+
+    to = make_member().email  # someone without a login is never pointed to My profile (#690)
     with portal_email.mail_kind(kind):
-        send_mail("Subject", "Hello owner.\n\nSecond paragraph.", None, ["owner@example.com"])
+        send_mail("Subject", "Hello owner.\n\nSecond paragraph.", None, [to])
     sent = mail.outbox[0]
     text, html = _parts(sent)
     assert text.startswith("Hello owner.")  # the plain part is untouched

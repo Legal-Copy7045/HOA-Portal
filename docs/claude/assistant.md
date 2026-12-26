@@ -27,7 +27,8 @@ Code: `community/assistant.py` (library, search, asking), `community/assistant_m
   task" below), picked by title and never in the library's table.
 - Never the internet: no tools, no search grounding; the prompt allows only the numbered
   passages. Quotes are copied by the portal from stored text (the AI returns passage
-  ids); a summary whose numbers or words the passages don't support is dropped.
+  ids); a summary whose numbers (whole ones) or words the passages don't support is dropped, and one that
+  allows what the rule forbids gives way to the quote alone; a quote from a scan nobody compared says so.
 
 ## What is sent to the AI
 

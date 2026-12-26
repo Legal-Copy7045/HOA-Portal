@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import http.client
 import json
 import logging
 import re
@@ -191,7 +192,7 @@ def _transport(url: str, headers: dict) -> tuple[int, bytes, dict]:
         with contextlib.suppress(Exception):
             exc.close()
         return status, b"", hdrs
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (OSError, http.client.HTTPException):
         return 0, b"", {}
 
 

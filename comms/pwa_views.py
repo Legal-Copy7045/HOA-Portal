@@ -297,10 +297,14 @@ class UrgentNoticeForm(forms.Form):
         "about one home: put details on the portal.",
     )
     link = forms.ChoiceField(label="Link to", help_text="People sign in to open it.")
+    again = forms.BooleanField(label="Send it again", required=False)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, asks_again: bool = False, **kwargs):
         super().__init__(*args, **kwargs)
         from comms.models import Announcement, Audience
+
+        if not asks_again:  # only after the page said it was sent already (#687)
+            del self.fields["again"]
 
         choices = [(key, label) for key, (label, _) in sms.LINK_CHOICES.items()]
         recent = Announcement.objects.filter(audience=Audience.MEMBERS)[:10]
@@ -312,14 +316,21 @@ class UrgentNoticeForm(forms.Form):
 def urgent_notice(request):
     if not policy.can(request.user, "sms.send_urgent"):
         raise PermissionDenied
-    form = UrgentNoticeForm(request.POST or None)
+    form = UrgentNoticeForm(request.POST or None, asks_again="again" in request.POST)
     if request.method == "POST" and form.is_valid():
         try:
             notice = sms.send_urgent_notice(
                 actor=request.user,
                 message=form.cleaned_data["message"],
                 link=form.cleaned_data["link"],
+                again=form.cleaned_data.get("again", False),
                 request=request,
+            )
+        except sms.SmsAlreadySent as exc:
+            messages.warning(request, str(exc))
+            # The page again, with the box to repeat it on purpose, unchecked.
+            form = UrgentNoticeForm(
+                initial={k: request.POST.get(k, "") for k in ("message", "link")}, asks_again=True
             )
         except sms.SmsError as exc:
             messages.error(request, str(exc))

@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import http.client
 import json
 import logging
 import time
@@ -211,7 +212,7 @@ class TwilioVerify(Provider):
                 code = json.loads(exc.read(4096) or b"{}").get("code")
             logger.warning("phone_signin.twilio_refused", extra={"status": exc.code, "code": code})
             return exc.code, {"code": code}
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (OSError, http.client.HTTPException) as exc:
             logger.warning(
                 "phone_signin.twilio_unreachable", extra={"exc_type": type(exc).__name__}
             )

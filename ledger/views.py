@@ -1529,7 +1529,7 @@ def collection_detail(request, pk):
             "note_required_for": [t.label for t in actions if t.note_required],
             "history": services.COLLECTION.history(case),
             "next_letter": _next_letter(case),
-            "letters": CollectionLetter.objects.for_user(request.user).filter(case=case),
+            "letters": _case_letters(request, case),
             **_mailing_costs(request, case, own["own_matter"]),
             "can_paper_copy": case.state not in ("closed", "referred")
             and not own["own_matter"]
@@ -3100,6 +3100,17 @@ def _double_payment_count(request) -> int:
     return double_payments.count_for(request.user)
 
 
+def _case_letters(request, case) -> list:
+    """The case's letters, each with what became of its paper copy (#689)."""
+    from comms import services as comms
+
+    letters = list(CollectionLetter.objects.for_user(request.user).filter(case=case))
+    if policy.can(request.user, "mail.print"):
+        for letter in letters:
+            letter.copied = comms.case_copy_state(letter)
+    return letters
+
+
 def _mailing_costs(request, case, own_matter: bool) -> dict:
     """D155: each letter's mailing cost on the owner's account, and
     whether this person may enter the postage for a notice mailed by hand."""
@@ -3183,7 +3194,9 @@ def collection_paper_copy(request, pk):
         pk=request.POST.get("letter") or 0,
     )
     try:
-        mailing = comms.paper_copy_of_case_letter(letter, actor=request.user, request=request)
+        mailing = comms.paper_copy_of_case_letter(
+            letter, actor=request.user, request=request, again="again" in request.POST
+        )
     except ValueError as exc:
         messages.error(request, str(exc))
         return redirect("collection_detail", pk=case.pk)

@@ -18,6 +18,7 @@ import dataclasses
 import datetime
 import hashlib
 import logging
+import re
 import time
 
 from django.core.files.base import ContentFile
@@ -111,6 +112,30 @@ def _to_convert(item) -> bool:
     return heic.sniff(item.data[:16]) in heic.KINDS
 
 
+OVER_LIMIT = "over_limit"  # ``InboundAttachment.quarantine_reason``
+
+
+def _over_limit(email: InboundEmail, item) -> InboundAttachment:
+    """A file past the number or size an email may bring: named on the email's
+    page, so nobody takes the ones that show for all of them (#688)."""
+    from documents.models import ScanResult
+    from documents.validation import safe_filename
+
+    # Its own ending, so the sender can be asked for it by name; nothing is stored.
+    name = item.filename or "attachment"
+    ending = re.search(r"\.([A-Za-z0-9]{1,5})$", name)
+    return InboundAttachment.objects.create(
+        email=email,
+        original_filename=safe_filename(name, ending[1] if ending else "bin")[:200],
+        content_type="application/octet-stream",
+        size=0,
+        sha256=hashlib.sha256(b"").hexdigest(),
+        scan_result=ScanResult.UNSCANNED,
+        quarantined=True,
+        quarantine_reason=OVER_LIMIT,
+    )
+
+
 def _scan_attachment(email: InboundEmail, item, *, convert: bool = True) -> InboundAttachment:
     """``convert``: a HEIC or WebP photo may still be made a JPEG (D-HEIC)."""
     from documents import heic
@@ -199,6 +224,10 @@ def store(
     with system_access("inbox store"):
         found = InboundEmail.objects.filter(dedupe=dedupe).first()
         if found is not None:
+            if found.thread_message_id and not _told(found):
+                # The worker stopped after the reply was posted and before the
+                # people waiting for it were told (#688): told now.
+                _tell(found, match, found.thread_message)
             return found, False
         if parsed.noise or getattr(match, "stop", False):
             state, hold = InboxState.FILED, InboxHold.NONE
@@ -289,6 +318,8 @@ def store(
                             converted.seconds += took
                     if attachment.file:
                         written.append(attachment.file.name)
+                for item in parsed.left_out:
+                    _over_limit(email, item)
                 if message is not None:
                     InboxAction.objects.create(
                         email=email,
@@ -312,23 +343,7 @@ def store(
 
         thread_people.stop_code(match.outside_code, email)
     if message is not None:
-        record_event(
-            "inbox.add_to_thread",
-            actor=None,
-            channel=Channel.WORKER,
-            metadata={
-                "email_id": email.pk,
-                "kind": match.kind,
-                "object_id": match.subject_id,
-                "confirmed": False,
-                "automatic": True,
-                "internal": match.internal,
-            },
-        )
-        if getattr(match, "staff_reply", False):
-            _staff_reply_posted(email, match, message)
-        else:
-            _notify(match.kind, match.subject, match.user, internal=match.internal, message=message)
+        _tell(email, match, message)
     elif hold == InboxHold.STAFF_CONFIRM:
         record_event(
             "inbox.staff_reply_held",
@@ -342,6 +357,41 @@ def store(
             },
         )
     return email, True
+
+
+def _told(email: InboundEmail) -> bool:
+    """Whether the notices for this emailed reply went (``_tell`` audits last)."""
+    from audit.models import AuditEvent
+
+    return AuditEvent.objects.filter(
+        action="inbox.add_to_thread", metadata__email_id=email.pk
+    ).exists()
+
+
+def _tell(email: InboundEmail, match, message) -> None:
+    """Tell the people waiting for an emailed reply that it is on the thread,
+    then audit it: the audit event says the notices were done, so a worker
+    stopped between the two does them on the next read."""
+    same = (match.kind, match.subject_id) == (email.subject_kind, email.subject_id)
+    if same and getattr(match, "staff_reply", False):
+        _staff_reply_posted(email, match, message)
+    elif same:
+        _notify(match.kind, match.subject, match.user, internal=message.internal, message=message)
+    else:  # the thread it was for can't take replies any more: nobody to tell
+        logger.warning("inbox.notify_skipped", extra={"email_id": email.pk})
+    record_event(
+        "inbox.add_to_thread",
+        actor=None,
+        channel=Channel.WORKER,
+        metadata={
+            "email_id": email.pk,
+            "kind": email.subject_kind,
+            "object_id": email.subject_id,
+            "confirmed": False,
+            "automatic": True,
+            "internal": message.internal,
+        },
+    )
 
 
 def staff_hold_reason(email: InboundEmail, person) -> str:

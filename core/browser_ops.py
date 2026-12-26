@@ -491,7 +491,7 @@ def decide(actor, task, decision: str, *, request=None) -> HostTask:
         target=locked,
         metadata={"kind": task.kind, "decision": decision},
     )
-    words = {"approve": "approved", "reject": "refused", "cancel": "cancelled"}[decision]
+    words = {"approve": "approved", "reject": "refused", "cancel": "canceled"}[decision]
     _tell_board(
         locked,
         f"{spec.label}: {words}",

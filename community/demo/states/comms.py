@@ -135,7 +135,7 @@ def _paper_mail(c) -> None:
         actor=manager,
         defaults=papermail.source_defaults(meeting=annual),
         subject="Notice of the annual owners' meeting (demo)",
-        body="Dear {owner_names},\n\nThe annual meeting is on {meeting_date}. (demo)",
+        body="Dear {owner_names},\n\nThe annual meeting is on {meeting_when}. (demo)",
     )
     papermail.letters_pdf(mailed, duplex=False)  # gives each letter its barcode
     papermail.record_mailed(mailed, mailed_on=c.t, actor=manager)

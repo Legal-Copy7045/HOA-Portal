@@ -34,7 +34,7 @@ from audit.services import record_event
 from core.needs import Need
 from core.policy import can, require
 from core.scoping import system_access
-from core.text import single_line
+from core.text import ended, single_line
 from governance.models import (
     OWNER_MEETING_KINDS,
     Ballot,
@@ -772,7 +772,7 @@ def link_email(ballot: AmendmentBallot, link: str) -> tuple[str, str]:
     listing = "\n".join(f"{a.position}. {a.label}: {a.kind_title}" for a in rows)
     return (
         f"[{short_name()}] Vote on proposed amendments: {ballot.title}"[:200],
-        f"The board proposes amendments to our governing documents: {ballot.title}.\n\n"
+        f"The board proposes amendments to our governing documents: {ended(ballot.title)}\n\n"
         f"{ballot.purpose}\n\n"
         f"There {'are' if len(rows) != 1 else 'is'} {len(rows)} "
         f"amendment{'s' if len(rows) != 1 else ''}, each voted on "

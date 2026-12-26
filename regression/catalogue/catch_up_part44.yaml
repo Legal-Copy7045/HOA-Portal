@@ -1,0 +1,19 @@
+# Catch-up part 44 (D-SWEEP-PART-44): #687, #688, #689, #690, #711, #712, #725.
+- feature: "Texts and announcements go once to a phone or address people share, and people going hear when an event moves"
+  since: "0.197.0"
+  match: ["^unit:comms/tests/test_catch_up_part44_texts\\.py::"]
+- feature: "Emails that arrive keep all the sender's own words and name the files that didn't fit"
+  since: "0.197.0"
+  match: ["^unit:comms/tests/test_catch_up_part44_inbox\\.py::"]
+- feature: "Letters read right for a community that manages itself, and a canceled or repeated one is noticed"
+  since: "0.197.0"
+  match: ["^unit:comms/tests/test_catch_up_part44_letters\\.py::"]
+- feature: "The helper never allows what the quoted rule forbids, and private numbers stay out of its questions"
+  since: "0.197.0"
+  match: ["^unit:community/tests/test_catch_up_part44_assistant\\.py::"]
+- feature: "ARC files stay as decided and visible to the neighbors, and an executive session is no choice for a public resolution"
+  since: "0.197.0"
+  match: ["^unit:(arc|governance)/tests/test_catch_up_part44\\.py::"]
+- feature: "A line typed into the emergency sheet while the server's keys are replaced is kept, and a waiting top-up is left to a person"
+  since: "0.197.0"
+  match: ["^unit:core/tests/test_emergency_lines\\.py::", "^unit:ledger/tests/test_auto_match_vendor_checks\\.py::"]

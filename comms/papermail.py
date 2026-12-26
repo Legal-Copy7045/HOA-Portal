@@ -46,6 +46,7 @@ from comms.models import (
     WindowStyle,
 )
 from core import imb, pdf
+from core.locks import lock
 from core.policy import SYSTEM, require
 from core.scoping import system_access
 
@@ -241,6 +242,13 @@ def _profile():
     return CommunityProfile.get()
 
 
+def printed_names(letter: dict) -> str:
+    """Who the letter is to, as the PDF fonts can print it."""
+    if pdf.readable_name(letter["owner_names"]) == letter["owner_names"]:
+        return letter["owner_names"]
+    return _names_and([pdf.readable_name(n) for n in letter["names"]])
+
+
 def letter_values(letter: dict, mailing: Mailing, profile=None) -> dict[str, str]:
     profile = profile or _profile()
     values = dict(mailing.shared_values or {})
@@ -251,8 +259,8 @@ def letter_values(letter: dict, mailing: Mailing, profile=None) -> dict[str, str
     values.pop("paper_fee", None)  # the statement fee kept on the batch, not a placeholder
     values.update(
         {
-            "owner_names": letter["owner_names"],
-            "salutation": _names_and(letter["names"]),
+            "owner_names": printed_names(letter),
+            "salutation": _names_and([pdf.readable_name(n, "Owner") for n in letter["names"]]),
             "address": letter["lot"].legal_label,
             "mailing_address": ", ".join(
                 " ".join(line.split()) for line in letter["address"].splitlines() if line.strip()
@@ -260,7 +268,7 @@ def letter_values(letter: dict, mailing: Mailing, profile=None) -> dict[str, str
             "account_number": letter.get("account_number", ""),
             "date": _long(mailing.letter_date),
             "association": profile.legal_name,
-            "contact": profile.letter_contact or "the association's management office",
+            "contact": pdf.letter_contact(profile),
         }
     )
     if mailing.kind == MailingKind.TEMPLATE:
@@ -413,6 +421,26 @@ def refuse_unaddressed(groups) -> None:
         )
 
 
+def refuse_unknown_placeholders(mailing: Mailing) -> None:
+    """A placeholder the portal can't fill would print as it was typed, braces
+    and all (#690): the writer corrects it first."""
+    used = set(_TOKEN.findall(f"{mailing.subject}\n{mailing.body}"))
+    if not used:
+        return
+    from community.services import paper_mail_letters
+
+    letters = paper_mail_letters(mailing.groups[:1])
+    unknown = sorted(used - set(letter_values(letters[0], mailing))) if letters else []
+    if unknown:
+        many = len(unknown) != 1
+        raise PaperMailError(
+            f"{', '.join('{' + u + '}' for u in unknown)} "
+            f"{'are not placeholders' if many else 'is not a placeholder'} this letter can "
+            f"fill in, so {'they' if many else 'it'} would print as typed. Correct the spelling "
+            "or write the words instead."
+        )
+
+
 def preview_pdf(
     *,
     actor,
@@ -556,6 +584,8 @@ def create_mailing(
     mailing = _unsaved(
         defaults, subject, body, everyone, lot_id, groups, enclosure, certified, document, receipt
     )
+    if actor is not SYSTEM and not by_portal and not document:
+        refuse_unknown_placeholders(mailing)
     mailing.created_by = None if actor is SYSTEM else actor
     with transaction.atomic():
         mailing.save()
@@ -630,11 +660,25 @@ def case_costs_misplaced(case) -> bool:
         ).exists()
 
 
-def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
+def case_copy_state(letter) -> str:
+    """What became of the paper copies of this case letter so far, as
+    ``document_send.mailings_state`` says it: "sent", "sending", "waiting" or ""."""
+    from comms.document_send import mailings_state
+
+    with system_access("collection letter: its paper copies"):
+        return mailings_state(Mailing.objects.filter(pk__in=_copy_ids(letter)))
+
+
+def _copy_ids(letter):
+    return CaseLetterCopy.objects.filter(letter=letter).values("mailing_id")
+
+
+def prepare_case_copy(letter, *, actor, request=None, again: bool = True) -> Mailing:
     """A paper copy of one collection-case letter (WT-006): a mailing for that
     home only, to every owner on the deed (delinquency notices are not a
     consent choice), with the case letter's wording. The caller fetched the
-    letter through its scoping and checked ``collections.manage``."""
+    letter through its scoping and checked ``collections.manage``. ``again``:
+    a second copy is meant; False refuses one that has a copy already."""
     require(actor, "mail.print")
     case = letter.case
     if case.state in ("closed", "referred"):
@@ -648,6 +692,12 @@ def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
         raise PaperMailError(held)
     defaults = source_defaults(template=letter.kind)
     with transaction.atomic():
+        lock(CaseLetterCopy, letter.pk)  # one press at a time per letter (#689)
+        if not again and case_copy_state(letter):
+            raise PaperMailError(
+                "A paper copy of this letter was already prepared or mailed. This page now shows "
+                "that: prepare another only if a second copy is meant."
+            )
         mailing = create_mailing(
             actor=actor,
             defaults=defaults,
@@ -917,7 +967,7 @@ def _letters(mailing: Mailing) -> list[dict]:
 
 
 def _address_lines(letter: dict, width: float, size: float, max_lines: int) -> list[str]:
-    names = pdf.wrap_text(letter["owner_names"], size, width)[:2]
+    names = pdf.wrap_text(printed_names(letter), size, width)[:2]
     address = [
         pdf.fit_text(line, size, width) for line in letter["address"].splitlines() if line.strip()
     ]
@@ -1040,7 +1090,8 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
     lines += [
         (line, True) for line in pdf.wrap_text(f"RE: {subject}", BODY_SIZE, W - 2 * MARGIN, True)
     ]
-    lines += [("", False), (f"Dear {values['salutation']}:", False), ("", False)]
+    dear = pdf.wrap_text(f"Dear {values['salutation']}:", BODY_SIZE, W - 2 * MARGIN)
+    lines += [("", False), *[(line, False) for line in dear], ("", False)]
     for para in re.split(r"\n\s*\n", body):
         for raw in para.splitlines():
             lines += [(w, False) for w in pdf.wrap_text(raw, BODY_SIZE, W - 2 * MARGIN)]
@@ -1092,7 +1143,7 @@ def _own_page_part(mailing: Mailing, letter: dict, profile) -> tuple:
         "Board of Directors",
     ]
     paras = pdf.letter_opening(
-        recipient=[letter["owner_names"], *letter["address"].splitlines()],
+        recipient=[printed_names(letter), *letter["address"].splitlines()],
         date=_long(mailing.letter_date),
         before_subject=["CERTIFIED AND REGULAR MAIL"] if certified(mailing) else (),
         subject=pdf.plain(f"RE: {fill(mailing.subject, values)}"),
@@ -1111,7 +1162,7 @@ def _continued(letter: dict, mailing: Mailing):
     return pdf.Text(
         MARGIN,
         H - pdf.TOP_EDGE - 8.5,
-        f"{letter['owner_names']} - {_long(mailing.letter_date)}",
+        f"{printed_names(letter)} - {_long(mailing.letter_date)}",
         size=8.5,
     )
 
@@ -1147,7 +1198,7 @@ def rendered_text(mailing: Mailing, letter: dict) -> dict:
     profile = _profile()
     values = letter_values(letter, mailing, profile)
     return {
-        "recipient": [letter["owner_names"], *letter["address"].splitlines()],
+        "recipient": [printed_names(letter), *letter["address"].splitlines()],
         "date": _long(mailing.letter_date),
         "subject": fill(mailing.subject, values),
         "salutation": values["salutation"],

@@ -19,6 +19,7 @@ cannot point the server at an internal address.
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import os
 import socket
@@ -181,5 +182,7 @@ def post(endpoint: str, body: bytes, *, authorization: str, ttl: int = 86400) ->
         reason = exc.reason
         no_such_host = isinstance(reason, socket.gaierror) and reason.errno == socket.EAI_NONAME
         return PushResult(ok=False, gone=no_such_host)
-    except (TimeoutError, OSError):
+    except (TimeoutError, OSError, http.client.HTTPException):
+        # HTTPException: an answer that isn't HTTP. This device failed; the
+        # others still get theirs, and nobody gets it twice (#687).
         return PushResult(ok=False)

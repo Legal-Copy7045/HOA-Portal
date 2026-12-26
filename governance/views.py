@@ -666,8 +666,12 @@ class ResolutionForm(forms.Form):
         kwargs.setdefault("auto_id", "res_%s")
         super().__init__(*args, **kwargs)
         self.fields["supersedes"].queryset = services.in_force()
-        self.fields["meeting"].queryset = Meeting.objects.for_user(user).exclude(
-            status=MeetingStatus.CANCELLED
+        # A resolution is shown to every owner, so an executive session is no choice here:
+        # its decisions are recorded with its agenda items (#712).
+        self.fields["meeting"].queryset = (
+            Meeting.objects.for_user(user)
+            .exclude(status=MeetingStatus.CANCELLED)
+            .exclude(kind=MeetingKind.EXECUTIVE)
         )
         self.fields["meeting"].label_from_instance = lambda m: (
             f"{m.title} · {timezone.localtime(m.starts_at):%b %-d, %Y}"

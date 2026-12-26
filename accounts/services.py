@@ -1013,7 +1013,8 @@ def email_request_letters_pdf(rows) -> bytes:
             *pdf.letter_closing(),
             ("gap", ""),
             ("small", "Your address is used only for association business."),
-            *pdf.prefer_email_box("email_request"),
+            # They have no email on record, so no account: the box says to write.
+            *pdf.prefer_email_box("email_request", audience=pdf.PE_NO_ACCOUNT),
         ]
     return pdf.render(
         paras or [("normal", "Everyone has an email on record.")], title="Portal letters"

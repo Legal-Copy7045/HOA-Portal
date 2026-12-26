@@ -397,6 +397,20 @@ def _still_wanted(row: TextMessage) -> str:
     return number
 
 
+def _number_had_it(row: TextMessage, number: str) -> bool:
+    """Someone else's phone with this same number got the same text already
+    (two people of a home on one phone, #687): it goes once per number."""
+    from community.services import text_numbers
+
+    others = (
+        TextMessage.objects.unscoped("texts: shared number")
+        .filter(key=row.key, state=TextState.SENT)
+        .exclude(pk=row.pk)
+        .values_list("user_id", flat=True)
+    )
+    return number in text_numbers(row.kind, list(others)).values()
+
+
 def send_queued(now: datetime.datetime | None = None) -> dict[str, int]:
     """Worker: send what is waiting, once each. Nothing in quiet hours."""
     from audit.services import record_event
@@ -424,7 +438,7 @@ def send_queued(now: datetime.datetime | None = None) -> dict[str, int]:
             continue
         row = rows.get(pk=pk)
         number = _still_wanted(row)
-        if not number:
+        if not number or _number_had_it(row, number):
             _finish(pk, TextState.SKIPPED)
             counts["skipped"] += 1
             continue

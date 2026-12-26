@@ -1479,11 +1479,41 @@ def _click2mail_uncanceled(job_ids: list[str]) -> list[str]:
     return left
 
 
+CANCELED = "canceled"  # an ERROR event: the service took the letter, then canceled it
+
+
+def _canceled_later(piece: ProviderPiece, status: str) -> bool:
+    """PostGrid or Click2Mail canceled a letter it had accepted: nobody gets
+    it, so it is a letter that was not sent, on My items until someone deals
+    with it (#689). The portal's own cancellations keep no piece."""
+    if status != click2mail.CANCELLED:
+        return False
+    return _record(piece, ProviderPieceEvent.ERROR, CANCELED)
+
+
+def _canceled_before() -> int:
+    """Letters whose cancellation was read before the portal pointed it out (0.197.0):
+    they are final, so no later read would."""
+    since = timezone.now() - datetime.timedelta(days=POLL_DAYS)
+    status = ProviderPieceEvent.objects.filter(
+        field=ProviderPieceEvent.STATUS, value=click2mail.CANCELLED
+    )
+    pointed_out = ProviderPieceEvent.objects.filter(field=ProviderPieceEvent.ERROR)
+    pieces = (
+        ProviderPiece.objects.filter(created_at__gte=since, pk__in=status.values("piece_id"))
+        .exclude(pk__in=pointed_out.values("piece_id"))
+        .exclude(provider_mailing__provider=DOCUPOST)
+    )
+    return sum(_canceled_later(piece, click2mail.CANCELLED) for piece in pieces)
+
+
 def _read_click2mail(piece: ProviderPiece) -> int:
     """A Click2Mail job's status, then its newest USPS scan (a certified
     piece: its certified tracking, with the USPS tracking number)."""
     order = click2mail.get_job(piece.order_id)
-    new = _record(piece, ProviderPieceEvent.STATUS, order.status)
+    with transaction.atomic():
+        new = _record(piece, ProviderPieceEvent.STATUS, order.status)
+        new += _canceled_later(piece, order.status)
     if order.status not in (click2mail.CREATED, click2mail.SUBMITTED, click2mail.CANCELLED):
         certified = piece.copy == ProviderPiece.CERTIFIED
         scan, number = click2mail.tracking(piece.order_id, certified=certified)
@@ -1917,6 +1947,7 @@ def poll() -> dict:
     failure = ""
     stopped: set[str] = set()
     with system_access("service status"):
+        new += _canceled_before()
         for piece in open_pieces():
             which = piece.provider_mailing.provider
             if which in stopped:
@@ -1928,7 +1959,9 @@ def poll() -> dict:
                     new += _read_click2mail(piece)
                 else:
                     order = postgrid.get_letter(piece.order_id)
-                    new += _record(piece, ProviderPieceEvent.STATUS, order.status)
+                    with transaction.atomic():
+                        new += _record(piece, ProviderPieceEvent.STATUS, order.status)
+                        new += _canceled_later(piece, order.status)
                     new += _record(piece, ProviderPieceEvent.IMB, order.imb_status)
                     new += _record(
                         piece,
@@ -2192,13 +2225,16 @@ def piece_rows(row: ProviderMailing) -> list[dict]:
             imb = imb or [e for e in own if e.field == ProviderPieceEvent.CARRIER]
         latest = (imb or status)[-1].value if (imb or status) else ""
         words = (click2mail if row.provider == CLICK2MAIL else postgrid).STATUS_WORDS
+        canceled = any(e.field == ProviderPieceEvent.ERROR for e in own)
+        if canceled:
+            words = {**words, latest: f"Not sent: {provider_name(row.provider)} canceled it"}
         out.append(
             {
                 "piece": p,
                 "lot": lots.get(p.lot_id),
                 "words": words.get(latest, latest or "Sent"),
                 "returned": any(e.value == postgrid.RETURNED for e in imb),
-                "failed": False,
+                "failed": canceled,
                 "checked": checked,
                 "tracking": tracking,
                 "cost_cents": None,
@@ -2208,7 +2244,9 @@ def piece_rows(row: ProviderMailing) -> list[dict]:
 
 
 def failed_pieces() -> list[dict]:
-    """DocuPost letters that were not sent (failed), not yet marked checked."""
+    """Letters the service did not send (DocuPost failed; PostGrid or
+    Click2Mail canceled), not yet marked checked. ``charged_cents``: a mailing
+    cost still on the owner's account for that mailing."""
     with system_access("service pieces"):
         failed = set(
             ProviderPieceEvent.objects.filter(field=ProviderPieceEvent.ERROR).values_list(
@@ -2232,7 +2270,18 @@ def failed_pieces() -> list[dict]:
 
     with system_access("homes of letters not sent"):
         lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in={p.lot_id for p in pieces})}
-    return [{"piece": p, "lot": lots.get(p.lot_id), "uncertain": p.pk in uncertain} for p in pieces]
+    from ledger import collection_costs
+
+    charged = collection_costs.charged_for({p.provider_mailing.mailing_id for p in pieces})
+    return [
+        {
+            "piece": p,
+            "lot": lots.get(p.lot_id),
+            "uncertain": p.pk in uncertain,
+            "charged_cents": charged.get(p.provider_mailing.mailing_id, 0),
+        }
+        for p in pieces
+    ]
 
 
 def balance_summary() -> dict | None:
@@ -2289,6 +2338,20 @@ def uncertain_letters(mailing: Mailing) -> bool:
             .exclude(piece_id__in=looked.values("piece_id"))
             .exists()
         )
+
+
+def all_canceled(mailing: Mailing, part: Mailing | None = None) -> bool:
+    """The service took this mailing's letters and then canceled every one (#689). ``part``:
+    only the letters to that mailing's homes, when ``mailing`` carried it with others."""
+    with system_access("service settlement"):
+        rows = ProviderPiece.objects.filter(provider_mailing__mailing=mailing)
+        if part is not None and part.pk != mailing.pk:
+            rows = rows.filter(lot_id__in=[int(g["lot"]) for g in part.groups or []])
+        pieces = set(rows.values_list("pk", flat=True))
+        canceled = ProviderPieceEvent.objects.filter(
+            piece__in=pieces, field=ProviderPieceEvent.ERROR, value=CANCELED
+        ).values_list("piece_id", flat=True)
+        return bool(pieces) and pieces == set(canceled)
 
 
 def none_sent(mailing: Mailing) -> bool:

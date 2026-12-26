@@ -1,0 +1,283 @@
+{
+ "branch": "claude/project-thread-gj4q12",
+ "reviewed_commit": "920174ae769d97aa793a31a42566e85989cf24a8",
+ "reviewed_at": "2026-12-26 07:12 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A yes that the quoted rule forbids still passes when the sentence contains a limiting word",
+   "file": "community/assistant.py",
+   "line": 1976,
+   "outcome": "fixed",
+   "note": "A limit or condition excuses the sentence only when the closest rule keeps it; 'without approval' never does (tested)."
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A correct answer that names a three-part section number is now dropped",
+   "file": "community/assistant.py",
+   "line": 1994,
+   "outcome": "fixed",
+   "note": "Section numbers with several parts are compared whole (tested)."
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A letter sent in a combined mailing that the service canceled still counts as mailed",
+   "file": "comms/document_send.py",
+   "line": 211,
+   "outcome": "fixed",
+   "note": "Both checks ask the combined mailing that carried the letter (tested)."
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "Letters canceled before this release never reach My items",
+   "file": "comms/print_mail.py",
+   "line": 1919,
+   "outcome": "fixed",
+   "note": "The status read also points out cancellations stored before 0.197.0 (tested)."
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "Referring a request again overwrites what the board added to its agenda item",
+   "file": "arc/services.py",
+   "line": 1847,
+   "outcome": "fixed",
+   "note": "Only the portal's own date sentence is renewed, on the locked item, and not while a written consent is open (tested)."
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "Mailed neighbor form: the second home is not marked asked once the first has answered",
+   "file": "comms/sendable.py",
+   "line": 261,
+   "outcome": "fixed",
+   "note": "The homes of everyone the letter was written to count, also once the first one answered (tested)."
+  },
+  {
+   "id": "BUG-007",
+   "severity": "low",
+   "title": "A reply that holds only an attached email is posted as '(attachments only)' with nothing attached",
+   "file": "comms/inbox_parse.py",
+   "line": 876,
+   "outcome": "fixed",
+   "note": "The thread says that another email was attached (tested)."
+  },
+  {
+   "id": "BUG-008",
+   "severity": "info",
+   "title": "Every mailto link in an email's text is shown as 'send STOP by email'",
+   "file": "core/email_html.py",
+   "line": 83,
+   "outcome": "fixed",
+   "note": "Only the portal's own stop link gets those words (tested)."
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "An outside person's private reply code is posted to the thread when they answer below the quoted email",
+   "file": "comms/inbox_parse.py",
+   "line": 321,
+   "outcome": "fixed",
+   "note": "The portal's closing lines are left out and a reply code is taken out of any text (tested)."
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "Every mailto: link in an email's text is shown as 'send STOP by email'",
+   "file": "core/email_html.py",
+   "line": 83,
+   "outcome": "fixed",
+   "note": "Same as BUG-008."
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "An outside person's personal reply code can be posted on the thread with the quoted email footer",
+   "file": "comms/inbox_parse.py",
+   "line": 323,
+   "outcome": "fixed",
+   "note": "Same as SEC-001."
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Any mailto: link typed by a user is shown in portal emails as 'send STOP by email'",
+   "file": "core/email_html.py",
+   "line": 83,
+   "outcome": "fixed",
+   "note": "Same as BUG-008."
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "One email with many HTML parts now takes several times the worker time to read",
+   "file": "comms/inbox_parse.py",
+   "line": 745,
+   "outcome": "fixed",
+   "note": "One limit of 2 MB covers all the text of an email (tested)."
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "A committee member can email everyone going again and again by editing an event's time or place",
+   "file": "comms/rsvp.py",
+   "line": 1181,
+   "outcome": "catch-up",
+   "note": "Low; needs a committee member, and every edit is audited.",
+   "issue": "#777"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A yes that the rule forbids still passes when the rule has an exception or the sentence says 'if' (BUG-001 incomplete)",
+   "file": "community/assistant.py",
+   "line": 1984,
+   "outcome": "fixed",
+   "note": "A limit counts only when the rule lets the same thing through or stops at the same figure (tested)."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Correct 'no approval needed' answers are now dropped for common wordings",
+   "file": "community/assistant.py",
+   "line": 1962,
+   "outcome": "fixed",
+   "note": "'No permission is needed' and 'needs no approval' are understood (tested)."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A letter sent in a combined mailing that the service canceled still counts as mailed (BUG-003 incomplete)",
+   "file": "comms/document_send.py",
+   "line": 213,
+   "outcome": "fixed",
+   "note": "In a combined mailing only the letters to the part's own homes are asked about (tested)."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A person's own plus address is replaced with '(reply address left out)'",
+   "file": "comms/inbox_parse.py",
+   "line": 304,
+   "outcome": "fixed",
+   "note": "The pattern has exactly the letters of a reply code (tested)."
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "A private reply address can still reach a conversation through a forwarded email (SEC-001 incomplete)",
+   "file": "comms/inbox_parse.py",
+   "line": 881,
+   "outcome": "fixed",
+   "note": "Forwarded and attached text loses the code too (tested)."
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "An attached email that holds a file is still posted as '(attachments only)' (BUG-007 incomplete)",
+   "file": "comms/inbox_parse.py",
+   "line": 888,
+   "outcome": "fixed",
+   "note": "Files inside the attached email are not counted as the reply's own (tested)."
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "The automatic-approval date disappears from an agenda item whose standard sentence the board reworded",
+   "file": "governance/agenda.py",
+   "line": 2851,
+   "outcome": "fixed",
+   "note": "The new date takes the place of the old one, whatever surrounds it (tested)."
+  },
+  {
+   "id": "SIR-009",
+   "severity": "high",
+   "title": "A notice resumed after a stop can pass over an owner whose address another owner took up meanwhile",
+   "file": "comms/owner_comms.py",
+   "line": 1153,
+   "outcome": "fixed",
+   "note": "Fixed, with a test. (CodeRabbit)"
+  },
+  {
+   "id": "SIR-010",
+   "severity": "medium",
+   "title": "A neighboring home added after the letters were prepared counts as asked by them",
+   "file": "comms/sendable.py",
+   "line": 262,
+   "outcome": "fixed",
+   "note": "Fixed, with a test. (CodeRabbit)"
+  },
+  {
+   "id": "SIR-011",
+   "severity": "medium",
+   "title": "The assistant may say something is allowed with approval where the rule gives none",
+   "file": "community/assistant.py",
+   "line": 1986,
+   "outcome": "fixed",
+   "note": "Only an approval of the same thing counts, not a refused one; tested. (CodeRabbit, second look)"
+  },
+  {
+   "id": "SIR-012",
+   "severity": "low",
+   "title": "The check for a condition used the later pattern of the same name",
+   "file": "community/assistant.py",
+   "line": 1955,
+   "outcome": "fixed",
+   "note": "Fixed, with a test. (CodeRabbit)"
+  },
+  {
+   "id": "SIR-013",
+   "severity": "low",
+   "title": "A cancellation could name the day an event had before it was moved",
+   "file": "comms/services.py",
+   "line": 605,
+   "outcome": "fixed",
+   "note": "Fixed, with a test. (CodeRabbit)"
+  },
+  {
+   "id": "SIR-014",
+   "severity": "low",
+   "title": "An emergency sheet line saved after the restart is typed again when the old keys come back",
+   "file": "core/emergency_answers.py",
+   "line": 311,
+   "outcome": "catch-up",
+   "note": "Needs a key change over 15 minutes and two saves in it; nothing is exposed.",
+   "issue": "#777"
+  },
+  {
+   "id": "SIR-015",
+   "severity": "low",
+   "title": "A neighboring home put back on the list keeps its old date",
+   "file": "arc/signoffs.py",
+   "line": 271,
+   "outcome": "fixed",
+   "note": "Its date is new when it is put back; tested."
+  },
+  {
+   "id": "SIR-016",
+   "severity": "low",
+   "title": "Automatic approval on the agenda item does not mention a township permit",
+   "file": "arc/services.py",
+   "line": 1802,
+   "outcome": "catch-up",
+   "note": "Wording only.",
+   "issue": "#777"
+  },
+  {
+   "id": "SIR-017",
+   "severity": "medium",
+   "title": "Adding a neighbor while files are added to the request can wait for each other (lock order)",
+   "file": "arc/services.py",
+   "line": 1387,
+   "outcome": "fixed",
+   "note": "The request is held first everywhere; tested. (review of 0.198.0)"
+  }
+ ]
+}

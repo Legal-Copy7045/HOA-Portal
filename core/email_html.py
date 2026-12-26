@@ -23,6 +23,7 @@ association's name alone is the wordmark.
 
 from __future__ import annotations
 
+import email.utils
 import re
 from dataclasses import dataclass
 
@@ -30,6 +31,10 @@ from django.conf import settings
 from django.template.loader import render_to_string
 
 URL_RE = re.compile(r"https?://[^\s<>\"']+")
+# The portal's own way to stop a conversation's emails (comms.thread_people.stop_link); an
+# address a person typed stays as they typed it.
+STOP_LINK = r"mailto:[\w.-]+\+[a-km-np-z2-9]{12}@[\w.-]+\?subject=STOP\b"
+LINK_RE = re.compile(rf"{STOP_LINK}|https?://[^\s<>\"']+")  # in a sentence
 LONE_URL_RE = re.compile(r"^\s*(https?://[^\s<>\"']+)\s*$")
 SIGNATURE_RE = re.compile(r"\n-- ?\n.*\Z", re.DOTALL)
 
@@ -73,11 +78,12 @@ class Fact:
 
 def _pieces(text: str) -> tuple:
     out, pos = [], 0
-    for m in URL_RE.finditer(text):
+    for m in LINK_RE.finditer(text):
         if m.start() > pos:
             out.append((text[pos : m.start()], ""))
         url = m.group(0).rstrip(".,;:)")
-        out.append((url, url))
+        # The way to stop reads as that, not as "mailto:..." (#690).
+        out.append(("send STOP by email" if url.startswith("mailto:") else url, url))
         pos = m.start() + len(url)
     if pos < len(text):
         out.append((text[pos:], ""))
@@ -269,8 +275,50 @@ FOOTERS = {
 }
 
 
-def footer_text(kind: str, name: str) -> str:
+# The same for someone with no account here (an owner without a login, a
+# vendor, someone added to a conversation): nothing points them to My profile
+# (#690). A kind not named here only ever goes to people with an account.
+NO_ACCOUNT_FOOTERS = {
+    "notice": (
+        "This is an official notice from {name}. To change how official notices reach you, "
+        "ask the board."
+    ),
+    "statement": (
+        "You are receiving this statement because you own or manage a home in {name}. To "
+        "change how statements and notices reach you, ask the board."
+    ),
+    "other": "You are receiving this because {name} has this email address on record.",
+}
+
+
+def footer_text(kind: str, name: str, *, account: bool = True) -> str:
+    if not account:
+        words = NO_ACCOUNT_FOOTERS.get(kind if kind in FOOTERS else "other")
+        if words:
+            return words.format(name=name)
     return FOOTERS.get(kind, FOOTERS["other"]).format(name=name)
+
+
+def has_account(message) -> bool:
+    """Whether anyone this message goes to has an account (True when that
+    can't be told: the usual footer). A sender that knows there is none yet says so
+    (``portal_no_account``: an invitation, #673)."""
+    if getattr(message, "portal_no_account", False):
+        return False
+    try:
+        from community.services import address_has_login
+
+        to = [email.utils.parseaddr(str(a))[1] for a in getattr(message, "to", None) or []]
+        return not to or any(address_has_login(a) for a in to)
+    except Exception:  # an email never fails for its footer
+        return True
+
+
+def takes_replies(message) -> bool:
+    """Whether an answer to this email is read: it carries a reply address, or
+    asks for a reply in its own words."""
+    asks = "reply to this email" in (getattr(message, "body", "") or "").lower()
+    return bool(getattr(message, "reply_to", None)) or asks
 
 
 def profile_url() -> str:
@@ -302,15 +350,16 @@ def render_html(
     small: tuple[str, ...] = (),
     eyebrow: str | None = None,
     content_html: str = "",
-    notices_link: bool = True,
+    account: bool = True,
+    replies: bool = False,
 ) -> str:
     """``buttons`` names the button of a link (url -> words, e.g. "Create
     your Account"); a paragraph whose text is in ``small`` is set as a small
     grey line (e.g. a link's expiry under its button). ``eyebrow`` replaces
     the kind's label over the title. ``content_html`` (already escaped, e.g.
     the Annual Board Letter) replaces the blocks built from ``body``.
-    ``notices_link``: the footer's "Change your notices", left out of an email to
-    someone with no account yet (#673)."""
+    ``account``: the reader has one (``has_account``); ``replies``: an answer
+    to it is read (``takes_replies``)."""
     name = association_name()
     title = email_title(subject)
     blocks = blocks_from_text(body)
@@ -333,8 +382,10 @@ def render_html(
             "short_name": short_name(),
             "blocks": blocks,
             "content_html": content_html,
-            "footer": footer_text(kind, name),
-            "profile_url": profile_url() if notices_link else "",
+            "footer": footer_text(kind, name, account=account),
+            "account": account,
+            "replies": replies,
+            "profile_url": profile_url(),
             "brand": BRAND,
             "brand_soft": BRAND_SOFT,
             "brand_deep": BRAND_DEEP,
@@ -389,8 +440,9 @@ def add_html(message, kind: str = "other") -> None:
             logo_src=src,
             buttons=getattr(message, "portal_buttons", None),
             small=tuple(getattr(message, "portal_small", ()) or ()),
-            notices_link=not getattr(message, "portal_no_account", False),
             eyebrow=getattr(message, "portal_eyebrow", None),
+            account=has_account(message),
+            replies=takes_replies(message),
         ),
         "text/html",
     )

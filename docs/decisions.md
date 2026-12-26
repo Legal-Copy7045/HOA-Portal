@@ -5732,3 +5732,21 @@ From the governance check of 0.183.0.
 3. **The year-end owner credit** goes by what each home paid; what the board wrote off as bad debt isn't paid, unless the owner paid it later. *Left*: a charge the board forgave with a credit still counts, because credits also carry an owner's own money (an expense claim, last year's surplus).
 4. **The month the fiscal year starts in** can't change once a budget is adopted or a month is closed: budgets, closed years and the tax worksheet go by the year's number and would move to other months. A change before that is audited.
 5. **After 0.185.0** (#645): a bank line that paid a bill clears no check as well; a payment typed in while the lines are being matched stops the match; a bill isn't entered by itself when the automation was changed meanwhile; two-letter names on a bank line count when the portal decides whether it names another payee; a board member with an interest in a bill doesn't count as someone who could approve it.
+
+## D-SWEEP-PART-44. Messages, letters, Duncan's answers and ARC files (catch-up builder, 2026-12-25; #687, #688, #689, #690, #711, #712, #725)
+
+From the messages check and the rest review of 0.183.0. Points 1 to 3 of #689 are the sending thread's.
+
+1. **One phone, one text** (#687): two people who share a number get each reminder and payment text once. The same urgent text again within a day, or a letter already mailed, is asked about first with a "Send it again" box.
+2. **A moved event** is told to everyone marked Going, and its reminder goes again. People marked Going without a login are written to at the email on record; someone who has moved away is not.
+3. **Emails that arrive** (#688): every part the sender wrote is kept, answers between quoted lines too. An attached email is never posted as the sender's own words. Files over the limit are named. A mailbox's place is kept by server, account and folder.
+4. **A letter PostGrid cancels after taking it** (#689) is on My items with any mailing cost charged for it, which a person takes back: nothing is reversed by itself.
+5. **Letters** (#690): "the board" stands where no contact is set, a name the letter can't print is "The Owner", and a letter with a placeholder nobody knows is refused with its name. The violation notice says how to answer without a login. Only emails that take no replies say not to reply.
+6. **Duncan's own sentence** (#711) is checked by whole numbers. When it allows what the quoted rule forbids, the quote stands alone. A quote from a scan nobody compared says to check the figures on the page.
+7. **What leaves a question** also covers Social Security and employer tax numbers and a name after a title. *Left*: a name typed in lower case, since no list could tell it from an ordinary word.
+8. **Failed tries**: a person's first ten a day are free, as before; more count against their own limit, because each is paid for from the community's allowance.
+9. **Resolutions** (#712): an executive session is no choice when recording a resolution by hand, since every owner sees it. An outcome the board publishes from one still becomes a resolution.
+10. **ARC files**: a signed form is added only while the request is open, and a plan can't carry a signed form's name, which would hide it from the neighbors.
+11. **A request waiting for a board meeting** keeps its review clock. The agenda item now says the date it would be approved by itself. *Not chosen*: stopping the clock, which would change the Declaration's time limit.
+12. **After 0.184.0** (#725): a line typed into the emergency sheet while the server's keys are being replaced is no longer lost: the check after the restart finds it and the old keys go back, so the replacement runs again. The daily matcher leaves a top-up that waits for a person alone. The rest of #725 and #643 stay as they are: each needs several unlikely things at once, or changes a shown figure only.
+13. **Committee announcements** reach owners who chose email and have no sign-in, with the whole text, as the association's own do: email never needs a login (owner, 2026-12-17).

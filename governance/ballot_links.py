@@ -28,6 +28,7 @@ from audit.services import record_event
 from community.models import Ownership
 from core.scoping import system_access
 from core.site_name import short_name
+from core.text import ended
 from governance.models import BallotLink, Election, ElectionState, Vote, VoteStatus
 
 logger = logging.getLogger(__name__)
@@ -115,7 +116,7 @@ def _email(target, link: str) -> tuple[str, str]:
         return amendments.link_email(target, link)
     return (
         f"[{short_name()}] Voting is open: {target.title}"[:200],
-        f"Voting is open: {target.title}.\n\n"
+        f"Voting is open: {ended(target.title)}\n\n"
         f"{_window_text(target)}"
         f"{vote_documents.email_lines(target)}"  # D120: titles and the page link
         "To vote, use this link, which is for you alone. You will sign in before "

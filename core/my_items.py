@@ -2192,6 +2192,7 @@ def _print_mail_returned_items() -> list[Item]:
     """The print-and-mail service (D155): a letter USPS returned to the
     association, until someone records that the address was checked."""
     from comms import print_mail
+    from core.money import format_cents
 
     if not print_mail.feature_on():
         return []
@@ -2223,19 +2224,27 @@ def _print_mail_returned_items() -> list[Item]:
                 "warning",
             )
         )
-    # DocuPost letters that were not sent (owner 2026-11-30), until someone
-    # records that they saw it.
+    # Letters the service did not send (DocuPost failed, owner 2026-11-30;
+    # PostGrid or Click2Mail canceled, #689), until someone records that they
+    # saw it.
     for row in print_mail.failed_pieces():
         place = row["lot"].label if row["lot"] is not None else "a home"
+        service = print_mail.provider_name(row["piece"].provider_mailing.provider)
+        why = f"{service} did not mail it"
+        if row["charged_cents"]:
+            why += (
+                f". {format_cents(row['charged_cents'])} for mailing it is still on the owner's "
+                "account: reverse that charge if no letter goes out"
+            )
         out.append(
             Item(
                 "Paper mail",
                 f"Letter to {place} may not have been mailed: look it up in DocuPost"
                 if row["uncertain"]
-                else f"Letter to {place} was not sent by DocuPost — print it or send it again",
+                else f"Letter to {place} was not sent by {service} — print it or send it again",
                 "DocuPost could not confirm it: send it again only if it isn't there"
                 if row["uncertain"]
-                else "DocuPost did not mail it",
+                else why,
                 reverse("paper_mail_detail", args=[row["piece"].provider_mailing.mailing_id])
                 + "#service",
                 "warning",

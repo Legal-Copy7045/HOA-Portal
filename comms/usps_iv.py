@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import http.client
 import json
 import logging
 import re
@@ -210,7 +211,7 @@ def _send(method: str, url: str, payload: dict | None, headers: dict, what: str)
     pacer.wait()
     try:
         status, body, response_headers = transport(method, url, data, {**base, **headers})
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+    except (OSError, http.client.HTTPException) as exc:
         logger.warning("comms.usps_error", extra={"what": what, "status": 0, "code": "network"})
         raise UspsError(0, "network") from exc
     return status, body, response_headers or {}

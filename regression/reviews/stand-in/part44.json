@@ -1,0 +1,92 @@
+{
+ "branch": "part44",
+ "reviewed_commit": "1fc94d73336b5121a8963845b572f8ec1c377129",
+ "reviewed_at": "2026-12-25 05:57 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-4815",
+   "severity": "low",
+   "title": "Unquoted text under the quote is posted as the sender's words in an ordinary top-posted reply",
+   "file": "comms/inbox_parse.py",
+   "line": 321,
+   "outcome": "catch-up",
+   "issue": "#688",
+   "note": "Kept on purpose: a few extra words under a reply are better than losing an answer typed there."
+  },
+  {
+   "id": "SIR-4816",
+   "severity": "low",
+   "title": "A letter the mail service canceled still reads as mailed on the page it was sent from",
+   "file": "comms/document_send.py",
+   "line": 200,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4817",
+   "severity": "low",
+   "title": "An email attached to an emailed reply is dropped without a word",
+   "file": "comms/inbox_reader.py",
+   "line": 449,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4818",
+   "severity": "low",
+   "title": "Canceling an event that is already over emails everyone who said Going",
+   "file": "comms/services.py",
+   "line": 565,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4819",
+   "severity": "low",
+   "title": "Two presses of Cancel this event can email everyone twice",
+   "file": "comms/services.py",
+   "line": 565,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4820",
+   "severity": "low",
+   "title": "An urgent text that reached nobody is still 'already sent'",
+   "file": "comms/sms.py",
+   "line": 565,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4821",
+   "severity": "low",
+   "title": "The agenda item's automatic-approval date goes stale after changes are requested",
+   "file": "arc/services.py",
+   "line": 1754,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4822",
+   "severity": "low",
+   "title": "The lines kept above an answer are often the portal email's footer, not the question",
+   "file": "comms/inbox_parse.py",
+   "line": 319,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4823",
+   "severity": "low",
+   "title": "One poorly read page marks every quote from a scanned document",
+   "file": "community/assistant.py",
+   "line": 2016,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  }
+ ]
+}
