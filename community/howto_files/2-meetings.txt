@@ -144,8 +144,8 @@ for: minutes.adopt
 page: calendar?manage=1&type=past
 words: correct fix mistake error wrong published approved minutes change new version
 1. Open the meeting from the [[Calendar]], under [[Past meetings]].
-2. At its Minutes step, change the draft or upload the corrected minutes.
-3. The board approves the corrected version, and a board member publishes it again. The earlier version is kept.
+2. At its Minutes step, open the minutes document and choose [[Publish a new version]] to add the corrected file.
+3. Go back to the meeting for the board to approve the corrected version. The earlier version is kept.
 If a bank had a certified copy, use [[Sign a corrected copy]] so that checking the old one says it was replaced.
 
 ### Get a certified copy of the minutes for a bank

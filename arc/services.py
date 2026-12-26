@@ -1375,6 +1375,7 @@ def add_owner_files(
     Returns the number of files added."""
     from django.contrib import messages
 
+    from arc.signoffs import hold_answers
     from documents import attachments
     from documents.validation import convert_ahead
 
@@ -1383,6 +1384,7 @@ def add_owner_files(
     uploads = list(uploads)
     convert_ahead(*uploads[: attachments.MAX_FILES_PER_UPLOAD])  # before the lock
     with transaction.atomic(), system_access("add files to arc draft"):
+        hold_answers(req)  # before the row, as where a home is added: never a deadlock
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in OWNER_EDIT_STATES:
             raise ArcError("The owner can add files only while the request is a draft.")
@@ -1425,7 +1427,7 @@ def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> int:
 
     require(actor, "arc.intake")
     _refuse_recused(actor, req, "affected_lots", request)
-    from arc.signoffs import ask_affected_homes, withdraw_removed_affected
+    from arc.signoffs import ask_affected_homes, hold_answers, withdraw_removed_affected
 
     _ADD_OWN_HOME = (
         "You are part of one of those homes, so adding it would recuse you from "
@@ -1442,6 +1444,7 @@ def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> int:
         raise ArcError(_ADD_OWN_HOME)
 
     with transaction.atomic(), system_access("set affected lots"):
+        hold_answers(req)  # before the row, as where a home is added: never a deadlock
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in AFFECTED_LOTS_STATES:
             raise ArcError("Affected homes can be changed only while the request is open.")
@@ -2358,12 +2361,18 @@ def agree_with_vote(req: ArcRequest, vote_id, *, actor, request=None):
         require(actor, "arc.appeal_decide" if would_refer(req, VoteStage.REVIEW) else "arc.decide")
     if is_recused(actor, req):
         _refuse_recused(actor, req, "decide", request, WorkflowError)
-    vote = next((v for v in votes_now(req, VoteStage.REVIEW) if str(v.pk) == str(vote_id)), None)
-    if vote is None or vote.voter_id == actor.pk or not vote.conditions.strip():
-        raise ArcError("That vote has changed since you opened the page. Read it again.")
-    return decide(
-        req, outcome=vote.outcome, conditions=vote.conditions, actor=actor, request=request
-    )
+    # Under the request's lock, the one every vote takes: the vote agreed with can't be
+    # replaced, nor the request sent back, between reading it and recording this one.
+    with transaction.atomic():
+        locked = ArcRequest.objects.unscoped("arc vote").select_for_update().get(pk=req.pk)
+        vote = next(
+            (v for v in votes_now(locked, VoteStage.REVIEW) if str(v.pk) == str(vote_id)), None
+        )
+        if vote is None or vote.voter_id == actor.pk or not vote.conditions.strip():
+            raise ArcError("That vote has changed since you opened the page. Read it again.")
+        return decide(
+            locked, outcome=vote.outcome, conditions=vote.conditions, actor=actor, request=request
+        )
 
 
 def _record_decision(
@@ -3089,6 +3098,7 @@ def add_permit_files(
     any open state, as permit files kept apart from the ordinary
     attachments. Outside the states where the committee asked for the permit,
     only while the board's rules require one."""
+    from arc.signoffs import hold_answers
     from documents import attachments
     from documents.validation import convert_ahead
 
@@ -3096,6 +3106,7 @@ def add_permit_files(
     uploads = list(uploads)
     convert_ahead(*uploads[: attachments.MAX_FILES_PER_UPLOAD])  # before the lock
     with transaction.atomic(), system_access("add permit to arc request"):
+        hold_answers(req)  # before the row, as where a home is added: never a deadlock
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in PERMIT_UPLOAD_STATES:
             raise ArcError("A permit cannot be added to a request that is closed.")

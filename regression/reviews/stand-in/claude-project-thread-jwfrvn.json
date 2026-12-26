@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-jwfrvn",
- "reviewed_commit": "8629ad56099333c7019e4d33dbff8715d9bdcea6",
- "reviewed_at": "2026-12-26 05:12 UTC",
+ "reviewed_commit": "5531751d8e80c4e55e0907fa2f3fddf72f9a53da",
+ "reviewed_at": "2026-12-26 10:17 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -74,6 +74,81 @@
    "line": 323,
    "outcome": "fixed",
    "note": "A denial's section never goes with another outcome (tested)."
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Taking down or correcting an announcement that was also mailed does not stop its emails still being sent",
+   "file": "comms/tasks.py",
+   "line": 38,
+   "outcome": "catch-up",
+   "note": "The page now says that emails not sent yet still go out; stopping them is queued.",
+   "issue": "#785"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Correcting an announcement before its urgent text goes out cancels the text for everyone, and nobody is told",
+   "file": "comms/sms.py",
+   "line": 700,
+   "outcome": "fixed",
+   "note": "Only a taken-down announcement stops its text; one about a corrected announcement goes (tested)."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Adding a neighbor now takes the request's two locks in the opposite order to file uploads and the affected-homes card: a deadlock is a 500",
+   "file": "arc/signoffs.py",
+   "line": 297,
+   "outcome": "fixed",
+   "note": "Fixed in 0.197.0, whose code it is: uploads and the affected-homes card take the locks in the same order."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A mailed announcement's emails keep going out after it is taken down or corrected",
+   "file": "comms/owner_comms.py",
+   "line": 1140,
+   "outcome": "catch-up",
+   "note": "The page now says that emails not sent yet still go out; stopping them is queued.",
+   "issue": "#785"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Correcting a mailed announcement never says the wrong letters still go out",
+   "file": "comms/views.py",
+   "line": 411,
+   "outcome": "fixed",
+   "note": "Both pages say that waiting emails and letters still go out (tested)."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "An urgent text dropped because its announcement was corrected tells nobody",
+   "file": "comms/sms.py",
+   "line": 700,
+   "outcome": "fixed",
+   "note": "Only a taken-down announcement stops its text; one about a corrected announcement goes (tested)."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A home removed and asked again after the letters were made is still counted as asked by them",
+   "file": "comms/sendable.py",
+   "line": 272,
+   "outcome": "fixed",
+   "note": "Fixed in 0.197.0, whose code it is: a home put back counts from the day it is asked again."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A re-elected or re-appointed member is told about 'Your first month' again",
+   "file": "core/policy.py",
+   "line": 1133,
+   "outcome": "catch-up",
+   "note": "Shows a reminder only; queued.",
+   "issue": "#785"
   }
  ]
 }

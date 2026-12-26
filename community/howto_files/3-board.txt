@@ -17,7 +17,7 @@ page: announcements?manage=1
 feature: announcements
 words: correct fix edit change wrong mistake delete remove announcement take down put back
 1. Open [[Announcements]] (under Publish & decide) and open the announcement.
-2. For a mistake, choose [[Post a correction]], change the text and choose [[Post the correction]]. Owners get it as a new announcement, and the old one links to it.
+2. For a mistake, choose [[Post a correction]], change the text and choose [[Post the correction]]. Owners get it as a new announcement, and the old one links to it. A correction isn't mailed on paper: to mail it too, publish a new announcement with [[Also mail this to paper homes]].
 3. To hide it from owners, choose [[Take down]]. The board still sees it, and [[Put it back]] shows it again.
 Emails that already went out can't be taken back.
 
