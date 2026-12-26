@@ -283,6 +283,7 @@
   "_waiting_acknowledgements": {uses: 1, reason: "acknowledgements waiting"}
   "add_owner_files": {uses: 1, reason: "add files to arc draft"}
   "add_permit_files": {uses: 1, reason: "add permit to arc request"}
+  "agree_with_vote": {uses: 1, reason: "the request locked to read the vote agreed with, after the reviewer was checked against the policy and recusal"}
   "apply_deemed_approvals": {uses: 1, reason: "deemed approvals"}
   "close_for_sale": {uses: 1, reason: "system, called by the transfer a board member records: the sold home's open requests of the sellers, to close them as withdrawn; only a count goes back"}
   "close_sold_requests": {uses: 1, reason: "system, daily job with no actor: open requests whose applicant no longer owns the home (sales dated ahead or entered step by step)"}
