@@ -613,10 +613,12 @@ def _decision(meeting, approval):
 def _decided_on(decision, approval) -> datetime.date:
     """The day of ``decision`` as the approval's own words have it: one that names the
     planned day, from before the held day was used, keeps it, and so do the copies signed
-    from it and Verify."""
+    from it and Verify. A vote taken live always counted for the day it was taken."""
     from governance import live_minutes
+    from governance.models import LiveBallot
 
-    if approval.note != live_minutes._at_meeting_words(decision):
+    live = LiveBallot.objects.unscoped("certified minutes: a live vote").filter(decision=decision)
+    if approval.note != live_minutes._at_meeting_words(decision) and not live.exists():
         planned = timezone.localdate(decision.meeting.starts_at)
         return min(timezone.localdate(decision.result.decided_at), planned)
     return vote_record.facts(decision.result).decided_on

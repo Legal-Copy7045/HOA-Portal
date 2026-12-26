@@ -1416,6 +1416,7 @@
   "deliver": {uses: 2, reason: "The vote a send record names and who already has a link for it; run by the worker, nothing shown"}
   "resolve": {uses: 1, reason: "ballot link"}
 "governance/certified_minutes.py":
+  "_decided_on": {uses: 1, reason: "certified minutes: only whether the vote that approved these minutes was taken live, for the day printed on the copy"}
   "_hold_minutes": {uses: 1, reason: "keeps the approved minutes' own document from moving while its copy is signed; reads only its id"}
   "_holders": {uses: 1, reason: "certified minutes: login ids of whoever holds the Secretary's or President's office now, to say who signs"}
   "_known_names": {uses: 1, reason: "certified minutes: current names of the board members already on the attendance table, to compare it with the approved text"}

@@ -418,6 +418,30 @@ def test_a_record_made_before_that_day_was_kept_still_states_what_it_prints(boar
         assert vote_record.facts(result).decided_on == timezone.localdate(meeting.starts_at)
 
 
+def test_minutes_approved_by_a_live_vote_keep_the_day_it_was_taken(board):
+    """SIR-501: approved before 0.194, at a meeting held later than planned."""
+    from types import SimpleNamespace
+
+    from governance.models import LiveBallot
+
+    meeting, result = _entered(board, held_after=datetime.timedelta(days=3))
+    words = live_minutes._at_meeting_words(result.decision, planned=True)
+    approval = SimpleNamespace(note=words)
+    planned = timezone.localdate(meeting.starts_at)
+    with system_access("t"):
+        assert copies._decided_on(result.decision, approval) == planned
+        LiveBallot.objects.create(
+            decision=result.decision,
+            person=agenda._person(board[0]),
+            choice="approve",
+            how="own",
+            recorded_by=board[0],
+        )
+        assert copies._decided_on(result.decision, approval) == timezone.localdate(
+            result.decided_at
+        )
+
+
 def test_matters_of_ones_own_take_no_place_on_the_search_list(seats, monkeypatch):
     monkeypatch.setattr(agenda, "ARCHIVE_HITS", 2)
     with system_access("t"):

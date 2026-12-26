@@ -1032,15 +1032,18 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False, since=No
     return done
 
 
+def _latest(meeting_id, variant) -> MeetingPacket | None:
+    """The newest build, one being saved now included: that waits for its lock."""
+    with transaction.atomic():
+        Meeting.objects.select_for_update().filter(pk=meeting_id).exists()
+        return MeetingPacket.objects.filter(meeting_id=meeting_id, variant=variant).first()
+
+
 def _rebuild_owners(meeting_id, since) -> bool:
     """The owners' packet again with its own choices. A later try leaves one built
     ``since`` the change; the first never does: one saved just after the change may have
     been drawn just before it."""
-    with transaction.atomic():  # one being saved now is seen too
-        Meeting.objects.select_for_update().filter(pk=meeting_id).exists()
-        latest = MeetingPacket.objects.filter(
-            meeting_id=meeting_id, variant=PacketVariant.OWNER
-        ).first()
+    latest = _latest(meeting_id, PacketVariant.OWNER)
     if latest is None or (since is not None and latest.built_at >= since):
         return False
     meeting = Meeting.objects.get(pk=meeting_id)
@@ -1066,9 +1069,7 @@ def _rebuild_board(meeting_id, *, made_private: bool, since) -> bool:
     from core import sole_board
     from governance import packet_sections
 
-    latest = MeetingPacket.objects.filter(
-        meeting_id=meeting_id, variant=PacketVariant.BOARD
-    ).first()
+    latest = _latest(meeting_id, PacketVariant.BOARD)
     if latest is None:
         return False
     builder = latest.built_by or SYSTEM  # the portal built it (governance.meeting_prep)
