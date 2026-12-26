@@ -129,3 +129,4 @@ features:
   role_page_sweep.yaml@0.196.0: nothing_to_do
   catch_up_part44.yaml@0.197.0: nothing_to_do
   board_first_month_1225.yaml@0.198.0: ["Start in a new board office or as an ARC reviewer", "Correct or take down an announcement", "Change your ARC vote, or settle a disagreement", "Waive a late fee", "Decide what is waiting for you"]
+  simpler_1225.yaml@0.199.0: ["Post an announcement", "Approve a vendor", "Approve an invoice"]

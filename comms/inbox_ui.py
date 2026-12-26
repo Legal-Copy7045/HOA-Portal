@@ -378,21 +378,21 @@ def _refuse_own_household_address(address: str, person, actor, *, request=None) 
 
 def save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAction:
     """Save the sender's address as one of ``person``'s addresses at once
-    (owner 2026-12-04, D-INBOX-ADDRESS): one board member or the manager with a fresh
-    passkey or authenticator check, never for their own household (D65). The
-    person is emailed at the addresses already known for them (never the new
-    one), the board is told, and emails from the address that land on a
-    thread in the next 30 days show who added it. Audit: ids and the
-    address's keyed hash only."""
+    (owner 2026-12-04, D-INBOX-ADDRESS): one board member or the manager, with a fresh
+    passkey or authenticator check while its approval rule asks for one, never for
+    their own household (D65). The person is emailed at the addresses already
+    known for them (never the new one), the board is told, and emails from the
+    address that land on a thread in the next 30 days show who added it. Audit:
+    ids and the address's keyed hash only."""
     from comms.inbox import address_hash, known_addresses, normalize_address
     from comms.notify import send_now
     from community import services as community
     from community.models import ContactMethodKind
-    from core import conflicts, delayed, fresh_mfa
+    from core import approval_rules, conflicts, delayed
     from core.people import display_name
 
     policy.require(actor, "inbox.save_address_propose")
-    fresh_mfa.require(request)
+    approval_rules.require_fresh(SAVE_ADDRESS_RULE, request, error=InboxUIError)
     address = normalize_address(email.sender_address)
     if not address or "@" not in address:
         raise InboxUIError("This email has no sender address to save.")

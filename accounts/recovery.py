@@ -13,7 +13,7 @@ The flow:
    The page always answers the same way. The worker emails a single-use link
    only to an eligible, active, enrolled login (``send_link``).
 2. The link opens a page where the person confirms; that starts the request
-   (``start``): it waits ``recovery.wait_hours`` (never under 48). At once the
+   (``start``): it waits ``recovery.wait_hours`` (never under 24). At once the
    person's every email address, their verified text number (if they opted
    in) and the board are told; every notice says how to cancel.
 3. Anyone can stop it: the person from a signed-in page or simply by signing
@@ -57,7 +57,7 @@ from core.scoping import system_access
 from core.site_name import short_name
 
 # Floors and ceilings that hold whatever the board's settings say.
-MIN_WAIT_HOURS = 48
+MIN_WAIT_HOURS = 24  # 48 until D-SIMPLER (owner 2026-12-25)
 MIN_LOCK_HOURS = 24
 # 30 days: the most the approval rule ``accounts.recovery_lock`` accepts
 # (owner 2026-12-16, Aikido #45); the wait's own setting still stops at 336.

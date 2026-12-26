@@ -314,11 +314,16 @@ def test_a_persona_never_declines_a_real_persons_nomination(w):
 
 def test_a_persona_never_agrees_to_the_real_users_own_delayed_proposal(w, monkeypatch):
     """Aikido #13 (D97): whatever the rule's fresh check says."""
-    from core import delayed
+    from core import delayed, security_level
     from core.tests.approval_before import before_0870
     from core.tests.test_board_matrix import fresh
 
     before_0870(monkeypatch, "security.window_longer", "security.lower")
+    monkeypatch.setitem(
+        security_level.RULE_PRESETS,
+        security_level.WINDOW_KEY,
+        dict.fromkeys(security_level.LEVELS, 15),  # below the ceiling
+    )
 
     action = services.set_rule(
         key="security.confirm_window_minutes",

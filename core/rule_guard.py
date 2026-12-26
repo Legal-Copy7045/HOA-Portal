@@ -18,7 +18,7 @@ Loosening (``community.services.set_rule`` asks :func:`check`):
   any board member may cancel (refuse) it before then;
 * the confirm window (``security.confirm_window_minutes``) above the level's
   preset keeps its own path at every level (``security_level.propose_window``:
-  fresh checks, a second board member, then 7 days' notice).
+  fresh checks, a second board member, then the notice of its approval rule).
 
 Built on ``core.delayed`` (kind ``rules.loosen``): the board is told at each
 step, the records are append-only, and it is audited
@@ -432,8 +432,8 @@ def proposal_words(action) -> str:
     if action.kind not in (KIND, PRIVACY_KIND):
         return (
             "Proposed: a check window above the security level's preset needs a second board "
-            "member to agree (with a fresh passkey or app check), then takes effect after 7 "
-            "days' notice to the board."
+            "member to agree (with a fresh passkey or app check), then takes effect after "
+            f"{delayed.notice_words(action)} of notice to the board."
         )
     if action.approvals_needed:
         return (

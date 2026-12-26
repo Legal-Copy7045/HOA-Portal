@@ -9,7 +9,7 @@ words: announcement news email owners publish post tell everyone message
 1. Open [[Announcements]] (under Publish & decide), open [[Publish an announcement]] and write the title and the text.
 2. Choose who it is for. Check [[Also mail this to paper homes]] if owners who chose mail need a letter.
 3. With that checked, [[Preview the letter (PDF)]] shows it as it will be mailed.
-4. Choose [[Publish]]. If it is also mailed, its page under Owner notices says whether it needs an approval first.
+4. Choose [[Publish]]. If it is also mailed, the next page shows the letters and their cost. If you may send it alone, check them and press [[Send it]]. If your board asks for other approvals, it waits on Owner notices until they are in.
 
 ### Correct or take down an announcement
 for: announcement.publish
@@ -339,7 +339,8 @@ feature: vendor_onboarding
 words: vendor approve activate onboarding pending documents w-9 insurance certificate
 1. Open [[Vendors]] (under Property & vendors) and open the vendor that is waiting.
 2. Check its documents and answers.
-3. Approve it, or decline it with a reason. Whoever invited it normally can't approve it.
+3. Approve it, or decline it with a reason. The one who added it may approve it too, unless Approval rules says otherwise.
+4. The vendor's first bill still needs a second person.
 
 ### Have budget and board meeting notices sent by themselves
 for: community.manage_rules

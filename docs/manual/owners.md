@@ -216,4 +216,4 @@ At the top, your photo or initials, your name, role and home; then the cards (tw
 - **Words and data**: the finance words choice (if you can open the finance pages) and **Download my data**: a file with your contact details, homes, your account's entries and event answers. The **Privacy policy** link beside it opens the association's privacy policy, which anyone can read without signing in: what the portal keeps, who else handles it, how long, and your choices.
 - A bounced email address shows here; please give the board a working one.
 
-For 48 hours after a self-service account recovery you cannot vote, give a proxy, change contact or notice choices or set up automatic payments (D58).
+For 24 hours after a self-service account recovery you cannot vote, give a proxy, change contact or notice choices or set up automatic payments (D58).

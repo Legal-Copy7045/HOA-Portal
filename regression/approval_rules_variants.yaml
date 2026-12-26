@@ -188,7 +188,10 @@ variants:
     variant: "Count the petty cash box: set Who approves to 'one person'; the one who started it completes it alone, recorded."
   owner_comms.approve:
     persona: "board member"
-    variant: "Approve an owner communication (notices, announcements): set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Approve a notice to owners (meetings, budget, special assessments): set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+  owner_comms.announcement:
+    persona: "board member"
+    variant: "Send an announcement by mail and email: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the writer is refused and another board member sends it."
   inbox.purge:
     persona: "board member"
     variant: "Purge stored original emails: set Who approves to 'one board member who did not start it'; the one who started it is refused."
@@ -197,7 +200,7 @@ variants:
     variant: "Turn off Anonymous mode on a thread: set Who approves to 'one board member who did not start it'; the one who started it is refused."
   inbox.address:
     persona: "board member"
-    variant: "Save an emailed address for a person (proposals from before 0.71.0): set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
+    variant: "Save an emailed address for a person: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   committee.sender_name:
     persona: "board member"
     variant: "Approve a committee's sender name: set Who approves to 'one board member'; the one who started it completes it alone, recorded."

@@ -17,16 +17,29 @@ from core.models import ApprovalRuleUse, SoloApproval
 from core.scoping import system_access
 from core.tests.test_setup_mode import fresh, stale
 from operations import services, vendor_onboarding
+from operations.demo_files import attach_sample_invoice
 from operations.models import Contract, ContractApproval
 from operations.services import OperationsError
-from operations.tests.test_expense_lines import bill, w  # noqa: F401
+from operations.tests.test_expense_lines import DAY, bill, w  # noqa: F401
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 
 
 @pytest.fixture
-def limit():
-    """Up to $500: whoever entered it."""
+def limit(w):  # noqa: F811
+    """Up to $500: whoever entered it. Not the vendor's first bill (D-SIMPLER)."""
+    earlier = services.create_invoice(
+        vendor=w["vendor"],
+        number="PL-0",
+        invoice_date=DAY,
+        amount_cents=10_000,
+        category=w["cat"],
+        actor=w["manager"],
+    )
+    attach_sample_invoice(earlier, actor=w["manager"])
+    services.INVOICE.apply(earlier, "submit", actor=w["manager"])
+    earlier.refresh_from_db()
+    services.approve(earlier, actor=w["board2"])
     ar._record(services.INVOICE_RULE, ar.OWN_UP_TO, 50_000, actor=None, how="test")
 
 
@@ -134,7 +147,7 @@ def test_the_only_board_member_approves_their_own(w, sole, client):  # noqa: F81
 
 
 @pytest.mark.parametrize("how", ["interest", "name", "email"])
-def test_never_a_vendor_of_ones_own(w, sole, limit, client, monkeypatch, how):  # noqa: F811
+def test_never_a_vendor_of_ones_own(w, limit, sole, client, monkeypatch, how):  # noqa: F811
     """At any amount, whoever entered it, and as the only board member."""
     invoice = bill(w, cents=10_000)  # the manager's
     vendor, board = invoice.vendor, w["board"]

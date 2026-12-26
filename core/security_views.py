@@ -60,7 +60,8 @@ def security_level_page(request):
                 messages.info(
                     request,
                     "Proposed. A second board member agrees (with a fresh passkey or app "
-                    "check), then it takes effect after 7 days' notice to the board.",
+                    "check), then it takes effect after the notice on Approval rules "
+                    "(24 hours to start with).",
                 )
         return redirect("security_level")
     delayed.apply_due()

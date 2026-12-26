@@ -13,7 +13,7 @@ asks for nothing more than the signed-in session.
 Fresh means allauth recorded a second-factor use in this session within the
 last :func:`window_seconds`: one clock, the governing rule
 ``security.confirm_window_minutes`` (preset by the security level: 5 minutes
-at High, 15 at Medium and Low; the board may record 1-30). A passkey
+at High, 30 at Medium and Low; the board may record 1-30). A passkey
 (WebAuthn), or an authenticator-app code for a login that has no passkey yet.
 A password alone, an emailed code (allauth's "code" method) and a recovery
 code never count. The prompt is allauth's own MFA re-authentication page
@@ -44,7 +44,7 @@ _CACHE_ATTR = "_confirm_window_minutes"
 
 def _minutes(request=None) -> int:
     """The governing rule ``security.confirm_window_minutes`` (preset by the
-    security level: High 5, Medium 15, Low 15; the board may record its own),
+    security level: High 5, Medium 30, Low 30; the board may record its own),
     held between 1 and 30 whatever is stored, read once per request."""
     # Only a value this module stored (a test double's attributes never count).
     cached = getattr(request, "__dict__", {}).get(_CACHE_ATTR) if request is not None else None
@@ -451,8 +451,8 @@ REGISTRY: dict[str, str] = {
     "original emails (High)",
     # D-INBOX-ADDRESS (owner 2026-12-04): saving an emailed address for a
     # person, one board member or the manager alone.
-    "comms.inbox_ui:save_address": "Save an emailed address for a person from the Inbox",
-    "comms.inbox_views:inbox_link": "Save an emailed address for a person (Link to a person)",
+    "comms.inbox_views:inbox_link": "Save an emailed address for a person, while "
+    "its approval rule asks for the check (Link to a person)",
     # D-CONFIG (owner 2026-12-03): the configuration file can carry service keys.
     "community.config_transfer:export": "Export the community's configuration",
     "community.config_transfer:import_file": "Import a configuration into a new, empty portal",

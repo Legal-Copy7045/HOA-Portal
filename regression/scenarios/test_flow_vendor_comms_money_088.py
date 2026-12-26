@@ -69,14 +69,14 @@ def test_flow_a_vendor_from_invitation_to_active(world, as_, effects, settings, 
     fill_and_submit(rnd)
     rnd.refresh_from_db()
     assert rnd.status == RoundStatus.SUBMITTED
-    deciders = set(F.BOARD) - {inviter}
+    deciders = set(F.BOARD)  # the inviter too (D-SIMPLER)
     F.emailed(effects, sorted(F.BOARD), "Creek Masonry (flow)")
     assert vo.approvals_needed() >= 1
     words = effects.emailed("president")[0].body
     assert ("a board member needs" in words) is (vo.approvals_needed() == 1)
     F.handed_to(world, as_, url, deciders, step="the vendor submits")
 
-    # 3. Board members (never the inviter) approve until it is active.
+    # 3. Board members approve until it is active.
     approved = set()
     for key in sorted(deciders):
         rnd.refresh_from_db()

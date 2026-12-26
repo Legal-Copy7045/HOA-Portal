@@ -1,0 +1,22 @@
+# D-SIMPLER (owner 2026-12-25): fewer approvals, waits and checks.
+- feature: "An announcement by mail is sent by the board member who wrote it, after the page shows how many emails and letters go out and what they cost, with a check that it's them; the manager's still needs a board member; meeting, budget and special assessment notices keep a second reader, a pre-launch send two; High asks for two others"
+  since: "0.199.0"
+  match: ["^unit:comms/tests/test_announcement_alone.py::", "^scenarios:.*test_a_board_member_sends_their_own_announcement", "^manual:an announcement sent by its writer"]
+- feature: "A vendor and a work-order estimate need one board member, who may be the one who entered them (another at High); a vendor's first bill always needs a second person, whatever its amount, the approval rule or a contract one person made, and its page says so; a board of one or initial setup mode is not stuck"
+  since: "0.199.0"
+  match: ["^unit:operations/tests/test_invoice_spending.py::test_(the_first_bill|a_rejected_first|a_first_bill|waiting_days|a_contract_(its_only|one_person)|the_page_says_why|the_only_board)", "^unit:core/tests/test_approval_rules.py::test_one_lets_the_entrant", "^scenarios:.*test_a_vendors_first_bill_needs"]
+- feature: "Waits: removing a login, lowering the security level, lengthening the check, changing the reporting basis and loosening an approval rule wait 24 hours, reopening a month none; the board is emailed and any member can cancel; disposing of records and keeping fewer backups keep 7 days; at High what applied before"
+  since: "0.199.0"
+  match: ["^unit:core/tests/test_approval_rules_start.py::test_(each_row_starts|login_removal|the_starting_values|the_high_preset)", "^unit:core/tests/test_approval_rules.py::test_(defaults_equal|loosening_waits)"]
+- feature: "An owner's new passkey or app works at once, also from a phone-code session or a remembered device; every email on file gets a 7-day link that removes it and what was added after it, signs the login out everywhere and tells the board; opening the link changes nothing; a changed, old or used link is refused"
+  since: "0.199.0"
+  match: ["^unit:accounts/tests/test_new_methods.py::test_(an_owners_new_app|the_not_me_link)", "^unit:accounts/tests/test_signin_easy.py::test_the_passkey_question", "^manual:a new passkey and the link that removes it"]
+- feature: "A board or staff login's new passkey or app from such a session still needs another board member's confirmation, which now ends its 24-hour wait"
+  since: "0.199.0"
+  match: ["^unit:accounts/tests/test_new_methods.py::test_(a_confirmation_ends|a_board_login_or|a_second_board_member|the_attack_in)"]
+- feature: "Owners: account recovery waits 24 hours and locks sensitive steps for 24 hours after; a remembered device lasts 365 days"
+  since: "0.199.0"
+  match: ["^unit:accounts/tests/test_recovery.py::test_(defaults_are|the_lock_ends|minimums_and)", "^unit:accounts/tests/test_signin_easy.py::test_(owner_days|the_cookie_is_set|an_old_or)"]
+- feature: "Confirm it's you lasts 30 minutes at Medium and Low (5 at High) and is not asked for an agenda reply, an owner's email or mail choice or an emailed address while signed in, unless the board switches that rule's check on"
+  since: "0.199.0"
+  match: ["^unit:core/tests/test_security_level.py::test_the_(window_setting|other_presets)", "^unit:core/tests/test_approval_rules.py::test_(an_emailed_address|an_owners_email|closing_an_agenda)"]

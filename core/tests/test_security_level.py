@@ -125,8 +125,8 @@ def test_the_owner_approved_table(level, invoice, disbursement, capital):
     ("level", "vendor", "two_disposal", "close", "cred", "mfa"),
     [
         ("high", 2, True, True, True, 300),
-        ("medium", 1, False, False, False, 900),
-        ("low", 1, False, False, False, 900),
+        ("medium", 1, False, False, False, 1800),
+        ("low", 1, False, False, False, 1800),
     ],
 )
 def test_the_other_presets(level, vendor, two_disposal, close, cred, mfa):
@@ -517,7 +517,7 @@ def test_set_initial_is_for_trusted_code_only():
 WINDOW_KEY = "security.confirm_window_minutes"
 
 
-@pytest.mark.parametrize(("level", "minutes"), [("high", 5), ("medium", 15), ("low", 15)])
+@pytest.mark.parametrize(("level", "minutes"), [("high", 5), ("medium", 30), ("low", 30)])
 def test_the_window_setting_is_preset_by_the_level(level, minutes, b1):
     at(level)
     assert rule(WINDOW_KEY) == minutes
@@ -526,7 +526,9 @@ def test_the_window_setting_is_preset_by_the_level(level, minutes, b1):
 
 def test_a_recorded_window_changes_approvals_and_is_audited(b1, b2):
     # Above the preset (EXP-001, D168 addendum): proposed with a fresh check, a
-    # second board member agrees with one, then the 7-day notice.
+    # second board member agrees with one, then the notice (the rules before
+    # 0.87.0, pinned above). Medium's preset is the longest allowed, so from High.
+    at("high")
     with pytest.raises(community.CommunityError):
         community.set_rule(
             key=WINDOW_KEY, value="25", citation="Board resolution 9", actor=b1, request=stale(b1)
@@ -534,11 +536,11 @@ def test_a_recorded_window_changes_approvals_and_is_audited(b1, b2):
     action = community.set_rule(
         key=WINDOW_KEY, value="25", citation="Board resolution 9", actor=b1, request=fresh(b1)
     )
-    assert rule(WINDOW_KEY) == 15
+    assert rule(WINDOW_KEY) == 5
     delayed.agree(action, actor=b2, request=fresh(b2))
     delayed.apply_due(timezone.now() + datetime.timedelta(days=7, minutes=1))
     assert rule(WINDOW_KEY) == 25
-    assert preset_note(WINDOW_KEY, "25") == "differs from the Medium preset"
+    assert preset_note(WINDOW_KEY, "25") == "differs from the High preset"
     assert AuditEvent.objects.filter(
         action="community.rule_changed", metadata__key=WINDOW_KEY
     ).exists()

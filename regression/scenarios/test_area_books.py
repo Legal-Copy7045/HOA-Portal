@@ -337,6 +337,8 @@ def _reopen_request(as_, close, who):
 def test_a_board_member_asks_to_reopen_and_only_another_board_member_reopens_at_every_level(
     world, as_, closed_month, effects, who, variant
 ):
+    """At High another board member reopens it; else the one who asked may, at once."""
+    from core import security_level
     from ledger.books import periods
     from ledger.books.models import PeriodReopenRequest
 
@@ -346,6 +348,11 @@ def test_a_board_member_asks_to_reopen_and_only_another_board_member_reopens_at_
     asked = effects.audit("books.reopen_requested")
     assert [e.actor_id for e in asked] == [world.user(who).pk]
     own = as_(who).post(reverse("books_action"), {"action": "reopen_approve", "request_id": req.pk})
+    if security_level.current() != security_level.HIGH:  # one board member (D-SIMPLER)
+        assert not periods.is_closed(day)
+        (approved,) = effects.audit("books.reopen_approved")
+        assert approved.actor_id == world.user(who).pk
+        return
     assert any("Another board member" in m for m in _flashes(own))
     assert periods.is_closed(day), "the asker reopened alone"
     second = _other_board(who)
@@ -359,11 +366,14 @@ def test_a_board_member_asks_to_reopen_and_only_another_board_member_reopens_at_
 @pytest.mark.scenario("books.close", persona="treasurer")
 @variants.cases("books.close", group=1)
 def test_only_in_setup_mode_the_board_member_who_asked_reopens_a_month_alone(
-    world, as_, closed_month, effects, variant
+    world, as_, closed_month, effects, variant, monkeypatch
 ):
     from core.models import SoloApproval
+    from core.tests.approval_before import before_0870
     from ledger.books import periods
     from ledger.books.models import PeriodReopenRequest
+
+    before_0870(monkeypatch, "books.reopen")
 
     day, _end = periods.month_bounds(_closed_key())
     _reopen_request(as_, closed_month, "treasurer")

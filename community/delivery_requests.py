@@ -105,10 +105,15 @@ def _refuse_own(actor, person, request):
         )
 
 
-def _fresh(actor, person, request):
+def _fresh(actor, request):
+    """The rule's fresh check, for everybody (off at Medium and Low since
+    D-SIMPLER: the owner is emailed a confirmation and can change it back)."""
     from community import services
+    from core import approval_rules
 
-    services._refuse_staff_change_without_fresh(actor, person.pk, request)
+    if actor is not policy.SYSTEM:
+        # The page sends the person to the check for this error.
+        approval_rules.require_fresh(RULE, request, error=services.StaffFreshCheckNeeded)
 
 
 def record(
@@ -143,7 +148,7 @@ def record(
     email = (person.email or "").strip().lower()
     if choice == DeliveryChoice.EMAIL and not email:
         raise DeliveryError("Save their email under Email on record first.")
-    _fresh(actor, person, request)
+    _fresh(actor, request)
     with transaction.atomic(), system_access("delivery request: record"):
         lock(Person, person.pk)
         # Aikido PR 224: check again on the record as it is now, under the
@@ -236,7 +241,7 @@ def approve(req: DeliveryRequest, *, actor, request=None) -> DeliveryRequestDeci
     why = refusal(actor, person)
     if why:
         raise DeliveryError(why)
-    _fresh(actor, person, request)
+    _fresh(actor, request)
     with transaction.atomic(), system_access("delivery request: approve"):
         lock(Person, person.pk)
         lock(DeliveryRequest, req.pk)

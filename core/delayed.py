@@ -305,6 +305,12 @@ def name(user) -> str:
         return "A board member"
 
 
+def notice_words(action) -> str:
+    """ "24 hours", "7 days": the notice this action was given."""
+    hours = action.delay_hours
+    return f"{hours // 24} days" if hours > 24 and hours % 24 == 0 else f"{hours} hours"
+
+
 def when(at) -> str:
     return timezone.localtime(at).strftime("%b %-d, %Y at %-I:%M %p")
 
@@ -420,7 +426,7 @@ def propose(
         elif st.state == WAITING_AGREEMENT:
             body = (
                 f"{name(actor)} proposed: {action.summary}. It needs a second board member to "
-                f"agree, then takes effect {action.delay_hours // 24} days later unless a board "
+                f"agree, then takes effect {notice_words(action)} later unless a board "
                 "member cancels it."
             )
         else:

@@ -66,6 +66,7 @@ community/setup.py | How strict the portal's two-person rules are: High, Medium 
 community/setup.py | Outgoing email and its provider (SMTP server, SMTP2Go or Amazon SES), 
 community/setup.py | The logo (a default leaf is used until you upload one) and the picture
 community/setup.py | Whether owners can pay online (Stripe's hosted page) and set up automa
+community/setup_views.py | Lowering the security level was proposed: a second board member agrees
 community/setup_views.py | Otherwise it is filed in Governing documents, which every owner can re
 community/us_law.py | No specific law sets how many board members approve each step; these a
 core/agent_seal.py | The background worker cannot read the server agent's key from the serv
@@ -114,6 +115,7 @@ core/make_production.py | After the switch, enter the live restricted key on Key
 core/management/commands/testcopy_seal.py | No test box public key on Keys and connections.
 core/record_chain.py | Nothing was repaired automatically. Follow the incident response proce
 core/role_map.py | every key and connection change on Keys and connections (pins and swit
+core/security_views.py | Proposed. A second board member agrees (with a fresh passkey or app ch
 core/service_bills.py | Cloudflare refused the billing token. It needs the account permission 
 core/service_bills.py | Twilio refused the saved keys. Its test credentials can't read a bill;
 core/service_bills.py | {name} refused the saved key. Check it on Keys and connections.

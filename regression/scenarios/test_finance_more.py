@@ -236,6 +236,26 @@ def test_the_board_member_who_entered_an_invoice_never_approves_it(
 
 
 @pytest.mark.scenario("invoice.approve")
+@pytest.mark.parametrize("who", P.BOARD)
+def test_a_vendors_first_bill_needs_a_second_person_under_any_rule(
+    world, invoice_world, effects, who
+):
+    """D-SIMPLER (owner 2026-12-25): also where Approval rules lets one board member finish."""
+    from core import approval_rules as ar
+    from operations import services
+
+    ar._record("invoice.approve", ar.APPROVERS, ar.ONE, actor=None, how="persona")
+    inv = _invoice(world, invoice_world, 10_000, by=who, number=f"F-{who}")
+    with pytest.raises(services.OperationsError, match="first bill from this vendor"):
+        services.approve(inv, note="Mine", actor=world.user(who))
+    other = next(b for b in P.BOARD if b != who)
+    assert services.approve(inv, note="Looked", actor=world.user(other)).state == "approved"
+    after = _invoice(world, invoice_world, 10_000, by=who, number=f"G-{who}")
+    assert services.approve(after, note="Mine", actor=world.user(who)).state == "approved"
+    assert effects.audit("invoice.approval_given")[-1].actor_id == world.user(who).pk
+
+
+@pytest.mark.scenario("invoice.approve")
 @pytest.mark.parametrize("who", NOT_BOARD)
 def test_nobody_off_the_board_approves_an_invoice(world, invoice_world, effects, who):
     from operations import services

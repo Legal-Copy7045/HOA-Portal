@@ -10,13 +10,14 @@ in about once a month to pay).
   ``SESSION_COOKIE_AGE`` (12 hours).
 * **Remembering a device**: after an owner signs in with the emailed code *and*
   their app or text code, that browser is remembered for
-  ``security.owner_device_days`` (default 90; 0 = off), so next time the emailed
+  ``security.owner_device_days`` (default 365; 0 = off), so next time the emailed
   code is enough. Only after an emailed code: a password never signs anyone in
   alone. The cookie is signed and holds a fingerprint of the login's sign-in
   setup (allauth's ``create_config_fingerprint``: the password hash and every
   passkey, app and recovery code; plus the login's ``session_generation`` and its
   phone number), so any change to them forgets every device. A passkey or app
-  added from a remembered-device sign-in waits 24 hours (``new_methods``).
+  added from a remembered-device sign-in works at once and is emailed with a
+  "This wasn't me" link (``new_methods``, D-SIMPLER).
   Board and staff are always asked. ``MFA_TRUST_ENABLED`` stays off: this is the
   only remembered-device path.
 """
@@ -54,7 +55,7 @@ def session_days() -> int:
 
 
 def device_days() -> int:
-    return _rule("security.owner_device_days", 90, 0, 365)
+    return _rule("security.owner_device_days", 365, 0, 365)
 
 
 def is_owner_login(user) -> bool:

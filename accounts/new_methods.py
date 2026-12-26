@@ -10,13 +10,19 @@ So a passkey or app added from a session whose second factor was a phone
 code (the login has phone codes, the session used one and no active
 passkey or app):
 
-* waits 24 hours (``WAIT``): meanwhile it cannot be used to sign in, does not
-  count for ``has_second_factor`` / ``has_strong_authenticator``, for fresh
-  checks (core/fresh_mfa.py) or for the elevation guard;
+* for a board or staff login (a role now or in the last 30 days), waits 24
+  hours (``WAIT``) or until a second board member confirms it: meanwhile it
+  cannot be used to sign in, does not count for ``has_second_factor`` /
+  ``has_strong_authenticator``, for fresh checks (core/fresh_mfa.py) or for
+  the elevation guard;
 * is told at once by email to every address on file and by text to the
   sign-in phone, with how to cancel it: Sign-in and security -> "New sign-in
   method" (``mfa_new_method``), which a phone-code session can use; a cancel
   deletes it and is audited;
+* for everybody else works at once (D-SIMPLER, owner 2026-12-25). The email
+  then carries a "This wasn't me" link (:func:`not_me_url`, 7 days, no sign-in
+  needed) that removes it, and whatever was added after it, and signs the login
+  out everywhere. A login with no email address to tell keeps the wait;
 * for anyone holding, or held back from, a privileged role (board seat,
   office, ARC reviewer, manager, auditor, sysadmin), lifts the elevation
   guard only once a second board member (never the person; own-matter
@@ -30,6 +36,7 @@ are not a new method. Never a secret in the audit: ids and the type only.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import logging
 
@@ -52,7 +59,20 @@ def wait() -> datetime.timedelta:
     return datetime.timedelta(hours=approval_rules.wait_hours(RULE))
 
 
+def wait_for(user) -> datetime.timedelta:
+    """The wait for a method ``user`` adds now: none for an owner's login that
+    can be told by email, the rule's for a board or staff one."""
+    from accounts.phone_signin import elevated
+    from community.services import recovery_contacts
+
+    if elevated(user) or privileged(user) or not recovery_contacts(user)[0]:
+        return wait()
+    return datetime.timedelta(0)
+
+
 STRONG_TYPES = ("totp", "webauthn")
+NOT_ME_SALT = "accounts.new_methods.not_me"
+NOT_ME_DAYS = 7
 SESSION_KEY = "account_authentication_methods"
 
 
@@ -128,6 +148,14 @@ def used_ids(session) -> list:
     return out
 
 
+def _used_working_one(session, user) -> bool:
+    """A passkey or app that still exists and is not waiting was used in the
+    session. One removed since vouches for nothing: whoever added it could
+    otherwise add the next one with no hold and no email (SIR-101)."""
+    works = {pk for pk, *_rest in strong_rows(user)} - waiting_ids(user)
+    return any(i is None or i in works for i in used_ids(session))
+
+
 def phone_session(request, user) -> bool:
     """The session's second factor was a phone code: the login has phone
     codes, a phone code was recorded, and no active passkey or app was used."""
@@ -150,8 +178,7 @@ def phone_session(request, user) -> bool:
     remembered_phone = session.get(TRUSTED_KEY) == "phone"
     if not (phone_record or remembered_phone):
         return False
-    blocked = waiting_ids(user)
-    return not any(i not in blocked for i in used_ids(session))
+    return not _used_working_one(session, user)
 
 
 def remembered_session(request, user) -> bool:
@@ -166,8 +193,7 @@ def remembered_session(request, user) -> bool:
     session = getattr(request, "session", None)
     if session is None or not session.get(TRUSTED_KEY):
         return False
-    blocked = waiting_ids(user)
-    return not any(i not in blocked for i in used_ids(session))
+    return not _used_working_one(session, user)
 
 
 def needs_hold(request, user) -> bool:
@@ -274,6 +300,9 @@ def _tell(user, authenticator, words: str, *, held: bool = False) -> None:
     from community.services import recovery_contacts
     from core.site_name import short_name
 
+    pk = getattr(authenticator, "pk", None)  # none once it is removed
+    row = _holds().filter(authenticator_id=pk).first() if pk else None
+    waits = held and (row.active_from > timezone.now() if row is not None else bool(wait_for(user)))
     if authenticator is None:
         kind = "A new set of recovery codes"
     else:
@@ -292,12 +321,13 @@ def _tell(user, authenticator, words: str, *, held: bool = False) -> None:
                 f"{' (the old codes no longer work)' if authenticator is None else ''}.\n\n"
                 + (
                     "It was added right after a sign-in with only the emailed code, so it "
-                    f"starts working in {hours_words(wait())}. Until then, "
+                    f"starts working in {hours_words(wait_for(user))}. Until then, "
                     "sign in as before. To cancel it, open: "
                     f"{settings.PORTAL_BASE_URL}{reverse('mfa_new_method')}\n\n"
-                    if held and wait()  # no wait set: nothing to wait for or cancel (SIR-901)
+                    if waits  # no wait: nothing to wait for or cancel (SIR-901)
                     else ""
                 )
+                + (not_me_words(row) if row is not None and not waits and "added" in words else "")
                 + "If this was you, there is nothing to do.\n\n"
                 "If it wasn't you, contact the board right away, then check your sign-in "
                 f"methods here:\n{link}\n"
@@ -311,6 +341,7 @@ def hold(user, authenticator, *, request=None):
     from core import request_cache
 
     now = timezone.now()
+    waits = wait_for(user)
     with transaction.atomic(), system_access("new sign-in method"):
         row, _ = AuthenticatorHold.objects.unscoped("new method").get_or_create(
             authenticator_id=authenticator.pk,
@@ -318,7 +349,7 @@ def hold(user, authenticator, *, request=None):
                 "user_id": user.pk,
                 "kind": str(authenticator.type)[:20],
                 "created_at": now,
-                "active_from": now + wait(),
+                "active_from": now + waits,
             },
         )
         record_event(
@@ -329,7 +360,7 @@ def hold(user, authenticator, *, request=None):
             metadata={
                 "type": row.kind,
                 "hold_id": row.pk,
-                "wait_hours": int(wait().total_seconds() // 3600),
+                "wait_hours": int(waits.total_seconds() // 3600),
             },
         )
     request_cache.forget_all()
@@ -390,11 +421,13 @@ def notify(user, row) -> None:
         user,
         "authenticator",
         extra_text=(
-            f"It can be used from {when_words(row.active_from)}. Until then it does nothing.\n\n"
+            f"It can be used from {when_words(row.active_from)}"
+            + (", or as soon as another board member confirms it" if privileged(user) else "")
+            + ". Until then it does nothing.\n\n"
             f"If it wasn't you, cancel it now: sign in the way you do now and open\n{link}\n"
             "(Sign-in and security, New sign-in method, Cancel it), then contact the board.\n\n"
             if held_for
-            else "It works from now on.\n\nIf it wasn't you, contact the board right away.\n\n"
+            else f"It works from now on.\n\n{not_me_words(row)}"
         ),
         what_words=(
             f"{kind} was added to your sign-in (it works after {hours_words(held_for)}; if it "
@@ -403,6 +436,188 @@ def notify(user, row) -> None:
             else f"{kind} was added to your sign-in"
         ),
     )
+
+
+# --- "This wasn't me" (D-SIMPLER) --------------------------------------------------------
+
+
+@dataclasses.dataclass(frozen=True)
+class NotMe:
+    """What a "This wasn't me" link is about: whose login, and since when."""
+
+    hold_id: int
+    user_id: int
+    since: datetime.datetime
+    kind: str
+
+
+def not_me_url(row) -> str:
+    from django.conf import settings
+    from django.core import signing
+    from django.urls import reverse
+
+    # Everything the link needs, not only the hold: whoever added the method may
+    # remove it again, which deletes its hold, and leave another one behind.
+    since = int(row.created_at.timestamp())
+    token = signing.TimestampSigner(salt=NOT_ME_SALT).sign(
+        f"{row.pk}.{row.user_id}.{row.user.session_generation}.{since}.{row.kind}"
+    )
+    return settings.PORTAL_BASE_URL + reverse("mfa_new_method_not_me", args=[token])
+
+
+def not_me_words(row) -> str:
+    return (
+        "If it wasn't you, open this link to remove it at once and sign everyone out of your "
+        f"account (it works for {NOT_ME_DAYS} days, without signing in):\n{not_me_url(row)}\n\n"
+    )
+
+
+def _since(found: NotMe):
+    """The login's unconfirmed new methods from the link's own one on."""
+    return _holds().filter(
+        user_id=found.user_id, created_at__gte=found.since, confirmed_at__isnull=True
+    )
+
+
+def for_not_me(token: str) -> NotMe | None:
+    """What a "This wasn't me" link undoes, or None: a bad or old link, a method
+    the board confirmed since, or nothing left (it is gone, nothing was added after
+    it, and the login was signed out everywhere since)."""
+    from django.core import signing
+
+    from accounts.models import User
+    from audit.models import AuditEvent
+
+    try:
+        value = signing.TimestampSigner(salt=NOT_ME_SALT).unsign(
+            token[:300], max_age=datetime.timedelta(days=NOT_ME_DAYS)
+        )
+        pk, user_id, generation, since, kind = value.split(".", 4)
+        found = NotMe(
+            int(pk), int(user_id), datetime.datetime.fromtimestamp(int(since), datetime.UTC), kind
+        )
+    except (signing.BadSignature, ValueError):
+        return None
+    row = _holds().filter(pk=found.hold_id).first()
+    if row is not None:  # still there: also when a later method's link was used first
+        return found if row.confirmed_at is None else None
+    if AuditEvent.objects.filter(
+        action="mfa.new_method_not_me",
+        target_type="accounts.user",
+        target_id=str(found.user_id),
+        occurred_at__gte=found.since,
+    ).exists():
+        return None  # used: what the owner adds afterwards is their own (SIR-102)
+    if _since(found).exists():
+        return found
+    now = User.objects.filter(pk=found.user_id).values_list("session_generation", flat=True).first()
+    return found if now == int(generation) else None
+
+
+def _undo_phone(user, since) -> bool:
+    """A sign-in phone number set since then, back to the one before it. Changed
+    more than once, or none before: codes by phone are removed."""
+    from accounts.models import PhoneSignIn
+    from audit.models import AuditEvent
+
+    row = PhoneSignIn.objects.unscoped("this wasn't me").filter(user=user).first()
+    if row is None or max(row.created_at, row.updated_at) < since:
+        return False
+    times = AuditEvent.objects.filter(
+        action="phone_signin.number_set",
+        target_type="accounts.user",
+        target_id=str(user.pk),
+        occurred_at__gte=since,
+    ).count()
+    if row.created_at < since and times < 2:
+        if not row.previous_number and row.usable_from <= row.updated_at:
+            return False  # the same number typed again
+        if not row.previous_number:  # it replaced one that never worked yet (SIR-103)
+            row.delete()
+            return True
+        row.number, row.usable_from = row.previous_number, timezone.now()
+        row.last_verified_at = row.previous_verified_at
+        row.previous_number, row.previous_verified_at = "", None
+        row.updated_at = timezone.now()
+        row.save()
+    else:
+        row.delete()
+    return True
+
+
+def remove_not_me(token: str, *, request=None) -> bool:
+    """ "This wasn't me": remove the method, everything added to the login
+    after it (whoever added it may have used it to add more, new recovery codes
+    and another sign-in phone included), sign the login out everywhere (its
+    remembered devices too) and tell the board. Only ever takes a way in away.
+    False: the link is spent."""
+    from allauth.mfa.base.internal.flows import delete_dangling_recovery_codes
+    from allauth.mfa.models import Authenticator
+    from django.db.models import Q
+    from django.urls import reverse
+
+    from accounts.models import User
+    from community.models import ContactMethod, ContactMethodKind, Person
+    from core import request_cache
+    from core.delayed import tell_board
+
+    found = for_not_me(token)
+    if found is None:
+        return False
+    with transaction.atomic(), system_access("new sign-in method: this wasn't me"):
+        user = User.objects.select_for_update().get(pk=found.user_id)
+        if for_not_me(token) is None:  # again under the lock: two clicks remove once
+            return False
+        gone = Authenticator.objects.filter(user=user).filter(
+            Q(pk__in=_since(found).values("authenticator_id"))
+            | Q(
+                type__in=(*STRONG_TYPES, Authenticator.Type.RECOVERY_CODES),
+                created_at__gte=found.since,
+                phone_hold__confirmed_at__isnull=True,
+            )
+        )
+        count = len(set(gone.values_list("pk", flat=True)))
+        gone.delete()
+        delete_dangling_recovery_codes(user)
+        phone = _undo_phone(user, found.since)
+        user.session_generation += 1
+        user.save(update_fields=["session_generation"])
+        record_event(
+            "mfa.new_method_not_me",
+            request=request,
+            target=user,
+            metadata={
+                "type": found.kind,
+                "hold_id": found.hold_id,
+                "removed": count,
+                "phone_undone": phone,
+            },
+        )
+        person = Person.objects.filter(user=user).first()
+        emails = (
+            ContactMethod.objects.filter(
+                person=person, kind=ContactMethodKind.EMAIL, created_at__gte=found.since
+            ).count()
+            if person
+            else 0
+        )
+        tell_board(
+            "Someone said a new sign-in method wasn't theirs",
+            "A passkey or authenticator app was added to a login after a code by phone or on a "
+            'remembered device, and the email about it was answered with "This wasn\'t me". It '
+            "was removed and the login was signed out everywhere."
+            + (" A change to its sign-in phone since then was undone." if phone else "")
+            + " Please call the person: someone else may have their phone number or their email."
+            + (
+                f" {emails} email address{'es were' if emails != 1 else ' was'} added to their "
+                "record since then: ask whether they know it."
+                if emails
+                else ""
+            ),
+            reverse("person_detail", args=[person.pk]) if person else "",
+        )
+    request_cache.forget_all()
+    return True
 
 
 # --- The person's own page: cancel -------------------------------------------------------
@@ -483,7 +698,7 @@ def confirm(actor, hold_id: int, *, request) -> None:
     """A second board member (not the person, not their own matter, with a
     fresh passkey or app) confirms the person really added this method."""
     from accounts.models import AuthenticatorHold
-    from core import approval_rules, conflicts, fresh_mfa, policy
+    from core import approval_rules, conflicts, fresh_mfa, policy, request_cache
 
     policy.require(actor, "new_method.confirm")
     if approval_rules.fresh_on(RULE) and not fresh_mfa.is_fresh(
@@ -523,7 +738,10 @@ def confirm(actor, hold_id: int, *, request) -> None:
             raise NewMethodError("That sign-in method does not need the board's confirmation.")
         locked.confirmed_by = actor
         locked.confirmed_at = timezone.now()
-        locked.save(update_fields=["confirmed_by", "confirmed_at"])
+        # Confirmed by someone who knows them: nothing left to wait for (Steve,
+        # 2026-12-25, D-SIMPLER).
+        locked.active_from = min(locked.active_from, locked.confirmed_at)
+        locked.save(update_fields=["confirmed_by", "confirmed_at", "active_from"])
         record_event(
             "mfa.new_method_confirmed",
             request=request,
@@ -531,4 +749,5 @@ def confirm(actor, hold_id: int, *, request) -> None:
             target=row.user,
             metadata={"type": locked.kind, "hold_id": locked.pk},
         )
+    request_cache.forget_all()
     policy.invalidate_roles()

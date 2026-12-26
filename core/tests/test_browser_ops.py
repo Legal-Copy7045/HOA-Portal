@@ -163,7 +163,7 @@ FRESH_PAGES = [
 
 @pytest.mark.parametrize(("name", "args"), FRESH_PAGES)
 def test_a_fresh_second_factor_is_needed(client, admin, name, args):
-    _mfa(client, admin, age=20 * 60)  # older than the Medium window (15 minutes)
+    _mfa(client, admin, age=40 * 60)  # older than the Medium window (30 minutes)
     response = client.get(reverse(name, args=args))
     assert response.status_code == 302 and "reauthenticate" in response["Location"]
     client.post(reverse(name, args=args), {"confirm": "ROTATE", "kind": "files_to_r2"})
@@ -218,7 +218,7 @@ def test_rotation_waits_for_another_board_member(client, admin, board2, mailoutb
     assert task.state == State.APPROVAL
     assert not HostTaskDecision.objects.filter(decision="approve").exists()
     # Another board member approves, with a fresh second factor.
-    _mfa(client, board2, age=20 * 60)
+    _mfa(client, board2, age=40 * 60)
     client.post(reverse("host_task_detail", args=[task.pk]), {"action": "approve"})
     task.refresh_from_db()
     assert task.state == State.APPROVAL  # not fresh: nothing recorded
@@ -298,7 +298,7 @@ def test_setup_mode_alone_needs_a_fresh_factor(admin, board2, rf):
 
     setup_mode.start()
     stale = _fresh_request(rf, admin)
-    stale.session["account_authentication_methods"][0]["at"] = time.time() - 16 * 60
+    stale.session["account_authentication_methods"][0]["at"] = time.time() - 31 * 60
     assert not browser_ops.approves_alone(admin, stale)
     assert browser_ops.approves_alone(admin, _fresh_request(rf, admin))
     assert not browser_ops.approves_alone(admin)  # no request, no fresh factor

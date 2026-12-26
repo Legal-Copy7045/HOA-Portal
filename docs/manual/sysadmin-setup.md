@@ -178,19 +178,19 @@ Three presets of the two-person rules: **High**, **Medium** (the default) and **
 | Reimbursements needing a second approval | $500 | $1,000 | $2,500 |
 | Capital projects and insurance settlements needing two approvals | $5,000 | $10,000 | $25,000 |
 | Automatic payments reviewed by the board above | $500 | $1,000 | $2,500 |
-| Activating a vendor (never the board member who sent the link, nor anyone in the conflict disclosure) | two other board members | one other board member | as Medium |
+| Activating a vendor (never anyone in the conflict disclosure) | two other board members (never the one who sent the link) | one board member, who may be the one who added it; the vendor's first bill then always needs a second person | as Medium |
 | Disposing of W-9s and records past retention | two board members | one board member, after 7 days' notice any board member may cancel | as Medium |
 | Month-end close: a money difference explained | a different board member agrees | the closer's own note | as Medium |
 | Other service key changes (email, AI, e-sign seal, paper mail, texts, phone codes, off-site backup, file store, Livepatch, test box, the inbox after its first connection) | a second board member within 48 hours | take effect after 24 hours' notice to the board; any board member may refuse | as Medium |
-| A fresh passkey or app check lasts | 5 minutes | 15 minutes | 15 minutes |
+| A fresh passkey or app check lasts | 5 minutes | 30 minutes | 30 minutes |
 
 The money amounts are governing rules: the preset applies until the board records its own value (Approval rules or Community settings), which then shows "differs from the Medium preset".
 
-**Approval rules (D181).** Every action that needs more than one person or a wait has its own rule on **Server → Approval rules** (the board's Settings → Approval rules is the same page): who approves (one board member, one who did not start it, or two), any wait or notice, the fallbacks (initial setup mode, the sole board member, the one who started it after a number of days) and the fresh check with its window. The level above is the preset each rule follows until a value is recorded. You may make a rule stricter at once. You may propose a looser one, but a board member must agree to it (then 7 days' notice any board member may cancel). Each rule starts at the owner's starting value (2026-12-08, marked "starting value", the same at every level); rules kept as before follow the level. Several that were "always two people" before now start at one board member (resetting someone's sign-in, a board-shortened recovery, bank and Stripe key changes, moving a pinned account with its 72-hour wait, server tasks) or one board member plus a notice (reopening a closed month, the reporting basis, removing a login, keeping fewer backups, lowering the level); the page marks each "Below the rule that applied before" with its risk. Granting sysadmin and a seat outside an election stay two people. Whenever one person completes a step alone, they confirm it's them first, it is recorded with their name and the board is emailed. The one rule nobody can change: nobody approves their own matter, payment or reset.
+**Approval rules (D181).** Every action that needs more than one person or a wait has its own rule on **Server → Approval rules** (the board's Settings → Approval rules is the same page): who approves (one board member, one who did not start it, or two), any wait or notice, the fallbacks (initial setup mode, the sole board member, the one who started it after a number of days) and the fresh check with its window. The level above is the preset each rule follows until a value is recorded. You may make a rule stricter at once. You may propose a looser one, but a board member must agree to it (then 24 hours' notice, 7 days at the High level, which any board member may cancel). Each rule starts at the owner's starting value (2026-12-08 and 2026-12-25, marked "starting value"; High keeps its own for the rules changed on 2026-12-25 and those about money, keys and server tasks); rules kept as before follow the level. Several that were "always two people" before now start at one board member (resetting someone's sign-in, a board-shortened recovery, bank and Stripe key changes, moving a pinned account with its 72-hour wait, server tasks, reopening a closed month) or one board member plus a notice (the reporting basis, removing a login, keeping fewer backups, lowering the level); the page marks each "Below the rule that applied before" with its risk. Granting sysadmin and a seat outside an election stay two people. Whenever one person completes a step alone, they confirm it's them first, it is recorded with their name and the board is emailed. The one rule nobody can change: nobody approves their own matter, payment or reset.
 
 **Never changed by the level:** own matters, the manager never decides, the account recovery waits, restore from a backup, the Declaration's owners' vote.
 
-**Changing it:** raising is one board member, at once. Lowering follows its approval rule: by default the proposer and a different board member, both with a fresh check, then a 7-day notice any board member may cancel (in setup mode, at once).
+**Changing it:** raising is one board member, at once. Lowering follows its approval rule: to start with one board member with a fresh check, then a 24-hour notice (7 days at High) any board member may cancel (in setup mode, at once).
 
 **What to choose.** Medium suits a small, volunteer board. Choose High if the board is large enough that a second approver is always available within a day, or if the association handles large sums. The passkey or app check window applies to every step that asks for it (keys, server secrets, restoring a backup, granting a role, lowering the level); there is no shorter separate limit.
 
@@ -205,7 +205,7 @@ The money amounts are governing rules: the preset applies until the board record
 ### 5.1 How every service page works (D93)
 
 1. Open the service. The **Now** card lists each field as Set (here or on the server), with the last four characters of a secret after you **Confirm it's you**, or Not set.
-2. **Confirm it's you**: a passkey (or, without one, an authenticator app code) within the security level's window (5 minutes at High, 15 at Medium and Low). A password, an emailed code or a recovery code never counts.
+2. **Confirm it's you**: a passkey (or, without one, an authenticator app code) within the security level's window (5 minutes at High, 30 at Medium and Low). A password, an emailed code or a recovery code never counts.
 3. **Enter new values.** Fill in only what changes; blank secrets keep the saved ones. If you change a server, port, user name or region, you must type the secret again (a saved secret is never sent to a new place).
 4. **Test only** checks the values with the provider without saving (nothing is sent or charged). **Test and save** saves only when the test passes, unless you check "save anyway" (audited, the board told). Some services must pass (no save anyway).
 5. Keys are encrypted with the server's `CREDENTIALS_KEK`, never shown again, and never written to logs, the audit log, emails, exports or the setup wizard.
@@ -588,7 +588,7 @@ See section 4.2. The step also shows initial setup mode.
 
 ### Step 8. Account recovery rules
 
-How long a self-service recovery waits (48 hours, at least 48, at most 336), how long votes, proxies, contact details and automatic payments stay locked afterwards (48, at least 24, at most 720, 30 days), and how long a recovery still waits after two board members shorten it (2, between 1 and 24). Staff always use the two-board-member reset.
+How long a self-service recovery waits (24 hours, at least 24, at most 336), how long votes, proxies, contact details and automatic payments stay locked afterwards (24, at least 24, at most 720, 30 days), and how long a recovery still waits after two board members shorten it (2, between 1 and 24). Staff always use the two-board-member reset.
 
 ### Step 9. The monthly charge
 

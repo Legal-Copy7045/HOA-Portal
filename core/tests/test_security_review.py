@@ -353,9 +353,9 @@ def test_a_method_still_waiting_is_not_the_one_left(db):
     from allauth.mfa.models import Authenticator
 
     from accounts import new_methods
-    from community.tests.factories import LotFactory, make_member
+    from community.tests.factories import make_member
 
-    user = make_member(lots=[LotFactory()])
+    user = make_member(board=True)
     working = Authenticator.objects.get(user=user, type=Authenticator.Type.TOTP)
     waiting = Authenticator.objects.create(user=user, type=Authenticator.Type.WEBAUTHN, data={})
     new_methods.hold(user, waiting)

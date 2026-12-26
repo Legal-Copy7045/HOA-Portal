@@ -19,6 +19,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.models import FeatureSetting
 from core.my_items import items_for
+from core.tests.approval_before import before_0870
 from operations import vendor_onboarding as vo
 from operations.models import (
     ExpenseCategory,
@@ -251,7 +252,8 @@ def test_a_w9_with_another_name_counts_as_a_changed_payee(w):
     assert changed == (True, ["vendor_changed"])
 
 
-def test_whoever_records_a_w9_does_not_approve_it(w):
+def test_whoever_records_a_w9_does_not_approve_it(w, monkeypatch):
+    before_0870(monkeypatch, "vendor.activate")
     vendor = _older_vendor()
     rnd = vo.record_w9(
         vendor,

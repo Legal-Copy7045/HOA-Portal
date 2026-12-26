@@ -973,8 +973,8 @@ GUIDES["recovery.wait_hours"] = Guide(
     BOARD,
     "Not set by the Act; a board security policy. While the request waits, the person, every "
     "email address on file, their verified text number and the board are told, and any of "
-    "them can cancel it. The portal never allows less than 48 hours.",
-    "48 hours: Board security policy (sign-in recovery), resolution 2026-12.",
+    "them can cancel it. The portal never allows less than 24 hours.",
+    "24 hours: Board security policy (sign-in recovery), resolution 2026-12.",
 )
 
 GUIDES["recovery.lock_hours"] = Guide(
@@ -983,7 +983,7 @@ GUIDES["recovery.lock_hours"] = Guide(
     "(the association keeps its ballots), so a recently recovered "
     "sign-in cannot cast or change them, give a proxy, or change where notices go until the "
     "lock ends. The portal never allows less than 24 hours.",
-    "48 hours: Board security policy (sign-in recovery), resolution 2026-12.",
+    "24 hours: Board security policy (sign-in recovery), resolution 2026-12.",
 )
 
 GUIDES["recovery.shortened_wait_hours"] = Guide(
@@ -1245,8 +1245,8 @@ GROUP_NOTES["Security"] = (
 GUIDES["security.confirm_window_minutes"] = Guide(
     BOARD,
     "Not covered by the Act; an internal control. Between 1 and 30 minutes; the security level "
-    "presets 5 (High) or 15 (Medium, Low).",
-    "15 minutes: Board resolution 2026-12 (sign-in controls).",
+    "presets 5 (High) or 30 (Medium, Low).",
+    "30 minutes: Board resolution 2026-12 (sign-in controls).",
 )
 
 GUIDES["security.owner_session_days"] = Guide(
@@ -1259,7 +1259,7 @@ GUIDES["security.owner_device_days"] = Guide(
     BOARD,
     "Not covered by the Act; a board security choice. Someone with both the remembered "
     "device and the owner's mailbox could sign in; owners cannot move money or keys.",
-    "90 days: owner's choice 2026-12-21 (sign-in friction review).",
+    "365 days: owner's choice 2026-12-25 (simpler approvals).",
 )
 GUIDES["vendor.onboarding_link_days"] = Guide(
     BOARD,

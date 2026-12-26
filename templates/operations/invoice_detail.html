@@ -42,6 +42,7 @@
       {% endif %}
       {% if obj.state == "pending_approval" and not can_approve %}<section class="card" data-testid="invoice-who-approves"><p class="small">{% if own_bill %}You entered or submitted this invoice. {% endif %}{% if others_can %}{% for u in others_can %}{% if not forloop.first %}{% if forloop.last %} or {% else %}, {% endif %}{% endif %}{{ u|person_name }}{% endfor %} can approve it{% if own_bill %} instead{% endif %}.{% else %}No board member can approve it now. It waits until one who didn't enter it, and has no interest in the vendor, can.{% endif %}</p></section>{% endif %}
       {% if line_changes %}<section class="card" data-testid="invoice-line-changes"><p class="small">{% for c in line_changes %}{% actor_label c.changed_by %} moved it from {{ c.was }} to {{ c.now }} on {{ c.at|date:"M j, Y" }}.{% if not forloop.last %}<br>{% endif %}{% endfor %}</p></section>{% endif %}
+      {% if first_bill and obj.state == "pending_approval" %}<p class="alert info small" data-testid="first-bill">{% icon "alert" %}<span>This is the first bill from this vendor, so a board member who did not enter it approves it.</span></p>{% endif %}
       {% include "operations/_invoice_checks.html" %}
       {% if can_pay %}
         <section class="card"><h2>Record a payment</h2>
