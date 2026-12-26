@@ -11,7 +11,7 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
-## 0.191.0 — 2026-12-25
+## 0.191.0 — 2026-12-26
 
 Meeting notices say what will be decided, and votes that belong at an owners' meeting are held only there. An election without a quorum elects nobody. Owners hear when a violation hearing is set and what the board decided, and decisions typed in later carry the day they were made.
 
