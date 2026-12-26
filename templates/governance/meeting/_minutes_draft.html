@@ -19,6 +19,6 @@
       {% if preview.executive_session %}<p class="small">{{ preview.executive_line }}</p>{% endif %}
       {% for o in preview.outcomes %}<p class="small" data-testid="preview-outcome">Published outcome: {{ o.text }}</p>{% endfor %}
       {% if preview.notes %}<div class="small prose">{{ preview.notes|linebreaks }}</div>{% endif %}
-      <form method="post" action="{% url 'meeting_agenda' m.pk %}" data-confirm="Publish the agenda and minutes to every owner? A PDF is filed in Documents and the meeting archive shows it.">{% csrf_token %}<input type="hidden" name="action" value="publish"><button type="submit">{% for_board "Publish to owners" %}</button></form></div>
+      <form method="post" action="{% url 'meeting_agenda' m.pk %}">{% csrf_token %}{% confirm_send title="Publish the agenda and minutes?" to="Every owner" how="A PDF in Documents and on the meeting's page" yes="Publish" %}<input type="hidden" name="action" value="publish"><button type="submit">{% for_board "Publish to owners" %}</button></form></div>
     {% else %}<p class="small">Owners get the public items in full with their votes, every resolution, your public notes and one line for any private business. <a class="btn secondary small" href="?step=minutes&amp;preview=1#publish">Preview what owners will see</a></p>{% endif %}
   </section>{% endif %}

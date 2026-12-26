@@ -79,6 +79,7 @@ def test_every_button_a_step_names_is_on_a_screen():
         f"\nBuild {PacketVariant.BOARD.label.lower()}\nBuild {PacketVariant.OWNER.label.lower()}"
     )
     words += "\nRecord my decisions for the board"  # core.workflow.for_board
+    words += "\nDraft the notice"  # governance/meeting/_workspace.html: "a second" once sent
     missing = [
         f"{h.title}: {label}"
         for h in ALL

@@ -121,7 +121,7 @@
         <li>{% if rows %}{% icon "check-circle" %}<span class="grow">{{ rows|length }} amendment{{ rows|length|pluralize }} on the ballot.</span>{% else %}{% icon "clock" %}<span class="grow">Add at least one amendment.</span>{% endif %}</li>
       </ul>
       <p class="small muted">Every amendment opens at once as its own question and is then fixed. Absentee ballots close no later than the meeting starts. Owners with a login are emailed a personal link; homes no email reaches get the cover letter, stating the purpose, through Paper mail.</p>
-      <form method="post" action="{% url 'amendment_open' ballot.pk %}" class="form-grid" data-confirm="Open the ballot? The amendments are fixed once open.">{% csrf_token %}<p><label for="closes-at">Absentee ballots close</label><input type="datetime-local" id="closes-at" name="closes_at" value="{{ closes_default|date:'Y-m-d\TH:i' }}"></p><div class="form-actions"><button type="submit">Open the ballot</button></div></form>
+      <form method="post" action="{% url 'amendment_open' ballot.pk %}" class="form-grid">{% csrf_token %}{% confirm_send title="Open the ballot?" to="Every home that may vote" how="A voting link by email, or a letter where no email reaches them" note="The amendments are fixed once open." yes="Open the ballot" %}<p><label for="closes-at">Absentee ballots close</label><input type="datetime-local" id="closes-at" name="closes_at" value="{{ closes_default|date:'Y-m-d\TH:i' }}"></p><div class="form-actions"><button type="submit">Open the ballot</button></div></form>
     </section>
   {% elif ballot.teller_id and manage %}<p class="small muted" data-testid="teller">Independent teller: {{ ballot.teller.display_name }}.</p>{% endif %}
 {% endblock %}

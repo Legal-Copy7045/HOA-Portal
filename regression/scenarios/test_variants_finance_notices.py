@@ -398,9 +398,13 @@ def test_in_setup_mode_the_writer_approves_alone_with_a_fresh_check(
 ):
     """D112: in initial setup mode one board member with a fresh second
     factor completes the step alone (recorded as approved alone); otherwise
-    the writer never approves their own notice."""
+    the writer never approves their own notice where the board asks for another
+    member (at first it doesn't: D-ASK)."""
     from comms import owner_comms
+    from core import approval_rules as ar
 
+    ar._record(owner_comms.RULE, ar.APPROVERS, ar.OTHER, actor=None, how="persona")
+    ar.forget()
     _sa, comm = _drafted(world, by="president")
     client = as_("president")  # signed in just now: a fresh second factor
     with background_worker():

@@ -1017,12 +1017,15 @@ _ENTRIES: tuple[Entry, ...] = (
     _entry(
         "owner_comms.approve",
         A_COMMS,
-        "Approve a notice to owners (meetings, budget, special assessments)",
+        "Send a notice to owners (meetings, budget, special assessments)",
         "A legally binding notice going out with one person's wording.",
         approvers=(TWO, OTHER, OTHER),
         allowed=(ONE, OTHER, TWO),
-        decision="owner 2026-12-07, D111",
-        note="Announcements have their own rule below.",
+        high_before=True,
+        start={APPROVERS: ONE},
+        decision="owner 2026-12-07, D111, D-ASK",
+        note="With 'one board member', the writer sends it after reading who gets it and how, "
+        "and typing SEND. Announcements have their own rule below.",
     ),
     # D-SIMPLER (owner 2026-12-25): an announcement binds nobody, so its writer
     # sends it, with the number of letters and their price shown first.
@@ -1048,15 +1051,16 @@ _ENTRIES: tuple[Entry, ...] = (
         "Send an announcement past the pre-launch message hold",
         "One person, or a mistake, reaching every owner before the portal opens.",
         approvers=TWO,
-        allowed=(TWO,),
+        allowed=(ONE, OTHER, TWO),
+        high_before=True,
+        start={APPROVERS: ONE},
         setup=None,
         escalate=False,
         fresh=None,
-        decision="D-PRELAUNCH",
-        note='Owner 2026-12-18: "it has to be a nuclear button though - 2 approvals before '
-        'anything goes out". Fixed: two board members other than the writer, each with a '
-        "fresh check (always asked, not a setting); no setup-mode, sole-board-member or "
-        "after-N-days fallback. Nothing here can be loosened.",
+        decision="D-PRELAUNCH, D-ASK",
+        note="With 'one board member', the writer sends it after reading who gets it and how, "
+        "and typing SEND. A fresh check is always asked (not a setting). Everything else stays "
+        "held.",
     ),
     _entry(
         "mail_hold.signups_open",
@@ -1150,8 +1154,12 @@ _ENTRIES: tuple[Entry, ...] = (
         "Approve the Annual Board Letter",
         "One person publishing the board's letter.",
         approvers=OTHER,
+        high_before=True,
+        start={APPROVERS: ONE},
         setup=True,  # owner 2026-12-16: a single setup member does it alone
-        decision="D128",
+        decision="D128, D-ASK",
+        note="With 'one board member', the one who wrote it approves it too; the signer still "
+        "signs it before it is published.",
     ),
     # D-LETTERS (owner 2026-12-21): "don't send it for signing until the
     # wording is agreed". Waiting steps: documents.board_letters.my_items.
@@ -1161,9 +1169,12 @@ _ENTRIES: tuple[Entry, ...] = (
         "Agree the wording of a board letter",
         "One board member sending a letter in the board's name that nobody else read.",
         approvers=OTHER,
+        high_before=True,
+        start={APPROVERS: ONE},
         setup=True,
-        decision="D-LETTERS",
-        note="The writer may agree it alone while Automations allows it.",
+        decision="D-LETTERS, D-ASK",
+        note="With 'one board member', the writer agrees the wording too; the signers still sign "
+        "it. Otherwise the writer may agree it alone while Automations allows it.",
     ),
     _entry(
         "live.dispute",

@@ -113,7 +113,7 @@ def test_changes_are_append_only(w):
     [
         (1, True, "Another board member approves it"),
         (2, True, "Two other board members approve it"),
-        (1, False, "A board member approves it"),
+        (1, False, "A board member (the one who wrote it too) sends it"),
     ],
 )
 def test_who_approves_a_notice_follows_the_rule(monkeypatch, need, second, words):

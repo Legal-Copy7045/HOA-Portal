@@ -81,7 +81,7 @@ async function replaced(browser) {
   await page.click("#all");
   await page.waitForTimeout(200);
   assert.equal(asked.length, 1);
-  assert.match(asked[0], /Unsaved changes in: Home neighbors/);
+  assert.match(asked[0], /unsaved changes in Home neighbors/);
   assert.equal(await page.inputValue("input[name=left]"), "5 Alpha Way");
   const entries = () => page.evaluate(() => history.length);
   const before = await entries();

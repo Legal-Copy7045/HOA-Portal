@@ -196,6 +196,7 @@ VIOLATION = Workflow(
             "Schedule hearing",
             note_required=True,
             after=_hearing_set,
+            formal=True,
             confirm=(
                 "Set this hearing? The home's owners with a login are emailed its date and "
                 "place now. Then send the hearing letter from this page to the others."
@@ -222,6 +223,7 @@ VIOLATION = Workflow(
             "Uphold the notice (board)",
             note_required=True,
             after=_tell_owners("decision"),
+            formal=True,
             confirm=(
                 "Uphold this violation? The home's owners with a login are emailed now that the "
                 "board decided, and see your note. Then send the decision letter from this page "
@@ -236,6 +238,7 @@ VIOLATION = Workflow(
             "Withdraw the notice (board)",
             note_required=True,
             after=_tell_owners("decision"),
+            formal=True,
             confirm=(
                 "Withdraw this notice? It closes with no action against the owner, who is told "
                 "if the notice was sent."

@@ -18,7 +18,7 @@
       </section>{% endif %}
       {% if actions or own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
     {% if hearing_step %}<section class="card" data-testid="hearing-form"><h2>{% if obj.state == "hearing" %}Change the hearing{% else %}Schedule a hearing{% endif %}</h2>
-      <form method="post" action="{% url 'violation_action' obj.pk 'schedule_hearing' %}" data-confirm="{{ hearing_step.confirm }}">{% csrf_token %}
+      <form method="post" action="{% url 'violation_action' obj.pk 'schedule_hearing' %}">{% csrf_token %}{% confirm_send says=hearing_step.confirm yes=hearing_step.label %}
         <div class="field"><label for="hearing-at">Date and time<span class="required-mark" aria-hidden="true">*</span></label><input id="hearing-at" type="datetime-local" name="hearing_at" min="{{ hearing_from|date:'Y-m-d' }}T00:00" required aria-describedby="hearing-at-help"><p class="help" id="hearing-at-help">{{ hearing_from|date:"F j, Y" }} or later, so the owner gets the notice your rules ask for.</p></div>
         <div class="field"><label for="hearing-place">Place<span class="required-mark" aria-hidden="true">*</span></label><input id="hearing-place" type="text" name="hearing_place" maxlength="200" required value="{{ obj.hearing_place }}"></div>
         <div class="field"><label for="hearing-note">Note for the owner <span class="muted">(optional)</span></label><textarea id="hearing-note" name="note" rows="2"></textarea></div>

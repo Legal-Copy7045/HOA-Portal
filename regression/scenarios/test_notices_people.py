@@ -120,7 +120,11 @@ def test_the_manager_drafts_a_meeting_notice_but_never_approves_it(
 @pytest.mark.scenario("notice.meeting", persona="secretary")
 def test_the_writer_never_approves_their_own_meeting_notice(world, as_, effects, meeting):
     from comms import owner_comms
+    from core import approval_rules as ar
 
+    # Where the board asks for another member (at first the writer may: D-ASK).
+    ar._record(owner_comms.RULE, ar.APPROVERS, ar.OTHER, actor=None, how="persona")
+    ar.forget()
     comm = _draft(as_, meeting)
     effects.mark()
     as_("secretary").post(reverse("owner_communication_approve", args=[comm.pk]))

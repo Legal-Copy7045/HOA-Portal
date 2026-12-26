@@ -109,7 +109,7 @@ PRESET_WORDS: tuple[tuple[str, dict[str, str]], ...] = (
         "Approving a meeting, budget or special assessment notice",
         {
             HIGH: "two board members (never the one who drafted it)",
-            MEDIUM: "one board member (never the one who drafted it)",
+            MEDIUM: "one board member, the one who wrote it too",
             LOW: "as Medium",
         },
     ),

@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-1752
+# highest issued: MAN-1761
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -609,7 +609,7 @@ MAN-1122: "acorn welcomes someone new"
 MAN-1123: "acorn's questions to tap on the page"
 MAN-1124: "acorn in the phone's bottom bar"
 MAN-1125: "acorn keeps the conversation"
-MAN-1230: "pre-launch send with two board approvals"
+MAN-1230: "pre-launch send by its writer"
 MAN-1190: "recent online transactions"
 MAN-1150: "helpers: pick a different friend"
 MAN-1126: "community guide"
@@ -711,3 +711,4 @@ MAN-1665: "automations are on from the start and the board is told"
 MAN-1666: "the automations that spend are set up together"
 MAN-1751: "a board member's send approves its cost"
 MAN-1752: "a real charge settles a mailing"
+MAN-1761: "the question before a formal send"

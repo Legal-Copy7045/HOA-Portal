@@ -9,7 +9,7 @@
       <textarea id="wf-note" name="note" rows="2" aria-describedby="wf-note-help"></textarea>
       <p class="help" id="wf-note-help">Saved with the step you choose, in the history below.</p></div>
     <ul class="wf-actions wf-choices">
-      {% for t in actions %}{% step_confirm t as confirm_text %}{% step_effect t as effect %}<li class="wf-action" data-testid="wf-step-{{ t.action }}"><button type="submit" formaction="{% url action_url_name obj.pk t.action %}" class="{% if t.action|is_danger %}danger{% elif not forloop.first %}secondary{% endif %}"{% if confirm_text %} data-confirm="{{ confirm_text }}"{% endif %}{% if effect %} aria-describedby="wf-effect-{{ t.action }}"{% endif %}>{% step_button t %}</button>{% if effect %}<span class="small muted" id="wf-effect-{{ t.action }}">{{ effect }}</span>{% endif %}</li>{% endfor %}
+      {% for t in actions %}{% step_confirm t as confirm_text %}{% step_effect t as effect %}<li class="wf-action" data-testid="wf-step-{{ t.action }}">{% if t.formal and confirm_text %}{% step_button t as step_words %}{% confirm_send says=confirm_text yes=step_words on="wf_step="|add:t.action %}{% endif %}<button type="submit" formaction="{% url action_url_name obj.pk t.action %}" class="{% if t.action|is_danger %}danger{% elif not forloop.first %}secondary{% endif %}"{% if confirm_text %} {% if t.formal %}name="wf_step" value="{{ t.action }}"{% else %}data-confirm="{{ confirm_text }}"{% endif %}{% endif %}{% if effect %} aria-describedby="wf-effect-{{ t.action }}"{% endif %}>{% step_button t %}</button>{% if effect %}<span class="small muted" id="wf-effect-{{ t.action }}">{{ effect }}</span>{% endif %}</li>{% endfor %}
     </ul>
   </form>
   {% endif %}

@@ -815,10 +815,11 @@ def approval_hold(meeting, minutes) -> str:
     return ""
 
 
-def approve(meeting, *, sha: str, actor, request=None) -> LiveMinutes:
+def approve(meeting, *, sha: str, actor, waits: bool = False, request=None) -> LiveMinutes:
     """A board member approves the text they read (its SHA-256 from the
     page), on their own device. Published once a majority of the serving
-    board has approved the same text."""
+    board has approved the same text. ``waits``: the page said more approvals
+    are still needed, so it asked nothing about publishing (D-ASK)."""
     from core import approval_rules
 
     require(actor, "minutes.adopt", request=request)
@@ -842,6 +843,11 @@ def approve(meeting, *, sha: str, actor, request=None) -> LiveMinutes:
         hold = approval_hold(meeting, minutes)
         if hold:
             raise MinutesError(hold)
+        if waits and len(_approvers(minutes)) + 1 >= needed():
+            raise MinutesError(
+                "No other approval is needed since you opened this page, so yours publishes the "
+                "minutes. Read who gets them, then approve and publish."
+            )
         approval = LiveMinutesApproval.objects.unscoped("approve: minutes approvals").create(
             minutes=minutes, person=me, sha256=minutes.sha256, approved_by=actor
         )
@@ -1703,6 +1709,8 @@ def review_context(meeting, user) -> dict:
             and me.pk in {p.pk for p in agenda.serving_people()}
         ),
         "needed": needed(),
+        # One more approval publishes them.
+        "publishes": len(approvers) + 1 >= needed(),
         "serving": len(agenda.serving_people()),
         "plan": plan,
         "stale": stale,

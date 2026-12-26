@@ -12,7 +12,7 @@
       {% endif %}
       {% if night %}<p class="notice tone-warning" data-testid="night-note">It's outside 9 AM to 8 PM. An urgent text goes out at once and may wake people.</p>{% endif %}
       <p class="small muted">{{ opted_in }} {{ opted_in|pluralize:"person,people" }} opted in. Each text reads "{{ SITE_NAME }} urgent:", your message, a link to sign in, and "{{ stop_note }}"</p>
-      <form method="post" data-confirm="Text this to everyone who opted in?">{% csrf_token %}{{ form }}
+      <form method="post">{% csrf_token %}{% confirm_send title="Send this urgent text?" homes=opted_in unit="person/people" how="By text, at once" note="A text can't be taken back." %}{{ form }}
         <div class="form-actions"><button type="submit"{% if not can_send or not opted_in %} disabled{% endif %}>Send text</button></div>
       </form>
     </section>
