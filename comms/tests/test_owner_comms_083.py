@@ -297,7 +297,7 @@ def test_a_page_opened_before_anothers_approval_never_sends_unasked(client, w): 
     owner_comms.approve(comm, actor=third, request=_fresh(third))
     approve = reverse("owner_communication_approve", args=[comm.pk])
     page = client.post(approve, {"waits": "1"}, follow=True).content.decode()
-    assert "approved it meanwhile" in page and "data-send-check" in page
+    assert "yours sends it now" in page and "data-send-check" in page
     with pytest.raises(owner_comms.SendsNow):  # nothing of it is recorded
         owner_comms.approve(comm, actor=w["board2"], waits=True, request=_fresh(w["board2"]))
     assert owner_comms.status(comm).approvers == {third.pk}

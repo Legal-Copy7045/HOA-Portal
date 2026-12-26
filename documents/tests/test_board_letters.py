@@ -12,6 +12,7 @@ import io
 import itertools
 
 import pytest
+import time_machine
 from django.urls import reverse
 from pypdf import PdfReader
 
@@ -119,9 +120,12 @@ def test_nobody_agrees_a_letter_to_themselves_alone(client, board, board2):
     home = LotFactory(street_address="45 Example Lane")
     writer = make_member(board=True, lots=[home])
     other = write(writer, [writer])
-    named = write(writer, [writer], recipient_name=name_of(writer))
-    housed = write(writer, [writer], recipient_address="45 Example Lane\nAnytown, PA 19380")
+    with time_machine.travel(datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=9)):
+        named = write(writer, [writer], recipient_name=name_of(writer))
+        housed = write(writer, [writer], recipient_address="45 Example Lane\nAnytown, PA 19380")
     fresh(client, writer)
+    ar._record(bl.AGREE_RULE, ar.ESCALATE, 3, actor=None, how="t")  # the days waited neither
+    ar.forget()
     for letter in (named, housed):
         assert not bl.writer_could_agree(bl.state(letter).version, writer)
         with pytest.raises(bl.LetterError, match="to you, your home"):

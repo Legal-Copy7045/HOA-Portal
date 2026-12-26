@@ -783,8 +783,8 @@ def approve(
         complete = after.decision is not None
         if waits and complete:  # decided under the lock: undoes the approval above
             raise SendsNow(
-                "Another board member approved it meanwhile, so yours sends it now. Read who "
-                "gets it, then approve and send it."
+                "No other approval is needed since you opened this page, so yours sends it now. "
+                "Read who gets it, then approve and send it."
             )
         record_event(
             "owner_comm.approved",

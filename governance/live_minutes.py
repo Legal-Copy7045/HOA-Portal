@@ -845,8 +845,8 @@ def approve(meeting, *, sha: str, actor, waits: bool = False, request=None) -> L
             raise MinutesError(hold)
         if waits and len(_approvers(minutes)) + 1 >= needed():
             raise MinutesError(
-                "Another board member approved meanwhile, so yours publishes the minutes. Read "
-                "who gets them, then approve and publish."
+                "No other approval is needed since you opened this page, so yours publishes the "
+                "minutes. Read who gets them, then approve and publish."
             )
         approval = LiveMinutesApproval.objects.unscoped("approve: minutes approvals").create(
             minutes=minutes, person=me, sha256=minutes.sha256, approved_by=actor

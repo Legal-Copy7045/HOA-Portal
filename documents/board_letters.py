@@ -491,7 +491,7 @@ def writer_could_agree(version: BoardLetterVersion, user) -> bool:
     if version.created_by_id != user.pk:
         return False
     if to_the_writer(version):
-        return approval_rules.could_fall_back(AGREE_RULE, user, started_at=version.created_at)
+        return approval_rules.could_fall_back(AGREE_RULE, user)  # never the days waited
     return approval_rules.starter_could_finish(
         AGREE_RULE,
         user,
@@ -523,11 +523,13 @@ def agree(letter: BoardLetter, *, actor, version_number: int, request=None) -> B
             )
         alone = ""
         if version.created_by_id == actor.pk:
-            started = version.created_at
-            within = one_approver.letter(version, actor)  # D-ONE-APPROVER
             own = to_the_writer(version)
-            if own:  # own matters (D65): only setup mode or a sole board member
-                alone = approval_rules.fallback(AGREE_RULE, actor, request, started_at=started)
+            # Own matters (D65): only setup mode or a sole board member, never the
+            # days waited, so no start is passed for them.
+            started = None if own else version.created_at
+            within = one_approver.letter(version, actor)  # D-ONE-APPROVER
+            if own:
+                alone = approval_rules.fallback(AGREE_RULE, actor, request)
             else:
                 alone = approval_rules.alone(
                     AGREE_RULE, actor, request, started_at=started, within_limit=within
@@ -539,7 +541,7 @@ def agree(letter: BoardLetter, *, actor, version_number: int, request=None) -> B
                         OWN_LETTER if own else "Another board member agrees the wording you wrote.",
                         starter=not own,
                         request=request,
-                        started_at=version.created_at,
+                        started_at=started,
                         within_limit=within,
                     )
                 )
@@ -1295,7 +1297,8 @@ def my_items(user) -> list:
             and (
                 st.version.created_by_id != user.pk
                 or (  # their own to finish (D-ASK)
-                    approval_rules.starter_may_approve(AGREE_RULE) and not to_the_writer(st.version)
+                    approval_rules.starter_may_approve(AGREE_RULE)
+                    and writer_could_agree(st.version, user)
                 )
             )
             and policy.can(user, "letters.agree")

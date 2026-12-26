@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-tz3h3q",
- "reviewed_commit": "8ca7f3617ffd9d1b74207ae948deab6076611640",
- "reviewed_at": "2026-12-26 10:27 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "5750179fb44d07be5aed1af0cb4da703f428a722",
+ "reviewed_at": "2026-12-26 12:34 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 4,
+ "passes": 1,
  "findings": [
   {
    "id": "SEC-001",
@@ -143,6 +143,56 @@
    "line": 53,
    "outcome": "catch-up",
    "issue": "#788"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "The waiting-days setting still lets a writer agree the wording of a letter to themselves alone",
+   "file": "documents/board_letters.py",
+   "line": 530,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A letter to a board member can be agreed by that board member, or by the writer's housemate on the board, when they did not write it",
+   "file": "documents/board_letters.py",
+   "line": 525,
+   "outcome": "catch-up",
+   "issue": "#788"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "A sole board member's (or setup mode's) letter to their own home is in nobody's My items",
+   "file": "documents/board_letters.py",
+   "line": 1298,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "info",
+   "title": "The letter page does not say why the writer can't agree a letter to themselves",
+   "file": "templates/documents/letters/detail.html",
+   "line": 14,
+   "outcome": "catch-up",
+   "issue": "#788"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "info",
+   "title": "The page after a passkey check lists a change called \"Waits\"",
+   "file": "core/fresh_resume.py",
+   "line": 51,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "info",
+   "title": "The 'approved meanwhile' message is wrong when the rule, not a colleague, changed",
+   "file": "comms/owner_comms.py",
+   "line": 786,
+   "outcome": "fixed"
   }
  ]
 }
