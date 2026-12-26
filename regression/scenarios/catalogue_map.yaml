@@ -196,6 +196,9 @@ not_persona:
   catch_up_part41.yaml: server_or_deployment  # Catch-up part 41: private records, interest limit, recovery and contact retention; narrower than before, no new permission (governance/tests/test_catch_up_part41_records.py)
   catch_up_part42.yaml: server_or_deployment  # Catch-up part 42: ARC emails after a sale, texts, photos and bank balances; narrower than before, no new permission (arc/tests/test_catch_up_part41.py)
   catch_up_part47.yaml: server_or_deployment  # Catch-up part 47: wording and buttons for the same people as before, no new permission (operations/tests/test_catch_up_part47.py)
+  catch_up_part43.yaml: server_or_deployment  # Catch-up part 43: written consents, minutes, ARC denials, signatures and law texts; who may decide is unchanged but for directors in office signing a unanimous consent (governance/tests/test_catch_up_part43.py)
+  role_page_sweep.yaml: server_or_deployment  # Tests only: every restricted page tried as a tenant, a contact, a former owner, a committee member and someone whose roles ended (core/tests/test_role_page_sweep.py)
+  catch_up_part46.yaml: server_or_deployment  # Catch-up part 46: one button on a home account for whoever posts the monthly charge, no new permission (ledger/tests/test_catch_up_part46.py)
   check_asked.yaml: tooling  # D-CHECK-ASKED: the button that asks for the check, tested on each page in core/tests/test_check_asked.py
   sysadmin_dashboard.yaml: layout_or_wording  # D-SYSADMIN: presentation only; who opens each area is unchanged, tested in core/tests/test_sysadmin_dashboard.py and the URL matrix
   update_notes_141.yaml: layout_or_wording

@@ -2349,6 +2349,7 @@ def record_board_seat(
     from documents.services import send_standing_acknowledgements
 
     transaction.on_commit(lambda: send_standing_acknowledgements(seat))
+    transaction.on_commit(lambda: _ask_new_director(seat.person))
     if actor is not SYSTEM:
         # Review A3: one member recording a seat could create a second board
         # login for themselves; the whole board now hears about every seat.
@@ -2402,6 +2403,12 @@ def _close_term_before(person: Person, term_start: datetime.date, *, actor, requ
             "new_term": True,  # not a removal (core.sole_board)
         },
     )
+
+
+def _ask_new_director(person) -> None:
+    from governance import agenda
+
+    agenda.ask_new_director(person)
 
 
 def end_board_seat(
@@ -3350,7 +3357,19 @@ def update_profile(
             )
             profile.home_town_line = home_town_line
         profile.legal_name = legal_name.strip()[:200] or profile.legal_name
-        profile.fiscal_year_start_month = int(fiscal_year_start_month)
+        start_month = int(fiscal_year_start_month)
+        if start_month != profile.fiscal_year_start_month:
+            from ledger.services import refuse_new_fiscal_year_start
+
+            refuse_new_fiscal_year_start(error=CommunityError)
+            _audit(
+                "community.fiscal_year_start_changed",
+                actor=actor,
+                request=request,
+                target=profile,
+                metadata={"from": profile.fiscal_year_start_month, "to": start_month},
+            )
+        profile.fiscal_year_start_month = start_month
         if welcome_message is not None:
             profile.welcome_message = welcome_message.strip()[:2000]
         if arc_form_return_to is not None:

@@ -69,6 +69,9 @@ def enter_if_clear(reading: BillReading) -> BillReading:
                     reading, confirmed={}, actor=SYSTEM, sender=sender, **fields
                 )
                 services.INVOICE.apply(invoice, "submit", actor=SYSTEM)
+                now = standing.in_force(KIND)
+                if now is None or now.limits != st.limits:  # changed while this one waited
+                    raise bills.BillError("The automation was changed meanwhile.")
         except (bills.BillError, services.OperationsError, WorkflowError, DocumentError) as exc:
             why = str(exc)
         except Exception as exc:  # the bill must still open for a person

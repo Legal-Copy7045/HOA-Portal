@@ -345,7 +345,8 @@ def test_not_resubmitted_in_90_days_is_withdrawn(w):
     )
     assert services.lapse_unresubmitted() == 0
     ArcRequest.objects.unscoped("t").filter(pk=req.pk).update(
-        changes_requested_at=timezone.now() - timedelta(days=91)
+        # 92: a clock change can put 91 times 24 hours on the last day, which is the owner's.
+        changes_requested_at=timezone.now() - timedelta(days=92)
     )
     assert services.lapse_unresubmitted() == 1
     req.refresh_from_db()

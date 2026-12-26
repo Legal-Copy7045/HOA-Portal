@@ -305,6 +305,7 @@
   "roles_for_person": {uses: 1, reason: "arc owner check"}
   "set_affected_lots": {uses: 2, reason: "affected lots: own-matter check; set affected lots"}
   "set_project_sizes": {uses: 1, reason: "arc project size"}
+  "settle_decisions": {uses: 2, reason: "daily system job: decides requests whose votes already agree, voters named (#684)"}
   "settle_returns": {uses: 2, reason: "daily system task: requests in review whose return votes now suffice, no actor"}
   "track_shortfall": {uses: 2, reason: "arc shortfall"}
   "voters": {uses: 2, reason: "arc voters"}
@@ -1315,28 +1316,31 @@
   "_doc_hashes": {uses: 1, reason: "agenda: document hashes"}
   "_held_document": {uses: 1, reason: "locks and re-reads the approved minutes' document while its file is filed again; called after the caller's permission check, returns it to that service only"}
   "_items": {uses: 1, reason: "board agenda service"}
+  "_kept": {uses: 1, reason: "maps a merged record to the kept one, ids only, to count a written consent (#680)"}
+  "_last_approver": {uses: 1, reason: "who approved one written consent last, to record its resolution under them"}
+  "_lock_item": {uses: 1, reason: "keeps a signature and the nightly run from closing one consent at the same moment; reads nothing out and no actor waits on it"}
   "_locked": {uses: 1, reason: "Locks and re-reads the agenda item being changed or sent, after the caller's permission and own-matter checks (Aikido #22)"}
   "_person.read": {uses: 1, reason: "agenda: person of actor"}
+  "_short_of_first_asked": {uses: 1, reason: "counts the approvals of one written consent by the directors it was sent to, ids only (0.196.0 review)"}
+  "_signed": {uses: 1, reason: "who answered a written consent, ids only, to count it and refuse a second answer (#680)"}
   "_subject": {uses: 1, reason: "agenda: topic request of item"}
   "_topic_adopted": {uses: 1, reason: "closes the owner topic request linked to the agenda item the board just adopted (system step after the board decision; the owner is not the actor)"}
   "_topic_follows": {uses: 2, reason: "accept; considering"}
-  "_vote_rows": {uses: 3, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); agenda: names of voters"}
+  "_vote_rows": {uses: 4, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); agenda: names of voters"}
   "accept_topic": {uses: 1, reason: "accept"}
   "agree_reply": {uses: 1, reason: "The owner topic being answered, after the caller's decide permission and own-matter checks"}
-  "awaiting_signature": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
-  "close_due": {uses: 1, reason: "lock"}
+  "ask_new_directors": {uses: 1, reason: "daily system job: directors whose seat starts today, to email them about an open written consent"}
   "consent_signers": {uses: 1, reason: "names of the members asked to sign one consent, for the item page the viewer already passed agenda.view for"}
   "consent_to_meeting": {uses: 1, reason: "Locks the agenda item to close its written consent, after agenda.send and the own-matter refusal (catch-up #304)"}
   "decline_topic": {uses: 1, reason: "decline"}
   "open_consent_counts": {uses: 1, reason: "how many approved or objected per open consent, never who, for items already scoped to the viewer"}
   "record_meeting_votes": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
   "request_topic": {uses: 3, reason: "lock home; rate limit; link item"}
-  "send_reminders": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "serving_people": {uses: 1, reason: "agenda: serving board members"}
-  "sign": {uses: 3, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
+  "sign": {uses: 2, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
   "tally": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "topic_request_for_item": {uses: 1, reason: "topic of item"}
-  "unreachable_signers": {uses: 2, reason: "Board members asked to sign one written consent and their signatures, to tell which can no longer sign; shown on the agenda item to those who may open it (board, officers, manager; agenda item access is checked first) (catch-up #304)"}
+  "unreachable_signers": {uses: 1, reason: "Board members asked to sign one written consent and their signatures, to tell which can no longer sign; shown on the agenda item to those who may open it (board, officers, manager; agenda item access is checked first) (catch-up #304)"}
   "withdraw_item": {uses: 2, reason: "The agenda item being withdrawn and its topic, after the caller's permission and own-matter checks"}
   "withdraw_topic": {uses: 1, reason: "withdraw"}
 "governance/agenda_sources.py":
@@ -1518,7 +1522,7 @@
   "_missed": {uses: 1, reason: "minutes on paper: who already has these minutes, so a later try writes only to those without"}
   "_publish": {uses: 2, reason: "live minutes: the meeting's minutes document and its notices, after a board majority approved on their own devices"}
   "_refile_draft": {uses: 1, reason: "live minutes: the draft filed for the next meeting and its executive part, refiled after the chair's edit"}
-  "_vote_line": {uses: 2, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
+  "_vote_line": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
   "approval_hold": {uses: 1, reason: "Reads this meeting's dispute resolutions and whether a later meeting started, only to hold the minutes' approval; behind minutes.adopt (Aikido #37, #51)"}
   "approve": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
   "review_context": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
@@ -2128,6 +2132,7 @@
   "_correct": {uses: 1, reason: "ledger service: corrected resale certificate (workflow step)"}
   "_duplicate_reference": {uses: 1, reason: "duplicate check"}
   "_issue": {uses: 1, reason: "ledger service"}
+  "_months_to_charge_again": {uses: 1, reason: "one home's months and owners' dates, read for its account page and the charge itself; both check the permission first"}
   "_move_check_fee": {uses: 1, reason: "board reassigning a payment it was authorized for: that payment's own fee"}
   "_recorded_refunds": {uses: 1, reason: "recorded refunds"}
   "_refuse_own_account": {uses: 1, reason: "own matter: target account"}
@@ -2141,6 +2146,7 @@
   "balances": {uses: 1, reason: "ledger service"}
   "budget_vs_actual": {uses: 1, reason: "ledger service"}
   "certificate_revisions": {uses: 1, reason: "resale: certificates of a request the caller fetched through its scoped queryset"}
+  "charge_month_again": {uses: 1, reason: "counts one month's earlier charges on one home after ledger.manage and the own-home check, then posts one entry"}
   "charges_began": {uses: 1, reason: "charges began"}
   "check_move_notice": {uses: 1, reason: "check move notice"}
   "delinquent_lots": {uses: 2, reason: "delinquency list; ledger service"}
@@ -2165,13 +2171,14 @@
   "post_credit": {uses: 1, reason: "ledger service"}
   "post_first_month": {uses: 1, reason: "first month"}
   "post_late_fees": {uses: 1, reason: "ledger service"}
-  "post_monthly_assessments": {uses: 2, reason: "post assessments; ledger service"}
+  "post_monthly_assessments": {uses: 1, reason: "post assessments; ledger service"}
   "reassign_entry": {uses: 3, reason: "board moves an entry to another account; reassign"}
   "record_capital_contribution": {uses: 1, reason: "ledger service"}
   "record_online_payment": {uses: 1, reason: "ledger service"}
   "record_online_refund": {uses: 1, reason: "the refund entry is written on the account the payment lives on now (its live copy after a move, catch-up #326), by the board or the system after an authorization check"}
   "record_payment": {uses: 1, reason: "ledger service"}
   "record_payments": {uses: 1, reason: "ledger service"}
+  "refuse_new_fiscal_year_start": {uses: 2, reason: "answers only whether any budget is adopted, for a settings save that has checked its permission"}
   "request_resale": {uses: 1, reason: "ledger service"}
   "resale_capital_by_year": {uses: 1, reason: "resale capital expenditures by year"}
   "resale_capital_expenditures": {uses: 1, reason: "resale capital expenditures"}
@@ -2273,6 +2280,7 @@
   "propose": {uses: 1, reason: "write-off account"}
   "recover": {uses: 2, reason: "write-off: duplicate reference; write-off postings"}
   "recovered_cents": {uses: 1, reason: "write-off: recovered"}
+  "recovered_on": {uses: 1, reason: "The year-end credit reads every home at once; its caller checks who may see the split."}
   "refuse_reversal": {uses: 1, reason: "write-off: reversal check"}
   "rows": {uses: 1, reason: "write-off list"}
   "status": {uses: 1, reason: "write-off decision"}

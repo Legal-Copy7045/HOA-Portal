@@ -333,7 +333,10 @@ def add_recording(
         raise StatuteError("Enter the full link to the recording, starting with https://.") from exc
     if not url:
         raise StatuteError("Enter the link to the recording.")
-    day = timezone.localtime(meeting.starts_at).date()
+    from governance import live_meeting
+
+    # Six months from the day it was held, not the one planned (#681).
+    day = live_meeting.board_day(meeting)
     row = MeetingRecording.objects.create(
         meeting=meeting,
         url=url,

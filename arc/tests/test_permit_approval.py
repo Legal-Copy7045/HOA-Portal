@@ -99,7 +99,13 @@ def test_deny_after_the_permit_is_appealable(w):
     req, _ = _pending(w)
     _upload(req, w["owner"])
     req = services.ARC.apply(req, "submit_permit", actor=w["owner"])
-    services.decide_permit(req, outcome=ArcState.DENIED, reasons="Setback", actor=w["reviewer"])
+    services.decide_permit(
+        req,
+        outcome=ArcState.DENIED,
+        reasons="Setback",
+        actor=w["reviewer"],
+        citation="Declaration § 9.3",
+    )
     req.refresh_from_db()
     assert req.state == ArcState.DENIED and req.appeal_due_on is not None
 

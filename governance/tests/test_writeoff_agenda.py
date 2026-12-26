@@ -9,14 +9,16 @@ unless they proposed it or objected. Fictional data only."""
 from __future__ import annotations
 
 import datetime
+from unittest import mock
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from community.models import BoardSeat
 from core.policy import SYSTEM
 from core.scoping import system_access
-from governance import agenda_sources, agenda_suggest, packets
+from governance import agenda, agenda_sources, agenda_suggest, packets
 from governance.models import AgendaItem, AgendaState, MeetingPacket
 from governance.tests.test_live_meeting_090 import _client, _vote_through
 from governance.tests.test_record_sources_091 import _live, _pdf, _put
@@ -137,3 +139,33 @@ def test_the_proposer_or_one_who_objected_never_records_the_approval(w):
     m, clients = _live(w, item)
     _vote_through(m, clients, item, choices=("object", "approve", "approve"))
     assert writeoffs.status(other) == writeoffs.PROPOSED
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_a_consent_the_last_signer_left_open_approves_it(w, broken):
+    """#680: nobody pressed anything, so it is applied as the last who approved it."""
+    wo = _writeoff(w, by=w["board"][2])
+    item = _put(w, "writeoff", wo, meeting=False)
+    decision = agenda.send(item, path="consent", actor=w["board"][0])
+    for u in w["board"][:2]:
+        agenda.sign(decision, approve=True, actor=u)
+    with system_access("t"):
+        BoardSeat.objects.filter(person__user=w["board"][2]).update(
+            ended_on=timezone.localdate(), end_reason="resigned"
+        )
+    if broken:  # an unexpected fault leaves it open and stops nothing else
+        with mock.patch.object(agenda, "_evaluate_consent", side_effect=AttributeError("pk")):
+            assert agenda.close_due() == 0
+        return
+    assert agenda.close_due() == 1
+    assert writeoffs.status(wo) == writeoffs.APPROVED
+    assert writeoffs.overview(wo)["decision"].by_id == w["board"][1].pk
+
+
+def test_an_open_consent_stays_when_its_record_is_finished_elsewhere(w):
+    wo = _writeoff(w)
+    item = _put(w, "writeoff", wo, meeting=False)
+    agenda.send(item, path="consent", actor=w["board"][0])
+    agenda.close_source_items("writeoff", wo.pk, "Finished")
+    item.refresh_from_db()
+    assert item.state != AgendaState.NOTED

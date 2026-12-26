@@ -625,7 +625,10 @@ def send_changes_requested_email(request_id: int, about_id: int | None = None) -
         req = ArcRequest.objects.filter(pk=request_id).select_related("applicant").first()
         if req is None:
             return 0
-        addresses = _addresses(req.applicant)
+    # Never to the seller once the home is sold (#684).
+    from arc.completion import _addresses as owner_addresses
+
+    addresses = owner_addresses(req)
     link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
     title = single_line(req.title)
     short_title = title if len(title) <= 60 else title[:59].rstrip() + "\u2026"

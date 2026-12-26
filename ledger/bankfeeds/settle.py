@@ -177,6 +177,9 @@ _FILLER = frozenset(
         "account",
         "acct",
         "and",
+        "at",
+        "by",
+        "co",
         "com",
         "date",
         "des",
@@ -184,13 +187,21 @@ _FILLER = frozenset(
         "entry",
         "for",
         "from",
+        "id",
+        "in",
         "indn",
         "inv",
         "invoice",
         "invoices",
         "memo",
+        "no",
         "number",
+        "of",
+        "on",
+        "pa",
         "the",
+        "to",
+        "us",
         "usa",
     ]
 )
@@ -307,7 +318,7 @@ def _others(line_words: list[str], names: list[str]) -> bool:
     last = line_words[-1] if line_words else ""
     return any(
         w.isalpha()
-        and len(w) >= 3  # "Amy Lee"
+        and len(w) >= 2  # "Li Wu"
         and w not in known
         and not (w == last and any(k.startswith(w) for k in known))
         for w in line_words
@@ -712,6 +723,7 @@ def settle(
     with transaction.atomic():
         # One lock for matching, coding, closing and reconciling.
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+        check_numbers.lock()  # and one for a line that clears a check
         _line_free(line)
         bills = [b for b in open_bills() if b.invoice.pk in ids]
         if len(bills) != len(ids):
@@ -798,6 +810,9 @@ def settle_waiting() -> int:
             with transaction.atomic():
                 if not approvals.hold(st):
                     break  # turned off meanwhile
+                AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+                if _recorded([row]):
+                    continue  # recorded by a person since the lines were read
                 settle(row.line, [b.invoice for b in row.bills], actor=SYSTEM)
         except SettleError:
             continue
@@ -815,6 +830,14 @@ def standing():
 def of_match(match: BankMatch) -> BankSettlement | None:
     """The standing settlement a match is part of."""
     return standing().filter(items__match=match).first()
+
+
+PAYS_BILL = "That bank line is already recorded as a bill's payment."
+
+
+def pays_bills(line) -> bool:
+    """Whether a bank line is the payment of a bill, so it clears no check as well."""
+    return standing().filter(transaction=line).exists()
 
 
 def undone_payment_ids() -> set[int]:

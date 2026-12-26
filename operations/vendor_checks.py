@@ -514,6 +514,8 @@ def mark_cleared(check: VendorCheck, *, on=None, bank_transaction=None, actor, r
     on = _event_date(on, check, "cleared")
     if bank_transaction is not None and bank_transaction.amount_cents != -check.amount_cents:
         raise VendorCheckError("That bank line is not this check's amount.")
+    from ledger.bankfeeds import settle
+
     if bank_transaction is not None:
         # The same rules as an owner's refund check (ledger.disbursements).
         from ledger.bankfeeds import services as bank_services
@@ -524,6 +526,8 @@ def mark_cleared(check: VendorCheck, *, on=None, bank_transaction=None, actor, r
             raise VendorCheckError("That bank line is from before the check was issued.")
         if check_numbers.bank_line_used(bank_transaction):
             raise VendorCheckError(LINE_USED)
+        if settle.pays_bills(bank_transaction):
+            raise VendorCheckError(settle.PAYS_BILL)
     if status(check) != "issued":
         _refused_own(actor, check, "clear", request)
         raise VendorCheckError(NOT_CLEARABLE)
@@ -544,8 +548,10 @@ def mark_cleared(check: VendorCheck, *, on=None, bank_transaction=None, actor, r
                 matching.refuse_taken(bank_transaction)
             except matching.BankFeedError as exc:
                 raise VendorCheckError(str(exc)) from exc
-        if bank_transaction is not None and check_numbers.bank_line_used(bank_transaction):
-            raise VendorCheckError(LINE_USED)
+            if check_numbers.bank_line_used(bank_transaction):
+                raise VendorCheckError(LINE_USED)
+            if settle.pays_bills(bank_transaction):
+                raise VendorCheckError(settle.PAYS_BILL)
         event = VendorCheckEvent.objects.create(
             check_record=check,
             kind=VendorCheckEventKind.CLEARED,

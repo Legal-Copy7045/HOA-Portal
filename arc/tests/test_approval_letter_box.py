@@ -38,6 +38,8 @@ def _site(settings):
 
 def _decide(w, outcome=ArcState.APPROVED, **kw):
     req = test_arc.submitted(w)
+    if outcome == ArcState.DENIED:
+        kw.setdefault("citation", "Declaration § 9.3")
     decision = services.decide(req, outcome=outcome, actor=w["reviewer"], **kw)
     req.refresh_from_db()
     return req, decision

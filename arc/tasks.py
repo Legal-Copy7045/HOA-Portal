@@ -15,6 +15,7 @@ def arc_deemed_approvals(timestamp: int) -> int:
         close_sold_requests,
         lapse_unresubmitted,
         refer_short_requests,
+        settle_decisions,
         settle_returns,
     )
     from core.job_parts import Parts
@@ -29,6 +30,8 @@ def arc_deemed_approvals(timestamp: int) -> int:
     parts.run("sold_notices", home_sold)  # the same for an open violation notice
     # Owner 2026-12-14: one return vote sends it back (before deemed).
     parts.run("returns", settle_returns)
+    # Votes that already agree decide it, never the clock (#684).
+    parts.run("decisions", settle_decisions)
     done = parts.run("deemed", apply_deemed_approvals)
     parts.run("lapse", lapse_unresubmitted)
     parts.run("refer", refer_short_requests)

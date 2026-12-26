@@ -44,6 +44,7 @@ class Answer:
     kind: str = "signing"
     outcome: str = ""
     votes: list[tuple[str, str, str]] = field(default_factory=list)
+    replaced: str = ""  # a signing whose changed document was sent again (#685)
     code: str = ""  # a signing whose certificate the page offers (D-ONE-SHEET)
 
 
@@ -69,6 +70,7 @@ def _answer(signed: SignedDocument, by: str) -> Answer:
         title=envelope.title,
         completed_on=signed.created_at,
         signers=signers,
+        replaced=esign.replaced_words(envelope, unfinished=False),
         code="" if _executive(envelope) else envelope.ref,
     )
 

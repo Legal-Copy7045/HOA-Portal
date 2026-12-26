@@ -1,0 +1,7 @@
+# Catch-up part 46 (D-SWEEP-PART-46): #708 points 2, 4, 5 and 6, and #645.
+- feature: "A home's month whose charge was reversed can be charged again, and a home with no owner never holds up a month's close"
+  since: "0.196.0"
+  match: ["^unit:ledger/tests/test_catch_up_part46\\.py::"]
+- feature: "Month close asks only for late fees that can still be posted: a home that has paid since month end, or is on a payment plan, is dropped and said so; a post that adds nothing says so; a bank account left out of the books is named, never \"the books are not set up\""
+  since: "0.196.0"
+  match: ["^unit:ledger/tests/test_books\\.py::test_(a_home_that_paid_after|nothing_left_to_post|an_account_left_out)"]

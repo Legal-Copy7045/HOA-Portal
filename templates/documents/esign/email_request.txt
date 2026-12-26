@@ -3,7 +3,7 @@
 The board of {{ site }} asks you to sign a document: {{ envelope.title }} ({{ envelope.get_kind_display }}).
 {% if due %}Please sign by {{ due|date:"F j, Y" }}.
 {% endif %}
-To read and sign it, open this link and sign in. You will confirm it is you with your passkey or authenticator app:
+To read and sign it, open this link and sign in:
 {{ link }}
 
 If you would rather not sign, you can decline on the same page and tell us why.

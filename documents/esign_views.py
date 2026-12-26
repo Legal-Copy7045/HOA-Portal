@@ -592,6 +592,13 @@ def _signature_verify(request):
     except esign.EsignError as exc:
         messages.error(request, str(exc))
     envelope = (result.envelope if result else None) or by_ref
+    details = bool(envelope) and (
+        (result is not None and result.outcome == "genuine")
+        or esign.show_details(request.user, envelope)
+        # D-VERIFY-PUBLIC: a completed signing's title and signers are
+        # shown to anyone holding its code (as on the public page).
+        or (by_ref is not None and SignedDocument.objects.filter(envelope=by_ref).exists())
+    )
     return render(
         request,
         "documents/esign/verify.html",
@@ -600,18 +607,12 @@ def _signature_verify(request):
             "by_ref": by_ref,
             "looked_up": looked_up,
             "ref": ref[:20],
-            "details": bool(envelope)
-            and (
-                (result is not None and result.outcome == "genuine")
-                or esign.show_details(request.user, envelope)
-                # D-VERIFY-PUBLIC: a completed signing's title and signers are
-                # shown to anyone holding its code (as on the public page).
-                or (by_ref is not None and SignedDocument.objects.filter(envelope=by_ref).exists())
-            ),
+            "details": details,
             "by_ref_state": esign.state(by_ref) if by_ref else None,
             "by_ref_signed": SignedDocument.objects.filter(envelope=by_ref).first()
             if by_ref
             else None,
+            "replaced": esign.replaced_words(envelope) if details else "",
             "result_state": esign.state(result.envelope) if result and result.envelope else None,
             "max_mb": esign.VERIFY_MAX_BYTES // (1024 * 1024),
         },

@@ -925,3 +925,65 @@ def test_two_vendors_invoices_with_the_same_number_keep_both_files(w):
     )
     paths = [name for name, _data in docs] + [s["path"] for s in skipped]
     assert len(paths) == 2 and len(set(paths)) == 2
+
+
+# --- Late fees the close asks for are the ones it can post (issue 692) ----------------------------
+
+
+@pytest.fixture
+def late(w, settings, monkeypatch):
+    """Two homes late on October's dues at the month's end; today is November 20."""
+    from community import services as community
+
+    settings.LEDGER_LATE_FEES_ENABLED = True
+    for key, value in (
+        ("late_fee.cents", "2500"),
+        ("late_fee.grace_days", "10"),
+        ("dues.monthly_cents", "15000"),
+    ):
+        community.set_rule(key=key, value=value, citation="t", actor=SYSTEM)
+    ledger.post_monthly_assessments(year=2026, month=10, actor=SYSTEM)
+    monkeypatch.setattr(close.timezone, "localdate", lambda *a: datetime.date(2026, 11, 20))
+    return w
+
+
+def _pay(w, lot, day):
+    ledger.record_payment(
+        lot=lot, amount_cents=15000, received_on=day, method="check", actor=SYSTEM
+    )
+
+
+def _post_all(client, w):
+    client.force_login(w["board"])
+    return client.post(
+        reverse("books_action"), {"action": "post_late_fees", "period": OCT}, follow=True
+    ).content.decode()
+
+
+def test_a_home_that_paid_after_month_end_is_not_asked_for(late, client):
+    w = late
+    _pay(w, w["lot"], datetime.date(2026, 11, 9))
+    check = _check(close.evaluate_month(OCT), "late_fees")
+    assert [i.key for i in check.open_items] == [f"lot:{w['lot_b'].pk}"]
+    assert "1 home was late on October 31 and owes no late fee now" in check.note
+    assert "1 late fee posted." in _post_all(client, w)
+    assert not _check(close.evaluate_month(OCT), "late_fees").open_items
+    fees = LedgerEntry.objects.unscoped("t").filter(kind="late_fee")
+    assert [f.lot_id for f in fees] == [w["lot_b"].pk]
+
+
+def test_nothing_left_to_post_says_so_and_never_reads_as_done(late, client):
+    w = late
+    for lot in (w["lot"], w["lot_b"]):
+        _pay(w, lot, datetime.date(2026, 11, 9))
+    assert not _check(close.evaluate_month(OCT), "late_fees").open_items
+    page = _post_all(client, w)
+    assert "No late fee was posted" in page and "0 late fee" not in page
+
+
+def test_an_account_left_out_is_not_books_not_set_up(w, client):
+    BankConnection.objects.create(provider="file", display_name="New", created_by=w["board"])
+    client.force_login(w["board"])
+    page = client.get(reverse("books_close")).content.decode()
+    assert "Put this account in the books first" in page
+    assert "the books are not set up" not in page

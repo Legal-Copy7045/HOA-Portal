@@ -362,14 +362,16 @@ def test_dues_posted_early_are_not_listed_again_as_upcoming(w):
     assert [c.due_on for c in after] == [D(2027, 1, 1), D(2027, 2, 1), D(2027, 3, 1)]
 
 
-def test_reversed_early_assessment_is_listed_as_upcoming_again(w):
+def test_reversed_early_assessment_comes_again_only_by_hand(w):
+    """Until 0.189 it was listed as coming, though nothing would ever post it (#708)."""
     on = D(2026, 11, 26)
     services.post_monthly_assessments(year=2026, month=12, actor=w["manager"])
     with system_access("test"):
         entry = LedgerEntry.objects.get(lot=w["lot"], period="2026-12")
     services.reverse_entry(entry, reason="Posted by mistake", actor=w["board"])
     upcoming = services.upcoming_charges(0, lot_id=w["lot"].pk, on=on)
-    assert upcoming[0].due_on == D(2026, 12, 1)
+    assert upcoming[0].due_on == D(2027, 1, 1)
+    assert services.charge_month_again(entry, actor=w["board"]).period == "2026-12"
 
 
 def test_owner_ruling_prepaid_months_listed_unpaid_and_drawn_down_as_posted(client, w):

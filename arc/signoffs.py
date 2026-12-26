@@ -1133,10 +1133,16 @@ def answer_line(response: SignoffResponse) -> str:
 
 
 def recorded_answers(req: ArcRequest) -> list[SignoffResponse]:
-    """Every neighbor answer on the request, oldest first (decision letter)."""
+    """Every neighbor answer on the request, oldest first (decision letter): never one about
+    an earlier version of the project, when they were asked again about the changed one (#684)."""
     with system_access("signoff answers"):
         return list(
             SignoffResponse.objects.filter(signoff__arc_request=req)
+            .filter(
+                THIS_ROUND
+                | models.Q(ask_round__isnull=True, signoff__sent_at__isnull=True)
+                | models.Q(ask_round__isnull=True, created_at__gte=models.F("signoff__sent_at"))
+            )
             .exclude(signoff__state=SignoffState.WITHDRAWN)
             .order_by("created_at", "id")
         )

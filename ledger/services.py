@@ -307,7 +307,8 @@ def upcoming_charges(
                 lot_id=lot_id,
                 kind=EntryKind.ASSESSMENT,
                 period__gte=_period(year, month),
-                reversed_by__isnull=True,
+                # Also one that was reversed: it is charged again only by hand
+                # (``charge_month_again``).
             ).values_list("period", flat=True)
         )
     term = charge_term()
@@ -778,6 +779,126 @@ def uncharged_since_owner(lot, today: datetime.date | None = None) -> dict | Non
 
 
 @internal("ledger service")
+def refuse_new_fiscal_year_start(*, error=LedgerError) -> None:
+    """Budgets, closed years and the tax worksheet go by the year's number: once a budget is
+    adopted or a month closed, another start month would move them all to other months
+    (#708)."""
+    from ledger.books import periods
+    from ledger.models import Budget
+
+    with system_access("fiscal year start: is it in use"):
+        adopted = Budget.objects.filter(adopted_on__isnull=False).exists()
+    # Months and years closed with the imported history count too.
+    if adopted or any(periods.standing_closes(kind) for kind in periods.PeriodKind):
+        raise error(
+            "The month the fiscal year starts in can't change any more: a budget is adopted or "
+            "a month is closed, and they would move to other months."
+        )
+
+
+def _months_to_charge_again(lot, periods) -> dict[str, tuple[int, str, datetime.date]]:
+    """Of ``periods``, those whose charge on this home was reversed and not posted since:
+    what it is charged for the month today, the words for it and the first day it covers:
+    a whole month, or the first owner's days."""
+    from community import owned_homes
+    from ledger import go_live
+
+    out: dict[str, tuple[int, str, datetime.date]] = {}
+    with system_access("months whose charge was reversed"):
+        rows = LedgerEntry.objects.filter(
+            kind=EntryKind.ASSESSMENT, lot=lot, period__in=set(periods)
+        ).values_list("period", "reversed_by")
+        standing = {period for period, undone in rows if undone is None}
+        for period in {period for period, _undone in rows} - standing:
+            year, month = (int(x) for x in period.split("-"))
+            if go_live.period_before_first_charge(year, month):
+                continue  # paid outside the portal, as the monthly posting has it
+            first = datetime.date(year, month, 1)
+            amount, extra, start = dues_amount_for(year, month) or 0, "", first
+            if lot.pk not in owned_homes.owned_lot_ids(first):
+                start = first_owner_start(lot.pk, year, month) if _prorate_on() else None
+                if start is None:
+                    continue
+                amount, days, in_month = prorated_cents(amount, start)
+                extra = f" (Prorated: {days} of {in_month} days)"
+            if amount > 0:
+                words = f"{official_term().monthly_title(first)}{extra}"[:200]
+                out[period] = (amount, words, start)
+    return out
+
+
+def charge_again_choices(lot, entries) -> dict[int, int]:
+    """For the home's page: entry id -> cents, beside the last reversed charge of each month
+    that can be posted again."""
+    last = {
+        e.period: e.pk
+        for e in sorted(entries, key=lambda e: e.pk)
+        if e.kind == EntryKind.ASSESSMENT and e.period
+    }
+    months = _months_to_charge_again(lot, last) if last else {}
+    return {last[period]: cents for period, (cents, _words, _start) in months.items()}
+
+
+def charge_month_again(
+    entry: LedgerEntry, *, seen_cents: int | None = None, actor, request=None
+) -> LedgerEntry:
+    """Post a month's charge again on one home after it was reversed (#708), at the amount in
+    effect for that month now (``seen_cents``: what the page showed). Never by itself: a
+    reversal may be meant to stay. Dated today, so nobody is late for it the day it is
+    posted, on the account of whoever owned the home for that month."""
+    from ledger import accounts, allocation
+
+    _authorize(actor, "ledger.manage")
+    _refuse_own(actor, entry, "charge", request)
+    if entry.kind != EntryKind.ASSESSMENT or not entry.period:
+        raise LedgerError("Only a monthly charge is posted again this way.")
+    # No sale is recorded between finding whose month it was and posting it.
+    with accounts.no_sale_meanwhile(entry.lot_id):
+        allocation.lock_lot(entry.lot_id)
+        choice = _months_to_charge_again(entry.lot, [entry.period]).get(entry.period)
+        if choice is None:
+            raise LedgerError("This month is already charged, or this home isn't charged for it.")
+        cents, words, start = choice
+        if seen_cents is not None and seen_cents != cents:
+            raise LedgerError("The amount for this month has changed. Check it and try again.")
+        due = start.replace(day=max(start.day, min(rule("dues.due_day") or 1, 28)))
+        with system_access("months whose charge was reversed"):
+            charges = LedgerEntry.objects.filter(
+                kind=EntryKind.ASSESSMENT, lot_id=entry.lot_id, period=entry.period
+            )
+            before = charges.count()
+            # Whose month it was by the sales on record now: a charge moved to the buyer by
+            # a sale recorded late never goes back to the seller.
+            account_id = accounts.account_on(entry.lot_id, due)
+            new = LedgerEntry(
+                lot=entry.lot,
+                account_id=account_id,
+                posted_on=max(due, entry.posted_on, timezone.localdate()),
+                kind=EntryKind.ASSESSMENT,
+                amount_cents=cents,
+                period=entry.period,
+                again=before,
+                description=words,
+                posted_by=_user(actor),
+            )
+            # A month nobody's account covers stays on none: never today's owner's.
+            new._no_account = account_id is None
+            new.save()
+        record_event(
+            "ledger.assessment_charged_again",
+            actor=_user(actor),
+            request=request,
+            target=new,
+            metadata={
+                "lot_id": entry.lot_id,
+                "period": entry.period,
+                "amount_cents": cents,
+                "instead_of": entry.pk,
+            },
+        )
+    return new
+
+
 def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> int:
     _authorize(actor, "ledger.manage")
     # G3 (owner 2026-12-21): nothing is posted for a month before the

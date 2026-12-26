@@ -201,7 +201,7 @@ class PermitDecisionForm(forms.Form):
         max_length=200,
         required=False,
         label="Governing section (needed to deny)",
-        help_text="E.g. Declaration §9.3. Not needed to confirm the permit.",
+        help_text="E.g. Declaration Article VI. Not needed to confirm the permit.",
     )
 
 
@@ -262,7 +262,7 @@ class DecisionForm(forms.Form):
         max_length=200,
         required=False,
         label="Governing section (needed to deny)",
-        help_text="E.g. Declaration §9.3. Not needed to approve.",
+        help_text="E.g. Declaration Article VI. Not needed to approve.",
     )
     affects_neighbors = forms.BooleanField(
         required=False,
@@ -361,7 +361,7 @@ class AppealForm(forms.Form):
         ),
     )
     citation = forms.CharField(
-        max_length=200, required=False, help_text="Governing section, e.g. Declaration §9.3"
+        max_length=200, required=False, help_text="Governing section, e.g. Declaration Article VI"
     )
     at_meeting = forms.CharField(
         max_length=200,
@@ -889,8 +889,8 @@ def arc_decide(request, pk, kind):
         # 0.108 review BUG-002: the vote already returned it to the owner.
         messages.success(
             request,
-            "Returned to the owner to upload the township permit. Another committee "
-            "member confirms it once it is in.",
+            "Returned to the owner to upload the township permit. A committee member "
+            "checks it once it is in.",
         )
     else:
         messages.success(

@@ -35,10 +35,12 @@ import contextlib
 import datetime
 import functools
 import hashlib
+import logging
 import re
 from collections.abc import Callable
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.db.models import Max, Q
@@ -127,6 +129,9 @@ def _fresh(request) -> bool:
 
 
 SIGNING_CHECK: Callable[[object], bool] = _fresh
+
+
+log = logging.getLogger(__name__)
 
 
 def _items():
@@ -1943,17 +1948,13 @@ def sign(decision, *, approve: bool, fresh: bool = False, note: str = "", actor,
             raise AgendaError("This written consent is closed.")
         if decision.closes_at and timezone.now() >= decision.closes_at:
             raise AgendaError("This written consent has passed its deadline.")
-        if me is None or me.pk not in decision.eligible:
+        if me is None or me.pk not in asked(decision):
             if me is not None and me.pk in decision.excluded:
                 raise AgendaError("This is your own matter: you abstain and are not counted.")
             raise AgendaError("Only the board members asked can sign.")
         if me.pk not in {p.pk for p in serving_people()}:
             raise AgendaError("Only serving board members can sign.")
-        if (
-            BoardVote.objects.unscoped("sign: board votes")
-            .filter(decision=decision, person=me)
-            .exists()
-        ):
+        if me.pk in _signed(decision):
             raise AgendaError("You have already signed.")
         choice = VoteChoice.APPROVE if approve else VoteChoice.OBJECT
         BoardVote.objects.unscoped("sign: board votes").create(
@@ -1979,8 +1980,77 @@ def sign(decision, *, approve: bool, fresh: bool = False, note: str = "", actor,
     return item
 
 
+def _kept(ids) -> dict[int, int]:
+    """{person: the record it is now}: itself, or the one it was merged into."""
+    ids = list(ids)
+    with system_access("agenda: merged records of board members"):
+        into = dict(
+            Person.objects.filter(pk__in=ids, merged_into__isnull=False).values_list(
+                "pk", "merged_into_id"
+            )
+        )
+    return {pk: into.get(pk, pk) for pk in ids}
+
+
+def _signed(decision) -> set[int]:
+    """Who answered the written consent, by the record each has now."""
+    ids = (
+        BoardVote.objects.unscoped("written consent: who answered")
+        .filter(decision=decision)
+        .values_list("person_id", flat=True)
+    )
+    return set(_kept(ids).values())
+
+
+def asked(decision) -> list[int]:
+    """Whose signatures a written consent takes (#680). The list is fixed when it is sent,
+    and a merged record's place is the kept one's. A unanimous one needs every director in
+    office when it takes effect (15 Pa.C.S. § 5727(b)), so while it is open someone seated
+    since is asked too, and someone who left without signing no longer is. A board member
+    whose own matter it is stays left out (D65)."""
+    if decision.path != DecisionPath.CONSENT:
+        return list(decision.eligible)
+    now = _kept(decision.eligible)
+    ids = list(dict.fromkeys(now.values()))
+    signed = _signed(decision)
+    if decision.rule != MAJORITY:
+        if BoardDecisionResult.objects.filter(decision=decision).exists():
+            return ids + sorted(signed - set(ids))
+        serving = serving_people()
+        seated = {p.pk for p in serving}
+        ids = [pk for pk in ids if pk in seated or pk in signed]
+        # Someone seated since who signed and left stays too, so that their approval
+        # never stands in for one still missing.
+        ids += sorted(signed - set(ids))
+        left_out = set(_kept(decision.excluded).values())
+        # In initial setup mode the list stays as sent (owner 2026-11-30).
+        ids += [
+            p.pk
+            for p in serving
+            if not decision.setup_seated
+            and p.pk not in ids
+            and p.pk not in left_out
+            and not _is_own(p, decision.item)
+        ]
+    return ids
+
+
+def _one_each(answers) -> list:
+    """The row of one answer per person from [(person id, choice, row)]: two records merged
+    since both signed are one director, and an objection on either stands."""
+    now = _kept(person_id for person_id, _choice, _row in answers)
+    kept: dict = {}
+    for person_id, choice, row in answers:
+        pk = now[person_id]
+        if pk not in kept or choice == VoteChoice.OBJECT:
+            kept[pk] = row
+    return list(kept.values())
+
+
 def tally(decision) -> dict:
     votes = list(BoardVote.objects.unscoped("tally: board votes").filter(decision=decision))
+    if decision.path == DecisionPath.CONSENT and len(votes) > 1:
+        votes = _one_each([(v.person_id, v.choice, v) for v in votes])
     count = {c: sum(1 for v in votes if v.choice == c) for c in VoteChoice.values}
     return {
         "votes": votes,
@@ -1990,15 +2060,30 @@ def tally(decision) -> dict:
         "absent": count["absent"],
         "not_voting": count["novote"],
         "excluded": len(decision.excluded),
-        "eligible": len(decision.eligible),
+        "eligible": len(asked(decision)),
         "setup_note": setup_note(decision),
     }
 
 
 def approvals_needed(decision, approvals: int) -> int:
     """How many more approvals a written consent needs to pass."""
-    n = len(decision.eligible)
-    return max((n // 2 + 1 if decision.rule == MAJORITY else n) - approvals, 0)
+    n = len(asked(decision))
+    if decision.rule == MAJORITY:
+        return max(n // 2 + 1 - approvals, 0)
+    return max(n - approvals, _short_of_first_asked(decision), 0)
+
+
+def _short_of_first_asked(decision) -> int:
+    """How many approvals a unanimous written consent lacks from a majority of the directors
+    it was sent to. Whoever left is no longer asked, so without this one member could end the
+    others' seats and have it adopted on their own approval (0.196.0 review EXP-001)."""
+    first = set(_kept(decision.eligible).values())
+    approved = _kept(
+        BoardVote.objects.unscoped("written consent: who approved it")
+        .filter(decision=decision, choice=VoteChoice.APPROVE)
+        .values_list("person_id", flat=True)
+    )
+    return len(first) // 2 + 1 - len(first & set(approved.values()))
 
 
 def consent_signers(decision, votes, me=None, gone=None) -> list[dict]:
@@ -2006,13 +2091,17 @@ def consent_signers(decision, votes, me=None, gone=None) -> list[dict]:
     member's row says only "Signed"; it is not a secret (the counts beside it
     can show it, and an open unanimous consent has only approvals). ``gone``:
     ``unreachable_signers``, when the caller has it already."""
-    answered = {v.person_id: v for v in votes}
+    now = _kept(v.person_id for v in votes)
+    answered = {now[v.person_id]: v for v in votes}
     gone = {p.pk for p in (unreachable_signers(decision) if gone is None else gone)}
-    asked = list(decision.eligible) + list(decision.excluded)
+    signers = asked(decision)
     with system_access("agenda: names of consent signers"):
-        names = {p.pk: p.display_name for p in Person.objects.filter(pk__in=asked)}
+        names = {
+            p.pk: p.display_name
+            for p in Person.objects.filter(pk__in=signers + list(decision.excluded))
+        }
     rows = []
-    for pk in decision.eligible:
+    for pk in signers:
         vote = answered.get(pk)
         mine = me is not None and me.pk == pk
         if vote is not None:
@@ -2049,17 +2138,18 @@ def open_consent_counts(items) -> dict[int, dict]:
     if not decisions:
         return {}
     chosen: dict[int, list] = {}
-    for decision_id, choice in (
+    for decision_id, person_id, choice in (
         BoardVote.objects.unscoped("agenda list: consent counts")
         .filter(decision__in=[d.pk for d in decisions.values()])
-        .values_list("decision_id", "choice")
+        .values_list("decision_id", "person_id", "choice")
     ):
-        chosen.setdefault(decision_id, []).append(choice)
+        chosen.setdefault(decision_id, []).append((person_id, choice, choice))
+    counted = {pk: _one_each(answers) for pk, answers in chosen.items()}
     return {
         item_id: {
-            "approvals": chosen.get(d.pk, []).count(VoteChoice.APPROVE),
-            "objections": chosen.get(d.pk, []).count(VoteChoice.OBJECT),
-            "eligible": len(d.eligible),
+            "approvals": counted.get(d.pk, []).count(VoteChoice.APPROVE),
+            "objections": counted.get(d.pk, []).count(VoteChoice.OBJECT),
+            "eligible": len(asked(d)),
             "closes_at": d.closes_at,
         }
         for item_id, d in decisions.items()
@@ -2077,7 +2167,7 @@ def _evaluate_consent(decision, actor, request) -> None:
     else:
         if t["objections"]:
             _close(decision, DecisionOutcome.LAPSED, "objection", actor, request)
-        elif t["approvals"] == n:
+        elif t["approvals"] >= n and _short_of_first_asked(decision) <= 0:
             _close(decision, DecisionOutcome.ADOPTED, "signature", actor, request)
 
 
@@ -2099,17 +2189,9 @@ def send_reminders(now=None) -> int:
         closes_at__lte=now + datetime.timedelta(hours=REMINDER_HOURS),
         reminder__isnull=True,
     ):
-        voted = set(
-            BoardVote.objects.unscoped("send reminders: board votes")
-            .filter(decision=decision)
-            .values_list("person_id", flat=True)
-        )
-        gone = {p.pk for p in unreachable_signers(decision)}
-        waiting = [
-            p
-            for p in serving_people()
-            if p.pk in decision.eligible and p.pk not in voted and p.pk not in gone
-        ]
+        voted = _signed(decision)
+        may_sign = set(asked(decision)) - voted - {p.pk for p in unreachable_signers(decision)}
+        waiting = [p for p in serving_people() if p.pk in may_sign]
         with transaction.atomic():
             BoardDecisionReminder.objects.create(decision=decision, people=len(waiting))
             t = tally(decision)
@@ -2136,19 +2218,60 @@ def send_reminders(now=None) -> int:
     return sent
 
 
+def ask_new_director(person) -> int:
+    """Someone joined the board while a unanimous written consent is open: it needs their
+    signature too (#680), so they are emailed as the others were."""
+    sent = 0
+    for decision in BoardDecision.objects.filter(
+        path=DecisionPath.CONSENT, result__isnull=True, closes_at__gt=timezone.now()
+    ).exclude(rule=MAJORITY):
+        if person.pk not in asked(decision) or person.pk in _signed(decision):
+            continue
+        if person.pk in _kept(decision.eligible).values():
+            continue  # asked when it was sent
+        item = decision.item
+        _board_mail(
+            [_email(person)],
+            item,
+            subject=f"your answer is needed: {subject_name(item)}",
+            happened=(
+                f"The board was asked to approve {email_name(item)} in writing before you "
+                "joined it. Every director in office must agree, so your answer is needed too."
+            ),
+            outcome=f"It closes on {_when(decision.closes_at)}.",
+            todo=f"Approve or object on the item's page by {_when(decision.closes_at)}.",
+        )
+        sent += 1
+    return sent
+
+
+def ask_new_directors() -> int:
+    """Each morning: whoever's seat, recorded ahead, starts today (one recorded today was
+    asked then)."""
+    from community.models import BoardSeat
+
+    today = timezone.localdate()
+    midnight = timezone.make_aware(datetime.datetime.combine(today, datetime.time()))
+    with system_access("written consents: seats that start today"):
+        people = [
+            s.person
+            for s in BoardSeat.objects.active(today)
+            .filter(term_start=today, created_at__lt=midnight)
+            .select_related("person")
+        ]
+    return sum(ask_new_director(p) for p in people)
+
+
 def unreachable_signers(decision) -> list:
     """The board members asked to sign who have not and no longer can: they became a party
-    to the item since it opened (D65: recusal is a test of today) or no longer serve. Their
-    signature can never come (0.118.0 review BUG-006, catch-up #304)."""
+    to the item since it opened (D65: recusal is a test of today) or no longer serve (a
+    unanimous consent no longer asks those, ``asked``). Their signature can never come
+    (0.118.0 review BUG-006, catch-up #304)."""
     from community.models import Person
 
-    signed = set(
-        BoardVote.objects.unscoped("unreachable: board votes")
-        .filter(decision=decision)
-        .values_list("person_id", flat=True)
-    )
+    signed = _signed(decision)
     serving = {p.pk for p in serving_people()}
-    waiting = [pk for pk in decision.eligible if pk not in signed]
+    waiting = [pk for pk in asked(decision) if pk not in signed]
     if not waiting:
         return []
     item = decision.item
@@ -2168,7 +2291,10 @@ def consent_unreachable(decision) -> bool:
         return False
     stuck = unreachable_signers(decision)
     if not stuck:
-        return False
+        # Everyone still in office may sign, yet too few of those first asked are left.
+        first = set(_kept(decision.eligible).values())
+        can_count = first & set(asked(decision))
+        return decision.rule != MAJORITY and len(can_count) < len(first) // 2 + 1
     t = tally(decision)
     could = t["approvals"] + (t["eligible"] - len(t["votes"]) - len(stuck))
     if decision.rule == MAJORITY:
@@ -2193,23 +2319,46 @@ def consent_to_meeting(item, *, actor, request=None) -> AgendaItem:
                 "Every signature this written consent needs can still come: wait for it or "
                 "its deadline."
             )
-        _close(decision, DecisionOutcome.LAPSED, "unreachable", actor, request)
+        how = "unreachable" if unreachable_signers(decision) else "too_few_left"
+        _close(decision, DecisionOutcome.LAPSED, how, actor, request)
     item.refresh_from_db()
     return item
 
 
+def _lock_item(decision) -> None:
+    AgendaItem.objects.unscoped(
+        "locks the board decision's item while the deadline task closes its written consent"
+    ).select_for_update().filter(pk=decision.item_id).first()
+
+
 def close_due(now=None) -> int:
     """Close every written consent past its deadline (the periodic task,
-    as SYSTEM): without the approvals it needs, it lapses."""
+    as SYSTEM): without the approvals it needs, it lapses. Before that, one
+    whose last missing signer left the board is adopted (#680)."""
     now = now or timezone.now()
     closed = 0
+    for decision in BoardDecision.objects.filter(
+        path=DecisionPath.CONSENT, result__isnull=True, closes_at__gt=now
+    ).select_related("item"):
+        try:
+            with transaction.atomic():
+                _lock_item(decision)
+                if BoardDecisionResult.objects.filter(decision=decision).exists():
+                    continue
+                _evaluate_consent(decision, SYSTEM, None)
+                closed += BoardDecisionResult.objects.filter(decision=decision).exists()
+        except (ValueError, PermissionDenied) as exc:  # never stops the other consents
+            log.warning(
+                "agenda.consent_stays_open",
+                extra={"decision_id": decision.pk, "exc_type": type(exc).__name__},
+            )
+        except Exception:
+            log.exception("written consent %s stays open", decision.pk)
     for decision in BoardDecision.objects.filter(
         path=DecisionPath.CONSENT, result__isnull=True, closes_at__lte=now
     ).select_related("item"):
         with transaction.atomic():
-            AgendaItem.objects.unscoped("lock").select_for_update().filter(
-                pk=decision.item_id
-            ).first()
+            _lock_item(decision)
             if BoardDecisionResult.objects.filter(decision=decision).exists():
                 continue
             _close(decision, DecisionOutcome.LAPSED, "deadline", SYSTEM, None)
@@ -2397,13 +2546,31 @@ def adoption_day(decision, decided_at=None) -> datetime.date:
     return timezone.localdate(moment)
 
 
+def _last_approver(decision):
+    """Who approved it last and may still record a resolution."""
+    votes = (
+        BoardVote.objects.unscoped("written consent: who approved it last")
+        .filter(decision=decision, choice=VoteChoice.APPROVE)
+        .select_related("recorded_by")
+        .order_by("-pk")
+    )
+    for vote in votes:
+        if can(vote.recorded_by, "resolution.record"):
+            return vote.recorded_by
+    raise AgendaError("Nobody who approved this consent can record it.")
+
+
 def _close(decision, outcome, how, actor, request, *, apply_source: bool = True) -> None:
     """Record the outcome. ``apply_source=False`` (0.90.0): the board
     adopted sending the question to an owner vote, not the matter itself,
     so the source's adoption point is not applied."""
     item = decision.item
-    resolution, executive_number = None, ""
+    resolution, executive_number, recorder = None, "", actor
     if outcome == DecisionOutcome.ADOPTED:
+        if actor is SYSTEM:
+            # The last signer left, so nobody pressed anything: it is recorded, and its
+            # source applied, under the last board member who approved it (#680, SIR-501).
+            recorder = _last_approver(decision)
         decided_on = adoption_day(decision)
         if item.private:
             executive_number = _executive_number(decided_on.year)
@@ -2426,7 +2593,7 @@ def _close(decision, outcome, how, actor, request, *, apply_source: bool = True)
                 abstentions=t["abstentions"] + t["excluded"],
                 meeting=decision.meeting,
                 citation=_citation(decision),
-                actor=actor,
+                actor=recorder,
                 request=request,
             )
     _result(decision, outcome, how, actor, resolution, executive_number)
@@ -2470,7 +2637,7 @@ def _close(decision, outcome, how, actor, request, *, apply_source: bool = True)
             from core import fresh_resume
 
             earlier = fresh_resume.refused(request)
-            _apply(item, resolution, actor, request)
+            _apply(item, resolution, recorder, request)
             if not earlier:
                 # The decision is recorded. A source that wants a fresh check
                 # keeps "Not yet applied" and its Apply again; the vote's own
@@ -2578,6 +2745,8 @@ def _why(decision, how) -> str:
             "a board member asked to sign can no longer sign "
             "(now their own matter, or off the board)"
         )
+    if how == "too_few_left":
+        return "too few of the directors first asked are left"
     if how == "objection" and decision.rule == MAJORITY:
         return "a majority of the board can no longer approve it"
     if how == "objection":
@@ -2624,7 +2793,6 @@ def _apply(item, resolution, actor, request) -> None:
     if source is None or obj is None:
         _set_state(item, AgendaState.RECORDED)
         return
-    from django.core.exceptions import PermissionDenied
 
     base = item.outcome_note.split(". Not yet applied")[0]
     import inspect
@@ -2681,10 +2849,8 @@ def awaiting_signature(user) -> list:
         path=DecisionPath.CONSENT, result__isnull=True, closes_at__gt=timezone.now()
     ).select_related("item"):
         if (
-            me.pk in d.eligible
-            and not BoardVote.objects.unscoped("awaiting signature: board votes")
-            .filter(decision=d, person=me)
-            .exists()
+            me.pk in asked(d)
+            and me.pk not in _signed(d)
             # Now their own matter (D65): sign() refuses, so nothing asks them.
             and not _is_own(me, d.item)
         ):
@@ -2693,6 +2859,25 @@ def awaiting_signature(user) -> list:
 
 
 # --- A meeting's agenda ------------------------------------------------------------------------
+
+
+def close_source_items(key: str, object_id: int, note: str) -> None:
+    """The record's own step was finished outside the agenda: its open items are noted, so
+    nothing asks the board for it again, also one the board voted on that was never applied.
+    One being voted on now is left."""
+    for item in _items().filter(
+        source_key=key,
+        source_id=object_id,
+        state__in=(
+            AgendaState.PROPOSED,
+            AgendaState.SENT,
+            AgendaState.ADOPTED,
+            AgendaState.FAILED,
+            AgendaState.LAPSED,
+        ),
+    ):
+        if _open_consent(item) is None:
+            _set_state(item, AgendaState.NOTED, note)
 
 
 def meeting_items(meeting) -> list[AgendaItem]:
@@ -2911,17 +3096,25 @@ def save_minutes_notes(
 def _vote_rows(decision) -> list[dict]:
     names = {}
     with system_access("agenda: names of voters"):
-        for p in Person.objects.filter(pk__in=list(decision.eligible) + list(decision.excluded)):
+        # Also someone seated while a written consent was open, who signed it too (#680).
+        voted = BoardVote.objects.unscoped("vote rows: who voted").filter(decision=decision)
+        for p in Person.objects.filter(
+            Q(pk__in=list(decision.eligible) + list(decision.excluded))
+            | Q(pk__in=voted.values("person_id"))
+        ):
             names[p.pk] = p.display_name
     from governance.models import LiveBallot
 
     # Guided meeting (D-LIVE): votes the chair recorded for a member present
     # by phone are marked so in the minutes.
-    by_phone = set(
-        LiveBallot.objects.unscoped("vote rows: live ballots")
-        .filter(decision=decision, how="recorded")
-        .values_list("person_id", flat=True)
-    )
+    # Not one who then voted on their own device: the last vote counts (#681).
+    last = {
+        b.person_id: b.how
+        for b in LiveBallot.objects.unscoped("vote rows: live ballots")
+        .filter(decision=decision)
+        .order_by("cast_at", "pk")
+    }
+    by_phone = {pk for pk, how in last.items() if how == "recorded"}
     rows = [
         {
             "name": names.get(v.person_id, ""),
@@ -3005,7 +3198,7 @@ def unmarked_before(meeting):
 
     return (
         Meeting.objects.filter(
-            kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE],
+            kind=MeetingKind.BOARD,
             status=MeetingStatus.SCHEDULED,
             live__isnull=True,
             starts_at__lt=min(live_meeting.held_at(meeting), timezone.now()),
@@ -3020,12 +3213,17 @@ def actions_without_meeting(meeting) -> list[AgendaItem]:
     """Items adopted by written consent since the previous board meeting, up
     to this one's start: listed in this meeting's minutes. Both are when the
     meetings were held, so one held on another day than planned neither misses
-    nor repeats any, also when it was held after a later one."""
+    nor repeats any, also when it was held after a later one. Executive sessions have
+    none and don't count as the previous meeting: owners never read theirs (#680). Nor do
+    an owners' or a committee's meeting."""
     from governance import live_meeting
+
+    if meeting.kind != MeetingKind.BOARD:
+        return []
 
     until = live_meeting.held_at(meeting)
     since = (
-        Meeting.objects.filter(kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE])
+        Meeting.objects.filter(kind=MeetingKind.BOARD)
         .exclude(status=MeetingStatus.CANCELLED)
         .exclude(pk=meeting.pk)
         # Planned earlier but not held yet: it is still to come, not the one before.
@@ -3200,7 +3398,7 @@ def publication_content(meeting) -> dict:
         r for r in numbered(meeting, board=False, items=items) if r["item"] is not None
     ]
     notes = MeetingMinutesNotes.objects.filter(meeting=meeting).first()
-    when = timezone.localtime(meeting.starts_at)
+    when = timezone.localtime(_held_at(meeting))
     rows, resolutions = [], []
     for row in numbered_rows:
         position, item = row["n"], row["item"]
@@ -3265,6 +3463,12 @@ def publication_content(meeting) -> dict:
         "notes": notes.public_notes if notes else "",
         "resolutions": resolutions,
     }
+
+
+def _held_at(meeting) -> datetime.datetime:
+    from governance import live_meeting
+
+    return live_meeting.held_at(meeting)
 
 
 def _public_outcome_resolutions(meeting, content, actor, request) -> None:
@@ -3599,7 +3803,7 @@ def publish(
         if approved is not None:
             content["board"], minutes_text = [], approved
         _public_outcome_resolutions(meeting, content, actor, request)
-        when = timezone.localtime(meeting.starts_at)
+        when = timezone.localtime(_held_at(meeting))
         if approved is not None:
             document = _approved_file_back(meeting, earlier.document, actor, request)
         else:

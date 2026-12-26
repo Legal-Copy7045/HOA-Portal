@@ -864,7 +864,7 @@ def _ask_ready(envelope, already: set[int]) -> None:
     if not st.is_open:
         return
     for s in st.slots:
-        if s.status != READY or s.slot.pk in already:
+        if s.status != READY or s.slot.pk in already or left(s.slot):
             continue
         _mail(
             [s.slot.user.email],
@@ -922,6 +922,11 @@ def _office_at_signing(slot) -> str:
     if slot.committee_id:
         return f"{slot.committee.name} member"[:60]
     return "Member"
+
+
+def left(slot) -> bool:
+    """Whether this signer can no longer sign: their role that let them has ended (#685)."""
+    return not policy.can(slot.user, "esign.sign")
 
 
 def signing_as(slot) -> capacity.Capacity:
@@ -1221,7 +1226,8 @@ def remind(envelope: SignatureEnvelope, *, actor, request=None) -> int:
         last = max((e.at for e in st.events if e.kind == EventKind.REMINDED), default=None)
         if actor is not SYSTEM and last and timezone.now() - last < MANUAL_REMINDER_GAP:
             raise EsignError("A reminder went out less than an hour ago.")
-        ready = [s for s in st.slots if s.status == READY]
+        # Never someone who can no longer sign: whoever sent it is told on My items.
+        ready = [s for s in st.slots if s.status == READY and not left(s.slot)]
         if not ready:
             return 0
         SignatureEvent.objects.create(
@@ -1418,8 +1424,8 @@ def _certificate(
         p.append(
             (
                 "normal",
-                # Later, the name signed under, whatever the person is called now.
-                f"{n}. **{plain(e.typed_name if record else s.slot.person.display_name)}** · "
+                # The name signed under, whatever the person is called now (#685).
+                f"{n}. **{plain(e.typed_name or s.slot.person.display_name)}** · "
                 f"{plain(e.office_label)}",
             )
         )
@@ -1836,7 +1842,22 @@ def my_items(user) -> list:
         for envelope in SignatureEnvelope.objects.filter(created_by=user).exclude(
             pk__in=ended.values("envelope_id")
         ):
-            if state(envelope).status == DECLINED:
+            st = state(envelope)
+            gone = [
+                s.slot.person.display_name for s in st.slots if s.status == READY and left(s.slot)
+            ]
+            if st.status == OPEN and gone:
+                out.append(
+                    Item(
+                        "Signatures",
+                        f"Can't be signed: {envelope.title}",
+                        f"{', '.join(gone)} can no longer sign: replace them or cancel",
+                        reverse("signature_detail", args=[envelope.pk]),
+                        "warning",
+                        icon="pencil",
+                    )
+                )
+            if st.status == DECLINED:
                 out.append(
                     Item(
                         "Signatures",
@@ -2118,6 +2139,27 @@ def _compare(data: bytes, seen) -> Verification:
     return Verification("unknown", pages=seen.pages)
 
 
+def replaced_words(envelope: SignatureEnvelope, *, unfinished: bool = True) -> str:
+    """What Verify says of a signing whose document was changed and sent again (#685), or "".
+    ``unfinished``: also while the changed one waits for signatures, which the public page
+    never tells (D-VERIFY-PUBLIC)."""
+    newer, following = None, envelope
+    while following is not None:  # a correction may itself have been corrected (SIR-504)
+        following = SignatureEnvelope.objects.filter(supersedes=following).order_by("-pk").first()
+        if following is None or state(following).status == CANCELLED:
+            continue
+        if unfinished or SignedDocument.objects.filter(envelope=following).exists():
+            newer = following  # publicly, the newest one that is signed
+    if newer is None:
+        return ""
+    signed = SignedDocument.objects.filter(envelope=newer).first()
+    if signed is None:
+        day = timezone.localtime(newer.created_at)
+        return f"A changed version was sent for signatures on {day:%B} {day.day}, {day.year}."
+    day = timezone.localtime(signed.created_at)
+    return f"Replaced by a newer version, signed by {day:%B} {day.day}, {day.year}."
+
+
 def verify_ref(ref: str, *, actor, request=None) -> SignatureEnvelope | None:
     policy.require(actor, "esign.verify")
     ref = (ref or "").strip().upper()
@@ -2126,6 +2168,11 @@ def verify_ref(ref: str, *, actor, request=None) -> SignatureEnvelope | None:
     if not _rate_ok(actor):
         raise EsignError("Too many checks in the last hour. Try again later.")
     envelope = SignatureEnvelope.objects.filter(ref=ref).first()
+    if envelope is not None and not may_open(actor, envelope):
+        from documents.public_verify import _executive
+
+        if _executive(envelope):
+            envelope = None  # as the public page answers someone who only has the code (#685)
     record_event(
         "esign.verified",
         actor=actor,

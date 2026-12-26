@@ -113,7 +113,7 @@ def test_owner_allowance_holds_under_parallel_uploads(client, w, monkeypatch):
     for i in range(views.OWNER_FIX_PHOTOS_MAX):
         attach(w["v"], png(f"a{i}.png"), actor=w["owner"], label=views.OWNER_FIX_LABEL)
     # A request that read the count before the others committed.
-    monkeypatch.setattr(views, "_owner_photo_room", lambda v: views.OWNER_FIX_PHOTOS_MAX)
+    monkeypatch.setattr(views, "_owner_photo_room", lambda *a, **kw: views.OWNER_FIX_PHOTOS_MAX)
     client.force_login(w["owner"])
     client.post(
         reverse("violation_photo", args=[w["v"].pk]),

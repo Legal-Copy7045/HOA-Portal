@@ -229,10 +229,10 @@ def messages_for(kind: str, obj, user):
         rows = list(qs)
     if acc.read_internal or kind != "violation":
         return rows
-    return [m for m in rows if _in_owners_era(obj.lot_id, m.created_at, user)]
+    return [m for m in rows if in_owners_era(obj.lot_id, m.created_at, user)]
 
 
-def _in_owners_era(lot_id, at, user) -> bool:
+def in_owners_era(lot_id, at, user) -> bool:
     """A buyer reads a notice that carried over from the seller, but not the
     seller's earlier messages on it (CodeRabbit sweep; security review
     2026-11 A4): only what came once their ownership began, the sale day
@@ -263,9 +263,6 @@ def _in_owners_era(lot_id, at, user) -> bool:
         if day == end and moment is not None and at < moment:
             return True
     return False
-
-
-in_owners_era = _in_owners_era  # for the item's own page (compliance: steps and files)
 
 
 def post(kind: str, obj, *, body: str, internal: bool = False, actor, request=None):

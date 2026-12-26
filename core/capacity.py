@@ -183,11 +183,12 @@ def board_member(person, on: datetime.date | None = None) -> Capacity | None:
     return None
 
 
-def board_offices(person_ids, on: datetime.date) -> dict[int, str]:
+def board_offices(person_ids, on: datetime.date, *, acted: bool = False) -> dict[int, str]:
     """Each person's place on the board on ``on``, in words and without the
     association's name: the office or offices held that day ("President",
     "Secretary and Treasurer"), else "Director" for a board seat, else "Board
-    member" when the portal holds neither for that day."""
+    member" when the portal holds neither for that day. ``acted``: they voted or signed that
+    day, so for someone who left the board later the same day it is what ended then (#680)."""
     from community.models import BoardSeat, OfficeHolding
     from core.scoping import system_access
 
@@ -205,6 +206,17 @@ def board_offices(person_ids, on: datetime.date) -> dict[int, str]:
             .filter(person_id__in=ids)
             .values_list("person_id", flat=True)
         )
+        left = ids - set(held) - seated if acted else set()
+        if left:
+            for pk, code in OfficeHolding.objects.filter(
+                person_id__in=left, end_date=on
+            ).values_list("person_id", "office"):
+                held.setdefault(pk, []).append(code)
+            seated |= set(
+                BoardSeat.objects.filter(person_id__in=left, ended_on=on).values_list(
+                    "person_id", flat=True
+                )
+            )
     return {
         pk: _held(held[pk]) if pk in held else "Director" if pk in seated else "Board member"
         for pk in ids

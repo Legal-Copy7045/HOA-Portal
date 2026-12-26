@@ -234,6 +234,12 @@ def thread_results(kind: str, subjects, user, q: str, *, title, limit: int = LIM
             continue
         if message.pk in discarded and not allowed.read_internal:
             continue
+        if (
+            kind == "violation"
+            and not allowed.read_internal
+            and not threads.in_owners_era(obj.lot_id, message.created_at, user)
+        ):
+            continue  # an earlier or later owner's, as on the notice's page (#703)
         out.append(
             Result(
                 title=title(obj),

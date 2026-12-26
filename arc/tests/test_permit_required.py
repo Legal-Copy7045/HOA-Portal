@@ -267,7 +267,7 @@ def test_full_approval_is_refused_without_the_permit_and_allowed_with_it(w, kind
 def test_pending_permit_deny_and_send_back_stay_open_without_the_permit(w, kinds):
     for outcome, kw in (
         (ArcState.APPROVED_PENDING_PERMIT, {"conditions": "Fence permit"}),
-        (ArcState.DENIED, {"reasons": "Too tall"}),
+        (ArcState.DENIED, {"reasons": "Too tall", "citation": "Declaration § 9.3"}),
         (services.SEND_BACK, {"reasons": "Show the plot plan"}),
     ):
         req = _req(w, ["Fence"])
@@ -310,7 +310,13 @@ def test_matching_votes_work_as_today_with_the_permit_on_file(w, kinds):
 
 def test_an_appeal_cannot_approve_while_a_required_permit_is_missing(w, kinds):
     req = _req(w, ["Fence"])
-    services.decide(req, outcome=ArcState.DENIED, reasons="Too tall", actor=w["reviewer"])
+    services.decide(
+        req,
+        outcome=ArcState.DENIED,
+        reasons="Too tall",
+        actor=w["reviewer"],
+        citation="Declaration § 9.3",
+    )
     req.refresh_from_db()
     services.ARC.apply(req, "appeal", actor=w["owner"], note="Please reconsider")
     with pytest.raises(services.ArcError, match="appeal cannot be approved"):

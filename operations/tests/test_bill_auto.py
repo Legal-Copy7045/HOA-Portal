@@ -231,3 +231,18 @@ def test_with_the_routine_list_on_too_it_is_approved(on):
     invoice = upload(on).invoice
     assert invoice.state == "approved" and invoice.routine_approval.approval == row
     assert Vendor.objects.count() == 1
+
+
+def test_one_turned_off_while_the_bill_waited_enters_nothing(on, monkeypatch):
+    from operations import services
+
+    real = services.INVOICE.apply
+
+    def turned_off(invoice, step, **kw):
+        real(invoice, step, **kw)
+        monkeypatch.setattr(bill_auto.standing, "in_force", lambda *a: None)
+
+    monkeypatch.setattr(services.INVOICE, "apply", turned_off)
+    before = Invoice.objects.count()
+    held(on, "changed meanwhile")
+    assert Invoice.objects.count() == before

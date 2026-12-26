@@ -767,7 +767,6 @@ governance/agenda.py :: _person.read :: 1
 governance/agenda.py :: _subject :: 1
 governance/agenda.py :: _topic_follows :: 2
 governance/agenda.py :: accept_topic :: 1
-governance/agenda.py :: close_due :: 1
 governance/agenda.py :: decline_topic :: 1
 governance/agenda.py :: request_topic :: 3
 governance/agenda.py :: serving_people :: 1
@@ -1103,7 +1102,6 @@ ledger/services.py :: post_charge :: 1
 ledger/services.py :: post_credit :: 1
 ledger/services.py :: post_first_month :: 1
 ledger/services.py :: post_late_fees :: 1
-ledger/services.py :: post_monthly_assessments :: 2
 ledger/services.py :: reassign_entry :: 3
 ledger/services.py :: record_capital_contribution :: 1
 ledger/services.py :: record_online_payment :: 1

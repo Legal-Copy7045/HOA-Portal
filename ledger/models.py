@@ -96,6 +96,9 @@ class LedgerEntry(ScopedAppendOnlyModel):
     moved_from = models.OneToOneField(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="moved_to"
     )
+    # A month's charge posted again after it was reversed (#708): how many came before it,
+    # so the database still refuses the same one twice.
+    again = models.PositiveSmallIntegerField(default=0)
     posted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -109,7 +112,7 @@ class LedgerEntry(ScopedAppendOnlyModel):
         ]
         constraints = [
             models.UniqueConstraint(
-                fields=["lot", "period"],
+                fields=["lot", "period", "again"],
                 condition=models.Q(kind="assessment", moved_from__isnull=True),
                 name="one_assessment_per_lot_per_month",
             ),
