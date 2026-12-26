@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-3lmdn0",
- "reviewed_commit": "fb28b5289b8aa27c7c187e8884bdfff56d361ad0",
- "reviewed_at": "2026-12-26 00:26 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "9bd20dc565ddcea158d94cdf002f72e59ce5cada",
+ "reviewed_at": "2026-12-26 01:19 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -38,9 +38,11 @@
    "severity": "low",
    "title": "'Everyone in person except Pat Lee (could not join by phone)' now counts Pat Lee as present",
    "file": "governance/certified_minutes.py",
-   "line": 507,
-   "outcome": "fixed",
-   "note": "A bracket that says someone was not there, or only tried, no longer counts as attending another way (tested)."
+   "line": 500,
+   "outcome": "open",
+   "history": [
+    "fixed: A bracket that says someone was not there, or only tried, no longer counts as attending another way (tested)."
+   ]
   },
   {
    "id": "SEC-001",
@@ -57,8 +59,9 @@
    "title": "An item taken off a coming meeting and then made private stays in the published owners' packet",
    "file": "governance/agenda.py",
    "line": 617,
-   "outcome": "fixed",
-   "note": "Making an item private rebuilds every open meeting's packets built since the item was made (tested)."
+   "outcome": "catch-up",
+   "note": "The first fix was too broad (SIR-003); rare, and a new build puts it right.",
+   "issue": "771"
   },
   {
    "id": "EXP-002",
@@ -68,6 +71,24 @@
    "line": 991,
    "outcome": "fixed",
    "note": "As BUG-003."
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "'Everyone in person except Pat Lee (not in person, but by phone)' now reads Pat Lee as absent",
+   "file": "governance/certified_minutes.py",
+   "line": 514,
+   "outcome": "fixed",
+   "note": "The bracket is read from its start: the way of joining, with 'not in person, but' before it (tested)."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Making any item private republishes the owners' packet of every open meeting, also ones the item was never on",
+   "file": "governance/agenda.py",
+   "line": 630,
+   "outcome": "fixed",
+   "note": "Taken back: only the item's own meeting is rebuilt."
   }
  ]
 }
