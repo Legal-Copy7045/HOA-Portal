@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8q1zg5",
- "reviewed_commit": "9bc3ff73293d137fc36b37738e2bc9d9301ac3dd",
- "reviewed_at": "2026-12-25 17:13 UTC",
+ "reviewed_commit": "09d4bd20bf5e2b88eb6bbcb0038d3a128ef8fc43",
+ "reviewed_at": "2026-12-25 19:17 UTC",
  "reviewer": "release-security-review",
  "status": "done",
  "passes": 2,
@@ -240,6 +240,9 @@
    "file": "accounts/rollout.py",
    "line": 781,
    "outcome": "catch-up",
+   "history": [
+    "catch-up: Low, an unusual spelling or a wrong click; a person can still correct it"
+   ],
    "note": "Low, an unusual spelling or a wrong click; a person can still correct it",
    "issue": "#753"
   },
@@ -250,6 +253,9 @@
    "file": "accounts/rollout.py",
    "line": 1357,
    "outcome": "catch-up",
+   "history": [
+    "catch-up: Low, an unusual spelling or a wrong click; a person can still correct it"
+   ],
    "note": "Low, an unusual spelling or a wrong click; a person can still correct it",
    "issue": "#753"
   }
