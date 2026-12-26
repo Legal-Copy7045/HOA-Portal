@@ -44,8 +44,8 @@
       {% if can_manage %}<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="do" value="upload"><label for="proj-file" class="small">Add files (PDF or photos)</label><input id="proj-file" type="file" name="file" multiple accept=".pdf,.png,.jpg,.jpeg,.heic,.heif,.webp"><button type="submit" class="secondary small">Upload</button></form>{% endif %}
     </section>
     {% if can_manage %}<section class="card"><h3>Details</h3><form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="do" value="update">{{ edit_form }}
-      <div class="field"><label for="pct">Percent complete</label><input id="pct" name="percent_complete" type="number" min="0" max="100" value="{{ obj.percent_complete }}"></div>
-      <div class="field"><label><input type="checkbox" name="owner_visible"{% if obj.owner_visible %} checked{% endif %}> Show owners the summary (title, status, budget, spent)</label></div>
+      <div class="field"><label for="pct">Percent complete</label><input id="pct" name="percent_complete" type="number" min="0" max="100" value="{{ obj.percent_complete }}"><input type="hidden" name="initial-percent_complete" value="{{ obj.percent_complete }}"></div>
+      <div class="field"><label><input type="checkbox" name="owner_visible"{% if obj.owner_visible %} checked{% endif %}> Show owners the summary (title, status, budget, spent)</label>{% if obj.owner_visible %}<input type="hidden" name="initial-owner_visible" value="on">{% endif %}</div>
       <div class="form-actions"><button type="submit" class="secondary">Save details</button></div></form><p class="small muted">After approval the budget changes only by change order.</p></section>{% endif %}
     <section class="card"><h3>History</h3><ul class="list">{% for e in events %}<li><span class="grow small">{{ e.action|humanize_action }}{% if e.note %}: {{ e.note }}{% endif %}<br><span class="muted">{{ e.by }} · {{ e.at|date:"M j, Y" }}</span></span></li>{% endfor %}</ul></section>
   </aside></div>

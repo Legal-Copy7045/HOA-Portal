@@ -2026,8 +2026,22 @@ def _inbox_scope(queryset, roles, path: str = ""):
         return queryset.filter(
             (Q(**{kind_key: InboxTopicKind.ARC}) & ~Q(**{hold_key: InboxHold.OTHER}))
             | Exists(moved_to_arc)
-        ).exclude(_staff_hidden(roles, None, path))
+        ).exclude(_staff_hidden(roles, _login_of(roles), path))
     return queryset.none()
+
+
+def _login_of(roles):
+    """The login these roles belong to: whose own private matters are closed (#616)."""
+    from django.contrib.auth import get_user_model
+
+    from core import request_cache
+
+    if roles.user_id is None:
+        return None
+    return request_cache.remember(
+        f"inbox-login:{roles.user_id}",
+        lambda: get_user_model().objects.filter(pk=roles.user_id).first(),
+    )
 
 
 class InboxTopicAddress(models.Model):
@@ -2228,7 +2242,7 @@ def _inbox_staff_scope(queryset, roles, user):
       ``inbox_staff_reply.still_waiting_ids``, release review B3);
     * an email whose words became an internal note on a thread is hidden
       from anyone who may not read that thread's internal notes (the
-      auditor never sees internal notes)."""
+      auditor never sees internal notes, nobody those of their own matter)."""
     return queryset.exclude(_staff_hidden(roles, user, ""))
 
 
@@ -2262,6 +2276,11 @@ def _staff_hidden(roles, user, path: str = ""):
             inbound_email_id=OuterRef(f"{path}pk"), internal=True, subject_kind=kind
         )
         hidden |= Exists(noted)
+    # A note on a thread about the reader's own matter, such as a neighbor's email about their
+    # home: the thread keeps it from them, so the Inbox does too (#703).
+    own = own_noted_emails(user) if user is not None else ()
+    if own:
+        hidden |= Q(**{f"{path}pk__in": own})
     # A signed amendment ballot matched by its reference or QR code
     # (2026-12-18, D-AMEND-PAPER): only the ballot's independent teller reads
     # it, on the ballot, so nobody sees it in the Inbox, its text or its files;
@@ -2280,26 +2299,78 @@ def _staff_hidden(roles, user, path: str = ""):
     # closes it to them, so the email it came in is closed too, words and files, and
     # any email with the same file, whatever form it was filed with. The auditor reads
     # no paper of an executive session, so no email with one either.
-    from documents.models import (
-        DocumentVersion,
-        executive_session_document_ids,
-        own_item_document_ids,
-    )
+    papers = own_paper_email(user, OuterRef(f"{path}pk")) if user is not None else None
+    return hidden if papers is None else hidden | papers
 
-    own = set(own_item_document_ids(user)) if user is not None else set()
-    if user is not None and not policy.can(user, "meeting.view_executive"):
-        own |= set(executive_session_document_ids())
-    if own:
-        why = "inbox: papers of one's own private matter"
-        filed = InboxAction.objects.unscoped(why).filter(
-            email_id=OuterRef(f"{path}pk"), subject_kind="document", subject_id__in=own
-        )
-        same = InboundAttachment.objects.unscoped(why).filter(
-            email_id=OuterRef(f"{path}pk"),
-            sha256__in=DocumentVersion.objects.filter(document_id__in=own).values("sha256"),
-        )
-        hidden |= Exists(filed) | Exists(same)
-    return hidden
+
+def own_noted_emails(user) -> tuple[int, ...]:
+    """The emails that became an internal note on a request, ARC request or violation that is
+    ``user``'s own matter, by the test the thread itself uses (``threads.access``)."""
+    from core import request_cache
+
+    return request_cache.remember(f"inbox-own-notes:{user.pk}", lambda: _find_own_noted(user))
+
+
+def _find_own_noted(user) -> tuple[int, ...]:
+    from comms import threads
+    from core.scoping import system_access
+
+    with system_access("inbox: notes that came by email about the reader's own matter"):
+        emails: dict[tuple[str, int], list[int]] = {}
+        for kind, subject, email in ThreadMessage.objects.filter(
+            inbound_email__isnull=False, internal=True, subject_kind__in=threads.OWN_MATTER_KINDS
+        ).values_list("subject_kind", "subject_id", "inbound_email_id"):
+            emails.setdefault((kind, subject), []).append(email)
+        own: list[int] = []
+        for kind in {kind for kind, _pk in emails}:
+            ids = [pk for found, pk in emails if found == kind]
+            for obj in threads._model(kind).objects.filter(pk__in=ids):
+                if threads._recused(kind, obj, user):
+                    own += emails[kind, obj.pk]
+    return tuple(own)
+
+
+def closed_paper_ids(user) -> set[int]:
+    """The papers the library keeps from ``user``: of a private agenda item about their
+    own matter, or of any executive session when they read none."""
+    from core import policy
+    from documents.models import executive_session_document_ids, own_item_document_ids
+
+    closed = set(own_item_document_ids(user))
+    if not policy.can(user, "meeting.view_executive"):
+        closed |= set(executive_session_document_ids())
+    return closed
+
+
+def own_paper_email(user, email_id):
+    """A filter: the email ``email_id`` (a reference, or a number) brought one of those
+    papers, as a file or as its own words filed as a contract. None when there is none."""
+    from django.db.models import Exists, Q
+
+    from documents.models import Attachment, DocumentVersion
+    from operations.models import Contract
+
+    own = closed_paper_ids(user)
+    if not own:
+        return None
+    why = "inbox: papers of one's own private matter"
+    shas = DocumentVersion.objects.filter(document_id__in=own).values("sha256")
+    contracts = [
+        int(pk)
+        for pk in Attachment.objects.filter(
+            owner_type=Contract._meta.label_lower, sha256__in=shas
+        ).values_list("owner_id", flat=True)
+    ]
+    filed = InboxAction.objects.unscoped(why).filter(
+        Q(subject_kind="document", subject_id__in=own)
+        | Q(subject_kind="contract", subject_id__in=contracts),
+        email_id=email_id,
+    )
+    same = InboundAttachment.objects.unscoped(why).filter(
+        email_id=email_id,
+        sha256__in=shas,
+    )
+    return Exists(filed) | Exists(same)
 
 
 class InboundEmailPerson(ScopedAppendOnlyModel):

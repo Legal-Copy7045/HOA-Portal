@@ -2069,7 +2069,20 @@ def contract_status(contract: Contract, on=None) -> dict:
     invoices = list(contract.invoices.exclude(state__in=["void", "rejected"]))
     return {
         "period": period,
-        "this_period": next((i for i in invoices if i.contract_period == period), None),
+        # Also one with the board, or approved by it, which holds no period (``_contract_period``).
+        "this_period": next(
+            (i for i in invoices if i.contract_period == period),
+            next(
+                (
+                    i
+                    for i in invoices
+                    if not i.contract_period
+                    and i.state != "draft"
+                    and contract.period_for(i.invoice_date) == period
+                ),
+                None,
+            ),
+        ),
         "total_cents": sum(i.amount_cents for i in invoices),
         "count": len(invoices),
     }

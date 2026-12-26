@@ -519,6 +519,10 @@ def bank_import_review(request, pk):
                 "problems": imports.problems(imp),
                 "included_total": sum(x.amount_cents for x in lines if x.include),
                 "included_count": sum(1 for x in lines if x.include),
+                # Nothing keeps them out but that they are not checked (#592).
+                "left_out": sum(
+                    1 for x in lines if not (x.include or x.problem or x.duplicate_of_id)
+                ),
                 "months": imports.month_summary(imp),
                 "warnings": imports.warnings(imp) if imp.status == ImportStatus.PREVIEW else [],
             }

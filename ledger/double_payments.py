@@ -213,19 +213,24 @@ def flags() -> list[Flag]:
         if 10 * excess < SHARE_TENTHS * monthly:
             continue
         over.append((account_id, month, entries, excess, (paid, owed, owed_before, monthly)))
+    why = {}
+    for account_id, month, entries, _excess, _figures in over:
+        kinds = ["portal" if e.pk in portal else "outside" for e in entries]
+        reasons = []
+        if "portal" in kinds and "outside" in kinds:
+            reasons.append("Paid through the portal and from outside it")
+        reasons.extend(_same_amount_reasons([-e.amount_cents for e in entries]))
+        if reasons:
+            why[(account_id, month)] = (kinds, reasons)
+    # Only months that would be flagged use up a refund (#592).
+    over = [row for row in over if (row[0], row[1]) in why]
     refunded = _refunded(over, refunds)
     out = []
     for account_id, month, entries, _excess, figures in over:
         paid, owed, owed_before, monthly = figures
         if (account_id, month) in refunded:
             continue  # that month's excess went back to the owner
-        kinds = ["portal" if e.pk in portal else "outside" for e in entries]
-        reasons = []
-        if "portal" in kinds and "outside" in kinds:
-            reasons.append("Paid through the portal and from outside it")
-        reasons.extend(_same_amount_reasons([-e.amount_cents for e in entries]))
-        if not reasons:
-            continue
+        kinds, reasons = why[(account_id, month)]
         out.append(
             Flag(
                 account_id=account_id,

@@ -482,6 +482,15 @@ def _post_once(model: str, data: bytes, key: str, timeout: int):
     return json.loads(raw)
 
 
+def _key_refused(exc) -> bool:
+    """Whether a 400 is about the key, not about what was sent."""
+    try:
+        said = exc.read(RESPONSE_LIMIT)
+    except Exception:  # the reply was cut off, or was read already
+        return False
+    return b"API_KEY_INVALID" in said
+
+
 def _post_with_retries(model: str, data, key: str, timeout: int):
     """POST the request; returns (payload, the model that answered). Raises
     the last HTTPError when every try was busy. ``data`` is the body, or a
@@ -518,6 +527,8 @@ def _post_with_retries(model: str, data, key: str, timeout: int):
                 left = max(1, min(timeout, int(deadline - _clock())))
                 return _post_once(name, plain, key, left), name
         except urllib.error.HTTPError as exc:
+            if exc.code == 400 and _key_refused(exc):
+                exc.code = 401  # Google answers so for a deleted or expired key (#616)
             exc.ai_model = name  # the failure is recorded under the model tried last
             if exc.code not in RETRY_STATUSES:
                 raise

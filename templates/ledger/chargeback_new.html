@@ -7,7 +7,7 @@
     <p class="subtitle">Charge an association cost to this home's account (a damage repair, a returned-check fee, a legal cost) under the governing rule that allows it. A second board member decides; once approved it is an other charge on the account, the owners are emailed with the rule and how to dispute it, and it shows on the statement.</p></div></div>
   {% if own_matter %}<p class="board-note" data-testid="own-matter">{{ own_note }}</p>{% endif %}
   {% if can_propose %}<section class="card" data-testid="chargeback-new"><h2>Propose a charge-back</h2>
-    <form method="post" enctype="multipart/form-data" class="form-grid" novalidate>{% csrf_token %}
+    <form method="post" enctype="multipart/form-data" class="form-grid" novalidate>{% csrf_token %}<input type="hidden" name="form_key" value="{{ form_key }}">
       <div><label for="cb-amount">Amount ($) <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><input id="cb-amount" name="amount" inputmode="decimal" placeholder="125.00" value="{{ typed.amount|default:'' }}" required></div>
       <div><label for="cb-date">Charge date</label><input id="cb-date" type="date" name="charge_on" max="{{ today|date:'Y-m-d' }}" value="{{ typed.charge_on|default:today|date:'Y-m-d' }}"></div>
       <div class="full"><label for="cb-desc">Description <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><input id="cb-desc" name="description" maxlength="160" value="{{ typed.description|default:'' }}" required><p class="help">What the cost is, as the owner will read it on the statement.</p></div>

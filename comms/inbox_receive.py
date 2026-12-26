@@ -869,6 +869,11 @@ def delete_junk(email: InboundEmail, actor, *, request=None) -> InboxAction:
                 "Only junk can be deleted (Not yet sorted, or bulk mail filed automatically); "
                 "this one is a record."
             )
+        if add_document.being_filed(email.pk):  # its bill would stay, with no email (#616)
+            raise inbox.InboxError(
+                "A document of this email was opened as a bill, a policy or a bank statement. "
+                "Save it or set it aside first."
+            )
         action = InboxAction.objects.create(
             email=email,
             kind=InboxActionKind.DELETE_JUNK,

@@ -540,7 +540,7 @@ def my_items(user, today: datetime.date | None = None) -> list:
     from operations import bills, service_invoices
 
     today = today or timezone.localdate()
-    out = bills.my_items()  # bills uploaded, not entered yet (D-BILL-READ)
+    out = bills.my_items(user)  # bills uploaded, not entered yet (D-BILL-READ)
     out += service_invoices.my_items(user)
     for contract, since, days in missing_invoices(today):
         out.append(
@@ -601,7 +601,39 @@ def waiting_estimates() -> list:
     )
 
 
-def approval_items(user) -> list:
+def refused_quote_items(user, waiting=None) -> list:
+    """My items of whoever recorded a quote whose file was refused: the estimate can't be
+    approved, so it is recorded again with a clean file (#592). ``waiting``:
+    ``waiting_estimates()``, when the caller has it."""
+    from django.urls import reverse
+
+    from core import policy
+    from core.my_items import Item
+    from operations.work_order_send import quote_refused
+
+    if not policy.can(user, "workorder.manage"):
+        return []
+    out = []
+    for est in waiting_estimates() if waiting is None else waiting:
+        if est.entered_by_id != user.pk or not quote_refused(est):
+            continue
+        link = reverse("work_order_detail", args=[est.work_order_id])
+        out.append(
+            Item(
+                "Work orders",
+                f"Record a quote again: {est.work_order}",
+                "The upload check refused its file, so no one can approve the estimate of "
+                f"{format_cents(est.amount_cents)}. Ask the vendor for another copy.",
+                link,
+                "warning",
+                action_label="Open",
+                action_url=link,
+            )
+        )
+    return out
+
+
+def approval_items(user, waiting=None) -> list:
     """My items (and so the dashboard): a work order's estimate and a draft
     contract waiting for this board member's approval. Both waited unseen on
     their own pages before (2026-12-12 sweep, owner report on write-offs)."""
@@ -616,7 +648,7 @@ def approval_items(user) -> list:
         return []
     out = []
     first_ok = policy.can(user, "invoice.approve")
-    for est in waiting_estimates():
+    for est in waiting_estimates() if waiting is None else waiting:
         if not first_ok:
             continue  # D170: the first approval is the narrowed one
         reason = estimate_block_reason(est, user)

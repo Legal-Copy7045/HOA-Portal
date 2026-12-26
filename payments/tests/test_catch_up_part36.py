@@ -473,6 +473,28 @@ def test_a_clean_check_settles_the_earlier_days_items(w, monkeypatch):
     assert _alerts(AlertKind.MISMATCH, resolved_at__isnull=True)
 
 
+def test_the_same_difference_checked_again_that_day_opens_no_new_item(w, monkeypatch):
+    _orphan(w)
+    noon = timezone.localtime().replace(hour=12, minute=0, second=0, microsecond=0)
+    at = [noon + datetime.timedelta(minutes=n) for n in range(4)]
+    sync.reconcile(now=at[0])
+    with system_access("t"):
+        PaymentAlert.objects.filter(kind=AlertKind.RECONCILIATION).update(resolved_at=at[0])
+    sync.reconcile(now=at[1])  # the day's job run again
+    assert len(_alerts(AlertKind.RECONCILIATION)) == 1
+    types = sync.PAYMENT_TYPES
+    monkeypatch.setattr(sync, "PAYMENT_TYPES", ())
+    sync.reconcile(now=at[2])  # gone
+    monkeypatch.setattr(sync, "PAYMENT_TYPES", types)
+    sync.reconcile(now=at[3])  # and back
+    assert len(_alerts(AlertKind.RECONCILIATION)) == 2
+    # Another difference beside it: the open item is still the one to look at.
+    more = [{"code": "payout_does_not_add_up", "id": "po_another"}]
+    monkeypatch.setattr(sync, "check_payouts_against_bank", lambda payouts: more)
+    sync.reconcile(now=at[3] + datetime.timedelta(minutes=1))
+    assert len(_alerts(AlertKind.RECONCILIATION)) == 2
+
+
 def test_a_proposal_whose_difference_went_away_can_still_be_answered(client, w, monkeypatch):
     board2 = make_member(board=True)
     _orphan(w)
@@ -492,3 +514,15 @@ def test_a_proposal_whose_difference_went_away_can_still_be_answered(client, w, 
     assert 'data-testid="difference-gone"' in page
     assert reverse("stripe_difference_decide", args=[closure.pk]) in page
     assert "matches</span>" in page  # it doesn't count as a difference
+
+
+def test_a_second_refund_on_its_way_is_not_taken_for_the_surcharge(paid):
+    """The first one settles the surcharge in the same check (#619)."""
+    _surcharge_owed(paid["payment"])
+    charge = paid["payment"].charge_id
+    first = {"id": "re_p36_1", "amount": 300, "status": "succeeded"}
+    second = {"id": "re_p36_2", "amount": 300, "status": "pending"}
+    paid["fake"].refunds[charge] = [second, first]  # newest first
+    _watch(paid)
+    assert _seen() == 2
+    assert not _alerts(AlertKind.SURCHARGE_REFUND, resolved_at__isnull=True)

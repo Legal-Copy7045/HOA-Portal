@@ -234,7 +234,8 @@ def test_without_gemini_the_first_reading_is_used_and_flagged(board):
     assert "Gemini isn't set up" in reading.second_note
     assert scantext.pages_for(document.current_version) == [PAGE_1, PAGE_2]
     status = scantext.status(document)
-    assert status["once"] == 2 and status["can_again"] and "read once" in status["text"]
+    # Nothing to gain from reading it again before Gemini is there (#612).
+    assert status["once"] == 2 and not status["can_again"] and "read once" in status["text"]
 
 
 def test_a_busy_gemini_falls_back_to_one_reading(board, ai_key):

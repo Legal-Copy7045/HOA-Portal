@@ -38,6 +38,8 @@ class DeclarationsReading(models.Model):
     )
     # When a policy was saved from it, also with another file than this page.
     saved_at = models.DateTimeField(null=True, blank=True)
+    # The policy its form was opened as the next term of (#616).
+    renews_id = models.PositiveBigIntegerField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )

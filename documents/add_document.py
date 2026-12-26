@@ -46,7 +46,12 @@ from core.policy import SYSTEM, can, require
 from core.text import single_line
 from documents.models import AddedDocument, ScanResult
 from documents.pdf_cut import first_pages
-from documents.services import DocumentError, scan_allows_download
+from documents.services import (
+    DocumentError,
+    InfectedUpload,
+    record_infected,
+    scan_allows_download,
+)
 from documents.validation import UploadInfected, UploadRejected, safe_filename, take_upload
 
 log = logging.getLogger(__name__)
@@ -455,16 +460,45 @@ def settle(added) -> AddedDocument:
 
 
 def _give_back_cut_off(rows, now=None) -> None:
-    """A hand-over cut off by a restart while its reader worked: the person
-    can finish that upload again."""
+    """A hand-over cut off by a restart while its reader worked: the person can finish
+    that upload again, unless the bill, policy or statement was already made (#617)."""
     late = (now or timezone.now()) - datetime.timedelta(minutes=HAND_OVER_MINUTES)
-    cut = rows.filter(state=AddedDocument.State.HANDING, handed_at__lt=late)
+    cut_off = rows.filter(state=AddedDocument.State.HANDING, handed_at__lt=late)
     # One the portal took from an email itself is nobody's to finish: it ends,
     # and the file waits in the Inbox.
-    cut.filter(created_by__isnull=True).update(
+    cut_off.filter(filed_id="", created_by__isnull=True).update(
         state=AddedDocument.State.REMOVED, finished_at=timezone.now()
     )
-    cut.update(state=AddedDocument.State.CHOOSE)
+    cut_off.filter(filed_id="").update(state=AddedDocument.State.CHOOSE)
+    for pk in list(cut_off.exclude(filed_id="").values_list("pk", flat=True)):
+        _end_hand_over(pk, wait=False)
+
+
+def _end_hand_over(pk, *, handed_at=None, actor=None, request=None, wait=True) -> None:
+    """The record the hand-over made is the file's now; a page made and set aside again
+    (nothing in it could be read) gives the upload back. Once, whoever comes first;
+    ``handed_at``: only the attempt that took the upload then. ``wait``: False for the
+    clean-up, whose caller may hold the email's lock that the other end takes after the
+    row's: whoever has the row is ending it already."""
+    from django.apps import apps
+
+    with transaction.atomic():
+        rows = AddedDocument.objects.select_for_update(skip_locked=not wait)
+        added = rows.filter(pk=pk).first()
+        if added is None or added.state != AddedDocument.State.HANDING:
+            return
+        if handed_at is not None and added.handed_at != handed_at:
+            return
+        if not added.filed_id or _became(added) == FREE:
+            if added.created_by_id is None:  # the portal's own: the file waits in the Inbox
+                _finish(added, AddedDocument.State.REMOVED)
+                return
+            AddedDocument.objects.filter(pk=pk).update(
+                state=AddedDocument.State.CHOOSE, filed_type="", filed_id=""
+            )
+            return
+        record = apps.get_model(added.filed_type)._base_manager.get(pk=added.filed_id)
+        _filed(added, record, actor=actor or added.created_by, request=request)
 
 
 def expires_at(added) -> datetime.datetime:
@@ -559,22 +593,51 @@ def filing(added: AddedDocument | None, *, actor, request=None):
     if added is None:
         yield Filing()
         return
-    with transaction.atomic():
-        locked = AddedDocument.objects.select_for_update().filter(pk=added.pk).first()
-        if locked is None or for_user(added.pk, actor) is None:
-            raise AddError("This document was already filed or removed.")
-        _only_once(locked)
-        step = Filing(as_upload(locked))
-        yield step
-        if step.record is not None:
-            _filed(locked, step.record, actor=actor, request=request)
+    try:
+        with transaction.atomic():
+            locked = AddedDocument.objects.select_for_update().filter(pk=added.pk).first()
+            if locked is None or for_user(added.pk, actor) is None:
+                raise AddError("This document was already filed or removed.")
+            _only_once(locked)
+            step = Filing(as_upload(locked))
+            yield step
+            if step.record is not None:
+                _filed(locked, step.record, actor=actor, request=request)
+    except Exception as exc:
+        _note_infected(exc, actor, request)  # undone with the rest (#617)
+        raise
+
+
+def _note_infected(exc, actor, request) -> None:
+    """Keep the record of a file flagged by the malware scan, also when the form's own
+    service said so in its own words (a quote, a bank statement)."""
+    while exc is not None and not isinstance(exc, InfectedUpload):
+        exc = exc.__cause__
+    if exc is not None:
+        record_infected(None, actor=actor, request=request)
+
+
+def _maker(pk, handed_at):
+    """``made`` for ``hand_over``: ties this attempt's upload to its record."""
+
+    def made(record) -> None:
+        mine = AddedDocument.objects.filter(
+            pk=pk, state=AddedDocument.State.HANDING, handed_at=handed_at
+        )
+        if not mine.update(filed_type=record._meta.label_lower, filed_id=str(record.pk)):
+            raise AddError("This took too long and was given back. Try again.")
+
+    return made
 
 
 def hand_over(added: AddedDocument, start, *, actor, request=None):
     """Give the file to a reader of the portal's own (an insurance policy, a
-    bank statement, a bill), once. ``start(file)`` returns the record it
-    made. That reader may ask Gemini, so no transaction is held open: the
-    upload is taken first, and given back if the reader refuses the file."""
+    bank statement, a bill), once. ``start(file, made)`` returns the record it
+    made, and calls ``made(record)`` in the transaction that makes it. That
+    reader may ask Gemini, so no transaction is held open: the upload is taken
+    first, and given back if the reader refuses the file. A restart meanwhile
+    leaves the upload tied to its record, never free to make a second one."""
+    now = timezone.now()
     with transaction.atomic():
         locked = AddedDocument.objects.select_for_update().filter(pk=added.pk).first()
         if locked is None or for_user(added.pk, actor) is None:
@@ -582,23 +645,20 @@ def hand_over(added: AddedDocument, start, *, actor, request=None):
         _only_once(locked)
         file = as_upload(locked)
         AddedDocument.objects.filter(pk=added.pk).update(
-            state=AddedDocument.State.HANDING, handed_at=timezone.now()
+            state=AddedDocument.State.HANDING, handed_at=now, filed_type="", filed_id=""
         )
     try:
-        record = start(file)
-    except Exception:
-        AddedDocument.objects.filter(pk=added.pk, state=AddedDocument.State.HANDING).update(
-            state=AddedDocument.State.CHOOSE
-        )
+        return start(file, _maker(added.pk, now))
+    except Exception as exc:
+        _note_infected(exc, actor, request)
         raise
-    with transaction.atomic():
-        _filed(locked, record, actor=actor, request=request)
-    return record
+    finally:  # also after a failure: what was made by then is kept
+        _end_hand_over(added.pk, handed_at=now, actor=actor, request=request)
 
 
 def take_from_email(email, attachment, *, place: str, start):
     """The portal itself gives a file of an email to its reader (D-BILL-AUTO), as
-    a person's "Open the form" would. ``start(file)`` returns the record it made.
+    a person's "Open the form" would. ``start`` as in ``hand_over``.
     Refused when someone has the file open, or filed it."""
     with attachment.file.open("rb") as handle:
         file = SimpleUploadedFile(
@@ -620,13 +680,12 @@ def take_from_email(email, attachment, *, place: str, start):
         added.suggested = added.place = place
         added.save()
     try:
-        record = start(file)
-    except Exception:
-        _finish(added, AddedDocument.State.REMOVED)
+        return start(file, _maker(added.pk, added.handed_at))
+    except Exception as exc:
+        _note_infected(exc, None, None)
         raise
-    with transaction.atomic():
-        _filed(added, record, actor=None, request=None)
-    return record
+    finally:
+        _end_hand_over(added.pk, handed_at=added.handed_at)
 
 
 def _only_once(added) -> None:
@@ -668,11 +727,18 @@ def outcome(added) -> str:
         return BUSY
     if added.state != AddedDocument.State.FILED:
         return "" if added.is_open else FREE
+    return _became(added)
+
+
+def _became(added) -> str:
+    """The same for the record a copy was handed to or filed as."""
     if added.filed_type == "operations.billreading":
         from operations.models import BillReading
 
         bill = BillReading.objects.get(pk=added.filed_id)
-        return SAVED if bill.invoice_id else FREE if bill.set_aside_at else STARTED
+        if bill.invoice_id or bill.filed_with_month:
+            return SAVED
+        return FREE if bill.set_aside_at else STARTED
     if added.filed_type == "operations.declarationsreading":
         from operations.models import DeclarationsReading
 
@@ -690,13 +756,13 @@ def started_page(added) -> str:
     """Where a started bill, policy or statement is finished."""
     from django.urls import reverse
 
-    from operations import bills
-    from operations.models import BillReading
+    from operations import bills, declarations
+    from operations.models import BillReading, DeclarationsReading
 
     if added.filed_type == "operations.billreading":
         return bills.check_url(BillReading.objects.get(pk=added.filed_id))
     if added.filed_type == "operations.declarationsreading":
-        return f"{reverse('renewal_policy_new')}?reading={added.filed_id}"
+        return declarations.form_url(DeclarationsReading.objects.get(pk=added.filed_id))
     return reverse("bank_import_review", args=[added.filed_id])
 
 
@@ -707,6 +773,38 @@ def taken(added) -> bool:
     if came_of == STARTED:
         return added.filed_type != "operations.declarationsreading"
     return came_of in (SAVED, BUSY)
+
+
+def may_let_go(added, user) -> bool:
+    """A page opened as an insurance policy that is something else: a bill and a
+    statement are set aside on their own pages, a policy's page has no such button."""
+    return (
+        added.filed_type == "operations.declarationsreading"
+        and added.created_by_id == user.pk
+        and outcome(added) == STARTED
+    )
+
+
+def let_go(added, *, actor, request=None) -> None:
+    """It isn't a policy: the email's file can be opened as something else (#616)."""
+    with transaction.atomic():
+        lock("documents_added_email", added.email_id)
+        locked = AddedDocument.objects.select_for_update().get(pk=added.pk)
+        if not may_let_go(locked, actor):
+            raise AddError("This page was already saved, or opened as something else.")
+        AddedDocument.objects.filter(pk=added.pk).update(state=AddedDocument.State.REMOVED)
+        record_event(
+            "document.added_removed",
+            actor=actor,
+            request=request,
+            target=locked,
+            metadata={"reason": "not_a_policy"},
+        )
+
+
+def being_filed(email_id) -> bool:
+    """A bill, policy or statement of this email is on its own page, not saved yet."""
+    return any(outcome(c) in (BUSY, STARTED) for c in copies_of(email_id))
 
 
 def may_go_on(added, user) -> bool:
@@ -728,17 +826,31 @@ def _emailed(record) -> AddedDocument | None:
     ).first()
 
 
+NOT_A_POLICY = "You said this page isn't a policy. Open the file again from its email."
+
+
 @contextmanager
 def saving(record):
     """Save a policy from the page read for it. When that page came by email,
     two people may each have it open: only one saves it, in one transaction
     under the email's lock. Any other save is left as it is."""
+    if (
+        record is not None
+        and AddedDocument.objects.filter(
+            state=AddedDocument.State.REMOVED,
+            filed_type=record._meta.label_lower,
+            filed_id=str(record.pk),
+        ).exists()
+    ):
+        raise AddError(NOT_A_POLICY)
     added = _emailed(record) if record is not None else None
     if added is None:
         yield
         return
     with transaction.atomic():
         lock("documents_added_email", added.email_id)
+        if _emailed(record) is None:  # let go while this waited
+            raise AddError(NOT_A_POLICY)
         others = copies_of(added.email_id).filter(email_file_id=added.email_file_id)
         if any(taken(c) for c in others.exclude(pk=added.pk)):
             raise AddError(

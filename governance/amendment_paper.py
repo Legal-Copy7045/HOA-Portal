@@ -80,6 +80,8 @@ MAX_PHOTOS = 3
 MAX_CANDIDATES = 10
 MAX_SCAN_TEXT = 20000
 MAX_FILES = 5
+PAGE_WORDS = 200  # fewer letters on a page can be a scanner's stamp ("Scanned with ...")
+LATE_POST = datetime.timedelta(days=14)  # a signed ballot can still arrive this long after
 MAX_NAME = 200
 MAX_NOTE = 500
 SALT = "governance.amendment_paper.photo"
@@ -354,40 +356,72 @@ class _Closed(Exception):
     """The ballot closed or was certified before the lock was taken."""
 
 
-def _printed(data: bytes, content_type: str) -> list[str]:
-    """A file's own words, in pieces short enough to be looked through whole."""
+def _printed(data: bytes, content_type: str) -> tuple[list[str], bool]:
+    """A file's own words, in pieces short enough to be looked through whole, and
+    whether they say all of it: every page has some, and none speaks of a ballot (a
+    scan, a photo or a scanned page among typed ones: never)."""
     from community.docread import extract_pages
     from operations.pdf_text import pdf_text
 
     if content_type == "application/pdf":
-        text, _whole = pdf_text(data)
+        text, whole = pdf_text(data)
+        pages = text.split("\f")[:-1]
     else:
-        text = "\n".join(extract_pages(data, content_type) or [])
+        pages, whole = extract_pages(data, content_type) or [], True
+        text = "\n".join(pages)
+    whole = whole and bool(pages) and all(len(p.strip()) >= PAGE_WORDS for p in pages)
+    whole = whole and "ballot" not in text.lower() and len(text) <= 200_000
     step = MAX_SCAN_TEXT - 500  # a reference on the seam is in the next piece
-    return [text[i : i + MAX_SCAN_TEXT] for i in range(0, min(len(text), 200_000), step)]
+    pieces = [text[i : i + MAX_SCAN_TEXT] for i in range(0, min(len(text), 200_000), step)]
+    return pieces, whole
+
+
+def paper_out(now=None) -> bool:
+    """Signed paper ballots may be on their way: some were printed for a ballot that is
+    open, or closed less than ``LATE_POST`` ago."""
+    from django.db.models import Q
+
+    now = now or timezone.now()
+    with system_access("amendment paper ballots out"):
+        return (
+            AmendmentPaperCode.objects.filter(ballot__status=AmendmentBallotStatus.OPEN)
+            .filter(Q(ballot__closes_at__isnull=True) | Q(ballot__closes_at__gt=now - LATE_POST))
+            .exists()
+        )
 
 
 def mentions_ballot(email, files) -> bool:
     """A ballot's reference or QR code, valid or not, is in the email's words
     or in one of ``files``, the ones that would be read."""
+    return look_for_ballot(email, files)[0]
+
+
+def look_for_ballot(email, files) -> tuple[bool, bool]:
+    """(``mentions_ballot``, whether every file was looked through to its end). A photo or
+    a scan without a code never was: the code may be too blurred to read (#616)."""
     from arc import paper_qr
 
+    whole = True
     if _references_in(email.subject, "subject") or _references_in(email.text, "text"):
-        return True
+        return True, whole
     for att in files:
         if att.size > paper_qr.MAX_BYTES:
+            whole = False
             continue
         try:
             with att.file.open("rb") as handle:
                 data = handle.read(paper_qr.MAX_BYTES + 1)
             texts, _whole = paper_qr.read_texts(data, att.content_type)
-            texts = [*texts, *_printed(data, att.content_type)]
+            words, printed = _printed(data, att.content_type)
+            texts = [*texts, *words]
+            whole = whole and printed
         except Exception as exc:  # one unreadable file: try the next
+            whole = False
             logger.info("amendment.paper_file_unreadable", extra={"exc_type": type(exc).__name__})
             continue
         if any(_references_in(text, "qr") for text in texts):
-            return True
-    return False
+            return True, whole
+    return False, whole
 
 
 def from_inbox(email) -> AmendmentPaperScan | None:

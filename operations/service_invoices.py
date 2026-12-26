@@ -60,6 +60,10 @@ LATE = datetime.timedelta(days=15)
 DEALT_WITH = "This bill is already dealt with."
 
 
+NO_PERIOD_AFTER = datetime.timedelta(days=10)
+NO_PERIOD = "has no billing period"
+
+
 class ServiceInvoiceError(ValueError):
     """A refusal with a message safe to show."""
 
@@ -314,14 +318,19 @@ def _rules():
     return ServiceInvoiceRule.objects.select_related("vendor", "category", "set_by")
 
 
+def _entering(rule: ServiceInvoiceRule) -> bool:
+    """One month without its period holds up no other month."""
+    return not _blocked(rule) and (not rule.trouble or NO_PERIOD in rule.trouble)
+
+
 def working() -> set[str]:
     """The services whose monthly bills the portal is entering."""
-    return {r.service for r in _rules().filter(active=True) if not problem(r)}
+    return {r.service for r in _rules().filter(active=True) if _entering(r)}
 
 
 def entered_by_portal(vendor) -> bool:
     """Whether the portal enters this vendor's monthly bill by itself."""
-    return any(not problem(r) for r in _rules().filter(active=True, vendor=vendor))
+    return any(_entering(r) for r in _rules().filter(active=True, vendor=vendor))
 
 
 # --- Entering ----------------------------------------------------------------------------------
@@ -479,18 +488,31 @@ def _enter_waiting(rule: ServiceInvoiceRule) -> int:
     )
     # The lock an uploaded bill is entered under: neither misses the other.
     lock(BillReading, 0)
-    entered, trouble = 0, ""
+    entered, trouble, no_period = 0, "", ""
+    typed = set()  # invoices that already answer for an earlier month
     for bill in waiting:
         if _cents(bill) <= 0:
             continue  # nothing charged, or credits covered it
         if bill.service == "cloudflare" and not (bill.starts_on and bill.ends_on):
-            continue  # stored before its own billing period was kept: the next reading fills it in
+            # Stored before its own billing period was kept: the next reading fills it in.
+            # One that still has none after that is said, never skipped in silence (#617).
+            # Entered by hand since, as it asks: nothing more to say.
+            late = timezone.localdate() > _last_day(bill.month) + NO_PERIOD_AFTER
+            mine = [k for k in map(_key, look_alikes(bill, [rule.vendor])) if k not in typed]
+            typed.update(mine[:1])
+            if late and not no_period and not mine:
+                no_period = (
+                    f"Cloudflare's {bill.month:%B %Y} bill {NO_PERIOD}, so it can't be "
+                    "entered by itself. Enter it by hand on Invoices."
+                )
+            continue
         try:
             with transaction.atomic():
                 entered += _enter(rule, bill)
         except ServiceInvoiceError as exc:
             trouble = f"The {bill.month:%B %Y} bill could not be entered. {exc}"[:300]
             log.warning("service_invoices.refused", extra={"service": rule.service})
+    trouble = trouble or no_period
     if trouble != rule.trouble:
         rule.trouble = trouble
         rule.save(update_fields=["trouble"])
@@ -607,13 +629,18 @@ def decide(
                     raise ServiceInvoiceError(
                         "The association didn't pay this service's bill yet in that month."
                     )
-                if not rule.category.active or not rule.vendor.active:
+                if not now:  # credits covered it: closed, with no invoice (#617)
+                    row.state = ServiceInvoiceState.NOTHING
+                elif not rule.category.active or not rule.vendor.active:
                     raise ServiceInvoiceError(_blocked(rule))
-                row.invoice = _create(rule, bill, sender=actor, actor=actor, request=request)
-                if alike:
-                    # Whoever approves it is told, as for a bill entered by hand.
-                    bills.note_warnings(row.invoice, {"duplicate"}, actor=actor, request=request)
-                row.state = ServiceInvoiceState.ENTERED
+                else:
+                    row.invoice = _create(rule, bill, sender=actor, actor=actor, request=request)
+                    if alike:
+                        # Whoever approves it is told, as for a bill entered by hand.
+                        bills.note_warnings(
+                            row.invoice, {"duplicate"}, actor=actor, request=request
+                        )
+                    row.state = ServiceInvoiceState.ENTERED
             row.decided_by, row.decided_at = actor, timezone.now()
             row.save(update_fields=["state", "matched", "invoice", "decided_by", "decided_at"])
             _audit(row, actor=actor, request=request)
@@ -658,6 +685,8 @@ def held(user) -> list[dict]:
             "row": row,
             "name": VENDORS[row.service],
             "amount": format_cents(row.amount_cents),
+            "vendor": rules[row.service].vendor.name,
+            "category": rules[row.service].category.name,
             "alike": [
                 {"key": _key(d), "text": d.text, "url": d.url}
                 for d in look_alikes(_bill(row), _vendors(row, rules[row.service]), user)

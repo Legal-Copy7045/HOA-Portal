@@ -343,7 +343,7 @@ def save_account(
             for other in BankAccountSetup.objects.exclude(connection=connection).filter(
                 is_primary=True
             ):
-                other.is_primary = False
+                other.is_primary, other.was_primary = False, True
                 other.updated_by = _user(actor)
                 other.updated_at = timezone.now()
                 other.save()
@@ -360,6 +360,7 @@ def save_account(
             setup = existing
             setup.fund = fund
             setup.gl_account = gl
+            setup.was_primary = setup.was_primary or (setup.is_primary and not is_primary)
             setup.is_primary = is_primary
             setup.opening_balance_cents = opening_balance_cents
             setup.updated_by = _user(actor)

@@ -178,11 +178,11 @@ def _ai_ready() -> bool:
 
 
 def nothing_to_gain(earlier) -> str:
-    """Why a scan both readers compared isn't read again while Gemini can't be asked: it would
-    end as it is. "" when it may be."""
+    """Why a scan already read isn't read again while Gemini can't be asked: the portal's own
+    reader would find the same (#612). "" when it may be."""
     from core import ai
 
-    if earlier is None or earlier.readers != _models().ScanReading.Readers.BOTH or _ai_ready():
+    if earlier is None or _ai_ready():
         return ""
     return (
         f"{ai.NOT_CONFIRMED} What was read and checked before is kept."
@@ -522,8 +522,11 @@ def _store(reading, first, second, readers, note, data, searchable, output, imag
         ):
             raise ScanTextError("This reading was ended before it finished.")
         earlier_checks = _earlier_checks(reading)
+        pictures = _earlier_pictures(reading)
         for number, text, other, runs, picture in plans:
             page = m.ScanPage(reading=reading, number=number, tesseract=text, gemini=other or "")
+            # The scan reader was away: the same page's picture from before (#612).
+            picture = picture or (_kept_picture(pictures.get(number)) if runs else None)
             if picture:
                 page.image.save("page.png", ContentFile(picture), save=False)
                 written.append(page.image)
@@ -601,6 +604,26 @@ def _earlier_checks(reading) -> dict:
         for line in lines
         if line.pk in checks
     }
+
+
+def _earlier_pictures(reading) -> dict:
+    """page number -> the page as the newest earlier reading of the same scan kept it."""
+    earlier = _earlier(reading)
+    if earlier is None:
+        return {}
+    pages = _models().ScanPage.objects.filter(reading=earlier).exclude(image="")
+    return {page.number: page for page in pages}
+
+
+def _kept_picture(page) -> bytes | None:
+    if page is None:
+        return None
+    try:
+        with page.image.open("rb") as handle:
+            return handle.read()
+    except Exception as exc:  # the store is away: the line can still be checked in the PDF
+        log.warning("scan picture not copied", extra={"exc_type": type(exc).__name__})
+        return None
 
 
 def _carry_check(line, check) -> None:

@@ -575,7 +575,9 @@ def items_for(user) -> list[Item]:
     out.extend(settle.my_items(user))
     # A work order's estimate and a draft contract waiting for a board
     # member's approval (2026-12-12 sweep).
-    out.extend(spending.approval_items(user))
+    waiting = spending.waiting_estimates() if can(user, "workorder.manage") else None
+    out.extend(spending.approval_items(user, waiting))
+    out.extend(spending.refused_quote_items(user, waiting))
 
     if can(user, "account.approve_change"):
         from community.models import AccountChangeRequest

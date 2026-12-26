@@ -141,8 +141,9 @@ _tried: ContextVar[Tried | None] = ContextVar("mail_tried", default=None)
 def mail_tried(again: bool = False):
     """Count what the mail service took and refused inside the block, also from senders
     that fail silently: a reminder marks itself sent only when it was not ``lost``.
-    ``again``: a second try of the same notice, whose digest lines and phone
-    notifications are there already (``comms.notify`` adds none)."""
+    A notice tried again brings no second digest line or phone notification
+    (``comms.notify``, by the notice itself: ``again`` alone also held back one that first
+    came due between two tries, #592)."""
     counts = Tried(again)
     token = _tried.set(counts)
     try:
@@ -151,9 +152,9 @@ def mail_tried(again: bool = False):
         _tried.reset(token)
 
 
-def sending_again() -> bool:
-    counts = _tried.get()
-    return counts is not None and counts.again
+def may_be_again() -> bool:
+    """Inside ``mail_tried``: what is sent now may have been tried before."""
+    return _tried.get() is not None
 
 
 @contextlib.contextmanager
@@ -165,6 +166,11 @@ def mail_kind(kind: str):
         yield
     finally:
         _kind.reset(token)
+
+
+def said_about() -> str:
+    """Inside ``mail_about``: the record the emails are about."""
+    return _about.get() or ""
 
 
 @contextlib.contextmanager

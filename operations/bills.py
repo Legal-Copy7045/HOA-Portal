@@ -279,12 +279,13 @@ def possible_duplicates(
         )
 
     if sha256:
-        _same_file(sha256, invoices, add, out, exclude_reading_id)
+        _same_file(sha256, invoices, add, out, exclude_reading_id, user)
     from ledger.anomalies import normalized_number
 
     norm = normalized_number(number)
     if vendor is not None:
-        for inv in invoices.filter(vendor=vendor).order_by("-invoice_date", "-pk")[:500]:
+        # All of them, matched before any limit: an old duplicate counts too (#591).
+        for inv in invoices.filter(vendor=vendor).order_by("-invoice_date", "-pk").iterator():
             if norm and normalized_number(inv.number) == norm:
                 add(inv, True, "the same number")
             elif (
@@ -295,12 +296,12 @@ def possible_duplicates(
             ):
                 add(inv, False, "the same amount, dated close to this one")
     if norm and amount_cents:
-        for inv in invoices.filter(amount_cents=amount_cents)[:200]:
+        for inv in invoices.filter(amount_cents=amount_cents).iterator():
             if normalized_number(inv.number) == norm:
                 add(inv, False, "the same number and amount under another vendor")
     if vendor is not None:
         named = {d.pk for d in out if d.kind == "bill"} | {exclude_reading_id}
-        out += _waiting_bills(vendor, norm, amount_cents, invoice_date, named)
+        out += _waiting_bills(vendor, norm, amount_cents, invoice_date, named, user)
     if amount_cents:
         names = _vendor_names(vendor) if vendor is not None else [vendor_name]
         out += _claims(names, amount_cents, invoice_date, user)
@@ -332,7 +333,13 @@ def _booked(names, cents: int, day) -> list[Duplicate]:
     ]
 
 
-def _same_file(sha256: str, invoices, add, out: list, exclude_reading_id) -> None:
+def _own_url(reading, user) -> str:
+    """The bill's page, or "" for someone it is closed to (#616). No ``user``: the
+    portal's own check, shown to nobody by itself."""
+    return "" if user is not None and _private_paper(reading, user) else check_url(reading)
+
+
+def _same_file(sha256: str, invoices, add, out: list, exclude_reading_id, user) -> None:
     from documents.models import Attachment
 
     rows = Attachment.objects.filter(
@@ -351,13 +358,13 @@ def _same_file(sha256: str, invoices, add, out: list, exclude_reading_id) -> Non
                 "bill",
                 reading.pk,
                 "The very same file was uploaded before and is still waiting to be checked.",
-                check_url(reading),
+                _own_url(reading, user),
                 True,
             )
         )
 
 
-def _waiting_bills(vendor, norm: str, amount_cents, day, skip: set) -> list[Duplicate]:
+def _waiting_bills(vendor, norm: str, amount_cents, day, skip: set, user) -> list[Duplicate]:
     """Uploaded bills of this vendor, read but not entered yet, with the same
     number, or the same amount and no date far from this one:
     entered from the upload, their own warnings count too."""
@@ -365,21 +372,22 @@ def _waiting_bills(vendor, norm: str, amount_cents, day, skip: set) -> list[Dupl
 
     out = []
     names = _vendor_names(vendor)
-    for reading in open_bills().exclude(pk__in=[pk for pk in skip if pk])[:200]:
+    for reading in open_bills().exclude(pk__in=[pk for pk in skip if pk]):
         bill = bill_of(reading)
         number = bool(norm) and normalized_number(bill.invoice_number) == norm
         far = day and bill.invoice_date and abs((bill.invoice_date - day).days) > NEAR_DAYS
         if not number and (far or not amount_cents or bill.total_cents != amount_cents):
             continue
         if any(same_name(bill.vendor_name, n) for n in names):
+            url = _own_url(reading, user)
             out.append(
                 Duplicate(
                     "bill",
                     reading.pk,
                     f"An uploaded bill from {vendor.name} with the same "
-                    f"{'number' if number else 'amount'} is still waiting to be checked: enter "
-                    "it from there.",
-                    check_url(reading),
+                    f"{'number' if number else 'amount'} is still waiting to be checked"
+                    + (": enter it from there." if url else ", by someone else on the board."),
+                    url,
                     number,
                 )
             )
@@ -401,7 +409,7 @@ def _claims(names: list[str], amount_cents: int, day, user) -> list[Duplicate]:
                 return []
         rows = [
             c
-            for c in rows[:100]
+            for c in rows
             if any(same_name(c.payee, n) or _close_name(c.payee, n) for n in names if n)
         ]
         states = reimbursements.states(rows) if rows else {}
@@ -459,6 +467,17 @@ def open_bills():
     return BillReading.objects.filter(invoice__isnull=True, set_aside_at__isnull=True)
 
 
+def open_for(user):
+    """The open bills this person may open (``for_user``)."""
+    from comms.models import closed_paper_ids, own_noted_emails
+
+    rows = open_bills()
+    # Nearly always: nothing more to look up.
+    if not closed_paper_ids(user) and not own_noted_emails(user):
+        return rows
+    return rows.exclude(pk__in=[r.pk for r in rows if _private_paper(r, user)])
+
+
 def for_user(pk, user) -> BillReading | None:
     """The bill, for anyone who may enter invoices (the work is the
     association's, not the uploader's); None (a 404) for anyone else."""
@@ -471,21 +490,30 @@ def for_user(pk, user) -> BillReading | None:
 
 def _private_paper(reading: BillReading, user) -> bool:
     """The very file is a paper of an executive session that the library keeps from this
-    person (their own private matter, or they read none), so the bill is closed too."""
-    from documents.models import (
-        DocumentVersion,
-        executive_session_document_ids,
-        own_item_document_ids,
-    )
+    person (their own private matter, or they read none), so the bill is closed too.
+    So is a bill from another file of the email that brought such a paper: the email
+    is closed to them, and the bill's page shows its sender and links to it (#616).
+    And one from an email that became an internal note about their own home (#703)."""
+    from comms.models import InboundEmail, closed_paper_ids, own_noted_emails, own_paper_email
+    from core.scoping import system_access
+    from documents.models import DocumentVersion
 
-    closed = set(own_item_document_ids(user))
-    if not can(user, "meeting.view_executive"):
-        closed |= set(executive_session_document_ids())
-    file = attachment(reading) if closed else None
-    return (
+    if reading.email_id is not None and reading.email_id in own_noted_emails(user):
+        return True
+    closed = closed_paper_ids(user)
+    if not closed:
+        return False
+    file = attachment(reading)
+    if (
         file is not None
         and DocumentVersion.objects.filter(document_id__in=closed, sha256=file.sha256).exists()
-    )
+    ):
+        return True
+    if reading.email_id is None:
+        return False
+    with system_access("a bill's email that brought a private paper"):
+        email = InboundEmail.objects.filter(pk=reading.email_id)
+        return email.filter(own_paper_email(user, reading.email_id)).exists()
 
 
 def bill_of(reading: BillReading) -> BillRead:
@@ -493,13 +521,22 @@ def bill_of(reading: BillReading) -> BillRead:
 
 
 def upload(
-    uploaded, *, actor, request=None, reader=None, allowed=None, email_id=None, sender=None
+    uploaded,
+    *,
+    actor,
+    request=None,
+    reader=None,
+    allowed=None,
+    email_id=None,
+    sender=None,
+    made=None,
 ) -> BillReading:
     """Keep the bill and, when its scan is clean and AI is on, read it.
     Raises ``documents.services.DocumentError`` when the file is refused
     (nothing is kept then). ``reader``: tests pass a fake for
     ``operations.bill_reader.read``. ``allowed``: fewer kinds of file than
-    ``ALLOWED``. ``sender``: the member who sent it on, when the portal (SYSTEM)
+    ``ALLOWED``. ``made``: told of the reading in the transaction that keeps it.
+    ``sender``: the member who sent it on, when the portal (SYSTEM)
     takes it from an email. With "Enter and submit clear bills" on (D-BILL-AUTO), a clear
     one is an invoice waiting for approval when this returns."""
     require(actor, "invoice.enter")
@@ -525,6 +562,8 @@ def upload(
             allowed=allowed or ALLOWED,
             request=request,
         )
+        if made is not None:
+            made(reading)
     return _enter_if_clear(_read(reading, actor=actor, request=request, reader=reader))
 
 
@@ -1218,9 +1257,14 @@ def set_aside(reading: BillReading, *, actor, request=None, filed=False) -> Bill
         if reading.invoice_id or reading.set_aside_at:
             raise BillError("This bill is already dealt with.")
         reading.set_aside_by, reading.set_aside_at = actor, timezone.now()
-        reading.save(update_fields=["set_aside_by", "set_aside_at"])
+        reading.filed_with_month = filed
+        reading.save(update_fields=["set_aside_by", "set_aside_at", "filed_with_month"])
         action = "invoice.bill_filed" if filed else "invoice.bill_set_aside"
         record_event(action, actor=actor, request=request, target=reading)
+        if filed:  # the email it came in says so, and its file isn't filed twice (#616)
+            from documents.add_document import record_saved
+
+            record_saved(reading, actor=actor, request=request)
     return reading
 
 
@@ -1272,11 +1316,13 @@ def bill_view(invoice) -> dict | None:
     }
 
 
-def my_items() -> list:
+def my_items(user) -> list:
     """Bills uploaded and not entered yet (whoever enters invoices)."""
     from core.my_items import Item
 
-    waiting = open_bills().count()
+    if not open_bills().exists():
+        return []
+    waiting = open_for(user).count()
     if not waiting:
         return []
     one = waiting == 1

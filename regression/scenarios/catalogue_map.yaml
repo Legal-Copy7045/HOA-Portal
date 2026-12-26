@@ -192,6 +192,7 @@ not_persona:
   catch_up_money.yaml: server_or_deployment  # Money points before launch: whose card, waits for opening balances, refund checks and late fees; narrower than before, no new permission (payments/tests/test_catch_up_650.py)
   paid_checks_figures.yaml: server_or_deployment  # Checks the bank has paid and budget figures: corrections of what pages say, no new permission (ledger/tests/test_catch_up_714.py)
   law_order.yaml: server_or_deployment  # The order a payment pays charges (68 Pa.C.S. § 5315(i)) and the late fee it never causes; no new permission (ledger/tests/test_law_order.py)
+  catch_up_part40.yaml: server_or_deployment  # Catch-up part 40: emailed documents, held work orders, retried notices and server scripts; narrower than before, no new permission (comms/tests/test_catch_up_part40.py)
   check_asked.yaml: tooling  # D-CHECK-ASKED: the button that asks for the check, tested on each page in core/tests/test_check_asked.py
   sysadmin_dashboard.yaml: layout_or_wording  # D-SYSADMIN: presentation only; who opens each area is unchanged, tested in core/tests/test_sysadmin_dashboard.py and the URL matrix
   update_notes_141.yaml: layout_or_wording

@@ -831,9 +831,13 @@ def test_insurance_policy_goes_to_its_own_reader(board, monkeypatch):
 
     seen = {}
 
-    def fake(file, *, actor, request=None):
+    def fake(file, *, actor, request=None, made=None):
         seen["name"] = file.name
-        return Vendor.objects.create(name="stands in for a reading")
+        reading = declarations.DeclarationsReading.objects.create(
+            state="not_scanned", created_by=actor
+        )
+        made(reading)
+        return reading
 
     monkeypatch.setattr(declarations, "upload", fake)
     added = put(board, answer={"kind": "insurance_policy", "confidence": 90})

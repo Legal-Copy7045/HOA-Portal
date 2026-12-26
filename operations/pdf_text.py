@@ -26,10 +26,10 @@ _one = threading.Lock()
 
 
 def pdf_text(data: bytes) -> tuple[str, bool]:
-    """(the file's own text, whether all of it was read). ("", True): a scan
-    or a photo, with no text in it."""
+    """(the file's own text, a form feed after each page, whether all of it was
+    read). No words at all and True: a scan or a photo."""
     pages, whole = pdf_pages(data)
-    return "\n".join(pages), whole
+    return "".join(page + PAGE_END for page in pages), whole
 
 
 def pdf_pages(data: bytes) -> tuple[list[str], bool]:

@@ -1847,7 +1847,7 @@ _LATER: dict[str, dict[str, str]] = {
     },
     "ledger.CapitalContributionDecision": {"note": TEXT},
     "ledger.CapitalContributionEntry": {"role": K},
-    "ledger.ChargeBack": {"citation": K, "citation_kind": K, "description": TEXT},
+    "ledger.ChargeBack": {"citation": K, "citation_kind": K, "description": TEXT, "form_key": K},
     "ledger.ChargeBackDecision": {"note": TEXT, "outcome": K},
     "ledger.ChargeReversalDecision": {"note": TEXT, "outcome": K},
     "ledger.ChargeReversalRequest": {"kind": K, "reason": TEXT},

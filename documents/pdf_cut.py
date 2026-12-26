@@ -57,12 +57,31 @@ def first_pages(data: bytes, pages: int) -> bytes | None:
     return done.stdout if done.returncode == 0 and done.stdout else None
 
 
-def _names(content: bytes) -> set[bytes]:
-    """Every name in a drawing ("#41" is how one spells the letter A)."""
-    return {
-        re.sub(rb"#([0-9A-Fa-f]{2})", lambda m: bytes([int(m[1], 16)]), name)
-        for name in re.findall(rb"/([^\s/()<>\[\]{}%]+)", content)
-    }
+# A name a drawing really uses: followed by the operator that draws a picture or
+# another drawing (Do), sets the font (Tf), a mask (gs) or a pattern (scn, SCN). One that
+# only stands in the page keeps nothing, or a later page's picture would come along (#617).
+_GAP = rb"(?:[\s\x00]|%[^\r\n]*[\r\n])*"
+_USED = re.compile(
+    rb"/([^\s\x00/()<>\[\]{}%]+)" + _GAP + rb"(?:[-+.\d]+" + _GAP + rb"Tf|Do|gs|scn|SCN)"
+    rb"(?![^\s\x00/()<>\[\]{}%])"
+)
+
+
+def _names(content: bytes) -> set[str]:
+    """The names a drawing uses ("#41" is how one spells the letter A), as pypdf writes
+    the same name in a list."""
+    from pypdf.generic import NameObject
+
+    out = set()
+    for name in _USED.findall(content):
+        raw = re.sub(rb"#([0-9A-Fa-f]{2})", lambda m: bytes([int(m[1], 16)]), name)
+        for charset in NameObject.CHARSETS:
+            try:
+                out.add(raw.decode(charset))
+                break
+            except UnicodeDecodeError:
+                continue
+    return out
 
 
 def _read(entries, key: str):
@@ -103,7 +122,7 @@ def _drawn(owner, content: bytes, resources, depth: int = 0) -> None:
         more = False
         for key, entries in lists.items():
             for name in entries:
-                if name in kept[key] or name[1:].encode() not in used:
+                if name in kept[key] or name[1:] not in used:
                     continue
                 kept[key][name] = entries.raw_get(name)
                 more = True

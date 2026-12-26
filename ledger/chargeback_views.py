@@ -5,6 +5,7 @@ proposes and a different board member decides (never on their own home)."""
 from __future__ import annotations
 
 import datetime
+import secrets
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -75,6 +76,7 @@ def lot_chargeback(request, pk):
                 charge_on=_date(typed["charge_on"]),
                 invoice=invoice,
                 document=request.FILES.get("document"),
+                form_key=request.POST.get("form_key", ""),
                 actor=user,
                 request=request,
             )
@@ -105,6 +107,7 @@ def lot_chargeback(request, pk):
             "kinds": CitationKind.choices,
             "invoices": _invoices(),
             "typed": typed,
+            "form_key": request.POST.get("form_key") or secrets.token_hex(16),
             "today": timezone.localdate(),
             "chargebacks": chargebacks.for_lot(user, lot.pk),
         },

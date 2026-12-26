@@ -1139,7 +1139,7 @@ def _postgrid_page(request, data, *, status=200):
             "bill": bill,
             "total_text": data.get("bill", total),
             "number": data.get("number", bill.invoice_number if bill else ""),
-            **_postgrid_context(reading, bill),
+            **_postgrid_context(reading, bill, user),
         },
         status=status,
     )
@@ -1232,7 +1232,7 @@ def _postgrid_warnings(reading) -> list[str]:
     return found
 
 
-def _postgrid_open() -> list[dict]:
+def _postgrid_open(user) -> list[dict]:
     """PostGrid's uploaded bills not entered yet, to go on with, and those
     nobody's name was read on: they may be PostGrid's."""
     from comms.print_mail import POSTGRID, PROVIDER_NAMES
@@ -1240,19 +1240,19 @@ def _postgrid_open() -> list[dict]:
 
     return [
         {"reading": reading, "bill": bill}
-        for reading in bills.open_bills()[:50]
+        for reading in bills.open_for(user)[:50]
         if not (bill := bills.bill_of(reading)).vendor_name
         or bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID])
     ]
 
 
-def _postgrid_context(reading, bill) -> dict:
+def _postgrid_context(reading, bill, user=None) -> dict:
     """What the page shows about an uploaded bill."""
     from operations import bills
 
     ready = bills.ai_ready()
     if reading is None:
-        return {"ai_ready": ready, "open_bills": _postgrid_open()}
+        return {"ai_ready": ready, "open_bills": _postgrid_open(user)}
     cautions, found = bills.notes(reading), _postgrid_warnings(reading)
     for key in ("pay_to_unclear", "pay_to_name", "payment_change"):
         if key in found:
@@ -1266,6 +1266,19 @@ def _postgrid_context(reading, bill) -> dict:
         "bill_opens": bills.can_open(bills.attachment(reading)),
         "can_read_again": ready and reading.state != "read" and reading.message != bills.INFECTED,
     }
+
+
+def _postgrids_own(bill) -> None:
+    """Never another vendor's bill, which would leave the bills to enter (#617). One
+    nobody's name was read on is the person's to judge."""
+    from comms import postgrid_trueup as trueup
+    from comms.print_mail import POSTGRID, PROVIDER_NAMES
+    from operations import bills
+
+    if bill.vendor_name and not bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID]):
+        raise trueup.TrueUpError(
+            f"This bill is from {bill.vendor_name}, not PostGrid. Enter it on Invoices."
+        )
 
 
 def _postgrid_record(request, dates, cents):
@@ -1283,6 +1296,7 @@ def _postgrid_record(request, dates, cents):
             if reading:
                 bill_file = bills.file_copy(reading)
                 # As it is now: read again meanwhile, it can have new warnings.
+                _postgrids_own(bills.bill_of(reading))
                 reading = bills.set_aside(reading, actor=user, request=request, filed=True)
             return trueup.record(
                 starts_on=dates[0],

@@ -302,7 +302,7 @@ Upload any paper and the portal suggests where it belongs, then opens that form 
 | An official or legal notice | A board task with the deadline and the notice, and a box to email the board |
 | Governing documents, minutes, anything else to keep | The document library's upload form, board only until you choose otherwise |
 
-Nothing is filed, sent or shown to owners before you save the form. Until then only you can see the file. It is deleted after 7 days if you don't finish, or at once with **Remove it now**.
+Nothing is filed, sent or shown to owners before you save the form. Until then only you can see the file. It is deleted after 7 days if you don't finish, or at once with **Remove it now**. A bill, an insurance policy and a bank statement are kept as soon as their own page opens: from then on everyone who enters invoices sees the bill, and everyone who imports statements sees the statement. Set aside or discard one there if it was a mistake.
 
 **By email (D-EMAIL-DOC)**: forward a bill, an ARC request or any other paper to the association's inbox and it is read the same way.
 

@@ -54,7 +54,8 @@ PLACES = (
         "bill",
         "A vendor's bill",
         "Reads the bill and opens a draft invoice, filled in and checked for changed payment "
-        "details and duplicates. The board approves it as usual.",
+        "details and duplicates. From then on everyone who enters invoices sees the bill. The "
+        "board approves it as usual.",
         "Fill in the invoice",
         "invoice_bill_upload",
         ("invoice.enter",),
@@ -431,7 +432,9 @@ def _start_bill(added, *, actor, request) -> str:
     try:
         reading = hand_over(
             added,
-            lambda file: bills.upload(file, actor=actor, request=request, email_id=added.email_id),
+            lambda file, made: bills.upload(
+                file, actor=actor, request=request, email_id=added.email_id, made=made
+            ),
             actor=actor,
             request=request,
         )
@@ -443,14 +446,17 @@ def _start_bill(added, *, actor, request) -> str:
 def _start_policy(added, choice: str, *, actor, request) -> str:
     from operations import declarations
 
-    reading = hand_over(
-        added,
-        lambda file: declarations.upload(file, actor=actor, request=request),
-        actor=actor,
-        request=request,
-    )
-    url = f"{reverse('renewal_policy_new')}?reading={reading.pk}"
-    return url if choice == "new" else f"{url}&renews={int(choice)}"
+    def start(file, made):
+        def keep(reading):
+            if choice != "new":  # kept, so going on with it later opens the same form
+                reading.renews_id = int(choice)
+                reading.save(update_fields=["renews_id"])
+            made(reading)
+
+        return declarations.upload(file, actor=actor, request=request, made=keep)
+
+    reading = hand_over(added, start, actor=actor, request=request)
+    return declarations.form_url(reading)
 
 
 def _start_statement(added, account: int, *, actor, request) -> str:
@@ -462,7 +468,9 @@ def _start_statement(added, account: int, *, actor, request) -> str:
     try:
         imp = hand_over(
             added,
-            lambda file: imports.start(account, file, actor=actor, request=request),
+            lambda file, made: imports.start(
+                account, file, actor=actor, request=request, made=made
+            ),
             actor=actor,
             request=request,
         )

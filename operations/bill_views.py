@@ -32,7 +32,7 @@ def list_context(user) -> dict:
     if not policy.can(user, "invoice.enter"):
         return {}
     rows = []
-    for reading in bills.open_bills().select_related("created_by")[:50]:
+    for reading in bills.open_for(user).select_related("created_by")[:50]:
         bill = bills.bill_of(reading)
         rows.append({"reading": reading, "bill": bill, "file": bills.attachment(reading)})
     ready = bills.ai_ready()

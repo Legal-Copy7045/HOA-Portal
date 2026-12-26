@@ -11,6 +11,33 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.193.0 — 2026-12-26
+
+Emails, bills and work orders that arrive or go out through the portal are handled once and say truthfully where they stand. An email about a person's own private matter is closed to that person, with the bills it brought.
+
+### Changed
+
+- While paper ballots are out, and for 14 days after the vote closes, an emailed scan or photo that the portal can't look through waits for a person to press Read it and suggest. Scanned bills wait too during those weeks.
+- A work order says when its email is still held, when it was sent once released, and when it was never sent.
+- An emailed file opened as an insurance policy by mistake can be opened as something else.
+- A capital project or an insurance claim saved from an older page changes only what that person changed.
+
+### Fixed
+
+- One file makes one bill, even when the portal restarts while the bill is made, and pressing save twice on a cost charged back to a home records one cost.
+- An email is read whole or waits for the next day's allowance, and its retries count from the first try.
+- A notice that is tried again reaches each person once, in the summary email and as a phone notification.
+- An AI key that was deleted or has expired is reported as a refused key, and waiting mail is read once a new key is saved.
+- Payouts to a bank account that used to be the main one are still found.
+- The person who recorded a quote hears when its file is refused.
+- Bill numbers, amounts and the warning about changed payment details are read exactly.
+- A PDF cut into parts keeps every name its pages use.
+
+### Security
+
+- An email that brought a paper of someone's own private matter is closed to that person, Architectural Review Committee reviewers included, and so is every bill made from the same email until it is entered as an invoice.
+- A neighbor's email about a board member's own home is closed to that member in the Inbox, with its sender, its files and any bill opened from it. The rest of the board reads it as before.
+
 ## 0.192.0 — 2026-12-26
 
 When something the portal does by itself fails, it now tries again where that is safe, and tells the board only what it could not fix. A monthly statement email that was refused is sent again, and one that bounced goes on paper.

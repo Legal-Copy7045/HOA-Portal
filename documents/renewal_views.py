@@ -3,16 +3,21 @@ record; only the board decides a contract's renewal."""
 
 from __future__ import annotations
 
+import hashlib
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from core import policy
+from core import background, policy
+from core.locks import lock
 from core.money import MoneyField, format_cents
 from documents import add_document, add_places, renewals
 from documents.models import (
@@ -29,7 +34,7 @@ from documents.models import (
     Valuation,
     VendorCertificate,
 )
-from documents.services import DocumentError
+from documents.services import DocumentError, InfectedUpload, record_infected
 
 
 def _dollars(cents):
@@ -530,8 +535,21 @@ def policy_new(request):
             else:
                 file = declarations_file_upload(reading)
                 from_page = file is not None
+        # A second press of the same form with the same values waits for the first, and
+        # finds the policy it made (#616). Other values are another policy.
+        pressed = f"policy-form:{request.user.pk}:{request.POST.get('run_key', '')[:64]}"
+        said = sorted((k, v) for k, v in request.POST.lists() if k != "csrfmiddlewaretoken")
+        for name, sent in sorted(request.FILES.items()):
+            inside = hashlib.sha256(b"".join(sent.chunks())).hexdigest()
+            sent.seek(0)
+            said.append((name, sent.name, inside))
+        values = hashlib.sha256(repr(said).encode()).hexdigest()
         try:
-            with add_document.saving(reading):
+            with transaction.atomic(), add_document.saving(reading):
+                lock("policy_form", request.user.pk)
+                if request.POST.get("run_key") and cache.get(pressed) == values:
+                    messages.info(request, "This policy was already recorded.")
+                    return redirect("renewals")
                 created = renewals.record_policy(
                     actor=request.user,
                     request=request,
@@ -543,7 +561,11 @@ def policy_new(request):
                 if from_page:  # another file chosen on the form is not the page read
                     declarations.mark_filed(reading, created.document)
                 declarations.mark_saved(reading, actor=request.user, request=request)
+                # Kept in the same database: gone with the policy if this fails.
+                cache.set(pressed, values, timeout=86_400)
         except (renewals.RenewalError, DocumentError) as exc:
+            if isinstance(exc, InfectedUpload):
+                record_infected(None, actor=request.user, request=request)
             form.add_error(None, str(exc))
         else:
             messages.success(request, "Policy recorded.")
@@ -564,6 +586,7 @@ def policy_new(request):
             _GetOnly(request), renews, kind=renews.kind if renews else None
         )
     context = {"form": form, "renews": renews, "part_set": part_set, "line_set": line_set}
+    context["run_key"] = background.token_from(request)
     context.update(
         _declarations_context(request, reading, got, renews=renews.pk if renews else None)
     )

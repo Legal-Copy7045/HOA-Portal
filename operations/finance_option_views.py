@@ -38,7 +38,26 @@ def _date(**kw):
 # --- Capital projects (D83) -----------------------------------------------------------------
 
 
-class ProjectForm(forms.Form):
+class OpenedForm(forms.Form):
+    """An edit form that carries the values it was opened with and saves only what this
+    person changed, so it never undoes a newer change by someone else (#592)."""
+
+    def edit(self):
+        for name, field in self.fields.items():
+            field.show_hidden_initial = True
+            if type(field) is forms.ModelChoiceField:
+                # The recorded one stays a choice once retired, or saving would clear it.
+                was = self.data.get(self.add_initial_prefix(name)) or self.initial.get(name)
+                if str(was or "").isdecimal():
+                    kept = field.queryset.model._base_manager.filter(pk=int(was))
+                    field.queryset = field.queryset | kept
+        return self
+
+    def changed_values(self, values: dict) -> dict:
+        return {k: v for k, v in values.items() if k in self.changed_data}
+
+
+class ProjectForm(OpenedForm):
     title = forms.CharField(max_length=200)
     description = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}), required=False)
     budget_cents = MoneyField(label="Budget ($)")
@@ -124,7 +143,7 @@ def capital_project_detail(request, pk):
         note = request.POST.get("note", "")
         try:
             if action == "update":
-                form = ProjectForm(request.POST)
+                form = ProjectForm(request.POST).edit()
                 if not form.is_valid():
                     raise cp.ProjectError(
                         "Nothing was saved. "
@@ -136,15 +155,15 @@ def capital_project_detail(request, pk):
                         )
                     )
                 data = {k: v for k, v in form.cleaned_data.items() if k != "funding"}
+                data = form.changed_values(data)
                 pct = _int(request.POST.get("percent_complete"))
-                cp.update(
-                    project,
-                    actor=user,
-                    request=request,
-                    owner_visible=request.POST.get("owner_visible") == "on",
-                    percent_complete=pct,
-                    **data,
-                )
+                if pct != _int(request.POST.get("initial-percent_complete")):
+                    data["percent_complete"] = pct
+                shown = request.POST.get("owner_visible") == "on"
+                if shown != (request.POST.get("initial-owner_visible") == "on"):
+                    data["owner_visible"] = shown
+                if data:
+                    cp.update(project, actor=user, request=request, **data)
             elif action == "ask_approval":
                 cp.ask_approval(
                     project,
@@ -269,7 +288,7 @@ def capital_project_detail(request, pk):
                     "special_assessment": project.special_assessment_id,
                     "reserve_component": project.reserve_component_id,
                 }
-            ),
+            ).edit(),
             "choices": _link_choices(),
             "link_kinds": LinkKind.choices,
             "special_label": cp.special_assessment_label(project),
@@ -295,7 +314,7 @@ def community_projects(request):
 # --- Insurance claims (D85) ---------------------------------------------------------------
 
 
-class ClaimForm(forms.Form):
+class ClaimForm(OpenedForm):
     carrier = forms.CharField(max_length=200, label="Insurance company")
     policy_number = forms.CharField(max_length=80, required=False)
     incident_on = _date(label="Date of the loss")
@@ -368,15 +387,16 @@ def insurance_claim_detail(request, pk):
 
         try:
             if action == "update":
-                form = ClaimForm(request.POST)
+                form = ClaimForm(request.POST).edit()
                 if not form.is_valid():
                     raise ic.ClaimError(
                         "Check the claim's details: "
                         + "; ".join(f"{k}: {v[0]}" for k, v in form.errors.items())
                     )
-                data = _claim_values(form)
-                work_orders = data.pop("work_orders")
-                ic.update(claim, actor=user, request=request, work_orders=work_orders, **data)
+                data = form.changed_values(_claim_values(form))
+                work_orders = data.pop("work_orders", None)
+                if data or work_orders is not None:
+                    ic.update(claim, actor=user, request=request, work_orders=work_orders, **data)
             elif action in ic.TRANSITIONS:
                 ic.change_state(claim, action, actor=user, note=note, request=request)
             elif action == "offer":
@@ -484,7 +504,7 @@ def insurance_claim_detail(request, pk):
             "can_record": policy.can(user, "insurance.record") and claim.state != "closed",
             "can_decide": policy.can(user, "insurance.decide"),
             "offer_open": claim.state in ("reported", "under_review"),
-            "edit_form": ClaimForm(initial=initial),
+            "edit_form": ClaimForm(initial=initial).edit(),
             "work_orders": claim.work_orders.all(),
             "money_kinds": [
                 (InsuranceMoney.EXPECTED, "Expected"),

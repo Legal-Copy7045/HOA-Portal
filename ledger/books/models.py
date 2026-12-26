@@ -34,6 +34,8 @@ class BankAccountSetup(models.Model):
     # Deposits, Stripe payouts, vendor payments and owner checks are in this
     # account unless matched to a line of another account.
     is_primary = models.BooleanField(default=False)
+    # Payouts landed here until another account became the primary one (#619).
+    was_primary = models.BooleanField(default=False)
     opening_balance_cents = models.BigIntegerField(null=True, blank=True)
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"

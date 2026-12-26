@@ -50,7 +50,8 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # D-SWEEP-MONEY board +1: My items asks whether opening balances are still to be recorded.
 # D-REACH both +1: whether the mailing was mailed, so that a mailed letter keeps its names.
 # D-FAILED-WORK board +1: My items asks for work the portal could not finish.
-BUDGET = {"board": 224, "manager": 102}
+# Part 40 manager +1: My items asks which quotes wait (#592).
+BUDGET = {"board": 224, "manager": 103}
 
 
 @pytest.fixture(autouse=True)

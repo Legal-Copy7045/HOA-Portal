@@ -893,6 +893,7 @@ _HISTORY = "tied to this portal's own books history"
 NOT_COMPARED = {
     "core.CredentialReseal": "sealed copies of a key",
     "core.CredentialDecision": _RECORD,
+    "core.AIKeyPlan": "an answer about this portal's own key",
     "core.DelayedAction": _RECORD,
     "core.DelayedActionEvent": _RECORD,
     "core.ApprovalRuleUse": _RECORD,

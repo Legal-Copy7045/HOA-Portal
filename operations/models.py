@@ -707,6 +707,9 @@ class WorkOrderSend(AppendOnlyModel):
     estimate = models.ForeignKey(
         WorkOrderEstimate, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # The held message (``comms.HeldMessage``) when the hold before launch kept it
+    # back: the page says what became of it. A number, as the masked copy empties those.
+    held_message = models.PositiveBigIntegerField(null=True, blank=True)
     sent_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

@@ -527,7 +527,7 @@ def parse_pdf_reading(result: dict) -> dict:
 # --- Preview -----------------------------------------------------------------------------
 
 
-def _repeats(conn, lines) -> list[tuple[int | None, str]]:
+def _repeats(conn, lines, taken=()) -> list[tuple[int | None, str]]:
     """For each line, the line already in the account it repeats and how
     ("same", "possible" or "") (D123, owner 2026-11-29).
 
@@ -552,7 +552,7 @@ def _repeats(conn, lines) -> list[tuple[int | None, str]]:
         by_text[(day, cents, (text or "").casefold(), check or "")].append(pk)
         if source in (BankTransactionSource.SIMPLEFIN, BankTransactionSource.STRIPE_FA):
             by_feed[(day, cents)].append(pk)
-    taken: set[int] = set()
+    taken = set(taken)  # lines in the account already spoken for
 
     def take(pool):
         while pool:
@@ -667,8 +667,15 @@ def recheck_closed_months(imp: StatementImport) -> int:
         ]
         found = {}
         if any(not line.include and line.duplicate_of_id is None for line in reopened):
-            every = list(imp.lines.all())
-            found = {x.pk: r for x, r in zip(every, _repeats(imp.connection, every), strict=True)}
+            # Those about to be ticked first, so a line left out never uses up the one
+            # they repeat (#592).
+            back = {x.pk for x in reopened if not x.include and x.duplicate_of_id is None}
+            every = sorted(imp.lines.all(), key=lambda x: x.pk not in back)
+            # A line already marked keeps the one it repeats: no second line repeats it too.
+            marked = {x.duplicate_of_id for x in every if x.duplicate_of_id is not None}
+            every = [x for x in every if x.duplicate_of_id is None]
+            again = _repeats(imp.connection, every, taken=marked)
+            found = {x.pk: r for x, r in zip(every, again, strict=True)}
         for line in reopened:
             line.problem = ""
             if not line.include and line.duplicate_of_id is None:
@@ -787,10 +794,11 @@ def _open(imp: StatementImport) -> StatementImport:
 
 
 def start(
-    conn, upload, *, actor, request=None, chosen_start=None, chosen_end=None
+    conn, upload, *, actor, request=None, chosen_start=None, chosen_end=None, made=None
 ) -> StatementImport:
     """Store the uploaded statement as evidence and read what can be read
-    straight away (OFX, PDF, a CSV or Excel file with remembered columns)."""
+    straight away (OFX, PDF, a CSV or Excel file with remembered columns).
+    ``made``: told of the import in the transaction that stores it."""
     from documents.services import DocumentError
 
     require(actor, "bank_feed.import")
@@ -832,6 +840,8 @@ def start(
             attach(imp, upload, actor=actor, label=EVIDENCE_LABEL, allowed={ext}, request=request)
         except DocumentError as exc:
             raise BankFeedError(str(exc)) from exc
+        if made is not None:
+            made(imp)
     record_event(
         "bank_feed.import_started",
         actor=_user(actor),

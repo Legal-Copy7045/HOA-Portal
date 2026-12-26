@@ -661,6 +661,12 @@ def inbox_use(request, pk):
     policy.require(request.user, "document.add")
     email = _email_post(request, pk)
     try:
+        if "not_policy" in request.POST:
+            inbox_documents.not_a_policy(
+                email, request.POST["not_policy"], actor=request.user, request=request
+            )
+            messages.success(request, "Not a policy, then. Choose what it is.")
+            return redirect(_back(email) + "#documents")
         return redirect(
             inbox_documents.use(
                 email,

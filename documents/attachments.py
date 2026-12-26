@@ -15,8 +15,14 @@ from core.leftover_files import removed_on_failure
 from core.locks import lock
 from documents.models import Attachment, ScanResult
 from documents.scanning import detail_of, scan
-from documents.services import DocumentError, scan_allows_download
-from documents.validation import UploadRejected, download_filename, safe_filename, take_upload
+from documents.services import DocumentError, InfectedUpload, scan_allows_download
+from documents.validation import (
+    UploadInfected,
+    UploadRejected,
+    download_filename,
+    safe_filename,
+    take_upload,
+)
 
 IMAGES_AND_PDF = {"pdf", "png", "jpg", "jpeg"}
 logger = logging.getLogger(__name__)
@@ -63,6 +69,8 @@ def attach(
     parallel uploads cannot pass it (review R2-006)."""
     try:
         uploaded, kind = take_upload(uploaded, allowed=allowed or IMAGES_AND_PDF)
+    except UploadInfected as exc:
+        raise InfectedUpload(str(exc)) from exc
     except UploadRejected as exc:
         raise DocumentError(str(exc)) from exc
     digest = hashlib.sha256()
@@ -72,7 +80,7 @@ def attach(
     outcome = scan(uploaded)
     result = outcome[0]
     if result == ScanResult.INFECTED:
-        raise DocumentError("The file was flagged by the malware scanner and was not stored.")
+        raise InfectedUpload("The file was flagged by the malware scanner and was not stored.")
     owner_type, owner_id = _owner_key(obj)
     attachment = Attachment(
         owner_type=owner_type,

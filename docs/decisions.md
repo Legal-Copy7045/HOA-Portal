@@ -4938,6 +4938,24 @@ The points of the CodeRabbit sweep (#391, #392, #398, #399) that were still open
 17. **Minutes are of the day the meeting was held.** A live meeting started on another day than planned takes attendance, offices and quorum from that day's board, in the minutes and in the certified copy. The date printed as the meeting's own stays the planned one, as on the meeting's page.
 18. **Resolutions are found by the citation as shown**, and only the old reminder itself is taken off a citation: words the board wrote there stay.
 
+## D-SWEEP-PART-40. What the reviews of 0.178.0 to 0.181.0 left (catch-up builder, 2026-12-25; #591, #592, #612, #616, #617, #619, #640)
+
+What the board notices: a work order whose email is still held says so, a retried notice reaches each person once, and an email about someone's own private matter is closed to them with every bill it brought.
+
+1. **Papers of one's own private matter** (#616): an email that brought one, as a file or as its own words filed as a contract, is closed to that person, ARC reviewers included, and so is every bill made from another file of the same email, until it is entered: the invoice is part of the association's books, which the whole board reads, file included. It only hides more.
+2. **Paper ballots sent as a photo** (#616): while paper ballots are out (an open ballot, until 14 days after it closes), a scan or photo that the portal can't look through is not sent to the AI by itself; its email says why, and a person may press Read it and suggest. A PDF is looked through when every page has about three lines of its own words or more and none of them speaks of a ballot. *Trade-off*: scanned bills wait for a person during those weeks. *A recommendation taken without the owner's own answer; easy to change.*
+3. **An email is read whole or not at all**, so the daily limits are never passed, and its retries count from its first try, not its arrival.
+4. **Opened as an insurance policy by mistake**: the person who opened it can say so and open the file as something else.
+5. **One file is one bill** (#617): a restart between making the bill and noting it never makes a second one, and a late reader never takes a file given back meanwhile. A file found infected stays on record.
+6. **Notices tried again** (#592, #619): a digest line or phone notification with the same words isn't repeated within 36 hours. A held work order says it is held, sent once released, or not sent; the send is never edited, its state is read from the held message.
+7. **Forms opened before someone else's change** (#592): a capital project or an insurance claim saved from an older page changes only what that person changed.
+8. **One form, one cost** (#619): pressing save twice on a cost charged back to a home records one. Two forms with the same values are two costs.
+9. **A former main bank account's lines** (#619) are still looked through for payouts. Accounts that were the main one before this are known from the setup's own history.
+10. **A deleted or expired AI key** (#616) that Google answers with "bad request" counts as a refused key, so waiting mail is read once a new key is in.
+11. **A neighbor's email about a board member's own home** (#703) that became an internal note is closed to that member in the Inbox too, words, sender and files, as the record's own page already did, and so is a bill opened from it. The rest of the board reads it as before.
+
+Left as they are: a preview install that is tried again (#592 item 7), and the share of the AI allowance that the last email of a run can pass by a few files (#616 item 17).
+
 ## D-SWEEP-0183-1. What the reviews of 0.177.1, 0.177.2 and 0.179.5 left (catch-up builder, 2026-12-24; #597 to #606, #609, #615)
 
 1. **An approval of a vendor counts for the version it was given for** (#606). When the vendor's record changes, earlier approvals stop counting and those members may approve again. Approvals given before this release count as before. A page opened before the update is refused once and read again.

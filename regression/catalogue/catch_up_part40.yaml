@@ -1,0 +1,25 @@
+# Catch-up part 40 (D-SWEEP-PART-40): #591, #592, #612, #616, #617, #619, #640, #703.
+- feature: "An email with a paper of someone's own private matter, and every bill that came with it, is closed to them, ARC reviewers included"
+  since: "0.193.0"
+  match: ["^unit:comms/tests/test_catch_up_part40\\.py::test_a_(reviewer|bill)"]
+- feature: "Mail is read whole and tried again fairly, and while paper ballots are out a scan that may be one waits for a person"
+  since: "0.193.0"
+  match: ["^unit:comms/tests/test_catch_up_part40\\.py::test_(an_email_is|mail_that|a_scan|no_paper)"]
+- feature: "What an email's page offers, opens, links and deletes follows what is really filed, and a double press records one policy"
+  since: "0.193.0"
+  match: ["^unit:comms/tests/test_catch_up_part40\\.py::test_(a_page|an_email_with|no_copy|a_double|going_on|a_suggestion|a_task|the_policy|a_managers)"]
+- feature: "A file added once becomes one bill, a cut PDF keeps every name it uses, and bill numbers, amounts and changed payment details are read exactly"
+  since: "0.193.0"
+  match: ["^unit:documents/tests/test_catch_up_part40\\.py::"]
+- feature: "A deleted AI key is a refused key, and the smaller checks of keys and refunds"
+  since: "0.193.0"
+  match: ["^unit:core/tests/test_catch_up_part40\\.py::test_(a_deleted|a_difference)", "^unit:payments/tests/test_catch_up_part36\\.py::test_(a_second_refund|the_same_difference)"]
+- feature: "A work order whose email is held or was never sent says so, and a retried notice reaches each person once"
+  since: "0.193.0"
+  match: ["^unit:operations/tests/test_catch_up_part40\\.py::test_(a_held_work|a_work_order|a_notice|a_phone|two_runs)"]
+- feature: "Older project and claim forms never undo a newer change, whoever recorded a refused quote hears of it, and money lines are matched one to one"
+  since: "0.193.0"
+  match: ["^unit:operations/tests/test_catch_up_part40\\.py::test_(whoever|an_older|accounts|another_check|a_held_bill|a_cloudflare|another_vendors|an_earlier|one_typed|a_refund|two_forms|a_line)"]
+- feature: "A neighbor's email about a board member's own home is not in that member's Inbox"
+  since: "0.193.0"
+  match: ["^unit:comms/tests/test_catch_up_part40\\.py::test_a_neighbors"]

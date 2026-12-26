@@ -29,7 +29,7 @@ covers: Add a vendor; Approve a vendor; Enter an invoice; Approve an invoice; Pa
 1. Open [[Vendors]] (under Property & vendors), open [[Add a vendor]], fill it in and choose [[Add vendor]]. An online service or a utility needs no insurance or W-9.
 2. For any other vendor, keep [[Send the onboarding form]] checked if it shows, and wait for the vendor to send it back.
 3. If the vendor's page says it waits for the board, a board member approves it there. Until then you can't choose it on an invoice.
-4. Open [[Invoices]] (under Finance). Upload the file under [[Upload a bill]], compare the values with it and choose [[Save as draft invoice]]. Or open [[Enter an invoice by hand]], choose the vendor and choose [[Save as draft]].
+4. Open [[Invoices]] (under Finance). Upload the file under [[Upload a bill]], compare the values with it, check the box beside each warning, if there are any, and choose [[Save as draft invoice]]. Or open [[Enter an invoice by hand]], choose the vendor and choose [[Save as draft]].
 5. On the invoice's page, attach the file if you typed the invoice in. Once its malware scan is done, choose [[Submit for approval]].
 6. The board approves it on that page or under Decisions waiting for you. Normally that isn't the person who entered it.
 7. Pay the vendor from the bank or by check, then [[Record payment]] on the invoice's page. The portal doesn't move the money.
@@ -198,7 +198,7 @@ covers: Prepare next year's budget; Adopt a budget and tell owners; Post the mon
 2. Edit the lines, use [[Propose assessment amount]] to set the amount per home, then [[Balance to Zero]].
 3. Choose [[Send for board approval]]. The board normally decides it at a meeting owners may attend.
 4. Once the budget is adopted, the new amount is scheduled by itself.
-5. Send the drafted notice for approval, so owners hear about it. Its page says who approves it.
+5. The notice to owners is drafted and waits for approval by then. Open it and approve it, so owners hear about it. Its page says who may.
 An increase above the yearly limit set from your documents needs an owners' vote first. The budget page says so.
 To change the amount during the year, restate the budget instead.
 

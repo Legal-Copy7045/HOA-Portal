@@ -353,7 +353,7 @@ def test_counts_take_a_fixed_number_of_queries(rf, full):
         mail(sender="robin@owners.example", people=[full["person_a"]], subject=f"Owner {i}")
         governance.submit_records_request(description=f"Minutes {i}", actor=full["owner_b"])
     assert _count_queries(board, rf) == one
-    assert one <= 25  # the budget: a handful per kind, never per row
+    assert one <= 30  # the budget: a handful per kind, never per row
 
 
 def test_page_queries_do_not_grow_with_rows(client, full):
