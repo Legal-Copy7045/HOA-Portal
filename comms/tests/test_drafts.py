@@ -139,6 +139,12 @@ def test_too_long_is_refused_and_never_cut(client, board):
     assert "too long to keep" in page and words in page and not SavedDraft.objects.exists()
     # The words are only on this page: the panel is open and leaving asks.
     assert 'id="publish" open' in page and "data-unsaved" in page
+    news = Announcement.objects.create(title="Pool", body="May 1", published_by=board)
+    page = client.post(
+        reverse("announcement_correct", args=[news.pk]),
+        {"title": "Correction", "body": words} | SAVE,
+    ).content.decode()
+    assert words in page and 'id="correct" open' in page and "data-unsaved" in page
 
 
 def test_a_reply_or_correction_draft_can_be_deleted(client, board):

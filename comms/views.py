@@ -426,7 +426,7 @@ class CorrectionForm(forms.Form):
     body = forms.CharField(label="Message", widget=forms.Textarea(attrs={"rows": 8}))
 
 
-def _announcement_page(request, announcement, form=None):
+def _announcement_page(request, announcement, form=None, *, unsaved=False):
     from core import features
 
     readable = Announcement.objects.for_user(request.user)
@@ -458,6 +458,7 @@ def _announcement_page(request, announcement, form=None):
             "form": form if can_correct else None,
             "correction": corrected,
             "draft": draft,
+            "unsaved": unsaved,
             "corrects": readable.filter(corrected_by=announcement.pk).first(),
         },
     )
@@ -482,7 +483,7 @@ def announcement_correct(request, pk):
         # Corrected meanwhile: kept all the same, and shown with the announcement to copy from.
         return _save_draft(
             request, drafts.CORRECTION, "announcement_detail", announcement.pk, key=key
-        ) or _announcement_page(request, announcement, form)
+        ) or _announcement_page(request, announcement, form, unsaved=True)
     if form.is_valid():
         try:
             correction = services.correct_announcement(
