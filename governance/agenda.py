@@ -2036,21 +2036,21 @@ def asked(decision) -> list[int]:
 
 
 def _one_each(answers) -> list:
-    """One answer per person from [(person id, choice, row)]: two records merged since both
-    signed are one director, and an objection on either stands."""
+    """The row of one answer per person from [(person id, choice, row)]: two records merged
+    since both signed are one director, and an objection on either stands."""
     now = _kept(person_id for person_id, _choice, _row in answers)
-    kept: dict[int, tuple] = {}
+    kept: dict = {}
     for person_id, choice, row in answers:
         pk = now[person_id]
         if pk not in kept or choice == VoteChoice.OBJECT:
-            kept[pk] = (choice, row)
+            kept[pk] = row
     return list(kept.values())
 
 
 def tally(decision) -> dict:
     votes = list(BoardVote.objects.unscoped("tally: board votes").filter(decision=decision))
     if decision.path == DecisionPath.CONSENT and len(votes) > 1:
-        votes = [v for _c, v in _one_each([(v.person_id, v.choice, v) for v in votes])]
+        votes = _one_each([(v.person_id, v.choice, v) for v in votes])
     count = {c: sum(1 for v in votes if v.choice == c) for c in VoteChoice.values}
     return {
         "votes": votes,
@@ -2143,8 +2143,8 @@ def open_consent_counts(items) -> dict[int, dict]:
         .filter(decision__in=[d.pk for d in decisions.values()])
         .values_list("decision_id", "person_id", "choice")
     ):
-        chosen.setdefault(decision_id, []).append((person_id, choice, None))
-    counted = {pk: [c for c, _row in _one_each(answers)] for pk, answers in chosen.items()}
+        chosen.setdefault(decision_id, []).append((person_id, choice, choice))
+    counted = {pk: _one_each(answers) for pk, answers in chosen.items()}
     return {
         item_id: {
             "approvals": counted.get(d.pk, []).count(VoteChoice.APPROVE),

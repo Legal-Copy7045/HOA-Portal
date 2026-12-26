@@ -869,9 +869,7 @@ def charge_month_again(
             before = charges.count()
             # Whose month it was by the sales on record now: a charge moved to the buyer by
             # a sale recorded late never goes back to the seller.
-            account_id = (
-                accounts.account_on(entry.lot_id, due) or charges.order_by("-pk")[0].account_id
-            )
+            account_id = accounts.account_on(entry.lot_id, due)
             new = LedgerEntry(
                 lot=entry.lot,
                 account_id=account_id,

@@ -235,6 +235,8 @@ def test_two_records_merged_after_both_signed_are_one_approval(five):
     assert (counts["approvals"], counts["eligible"]) == (3, 4)
     agenda.sign(d, approve=True, actor=five[4])
     assert outcome(d) == "adopted"
+    lines = vote_record.facts(BoardDecisionResult.objects.get(decision=d)).votes
+    assert len([line for line in lines if line.signed]) == 4
 
 
 def test_ending_the_others_seats_never_adopts_a_consent_on_one_approval(five, client):

@@ -263,11 +263,11 @@ def test_a_month_no_account_covers_is_never_charged_to_todays_owner(w, monkeypat
     """The seller left before the due day and the buyer came later."""
     from ledger import accounts
 
+    entry = _reversed(w)
+    assert entry.account_id is not None
     real = accounts.account_on
     monkeypatch.setattr(
         accounts, "account_on", lambda lot, on: None if on.month == 10 else real(lot, on)
     )
-    entry = _reversed(w)
-    assert entry.account_id is None
     assert real(w["home"].pk, timezone.localdate()) is not None
     assert services.charge_month_again(entry, actor=w["board"]).account_id is None
