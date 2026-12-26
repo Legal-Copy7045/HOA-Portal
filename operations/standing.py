@@ -445,10 +445,13 @@ def propose(
 
 
 def record_approval(row: StandingApproval, actor, request, *, how: str) -> None:
+    from operations import standing_start
+
     carried, was_on = {}, False
     for st in states(row.kind, row.vendor_id):
         if st.status == IN_FORCE:
-            was_on = True
+            # One the portal started that no longer counts was off already.
+            was_on = not (st.from_start and standing_start.held(st.spec))
             _add(st.approval, Step.ENDED, actor=actor, request=request, how=How.REPLACED)
             carried = _carried(SPECS[row.kind], st, row.limits)
     _add(row, Step.APPROVED, actor=actor, request=request, how=how)

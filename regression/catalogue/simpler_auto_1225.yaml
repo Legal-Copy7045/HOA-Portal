@@ -6,4 +6,4 @@
 - feature: "The automations that spend money or write to owners are proposed on one page with the limits filled in, approved by a second board member with one button and covered by one resolution"
   since: "0.200.0"
   docs: docs/manual/finance.md
-  match: ["^unit:operations/tests/test_standing_together\\.py::", "^scenarios: .*automations_are_set_up_together", "^manual:the automations that spend are set up together"]
+  match: ["^unit:operations/tests/test_standing_together\\.py::", "^scenarios:.*automations_are_set_up_together", "^manual:the automations that spend are set up together"]

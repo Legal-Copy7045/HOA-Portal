@@ -251,6 +251,22 @@ def test_the_board_may_approve_what_started_and_then_it_stays_at_high(ready):
     assert one_approver.on("standard_plans").people == {one, two}
 
 
+def test_back_on_before_the_run_that_ends_it_the_board_is_told(
+    ready, django_capture_on_commit_callbacks
+):
+    """At High it was off already, so approving it turns it on."""
+    one, two = make_member(board=True), make_member(board=True)
+    standing_start.run()
+    security_level.set_initial(security_level.HIGH)
+    limits = standing.in_force("one_journal").limits
+    row = standing.propose("one_journal", limits=limits, actor=one)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        standing.approve(row.pk, actor=two)
+    assert [m for m in mail.outbox if "turned on" in m.subject]
+    assert one_approver.on("one_journal").people == {one, two}
+
+
 def test_a_managers_plan_waits_until_the_board_approved_the_terms(ready):
     board, other = make_member(board=True), make_member(board=True)
     manager = make_member(roles=[Role.MANAGER])

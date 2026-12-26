@@ -19,4 +19,4 @@ A third look, at the last fixes, found 3 low points and 1 info; the review of 0.
 
 ## Left
 
-- Six small points: #780.
+- Eight small points: #780.

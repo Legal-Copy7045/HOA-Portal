@@ -436,6 +436,22 @@ def test_the_earlier_not_me_link_works_after_the_later_one(client, fake, feature
     assert client.post(links[0]).status_code == 404
 
 
+def test_an_add_that_waited_while_everyone_was_signed_out_adds_nothing(rf):
+    """A request already past its sign-in check when "This wasn't me" was used."""
+    from accounts import mfa_views
+
+    owner = make_member(lots=[LotFactory()], mfa=False)
+    calls = []
+    guarded = mfa_views._guarded(lambda request: calls.append(1), adding=False)
+    request = rf.post("/")
+    request.user = owner
+    guarded(request)
+    assert calls == [1]
+    type(owner).objects.filter(pk=owner.pk).update(session_generation=owner.session_generation + 1)
+    assert guarded(request)["Location"] == reverse("mfa_index")
+    assert calls == [1]
+
+
 def test_a_removed_method_vouches_for_nothing(client, fake, feature_on, rf):
     """SIR-101: use a new passkey, remove it, add another: that one is held (and
     told) too, and the first link takes one without a hold as well."""

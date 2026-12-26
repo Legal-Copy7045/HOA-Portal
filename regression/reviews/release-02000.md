@@ -13,7 +13,7 @@ Diff-scoped security review (bugs with the line-level logic pass, claims, exposu
 - **The transfer page** says whether the welcome letter was really emailed.
 - One resolution for all covers only what the page showed; vendors under a contract aren't suggested; people tied to the mail service aren't offered its automations.
 
-A second look at these fixes found 5 low points and 2 remarks. Fixed too.
+A second look at these fixes found 5 low points and 2 remarks. Fixed too. A last look at the fixes for CodeRabbit's 5 minor points found one that would have broken the page after a home changes hands when an owner stays; fixed and tested before it was pushed.
 
 ## Left
 

@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-iw2u14",
- "reviewed_commit": "d90aeda96f11f7bded0e8a8bac9a5012525f9d2a",
- "reviewed_at": "2026-12-26 08:57 UTC",
+ "reviewed_commit": "d77c6ed405e615cf88a5b48ea0ca98202b003acc",
+ "reviewed_at": "2026-12-26 10:27 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 4,
  "findings": [
   {
    "id": "BUG-001",
@@ -13,6 +13,9 @@
    "file": "ledger/autopost.py",
    "line": 193,
    "outcome": "fixed",
+   "history": [
+    "fixed: The default stays off; recording the first charge date turns posting on, as before"
+   ],
    "note": "The default stays off; recording the first charge date turns posting on, as before"
   },
   {
@@ -22,6 +25,9 @@
    "file": "ledger/autopost.py",
    "line": 43,
    "outcome": "fixed",
+   "history": [
+    "fixed: Same as BUG-001"
+   ],
    "note": "Same as BUG-001"
   },
   {
@@ -31,6 +37,9 @@
    "file": "operations/standing_start.py",
    "line": 37,
    "outcome": "fixed",
+   "history": [
+    "fixed: They don't start, and end, where the board recorded a rule that wants another board member (tested)"
+   ],
    "note": "They don't start, and end, where the board recorded a rule that wants another board member (tested)"
   },
   {
@@ -40,6 +49,9 @@
    "file": "operations/standing_start.py",
    "line": 38,
    "outcome": "fixed",
+   "history": [
+    "fixed: They count no more at once and end with one email (tested)"
+   ],
    "note": "They count no more at once and end with one email (tested)"
   },
   {
@@ -49,6 +61,9 @@
    "file": "community/transfer_flow.py",
    "line": 799,
    "outcome": "fixed",
+   "history": [
+    "fixed: The page says what was emailed, also when an owner stays (tested)"
+   ],
    "note": "The page says what was emailed, also when an owner stays (tested)"
   },
   {
@@ -58,6 +73,9 @@
    "file": "operations/standing_together.py",
    "line": 185,
    "outcome": "fixed",
+   "history": [
+    "fixed: People tied to the mail service aren't offered its automations (tested)"
+   ],
    "note": "People tied to the mail service aren't offered its automations (tested)"
   },
   {
@@ -67,6 +85,9 @@
    "file": "operations/standing_together.py",
    "line": 97,
    "outcome": "fixed",
+   "history": [
+    "fixed: Vendors under a contract aren't suggested (tested)"
+   ],
    "note": "Vendors under a contract aren't suggested (tested)"
   },
   {
@@ -76,6 +97,9 @@
    "file": "ledger/payment_plans.py",
    "line": 356,
    "outcome": "fixed",
+   "history": [
+    "fixed: The record says on from the start"
+   ],
    "note": "The record says on from the start"
   },
   {
@@ -85,6 +109,9 @@
    "file": "operations/standing_start.py",
    "line": 38,
    "outcome": "fixed",
+   "history": [
+    "fixed: Second look; fixed and tested"
+   ],
    "note": "Second look; fixed and tested"
   },
   {
@@ -94,6 +121,9 @@
    "file": "operations/standing_start.py",
    "line": 89,
    "outcome": "fixed",
+   "history": [
+    "fixed: Second look; fixed and tested"
+   ],
    "note": "Second look; fixed and tested"
   },
   {
@@ -103,6 +133,9 @@
    "file": "core/approval_rules.py",
    "line": 1791,
    "outcome": "fixed",
+   "history": [
+    "fixed: Second look; fixed and tested"
+   ],
    "note": "Second look; fixed and tested"
   },
   {
@@ -112,6 +145,9 @@
    "file": "templates/operations/automations.html",
    "line": 37,
    "outcome": "fixed",
+   "history": [
+    "fixed: Second look; fixed and tested"
+   ],
    "note": "Second look; fixed and tested"
   },
   {
@@ -121,6 +157,9 @@
    "file": "community/transfer_flow.py",
    "line": 795,
    "outcome": "fixed",
+   "history": [
+    "fixed: Second look; fixed and tested"
+   ],
    "note": "Second look; fixed and tested"
   },
   {
@@ -130,6 +169,9 @@
    "file": "operations/standing_views.py",
    "line": 121,
    "outcome": "fixed",
+   "history": [
+    "fixed: Second look; fixed and tested"
+   ],
    "note": "Second look; fixed and tested"
   },
   {
@@ -139,6 +181,9 @@
    "file": "operations/tests/test_standing_start.py",
    "line": 202,
    "outcome": "fixed",
+   "history": [
+    "fixed: Second look; fixed and tested"
+   ],
    "note": "Second look; fixed and tested"
   },
   {
@@ -148,6 +193,9 @@
    "file": "accounts/new_methods.py",
    "line": 501,
    "outcome": "fixed",
+   "history": [
+    "fixed: In 0.199.0: an earlier link works after a later one (tested)"
+   ],
    "note": "In 0.199.0: an earlier link works after a later one (tested)"
   },
   {
@@ -157,6 +205,9 @@
    "file": "operations/standing_start.py",
    "line": 31,
    "outcome": "fixed",
+   "history": [
+    "fixed: Same as BUG-004"
+   ],
    "note": "Same as BUG-004"
   },
   {
@@ -166,6 +217,9 @@
    "file": "ledger/payment_plans.py",
    "line": 357,
    "outcome": "fixed",
+   "history": [
+    "fixed: Same as EXP-001 and BUG-008"
+   ],
    "note": "Same as EXP-001 and BUG-008"
   },
   {
@@ -175,6 +229,9 @@
    "file": "ledger/payment_plans.py",
    "line": 352,
    "outcome": "fixed",
+   "history": [
+    "fixed: A manager's plan waits until the board approved the terms (tested)"
+   ],
    "note": "A manager's plan waits until the board approved the terms (tested)"
   },
   {
@@ -184,6 +241,9 @@
    "file": "operations/standing_start.py",
    "line": 29,
    "outcome": "fixed",
+   "history": [
+    "fixed: Same as BUG-004"
+   ],
    "note": "Same as BUG-004"
   },
   {
@@ -193,6 +253,9 @@
    "file": "ledger/autopost.py",
    "line": 193,
    "outcome": "fixed",
+   "history": [
+    "fixed: Same as BUG-001"
+   ],
    "note": "Same as BUG-001"
   },
   {
@@ -202,6 +265,9 @@
    "file": "core/approval_rules.py",
    "line": 1592,
    "outcome": "fixed",
+   "history": [
+    "fixed: Same as BUG-003"
+   ],
    "note": "Same as BUG-003"
   },
   {
@@ -211,6 +277,9 @@
    "file": "operations/one_approver.py",
    "line": 80,
    "outcome": "catch-up",
+   "history": [
+    "catch-up:"
+   ],
    "issue": "#783"
   },
   {
@@ -220,7 +289,64 @@
    "file": "operations/standing_together.py",
    "line": 212,
    "outcome": "fixed",
+   "history": [
+    "fixed: The page sends what it showed; a changed list is refused (tested)"
+   ],
    "note": "The page sends what it showed; a changed list is refused (tested)"
+  },
+  {
+   "id": "LAST-001",
+   "severity": "high",
+   "title": "In the fixes, before they were pushed: the transfer page would fail after the sale was saved when an owner stays",
+   "file": "community/transfer_flow.py",
+   "line": 655,
+   "outcome": "fixed",
+   "note": "Fixed and tested before CI"
+  },
+  {
+   "id": "CR-784-1",
+   "severity": "low",
+   "title": "The guide named the wrong control for a self-started automation",
+   "file": "community/howto_files/2-meetings.txt",
+   "line": 222,
+   "outcome": "fixed",
+   "note": "Fixed and tested before CI"
+  },
+  {
+   "id": "CR-784-2",
+   "severity": "low",
+   "title": "An owner who stays could get another welcome letter",
+   "file": "community/services.py",
+   "line": 427,
+   "outcome": "fixed",
+   "note": "Fixed and tested before CI"
+  },
+  {
+   "id": "CR-784-3",
+   "severity": "low",
+   "title": "The link to the set-up page went away while another vendor could be added",
+   "file": "operations/standing_views.py",
+   "line": 228,
+   "outcome": "fixed",
+   "note": "Fixed and tested before CI"
+  },
+  {
+   "id": "CR-784-4",
+   "severity": "low",
+   "title": "No email when one was approved again before the run that ends it",
+   "file": "operations/standing.py",
+   "line": 451,
+   "outcome": "fixed",
+   "note": "Fixed and tested before CI"
+  },
+  {
+   "id": "CR-784-5",
+   "severity": "low",
+   "title": "The catalogue missed the scenario of the set-up page",
+   "file": "regression/catalogue/simpler_auto_1225.yaml",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "Fixed and tested before CI"
   }
  ]
 }

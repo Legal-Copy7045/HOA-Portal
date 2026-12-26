@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-j1dhtr",
  "reviewed_commit": "fd542803681ee6e2203e27f73bee26787d0d525a",
- "reviewed_at": "2026-12-26 08:31 UTC",
+ "reviewed_at": "2026-12-26 09:52 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -333,6 +333,35 @@
    "line": 340,
    "outcome": "catch-up",
    "note": "Comments only; with 0.200.0.",
+   "issue": "#780"
+  },
+  {
+   "id": "SIR-205",
+   "severity": "low",
+   "title": "A new passkey asked for just before \"This wasn't me\" was used could still be added after everyone was signed out (CodeRabbit)",
+   "file": "accounts/mfa_views.py",
+   "line": 148,
+   "outcome": "fixed",
+   "note": "Checked under the lock; test added."
+  },
+  {
+   "id": "SIR-206",
+   "severity": "low",
+   "title": "When the email with the \"This wasn't me\" link can't be delivered, the new passkey works and nobody has the link (CodeRabbit)",
+   "file": "accounts/new_methods.py",
+   "line": 330,
+   "outcome": "catch-up",
+   "note": "Unlikely; the board can remove the method, and 0.202.0 adds a confirmation before each send.",
+   "issue": "#780"
+  },
+  {
+   "id": "SIR-207",
+   "severity": "low",
+   "title": "A send by one person isn't tied to the letter count and cost they saw (CodeRabbit)",
+   "file": "comms/owner_comms.py",
+   "line": 440,
+   "outcome": "catch-up",
+   "note": "Unlikely; the board can remove the method, and 0.202.0 adds a confirmation before each send.",
    "issue": "#780"
   }
  ]
