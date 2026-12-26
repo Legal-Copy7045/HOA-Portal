@@ -952,11 +952,16 @@ def _staff_emails(kind: str, obj) -> set[str]:
 
 
 def notify_owner_side(
-    kind: str, obj, exclude=None, *, event: str = "message", message=None
+    kind: str, obj, exclude=None, *, event: str = "message", message=None, had=()
 ) -> None:
     """``event``: a key of OWNER_EVENTS (what the email says happened);
-    ``message``: the board reply the email's button opens."""
+    ``message``: the board reply the email's button opens; ``had``: the address
+    hashes that got it already."""
     emails = _owner_side_emails(kind, obj)
+    if had:
+        from comms.bounces import address_hash
+
+        emails = {e for e in emails if address_hash(e) not in had}
     if exclude is not None:
         emails.discard(exclude.email)
     emails = _who_can_open(kind, obj, emails)

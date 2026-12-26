@@ -236,6 +236,9 @@ def test_pay_from_saved_bank_confirm_then_debit(client, w, django_capture_on_com
     assert response.status_code == 200
     text = response.content.decode()
     assert 'data-testid="saved-bank-authorization"' in text and "debit $50.00 once" in text
+    pay = reverse("pay_saved_bank", args=[w["lot"].pk])
+    anchor = f'action="{pay}#{hub.anchor(w["lot"].pk)}"'
+    assert anchor in page and anchor in text  # a refusal opens at this home, not at the top
     assert not _intent_posts(w["fake"])
     # Confirmed but not ticked: still nothing.
     client.post(

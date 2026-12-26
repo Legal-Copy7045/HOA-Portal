@@ -862,6 +862,8 @@
   "seed": {uses: 1, reason: "seed_demo states"}
 "community/docread.py":
   "sources": {uses: 1, reason: "governing documents for setup"}
+"community/first_month.py":
+  "_carried_on": {uses: 1, reason: "the signed-in member's own seat and office dates, to tell another term from a first one"}
 "community/forms.py":
   "LotOwnershipForm.clean": {uses: 1, reason: "board ownership form: whether the home has owners that day (no person data read)"}
   "_PersonLabels.label_from_instance": {uses: 1, reason: "person picker labels"}
@@ -1163,7 +1165,7 @@
   "Violation.sellers_matters": {uses: 1, reason: "which decided matters of one home were the seller's: only their ids are used, to hide them from the buyer"}
   "before_sale": {uses: 1, reason: "the moment one home's sale that day was recorded, to tell the seller's violation decision from the buyer's; no owner data returned"}
 "compliance/services.py":
-  "_tell_owners.after.tell": {uses: 1, reason: "the one notice just changed, read again after the save to email that home's own owners"}
+  "email_owners": {uses: 1, reason: "the one notice just changed, read again after the save (and by the worker) to email that home's own owners, and which address hashes had it"}
   "home_sold": {uses: 1, reason: "system, called by the transfer and the daily job: the sold home's open notices, to put them back to Reported for a fresh notice to the new owner"}
   "letters_for": {uses: 1, reason: "which letters the signed-in owner may open: their own person id against the addressees at the time"}
   "notice_letter": {uses: 1, reason: "violation notice letter"}
@@ -2250,6 +2252,7 @@
   "_batch_state": {uses: 1, reason: "stage tracker"}
   "_budget_state": {uses: 1, reason: "budget stage"}
 "ledger/statement_again.py":
+  "_corrected": {uses: 1, reason: "Which address hashes of one home's statement email went, to send it to a corrected address"}
   "_refused": {uses: 1, reason: "The worker reads which address hashes of one home's statement email were refused and which went"}
   "_sent_by_hand": {uses: 1, reason: "Whether the board has emailed this home's statement since, so the portal does not repeat it"}
   "_tell": {uses: 1, reason: "Which homes the board was already told of this month, account ids only"}

@@ -314,6 +314,33 @@ def test_a_refused_address_is_told_at_once_and_not_tried_again(
     assert FailedWork.objects.get().count == 1
 
 
+def test_a_corrected_address_gets_the_statement_the_old_one_refused(
+    signed_up, refuse, django_capture_on_commit_callbacks
+):
+    casey = _signs_in(_home(), CASEY, signed_up)
+    refuse.add(CASEY)
+    refuse.error = smtplib.SMTPRecipientsRefused({CASEY: (550, b"no such user")})
+    _month(django_capture_on_commit_callbacks)
+    with system_access("test"):
+        type(casey.user).objects.filter(pk=casey.user_id).update(email="right@example.com")
+    assert statement_again.run() == 1 and _to() == ["right@example.com"]
+    assert statement_again.run() == 0 and not FailedWork.objects.exists()
+
+
+def test_a_corrected_address_that_is_refused_too_is_told_to_the_board(
+    signed_up, refuse, django_capture_on_commit_callbacks
+):
+    casey = _signs_in(_home(), CASEY, signed_up)
+    refuse |= {CASEY, "wrong@example.com"}
+    refuse.error = smtplib.SMTPRecipientsRefused({CASEY: (550, b"no such user")})
+    _month(django_capture_on_commit_callbacks)
+    with system_access("test"):
+        type(casey.user).objects.filter(pk=casey.user_id).update(email="wrong@example.com")
+    refuse.error = smtplib.SMTPRecipientsRefused({"wrong@example.com": (550, b"no such user")})
+    assert statement_again.run() == 0 and mail.outbox == []
+    assert FailedWork.objects.get().count == 1
+
+
 def test_a_busy_server_is_no_refused_address(signed_up, refuse, django_capture_on_commit_callbacks):
     _signs_in(_home(), CASEY, signed_up)
     refuse.add(CASEY)
@@ -489,6 +516,26 @@ def test_a_bankruptcy_hold_placed_while_the_letter_waits_stops_it(
     with mock.patch("ledger.collection_holds.in_force", side_effect=[None, held]) as asked:
         _bounce(CASEY, django_capture_on_commit_callbacks)
     assert asked.call_count == 2 and _letters() == []
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_after_a_sale_the_sellers_own_hold_stops_their_letter(
+    signed_up, django_capture_on_commit_callbacks, held
+):
+    lot = _home()
+    casey = _signs_in(lot, CASEY, signed_up)
+    _month(django_capture_on_commit_callbacks)
+    with system_access("test"):
+        account = Account.objects.get(lot=lot)
+    send = mock.Mock(target_id=account.pk, period=f"{timezone.localdate():%Y-%m}")
+    with (
+        mock.patch("ledger.accounts.current_account_id", lambda lot_id: account.pk + 1),
+        mock.patch("ledger.collection_holds.bankrupt", lambda pk: held and pk == account.pk),
+        mock.patch.object(statement_email, "_owed_a_letter", lambda *a: {casey.pk}),
+        mock.patch.object(statement_send, "send") as letter,
+    ):
+        statement_email.deliver_mail_fallback(send)
+    assert letter.called is not held
 
 
 def test_a_yearly_summary_or_a_discarded_batch_is_not_that_letter(

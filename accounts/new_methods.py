@@ -292,12 +292,44 @@ def hours_words(wait: datetime.timedelta) -> str:
 
 
 def _tell(user, authenticator, words: str, *, held: bool = False) -> None:
+    """After the commit. One added whose email the mail service did not take is told by
+    the worker later: without it nobody has the "This wasn't me" link (#780)."""
+    at = timezone.now()
+
+    def go():
+        from accounts.tasks import send_method_notice
+
+        if _mail_change(user, authenticator, words, held=held, at=at) and "added" in words:
+            send_method_notice.configure(schedule_in={"minutes": 5}).defer(
+                user_id=user.pk, authenticator_id=authenticator.pk, held=held, at=at.isoformat()
+            )
+
+    transaction.on_commit(go)
+
+
+def tell_added_again(user_id: int, authenticator_id: int, held: bool, at: str) -> bool:
+    """The worker's try of a notice nobody got. Returns whether it failed again."""
+    from allauth.mfa.models import Authenticator
+
+    from accounts.models import User
+
+    user = User.objects.filter(pk=user_id, is_active=True).first()
+    authenticator = Authenticator.objects.filter(pk=authenticator_id, user_id=user_id).first()
+    if user is None or authenticator is None:  # removed since: told of by its own notice
+        return False
+    when = datetime.datetime.fromisoformat(at)
+    return _mail_change(user, authenticator, "added to", held=held, at=when)
+
+
+def _mail_change(user, authenticator, words: str, *, held: bool, at) -> bool:
+    """Email every address on file. Returns whether nobody got it."""
     from django.conf import settings
     from django.urls import reverse
 
     from comms import mailhold
     from comms.notify import send_now
     from community.services import recovery_contacts
+    from core.email import mail_tried
     from core.site_name import short_name
 
     pk = getattr(authenticator, "pk", None)  # none once it is removed
@@ -309,14 +341,14 @@ def _tell(user, authenticator, words: str, *, held: bool = False) -> None:
         kind = "An authenticator app" if authenticator.type == "totp" else "A passkey"
     emails, _number = recovery_contacts(user)
     if not emails:
-        return
+        return False
     link = f"{settings.PORTAL_BASE_URL}{reverse('mfa_index')}"
-    with mailhold.security_notice():
+    with mailhold.security_notice(), mail_tried() as counts:
         send_now(
             emails,
             subject=f"[{short_name()}] A sign-in method changed",
             body=(
-                f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, "
+                f"On {timezone.localtime(at).strftime('%B %-d, %Y at %-I:%M %p')}, "
                 f"{kind[0].lower()}{kind[1:]} was {words} your sign-in"
                 f"{' (the old codes no longer work)' if authenticator is None else ''}.\n\n"
                 + (
@@ -334,6 +366,7 @@ def _tell(user, authenticator, words: str, *, held: bool = False) -> None:
             ),
             urgent=True,
         )
+    return counts.lost
 
 
 def hold(user, authenticator, *, request=None):

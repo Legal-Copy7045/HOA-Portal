@@ -1,3 +1,5 @@
+import contextlib
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -412,7 +414,12 @@ def _send_text(request, announcement, text: str) -> None:
             request=request,
         )
     except sms.SmsError as exc:
-        messages.error(request, f"The announcement is published, but no text was sent: {exc}")
+        kept = ""
+        with contextlib.suppress(drafts.DraftError):  # the words are not lost (#789)
+            link = f"announcement:{announcement.pk}"
+            drafts.save(request.user, drafts.URGENT_TEXT, {"message": text, "link": link})
+            kept = " Its words are kept as a draft under Urgent texts."
+        messages.error(request, f"The announcement is published, but no text was sent: {exc}{kept}")
     else:
         n = notice.recipients
         messages.success(request, f"Urgent text sending to {n} {'people' if n != 1 else 'person'}.")
@@ -478,8 +485,8 @@ def _announcement_page(request, announcement, form=None, *, unsaved=False):
 
 # An announcement also mailed goes out as an owner notice, which has its own emails and letters.
 STILL_GOING = (
-    "Its emails not sent yet still go out, and so do its letters waiting on Paper mail unless you "
-    "cancel them there."
+    "Its emails not sent yet are stopped. Its letters waiting on Paper mail still go out unless "
+    "you cancel them there."
 )
 
 
@@ -835,7 +842,9 @@ def thread_post(request, kind, pk):
             request=request,
         )
     except threads.ThreadError as exc:
-        messages.error(request, str(exc))
+        words = request.POST.get("body", "").strip()[:5000]
+        # The page may have no box any more (#789): what was written is given back.
+        messages.error(request, f"{exc} You wrote: {words}" if words else str(exc))
     else:
         drafts.done(request.user, drafts.REPLY, key, request.POST.get("draft"))
         messages.success(request, "Message posted.")

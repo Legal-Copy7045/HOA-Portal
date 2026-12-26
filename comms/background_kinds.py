@@ -16,6 +16,8 @@ def owner_communication(run, progress):
     """An approved owner notice's emails, one per owner with progress,
     resuming where a restart stopped (owner 2026-12-07). The paper letters
     were queued when it was approved."""
+    from django.urls import reverse
+
     from comms import owner_comms
     from comms.models import OwnerCommunication
     from core.scoping import system_access
@@ -24,6 +26,12 @@ def owner_communication(run, progress):
         comm = OwnerCommunication.objects.filter(pk=run.params.get("communication_id")).first()
     if comm is None or owner_comms.release_of(comm) is None:
         raise background.RunError("This notice is not approved, or no longer there.")
+    if owner_comms.withdrawn(comm):
+        return (
+            "The announcement was taken down or corrected: the emails that still waited were "
+            "not sent.",
+            reverse("owner_communication", args=[comm.pk]),
+        )
     left = run.params.get("left")
     failed = list(run.params.get("failed") or [])
     passed = list(run.params.get("passed") or [])  # no longer get it by email
@@ -66,8 +74,6 @@ def owner_communication(run, progress):
             f" {st.release.paper_letters} paper letter(s) are queued on Paper mail: print and "
             "mail them, or send them through the print-and-mail service, then mark them mailed."
         )
-    from django.urls import reverse
-
     return words, reverse("owner_communication", args=[comm.pk])
 
 

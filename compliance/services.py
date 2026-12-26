@@ -66,22 +66,54 @@ def _set_cure_by(obj, actor):
 def _tell_owners(event: str):
     """After a step: the home's owners with a login are emailed at once (#682;
     the letter from the page reaches the others). Written after the commit, so
-    the email has the hearing's date and place."""
+    the email has the hearing's date and place. Those the mail service failed for
+    are emailed by the worker later (#765)."""
 
     def after(obj, actor):
         if obj.noticed_at is None:
             return  # never noticed: the owner was never told of it at all
 
-        def tell():
-            from comms import threads
+        since = timezone.now()
 
-            with system_access("violation: tell the owners"):
-                fresh = Violation.objects.select_related("lot").get(pk=obj.pk)
-            threads.notify_owner_side("violation", fresh, event=event)
+        def tell():
+            from comms.tasks import send_violation_email
+
+            if email_owners(obj.pk, event, since):
+                send_violation_email.configure(schedule_in={"minutes": 5}).defer(
+                    violation_id=obj.pk, event=event, since=since.isoformat()
+                )
 
         transaction.on_commit(tell)
 
     return after
+
+
+# The states in which each email is still true: a hearing decided meanwhile isn't announced.
+_STILL = {"hearing": {S.HEARING}, "decision": {S.CURED, S.UPHELD, S.DISMISSED, S.CLOSED}}
+
+
+def email_owners(violation_id: int, event: str, since: datetime.datetime, again=False) -> int:
+    """Tell the home's owners with a login of a step taken at ``since``, each address
+    once. Returns how many emails the mail service did not take."""
+    from comms import threads
+    from comms.inbox import thread_about
+    from comms.models import OutgoingEmail
+    from core.email import mail_tried
+
+    with system_access("violation: tell the owners"):
+        fresh = Violation.objects.select_related("lot").filter(pk=violation_id).first()
+        if fresh is None or fresh.state not in _STILL[event]:
+            return 0
+        had = set()
+        if again:
+            had = set(
+                OutgoingEmail.objects.filter(
+                    about=f"{thread_about('violation')}:{violation_id}", sent_at__gte=since
+                ).values_list("address_hash", flat=True)
+            )
+    with mail_tried(again=again) as counts:
+        threads.notify_owner_side("violation", fresh, event=event, had=had)
+    return counts.failed
 
 
 def _hearing_set(obj, actor):

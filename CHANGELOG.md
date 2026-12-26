@@ -11,6 +11,36 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.207.0 — 2026-12-27
+
+Emails that did not go out are sent again, and a set of small corrections across the portal.
+
+### Changed
+
+- When the time or place of an event is changed several times within ten minutes, the people going receive one email with the final time and place. A change to an event within the next day is still sent at once.
+- Taking down or correcting an announcement that was also mailed stops its emails that have not been sent yet. Its letters on Paper mail are still canceled there by hand.
+- A request to swap a volunteer turn says until when it can be accepted, and the Accept button goes away after that.
+- The pay link in a monthly statement email opens the amount the statement asks for, not the whole balance, when part of it is covered by a payment plan or a payment already on its way.
+- Five buttons on the server pages no longer ask "Are you sure?" before an action that changes nothing lasting.
+- The architectural requests report shows the same status and decision date as the request's page.
+
+### Fixed
+
+- A violation hearing or decision email that the email service did not accept is sent again, only to the owners still without it.
+- A monthly statement refused at an old email address is sent to the corrected address.
+- The email about a new passkey or authenticator app, with its "This wasn't me" link, is sent again when the email service did not accept it.
+- An urgent text that is refused keeps its words as a draft, and a reply that cannot be posted is given back on the page.
+- An urgent text held back because its announcement was taken down says so in the list of sent texts.
+- The board is told when the invoice of a mailing could not be sent on for approval.
+- A board member who is re-elected, or keeps the same office, is not shown the first month list again.
+- After a payment from a saved bank account is refused, the page opens at that home.
+- Importing a configuration file says when its first charge date turned automatic posting on or off.
+- The closing page of a home sale links to Invitations when sign-ups are still closed.
+
+### Security
+
+- After a home is sold, a seller's bankruptcy hold still stops letters about the seller's account.
+
 ## 0.204.0 — 2026-12-26
 
 Refunds on their way, home sales, interest dates and payment plans behave as people expect, along with smaller corrections.

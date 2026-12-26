@@ -1216,6 +1216,15 @@ def email_people(comm: OwnerCommunication) -> list[int]:
 EMAIL_RETRY_MINUTES = (15, 60, 240)
 
 
+def withdrawn(comm: OwnerCommunication) -> bool:
+    """Whether the announcement it carries was taken down or corrected since: what still
+    waits to be emailed is not sent (#785); a correction is sent as its own."""
+    from comms.models import Announcement
+
+    mine = Announcement.objects.filter(communication=comm).first()
+    return mine is not None and not Announcement.objects.current().filter(pk=mine.pk).exists()
+
+
 def deliver_emails(
     comm: OwnerCommunication,
     *,
@@ -1240,6 +1249,8 @@ def deliver_emails(
     from community.services import owner_notice_plan
     from core.email import NOTICE, mail_about, mail_kind
 
+    if withdrawn(comm):
+        return 0
     subject, body = email_text(comm)
     people = email_people(comm)
     if only is not None:

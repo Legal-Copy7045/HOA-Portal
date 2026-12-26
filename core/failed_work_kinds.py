@@ -69,6 +69,12 @@ JOBS: dict[str, Work] = {
     "send_signup_notice": _again(
         "An owner was not told by email that their account was activated.", "people", people=True
     ),
+    "send_method_notice": _again(
+        "Someone was not emailed that a passkey or authenticator app was added to their sign-in.",
+        "people",
+        people=True,
+        urgent=True,
+    ),
     "send_recovery_link": _page(
         "Someone who asked to recover their sign-in did not get the link.",
         "Nothing, unless they call: they can ask again on the sign-in help page.",
@@ -233,6 +239,15 @@ JOBS: dict[str, Work] = {
         "A phone notification did not go out.",
         "Nothing: the news itself is in the portal.",
         "my_items",
+    ),
+    "send_violation_email": _again(
+        "An owner was not emailed about their violation hearing or the board's decision.",
+        "violations",
+        people=True,
+        urgent=True,
+    ),
+    "tell_event_changed": _again(
+        "People going to an event were not emailed its new time or place.", people=True
     ),
     "event_reminders": _next("People going to an event were not reminded.", people=True),
     "send_urgent_sms": _page(
@@ -564,6 +579,14 @@ CHECKS: dict[str, tuple[str, int, Work]] = {
 
 # What a job notices and a person settles (``failed_work.report``): title with how many, work.
 REPORTS: dict[str, tuple[str, Work]] = {
+    "mailing_invoice": (
+        "The cost of {n} mailing{s} was not sent on for approval",
+        _page(
+            "The letters went. Their invoice is still a draft, so it is not paid.",
+            "Open Invoices, look for the draft from the mail service, and submit it.",
+            "invoices",
+        ),
+    ),
     "statements_refused": (
         "The month's statement email reached nobody in {n} home{s}",
         _page(

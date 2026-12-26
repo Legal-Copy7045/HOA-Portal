@@ -1,11 +1,13 @@
 """Catch-up part 44, texts, events and garbled answers (#687)."""
 
 import http.client
+import json
 from datetime import timedelta
 from unittest import mock
 
 import pytest
 from django.core import mail
+from django.db import connection
 from django.urls import reverse
 from django.utils import timezone
 
@@ -192,6 +194,19 @@ def _move(e, actor, **fields):
     e.refresh_from_db()
 
 
+def _told_later(e):
+    """The worker's run of the one email that waits about the event's change."""
+    with connection.cursor() as cur:
+        cur.execute(
+            "DELETE FROM procrastinate_jobs WHERE status = 'todo' AND queueing_lock = %s "
+            "RETURNING args",
+            [f"event-changed-{e.pk}"],
+        )
+        ((args,),) = cur.fetchall()
+    args = json.loads(args) if isinstance(args, str) else args
+    rsvp.tell_changed_since(args["event_id"], args["was"], args["since"])
+
+
 def test_an_event_moved_after_its_reminder_is_told_and_reminded_again(
     h,  # noqa: F811
     django_capture_on_commit_callbacks,
@@ -201,11 +216,54 @@ def test_an_event_moved_after_its_reminder_is_told_and_reminded_again(
     with django_capture_on_commit_callbacks(execute=True):
         assert rsvp.send_reminders() == 1
         _move(e, h["board"], starts_at=new)
+        _told_later(e)
         assert rsvp.send_reminders() == 0  # not yet
         assert rsvp.send_reminders(now=new - timedelta(hours=12)) == 1
     first, told, again = mail.outbox
     assert "Reminder" in first.subject and "Reminder" in again.subject
     assert "New time" in told.subject and rsvp.when_words(e) in told.body
+
+
+def test_five_corrections_send_one_email(h, django_capture_on_commit_callbacks):  # noqa: F811
+    e = _going(h, timedelta(days=9))
+    start = e.starts_at
+    with django_capture_on_commit_callbacks(execute=True):
+        for hours in (1, 2, 3):
+            _move(e, h["board"], starts_at=start + timedelta(hours=hours))
+        _move(e, h["board"], location="The pond")
+        assert mail.outbox == []
+        _told_later(e)
+    (told,) = mail.outbox
+    assert "New time and place" in told.subject
+    assert rsvp.when_words(e) in told.body and "The pond" in told.body
+
+
+def test_a_change_put_back_or_an_event_canceled_tells_nobody_of_a_change(
+    h,  # noqa: F811
+    django_capture_on_commit_callbacks,
+):
+    e = _going(h, timedelta(days=9))
+    start = e.starts_at
+    with django_capture_on_commit_callbacks(execute=True):
+        _move(e, h["board"], starts_at=start + timedelta(hours=1))
+        _move(e, h["board"], starts_at=start)
+        _told_later(e)
+        _move(e, h["board"], starts_at=start + timedelta(hours=1))
+        Event.objects.filter(pk=e.pk).update(cancelled=True)
+        _told_later(e)
+    assert mail.outbox == []
+
+
+def test_moved_again_to_tomorrow_the_waiting_email_is_not_sent_too(
+    h,  # noqa: F811
+    django_capture_on_commit_callbacks,
+):
+    e = _going(h, timedelta(days=9))
+    with django_capture_on_commit_callbacks(execute=True):
+        _move(e, h["board"], starts_at=timezone.now() + timedelta(days=8))
+        _move(e, h["board"], starts_at=timezone.now() + timedelta(hours=20))
+        _told_later(e)
+    assert len(mail.outbox) == 1
 
 
 def test_a_move_to_tomorrow_is_its_own_reminder(

@@ -255,6 +255,7 @@ def update_event(event: Event, *, actor, request=None, **fields) -> Event:
         if event.starts_at <= timezone.now():
             raise SocialError("This event has started; it can no longer be changed.")
         committee = event_committee(event)
+        was = (event.starts_at, event.location)
         clean = {
             "join_url": _join_url,
             "committee_only": bool,
@@ -301,7 +302,7 @@ def update_event(event: Event, *, actor, request=None, **fields) -> Event:
             )
             from comms.rsvp import tell_going_changed
 
-            tell_going_changed(event, changed)
+            tell_going_changed(event, changed, was)
     return event
 
 

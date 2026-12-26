@@ -1,10 +1,10 @@
 """A month's statement that did not arrive (D-REACH).
 
 * The mail service refused the email: it is sent again five times a day, only
-  to the people it was refused for, for ``GIVE_UP``. Then, or at once when the
-  address itself was refused, the board is told of each home nobody was reached
-  in (``failed_work.report``). An owner without a sign-in is not tried again:
-  their letter was prepared the first time.
+  to the people it was refused for (at their new address once it is corrected),
+  for ``GIVE_UP``. Then, or at once when the address itself was refused, the board
+  is told of each home nobody was reached in (``failed_work.report``). An owner
+  without a sign-in is not tried again: their letter was prepared the first time.
 * The email went and bounced: the owner's statement for that month goes on
   paper (``statement_email.deliver_mail_fallback``), sign-in or not, once.
 
@@ -75,6 +75,27 @@ def _unclear_lately(marker, now) -> set[str]:
         return {h for hashes in rows for h in hashes.split()}
 
 
+def _corrected(marker, people: list) -> list:
+    """Those whose refused address was put right since: their new one was never tried, while
+    a refused one is nobody's any more (#766)."""
+    from comms.bounces import address_hash
+    from comms.models import OutgoingEmail
+
+    refused, _open, _n = _refused(marker)
+    now = {address_hash(p.email) for p in people}
+    gone = refused - now
+    if not gone:
+        return []
+    with system_access("statement emails refused"):
+        went = set(
+            OutgoingEmail.objects.filter(about=_about(marker)).values_list(
+                "address_hash", flat=True
+            )
+        )
+    new = [p for p in people if address_hash(p.email) not in refused | went]
+    return new[: len(gone)]
+
+
 def _sent_by_hand(marker) -> bool:
     """Whether the board has emailed this home's statement since."""
     with system_access("statement emails refused"):
@@ -91,9 +112,10 @@ def to_try(marker, people: list, now: datetime.datetime | None = None) -> list:
     from comms.bounces import address_hash
 
     _all, open_, _n = _refused(marker)
-    if not open_ or _sent_by_hand(marker):
+    corrected = {address_hash(p.email) for p in _corrected(marker, people)}
+    if not (open_ or corrected) or _sent_by_hand(marker):
         return []
-    open_ -= _unclear_lately(marker, now or timezone.now())
+    open_ = (open_ - _unclear_lately(marker, now or timezone.now())) | corrected
     have_it = on_paper_already(marker)
     return [
         p
@@ -128,7 +150,8 @@ def _unreached(marker) -> bool:
         ):
             return False  # a letter may still be made; the next run looks again
     # Nobody to reach any more: the home was sold, or they went over to paper.
-    return any(address_hash(p.email) in refused for p in recipients(marker.account))
+    people = recipients(marker.account)
+    return any(address_hash(p.email) in refused for p in people) or bool(_corrected(marker, people))
 
 
 def run(now: datetime.datetime | None = None) -> int:
@@ -178,7 +201,10 @@ def run(now: datetime.datetime | None = None) -> int:
                 n = 0
             sent += n
             failed_in_a_row = 0 if n else failed_in_a_row + 1
-        if not (trying and _refused(marker)[1]) and _unreached(marker):
+        waits = trying and (
+            _refused(marker)[1] or _corrected(marker, statement_email.recipients(account))
+        )
+        if not waits and _unreached(marker):
             never.setdefault(marker.period, []).append(account)
     for period, accounts in never.items():
         _tell(period, accounts)

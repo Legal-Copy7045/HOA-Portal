@@ -670,7 +670,7 @@ def send_urgent_notice(
     return notice
 
 
-def _link_withdrawn(path: str) -> bool:
+def link_withdrawn(path: str) -> bool:
     """Whether the text links to an announcement taken down since. One that was only corrected
     still opens and names its correction, so an urgent text about it goes."""
     from django.urls import Resolver404, resolve
@@ -698,7 +698,7 @@ def deliver_urgent_notice(notice_id: int) -> dict[str, int]:
     body = compose(notice.message, notice.link_path)
     out = provider()
     # Its announcement was taken down before the texts went out: nobody gets it.
-    numbers = [] if _link_withdrawn(notice.link_path) else sms_recipients()
+    numbers = [] if link_withdrawn(notice.link_path) else sms_recipients()
     for number in numbers:
         try:
             result = out.send(number, body)

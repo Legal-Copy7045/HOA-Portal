@@ -203,8 +203,11 @@ TASK_ITEMS: dict[str, tuple[str, str, str]] = {
     "comms.tasks.send_arc_appeal_email": ("request_id", "arc.ArcRequest", ""),
     "comms.tasks.send_arc_review_email": ("request_id", "arc.ArcRequest", ""),
     "comms.tasks.send_arc_deemed_email": ("decision_id", "arc.Decision", "request"),
+    "comms.tasks.send_violation_email": ("violation_id", "compliance.Violation", ""),
+    "comms.tasks.tell_event_changed": ("event_id", "comms.Event", ""),
     "comms.tasks.send_urgent_sms": ("notice_id", "comms.UrgentNotice", ""),
     "accounts.tasks.send_invitation": ("invitation_id", "accounts.Invitation", ""),
+    "accounts.tasks.send_method_notice": ("user_id", "accounts.User", ""),
     "accounts.tasks.send_recovery_link": ("user_id", "accounts.User", ""),
     "governance.tasks.email_presidents_letter": (
         "published_id",

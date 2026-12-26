@@ -367,6 +367,32 @@ def send_arc_deemed_email(context, decision_id: int) -> int:
         return send_deemed(decision_id)
 
 
+@app.task(queue="email", retry=EMAIL_RETRY)
+def send_violation_email(violation_id: int, event: str, since: str) -> None:
+    """A hearing or decision email the mail service did not take when the step was
+    made: only the addresses still without it, while the step stands (#765)."""
+    import datetime
+
+    from compliance.services import email_owners
+
+    lost = email_owners(violation_id, event, datetime.datetime.fromisoformat(since), again=True)
+    if lost:
+        raise EmailUnavailable(f"{lost} violation email(s) not taken")
+
+
+@app.task(queue="email", retry=EMAIL_RETRY, pass_context=True)
+def tell_event_changed(context, event_id: int, was: list, since: str) -> None:
+    """A changed event's new time and place, once for all the changes made in the
+    minutes before (#777). ``was``: its time and place before the first of them."""
+    from comms import rsvp
+    from core.email import mail_tried
+
+    with mail_tried(again=bool(context.job.attempts)) as counts:
+        rsvp.tell_changed_since(event_id, was, since)
+    if counts.lost:  # nobody has it
+        raise EmailUnavailable("the event's change could not be emailed")
+
+
 # Send pressed on a mailing (owner 2026-12-04): the letters go from here, one
 # by one, while the page follows. Tried again when the service could not be
 # reached (about 25 s, 2 min, 10 min and 52 min later); each try carries on

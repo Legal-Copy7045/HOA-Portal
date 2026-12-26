@@ -3,6 +3,8 @@ words about who approves a notice follow today's approval rule. Fictional data o
 
 from __future__ import annotations
 
+from unittest import mock
+
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
@@ -13,6 +15,7 @@ from comms.models import Announcement, AnnouncementChange, Audience
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
+from core.models import FeatureSetting
 
 pytestmark = pytest.mark.django_db
 
@@ -204,6 +207,39 @@ def test_a_kept_email_of_a_mailed_announcement_says_so_too(w):
     assert "taken down" in _source_changed(f"owner_comm:{comm.pk}", timezone.now())
 
 
+@pytest.mark.parametrize("change", ["taken down", "corrected", "none"])
+def test_waiting_emails_of_a_mailed_announcement_stop_when_it_changes(w, change):
+    from types import SimpleNamespace
+
+    from django.utils import timezone
+
+    from comms import background_kinds, owner_comms
+    from comms.models import CommunicationKind, OwnerCommunication
+    from core.scoping import system_access
+
+    with system_access("t"):
+        comm = OwnerCommunication.objects.create(
+            kind=CommunicationKind.ANNOUNCEMENT,
+            subject="Pool",
+            body="x",
+            notice_date=timezone.localdate(),
+        )
+    both = services.publish_announcement(
+        title="Pool", body="x", actor=w["board"], communication=comm
+    )
+    if change == "taken down":
+        services.set_taken_down(both, down=True, actor=w["board"])
+    elif change == "corrected":
+        services.correct_announcement(both, title="Pool", body="May 8", actor=w["board"])
+    stopped = change != "none"
+    assert owner_comms.withdrawn(comm) is stopped
+    if stopped:
+        run = SimpleNamespace(params={"communication_id": comm.pk, "left": [1]}, done=0)
+        with mock.patch.object(owner_comms, "release_of", lambda c: object()):
+            words, _url = background_kinds.owner_communication(run, None)
+        assert "were not sent" in words and owner_comms.deliver_emails(comm) == 0
+
+
 def test_a_kept_message_says_its_notice_was_withdrawn_or_its_mailing_closed(w):
     """Both are board-only records: read without that access they raise, and the warning
     stayed silent."""
@@ -252,13 +288,18 @@ def test_a_kept_message_says_its_notice_was_withdrawn_or_its_mailing_closed(w):
     assert "marked as mailed or not sent" in _source_changed(f"mailing:{mailing.pk}", held_at)
 
 
-def test_an_urgent_text_linking_to_a_taken_down_announcement_is_not_sent(w, monkeypatch):
+def test_an_urgent_text_linking_to_a_taken_down_announcement_is_not_sent(client, w, monkeypatch):
     from comms import sms
     from comms.models import UrgentNotice
 
     sent = []
     provider = type(
-        "P", (), {"send": lambda self, to, body: sent.append(to) or sms.SendResult(ok=True)}
+        "P",
+        (),
+        {
+            "send": lambda self, to, body: sent.append(to) or sms.SendResult(ok=True),
+            "available": lambda self: True,
+        },
     )
     monkeypatch.setattr(sms, "provider", provider)
     monkeypatch.setattr("community.services.sms_recipients", lambda: ["+12155550123"])
@@ -276,6 +317,10 @@ def test_an_urgent_text_linking_to_a_taken_down_announcement_is_not_sent(w, monk
     assert sms.deliver_urgent_notice(linked.pk)["sent"] == 0 and sent == []
     linked.refresh_from_db()
     assert linked.finished_at is not None
+    FeatureSetting.objects.create(key="sms", enabled=True)
+    client.force_login(w["board"])
+    page = client.get(reverse("urgent_notice")).content.decode()
+    assert page.count("not sent: its announcement was taken down first") == 1
     assert sms.deliver_urgent_notice(plain.pk)["sent"] == 1  # an ordinary page still goes
     # A corrected one still opens and names its correction: the urgent text goes.
     assert sms.deliver_urgent_notice(corrected.pk)["sent"] == 1
@@ -303,7 +348,7 @@ def test_correcting_or_taking_down_a_mailed_one_says_what_still_goes_out(client,
             title="Pool", body="x", actor=w["board"], communication=comm
         )
         page = client.post(reverse(name, args=[mailed.pk]), data, follow=True).content.decode()
-        assert "letters waiting on Paper mail" in page
+        assert "letters waiting on Paper mail" in page and "not sent yet are stopped" in page
         plain = services.publish_announcement(title="Pool", body="x", actor=w["board"])
         page = client.post(reverse(name, args=[plain.pk]), data, follow=True).content.decode()
         assert "letters waiting on Paper mail" not in page

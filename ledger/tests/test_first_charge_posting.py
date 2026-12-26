@@ -38,7 +38,8 @@ def _on(year, month, day, hour=9):
 
 @pytest.fixture
 def w():
-    board = make_member(board=True, email="board.a@example.com")
+    with _on(2027, 1, 5):  # seated before the spring these tests travel to, whenever they run
+        board = make_member(board=True, email="board.a@example.com")
     for n in (1, 2):
         make_member(lots=[LotFactory(number=n)], since=datetime.date(2025, 1, 1))
     _rule("dues.monthly_cents", "4000")
