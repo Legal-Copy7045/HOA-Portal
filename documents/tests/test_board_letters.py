@@ -113,6 +113,7 @@ def test_nobody_agrees_a_letter_to_themselves_alone(client, board, board2):
     """Own matters (D65) hold where one board member is enough: the writer's letter to
     themselves or to their home waits for another board member, and is on no list of theirs."""
     from core import approval_rules as ar
+    from core import setup_mode
     from core.tests.test_approval_rules import fresh as checked
 
     ar._record(bl.AGREE_RULE, ar.APPROVERS, ar.ONE, actor=None, how="t")
@@ -139,6 +140,11 @@ def test_nobody_agrees_a_letter_to_themselves_alone(client, board, board2):
     assert bl.writer_could_agree(bl.state(other).version, writer)
     bl.agree(named, actor=board2, version_number=1)
     assert bl.state(named).status == bl.AGREED
+    # In setup mode the writer may finish it alone, so it is on their list too.
+    setup_mode.start(reason="fresh install")
+    assert reverse("board_letter", args=[housed.pk]) in " ".join(i.url for i in items_for(writer))
+    bl.agree(housed, actor=writer, version_number=1, request=checked(writer))
+    assert bl.state(housed).status == bl.AGREED
 
 
 def test_agreeing_is_bound_to_the_version_shown(board, board2):
