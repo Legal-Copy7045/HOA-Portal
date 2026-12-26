@@ -80,7 +80,7 @@ def test_a_started_year_that_is_skipped_can_be_sent_after_all_from_the_start_pag
     page = client.get(reverse("presidents_letters"))
     assert [s.fiscal_year for s in page.context["skipped"]] == [FY]
     html = page.content.decode()
-    assert "It carries on where it was" in html and f"No letter for {FY}<" not in html
+    assert "Send it after all" in html and f"No letter for {FY}<" not in html
     client.post(reverse("presidents_letters"), {"unskip": FY})
     [row] = service.list_rows(w["pres"])
     assert not row.done

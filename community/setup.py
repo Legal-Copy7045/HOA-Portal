@@ -286,7 +286,7 @@ STEPS: list[Step] = [
         "preset. The board can change any one rule there (stricter at once; looser after a "
         "24-hour notice), and record its own amounts. Nobody ever approves their own matter. "
         "Small journal entries, charge-backs and letters can need one board member instead of "
-        "two, and standard payment plans none, once the board turns that on. "
+        "two, and standard payment plans none (on from the start; Automations). "
         "Raising the level takes effect at once; lowering it follows its approval rule "
         "(starting value: one board member and 24 hours' notice). Initial setup mode, shown here, "
         "ends when every step of this setup (all but the optional last one) is complete.",
@@ -363,6 +363,11 @@ STEPS: list[Step] = [
             (
                 "Automations: bills entered, approved and matched",
                 "automations",
+                "community.manage_rules",
+            ),
+            (
+                "Set up the automations that spend or write to owners",
+                "automations_together",
                 "community.manage_rules",
             ),
             (

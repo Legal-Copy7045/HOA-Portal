@@ -13,7 +13,7 @@ from django.utils.module_loading import import_string
 
 from core import features, policy
 from core.money import parse_cents
-from operations import standing
+from operations import standing, standing_start, standing_together
 from operations.models import ExpenseCategory, Vendor
 from operations.standing import SPECS, Limit, Spec, StandingError, State
 
@@ -112,11 +112,15 @@ def _one(st: State, user) -> dict:
         "tolerances": _fields(st.spec, st, only_tolerance=True)
         if standing.may_set_tolerances(st, user)
         else [],
+        # One that spares an approver, with nobody on the board behind it yet.
+        "unapproved": st.from_start and st.spec.rule == standing.ONE_APPROVER_RULE,
     }
 
 
 def _entry(spec: Spec, states: list[State], user) -> dict:
     mine = [s for s in states if s.approval.kind == spec.kind]
+    if standing_start.held(spec):  # those it started end with the next run
+        mine = [s for s in mine if not s.from_start]
     on = [_one(s, user) for s in mine if s.status == standing.IN_FORCE]
     return {
         "spec": spec,
@@ -124,6 +128,7 @@ def _entry(spec: Spec, states: list[State], user) -> dict:
         "waiting": [s for s in mine if s.status == standing.WAITING],
         "fields": _fields(spec, None),
         "not_ready": import_string(spec.not_ready)() if spec.not_ready else "",
+        "waits": not on and standing_start.waits(spec),
         "recent": import_string(spec.recent)() if spec.recent and on else [],
     }
 
@@ -152,7 +157,20 @@ ELSEWHERE = (
         "rule-books.auto_match",
         "bank_feeds",
     ),
-    ("Post the assessments", "dues.auto_post", "community_settings", "rule-dues.auto_post", ""),
+    (
+        "Post the assessments",
+        "dues.auto_post",
+        "community_settings",
+        "rule-dues.auto_post",
+        "",
+    ),
+    (
+        "Email the welcome letter to a new owner who has a login",
+        "welcome.after_sale",
+        "community_settings",
+        "rule-welcome.after_sale",
+        "",
+    ),
 )
 
 
@@ -205,6 +223,7 @@ def automations(request):
                 if s.status == standing.WAITING
             ],
             "entries": [_entry(spec, states, request.user) for spec in SPECS.values()],
+            "together": standing_together.open_work(),
             "elsewhere": _elsewhere(),
             "may_propose": policy.can(request.user, standing.PERMISSION),
             "vendors": Vendor.objects.filter(active=True).order_by("name"),

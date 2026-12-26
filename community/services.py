@@ -318,7 +318,7 @@ def record_ownership(
 ) -> Ownership:
     """``stays``: a transfer re-records an owner who was on the deed the day
     before (adding a spouse, a trust). They never stopped owning, so their
-    delivery choice is kept and no welcome-after-sale letter goes to anyone
+    delivery choice is kept and no welcome-after-sale letter goes to them or anyone
     recorded with them that way (#706)."""
     _authorize(actor, "ownership.manage")
     _refuse_own_account(actor, lot, "record_ownership", request)
@@ -359,7 +359,8 @@ def record_ownership(
             )
     except IntegrityError as exc:
         raise CommunityError("That person already owns this home during that period.") from exc
-    _welcome_after_sale(ownership)
+    if not stays:
+        _welcome_after_sale(ownership)
     # D175 addendum: a first owner arriving after this month was posted gets
     # this month's prorated charge now (never an earlier month's).
     from ledger import services as ledger_services
@@ -414,48 +415,46 @@ def _reset_delivery_on_becoming_owner(person: Person, *, actor, request=None) ->
     )
 
 
-def _welcome_after_sale(ownership: Ownership) -> None:
-    """After a sale (the home had an earlier owner who isn't on the deed now),
-    email the welcome letter to the new owner who already has a login, when the
-    board switched ``welcome.after_sale`` on (D157). Sent after commit;
-    a mail failure never undoes the ownership."""
+def letter_after_sale(ownership: Ownership) -> bool:
+    """Whether recording this ownership emails the welcome letter (``welcome.after_sale``).
+    Not a sale when nobody owned the home before, or when someone who did is on the deed
+    with the new owner (a spouse or a trust added by a transfer that keeps the owner, #706)."""
     from community import welcome_letter
 
     if not welcome_letter.after_sale_enabled():
+        return False
+    with system_access("welcome after sale"):
+        others = Ownership.objects.filter(lot_id=ownership.lot_id).exclude(
+            person_id=ownership.person_id
+        )
+        before = set(
+            others.filter(start_date__lt=ownership.start_date).values_list("person_id", flat=True)
+        )
+        stays = others.filter(start_date=ownership.start_date, person_id__in=before).exists()
+    return bool(before) and not stays
+
+
+def _welcome_after_sale(ownership: Ownership) -> None:
+    """After a sale, email the welcome letter to the new owner who already has a login,
+    when the board switched ``welcome.after_sale`` on (D157). Sent after commit, when
+    everyone on the deed is recorded; a mail failure never undoes the ownership, but the
+    transfer page says it (``ownership.letter_failed``)."""
+    from community import welcome_letter
+
+    ownership.letter_failed = False
+    if not welcome_letter.after_sale_enabled():
         return
     with system_access("welcome after sale"):
-        earlier = (
-            Ownership.objects.filter(lot_id=ownership.lot_id, start_date__lt=ownership.start_date)
-            .exclude(person_id=ownership.person_id)
-            .exists()
-        )
         person = Person.objects.select_related("user").get(pk=ownership.person_id)
         lot = Lot.objects.get(pk=ownership.lot_id)
-    if not earlier:
-        return
 
     def send():
-        # Not a sale when someone who owned the home before is on the deed
-        # with them (a spouse or a trust added by a transfer that keeps the
-        # owner, #706): read at commit, when everyone is recorded.
-        with system_access("welcome after sale"):
-            before = Ownership.objects.filter(
-                lot_id=ownership.lot_id, start_date__lt=ownership.start_date
-            ).values_list("person_id", flat=True)
-            household_stays = (
-                Ownership.objects.filter(
-                    lot_id=ownership.lot_id,
-                    start_date=ownership.start_date,
-                    person_id__in=list(before),
-                )
-                .exclude(person_id=ownership.person_id)
-                .exists()
-            )
-        if household_stays:
+        if not letter_after_sale(ownership):
             return
         try:
-            welcome_letter.send_after_sale(person, lot)
+            ownership.letter_failed = not welcome_letter.send_after_sale(person, lot)
         except Exception as exc:  # mail trouble never undoes the sale
+            ownership.letter_failed = True
             logger.warning("welcome.after_sale_failed", extra={"exc_type": type(exc).__name__})
 
     transaction.on_commit(send)

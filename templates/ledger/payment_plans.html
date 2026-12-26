@@ -4,7 +4,7 @@
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="page-head"><div><h1>Payment plans</h1>
-    <p class="subtitle">Installment plans for homes with a collection case. Set one up from the collection case; {% if starts_at_once %}one within the board's standard terms takes effect as soon as it is prepared, and a board member other than the one who prepared it approves any other.{% else %}a board member other than the one who prepared it approves it.{% endif %}</p></div></div>
+    <p class="subtitle">Installment plans for homes with a collection case. Set one up from the collection case; {% if starts_at_once %}one within the standard terms takes effect as soon as it is prepared, and a board member other than the one who prepared it approves any other.{% else %}a board member other than the one who prepared it approves it.{% endif %}</p></div></div>
   <div class="table-card" id="plans"><div class="table-wrap"><table class="stack-sm">
     <thead><tr><th scope="col">Home</th><th scope="col" class="num">Plan</th><th scope="col" class="num">Paid</th><th scope="col">Next installment</th><th scope="col">Status</th></tr></thead>
     <tbody>{% for r in rows %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'payment_plan_detail' r.plan.pk %}">{{ r.plan.lot.label }}</a></td>

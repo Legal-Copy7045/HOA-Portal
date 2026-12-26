@@ -17,7 +17,7 @@
       <tbody>{% for c in waiting_changes %}<tr><td data-label="Action">{{ c.label }}</td><td data-label="Today">{{ c.before }}</td><td data-label="Proposed">{{ c.after }}</td></tr>{% endfor %}</tbody></table>{% endif %}
     {% if can_change %}<div class="form-actions">
       {% could_agree waiting as agree_ok %}{% if agree_ok %}<form method="post" action="{% url 'delayed_action' waiting.pk 'agree' %}" class="inline">{% csrf_token %}<button type="submit" data-testid="matrix-agree">Agree</button></form>{% endif %}
-      <form method="post" action="{% url 'delayed_action' waiting.pk 'cancel' %}" class="inline" data-confirm="Cancel this change? Nothing is changed.">{% csrf_token %}<button type="submit" class="secondary">Cancel it</button></form>
+      <form method="post" action="{% url 'delayed_action' waiting.pk 'cancel' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary">Cancel it</button></form>
     </div>{% endif %}
   </section>{% endif %}
 

@@ -42,7 +42,7 @@ Deletable (junk only; 0.71.0, owner 2026-12-04): an email held as "Other email" 
 | `inbox.file_many` | board, manager: tick several emails in the Inbox list and "File under…" one item of any kind (0.73.0) |
 | `inbox.purge` | board, with a fresh second factor (core.fresh_mfa); at High a second board member approves (`inbox.purge_approve`); in initial setup mode one board member alone (D112) |
 | `inbox.purge_approve` | board, never the proposer |
-| `inbox.save_address_propose` | board, manager: save an emailed address for a person at once with a fresh check, never their own household; the person is emailed at their existing addresses, the board is told (D-INBOX-ADDRESS, 0.71.0) |
+| `inbox.save_address_propose` | board, manager: save an emailed address for a person at once (a fresh check only while the rule `inbox.address` asks for one, D-SIMPLER), never their own household; the person is emailed at their existing addresses, the board is told (D-INBOX-ADDRESS, 0.71.0) |
 | `inbox.save_address_approve` | board, never the proposer: only proposals made before 0.71.0 |
 | `inbox.configure` | board: topic addresses, the block list (unblock), management company name, keeping period, tags, filing rules and saved replies (0.74.0) |
 | `inbox.claim` | board, manager: "I'll handle it" and take over with a note (0.74.0) |

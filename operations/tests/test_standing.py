@@ -157,6 +157,8 @@ def test_either_office_sets_the_tolerance_within_the_maximum(w, office, monkeypa
     told = []
     monkeypatch.setattr(delayed, "tell_board", lambda *a: told.append(a))
     row = approved(w)
+    assert [t[0] for t in told] == ["An automation was turned on"]
+    told.clear()
     st = standing.set_tolerances(row.pk, {"tolerance_percent": 4}, actor=w[office])
     assert st.limits["tolerance_percent"] == 4 and st.approval.limits["tolerance_percent"] == 10
     assert "4% (was 10%; the board approved at most 10%)" in told[0][1]

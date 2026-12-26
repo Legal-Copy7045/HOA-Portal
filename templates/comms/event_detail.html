@@ -56,7 +56,7 @@
           {% if household.cancellable %}<button type="submit" form="rsvp-cancel" class="secondary" data-testid="cancel-my-rsvp">{% if household.together %}Cancel our RSVP{% else %}Cancel my RSVP{% endif %}</button>{% endif %}</div>
         {% if household.last or household.emails_others %}<p class="small muted" data-testid="rsvp-last-changed">{% if household.last %}Last changed by {{ household.last.0 }}, {{ household.last.1|date:"M j, g:i A" }}.{% endif %}{% if household.emails_others %} We email the other adult when one of you changes their answer.{% endif %}</p>{% endif %}
       </form>
-      {% if household.cancellable %}<form method="post" action="{% url 'event_rsvp' e.pk %}#rsvp" id="rsvp-cancel" class="inline" data-confirm="Cancel your household's RSVP? Everyone's answer becomes Not going; you can answer again until answers close.">{% csrf_token %}<input type="hidden" name="household" value="{{ household.home.key }}"><input type="hidden" name="cancel" value="1"></form>{% endif %}
+      {% if household.cancellable %}<form method="post" action="{% url 'event_rsvp' e.pk %}#rsvp" id="rsvp-cancel" class="inline">{% csrf_token %}<input type="hidden" name="household" value="{{ household.home.key }}"><input type="hidden" name="cancel" value="1"></form>{% endif %}
     {% elif household and mine %}<p>Your answer: {% status mine.answer mine.get_answer_display %}</p>
     {% elif user|can:"history.view_own" and not can_answer %}<p class="small muted">Your login is read-only, so you cannot answer.</p>{% endif %}
     {% if names_ok %}
@@ -85,7 +85,7 @@
         <div class="small muted">{{ s.filled }} of {{ s.slot.capacity }} filled{% if s.mine %} · You signed up{% endif %}</div>
         {% if s.names %}<div class="small">{{ s.names|join:", " }}</div>{% endif %}</div>
       {% if can_answer and is_open %}
-        {% if s.mine %}<form method="post" action="{% url 'event_slot_action' s.slot.pk 'leave' %}" class="inline" data-confirm="Leave this slot? Someone else can then take your place.">{% csrf_token %}<button type="submit" class="secondary small"{% clarity_unmask %}>Leave</button></form>
+        {% if s.mine %}<form method="post" action="{% url 'event_slot_action' s.slot.pk 'leave' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small"{% clarity_unmask %}>Leave</button></form>
         {% elif not s.full %}<form method="post" action="{% url 'event_slot_action' s.slot.pk 'join' %}" class="inline">{% csrf_token %}<button type="submit" class="small"{% clarity_unmask %}>Sign up</button></form>
         {% else %}<span class="status tone-neutral">Full</span>{% endif %}
       {% elif s.full %}<span class="status tone-neutral">Full</span>{% endif %}
@@ -138,7 +138,7 @@
               <label for="bq-{{ r.line.pk }}">How many</label><input id="bq-{{ r.line.pk }}" type="number" name="quantity" value="{{ r.line.quantity }}" min="1" max="{{ r.line.quantity|add:w.left }}" class="qty" inputmode="numeric">
               <label for="bn-{{ r.line.pk }}">Note</label><input id="bn-{{ r.line.pk }}" type="text" name="note" value="{{ r.line.note }}" maxlength="200">
               <button type="submit" class="small"{% clarity_unmask %}>Save</button></form>
-            <form method="post" action="{% url 'event_bring_action' r.line.pk 'remove' %}" data-confirm="Take this off the bring list?">{% csrf_token %}<button type="submit" class="danger small"{% clarity_unmask %}>Remove</button></form>
+            <form method="post" action="{% url 'event_bring_action' r.line.pk 'remove' %}">{% csrf_token %}<button type="submit" class="danger small"{% clarity_unmask %}>Remove</button></form>
           </div></details>{% endif %}</td>
         </tr>{% empty %}<tr class="signer"><td class="itemcell"></td><td class="num requested"></td><td class="num qty muted">–</td><td class="who muted">Nobody yet</td><td class="acts"></td></tr>{% endfor %}
       </tbody>{% endfor %}

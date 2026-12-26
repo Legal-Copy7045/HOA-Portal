@@ -12,7 +12,7 @@
   {% elif error_action == "save" %}
     <p class="small muted">Your text on this page is not saved. <a href="{% url 'presidents_letter' letter.pk %}">Open the letter as it is now</a>.</p>
   {% elif letter.state == "drafting" and letter.body %}
-    <form method="post" action="{% url 'presidents_letter_action' letter.pk 'send' %}" data-confirm="Send this text to the board? A board member other than you approves it; any change afterwards needs a new approval.">{% csrf_token %}<input type="hidden" name="seen" value="{{ letter.updated_at.isoformat }}">
+    <form method="post" action="{% url 'presidents_letter_action' letter.pk 'send' %}">{% csrf_token %}<input type="hidden" name="seen" value="{{ letter.updated_at.isoformat }}">
       <button type="submit">Send for board approval</button></form>
     <p class="help">Until the board agenda is in use here, one board member other than you approves it on this page.</p>
   {% elif letter.state == "board_review" %}

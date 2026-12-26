@@ -219,7 +219,7 @@ for: community.manage_rules
 page: automations
 words: automatic automatically automate prepare agenda notice packet board meeting ahead missing papers draft
 1. Check that the year's board meetings are scheduled on [[Meetings]].
-2. Open [[Automations]] and find Prepare board meetings. Choose how many days ahead to start and propose it. Another board member approves it.
-3. From then on the portal fills the agenda, drafts the notice and builds the packet. My items shows what is missing.
+2. Open [[Automations]] and find Prepare board meetings. It is on from the start, as soon as it can work. Under Change the limits you can choose how many days ahead to start.
+3. The portal fills the agenda, drafts the notice and builds the packet. My items shows what is missing.
 4. Read the notice and approve it. The board still makes every motion, votes and approves the minutes.
 An item you take off the agenda isn't put back.

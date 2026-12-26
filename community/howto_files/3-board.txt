@@ -357,8 +357,8 @@ page: automations
 feature: vendor_onboarding
 words: vendor insurance certificate coi w-9 w9 expired expiring renew remind reminder chase automatic automatically ask
 1. Open [[Automations]] and find Ask vendors for insurance certificates and W-9s.
-2. Choose how many days to wait before the next email and propose it. Another board member approves it.
-3. The portal then emails a vendor before its certificate runs out, or when its W-9 is missing, and reminds it twice. My items tells you when a vendor doesn't answer.
+2. It is on from the start, as soon as it can work. You can change how many days it waits before the next email.
+3. The portal emails a vendor before its certificate runs out, or when its W-9 is missing, and reminds it twice. My items tells you when a vendor doesn't answer.
 4. To have clear certificates accepted without you, turn on Accept a vendor's clear insurance certificate the same way. Unclear ones and scanned ones still wait for the board.
 Vendors whose type of work needs no such document are never asked. A vendor with no type of work on file may be asked for a W-9.
 
@@ -588,8 +588,8 @@ for: community.manage_rules
 page: automations
 words: one approver approval instead of two second person small amount limit journal entry charge-back letter payment plan standard terms
 1. Open [[Automations]] and find the ones that begin with One board member, and Start a standard payment plan without another approval.
-2. For each one you want, set its limits and propose it. Another board member approves it with a passkey or app check.
-3. Whoever enters something within the limits can then approve it too, after confirming it's them. The board gets an email each time.
+2. They are on from the start: $100 for a journal entry or charge-back, and plans up to $1,000 over six months. At the High security level, or where the board set a rule that wants another board member, they are off until the board turns them on. A plan the manager prepares waits for a board member until the board has approved these terms: choose Propose that the board approves it as it is. To raise a limit, propose it and another board member approves it. Anyone on the board can lower one or turn it off.
+3. Whoever enters something within the limits can approve it too, after confirming it's them. The board gets an email each time.
 A journal entry that another page prepared, such as the year-end allowance, still needs a second board member, unless the board set that approval to one person on [[Approval rules]]. Refunds, write-offs, settlements and the reserve fund still need two people, and nobody decides about their own home.
 
 ### Acknowledge owners' requests at once
@@ -597,8 +597,8 @@ for: community.manage_rules
 page: automations
 words: automatic automatically acknowledge records request received reply answer routine documents offer owner
 1. Open [[Automations]] and find Answer routine owner requests at once.
-2. Propose it. Another board member approves it.
-3. The owner is then told at once that the request arrived, with documents about it that they may already open. The request stays open until you answer it, by the same date.
+2. It is on from the start, as soon as it can work. To stop it, choose [[Turn off]].
+3. The owner is told at once that the request arrived, with documents about it that they may already open. The request stays open until you answer it, by the same date.
 
 ### Run something again that did not finish
 for: failed_work.handle
