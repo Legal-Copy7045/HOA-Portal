@@ -61,11 +61,11 @@ def test_the_ai_is_told_to_write_american_english():
 
 
 def test_british_spellings_in_a_summary_are_put_right():
-    said = "Neighbors can't change the color, and the Center must be organized; realistic."
+    said = "Neighbours can't change the colour, and the Centre must be organised; realistic."
     assert assistant.american(said) == (
         "Neighbors can't change the color, and the Center must be organized; realistic."
     )
-    assert assistant.american("fulfillment and enrollment") == "fulfillment and enrollment"
+    assert assistant.american("fulfilment and enrolment") == "fulfillment and enrollment"
     assert assistant.american("NEIGHBOUR") == "NEIGHBOR"
     assert assistant.american("greyhound") == "greyhound"
 
@@ -78,7 +78,7 @@ def test_the_support_check_sees_the_summary_as_written():
     source = inspect.getsource(assistant.ask)
     assert "supported(summary, [*cited, *used], clean)" in source
     assert "summary=american(summary)" in source
-    passage = SimpleNamespace(text="The color of every fence must be approved by the committee.")
-    said = "The fence color must be approved by the committee."
+    passage = SimpleNamespace(text="The colour of every fence must be approved by the committee.")
+    said = "The fence colour must be approved by the committee."
     assert assistant.supported(said, [passage])
     assert assistant.american(said) == "The fence color must be approved by the committee."

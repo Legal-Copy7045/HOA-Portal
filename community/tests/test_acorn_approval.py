@@ -190,7 +190,7 @@ def test_no_lead_when_nothing_needs_approval(on, owner):
 
 
 def test_lead_lines_name_the_color_and_stay_plain_on_quiet_days():
-    assert "gray" in acorn_lines.not_my_call("Can I paint the door GRAY?").lower()
+    assert "gray" in acorn_lines.not_my_call("Can I paint the door GREY?").lower()
     assert acorn_lines.not_my_call("Can I build a shed?") in acorn_lines.NOT_MY_CALL
     plain = acorn_lines.not_my_call("Can I paint it purple?", plain=True)
     assert plain == acorn_lines.PLAIN_NOT_MY_CALL[0]
