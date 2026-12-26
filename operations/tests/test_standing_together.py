@@ -248,5 +248,5 @@ def test_the_page_is_linked_while_it_has_something_to_do(w):
     assert not together.open_work()
     other = Vendor.objects.create(name="Pretend Trash LLC (test)")
     for n in range(4):
-        _bill(w, 40 + n, 100_00, other)
+        _bill(w, n, 100_00, other)
     assert together.open_work()

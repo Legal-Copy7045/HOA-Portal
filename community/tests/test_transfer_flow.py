@@ -349,6 +349,30 @@ def test_the_last_page_says_what_happened_to_the_welcome_letter(
     assert ("Not invited now" in done) is unsent
 
 
+def test_when_a_co_owner_leaves_the_last_page_opens_and_they_are_told(
+    client, w, django_capture_on_commit_callbacks
+):
+    """The one who stays is recorded again: nobody is welcomed, the rest still happens."""
+    _rule("welcome.after_sale", "true")
+    with system_access("test"):
+        old = Ownership.objects.get(lot=w["lot"], person=w["seller_person"])
+        stays = Person.objects.get(user=make_member())
+        Ownership.objects.create(
+            lot=w["lot"],
+            person=stays,
+            account=old.account,
+            start_date=old.start_date,
+            ownership_type=old.ownership_type,
+        )
+    _consent(w["seller_person"])
+    mail.outbox = []
+    _walk(client, w, owners=[stays], capture=django_capture_on_commit_callbacks)
+    assert not [m for m in mail.outbox if m.to == [stays.user.email] and m.attachments]
+    assert [m for m in mail.outbox if m.to == [w["seller"].email]]
+    page = client.get(reverse("lot_transfer_done", args=[w["lot"].pk]))
+    assert page.status_code == 200 and w["seller_person"].display_name in page.content.decode()
+
+
 def test_an_owner_who_stays_gets_no_welcome_letter(client, w, django_capture_on_commit_callbacks):
     """Also when someone else owned the home before them."""
     _rule("welcome.after_sale", "true")

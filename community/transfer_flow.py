@@ -652,7 +652,11 @@ def complete(
         )
     # After the commit: mail trouble never undoes the transfer.
     buyers = [p for p in _existing([p.pk for p in owners]) if p.pk not in continuing]
-    sent = {o.person_id: not o.letter_failed for o in created if services.letter_after_sale(o)}
+    sent = {
+        o.person_id: not o.letter_failed
+        for o in created
+        if o.person_id not in continuing and services.letter_after_sale(o)
+    }
     buyer_rows = _invite(lot, buyers, invite=invite, sent=sent, actor=actor, request=request)
     leaving = []
     seller_account_id = None
