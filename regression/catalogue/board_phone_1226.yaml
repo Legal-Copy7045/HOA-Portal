@@ -1,0 +1,5 @@
+# The board's pages on a phone (D-BOARD-PHONE). `match` runs over "<stage>:<check>".
+- feature: "Board pages on a phone: a My items button under its text, report rows as cards with each figure's column name, the live meeting's current item and Next button before the agenda, the Board Mode line clear of its switch, every box named for a screen reader, a new person or committee that isn't saved keeps what was typed"
+  since: "0.206.0"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_board_pages_on_a_phone\\.py::", "^unit:governance/tests/test_meetings_0131\\.py::test_next_button_after_each_outcome_then_end$", "^unit:governance/tests/test_live_meeting_090\\.py::test_while_a_vote_is_open_the_members_vote_card_comes_first_in_the_page$"]

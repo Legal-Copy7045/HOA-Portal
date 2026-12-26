@@ -5863,3 +5863,19 @@ Owner: "Can we have a feature that allows the sysadmin to set the restart window
 **Trade-offs, accepted**: a restart asked for now can take up to 20 minutes longer when a long job runs; one that runs longer than that is cut, and Failed work runs it again. Jobs that run every few minutes have no time to set. Times on the test portal and the live portal are separate settings (Compare portals shows them).
 
 *Not chosen*: free cron entry (one typing mistake would stop a charge), moving days, a second approver, and restarting every night whether needed or not.
+
+## D-BOARD-PHONE. The board's pages on a phone (owner, 2026-12-26)
+
+Owner: "fix them", on the list of what a phone tryout of the board's pages found.
+
+**What was tried**: over 500 board pages at 320 and 390 px wide, light and dark, and with text at twice the size, and 13 jobs acted out from start to end on a phone (a bill and its approval, an ARC request, a claim, a records request, the Inbox, a home sale, statements, a vote and a live meeting among them).
+
+**What was decided**
+- *A row's button goes under its text* on a phone (My items). Beside it, the text was left a column one word wide.
+- *A report is a list of cards on a phone*, each figure with its column's name. Before, the CSV file was the phone's way to read a report; a table scrolled sideways away from the address each figure belongs to.
+- *The live meeting's page order is what a phone shows*: the item being discussed, its vote and the chair's Next button, then the agenda, then who's here. A computer keeps its three columns.
+- *A label (chip) holds a few words, never a sentence*: chips never wrap, so a sentence made the page wider than the phone. The sentence stands beside it as text.
+- *Forms that share a page have ids of their own.* Two boxes with one id left the second without a name for a screen reader.
+- *A new person or committee that isn't saved* comes back with what was typed.
+
+*Left as it is*: the board permissions grid scrolls sideways on a phone (a wide table, rarely changed), and the reminder to add a backup sign-in stays its full size on the first day.
