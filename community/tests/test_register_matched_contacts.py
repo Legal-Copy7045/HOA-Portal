@@ -468,3 +468,44 @@ def test_an_address_nobody_has_yet_stays_with_the_new_owner(client, board):
     with system_access("t"):
         assert Person.objects.get(email="family@example.com").display_name == "Casey Madeup"
         assert Person.objects.get(pk=pat.pk).email == "o@example.com"
+
+
+@pytest.mark.parametrize("left", ["household", "other owners"])
+def test_an_owner_whose_email_waits_is_one_person_on_both_homes(client, board, left):
+    """No email on record, and the file's isn't filled in on their first home: they
+    share it with the importer, or the file lists other owners there."""
+    from community.models import Ownership
+
+    lot = LotFactory(number=1, street_address="100 Fictional Lane")
+    pat = _owner(lot, "Pat Imaginary", "")
+    rows = [row.format("Pat Imaginary,pat.i@example.com") for row in BOTH]
+    if left == "household":
+        make_member(board=True)
+        _named(board, "Morgan Lakeview", lot)
+    rows.append(BOTH[0].format("Morgan Lakeview," if left == "household" else "Casey Madeup,"))
+    record = _upload(client, _csv(*rows))
+    _import(client, record)
+    record.refresh_from_db()
+    assert record.imported_at
+    with system_access("t"):
+        assert Ownership.objects.active().get(lot__number=2).person_id == pat.pk
+        assert Person.objects.filter(display_name="Pat Imaginary").count() == 1
+
+
+def test_a_son_with_almost_the_same_name_is_never_his_father(client, board):
+    from community.models import Ownership
+
+    father = _owner(LotFactory(number=1, street_address="100 Fictional Lane"), "John A. Madeup", "")
+    record = _upload(
+        client,
+        _csv(
+            BOTH[0].format("John A. Madeup,john.a@example.com"),
+            *[row.format("John Madeup,john.s@example.com") for row in BOTH],
+        ),
+    )
+    _import(client, record)
+    record.refresh_from_db()
+    assert record.imported_at
+    with system_access("t"):
+        son = Ownership.objects.active().get(lot__number=2).person
+    assert son.pk != father.pk and son.display_name == "John Madeup"

@@ -11,7 +11,7 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
-## 0.192.0 — 2026-12-25
+## 0.192.0 — 2026-12-26
 
 When something the portal does by itself fails, it now tries again where that is safe, and tells the board only what it could not fix. A monthly statement email that was refused is sent again, and one that bounced goes on paper.
 
@@ -36,7 +36,7 @@ When something the portal does by itself fails, it now tries again where that is
 - A job that a restart cut off no longer stays "running" and holds up the later ones.
 - An announcement email that did not reach everyone continues with only those who missed it.
 
-## 0.191.0 — 2026-12-25
+## 0.191.0 — 2026-12-26
 
 Meeting notices say what will be decided, and votes that belong at an owners' meeting are held only there. An election without a quorum elects nobody. Owners hear when a violation hearing is set and what the board decided, and decisions typed in later carry the day they were made.
 
