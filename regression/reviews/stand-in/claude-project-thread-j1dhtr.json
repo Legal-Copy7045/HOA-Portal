@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-j1dhtr",
  "reviewed_commit": "cd25264b6a9f46ce7aaccfb17e962a9232a255eb",
- "reviewed_at": "2026-12-26 07:18 UTC",
- "reviewer": "release-security-review",
+ "reviewed_at": "2026-12-26 07:26 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -12,7 +12,8 @@
    "title": "At the High level, several rows and settings were loosened although D-SIMPLER says High keeps what applied before",
    "file": "core/approval_rules.py",
    "line": 1214,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "High has its own values; owner sign-in settings are said to apply at every level (tested)"
   },
   {
    "id": "BUG-002",
@@ -20,7 +21,8 @@
    "title": "The \"This wasn't me\" link dies when its passkey is removed, leaving what was added through it",
    "file": "accounts/new_methods.py",
    "line": 472,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "The link carries the login and the moment, not only the hold (tested)"
   },
   {
    "id": "BUG-003",
@@ -28,7 +30,8 @@
    "title": "\"This wasn't me\" does not undo a sign-in phone number changed with the new passkey",
    "file": "accounts/new_methods.py",
    "line": 475,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "A sign-in phone set since is undone (tested)"
   },
   {
    "id": "BUG-004",
@@ -36,7 +39,8 @@
    "title": "A vendor's first bill can still be approved with no board member other than its enterer",
    "file": "operations/services.py",
    "line": 444,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "The contract's approver must be neither its enterer nor the bill's sender (tested)"
   },
   {
    "id": "BUG-005",
@@ -44,7 +48,8 @@
    "title": "The announcement's price is shown for a mail service that is switched off or not set up",
    "file": "comms/owner_comms.py",
    "line": 468,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "A price only when the mail service is ready (tested)"
   },
   {
    "id": "BUG-006",
@@ -52,7 +57,8 @@
    "title": "A rule the board set for announcements is dropped on upgrade",
    "file": "comms/owner_comms.py",
    "line": 407,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "The announcement row follows what the board recorded for notices (tested)"
   },
   {
    "id": "BUG-007",
@@ -60,7 +66,8 @@
    "title": "A rejected bill with one earlier approval ends the first-bill rule",
    "file": "operations/services.py",
    "line": 366,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Only a bill that was approved counts (tested)"
   },
   {
    "id": "BUG-008",
@@ -68,7 +75,8 @@
    "title": "The message after drafting an announcement names the wrong rule",
    "file": "comms/views.py",
    "line": 255,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Words or condition corrected"
   },
   {
    "id": "BUG-009",
@@ -76,7 +84,8 @@
    "title": "The writer's own \"Send ...\" item says it waits for another board member",
    "file": "core/item_guide.py",
    "line": 103,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Words or condition corrected"
   },
   {
    "id": "BUG-010",
@@ -84,7 +93,8 @@
    "title": "Asking to reopen a month still says another board member decides",
    "file": "ledger/books/views.py",
    "line": 330,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Words or condition corrected"
   },
   {
    "id": "BUG-011",
@@ -92,7 +102,8 @@
    "title": "The rule's note promises a board confirmation the service refuses for a role that ended in the last 30 days",
    "file": "core/approval_rules.py",
    "line": 343,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Words or condition corrected"
   },
   {
    "id": "BUG-012",
@@ -100,7 +111,8 @@
    "title": "Board and staff are offered a passkey after a text code although the manual and docstring say not",
    "file": "accounts/passkey_nudge.py",
    "line": 54,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Words or condition corrected"
   },
   {
    "id": "BUG-013",
@@ -108,7 +120,8 @@
    "title": "Pages and reference still describe the old rules",
    "file": "core/security_level.py",
    "line": 92,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Table, role map and manual corrected; docs/claude ships in 0.200.0"
   },
   {
    "id": "SEC-001",
@@ -116,7 +129,8 @@
    "title": "At the High level six rules were loosened too, though D-SIMPLER and the release notes say High keeps what applied before",
    "file": "core/approval_rules.py",
    "line": 1214,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Same as BUG-001"
   },
   {
    "id": "SEC-002",
@@ -124,7 +138,8 @@
    "title": "The \"This wasn't me\" link stops working once the new passkey is replaced, and what was added after it stays",
    "file": "accounts/new_methods.py",
    "line": 466,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Same as BUG-002"
   },
   {
    "id": "SEC-003",
@@ -132,7 +147,8 @@
    "title": "After \"This wasn't me\" a changed sign-in phone, changed email addresses and older recovery codes viewed with the new method remain",
    "file": "accounts/new_methods.py",
    "line": 475,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Phone undone; emails added since are counted in the board's message; the page asks for new recovery codes"
   },
   {
    "id": "SEC-004",
@@ -140,7 +156,8 @@
    "title": "A vendor's first bill can be approved by the one who entered it once the invoice rule's waiting days pass",
    "file": "operations/services.py",
    "line": 1103,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Same as EXP-004"
   },
   {
    "id": "SEC-005",
@@ -148,7 +165,9 @@
    "title": "The one-person vendor approval also covers update rounds of existing vendors",
    "file": "operations/vendor_onboarding.py",
    "line": 2067,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "note": "The owner chose one approver for vendors; bills keep their own approvals",
+   "issue": "#780"
   },
   {
    "id": "SEC-006",
@@ -156,7 +175,8 @@
    "title": "The new public link is missing from the half-set-up and reset page lists",
    "file": "accounts/middleware.py",
    "line": 53,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Added to both lists"
   },
   {
    "id": "SEC-007",
@@ -164,7 +184,9 @@
    "title": "Claims and rule documents still state the old waits and approvers",
    "file": "docs/claude/security.md",
    "line": 48,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "note": "Claims fixed here; the notes ship with 0.200.0",
+   "issue": "#780"
   },
   {
    "id": "SEC-008",
@@ -172,7 +194,8 @@
    "title": "A text-code session can e-sign and pass every fresh check within a minute by adding a passkey",
    "file": "accounts/new_methods.py",
    "line": 150,
-   "outcome": "open"
+   "outcome": "not-real",
+   "note": "Follows from the owner's decision; added to its trade-offs"
   },
   {
    "id": "EXP-001",
@@ -180,7 +203,8 @@
    "title": "\"This wasn't me\" link leaves a sign-in phone the intruder set after adding the passkey",
    "file": "accounts/new_methods.py",
    "line": 498,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Same as BUG-003"
   },
   {
    "id": "EXP-002",
@@ -188,7 +212,8 @@
    "title": "The High security level is loosened too, against the decision that High keeps what applied before",
    "file": "core/approval_rules.py",
    "line": 1214,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Same as BUG-001"
   },
   {
    "id": "EXP-003",
@@ -196,7 +221,8 @@
    "title": "A vendor's rejected bill with one approval ends the first-bill protection",
    "file": "operations/services.py",
    "line": 366,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Same as BUG-007"
   },
   {
    "id": "EXP-004",
@@ -204,7 +230,63 @@
    "title": "The after-N-days fallback still lets one person approve their own vendor's first bill",
    "file": "operations/services.py",
    "line": 1103,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "The waiting days never apply to a first bill (tested)"
+  },
+  {
+   "id": "SIR-101",
+   "severity": "medium",
+   "title": "The \"This wasn't me\" link still leaves a passkey added after the first one was removed",
+   "file": "accounts/new_methods.py",
+   "line": 555,
+   "outcome": "fixed",
+   "note": "A removed method vouches for nothing, and every method since then goes (tested)"
+  },
+  {
+   "id": "SIR-102",
+   "severity": "low",
+   "title": "A used \"This wasn't me\" link works again once the person adds a new passkey",
+   "file": "accounts/new_methods.py",
+   "line": 497,
+   "outcome": "fixed",
+   "note": "A used link stays spent (tested)"
+  },
+  {
+   "id": "SIR-103",
+   "severity": "low",
+   "title": "A number that replaced a first number still in its 24-hour wait is not undone",
+   "file": "accounts/new_methods.py",
+   "line": 520,
+   "outcome": "fixed",
+   "note": "A number that replaced a waiting one is removed"
+  },
+  {
+   "id": "SIR-104",
+   "severity": "low",
+   "title": "An interested approver of the contract counts as the second person for a vendor's first bill",
+   "file": "operations/services.py",
+   "line": 452,
+   "outcome": "fixed",
+   "note": "Approvers with an interest are left out"
+  },
+  {
+   "id": "SIR-105",
+   "severity": "low",
+   "title": "Changing the notices rule changes announcements too, and the proposal and emails don't say so",
+   "file": "core/approval_rules.py",
+   "line": 1342,
+   "outcome": "catch-up",
+   "note": "Only when the board recorded its own value for notices",
+   "issue": "#780"
+  },
+  {
+   "id": "SIR-106",
+   "severity": "low",
+   "title": "The reopen message sends the only board member to another board member",
+   "file": "ledger/books/views.py",
+   "line": 332,
+   "outcome": "fixed",
+   "note": "The message asks what the page asks"
   }
  ]
 }

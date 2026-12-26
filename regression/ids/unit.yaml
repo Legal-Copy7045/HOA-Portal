@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62305
+# highest issued: UNIT-62329
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -28692,3 +28692,13 @@ UNIT-62304: "comms/tests/test_announcement_change.py::test_an_email_kept_by_the_
 UNIT-62305: "comms/tests/test_announcement_change.py::test_a_kept_email_of_a_mailed_announcement_says_so_too"
 UNIT-62198: "governance/tests/test_catch_up_part43.py::test_a_failed_meeting_preparation_leaves_no_director_unasked"
 UNIT-62199: "arc/tests/test_catch_up_part43.py::test_votes_that_reach_both_answers_do_not_stop_the_clock"
+UNIT-62320: "accounts/tests/test_new_methods.py::test_the_not_me_link_works_after_its_own_method_is_removed"
+UNIT-62321: "accounts/tests/test_new_methods.py::test_the_not_me_link_of_a_removed_method_signs_everyone_out"
+UNIT-62322: "accounts/tests/test_new_methods.py::test_a_removed_method_vouches_for_nothing"
+UNIT-62323: "accounts/tests/test_new_methods.py::test_the_not_me_link_undoes_a_changed_sign_in_phone[0]"
+UNIT-62324: "accounts/tests/test_new_methods.py::test_the_not_me_link_undoes_a_changed_sign_in_phone[1]"
+UNIT-62325: "accounts/tests/test_new_methods.py::test_the_not_me_link_undoes_a_changed_sign_in_phone[2]"
+UNIT-62326: "operations/tests/test_first_bill.py::test_a_first_bill_one_member_approved_and_another_rejected_does_not_count"
+UNIT-62327: "operations/tests/test_first_bill.py::test_waiting_days_never_finish_a_first_bill"
+UNIT-62328: "operations/tests/test_first_bill.py::test_a_contract_its_only_approver_bills_under_does_not_stand_in"
+UNIT-62329: "comms/tests/test_announcement_alone.py::test_what_the_board_set_for_notices_still_holds_for_announcements"

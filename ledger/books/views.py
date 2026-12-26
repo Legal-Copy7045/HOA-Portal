@@ -329,9 +329,11 @@ def books_action(request):
             )
             from core import approval_rules
 
-            own = approval_rules.starter_may_approve(
-                periods.RULE
-            ) and not approval_rules.wait_hours(periods.RULE)
+            own = approval_rules.could_fall_back(periods.RULE, user) or (
+                policy.can(user, "books.reopen_approve")
+                and approval_rules.starter_may_approve(periods.RULE)
+                and not approval_rules.wait_hours(periods.RULE)
+            )
             messages.success(
                 request,
                 "Reopening asked for. Finish it below, or another board member does."

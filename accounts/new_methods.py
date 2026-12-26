@@ -148,6 +148,14 @@ def used_ids(session) -> list:
     return out
 
 
+def _used_working_one(session, user) -> bool:
+    """A passkey or app that still exists and is not waiting was used in the
+    session. One removed since vouches for nothing: whoever added it could
+    otherwise add the next one with no hold and no email (SIR-101)."""
+    works = {pk for pk, *_rest in strong_rows(user)} - waiting_ids(user)
+    return any(i is None or i in works for i in used_ids(session))
+
+
 def phone_session(request, user) -> bool:
     """The session's second factor was a phone code: the login has phone
     codes, a phone code was recorded, and no active passkey or app was used."""
@@ -170,8 +178,7 @@ def phone_session(request, user) -> bool:
     remembered_phone = session.get(TRUSTED_KEY) == "phone"
     if not (phone_record or remembered_phone):
         return False
-    blocked = waiting_ids(user)
-    return not any(i not in blocked for i in used_ids(session))
+    return not _used_working_one(session, user)
 
 
 def remembered_session(request, user) -> bool:
@@ -186,8 +193,7 @@ def remembered_session(request, user) -> bool:
     session = getattr(request, "session", None)
     if session is None or not session.get(TRUSTED_KEY):
         return False
-    blocked = waiting_ids(user)
-    return not any(i not in blocked for i in used_ids(session))
+    return not _used_working_one(session, user)
 
 
 def needs_hold(request, user) -> bool:
@@ -480,6 +486,7 @@ def for_not_me(token: str) -> NotMe | None:
     from django.core import signing
 
     from accounts.models import User
+    from audit.models import AuditEvent
 
     try:
         value = signing.TimestampSigner(salt=NOT_ME_SALT).unsign(
@@ -491,6 +498,13 @@ def for_not_me(token: str) -> NotMe | None:
         )
     except (signing.BadSignature, ValueError):
         return None
+    if AuditEvent.objects.filter(
+        action="mfa.new_method_not_me",
+        target_type="accounts.user",
+        target_id=str(found.user_id),
+        occurred_at__gte=found.since,
+    ).exists():
+        return None  # used: what the owner adds afterwards is their own (SIR-102)
     row = _holds().filter(pk=found.hold_id).first()
     if row is not None:
         return found if row.confirmed_at is None else None
@@ -516,8 +530,11 @@ def _undo_phone(user, since) -> bool:
         occurred_at__gte=since,
     ).count()
     if row.created_at < since and times < 2:
-        if not row.previous_number:
+        if not row.previous_number and row.usable_from <= row.updated_at:
             return False  # the same number typed again
+        if not row.previous_number:  # it replaced one that never worked yet (SIR-103)
+            row.delete()
+            return True
         row.number, row.usable_from = row.previous_number, timezone.now()
         row.last_verified_at = row.previous_verified_at
         row.previous_number, row.previous_verified_at = "", None
@@ -553,7 +570,11 @@ def remove_not_me(token: str, *, request=None) -> bool:
             return False
         gone = Authenticator.objects.filter(user=user).filter(
             Q(pk__in=_since(found).values("authenticator_id"))
-            | Q(type=Authenticator.Type.RECOVERY_CODES, created_at__gte=found.since)
+            | Q(
+                type__in=(*STRONG_TYPES, Authenticator.Type.RECOVERY_CODES),
+                created_at__gte=found.since,
+                phone_hold__confirmed_at__isnull=True,
+            )
         )
         count = len(set(gone.values_list("pk", flat=True)))
         gone.delete()

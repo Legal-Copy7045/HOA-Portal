@@ -449,7 +449,7 @@ def _contract_period(invoice, sender=None) -> str:
     # when someone who neither entered it nor sent in this bill approved it.
     if first_bill(invoice):
         same = {contract.entered_by_id, getattr(sender, "pk", None)} | submitters(invoice)
-        if not contract_approvers(contract) - same:
+        if not {u.pk for u in gave if not own_interest(u, invoice)} - same:
             return ""
     # Never past the contract's total (not to exceed): such an invoice needs
     # the usual approvals, with the warning on its page (0.55).

@@ -394,8 +394,16 @@ def test_the_not_me_link_works_after_its_own_method_is_removed(client, fake, fea
     assert not Authenticator.objects.filter(user=owner).exists()
     # Nothing left: spent. One removed on its own still signs everyone out, once.
     assert client.post(link).status_code == 404
+    # Also when the owner adds one of their own afterwards: it stays.
     third = Authenticator.objects.create(user=owner, type="webauthn", data={})
     owner.refresh_from_db()
+    new_methods.hold(owner, third)
+    assert client.post(link).status_code == 404
+
+
+def test_the_not_me_link_of_a_removed_method_signs_everyone_out(client, fake, feature_on):
+    owner = _phone_owner_signed_in(client)
+    third = Authenticator.objects.create(user=owner, type="webauthn", data={})
     new_methods.hold(owner, third)
     alone = new_methods.not_me_url(_held(owner).get()).split("://", 1)[1]
     alone = alone[alone.index("/") :]
@@ -405,6 +413,27 @@ def test_the_not_me_link_works_after_its_own_method_is_removed(client, fake, fea
     owner.refresh_from_db()
     assert owner.session_generation == before + 1
     assert client.post(alone).status_code == 404
+
+
+def test_a_removed_method_vouches_for_nothing(client, fake, feature_on, rf):
+    """SIR-101: use a new passkey, remove it, add another: that one is held (and
+    told) too, and the first link takes one without a hold as well."""
+    from core import request_cache
+
+    owner = _phone_owner_signed_in(client)
+    _activate_totp(client)
+    link = _not_me_link([m for m in mail.outbox if owner.email in m.to][-1])
+    first = Authenticator.objects.get(user=owner, type="totp")
+    _strong_with(client, first)
+    request = rf.get("/")
+    request.session, request.user = client.session, owner
+    assert not new_methods.needs_hold(request, owner)
+    first.delete()
+    request_cache.forget_all()
+    assert new_methods.needs_hold(request, owner)
+    Authenticator.objects.create(user=owner, type="webauthn", data={})  # no hold
+    assert client.post(link).status_code == 200
+    assert not Authenticator.objects.filter(user=owner).exists()
 
 
 @pytest.mark.parametrize("changes", [0, 1, 2])
