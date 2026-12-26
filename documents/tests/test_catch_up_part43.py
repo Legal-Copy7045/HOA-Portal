@@ -212,3 +212,7 @@ def test_the_public_page_says_when_the_newer_version_was_signed(
     client.logout()
     page = client.post(reverse("public_verify"), {"code": envelope.ref}).content.decode()
     assert "Replaced by a newer version, signed by" in page and new.ref not in page
+    # A third version still waiting for signatures doesn't hide the signed second one.
+    esign.new_version(new, actor=board, file=real_pdf(text="Again"), reason="Fixed again")
+    page = client.post(reverse("public_verify"), {"code": envelope.ref}).content.decode()
+    assert "Replaced by a newer version, signed by" in page

@@ -400,7 +400,8 @@ def staff_hold_reason(email: InboundEmail, person) -> str:
     ``several_senders`` (more than one From), ``unknown_sender`` (an address
     not known for them: a look-alike, a forwarded copy, a display-name
     trick), ``shared_address`` (known for them, but shared with someone else
-    or not their own login address), else ``rate_limit``."""
+    or not their own login address), ``appeal_notice`` (a reply to the notice of an appeal,
+    which only the board got: ``inbox_match.to_the_board_alone``), else ``rate_limit``."""
     from comms import inbox_match
     from comms.inbox_parse import SEVERAL_SENDERS
 
@@ -411,6 +412,8 @@ def staff_hold_reason(email: InboundEmail, person) -> str:
         return "unknown_sender"
     if not inbox_match.own_staff_address(address, person):
         return "shared_address"
+    if inbox_match.to_the_board_alone(email.outgoing):
+        return "appeal_notice"
     return "rate_limit"
 
 

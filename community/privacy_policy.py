@@ -255,7 +255,8 @@ def periods() -> list[tuple[str, str]]:
             else "Kept with the association's records.",
         ),
         (
-            "The cell number of a manager or board member who never had a home here",
+            "The cell number of a manager or board member who never had a home here, nor was a "
+            "contact for one",
             f"Cleared {retention.STAFF_CELL_DAYS} days after their last role ends.",
         ),
         (

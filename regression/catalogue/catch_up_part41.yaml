@@ -16,7 +16,7 @@
   match: ["^unit:documents/tests/test_catch_up_part41\\.py::"]
 - feature: "Board packets and filed minutes keep a private matter from the member it is about, also in older builds and in minutes filed before"
   since: "0.194.0"
-  match: ["^unit:governance/tests/test_catch_up_part41_records\\.py::test_(an_item_made|a_packet_drawn|an_owners_packet|the_owners_packet|a_rebuild|an_older_build|minutes_withheld|minutes_filed|the_last_correction|matters_of)"]
+  match: ["^unit:governance/tests/test_catch_up_part41_records\\.py::test_(an_item_made|a_packet_drawn|a_change_while|an_owners_packet|the_owners_packet|a_rebuild|an_older_build|minutes_withheld|minutes_filed|the_last_correction|matters_of)"]
 - feature: "Certified copies and vote records say who was there, when the meeting was held and which file was approved"
   since: "0.194.0"
   match: ["^unit:governance/tests/test_catch_up_part41_records\\.py::test_(someone|an_officer|the_first_copy|a_vote_record|a_record_made|the_minutes_say|minutes_approved|the_note_about|a_total|the_approved_file)"]

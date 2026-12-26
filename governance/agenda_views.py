@@ -575,9 +575,8 @@ def agenda_item(request, pk):
             else 0,
             "can_sign": can_sign,
             "past_deadline": past_deadline,
-            "consent_stuck": gone
-            if open_consent is not None and agenda.consent_unreachable(open_consent)
-            else [],
+            "consent_stuck": open_consent is not None and agenda.consent_unreachable(open_consent),
+            "consent_gone": gone,
             "can_prepare": policy.can(user, "agenda.prepare"),
             "can_send": policy.can(user, "agenda.send") and not own.get("own_matter"),
             "can_decide": policy.can(user, "agenda.decide") and not own.get("own_matter"),

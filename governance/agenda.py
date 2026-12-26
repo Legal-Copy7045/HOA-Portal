@@ -2301,7 +2301,8 @@ def consent_to_meeting(item, *, actor, request=None) -> AgendaItem:
                 "Every signature this written consent needs can still come: wait for it or "
                 "its deadline."
             )
-        _close(decision, DecisionOutcome.LAPSED, "unreachable", actor, request)
+        how = "unreachable" if unreachable_signers(decision) else "too_few_left"
+        _close(decision, DecisionOutcome.LAPSED, how, actor, request)
     item.refresh_from_db()
     return item
 
@@ -2726,6 +2727,8 @@ def _why(decision, how) -> str:
             "a board member asked to sign can no longer sign "
             "(now their own matter, or off the board)"
         )
+    if how == "too_few_left":
+        return "too few of the directors first asked are left"
     if how == "objection" and decision.rule == MAJORITY:
         return "a majority of the board can no longer approve it"
     if how == "objection":
@@ -2845,7 +2848,7 @@ def renew_words(item, old: re.Pattern, new: str, *, after: str) -> None:
     ``old``, or follows ``after``. What people wrote stays, and an item whose text the board is
     approving by written consent keeps it (review BUG-005)."""
     with transaction.atomic():
-        locked = _items().select_for_update().get(pk=item.pk)
+        locked = _locked(item)
         if locked.state not in EDITABLE or _open_consent(locked) is not None:
             return
         text, found = old.subn(lambda _m: new, locked.description, count=1)
