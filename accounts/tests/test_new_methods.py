@@ -380,6 +380,64 @@ def test_a_board_login_or_one_without_email_still_waits(client, fake, feature_on
     assert new_methods.wait_for(quiet) == datetime.timedelta(0)
 
 
+def test_the_not_me_link_works_after_its_own_method_is_removed(client, fake, feature_on):
+    """Whoever added a passkey can add another and take the first away again: the
+    first email's link still undoes it all."""
+    owner = _phone_owner_signed_in(client)
+    _activate_totp(client)
+    link = _not_me_link([m for m in mail.outbox if owner.email in m.to][-1])
+    second = Authenticator.objects.create(user=owner, type="webauthn", data={})
+    new_methods.hold(owner, second)
+    Authenticator.objects.filter(user=owner).exclude(pk=second.pk).delete()
+    assert client.get(link).status_code == 200
+    assert client.post(link).status_code == 200
+    assert not Authenticator.objects.filter(user=owner).exists()
+    # Nothing left: spent. One removed on its own still signs everyone out, once.
+    assert client.post(link).status_code == 404
+    third = Authenticator.objects.create(user=owner, type="webauthn", data={})
+    owner.refresh_from_db()
+    new_methods.hold(owner, third)
+    alone = new_methods.not_me_url(_held(owner).get()).split("://", 1)[1]
+    alone = alone[alone.index("/") :]
+    third.delete()
+    before = owner.session_generation
+    assert client.post(alone).status_code == 200
+    owner.refresh_from_db()
+    assert owner.session_generation == before + 1
+    assert client.post(alone).status_code == 404
+
+
+@pytest.mark.parametrize("changes", [0, 1, 2])
+def test_the_not_me_link_undoes_a_changed_sign_in_phone(client, fake, feature_on, changes):
+    from audit.services import record_event
+
+    owner = _phone_owner_signed_in(client)
+    row = PhoneSignIn.objects.unscoped("t").get(user=owner)
+    old = row.number
+    long_ago = timezone.now() - datetime.timedelta(days=30)
+    PhoneSignIn.objects.unscoped("t").filter(pk=row.pk).update(
+        created_at=long_ago, updated_at=long_ago, usable_from=long_ago
+    )
+    _activate_totp(client)
+    link = _not_me_link([m for m in mail.outbox if owner.email in m.to][-1])
+    for n in range(changes):
+        row.refresh_from_db()
+        row.previous_number, row.number = row.number, f"+1484555019{n}"
+        row.updated_at = timezone.now() + datetime.timedelta(seconds=1)
+        row.usable_from = timezone.now() + datetime.timedelta(hours=24)
+        row.save()
+        record_event("phone_signin.number_set", actor=owner, target=owner, metadata={})
+    assert client.post(link).status_code == 200
+    left = PhoneSignIn.objects.unscoped("t").filter(user=owner).first()
+    if changes == 2:  # which number is theirs can't be told: codes by phone are off
+        assert left is None
+    else:
+        assert left.number == old and left.previous_number == ""
+        assert left.usable_number() == old
+    event = AuditEvent.objects.get(action="mfa.new_method_not_me")
+    assert event.metadata["phone_undone"] is bool(changes)
+
+
 # --- BUG-001: the elevation guard needs the wait and a second board member ---------------
 
 

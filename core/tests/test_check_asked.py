@@ -85,7 +85,7 @@ REVIEWED: dict[str, tuple[int, str]] = {
     "templates/governance/agenda/topics.html": (1, "an owner withdraws their own topic"),
     "templates/governance/consent_detail.html": (1, "the one who opened a consent withdraws it"),
     "templates/ledger/books/accounts.html": (2, "or own_ok, which offers the button"),
-    "templates/ledger/books/close.html": (2, "or own_ok, which offers the button"),
+    "templates/ledger/books/close.html": (3, "or own_ok, which offers the button; who asked"),
     "templates/operations/capital_project_detail.html": (2, "the proposer gets no Decline"),
 }
 
@@ -540,6 +540,12 @@ def test_after_the_rules_waiting_days_the_check_is_asked(request, two_people):
     """ "The starter may finish it after N days": the same (stand-in review)."""
     from operations.models import Invoice
 
+    from operations import services
+    from operations.tests.test_invoices import invoice
+
+    # Not the vendor's first bill, which the days never finish (D-SIMPLER).
+    world = request.getfixturevalue("invoice_world")
+    services.approve(invoice(world, 5000, by="b2", number="0999"), actor=world["b1"])
     starter, page, words, done = _invoice(request.getfixturevalue)
     approval_rules._record("invoice.approve", approval_rules.ESCALATE, 3, actor=None, how="test")
     client = Client()

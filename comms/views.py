@@ -241,6 +241,7 @@ def announcements(request):
                 else:
                     from comms import owner_comms
 
+                    rule = owner_comms.rule_of(comm)
                     # D-SIMPLER: the writer who may send it reads it and its price next.
                     mine = not prelaunch and not owner_comms.approval_refusal(
                         comm, request.user, request, shown=True
@@ -252,7 +253,7 @@ def announcements(request):
                         else "Drafted as a pre-launch send. Two board members other than you "
                         "approve it, each with a fresh check; nothing goes out before that."
                         if prelaunch
-                        else f"Drafted. {owner_comms.approvers_line()}; then it is "
+                        else f"Drafted. {owner_comms.approvers_line(rule)}; then it is "
                         "published and mailed to the homes that get paper.",
                     )
                     return redirect("owner_communication", pk=comm.pk)

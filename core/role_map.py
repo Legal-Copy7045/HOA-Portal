@@ -640,8 +640,8 @@ PREVIOUS_STEP = {
     "person.merge": "not the board member who proposed the merge or its undo",
     "login.suspend_confirm": "not the person who suspended it, nor for your own login",
     "login.remove_approve": "not the board member who proposed it, nor for your own login",
-    "owner_comms.approve": "not the person who drafted it (two board members at the High "
-    "security level)",
+    "owner_comms.approve": "not the person who drafted it, but for a mailed announcement (two "
+    "board members at the High security level)",
     "login.lift": "at the High security level, a board or staff login's suspension is lifted "
     "by a board member who did not suspend or confirm it",
 }

@@ -89,16 +89,24 @@ PRESET_WORDS: tuple[tuple[str, dict[str, str]], ...] = (
         {HIGH: "$500", MEDIUM: "$1,000", LOW: "$2,500"},
     ),
     (
-        "Activating a vendor (never the board member who sent the onboarding link, nor anyone "
-        "in the conflict disclosure)",
+        "Activating a vendor (never anyone in the conflict disclosure; its first bill always "
+        "needs a second person)",
         {
             HIGH: "two other board members",
-            MEDIUM: "one other board member",
+            MEDIUM: "one board member",
             LOW: "as Medium",
         },
     ),
     (
-        "Approving an owner notice (email and paper go out together)",
+        "Sending a mailed announcement (after its cost is shown)",
+        {
+            HIGH: "two board members (never the one who wrote it)",
+            MEDIUM: "one board member, the writer too",
+            LOW: "as Medium",
+        },
+    ),
+    (
+        "Approving a meeting, budget or special assessment notice",
         {
             HIGH: "two board members (never the one who drafted it)",
             MEDIUM: "one board member (never the one who drafted it)",

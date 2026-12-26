@@ -34,6 +34,7 @@ def test_the_writer_sees_the_cost_and_sends_it(client, w):  # noqa: F811
     with (
         mock.patch.object(print_mail, "provider", return_value="postgrid"),
         mock.patch.object(print_mail, "price", return_value=125),
+        mock.patch.object(print_mail, "service_ready", return_value=(True, "")),
     ):
         response = client.post(reverse("announcements"), FORM, follow=True)
         page = response.content.decode()
@@ -59,6 +60,9 @@ def test_without_a_mail_service_the_letters_are_counted_without_a_price(client, 
     with mock.patch.object(print_mail, "provider", return_value=print_mail.SELF):
         cost = owner_comms.announcement_cost(_comm())
     assert (cost["letters"], cost["cents"]) == (4, None) and cost["pages"] >= 1
+    # One chosen but not switched on or connected yet: no price either.
+    with mock.patch.object(print_mail, "provider", return_value="postgrid"):
+        assert owner_comms.announcement_cost(_comm())["cents"] is None
 
 
 def test_the_managers_announcement_waits_for_a_board_member(client, w):  # noqa: F811
@@ -96,6 +100,18 @@ def test_only_announcements_have_the_lighter_rule():
         light = kind == CommunicationKind.ANNOUNCEMENT
         assert rule == (owner_comms.ANNOUNCEMENT_RULE if light else owner_comms.RULE)
         assert ar.starter_may_approve(rule) is light
+
+
+def test_what_the_board_set_for_notices_still_holds_for_announcements():
+    """The announcement rule was split from the notices' (0.199.0)."""
+    ar._record(owner_comms.RULE, ar.APPROVERS, ar.TWO, actor=None, how="test")
+    ar.forget()
+    assert ar.value(owner_comms.ANNOUNCEMENT_RULE, ar.APPROVERS) == ar.TWO
+    assert ar.recorded(owner_comms.ANNOUNCEMENT_RULE, ar.APPROVERS)
+    ar._record(owner_comms.ANNOUNCEMENT_RULE, ar.APPROVERS, ar.ONE, actor=None, how="test")
+    ar.forget()
+    assert ar.value(owner_comms.ANNOUNCEMENT_RULE, ar.APPROVERS) == ar.ONE
+    assert ar.value(owner_comms.RULE, ar.APPROVERS) == ar.TWO
 
 
 def test_a_pre_launch_send_keeps_two_others(client, production, w):  # noqa: F811

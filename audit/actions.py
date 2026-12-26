@@ -142,6 +142,7 @@ _SPECS = [
         "type",
         "hold_id",
         "removed",
+        "phone_undone",
     ),
     _spec(
         "mfa.new_method_confirmed",

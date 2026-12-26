@@ -5,12 +5,12 @@
   {# D-SIMPLER: the "This wasn't me" link in the email about a new passkey or app. #}
   <h1>This wasn't me</h1>
   {% if done %}
-    <div class="alert success" role="status">{% icon "check" %}<span>It is removed and your account is signed out everywhere. The board has been told.</span></div>
-    <p>Sign in again the way you did before. If you can't, choose <strong>Can't sign in?</strong> on the sign-in page or contact the board. If your phone stopped working or your email looks changed, call your phone company or email provider too.</p>
+    <div class="alert success" role="status">{% icon "check" %}<span>It is removed, with anything added to your sign-in after it, and your account is signed out everywhere. The board has been told.</span></div>
+    <p>Sign in again the way you did before. If you can't, choose <strong>Can't sign in?</strong> on the sign-in page or contact the board. Then make new recovery codes and check the email addresses and phone numbers on your profile. If your phone stopped working or your email looks changed, call your phone company or email provider too.</p>
   {% elif limited %}
     <p>Too many tries from here. Wait an hour, or contact the board now.</p>
   {% elif invalid %}
-    <p>This link doesn't work any more: the sign-in method was already removed, or the link is too old. If you didn't add it, contact the board right away.</p>
+    <p>This link doesn't work any more: the sign-in method was already removed or confirmed, or the link is too old. If you didn't add it, contact the board right away.</p>
   {% else %}
     <p>{% if kind == "totp" %}An authenticator app{% else %}A passkey{% endif %} was added to your account. If you didn't add it, remove it now. Your account is then signed out everywhere, and the board is told so they can help you.</p>
     <form method="post">{% csrf_token %}

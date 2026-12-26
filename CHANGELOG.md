@@ -13,12 +13,12 @@ is described in `docs/claude/development.md` (Release notes).
 
 ## 0.199.0 — 2026-12-26
 
-Fewer approvals and shorter waits: one board member sends a mailed announcement or approves a vendor, most seven-day waits are 24 hours, and an owner's new passkey works at once. These are starting values at the Medium and Low security levels. High keeps what applied before, and so does any rule the board set itself.
+Fewer approvals and shorter waits: one board member sends a mailed announcement or approves a vendor, most seven-day waits are 24 hours, and an owner's new passkey works at once. These are starting values at the Medium and Low security levels. At High the approval rules stay as they were, and so does any rule the board set itself. The changes to how owners sign in apply at every level.
 
 ### Added
 
 - A mailed announcement's page shows how many emails and letters go out and what the letters cost before anyone sends it.
-- The email about an owner's new passkey or authenticator app has a "This wasn't me" link. It removes the new method and signs everyone out of the account, without signing in, for 7 days.
+- The email about an owner's new passkey or authenticator app has a "This wasn't me" link. It removes the new method, anything added after it and a changed sign-in phone, and signs everyone out of the account. It works for 7 days without signing in.
 
 ### Changed
 

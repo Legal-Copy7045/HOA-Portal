@@ -465,7 +465,7 @@ def announcement_cost(comm: OwnerCommunication) -> dict:
         )
     except papermail.PaperMailError:
         return out  # an address to fix: said when it is sent
-    if print_mail.provider() != print_mail.SELF:
+    if print_mail.service_ready()[0] and print_mail.provider() != print_mail.SELF:
         each = print_mail.price(
             out["pages"],
             ProviderPiece.REGULAR,
@@ -647,9 +647,9 @@ def who_approves(rule: str = RULE) -> str:
     return f"{count} other board members approve"
 
 
-def approvers_line() -> str:
+def approvers_line(rule: str = RULE) -> str:
     """As a sentence: "Two other board members approve it"."""
-    words = who_approves()
+    words = who_approves(rule)
     return f"{words[0].upper()}{words[1:]} it"
 
 

@@ -36,6 +36,7 @@ are not a new method. Never a secret in the audit: ids and the type only.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import logging
 
@@ -434,12 +435,27 @@ def notify(user, row) -> None:
 # --- "This wasn't me" (D-SIMPLER) --------------------------------------------------------
 
 
+@dataclasses.dataclass(frozen=True)
+class NotMe:
+    """What a "This wasn't me" link is about: whose login, and since when."""
+
+    hold_id: int
+    user_id: int
+    since: datetime.datetime
+    kind: str
+
+
 def not_me_url(row) -> str:
     from django.conf import settings
     from django.core import signing
     from django.urls import reverse
 
-    token = signing.TimestampSigner(salt=NOT_ME_SALT).sign(str(row.pk))
+    # Everything the link needs, not only the hold: whoever added the method may
+    # remove it again, which deletes its hold, and leave another one behind.
+    since = int(row.created_at.timestamp())
+    token = signing.TimestampSigner(salt=NOT_ME_SALT).sign(
+        f"{row.pk}.{row.user_id}.{row.user.session_generation}.{since}.{row.kind}"
+    )
     return settings.PORTAL_BASE_URL + reverse("mfa_new_method_not_me", args=[token])
 
 
@@ -450,40 +466,81 @@ def not_me_words(row) -> str:
     )
 
 
-def _not_me_pk(token: str) -> int | None:
+def _since(found: NotMe):
+    """The login's unconfirmed new methods from the link's own one on."""
+    return _holds().filter(
+        user_id=found.user_id, created_at__gte=found.since, confirmed_at__isnull=True
+    )
+
+
+def for_not_me(token: str) -> NotMe | None:
+    """What a "This wasn't me" link undoes, or None: a bad or old link, a method
+    the board confirmed since, or nothing left (it is gone, nothing was added after
+    it, and the login was signed out everywhere since)."""
     from django.core import signing
 
+    from accounts.models import User
+
     try:
-        return int(
-            signing.TimestampSigner(salt=NOT_ME_SALT).unsign(
-                token[:200], max_age=datetime.timedelta(days=NOT_ME_DAYS)
-            )
+        value = signing.TimestampSigner(salt=NOT_ME_SALT).unsign(
+            token[:300], max_age=datetime.timedelta(days=NOT_ME_DAYS)
+        )
+        pk, user_id, generation, since, kind = value.split(".", 4)
+        found = NotMe(
+            int(pk), int(user_id), datetime.datetime.fromtimestamp(int(since), datetime.UTC), kind
         )
     except (signing.BadSignature, ValueError):
         return None
+    row = _holds().filter(pk=found.hold_id).first()
+    if row is not None:
+        return found if row.confirmed_at is None else None
+    if _since(found).exists():
+        return found
+    now = User.objects.filter(pk=found.user_id).values_list("session_generation", flat=True).first()
+    return found if now == int(generation) else None
 
 
-def for_not_me(token: str):
-    """The new method a "This wasn't me" link removes, or None (a bad or old
-    link, removed already, or confirmed by the board since)."""
-    pk = _not_me_pk(token)
-    if pk is None:
-        return None
-    return _holds().filter(pk=pk, confirmed_at__isnull=True).select_related("user").first()
+def _undo_phone(user, since) -> bool:
+    """A sign-in phone number set since then, back to the one before it. Changed
+    more than once, or none before: codes by phone are removed."""
+    from accounts.models import PhoneSignIn
+    from audit.models import AuditEvent
+
+    row = PhoneSignIn.objects.unscoped("this wasn't me").filter(user=user).first()
+    if row is None or max(row.created_at, row.updated_at) < since:
+        return False
+    times = AuditEvent.objects.filter(
+        action="phone_signin.number_set",
+        target_type="accounts.user",
+        target_id=str(user.pk),
+        occurred_at__gte=since,
+    ).count()
+    if row.created_at < since and times < 2:
+        if not row.previous_number:
+            return False  # the same number typed again
+        row.number, row.usable_from = row.previous_number, timezone.now()
+        row.last_verified_at = row.previous_verified_at
+        row.previous_number, row.previous_verified_at = "", None
+        row.updated_at = timezone.now()
+        row.save()
+    else:
+        row.delete()
+    return True
 
 
 def remove_not_me(token: str, *, request=None) -> bool:
     """ "This wasn't me": remove the method, everything added to the login
     after it (whoever added it may have used it to add more, new recovery codes
-    included), sign the login out everywhere (its remembered devices too) and
-    tell the board. Only ever takes a way in away. False: the link is spent."""
+    and another sign-in phone included), sign the login out everywhere (its
+    remembered devices too) and tell the board. Only ever takes a way in away.
+    False: the link is spent."""
     from allauth.mfa.base.internal.flows import delete_dangling_recovery_codes
     from allauth.mfa.models import Authenticator
     from django.db.models import Q
     from django.urls import reverse
 
     from accounts.models import User
-    from community.models import Person
+    from community.models import ContactMethod, ContactMethodKind, Person
     from core import request_cache
     from core.delayed import tell_board
 
@@ -492,33 +549,50 @@ def remove_not_me(token: str, *, request=None) -> bool:
         return False
     with transaction.atomic(), system_access("new sign-in method: this wasn't me"):
         user = User.objects.select_for_update().get(pk=found.user_id)
-        row = for_not_me(token)  # again under the lock: two clicks remove once
-        if row is None:
+        if for_not_me(token) is None:  # again under the lock: two clicks remove once
             return False
         gone = Authenticator.objects.filter(user=user).filter(
-            Q(pk=row.authenticator_id)
-            | Q(phone_hold__created_at__gte=row.created_at, phone_hold__confirmed_at__isnull=True)
-            | Q(type=Authenticator.Type.RECOVERY_CODES, created_at__gte=row.created_at)
+            Q(pk__in=_since(found).values("authenticator_id"))
+            | Q(type=Authenticator.Type.RECOVERY_CODES, created_at__gte=found.since)
         )
         count = len(set(gone.values_list("pk", flat=True)))
-        kind, hold_id = row.kind, row.pk
         gone.delete()
         delete_dangling_recovery_codes(user)
+        phone = _undo_phone(user, found.since)
         user.session_generation += 1
         user.save(update_fields=["session_generation"])
         record_event(
             "mfa.new_method_not_me",
             request=request,
             target=user,
-            metadata={"type": kind, "hold_id": hold_id, "removed": count},
+            metadata={
+                "type": found.kind,
+                "hold_id": found.hold_id,
+                "removed": count,
+                "phone_undone": phone,
+            },
         )
         person = Person.objects.filter(user=user).first()
+        emails = (
+            ContactMethod.objects.filter(
+                person=person, kind=ContactMethodKind.EMAIL, created_at__gte=found.since
+            ).count()
+            if person
+            else 0
+        )
         tell_board(
             "Someone said a new sign-in method wasn't theirs",
             "A passkey or authenticator app was added to a login after a code by phone or on a "
             'remembered device, and the email about it was answered with "This wasn\'t me". It '
-            "was removed and the login was signed out everywhere. Please call the person: "
-            "someone else may have their phone number or their email.",
+            "was removed and the login was signed out everywhere."
+            + (" A change to its sign-in phone since then was undone." if phone else "")
+            + " Please call the person: someone else may have their phone number or their email."
+            + (
+                f" {emails} email address{'es were' if emails != 1 else ' was'} added to their "
+                "record since then: ask whether they know it."
+                if emails
+                else ""
+            ),
             reverse("person_detail", args=[person.pk]) if person else "",
         )
     request_cache.forget_all()

@@ -568,6 +568,18 @@ HIGH_BEFORE = {
 }
 
 
+# D-SIMPLER cut these at Medium and Low only; everything else about the row is the
+# same at every level.
+HIGH_KEEPS = {
+    ("accounts.login_remove", ar.WAIT): 168,
+    ("security.lower", ar.WAIT): 168,
+    ("security.window_longer", ar.WAIT): 168,
+    (ar.LOOSEN_KEY, ar.WAIT): 168,
+    ("inbox.address", ar.FRESH): True,
+    ("agenda.reply", ar.FRESH): True,
+}
+
+
 @pytest.mark.parametrize("level", ar.LEVELS)
 def test_defaults_equal_the_old_behaviour(level):
     """``before`` is the behaviour before 0.87.0 (the D181 fixes aside); the
@@ -604,6 +616,8 @@ def test_defaults_equal_the_old_behaviour(level):
                 want = FIXES.get((key, setting), old)
                 if old is None:
                     want = 0 if setting == ar.WAIT else False
+            if level == H and (key, setting) in HIGH_KEEPS:
+                want = HIGH_KEEPS[(key, setting)]
             assert ar.value(key, setting) == want, (key, setting, level)
         assert set(e.started) == {s for k, s in START if k == key}, key
         assert (key in HIGH_BEFORE) is (H not in e.start_levels), key

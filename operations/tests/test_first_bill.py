@@ -71,6 +71,49 @@ def test_a_rejected_first_bill_does_not_count(w):  # noqa: F811
         services.approve(again, actor=w["b1"])
 
 
+def test_a_first_bill_one_member_approved_and_another_rejected_does_not_count(w):  # noqa: F811
+    ar._record("invoice.approve", ar.APPROVERS_OVER, ar.TWO, actor=None, how="test")
+    first = _bill(w, "A-1", by="manager", cents=300_000)
+    services.approve(first, actor=w["b2"])
+    services.reject(first, note="Never came", actor=w["b1"])
+    assert services.first_bill(_bill(w, "A-2"))
+
+
+def test_waiting_days_never_finish_a_first_bill(w):  # noqa: F811
+    from core.tests.test_approval_rules import fresh
+
+    ar._record("invoice.approve", ar.APPROVERS, ar.OTHER, actor=None, how="test")
+    ar._record("invoice.approve", ar.ESCALATE, 3, actor=None, how="test")
+    long_ago = timezone.now() - datetime.timedelta(days=10)
+    first = _bill(w, "A-1")
+    type(first).objects.filter(pk=first.pk).update(created_at=long_ago)
+    first.refresh_from_db()
+    assert not services.may_approve_own(w["b1"], first)
+    with pytest.raises(services.OperationsError):
+        services.approve(first, actor=w["b1"], request=fresh(w["b1"]))
+    services.approve(first, actor=w["b2"])
+    second = _bill(w, "A-2")  # not the first: the days apply as before
+    type(second).objects.filter(pk=second.pk).update(created_at=long_ago)
+    second.refresh_from_db()
+    assert services.approve(second, actor=w["b1"], request=fresh(w["b1"])).state == "approved"
+
+
+def test_a_contract_its_only_approver_bills_under_does_not_stand_in(w):  # noqa: F811
+    contract = services.create_contract(
+        vendor=w["vendor"],
+        title="Mowing",
+        category=w["cat"],
+        schedule="monthly",
+        amount_cap_cents=40000,
+        total_cap_cents=100000,
+        starts_on=datetime.date(2026, 1, 1),
+        citation="Board resolution 2026-02",
+        actor=w["b1"],
+    )
+    contract = services.approve_contract(contract, note="Minutes", actor=w["b2"])
+    assert _bill(w, "C-1", by="b2", contract=contract).state == "pending_approval"
+
+
 @pytest.mark.parametrize("approver", ["b1", "b2"])
 def test_a_contract_one_person_made_does_not_stand_in_for_the_second(w, approver):  # noqa: F811
     ar._record("contract.approve", ar.APPROVERS, ar.ONE, actor=None, how="test")

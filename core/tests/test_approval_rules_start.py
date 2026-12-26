@@ -189,6 +189,13 @@ HIGH_BEFORE = {
 
 # The small steps one person finishes with the signed-in session alone, until the
 # board switches the row's own check on (D-SIMPLER).
+# D-SIMPLER cut these waits to 24 hours at Medium and Low; High keeps 7 days.
+HIGH_WAITS = {
+    "accounts.login_remove",
+    "security.lower",
+    "security.window_longer",
+    "approval_rules.loosen",
+}
 NO_CHECK = {"community.delivery_request", "inbox.address", "agenda.reply"}
 
 
@@ -239,13 +246,15 @@ def test_each_row_starts_at_the_owners_value_at_every_level(level):
             assert ar.value(key, ar.APPROVERS) != ONE, (n, key)
             continue
         assert ar.value(key, ar.APPROVERS) == approvers, (n, key, level)
-        if notice is not None:
-            assert ar.wait_hours(key) == notice, (n, key)
+        kept = level == ar.HIGH and key in HIGH_WAITS
+        if notice is not None or kept:
+            assert ar.wait_hours(key) == (168 if kept else notice), (n, key)
         if approvers == ONE and ar.FRESH in e.settings:
             # Every "one board member" row needs a fresh second factor (asked by
             # ``alone`` also where the row's own check is off), but the small
             # steps the owner freed of it (D-SIMPLER).
-            assert ar._rule_fresh_missing(key, signed_in) is (key not in NO_CHECK), (n, key)
+            free = key in NO_CHECK and level != ar.HIGH
+            assert ar._rule_fresh_missing(key, signed_in) is not free, (n, key)
     # The rows the owner set to "one board member + notice" that are
     # decided after they start: the notice runs from the start.
     starts = {k for k, e in ar.REGISTRY.items() if e.notice_from_start}
@@ -258,7 +267,8 @@ def test_each_row_starts_at_the_owners_value_at_every_level(level):
     }
     # Loosening an approval rule is guarded like lowering the security level.
     assert ar.value(ar.LOOSEN_KEY, ar.APPROVERS) == ar.value("security.lower", ar.APPROVERS)
-    assert ar.wait_hours(ar.LOOSEN_KEY) == ar.wait_hours("security.lower") == 24
+    wait = 168 if level == ar.HIGH else 24
+    assert ar.wait_hours(ar.LOOSEN_KEY) == ar.wait_hours("security.lower") == wait
 
 
 def test_former_floors_now_looser_carry_a_warning_not_a_refusal():
