@@ -1,0 +1,5 @@
+# A governance calendar reminder on the board agenda (nightly walk 2026-12-26).
+# `match` runs over "<stage>:<check>".
+- feature: "An agenda item made from a governance calendar reminder links to its page (People, the Tax worksheet) only for those who may open it, so the manager and officers are not offered a page that refuses them"
+  since: "0.204.0"
+  match: ["^unit:governance/tests/test_calendar_links_1226\\.py::"]
