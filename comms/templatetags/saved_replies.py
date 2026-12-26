@@ -47,3 +47,15 @@ def draft_reply(context, kind, obj, acc, saved_reply):
         return {}
     note_only = bool(draft.data.get("internal")) and not acc.post_internal
     return {"draft": draft, "note_only": note_only, "fills": not note_only and not saved_reply}
+
+
+@register.simple_tag(takes_context=True)
+def draft_ref(context, draft):
+    """The form's hidden ``draft``: the one filled in now, or, on a page that came back from
+    a refused send, the one the words in it came from."""
+    from comms import drafts
+
+    request = getattr(context, "request", None) or context.get("request")
+    if request is not None and request.method == "POST":
+        return request.POST.get("draft", "")
+    return drafts.ref(draft)

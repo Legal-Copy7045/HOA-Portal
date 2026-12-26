@@ -56,15 +56,24 @@ def mine(user, kind: str, key: str = ""):
     return SavedDraft.objects.filter(user=user, kind=kind, key=key)
 
 
-def find(user, kind: str, pk, key: str = "") -> SavedDraft | None:
-    pk = str(pk or "")
+def ref(draft) -> str:
+    """What a form filled from ``draft`` carries: which one, and as it was saved when."""
+    return f"{draft.pk}-{draft.saved_at:%Y%m%d%H%M%S%f}"
+
+
+def find(user, kind: str, named, key: str = "") -> SavedDraft | None:
+    """The draft ``named``, by id or by ``ref``, whatever was saved into it since."""
+    pk = str(named or "").partition("-")[0]
     if not pk.isdecimal() or len(pk) > 18:
         return None
     return mine(user, kind, key).filter(pk=int(pk)).first()
 
 
-def save(user, kind: str, post, *, key: str = "", draft=None) -> SavedDraft:
-    """Keep what is in the form now; ``draft`` is the one being finished."""
+def save(user, kind: str, post, *, key: str = "") -> SavedDraft:
+    """Keep what is in the form now, in the draft it was filled from (``post["draft"]``).
+    One saved again since from another page is never written over: these words become a
+    draft of their own, or go below the newer ones where there is one draft each."""
+    named = post.get("draft") or ""
     data = {name: post.get(name, "").replace("\0", "") for name in KINDS[kind] if post.get(name)}
     if any(len(value) > MAX_CHARS for value in data.values()):
         raise DraftError(
@@ -76,10 +85,13 @@ def save(user, kind: str, post, *, key: str = "", draft=None) -> SavedDraft:
     with transaction.atomic():
         # One save at a time for each person: the limits hold for a double press too.
         get_user_model().objects.select_for_update().filter(pk=user.pk).first()
-        if draft is not None:  # sent or deleted in another tab meanwhile: a new one
-            draft = mine(user, kind, key).filter(pk=draft.pk).first()
+        draft = find(user, kind, named, key)  # None: sent or deleted meanwhile, so a new one
+        if draft is not None and ref(draft) != named:
+            draft = None
         if draft is None and kind in ONE_EACH:
             draft = mine(user, kind, key).first()
+            if draft is not None:
+                data = _below(draft.data, data)
         if draft is None and mine(user, kind, key).count() >= MOST:
             raise DraftError(f"You have {MOST} drafts here. Delete one first.")
         draft = draft or SavedDraft(user=user, kind=kind, key=key)
@@ -88,10 +100,25 @@ def save(user, kind: str, post, *, key: str = "", draft=None) -> SavedDraft:
     return draft
 
 
-def done(user, kind: str, key: str = "", pk=None) -> None:
-    """It was sent: the draft its form was filled from goes, never another one."""
-    if (draft := find(user, kind, pk, key)) is not None:
-        draft.delete()
+def _below(kept: dict, new: dict) -> dict:
+    """``new`` below what is ``kept``. An internal note among them keeps it all internal."""
+    was, now = kept.get("body", ""), new.get("body", "")
+    if now.strip() and now.strip() not in was:
+        was = f"{was}\n\n{now}" if was.strip() else now
+    if len(was) > MAX_CHARS:
+        raise DraftError("You saved a longer draft here on another page. Nothing was changed.")
+    joined = {**kept, **new, "body": was}
+    return joined
+
+
+def done(user, kind: str, key: str = "", named=None) -> None:
+    """It was sent: the draft its form was filled from goes, never another one, and never
+    words saved into it since from another page."""
+    with transaction.atomic():
+        get_user_model().objects.select_for_update().filter(pk=user.pk).first()  # as save
+        draft = find(user, kind, named, key)
+        if draft is not None and ref(draft) == named:
+            draft.delete()
 
 
 def purge() -> int:

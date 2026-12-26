@@ -9,8 +9,8 @@ words: announcement news email owners publish post tell everyone message
 1. Open [[Announcements]] (under Publish & decide), open [[Publish an announcement]] and write the title and the text.
 2. Choose who it is for. Check [[Also mail this to paper homes]] if owners who chose mail need a letter.
 3. With that checked, [[Preview the letter (PDF)]] shows it as it will be mailed.
-4. Choose [[Publish]], read who gets it and how, type SEND and press the button.
-5. To finish it later, choose [[Save as draft]]: nothing is sent, and it waits at the top of Announcements for you only.
+4. Not finished? Choose [[Save as draft]] instead: nothing is sent, and it waits at the top of Announcements for you only.
+5. Choose [[Publish]], read who gets it and how, type SEND and press the button.
 6. If it is also mailed, Publish opens a page with the letters and their cost instead. If you may send it alone, check them, press [[Send it]] there and type SEND. If your board asks for other approvals, it waits on Owner notices until they are in.
 
 ### Correct or take down an announcement

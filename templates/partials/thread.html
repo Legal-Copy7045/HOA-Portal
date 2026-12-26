@@ -46,7 +46,7 @@
     {% if dr.fills %}{% include "comms/partials/draft_kept.html" with draft=dr.draft kind="reply" note="Your draft is in the box below." words=False %}
     {% elif dr.note_only %}{% include "comms/partials/draft_kept.html" with draft=dr.draft kind="reply" note="Your draft of an internal note. You can't post internal notes here now." words=True %}
     {% elif dr.draft %}{% include "comms/partials/draft_kept.html" with draft=dr.draft kind="reply" note="You also have a draft here. It stays when you send the saved reply." words=True %}{% endif %}
-    <form method="post" action="{% url 'thread_post' kind obj.pk %}">{% csrf_token %}{% if dr.fills %}<input type="hidden" name="draft" value="{{ dr.draft.pk }}">{% endif %}
+    <form method="post" action="{% url 'thread_post' kind obj.pk %}">{% csrf_token %}{% if dr.fills %}<input type="hidden" name="draft" value="{% draft_ref dr.draft %}">{% endif %}
       {% if replying_to %}<p class="small" data-testid="replying-to">Replying to <strong>{{ replying_to }}</strong></p>{% endif %}
       <label for="thread-body-{{ obj.pk }}">Write a message</label>
       <textarea id="thread-body-{{ obj.pk }}" name="body" rows="4" maxlength="5000" required>{% if dr.fills %}{{ dr.draft.data.body }}{% else %}{{ sr.body }}{% endif %}</textarea>

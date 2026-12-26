@@ -338,7 +338,7 @@ def urgent_notice(request):
     if drafts.asked(request):
         from comms.views import _save_draft
 
-        saved = _save_draft(request, drafts.URGENT_TEXT, "urgent_notice", draft=draft)
+        saved = _save_draft(request, drafts.URGENT_TEXT, "urgent_notice")
         if saved is not None:
             return saved
     elif request.method == "POST" and form.is_valid():
@@ -359,7 +359,7 @@ def urgent_notice(request):
         except sms.SmsError as exc:
             messages.error(request, str(exc))
         else:
-            drafts.done(request.user, drafts.URGENT_TEXT, pk=draft and draft.pk)
+            drafts.done(request.user, drafts.URGENT_TEXT, named=request.POST.get("draft"))
             messages.success(
                 request,
                 f"Sending to {notice.recipients} "

@@ -222,7 +222,7 @@ def announcements(request):
     if request.method == "POST":
         policy.require(request.user, "announcement.publish")
         if drafts.asked(request):
-            return _save_draft(request, drafts.ANNOUNCEMENT, "announcements", draft=draft) or (
+            return _save_draft(request, drafts.ANNOUNCEMENT, "announcements") or (
                 _announcements_page(request, form, draft, unsaved=True)
             )
         previewing = request.POST.get("step") == "preview_pdf"
@@ -255,7 +255,7 @@ def announcements(request):
                     from comms import owner_comms
 
                     rule = owner_comms.rule_of(comm)
-                    drafts.done(request.user, drafts.ANNOUNCEMENT, pk=draft and draft.pk)
+                    drafts.done(request.user, drafts.ANNOUNCEMENT, named=request.POST.get("draft"))
                     # D-SIMPLER: the writer who may send it reads it and its price next.
                     mine = not owner_comms.approval_refusal(comm, request.user, request, shown=True)
                     messages.success(
@@ -278,7 +278,7 @@ def announcements(request):
             except services.CommsError as exc:
                 form.add_error(None, str(exc))
             else:
-                drafts.done(request.user, drafts.ANNOUNCEMENT, pk=draft and draft.pk)
+                drafts.done(request.user, drafts.ANNOUNCEMENT, named=request.POST.get("draft"))
                 messages.success(request, "Published. Members are being emailed a link.")
                 if send_text:
                     _send_text(request, announcement, text)
@@ -286,10 +286,10 @@ def announcements(request):
     return _announcements_page(request, form, draft)
 
 
-def _save_draft(request, kind, page, *args, key="", draft=None):
+def _save_draft(request, kind, page, *args, key=""):
     """Keep the form as a draft and go back to its page; None when there is nothing to keep."""
     try:
-        drafts.save(request.user, kind, request.POST, key=key, draft=draft)
+        drafts.save(request.user, kind, request.POST, key=key)
     except drafts.DraftError as exc:
         messages.error(request, str(exc))
         return None

@@ -36,11 +36,15 @@ def test_an_unfinished_announcement_is_kept_and_nothing_goes_out(client, board):
     assert "Saved as a draft" in page and 'data-testid="drafts"' in page
     assert not Announcement.objects.exists() and not mail.outbox
     opened = client.get(f"{url}?draft={draft.pk}").content.decode()
-    assert f'name="draft" value="{draft.pk}"' in opened and 'value="Pool"' in opened
+    assert f'name="draft" value="{drafts.ref(draft)}"' in opened and 'value="Pool"' in opened
     # Saved again it is the same draft; published it is gone.
-    client.post(url, {"title": "Pool opens", "audience": "members", "draft": draft.pk} | SAVE)
+    client.post(
+        url, {"title": "Pool opens", "audience": "members", "draft": drafts.ref(draft)} | SAVE
+    )
     assert SavedDraft.objects.get().data["title"] == "Pool opens"
-    data = {k: v for k, v in FORM.items() if k != "also_mail"} | {"draft": draft.pk}
+    data = {k: v for k, v in FORM.items() if k != "also_mail"} | {
+        "draft": drafts.ref(SavedDraft.objects.get())
+    }
     client.post(url, data)
     assert Announcement.objects.count() == 1 and not SavedDraft.objects.exists()
 
@@ -60,7 +64,7 @@ def test_a_draft_is_only_its_writers(client, board):
     assert "Private words" not in page and 'data-testid="drafts"' not in page
     gone = reverse("draft_delete", args=["announcement", draft.pk])
     assert client.post(gone).status_code == 404
-    client.post(url, {"title": "Mine", "draft": draft.pk} | SAVE)
+    client.post(url, {"title": "Mine", "draft": drafts.ref(draft)} | SAVE)
     draft.refresh_from_db()
     assert draft.data["title"] == "Private words"  # never written over by another's id
     client.force_login(board)
@@ -80,12 +84,18 @@ def test_a_correction_keeps_one_draft(client, board):
     news = Announcement.objects.create(title="Pool", body="May 1", published_by=board)
     client.force_login(board)
     url = reverse("announcement_correct", args=[news.pk])
-    for words in ("May 2", "May 3"):
-        client.post(url, {"title": "Correction: Pool", "body": words} | SAVE)
+    client.post(url, {"title": "Correction: Pool", "body": "May 2"} | SAVE)
+    opened = drafts.ref(SavedDraft.objects.get())
+    client.post(url, {"title": "Correction: Pool", "body": "May 3", "draft": opened} | SAVE)
     assert SavedDraft.objects.get().data["body"] == "May 3"
     assert "May 3" in client.get(reverse("announcement_detail", args=[news.pk])).content.decode()
     client.post(
-        url, {"title": "Correction: Pool", "body": "May 3", "draft": SavedDraft.objects.get().pk}
+        url,
+        {
+            "title": "Correction: Pool",
+            "body": "May 3",
+            "draft": drafts.ref(SavedDraft.objects.get()),
+        },
     )
     assert Announcement.objects.count() == 2 and not SavedDraft.objects.exists()
 
@@ -118,8 +128,8 @@ def test_a_reply_is_kept_on_its_thread_and_goes_when_it_is_sent(client):
     # Another message (a saved reply) leaves it; the one its box was filled from takes it.
     client.post(url, {"body": "Something else"})
     draft = SavedDraft.objects.get()
-    assert f'name="draft" value="{draft.pk}"' in shown
-    client.post(url, {"body": "The whole thought", "draft": draft.pk})
+    assert f'name="draft" value="{drafts.ref(draft)}"' in shown
+    client.post(url, {"body": "The whole thought", "draft": drafts.ref(draft)})
     assert ThreadMessage.objects.count() == 2 and not SavedDraft.objects.exists()
     client.force_login(make_member(lots=[LotFactory()]))
     assert client.post(url, {"body": "x"} | SAVE).status_code == 404
@@ -301,3 +311,38 @@ def test_words_with_no_box_any_more_are_shown(client, board):
     assert "Pool closed today" in page and page.index('data-testid="drafts"') < page.index(
         'id="publish"'
     )
+
+
+def test_a_page_opened_earlier_never_loses_newer_words(client, board):
+    client.force_login(board)
+    url = reverse("announcements")
+    draft = drafts.save(board, drafts.ANNOUNCEMENT, {"title": "First"})
+    opened = drafts.ref(draft)
+    newer = {"title": "Newer", "body": "Words", "draft": opened}
+    client.post(url, newer | SAVE)
+    # Saved from the older page: both are kept. A refused send names the page it came from.
+    client.post(url, {"title": "Older", "draft": opened} | SAVE)
+    assert set(SavedDraft.objects.values_list("data__title", flat=True)) == {"Newer", "Older"}
+    page = client.post(url, {"title": "", "body": "x", "draft": opened}).content.decode()
+    assert f'name="draft" value="{opened}"' in page
+    data = {k: v for k, v in FORM.items() if k != "also_mail"} | {"draft": opened}
+    client.post(url, data)
+    assert Announcement.objects.count() == 1 and SavedDraft.objects.count() == 2
+
+
+def test_an_older_reply_goes_below_the_newer_one_and_stays_internal(board):
+    def keep(**post):
+        return drafts.save(board, drafts.REPLY, post, key="request-7")
+
+    first = keep(body="Between us", internal="on")
+    keep(body="Hello")  # a page from before the first was saved
+    draft = SavedDraft.objects.get()
+    assert draft.data == {"body": "Between us\n\nHello", "internal": "on"}
+    drafts.done(board, drafts.REPLY, "request-7", drafts.ref(first))
+    assert SavedDraft.objects.exists()
+    keep(body="Hello")  # pressed twice: once is enough
+    assert SavedDraft.objects.get().data["body"] == "Between us\n\nHello"
+    with pytest.raises(drafts.DraftError, match="Nothing was changed"):
+        keep(body="x" * drafts.MAX_CHARS)
+    drafts.done(board, drafts.REPLY, "request-7", drafts.ref(SavedDraft.objects.get()))
+    assert not SavedDraft.objects.exists()
