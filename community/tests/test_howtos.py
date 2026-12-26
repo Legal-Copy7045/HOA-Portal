@@ -167,12 +167,12 @@ def test_every_new_feature_has_howtos_or_a_reason():
     people = yaml.safe_load((ROOT / "regression/scenarios/catalogue_map.yaml").read_text())
     exempt = set(people["not_persona"])
     assert _unmapped(catalogue, MAP["features"], exempt) == [], (
-        "New in the catalogue: under features in regression/howto_map.yaml, list the titles of "
+        "New in the catalog: under features in regression/howto_map.yaml, list the titles of "
         "the how-tos (community/howto_files) that guide people through it, or a reason"
     )
     titles = {h.title for h in ALL}
     for name, value in MAP["features"].items():
-        assert name.partition("@")[0] in catalogue, f"{name}: no such catalogue file"
+        assert name.partition("@")[0] in catalogue, f"{name}: no such catalog file"
         assert value in REASONS if isinstance(value, str) else value and set(value) <= titles, name
 
 

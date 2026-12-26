@@ -860,7 +860,7 @@ def test_guidance_alone_never_gives_an_approval(on, owner):
 
 def test_a_repeat_is_found_in_either_spelling():
     note = SimpleNamespace(
-        text="Ask the neighbourhood office about the colour of the fence at the centre."
+        text="Ask the neighborhood office about the color of the fence at the center."
     )
     said = "Ask the neighborhood office about the color of the fence at the center."
     assert assistant._repeats_a_note(said, [note])

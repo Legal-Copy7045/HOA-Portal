@@ -66,7 +66,7 @@ def test_the_button_and_panel_say_ask_acorn_with_one_set_of_colours(client, on, 
     assert page.count("data-acorn>") >= 2
     assert page.count('id="acorn-nut"') == 1
     defs_at = page.index('class="acorn-defs"')
-    assert defs_at < page.index('id="assistant-panel"'), "colours sit outside the hidden panel"
+    assert defs_at < page.index('id="assistant-panel"'), "colors sit outside the hidden panel"
     # The drawing is decorative: the words beside it name the assistant.
     for svg in re.findall(r"<svg class=\"acorn-m\"[^>]*>", page):
         assert 'aria-hidden="true"' in svg and 'focusable="false"' in svg

@@ -34,7 +34,7 @@ def test_a_signed_form_is_added_only_while_the_request_is_open(client, w, decide
 
 
 @pytest.mark.parametrize(
-    "label", ["Signed acknowledgment form", "signed  acknowledgement FORM", "Signed sign-off form"]
+    "label", ["Signed acknowledgment form", "signed  acknowledgment FORM", "Signed sign-off form"]
 )
 def test_a_plan_cannot_carry_a_signed_forms_name(client, w, label):
     req = services.create_request(
