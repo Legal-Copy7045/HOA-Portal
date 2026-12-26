@@ -321,6 +321,7 @@ def add_signoff_lot(
                     # Asked again after being removed: back on the list.
                     SignoffRequest.objects.filter(pk=existing.pk).update(
                         state=SignoffState.PENDING,
+                        created_at=timezone.now(),  # a letter from before did not ask it
                         sent_at=None,
                         last_emailed_at=None,
                         ask_round=models.F("ask_round") + 1,
