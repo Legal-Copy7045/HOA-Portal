@@ -204,3 +204,51 @@ def test_a_kept_email_of_a_mailed_announcement_says_so_too(w):
     assert _source_changed(f"owner_comm:{comm.pk}", timezone.now()) == ""
     services.set_taken_down(both, down=True, actor=w["board"])
     assert "taken down" in _source_changed(f"owner_comm:{comm.pk}", timezone.now())
+
+
+def test_a_kept_message_says_its_notice_was_withdrawn_or_its_mailing_closed(w):
+    """Both are board-only records: read without that access they raise, and the warning
+    stayed silent."""
+    from django.utils import timezone
+
+    from comms.mailhold_release import _source_changed
+    from comms.models import (
+        CommunicationDecision,
+        CommunicationDecisionKind,
+        CommunicationKind,
+        Mailing,
+        MailingAudience,
+        MailingEvent,
+        MailingEventKind,
+        MailingKind,
+        OwnerCommunication,
+    )
+    from core.scoping import system_access
+
+    held_at = timezone.now()
+    today = timezone.localdate()
+    with system_access("t"):
+        comm = OwnerCommunication.objects.create(
+            kind=CommunicationKind.values[0], subject="Pool", body="x", notice_date=today
+        )
+        mailing = Mailing.objects.create(
+            kind=MailingKind.values[0],
+            subject="Pool",
+            body="x",
+            audience=MailingAudience.values[0],
+            homes_count=1,
+            letters_count=1,
+            letter_date=today,
+        )
+    assert _source_changed(f"owner_comm:{comm.pk}", held_at) == ""
+    assert _source_changed(f"mailing:{mailing.pk}", held_at) == ""
+    assert _source_changed(f"mailing:{mailing.pk + 1}", held_at) == "Its mailing is gone."
+    with system_access("t"):
+        CommunicationDecision.objects.create(
+            communication=comm, kind=CommunicationDecisionKind.WITHDRAW, decided_by=w["board"]
+        )
+        MailingEvent.objects.create(
+            mailing=mailing, kind=MailingEventKind.DISCARDED, recorded_by=w["board"]
+        )
+    assert "withdrawn or canceled" in _source_changed(f"owner_comm:{comm.pk}", held_at)
+    assert "marked as mailed or not sent" in _source_changed(f"mailing:{mailing.pk}", held_at)

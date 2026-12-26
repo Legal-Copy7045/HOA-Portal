@@ -446,11 +446,13 @@ def _source_changed(source: str, held_at) -> str:
         if area == "owner_comm":
             from comms.models import CommunicationDecision, CommunicationDecisionKind
 
-            if CommunicationDecision.objects.filter(
-                communication_id=pk,
-                kind__in=[CommunicationDecisionKind.WITHDRAW, CommunicationDecisionKind.CANCEL],
-                decided_at__gt=held_at,
-            ).exists():
+            with system_access("held mail review: source"):
+                ended = CommunicationDecision.objects.filter(
+                    communication_id=pk,
+                    kind__in=[CommunicationDecisionKind.WITHDRAW, CommunicationDecisionKind.CANCEL],
+                    decided_at__gt=held_at,
+                ).exists()
+            if ended:
                 return "The notice it carries was withdrawn or canceled since."
             from comms.models import Announcement
 
@@ -462,7 +464,8 @@ def _source_changed(source: str, held_at) -> str:
             from comms import papermail
             from comms.models import Mailing
 
-            mailing = Mailing.objects.filter(pk=pk).first()
+            with system_access("held mail review: source"):
+                mailing = Mailing.objects.filter(pk=pk).first()
             if mailing is None:
                 return "Its mailing is gone."
             if papermail.closing_event(mailing) is not None:

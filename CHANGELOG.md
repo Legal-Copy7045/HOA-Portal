@@ -36,6 +36,7 @@ A new board member or reviewer gets a short list for the first month, decisions 
 ### Fixed
 
 - The how-tos, the board guide and the board manual name the buttons as they are on the pages.
+- The review of held messages says when the notice behind a message was withdrawn, or its mailing was closed, after the message was held. The warning never appeared before.
 
 ## 0.197.0 — 2026-12-26
 
