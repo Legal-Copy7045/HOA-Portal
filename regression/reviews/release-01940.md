@@ -2,7 +2,7 @@
 
 Diff-scoped security review (bugs with the line-level logic pass, claims, exposure) of catch-up part 41 and the five files left from part 40, on 0.193.0. The part itself had two review rounds of eight findings before (`stand-in/part-41.json`).
 
-**Counts:** critical 0, high 0, medium 0, low 7 (one found three times). All 53 claims held. bandit found nothing; pip-audit nothing but the one accepted advisory. A second read of the fixes followed, and a third after CodeRabbit's review (one low, one info, both fixed).
+**Counts:** critical 0, high 0, medium 0, low 7 (one found three times). All 53 claims held. bandit found nothing; pip-audit nothing but the one accepted advisory. A second read of the fixes followed, and two more after CodeRabbit's review (one low and one info fixed, one info left for later).
 
 ## Fixed in this release
 

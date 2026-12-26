@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8wqof0",
- "reviewed_commit": "475e8d5959441704393d7ff7a24cf245a270a147",
- "reviewed_at": "2026-12-26 01:37 UTC",
+ "reviewed_commit": "45bb961316d99ef07b0c352c44d2b75cb03eeb33",
+ "reviewed_at": "2026-12-26 04:03 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -35,6 +35,33 @@
    "line": 1354,
    "outcome": "fixed",
    "note": "A deleted tunnel is named and DNS still goes back (tested)."
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Adding a home to a request takes the request's row before the lock an answer takes first, so the two can deadlock",
+   "file": "arc/signoffs.py",
+   "line": 287,
+   "outcome": "fixed",
+   "note": "The answers' lock comes first there too."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Two unsure days in a row can each fit a different balance for the same day, so a missing amount is not reported yet",
+   "file": "ledger/anomalies.py",
+   "line": 752,
+   "outcome": "fixed",
+   "note": "What fits the day before goes on to the next day (tested)."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The bank balance check works out closing balances for the account's whole history",
+   "file": "ledger/anomalies.py",
+   "line": 753,
+   "outcome": "fixed",
+   "note": "Only the days looked at are worked out."
   }
  ]
 }

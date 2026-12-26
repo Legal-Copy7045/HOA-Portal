@@ -737,8 +737,12 @@ def _split_claims(since, names) -> list[Found]:
 def _bank_balances(since) -> list[Found]:
     from django.db.models import Sum
 
-    from ledger.bankfeeds.services import closing_choices, live_balances, live_lines
+    from ledger.bankfeeds.services import closing_cents, closing_choices, live_balances, live_lines
     from ledger.models import BankConnection
+
+    def answers(balance) -> list[int]:
+        closing = closing_cents(balance)
+        return list(closing_choices(balance)) if closing is None else [closing]
 
     out = []
     for conn in BankConnection.objects.all():
@@ -747,22 +751,24 @@ def _bank_balances(since) -> list[Found]:
         for b in live_balances().filter(connection=conn).order_by("as_of", "recorded_at", "id"):
             latest[b.as_of] = b
         days = sorted(latest)
+        before: list[int] = []  # what the day before may have closed at
         for prev, cur in itertools.pairwise(days):
             if cur < since:
                 continue
+            # A day can have several answers (a line only a statement file brought) until
+            # the next balance says which; those that fit the day before go on to the next.
+            before = before or answers(latest[prev])
+            now = answers(latest[cur])
             lines = (
                 live_lines()
                 .filter(connection=conn, posted_on__gt=prev, posted_on__lte=cur)
                 .aggregate(s=Sum("amount_cents"))["s"]
                 or 0
             )
-            # A day can have two answers (a line only a statement file brought): any that
-            # fits explains the balance.
-            moves = [
-                b - a for b in closing_choices(latest[cur]) for a in closing_choices(latest[prev])
-            ]
-            moved = moves[-1]
-            if lines not in moves:
+            moved = now[-1] - before[-1]
+            fits = [b for b in now if b - lines in before]
+            before = fits or now
+            if not fits:
                 out.append(
                     Found(
                         "bank_balance",
