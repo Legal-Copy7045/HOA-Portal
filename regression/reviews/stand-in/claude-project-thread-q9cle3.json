@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-q9cle3",
- "reviewed_commit": "78740277438d00c4c29eb81a7ecd5df0cc3be9a1",
- "reviewed_at": "2026-12-25 20:51 UTC",
+ "reviewed_commit": "580d15bc1513dc9b431b38ff316385be13854628",
+ "reviewed_at": "2026-12-26 01:01 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 10,
+ "passes": 2,
  "findings": [
   {
    "id": "BUG-001",
@@ -508,6 +508,51 @@
    "title": "Fees paid on top of whole months excuse an unpaid month again when dues rose",
    "file": "ledger/prepaid_gap.py",
    "line": 110,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Once every plan installment is met, the paper statement asks at once for what a fee took, while the statement email says nothing is due",
+   "file": "ledger/payment_plans.py",
+   "line": 690,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "info",
+   "title": "While a full installment sent by bank is on its way, the statement email asks for the part a late fee will take; days later it says nothing is due",
+   "file": "ledger/payment_plans.py",
+   "line": 676,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-1201",
+   "severity": "low",
+   "title": "The printed statement asks at once for the part of a plan that a fee took, while the statement email says nothing is due",
+   "file": "ledger/payment_plans.py",
+   "line": 690,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-1202",
+   "severity": "low",
+   "title": "While a full installment is on its way by bank, the statement email still asks for the part a fee will take",
+   "file": "ledger/payment_plans.py",
+   "line": 676,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-1203",
+   "severity": "low",
+   "title": "The list of what a payment pays is wrong for a card payment made while a bank payment is on its way",
+   "file": "payments/hub.py",
+   "line": 225,
    "outcome": "catch-up",
    "issue": "#763"
   }
