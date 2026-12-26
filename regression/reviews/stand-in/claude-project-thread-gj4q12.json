@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-gj4q12",
- "reviewed_commit": "295bfa5671ba75fb942eb222a738830db16a59fd",
- "reviewed_at": "2026-12-26 04:52 UTC",
+ "reviewed_commit": "920174ae769d97aa793a31a42566e85989cf24a8",
+ "reviewed_at": "2026-12-26 07:12 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -195,6 +195,81 @@
    "line": 2851,
    "outcome": "fixed",
    "note": "The new date takes the place of the old one, whatever surrounds it (tested)."
+  },
+  {
+   "id": "SIR-009",
+   "severity": "high",
+   "title": "A notice resumed after a stop can pass over an owner whose address another owner took up meanwhile",
+   "file": "comms/owner_comms.py",
+   "line": 1153,
+   "outcome": "fixed",
+   "note": "Fixed, with a test. (CodeRabbit)"
+  },
+  {
+   "id": "SIR-010",
+   "severity": "medium",
+   "title": "A neighboring home added after the letters were prepared counts as asked by them",
+   "file": "comms/sendable.py",
+   "line": 262,
+   "outcome": "fixed",
+   "note": "Fixed, with a test. (CodeRabbit)"
+  },
+  {
+   "id": "SIR-011",
+   "severity": "medium",
+   "title": "The assistant may say something is allowed with approval where the rule gives none",
+   "file": "community/assistant.py",
+   "line": 1986,
+   "outcome": "fixed",
+   "note": "Only an approval of the same thing counts, not a refused one; tested. (CodeRabbit, second look)"
+  },
+  {
+   "id": "SIR-012",
+   "severity": "low",
+   "title": "The check for a condition used the later pattern of the same name",
+   "file": "community/assistant.py",
+   "line": 1955,
+   "outcome": "fixed",
+   "note": "Fixed, with a test. (CodeRabbit)"
+  },
+  {
+   "id": "SIR-013",
+   "severity": "low",
+   "title": "A cancellation could name the day an event had before it was moved",
+   "file": "comms/services.py",
+   "line": 605,
+   "outcome": "fixed",
+   "note": "Fixed, with a test. (CodeRabbit)"
+  },
+  {
+   "id": "SIR-014",
+   "severity": "low",
+   "title": "An emergency sheet line saved after the restart is typed again when the old keys come back",
+   "file": "core/emergency_answers.py",
+   "line": 311,
+   "outcome": "catch-up",
+   "note": "Needs a key change over 15 minutes and two saves in it; nothing is exposed.",
+   "issue": "#777"
+  },
+  {
+   "id": "SIR-015",
+   "severity": "low",
+   "title": "A neighboring home put back on the list keeps its old date",
+   "file": "comms/sendable.py",
+   "line": 271,
+   "outcome": "catch-up",
+   "note": "One owner of two neighboring homes, one removed and put back between print and mailing.",
+   "issue": "#777"
+  },
+  {
+   "id": "SIR-016",
+   "severity": "low",
+   "title": "Automatic approval on the agenda item does not mention a township permit",
+   "file": "arc/services.py",
+   "line": 1802,
+   "outcome": "catch-up",
+   "note": "Wording only.",
+   "issue": "#777"
   }
  ]
 }

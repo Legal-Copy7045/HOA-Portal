@@ -247,6 +247,10 @@ def facts(result: BoardDecisionResult, *, made_at=None) -> Facts:
             .filter(decision=decision)
             .order_by("recorded_at", "pk")
         )
+        counted = result.approvals + result.objections
+        if decision.path == DecisionPath.CONSENT and counted < len(votes):
+            # Two records of one director, merged before it was decided, counted once.
+            votes = agenda._one_each([(v.person_id, v.choice, v) for v in votes])
         people = {
             p.pk: p
             for p in Person.objects.filter(

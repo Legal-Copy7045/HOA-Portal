@@ -62,7 +62,7 @@ def test_without_a_mail_service_the_letters_are_counted_without_a_price(client, 
     assert (cost["letters"], cost["cents"]) == (4, None) and cost["pages"] >= 1
     # One chosen but not switched on or connected yet: no price either.
     with mock.patch.object(print_mail, "provider", return_value="postgrid"):
-        assert owner_comms.announcement_cost(_comm())["cents"] is None
+        assert owner_comms.sending_cost(_comm())["cents"] is None
 
 
 def test_the_managers_announcement_waits_for_a_board_member(client, w):  # noqa: F811
@@ -118,14 +118,17 @@ def test_what_the_board_set_for_notices_still_holds_for_announcements():
 
 
 def test_a_preset_gives_announcements_their_own_value(w):  # noqa: F811
-    """Also while they borrow the notices' rule: the board's stricter value there isn't left on."""
+    """Also when they already had it, borrowed from the notices' rule the preset changes."""
     make_member(board=True)
-    ar._record(owner_comms.RULE, ar.APPROVERS, ar.OTHER, actor=None, how="test")
+    ar._record(owner_comms.RULE, ar.APPROVERS, ar.TWO, actor=None, how="test")
+    ar._record(owner_comms.PRELAUNCH_RULE, ar.APPROVERS, ar.ONE, actor=None, how="test")
     ar.forget()
-    ar.apply_preset(ar.MEDIUM, actor=w["board"], request=fresh(w["board"]))
+    ar.apply_preset(ar.HIGH, actor=w["board"], request=fresh(w["board"]))
+    ar._record(owner_comms.RULE, ar.APPROVERS, ar.ONE, actor=None, how="test")
     ar.forget()
+    # The notices' rule changes afterward; the announcements keep what the preset gave them.
     assert ar.value(owner_comms.RULE, ar.APPROVERS) == ar.ONE
-    assert ar.value(owner_comms.ANNOUNCEMENT_RULE, ar.APPROVERS) == ar.ONE
+    assert ar.value(owner_comms.ANNOUNCEMENT_RULE, ar.APPROVERS) == ar.TWO
 
 
 def test_a_pre_launch_send_is_its_writers_too(client, production, w):  # noqa: F811

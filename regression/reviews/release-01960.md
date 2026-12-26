@@ -17,6 +17,10 @@ Diff-scoped security review (bugs with the line-level logic pass, claims, exposu
 
 Four low points, all fixed: the agenda page offers the way to a meeting also when too few of the directors first asked are left (SIR-001), votes that reach both answers don't stop the review clock (SIR-002), the public Verify page keeps telling of a signed replacement while a further one is being signed (SIR-003), and a failed meeting preparation leaves no director unasked (SIR-004).
 
+## After CodeRabbit's review
+
+Nine comments. Fixed: a new director who approved and left no longer stands in for one still missing, two merged records count as one approval, a month nobody's account covers is never charged to today's owner, a recovery follows a charge a late sale moved, no sale is recorded while a month is charged again, and the owner is emailed when the daily job settles votes that ask for a permit. A fresh read of these fixes found two low points, both fixed (SIR-601: the same month could go to the former owner; SIR-602: the vote record listed a merged director twice).
+
 ## Left for later (#775)
 
 A recused director could read a private consent's title in later live minutes when an earlier meeting is marked held afterward (EXP-004), and an older log line in `comms/paper_fee.py`.

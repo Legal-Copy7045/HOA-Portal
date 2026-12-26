@@ -1235,8 +1235,10 @@ def deliver_emails(
     rows = {row["person_id"]: row for row in plan}
     total = len(people)
     reached = min(skip, total)
-    # One email per address, also for co-owners who share it (#689).
-    had = {a.lower() for pid in people[:skip] for a in (rows.get(pid) or {"emails": ()})["emails"]}
+    # One email per address, also for co-owners who share it (#689). Only what this run
+    # sent counts: after a stop, today's addresses don't say where the earlier emails went,
+    # and a second copy does less harm than a notice that never came.
+    had: set[str] = set()
     if progress:
         progress(skip, total, f"Emailing {total} owner(s)…")
     for index, person_id in enumerate(people):

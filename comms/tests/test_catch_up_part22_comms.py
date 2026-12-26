@@ -103,7 +103,9 @@ def test_a_failure_is_kept_with_its_reason_or_not_at_all(d):  # noqa: F811
 def test_the_sender_is_named_only_where_the_document_keeps_one(names):
     told = []
     doc = mock.Mock(
-        names_sender=names, people_lots={}, after_mailed=lambda lots, when, by: told.append(by)
+        names_sender=names,
+        people_lots={},
+        after_mailed=lambda lots, when, by: told.append(by),
     )
     doc.pin.return_value = doc
     mailing = mock.Mock(

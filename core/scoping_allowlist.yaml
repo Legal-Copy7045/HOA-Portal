@@ -525,6 +525,8 @@
   "_current": {uses: 1, reason: "held mail: still current"}
   "_elsewhere": {uses: 1, reason: "the worker checks whether the same held notice reached the person at another address of theirs"}
   "_for_owners_now": {uses: 1, reason: "A held paper mailing being released by the worker: reads the homes' owners and accounts now to re-address a notice or leave out a sold home's letter (Aikido #18); writes only a new mailing"}
+  "_mailing": {uses: 1, reason: "held mail review (board only): the mailing a kept message is about, to say whether it is gone or closed; none of its words are shown"}
+  "_notice_ended": {uses: 1, reason: "held mail review (board only): whether the notice a kept message carries was withdrawn or canceled since (yes or no only)"}
   "_on_paper_instead": {uses: 1, reason: "the worker reads the released notice to queue its own paper copy, on the board's approval of it"}
   "_paper_for_the_others": {uses: 1, reason: "the worker reads the released notice to queue its own paper copy, on the board's approval of it"}
   "_person": {uses: 1, reason: "held mail: recipient"}
@@ -613,7 +615,7 @@
   "postgrid_bill": {uses: 1, reason: "postgrid true-up"}
 "comms/postgrid_trueup.py":
   "Covered.__init__": {uses: 1, reason: "Which mailings are on a PostGrid bill already: numbers and dates only; every caller asked for mail.print or invoice.enter, or shows totals to the board"}
-  "goes_with": {uses: 1, reason: "Which invoices belong to the mailings on a PostGrid bill: numbers only; called by the charge settling the board approved"}
+  "goes_with": {uses: 1, reason: "Which invoices belong to the mailings on a PostGrid bill: invoice numbers only, for the charge settling the board approved and its list of exceptions"}
   "history": {uses: 1, reason: "postgrid true-up"}
   "open_pieces": {uses: 1, reason: "The mailings no bill covers yet, for whoever may enter PostGrid's bill: number, day, pieces and estimate, never a name or home"}
   "record": {uses: 3, reason: "After mail.print and invoice.enter: whether this bill, or its number, was entered before"}
