@@ -944,6 +944,12 @@ def arc_decide(request, pk, kind):
         messages.error(request, chosen[0] if chosen else "Check the decision form.")
         return redirect(back)
     data = {} if agree else form.cleaned_data
+    if data and data["outcome"] != ArcState.DENIED:
+        # The form started on the section of their denial: it never goes with another outcome.
+        stage = services.VoteStage.APPEAL if kind == "appeal" else services.VoteStage.REVIEW
+        mine = [v for v in services.votes_now(req, stage) if v.voter_id == request.user.pk]
+        if any(v.outcome == ArcState.DENIED and v.citation == data["citation"] for v in mine):
+            data["citation"] = ""
     try:
         if agree:
             result = services.agree_with_vote(req, agree, actor=request.user, request=request)

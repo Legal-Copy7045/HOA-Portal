@@ -147,6 +147,11 @@ def test_a_correction_taken_down_after_its_own_correction_never_brings_the_first
     assert [a.pk for a, _read in services.dashboard_news(w["owner"])] == [third.pk]
     page = _page(client, w["owner"], "announcement_detail", w["news"].pk).content.decode()
     assert "This has been corrected." in page and f"/announcements/{third.pk}/" in page
+    # A fourth, with the two between taken down, still corrects the first.
+    fourth = services.correct_announcement(third, title="May 7", body="x", actor=w["board"])
+    services.set_taken_down(third, down=True, actor=w["board"])
+    assert [a.pk for a, _read in services.dashboard_news(w["owner"])] == [fourth.pk]
+    third = fourth
     # With the last one down too, nothing corrects the first: the board is told it shows again.
     client.force_login(w["board"])
     said = client.post(
@@ -177,3 +182,25 @@ def test_an_email_kept_by_the_message_hold_says_the_announcement_changed(w):
     assert _source_changed(source, timezone.now()) == ""
     services.set_taken_down(w["news"], down=True, actor=w["board"])
     assert "taken down or corrected" in _source_changed(source, timezone.now())
+
+
+def test_a_kept_email_of_a_mailed_announcement_says_so_too(w):
+    from django.utils import timezone
+
+    from comms.mailhold_release import _source_changed
+    from comms.models import CommunicationKind, OwnerCommunication
+    from core.scoping import system_access
+
+    with system_access("t"):
+        comm = OwnerCommunication.objects.create(
+            kind=CommunicationKind.ANNOUNCEMENT,
+            subject="Pool",
+            body="x",
+            notice_date=timezone.localdate(),
+        )
+    both = services.publish_announcement(
+        title="Pool", body="x", actor=w["board"], communication=comm
+    )
+    assert _source_changed(f"owner_comm:{comm.pk}", timezone.now()) == ""
+    services.set_taken_down(both, down=True, actor=w["board"])
+    assert "taken down" in _source_changed(f"owner_comm:{comm.pk}", timezone.now())

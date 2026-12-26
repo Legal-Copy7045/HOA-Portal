@@ -193,6 +193,10 @@ def test_a_vote_changed_to_a_denial_never_starts_on_the_review_periods_section(c
     )
     page = client.get(reverse("arc_detail", args=[req.pk]))
     assert page.context["decision_form"].initial["citation"] == "Decl. § 9.5"
+    # Back to an approval: the denial's section doesn't go with it.
+    _post(client, req, w["r1"], outcome=ArcState.APPROVED, citation="Decl. § 9.5")
+    last = services.votes_now(req, REVIEW)[-1]
+    assert last.outcome == ArcState.APPROVED and last.citation != "Decl. § 9.5"
 
 
 def test_one_press_agrees_with_another_reviewers_conditions(client, w):  # noqa: F811

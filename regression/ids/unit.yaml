@@ -1,7 +1,7 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62304
-# highest issued: UNIT-62304
+# highest issued: UNIT-62305
+# highest issued: UNIT-62305
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -28661,3 +28661,4 @@ UNIT-62301: "arc/tests/test_vote_matching.py::test_a_vote_changed_to_a_denial_ne
 UNIT-62302: "comms/tests/test_announcement_change.py::test_a_correction_taken_down_after_its_own_correction_never_brings_the_first_back"
 UNIT-62303: "comms/tests/test_announcement_change.py::test_the_board_is_told_when_the_first_one_shows_again"
 UNIT-62304: "comms/tests/test_announcement_change.py::test_an_email_kept_by_the_message_hold_says_the_announcement_changed"
+UNIT-62305: "comms/tests/test_announcement_change.py::test_a_kept_email_of_a_mailed_announcement_says_so_too"

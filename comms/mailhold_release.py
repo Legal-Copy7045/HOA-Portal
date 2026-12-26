@@ -452,6 +452,11 @@ def _source_changed(source: str, held_at) -> str:
                 decided_at__gt=held_at,
             ).exists():
                 return "The notice it carries was withdrawn or canceled since."
+            from comms.models import Announcement
+
+            posted = Announcement.objects.filter(communication_id=pk)
+            if posted.exists() and not posted.current().exists():
+                return "The announcement was taken down or corrected since."
             return ""
         if area == "mailing":
             from comms import papermail

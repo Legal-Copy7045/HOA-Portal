@@ -33,8 +33,6 @@ class AnnouncementQuerySet(AudienceQuerySet):
     owners never see one that was taken down; the board does, marked."""
 
     def _noted(self):
-        rows = AnnouncementChange.objects.filter(announcement=models.OuterRef("pk"))
-
         def down(of: str):
             newest = AnnouncementChange.objects.filter(
                 announcement=models.OuterRef(of), correction__isnull=True
@@ -43,22 +41,21 @@ class AnnouncementQuerySet(AudienceQuerySet):
                 models.Subquery(newest.values("taken_down")[:1]), False
             )
 
-        # A correction that was taken down no longer counts, and the old one stands
-        # uncorrected, unless that correction has a standing correction of its own.
-        replaced = (
-            AnnouncementChange.objects.filter(announcement=models.OuterRef("correction"))
-            .filter(correction__isnull=False)
-            .annotate(down=down("correction"))
-            .filter(down=False)
-        )
+        def corrections(of: str, further: int):
+            """Those that count: a correction that was taken down only while one of its own
+            does (``further`` steps along), else the old one stands uncorrected."""
+            rows = AnnouncementChange.objects.filter(
+                announcement=models.OuterRef(of), correction__isnull=False
+            ).annotate(down=down("correction"))
+            counts = models.Q(down=False)
+            if further:
+                counts |= models.Exists(corrections("correction", further - 1))
+            return rows.filter(counts)
+
         return self.annotate(
             taken_down=down("pk"),
             corrected_by=models.Subquery(
-                rows.filter(correction__isnull=False)
-                .annotate(down=down("correction"), replaced=models.Exists(replaced))
-                .filter(models.Q(down=False) | models.Q(replaced=True))
-                .order_by("-at", "-id")
-                .values("correction_id")[:1]
+                corrections("pk", 3).order_by("-at", "-id").values("correction_id")[:1]
             ),
         )
 

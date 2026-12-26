@@ -13,7 +13,7 @@
   match: ["^unit:community/tests/test_first_month\\.py::test_(every_howto|the_board_finds|owners_find|a_howto_page)"]
 - feature: "A published announcement can be corrected (a new one the old one links to) or taken down and put back; owners never see one taken down, the board does, and each is in the activity log"
   since: "0.198.0"
-  match: ["^unit:comms/tests/test_announcement_change\\.py::test_(a_correction|taken_down|the_board_is_told|an_email_kept|nothing_is_emailed|only_who|a_board_only|changes_are)"]
+  match: ["^unit:comms/tests/test_announcement_change\\.py::test_(a_correction|taken_down|the_board_is_told|an_email_kept|a_kept_email|nothing_is_emailed|only_who|a_board_only|changes_are)"]
 - feature: "Messages and pages say how many board members approve an owner notice, from today's approval rule"
   since: "0.198.0"
   match: ["^unit:comms/tests/test_announcement_change\\.py::test_who_approves"]
