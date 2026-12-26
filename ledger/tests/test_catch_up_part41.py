@@ -145,6 +145,20 @@ def test_only_some_of_the_days_lines_were_in_the_balance(w):  # noqa: F811
     assert not anomalies._bank_balances(MONDAY - DAY)
 
 
+def test_an_unsure_day_is_one_figure_for_the_days_on_both_sides(w):  # noqa: F811
+    """Monday had to be 1500 for Sunday's 1000 and 1000 for Tuesday's: a deposit is not there."""
+    _sync_balance(w, MONDAY - DAY, 1000)
+    _sync_balance(w, MONDAY, 1000)
+    _day_line(w, "file:1", 500, "DEPOSIT")
+    _sync_balance(w, MONDAY + DAY, 1000)
+    later = TransactionInfo("file:2", MONDAY + DAY, 300, "DEPOSIT", "")
+    services.store_lines(w["conn"], [later], source="csv", actor=w["board"])
+    assert services.balance_on(w["conn"], MONDAY) == (None, True)
+    assert [f.key for f in anomalies._bank_balances(MONDAY - DAY)] == [
+        f"bal:{w['conn'].pk}:{MONDAY}:{MONDAY + DAY}"
+    ]
+
+
 def test_very_many_unsure_lines_leave_two_answers():
     lines = Counter({(2**n, "x", ""): 1 for n in range(9)})
     assert services._with_some(0, lines) == (0, 511)
