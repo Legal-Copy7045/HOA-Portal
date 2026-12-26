@@ -419,6 +419,12 @@ def stop(rule_id, *, actor, request=None) -> None:
 # --- Bank lines ------------------------------------------------------------------------------
 
 
+def booked(start, end):
+    """The top-ups and refunds in the books between two dates, for the register."""
+    rows = _standing().filter(entry__posted_on__range=(start, end))
+    return rows.select_related("entry", "rule__category").order_by("entry__posted_on", "pk")
+
+
 def _standing():
     """Top-ups whose booking nobody undid."""
     return ServiceTopUp.objects.filter(entry__reversed_by__isnull=True)

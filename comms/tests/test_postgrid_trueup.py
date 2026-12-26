@@ -357,7 +357,9 @@ def test_a_mailing_whose_invoice_was_voided_counts_in_full_when_billed(three):
     from operations import services as ops
 
     row = three["rows"][0]
-    ops.INVOICE.apply(row.invoice, "void", actor=three["board2"], note="Paid by somebody else")
+    ops.INVOICE.apply(
+        row.invoice, "void_approved", actor=three["board2"], note="Paid by somebody else"
+    )
     assert [p.key for p in trueup.open_pieces()] == [f"m{r.pk}" for r in three["rows"][1:]]
     assert _bill(three, 11, 11, "TEST-0001", 212).difference_cents == 106
 
@@ -488,7 +490,9 @@ def test_a_mailing_without_an_invoice_is_not_added_to_the_bill_that_has_it(three
     from operations import services as ops
 
     row = three["rows"][0]
-    ops.INVOICE.apply(row.invoice, "void", actor=three["board2"], note="Paid by somebody else")
+    ops.INVOICE.apply(
+        row.invoice, "void_approved", actor=three["board2"], note="Paid by somebody else"
+    )
     _bill(three, 10, 20, "TEST-0001", 318)
     month = three["day"](1)
     figure = service_costs._postgrid([month], {}, lambda service: True).figures[month]

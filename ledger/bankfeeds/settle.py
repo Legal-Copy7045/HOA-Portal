@@ -54,11 +54,16 @@ RECENT = 5  # shown on Automations
 LEARN_FROM = 500  # confirmed matches read for the words of a vendor's bank lines
 # Vendors that settle their own bank lines: functions taking bank lines and
 # returning the ids to leave to them. Named here so nothing settles a line twice.
-OWN_MATCHERS = ("operations.service_topups.held_line_ids",)
+OWN_MATCHERS = (
+    "operations.service_topups.held_line_ids",
+    "operations.use_charges.held_line_ids",
+)
 # Functions returning the ``Waiting`` rows of such a vendor's lines, so people have
 # one list. A row may add ``expected`` and its own ``accept_url``, a POST address
 # that gets ``line`` and one ``invoice`` for each bill in ``together``.
-MORE_ROWS: tuple[str, ...] = ()
+MORE_ROWS: tuple[str, ...] = ("operations.use_charges.waiting",)
+# Called with a settlement somebody took back, to undo what such a matcher added.
+AFTER_UNDO: tuple[str, ...] = ("operations.use_charges.undone",)
 
 # Words that say nothing about who was paid.
 _BANK_WORDS = frozenset(
@@ -447,16 +452,32 @@ def elsewhere(lines) -> set[int]:
 
 def _lines() -> list[BankTransaction]:
     """Money out of the paying account that nothing else explains."""
+    lines = _unhandled()
+    held = elsewhere(lines) if lines else set()
+    return _unexplained([x for x in lines if x.pk not in held])
+
+
+def lines_of(matcher) -> list[BankTransaction]:
+    """The lines one of ``OWN_MATCHERS`` holds, money back too, that nothing else explains."""
+    lines = _unhandled(money_in=True)
+    held = matcher(lines) if lines else set()
+    return _unexplained([x for x in lines if x.pk in held])
+
+
+def _unhandled(*, money_in: bool = False) -> list[BankTransaction]:
     from ledger.books import coding
 
     paying = matching.paying_connection_ids()
     if not paying:
         return []
-    lines = [x for x in coding.unhandled_lines(connection_ids=paying) if x.amount_cents < 0]
+    lines = coding.unhandled_lines(connection_ids=paying)
+    return [x for x in lines if x.amount_cents < 0 or money_in]
+
+
+def _unexplained(lines: list[BankTransaction]) -> list[BankTransaction]:
     if not lines:
         return []
-    held = elsewhere(lines)
-    held |= check_numbers.bank_lines_used(x.pk for x in lines)
+    held = check_numbers.bank_lines_used(x.pk for x in lines)
     lines = [x for x in lines if x.pk not in held]
     # A payment or check already recorded: the bank feed's own match.
     rows = matching.suggestions(lines, limit=None)
@@ -558,6 +579,7 @@ class Waiting:
     blocked: str = ""  # why no payment can be recorded from this line now
     open_bill: bool = False  # the vendor it names has a bill to pay, of whatever amount
     accept_url: str = ""  # and where its button to accept the difference posts
+    others: list[Bill] = field(default_factory=list)  # the bills to pick other ones from
 
     @property
     def cents(self) -> int:
@@ -643,14 +665,19 @@ def _blocked(row: Waiting) -> str:
     return ""
 
 
+def undone_line_ids() -> set[int]:
+    """Lines whose payment somebody took back: never settled by themselves again."""
+    return set(
+        BankSettlement.objects.filter(undoes__isnull=False).values_list("transaction_id", flat=True)
+    )
+
+
 def _all_rows() -> list[Waiting]:
     lines = _lines()
     if not lines:
         return []
     names, bills = _Names(), open_bills()
-    undone = set(
-        BankSettlement.objects.filter(undoes__isnull=False).values_list("transaction_id", flat=True)
-    )
+    undone = undone_line_ids()
     rows = [r for r in (_look(x, bills, names, undone) for x in lines) if r is not None]
     recorded = _recorded([r for r in rows if r.ready])
     for r in rows:
@@ -910,6 +937,8 @@ def take_back(done: BankSettlement, *, actor, request=None) -> BankSettlement:
             target=done,
             metadata={"line_id": done.transaction_id, "invoices": len(items)},
         )
+        for path in AFTER_UNDO:
+            import_string(path)(done)
     return back
 
 
@@ -928,8 +957,10 @@ def page(user) -> list[Waiting]:
     for r in rows:
         r.choices = [b for b in r.choices if not conflicts.bars_decision(user, b.invoice)]
         r.part = [b for b in r.part if not conflicts.bars_decision(user, b.invoice)]
-        if any(conflicts.bars_decision(user, b.invoice) for b in r.together):
-            r.together, r.accept_url = [], ""
+        if any(conflicts.bars_decision(user, b.invoice) for b in r.together + r.others):
+            r.together, r.others, r.accept_url = [], [], ""
+        if r.accept_url and not can(user, "invoice.approve", second=False):
+            r.accept_url, r.others = "", []  # accepting a difference approves a cost
     return rows
 
 

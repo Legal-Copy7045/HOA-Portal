@@ -2571,6 +2571,18 @@ FUNCTIONS += (
         ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )
+# D-SEND-AUTHORIZES, D-USE-CHARGES (owner 2026-12-24): test_use_charges_scenarios.py
+FUNCTIONS += (
+    F(
+        "board.use_charges",
+        "Board",
+        "A vendor that charges the association as it is used: a bank charge inside the board's "
+        "tolerance settles its invoices by itself, a larger one waits for a board member to "
+        "accept the difference, and everyone else is refused",
+        ("use_charges_1225.yaml",),
+        ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
 # D-COLLECT-AUTO, D-LATE-FEE-AUTO, D-NOTICE-AUTO (owner 2026-12-24): test_collections_auto_scenarios.py
 FUNCTIONS += (
     F(
@@ -6375,6 +6387,12 @@ DECISIONS["board.automations"] = D(
     ("sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
     ("community.manage_rules", "automation.stop"),
+)
+# D-USE-CHARGES (owner 2026-12-24): accepting what a vendor's bank charge came to.
+DECISIONS["board.use_charges"] = D(
+    ("sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("invoice.approve", "invoice.record_payment", "bank_feed.match"),
 )
 # D-COLLECT-AUTO (owner 2026-12-24): holding a home, on its account's page.
 DECISIONS["board.collections_auto"] = D(

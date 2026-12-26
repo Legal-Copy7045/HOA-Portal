@@ -2391,7 +2391,8 @@ REGISTRY.update(
                 CENTS,
                 "106",
                 PRINT_MAIL_GROUP,
-                "Printing, envelope and postage, from the service's price list.",
+                "Printing, envelope and postage, from the service's price list. With PostGrid, the "
+                "portal then follows its bank charges: see Paper mail, Print and mail service.",
             ),
             RuleSpec(
                 "print_mail.extra_page_cents",

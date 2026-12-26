@@ -123,9 +123,9 @@ page: paper_mail
 feature: print_mail_service
 words: postgrid print and mail service send letters automatically postage certified
 1. Open [[Paper mail]] from the Association overview and open the prepared mailing.
-2. Check the letters, choose the expense line and whether to print on both sides.
+2. Check the letters, the estimated cost, the expense line and whether to print on both sides.
 3. Choose Send through PostGrid and confirm the estimated cost.
-The mailing is marked mailed, and PostGrid's estimated cost is entered as an invoice for approval, unless Outside service costs says PostGrid isn't billed to the association afterward. With a test key, nothing is really mailed.
+The mailing is marked mailed, and the estimated cost is entered as PostGrid's invoice, unless Outside service costs says PostGrid isn't billed to the association afterward. The page says before you send whether sending it approves this cost. If it doesn't, the invoice waits for approval under My items. With a test key, nothing is really mailed.
 
 ### Enter PostGrid's monthly bill
 for: mail.print
@@ -136,7 +136,7 @@ words: postgrid invoice bill monthly estimate difference postage cost
 2. Choose [[Enter PostGrid's monthly bill]]. Upload the PDF to have it filled in, or type the first and last day on the bill and press [[Show its mailings]].
 3. Check which mailings are on it, type the bill's number and total, and press [[Enter the bill]].
 PostGrid may send several bills a month: enter each one. A mailing is only ever on one of them.
-A higher bill becomes one more invoice to approve. A lower one prepares an adjusting entry for another board member to approve.
+The page says what the difference becomes and whether somebody has to approve it.
 
 ### Combine mailings into one envelope
 for: mail.print
