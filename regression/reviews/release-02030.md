@@ -14,6 +14,8 @@ Diff-scoped security review (bugs, the line-level logic pass, claims, exposure) 
 
 A second look at these fixes, on its own by a fresh reviewer, found 2 low points and 1 info; all three are fixed.
 
+A third look, after CodeRabbit's points, found 1 medium and 4 low. Fixed: a save from a page opened earlier no longer replaces a newer draft (it becomes its own draft, or goes below the newer words of a reply or correction), an older correction's title no longer takes the newer one's place, and the page says which words are the newer ones.
+
 ## Left
 
-- One low point: #789 (a page opened earlier can save over a newer draft of the same writer).
+- Two low points: #789 (a reply being written when its topic closes, or longer than 20,000 characters, isn't kept; Delete draft pressed on a page opened earlier).

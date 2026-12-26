@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-thdjce",
- "reviewed_commit": "b74f6bf94f00e7214940ce01c1eefe2309339181",
- "reviewed_at": "2026-12-26 13:26 UTC",
+ "reviewed_commit": "d8c82ef4f492b9e79557b4ad536150c62977a852",
+ "reviewed_at": "2026-12-26 15:10 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -30,8 +30,8 @@
    "title": "Saving or sending from an older page silently replaces or deletes newer draft words",
    "file": "comms/drafts.py",
    "line": 78,
-   "outcome": "catch-up",
-   "note": "only the writer's own words, saved from two open pages",
+   "outcome": "fixed",
+   "note": "d8c82ef4f",
    "issue": "#789"
   },
   {
@@ -67,8 +67,8 @@
    "title": "A stale page overwrites or deletes newer draft words without a word",
    "file": "comms/drafts.py",
    "line": 78,
-   "outcome": "catch-up",
-   "note": "only the writer's own words, saved from two open pages",
+   "outcome": "fixed",
+   "note": "d8c82ef4f",
    "issue": "#789"
   },
   {
@@ -95,10 +95,11 @@
    "title": "Posting a correction somebody else posted first loses the typed words and never shows why",
    "file": "comms/views.py",
    "line": 499,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
     "fixed: b74f6bf94"
-   ]
+   ],
+   "note": "3fe585915"
   },
   {
    "id": "SIR-505",
@@ -162,6 +163,53 @@
    "line": 43,
    "outcome": "fixed",
    "note": "3fe585915"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "A correction saved from an older page still replaces the newer draft's title",
+   "file": "comms/drafts.py",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "c7ffb3af7"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "Older words that happen to occur inside the newer draft are dropped while the page says they were saved",
+   "file": "comms/drafts.py",
+   "line": 106,
+   "outcome": "fixed",
+   "note": "c7ffb3af7"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "A merged draft is announced as an ordinary save; for corrections it holds two whole announcements",
+   "file": "comms/views.py",
+   "line": 296,
+   "outcome": "fixed",
+   "note": "c7ffb3af7"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "A reply that can't be joined to the newer draft is lost, though the message says nothing was changed",
+   "file": "comms/views.py",
+   "line": 824,
+   "outcome": "catch-up",
+   "note": "only the writer's own words, rare",
+   "issue": "#789"
+  },
+  {
+   "id": "SIR-705",
+   "severity": "low",
+   "title": "Delete draft on an older page deletes newer words saved since",
+   "file": "comms/views.py",
+   "line": 314,
+   "outcome": "catch-up",
+   "note": "only the writer's own words, rare",
+   "issue": "#789"
   }
  ]
 }
