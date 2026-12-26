@@ -5778,3 +5778,20 @@ Owner: "I want to err more on automation and simplicity, ease of use, over absol
 **Trade-offs, accepted**: someone who has an owner's phone number and email can use a passkey of theirs until the owner opens the email's link, where before they had a day's delay; they could already sign in as that owner, and money and board powers are not reachable that way. They could also sign a document electronically with it, which a phone code alone never allows. A board member acting in bad faith has 24 hours of notice against them instead of seven days, with every other member emailed. The confirmation boxes stay for money, mass mailings, deleting and taking access away.
 
 **The link that removes a new passkey** is public, signed, lasts 7 days and is asked for by button, since mail scanners open links. It can only take access away, never give it: the new method, everything added after it and a sign-in phone changed since go, also when the method itself was removed meanwhile. A login with no email on file can't be told, so its new passkey still waits.
+
+## D-JOB-TIMES. Scheduled jobs on one page, and a restart window (owner, 2026-12-26)
+
+Owner: "Can we have a feature that allows the sysadmin to set the restart window and the application restart if there's a need for it to. It would be good to see on one page all the scheduled jobs and be able to adjust them (so a restart doesn't affect the assessment posting)". The assessment "was just an example": no scheduled job may be cut by a restart.
+
+**What was built**
+- *One page*, System administration, Scheduled jobs and restarts. The board reads it; one sysadmin changes it, and each change is audited. No approval: a time of day changes neither what a job does nor who approves it.
+- *Only the time of day moves*, never the day: the 1st, the appeal and notice periods and the weekdays come from the rules. Each job has limits (messages stay in the daytime, a charge posts by 8:00 AM) and an order (bank feed, late fees, collection notices).
+- *A new time counts from the next day*. A change during the day could otherwise give a day two runs or none.
+- *The restart window* (1:00 to 2:00 AM to start with; no job had a time in that hour) replaces the fixed 4:00 AM of Install tonight, which had jobs all around it. The portal refuses a job, the backup or a window that would put one in the other.
+- *A restart when it is needed* is off until a sysadmin turns it on: before, the server never restarted itself. On, it happens once a night at most, only when nobody is using the portal.
+- *Any restart waits for running jobs*, up to 20 minutes. Before, the worker had ten seconds, so a restart at the wrong moment cut a job off, and Failed work had to repair it.
+- *The weekly update of the server's own software* moves from Sunday 04:30 on the server's clock (Saturday night here) to the start of the window. A week in which the server was off then is skipped, not made up for in the daytime.
+
+**Trade-offs, accepted**: a restart asked for now can take up to 20 minutes longer when a long job runs; one that runs longer than that is cut, and Failed work runs it again. Jobs that run every few minutes have no time to set. Times on the test portal and the live portal are separate settings (Compare portals shows them).
+
+*Not chosen*: free cron entry (one typing mistake would stop a charge), moving days, a second approver, and restarting every night whether needed or not.

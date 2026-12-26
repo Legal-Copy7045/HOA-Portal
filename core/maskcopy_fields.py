@@ -1471,6 +1471,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "community.VendorReview": {"state": K},
     "community.VendorTrade": {"name": K},
     "core.BackupSchedule": {"mode": K},
+    "core.JobTime": {"name": K},
+    "core.RestartWindow": {"zone": K},
     "core.DelayedAction": {
         "kind": K,
         "payload": JSON_TEXT,

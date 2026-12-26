@@ -9,6 +9,9 @@
   {% if current %}<section class="card" id="current-task"><h2>Now</h2>
     <p><strong>{{ current.label }}</strong> · {% status current.task.state current.task.get_state_display %} · asked by {% if current.task.requested_by %}{{ current.task.requested_by|audit_name }}{% else %}a login not in this data{% if current.task.requested_by_user_id %} (login #{{ current.task.requested_by_user_id }}){% endif %}{% endif %} {{ current.task.requested_at|timesince }} ago{% if current.task.started_at %}, started {{ current.task.started_at|timesince }} ago{% endif %}.</p>
     <p class="small muted">Refresh the page to see the result. If the page does not load, wait a minute: the portal is starting again.</p></section>{% endif %}
+  {% if scheduled %}<section class="card" id="set-restart"><h2>Set for the restart window</h2>
+    <p data-testid="restart-scheduled">{{ scheduled.run_after|date:"M j, g:i A" }}, asked by {{ scheduled.requested_by|audit_name }}.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="cancel"><button type="submit" class="secondary small">Cancel this restart</button></form></section>{% endif %}
   <section class="card" id="last-restart"><h2>Last restart</h2>
     {% if last %}<p>{{ last.task.requested_at|date:"M j, Y g:i A" }} · {% status last.task.state last.task.get_state_display %} · asked by {% if last.task.requested_by %}{{ last.task.requested_by|audit_name }}{% else %}a login not in this data{% if last.task.requested_by_user_id %} (login #{{ last.task.requested_by_user_id }}){% endif %}{% endif %}</p>
       {% if last.summary %}<p class="small">{{ last.summary }}</p>{% endif %}
@@ -19,8 +22,12 @@
     <div class="alert warning" role="note">{% icon "alert" %}<span>{{ confirm_text }}</span></div>
     {% if wait_minutes %}<p class="small muted">Another restart can be asked for in {{ wait_minutes }} minute{{ wait_minutes|pluralize }}.</p>{% endif %}
     <form method="post">{% csrf_token %}<input type="hidden" name="confirm" value="{{ confirm_value }}">
-      {% include "core/partials/busy_now.html" with go="Restart anyway" quieter="or come back at a quieter time" %}
-      <div class="inline-form"><button type="submit" class="danger"{% if current or wait_minutes %} disabled title="{% if current %}A server task is waiting or running{% else %}Restarted a few minutes ago{% endif %}"{% endif %}>Restart the portal now</button>
+      <fieldset class="field"><legend>When</legend>
+        <label class="choice"><input type="radio" name="when" value="now" checked> Now</label>
+        {% if not scheduled %}<label class="choice"><input type="radio" name="when" value="window"> In the next restart window, {{ next_window|date:"M j" }} at {{ next_window|date:"g:i A" }}</label>{% endif %}</fieldset>
+      {% include "core/partials/busy_now.html" with go="Restart now anyway" quieter="or choose the restart window" %}
+      {% include "core/partials/jobs_now.html" %}
+      <div class="inline-form"><button type="submit" class="danger"{% if current or wait_minutes %} disabled title="{% if current %}A server task is waiting or running{% else %}Restarted a few minutes ago{% endif %}"{% endif %}>Restart the portal</button>
       <a class="btn secondary" href="{% url 'sysadmin_home' %}">Cancel</a></div>
     </form>
   </section>

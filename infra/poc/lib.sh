@@ -1509,6 +1509,32 @@ case "${0##*/}" in
     | set-smtp2go.sh | set-stripe-key.sh | set-usps.sh | set-vendor-key.sh) refuse_half_restored ;;
 esac
 
+# drain_worker (D-JOB-TIMES): stop the background worker once the jobs it is running have
+# finished, so no restart cuts one off. The worker takes no new job meanwhile; what comes due
+# starts with it again. The portal says how long to wait (short when nothing runs or a job has
+# hung). The marker makes the server agent start it again should the caller not get that far
+# (a failure, a power cut, the server's own restart). Needs COMPOSE.
+WORKER_DRAINED="${HOA_WORKER_DRAINED:-/var/lib/hoa-portal/worker-drained}"
+drain_worker() {
+  local id secs
+  id="$("${COMPOSE[@]}" ps -q worker </dev/null 2>/dev/null | head -1 | tr -cd '0-9a-f')" || true
+  [ -n "$id" ] || return 0
+  # A release from before this command, or a worker that doesn't answer: ten minutes.
+  secs="$(timeout 90 "${COMPOSE[@]}" exec -T worker python manage.py worker_drain_seconds \
+    </dev/null 2>/dev/null | tail -1 | tr -cd '0-9' | cut -c1-5)" || secs=""
+  if [ -z "$secs" ] || [ "$secs" -lt 10 ] || [ "$secs" -gt 1200 ]; then secs=600; fi
+  { mkdir -p "$(dirname "$WORKER_DRAINED")" && : >"$WORKER_DRAINED"; } 2>/dev/null || return 0
+  echo "==> Letting the background jobs that are running finish (at most $secs seconds)"
+  "${COMPOSE[@]}" stop -t "$secs" worker </dev/null >/dev/null 2>&1 || true
+}
+# resume_worker: start it again after a drain (nothing when none was made).
+resume_worker() {
+  [ -e "$WORKER_DRAINED" ] || return 0
+  ! half_restored || return 0
+  "${COMPOSE[@]}" start worker </dev/null >/dev/null 2>&1 || return 1
+  rm -f "$WORKER_DRAINED"
+}
+
 # image_holds_apply: add each service's hold.yml to COMPOSE while it holds an
 # image back. A hold on an image the checkout no longer pins (a newer one came
 # with an update) is dropped instead, so the new one is tried. Needs COMPOSE.

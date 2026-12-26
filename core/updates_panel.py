@@ -283,7 +283,7 @@ def panel(now: datetime.datetime | None = None, states: dict | None = None) -> d
 
 
 RUN_WORDS = {
-    "waiting": "waiting for the first Sunday night",
+    "waiting": "waiting for the first weekly night",
     "paused": "paused on the server",
     "current": "everything was current",
     "updated": "updated and checked",

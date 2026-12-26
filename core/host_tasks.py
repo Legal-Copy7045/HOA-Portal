@@ -75,7 +75,8 @@ RESTART_CONFIRM_TEXT = (
     "(with both compose files, so the tunnel keeps reaching the site). Everyone is "
     "unavailable for up to a minute; anything being typed into a form at that moment "
     "may need to be sent again. The database, files and scanner keep "
-    "running, and the tunnel too, unless a newer connector is waiting to start."
+    "running, and the tunnel too, unless a newer connector is waiting to start. A background "
+    "job that is running finishes first, so the restart can take a few minutes longer."
 )
 
 
@@ -364,11 +365,13 @@ def request_task(
     confirmation: str = "",
     attach_requester: bool = False,
     backup: str = "",
+    run_after=None,
 ) -> HostTask:
     """Ask the VM agent to run one allowlisted task. Sysadmins only; one at a
     time. Audited (``system.task_requested`` with the kind, and the dataset
     for a reseed). A reseed needs demo data allowed here, a dataset from the
-    registry and the word RESEED typed (D53)."""
+    registry and the word RESEED typed (D53). ``run_after``: a restart of the portal set
+    for the restart window; the agent starts it then (D-JOB-TIMES)."""
     from audit.services import record_event
     from core import demo_mode, demo_reseed
 
@@ -391,6 +394,10 @@ def request_task(
         dataset, attach_requester = "", False
     if kind == Kind.RESTART_APP:
         check_restart(confirmation)
+        if HostTask.objects.filter(kind=kind, state=State.SCHEDULED).exists():
+            raise HostTaskRefused("A restart is already set for the restart window.")
+    elif run_after is not None:
+        raise HostTaskRefused("Only a restart waits for the restart window.")
     if kind == Kind.TEST_ALERT:
         last = HostTask.objects.filter(kind=Kind.TEST_ALERT).first()
         if last and last.requested_at > timezone.now() - TEST_ALERT_COOLDOWN:
@@ -402,7 +409,7 @@ def request_task(
     else:
         backup = ""
     waiting = current() or HostTask.objects.filter(state=State.SEALING).first()
-    if waiting is not None:
+    if waiting is not None and run_after is None:
         raise HostTaskRefused(
             f"“{BY_KIND[waiting.kind].label if waiting.kind in BY_KIND else 'A task'}” is "
             "already waiting or running. Start another once it has finished."
@@ -419,7 +426,14 @@ def request_task(
                 dataset=dataset,
                 attach_requester=attach_requester,
                 backup=backup,
-                state=State.SEALING if sealing else State.REQUESTED,
+                state=(
+                    State.SEALING
+                    if sealing
+                    else State.SCHEDULED
+                    if run_after is not None
+                    else State.REQUESTED
+                ),
+                run_after=run_after,
             )
             if sealing:
                 queue_pro_token(task)
@@ -561,7 +575,51 @@ def last_test_alert() -> HostTask | None:
 
 
 def last_restart() -> HostTask | None:
-    return HostTask.objects.filter(kind=Kind.RESTART_APP).select_related("requested_by").first()
+    """The newest one asked for that isn't waiting for its window or was canceled there."""
+    return (
+        HostTask.objects.filter(kind=Kind.RESTART_APP)
+        .exclude(state=State.SCHEDULED)
+        .exclude(state=State.REFUSED, run_after__isnull=False)
+        .select_related("requested_by")
+        .first()
+    )
+
+
+def scheduled_restart() -> HostTask | None:
+    """The restart of the portal set for the restart window."""
+    return (
+        HostTask.objects.filter(kind=Kind.RESTART_APP, state=State.SCHEDULED)
+        .select_related("requested_by")
+        .first()
+    )
+
+
+def cancel_restart(actor, *, request=None) -> HostTask:
+    """Cancel the restart of the portal that waits for the window (sysadmins)."""
+    from audit.services import record_event
+    from core import demo_mode
+
+    demo_mode.refuse_switched(request, error=HostTaskRefused)
+    policy.require(actor, "system.run_task")
+    with transaction.atomic():
+        task = (
+            HostTask.objects.select_for_update()
+            .filter(kind=Kind.RESTART_APP, state=State.SCHEDULED)
+            .first()
+        )
+        if task is None:
+            raise HostTaskRefused("No restart is set for the restart window.")
+        task.state, task.summary = State.REFUSED, "Canceled."
+        task.finished_at = task.notified_at = timezone.now()
+        task.save(update_fields=["state", "summary", "finished_at", "notified_at"])
+        record_event(
+            "system.task_decided",
+            actor=actor,
+            request=request,
+            target=task,
+            metadata={"kind": task.kind, "decision": "cancel"},
+        )
+    return task
 
 
 def restart_wait(now=None) -> datetime.timedelta | None:

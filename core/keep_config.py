@@ -87,6 +87,8 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.SoleBoardAcknowledgement", "security_and_setup_mode"),
     ("core.FeatureSetting", "features"),
     ("core.BackupSchedule", "server_settings"),
+    ("core.JobTime", "server_settings"),
+    ("core.RestartWindow", "server_settings"),
     ("core.EnvironmentAppearance", "server_settings"),  # D182: read only on its own server
     ("core.UpdateStatus", "server_settings"),
     ("core.FileStoreSwitch", "server_settings"),

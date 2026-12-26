@@ -501,6 +501,7 @@ PAGE_NAMES = {
     "emergency_sheet": "Emergency sheet",
     "error_reports": "Error reports",
     "failed_work": "Failed work",
+    "scheduled_jobs": "Scheduled jobs and restarts",
     "decisions": "Decisions waiting for you",
     "getting_started": "Getting started",
     "helper_insights": "Helper insights",

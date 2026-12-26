@@ -43,9 +43,6 @@ def _release() -> str:
 
 
 APP_RELEASE = _release()
-# "Install tonight" on System status runs the update at this hour, site time
-# (America/New_York), when nobody is likely to be using the portal (D38).
-UPDATE_NIGHTLY_HOUR = env.int("UPDATE_NIGHTLY_HOUR", default=4)
 # The live portal or the test box fed by a masked production copy (D132):
 # "production" (default) or "test", read once here. On the test box every
 # page carries a TEST banner, all email goes to TEST_EMAIL_INBOX (nothing is

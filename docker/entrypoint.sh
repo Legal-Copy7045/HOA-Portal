@@ -29,7 +29,8 @@ case "${1:-web}" in
     python manage.py check_db_role
     # Every queue (email, push, maintenance, default). Two jobs at once, and
     # push jobs share one lock, so a slow push never holds up email (R2-007).
-    exec python manage.py procrastinate worker --concurrency "${WORKER_CONCURRENCY:-2}"
+    # run_worker is "procrastinate worker" with the times set on Scheduled jobs.
+    exec python manage.py run_worker --concurrency "${WORKER_CONCURRENCY:-2}"
     ;;
   migrate)
     # Cache table first, so the post-migrate runtime grants cover it too.

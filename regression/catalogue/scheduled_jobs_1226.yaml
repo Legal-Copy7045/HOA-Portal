@@ -1,0 +1,19 @@
+# Owner 2026-12-26: "allows the sysadmin to set the restart window and the application restart if
+# there's a need for it ... see on one page all the scheduled jobs and be able to adjust them"
+# (D-JOB-TIMES).
+- feature: "Scheduled jobs and restarts: one page with every scheduled job, when it ran and runs next; the board reads it, a sysadmin changes a job's time of day within its limits and in the right order"
+  since: "0.205.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_scheduled_jobs\\.py::test_(every_job|the_usual|the_page|only_a|a_time_that)", "^unit:core/tests/test_url_matrix.py::.*(scheduled_jobs|job_time|restart_window)", "^scenarios:.*scheduled_jobs"]
+- feature: "A new job time counts from the next day, never twice or not at all on a day, reaches the running background worker by itself, and the assessment checks follow it"
+  since: "0.205.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_scheduled_jobs\\.py::test_(a_new_time|a_moved|the_worker_starts|the_heartbeat|the_books)"]
+- feature: "Restart window: no scheduled job or backup falls in it, tonight's restarts and updates and the server's own weekly update start in it, and a restart that is needed can happen there by itself"
+  since: "0.205.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_scheduled_jobs\\.py::test_(a_window|the_backup|a_needed|a_hung|restart_the_portal|the_weekly|the_agent)", "^unit:core/tests/test_monitoring.py::test_install_tonight_is", "^manual:The restart window on a real server"]
+- feature: "Every restart lets the background jobs that are running finish first, and the background worker comes back also when the restart was cut off"
+  since: "0.205.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_scheduled_jobs\\.py::test_(the_server_is|the_worker_is|a_worker_that|every_restart)", "^manual:The restart window on a real server"]

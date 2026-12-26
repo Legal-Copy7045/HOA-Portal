@@ -672,6 +672,10 @@ PROTECTED = {
     "emergency_sheet_lines": ("POST", None),
     # D-FAILED-WORK: the board and sysadmins.
     "failed_work": ("POST", None),
+    # D-JOB-TIMES: the board reads every job's time; only sysadmins change one.
+    "scheduled_jobs": ("GET", None),
+    "job_time": ("POST", None),
+    "restart_window": ("POST", None),
     "recovery_kit": ("POST", None),
     "recovery_kit_download": ("POST", None),
     "recovery_kit_restore": ("POST", None),
@@ -2774,6 +2778,8 @@ def _url(name, key, targets):
         kwargs["service"] = "stripe"
     elif name == "sysadmin_area":
         kwargs["slug"] = "health"
+    elif name == "job_time":
+        kwargs["name"] = "late_fees"
     elif name == "server_secret":
         kwargs["kind"] = "rotate_kek"
     elif (

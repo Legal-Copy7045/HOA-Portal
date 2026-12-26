@@ -837,17 +837,27 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 | **Re-apply host security** | Re-runs the hardening: security updates, auditd, AIDE, Falco, the outbound firewall. Safe to repeat. | Confirm |
 | **Run the health checks** | Runs every check now and emails sysadmins about changes. | Confirm |
 | **Send a test alert** | A harmless alert through the server's own alert path to every sysadmin. Once per 10 minutes. | Confirm |
-| **Restart the portal** (System administration → Restart the portal) | Stops and starts web and worker, and starts the tunnel when it is stopped or a newer connector is installed; up to a minute down. At most once every 10 minutes. | Confirmation page |
-| **Restart the server** | The whole server, now or tonight, for kernel updates. Never during a backup, restore or update. | Fresh check, type **RESTART** |
+| **Restart the portal** (System administration → Restart the portal) | Stops and starts web and worker, and starts the tunnel when it is stopped or a newer connector is installed; up to a minute down. Now or in the next restart window. A background job that is running finishes first. At most once every 10 minutes. | Confirmation page |
+| **Restart the server** | The whole server, now or in the next restart window, for kernel updates. Running background jobs finish first. Never during a backup, restore or update. | Fresh check, type **RESTART** |
 | **Disconnect an extra tunnel container** | Removes Cloudflare connectors that are not the portal's own. | Confirm |
 | **Repair the update agent** / **Repair the health check timer** (System administration → Repair) | Re-installs either one; when the agent is stopped, the health timer picks the request up. | Confirm |
 | **Reseed with demo data** (Site settings → Demo data; test portals only) | Replaces everything with a fictional dataset after a backup; real logins are kept. | Type **RESEED** |
 
-**When someone is using the portal** (D-BUSY): Restart the server, Restart the portal and Install now say how many people used the portal in the last 10 minutes, what type of member each is (board member, manager, committee member, owner, tenant and so on; never a name) and whether a live meeting is in progress. To go ahead anyway, check the box above the button; to spare them, choose tonight (Restart the server, Install now) or come back at a quieter time (Restart the portal). If more people arrive after you opened the page, it asks once more. You are not counted yourself, and the page says when you are also signed in on another phone or computer. A page left open that only refreshes itself does not count as use. Restarts and updates scheduled for tonight go ahead without asking.
+**When someone is using the portal** (D-BUSY): Restart the server, Restart the portal and Install now say how many people used the portal in the last 10 minutes, what type of member each is (board member, manager, committee member, owner, tenant and so on; never a name) and whether a live meeting is in progress. To go ahead anyway, check the box above the button; to spare them, choose the restart window (Install tonight for an update). If more people arrive after you opened the page, it asks once more. You are not counted yourself, and the page says when you are also signed in on another phone or computer. A page left open that only refreshes itself does not count as use. Restarts and updates scheduled for tonight go ahead without asking.
+
+#### 8.7.1 Scheduled jobs and the restart window (D-JOB-TIMES)
+
+**Where:** Server → System administration → **Scheduled jobs and restarts**. The board can read the page; a sysadmin changes it. No second person is asked, and each change is in the activity log.
+
+- **Every scheduled job** is listed with when it runs, when it last ran and when it runs next. Choose **Change** to move one to another time of day. The day stays (the monthly assessment stays on the 1st), and the new time counts from tomorrow, so no day has two runs or none. The page refuses a time that is too late (the assessment has to post by 8:00 AM), that would write to people at night, or that breaks the order (late fees come after the bank feed). **Back to the usual time** undoes a change.
+- **Jobs that run all day long** (every few minutes or hours) are listed at the bottom and have no time to set: one that meets a restart runs a few minutes later.
+- **Change the restart window**: the part of the night for restarts and updates (starting value 1:00 AM to 2:00 AM). A window with a job or the backup in it is refused, and the page names the job; a job or the backup can't be moved into the window either. Install tonight, a restart set for the window, and the weekly update of the server's own software (choose the night) all start in it.
+- **Restart in the window by itself when a restart is needed** (off until you turn it on): when security updates wait for a restart of the server, or a background job has hung for more than 45 minutes, the portal asks for the restart in the window. At most once a night, and only when nobody used the portal in the last 10 minutes, no live meeting is on and no backup, update or other server task runs. The sysadmins are emailed the result.
+- **A restart at any time** first lets the background jobs that are running finish (up to 20 minutes; one that has hung is not waited for). What comes due meanwhile runs right after.
 
 ### 8.8 Updates and release notes (D25, D38, D141)
 
-**Where:** Server → System administration → **Check now**, then **Install now** or **Install tonight at 4:00** (the hour is `UPDATE_NIGHTLY_HOUR`, community time). Only release tags are offered (never unreleased code, D90).
+**Where:** Server → System administration → **Check now**, then **Install now** or **Install tonight** (at the start of the restart window, [8.7.1](#871-scheduled-jobs-and-the-restart-window-d-job-times)). Only release tags are offered (never unreleased code, D90).
 
 Both buttons first open **Review the release notes**: the installed and the new version and the changelog of every release between, newest first, with any "Action needed:" lines in a box at the top. Read them, check **I've read the release notes for these versions**, then **Install now** or **Install at ... tonight**. The portal restarts at the end (a few seconds down; migrations run by themselves). **Cancel tonight's update** is on System administration. You and the sysadmins are emailed the result. If the notes are "not available yet", read them on the GitHub Releases page (linked).
 
@@ -926,7 +936,7 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 | **Server memory** | Under 10% free for 10 minutes. | Restart the portal; give the server more memory. |
 | **Tunnel network** | The tunnel container is on a network other than its own. | **Restart the portal** puts it back. |
 | **Outbound firewall** | The firewall is absent, missing, stale, or covers no network. | System administration → **Re-apply host security** (or Repair if the agent does not answer). |
-| **Server restart** | Kernel or security updates have waited over 24 hours for a restart. | System administration → **Restart the server** (now or tonight). |
+| **Server restart** | Kernel or security updates have waited over 24 hours for a restart. | System administration → **Restart the server** (now or in the restart window). It can also happen by itself in the window ([8.7.1](#871-scheduled-jobs-and-the-restart-window-d-job-times)). |
 | **Database connections** | Over 80% in use (warning). | Restart the portal; report if it persists. |
 | **Storage growth** | The disk is estimated to fill within the Server warnings days (60). | System administration → **Free disk space** first (see [9.5](#95-disk-space-and-updates-free-disk-space)); if it still warns, plan disk, backup retention or R2. |
 | **Bank feed** | Access refused, last sync failed, no sync for 3 days, or the bridge reports a bank connection problem. | New Setup Token (7.4) or reconnect the bank at SimpleFIN Bridge. |

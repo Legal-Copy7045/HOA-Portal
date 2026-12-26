@@ -108,7 +108,8 @@ host_task_command() {
     reseed_demo)
       TASK_MINUTES=25; TASK_NEEDS_DATASET=1; TASK_CMD=(bash "$APP_DIR/infra/poc/reseed-demo.sh") ;;
     restart_app)
-      TASK_MINUTES=5; TASK_CMD=(bash "$APP_DIR/infra/poc/restart-portal.sh") ;;
+      # Up to 20 minutes for the jobs that are running (lib.sh drain_worker).
+      TASK_MINUTES=28; TASK_CMD=(bash "$APP_DIR/infra/poc/restart-portal.sh") ;;
     restore_backup)
       TASK_MINUTES=30; TASK_GRACE_MINUTES=25; TASK_NEEDS_BACKUP=1; TASK_CMD=(bash "$APP_DIR/infra/poc/restore-portal.sh") ;;
     # Server set-up from the browser (D136): fixed scripts, fixed actions. A

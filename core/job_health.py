@@ -26,6 +26,7 @@ CLEARED_BEAT = "jobs_cleared"
 WORDS = {
     "worker_heartbeat": "The background worker's pulse",
     "health_alerts": "The health checks and alert emails",
+    "restart_when_needed": "Restarting in the restart window when it is needed",
     "purge_server_errors": "Removing old server error counts",
     "purge_issue_records": "Removing error report entries older than a week",
     "purge_expired_cache": "Removing expired sign-in limit and lockout counts",

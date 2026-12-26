@@ -9,7 +9,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET
 
 from community import site_time
-from core import auto_install, environment, policy, release_preview
+from core import auto_install, environment, policy, release_preview, restart_window
 from core.health import CLEARABLE as health_clearable
 from core.health import SCAN_ALERT_MINUTES, SCAN_STUCK_MINUTES, run_checks
 from core.health import resources as health_resources
@@ -289,19 +289,8 @@ def host_security_rows():
 
 
 def next_update_window(now=None):
-    """The next UPDATE_NIGHTLY_HOUR:00 in the site's time zone (D38)."""
-    import datetime
-
-    now = timezone.localtime(now or timezone.now())
-    at = now.replace(hour=settings.UPDATE_NIGHTLY_HOUR, minute=0, second=0, microsecond=0)
-    if at <= now:
-        at = timezone.make_aware(
-            datetime.datetime.combine(
-                now.date() + datetime.timedelta(days=1),
-                datetime.time(settings.UPDATE_NIGHTLY_HOUR),
-            )
-        )
-    return at
+    """When "Install tonight" installs (D38): the start of the next restart window."""
+    return restart_window.next_start(now)
 
 
 def _update_back(request, default="system_status"):
@@ -522,8 +511,7 @@ def system_update_review(request):
             "back": back,
             "update": status,
             "error": error,
-            "nightly_hour_label": f"{settings.UPDATE_NIGHTLY_HOUR % 12 or 12}:00 "
-            f"{'am' if settings.UPDATE_NIGHTLY_HOUR < 12 else 'pm'}",
+            "nightly_hour_label": restart_window.start_label(),
             "busy": status.state in ("requested", "running"),
             "busy_now": busy.current(request),
             "scheduled": status.state == "scheduled",
@@ -762,10 +750,7 @@ def status_context(request, only=None) -> dict:
         out["health"] = health
     parts = {
         "version": lambda: settings.APP_RELEASE,
-        "nightly_hour_label": lambda: (
-            f"{settings.UPDATE_NIGHTLY_HOUR % 12 or 12}:00 "
-            f"{'am' if settings.UPDATE_NIGHTLY_HOUR < 12 else 'pm'}"
-        ),
+        "nightly_hour_label": restart_window.start_label,
         "build": lambda: settings.APP_VERSION,
         "thin": policy.thinly_covered_actions,
         "security": _security_card,

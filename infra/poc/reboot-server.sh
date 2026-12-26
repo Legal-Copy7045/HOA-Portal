@@ -67,6 +67,18 @@ if [ "${1:-}" = "--now" ]; then
     # same, or a lock that can't be opened would use up every try at once.
     if [ "$what" = "a server task" ]; then sleep "${HOA_REBOOT_TASK_WAIT:-10}"; else sleep "${HOA_REBOOT_WAIT:-60}"; fi
   done
+  # The jobs that are running finish first (D-JOB-TIMES). After the restart the agent
+  # starts the worker again. Nothing here may keep the restart from being made.
+  (
+    set +e
+    APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
+    # shellcheck source=infra/poc/lib.sh
+    source "$APP_DIR/infra/poc/lib.sh" || exit 0
+    cd "$APP_DIR" || exit 0
+    COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+    image_holds_apply
+    drain_worker
+  ) || true
   sync
   exec systemctl reboot
 fi

@@ -541,7 +541,9 @@ def test_push_runs_on_its_own_queue_one_job_at_a_time_and_the_worker_takes_it():
     assert send_push.queue == "push" and send_push.lock == "push"
     assert send_urgent_sms.queue == "email"
     entrypoint = Path("docker/entrypoint.sh").read_text()
-    worker_line = next(line for line in entrypoint.splitlines() if "procrastinate worker" in line)
+    worker_line = next(
+        line for line in entrypoint.splitlines() if "exec python manage.py run_worker" in line
+    )
     # No --queues filter: the worker takes every queue, push included, and runs
     # more than one job at once, so push can never hold the only slot.
     assert "--queues" not in worker_line

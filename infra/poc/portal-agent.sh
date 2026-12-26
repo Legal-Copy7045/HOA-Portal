@@ -31,6 +31,10 @@ image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 exec 9>/run/hoa-portal-agent.lock
 flock -n 9 || exit 0  # a previous run (e.g. an update) is still going
 
+# D-JOB-TIMES: a worker stopped for a restart that did not get to start it again (the server's
+# own restart, a failure). No restart is under way now: each holds this lock.
+resume_worker || true
+
 # D-TUNNEL-GUARD, D-UPDATES: watch the pinned service images (the tunnel
 # connector first) before anything that needs the database, so a stuck or
 # failed cloudflared is restarted or put back to the last image that worked
@@ -161,6 +165,18 @@ if [ -n "$(dpkg-query -W -f='${Version}' docker-ce 2>/dev/null || true)" ] \
    && [ ! -e /etc/hoa-portal/host-updates-paused ] \
    && ! systemctl is-enabled --quiet hoa-host-updates.timer 2>/dev/null; then
   bash "$APP_DIR/infra/poc/host-updates.sh" install-timer >>"$LOG" 2>&1 || true
+fi
+# At the start of the restart window (D-JOB-TIMES). Tolerant of a database without the table;
+# host-updates.sh checks each value again.
+WINDOW="$(psql_run 2>/dev/null <<'SQL' || true
+SELECT (ARRAY['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])[software_day + 1]
+       || ' ' || to_char(start_at, 'HH24:MI') || ' ' || zone
+  FROM core_restartwindow WHERE id = 1 AND zone <> '';
+SQL
+)"
+if [ -n "$WINDOW" ]; then
+  read -r WINDOW_DAY WINDOW_AT WINDOW_ZONE <<<"$WINDOW"
+  bash "$APP_DIR/infra/poc/host-updates.sh" window "$WINDOW_DAY" "$WINDOW_AT" "$WINDOW_ZONE" >>"$LOG" 2>&1 || true
 fi
 HOSTPKG_LINES="$(timeout 60 bash "$APP_DIR/infra/poc/host-updates.sh" report 2>/dev/null \
   | grep -E '^component=[a-z]+ ' | head -10)" || HOSTPKG_LINES=""

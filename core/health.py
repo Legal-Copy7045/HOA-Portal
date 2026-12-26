@@ -526,9 +526,12 @@ def _reboot_required():
         else f"Restart needed ({st['packages']} packages)"
     )
     if st["scheduled"]:
-        return True, detail + "; a restart is scheduled tonight"
+        return True, detail + "; a restart is set for the restart window"
     if since and timezone.now() - since > datetime.timedelta(hours=REBOOT_ALERT_HOURS):
-        return False, detail + ". System administration, Restart the server (now or tonight)."
+        return (
+            False,
+            detail + ". System administration, Restart the server (now or in the restart window).",
+        )
     return True, detail
 
 

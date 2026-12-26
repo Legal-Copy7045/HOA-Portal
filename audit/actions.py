@@ -3689,6 +3689,17 @@ _SPECS = [
         "offsite",
         "lowering_proposed",
     ),
+    # Scheduled jobs and restarts (D-JOB-TIMES): the job's name and times only.
+    _spec("system.job_time_saved", "Time of a scheduled job changed", "job", "from", "to", "usual"),
+    _spec(
+        "system.restart_window_saved",
+        "Restart window changed",
+        "start",
+        "end",
+        "software_day",
+        "when_needed",
+    ),
+    _spec("system.restart_automatic", "Restart asked for by the portal in its window", "kind"),
     # Keys and connections (D93): service and setting names, ids and states only, never a value.
     _spec(
         "system.credential_saved",

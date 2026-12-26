@@ -317,7 +317,7 @@ def _check_reboot() -> None:
     if UpdateStatus.objects.filter(pk=1, state__in=["requested", "running"]).exists():
         raise HostTaskRefused("An update is being installed: restart the server afterwards.")
     if HostTask.objects.filter(kind=Kind.REBOOT_SERVER, state=State.SCHEDULED).exists():
-        raise HostTaskRefused("A restart is already scheduled for tonight.")
+        raise HostTaskRefused("A restart is already set for the restart window.")
 
 
 def reboot_status() -> dict:

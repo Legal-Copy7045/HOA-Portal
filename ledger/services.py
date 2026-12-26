@@ -558,6 +558,16 @@ def this_month_missed(months: list[dict], today: datetime.date) -> bool:
 AUTO_POST_DEADLINE_HOUR = 6
 
 
+def auto_post_deadline(on: datetime.date) -> datetime.datetime:
+    """When a month not posted yet is flagged on ``on``, its 1st: AUTO_POST_DEADLINE_HOUR,
+    or half an hour after a later time a sysadmin chose (core.job_times)."""
+    from core import job_times
+
+    at = datetime.datetime.combine(on, job_times.time_of("monthly_assessments", on=on))
+    usual = datetime.datetime.combine(on, datetime.time(AUTO_POST_DEADLINE_HOUR))
+    return timezone.make_aware(max(usual, at + datetime.timedelta(minutes=30)))
+
+
 def auto_post_status(now: datetime.datetime | None = None) -> dict:
     """For the Owner accounts card when ``dues.auto_post`` is on (D48): this
     month's posting (how many homes, when), the next run, and whether the
@@ -578,7 +588,7 @@ def auto_post_status(now: datetime.datetime | None = None) -> dict:
     began = first_charge_on()
     if began is not None:  # nothing posts before the portal's first charge
         next_first = max(next_first, began.replace(day=1))
-    past_run = now.date() > first or now.hour >= AUTO_POST_DEADLINE_HOUR
+    past_run = now >= auto_post_deadline(first)
     return {
         "month": first,
         "period": period,

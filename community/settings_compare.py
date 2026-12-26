@@ -226,6 +226,24 @@ def _backups(words: _Words) -> dict:
     }
 
 
+def _jobs(words: _Words) -> dict:
+    """The restart window, and the jobs moved to another time (D-JOB-TIMES)."""
+    from core import job_health, job_times, restart_window
+
+    saved = restart_window.row()
+    out = {
+        "window": _item("Restart window", restart_window.current().words),
+        "software_day": _item(
+            "Night for the server's own software", restart_window.DAY_NAMES[saved.software_day]
+        ),
+        "when_needed": _item("Restart by itself when needed", saved.when_needed),
+    }
+    for name, at in job_times.coming().items():
+        if at != job_times.usual_time(name):
+            out[f"job_{name}"] = _item(f"Time of: {job_health.what(name)}", job_times.clock(at))
+    return out
+
+
 TEST_KEY, LIVE_KEY = "test", "live"
 MODE_WORDS = {TEST_KEY: "Test", LIVE_KEY: "Live"}
 
@@ -846,6 +864,16 @@ SECTIONS: tuple[Section, ...] = (
         "system.view_status",
         True,
     ),
+    Section(
+        "jobs",
+        "Scheduled jobs and restarts",
+        _jobs,
+        ("system.view_status",),
+        "scheduled_jobs",
+        "Scheduled jobs and restarts",
+        "system.view_status",
+        True,
+    ),
 )
 BY_KEY = {s.key: s for s in SECTIONS}
 
@@ -860,6 +888,8 @@ COVERED = {
     "core.SetupModeEvent": "server",
     "core.FeatureSetting": "features",
     "core.BackupSchedule": "backups",
+    "core.JobTime": "jobs",
+    "core.RestartWindow": "jobs",
     "core.EnvironmentAppearance": "server",
     "core.UpdateStatus": "server",
     "core.FileStoreSwitch": "server",

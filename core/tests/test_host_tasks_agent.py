@@ -516,8 +516,7 @@ def test_only_the_exact_restart_kind_is_accepted(vm, kind):
 
 def test_restart_case_entry_and_script_use_both_compose_files():
     assert (
-        "    restart_app)\n      TASK_MINUTES=5; "
-        'TASK_CMD=(bash "$APP_DIR/infra/poc/restart-portal.sh") ;;'
+        '      TASK_MINUTES=28; TASK_CMD=(bash "$APP_DIR/infra/poc/restart-portal.sh") ;;'
     ) in TASKS
     assert (
         'COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml '

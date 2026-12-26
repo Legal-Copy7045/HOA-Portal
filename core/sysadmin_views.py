@@ -17,7 +17,7 @@ from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.urls import reverse
 
-from core import ops_trends, policy, sysadmin
+from core import ops_trends, policy, restart_window, sysadmin
 
 HISTORY_PAGE = 25
 
@@ -368,6 +368,11 @@ def _area_cards(user, status: dict, tasks: dict) -> list[dict]:
             "warning" if incidents else "success",
         ),
         "history": (f"{len(tasks['history'])} recent", "neutral"),
+        "jobs": (
+            ("Restart needed", "warning")
+            if restart_window.needed()
+            else (f"Window {restart_window.current().words}", "neutral")
+        ),
     }
     if policy.can(user, "system.helper_insights"):
         from community import assistant_insights

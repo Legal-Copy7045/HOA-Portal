@@ -41,7 +41,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from audit.services import record_event
-from core import host_tasks, policy
+from core import host_tasks, policy, restart_window
 from core.models import BackupSchedule, HostTask
 
 MAX_KEEP = 400
@@ -231,6 +231,12 @@ def save(*, mode, run_at, local: tuple, offsite: tuple, actor, request=None) -> 
     with transaction.atomic():
         s = BackupSchedule.objects.select_for_update().get(pk=BackupSchedule.get().pk)
         s.mode, s.run_at = mode, run_at.replace(second=0, microsecond=0)
+        window = restart_window.locked()  # D-JOB-TIMES: no backup in the restart window
+        if mode == BackupSchedule.Mode.DAILY and window.covers(s.run_at):
+            raise ScheduleError(
+                f"The restart window is {window.words}, and no backup starts in it. Choose a "
+                "time outside it, or move the window first on Scheduled jobs and restarts."
+            )
         now = _current(s)
         lower = lowers_below_defaults(values, now)
         if lower:
