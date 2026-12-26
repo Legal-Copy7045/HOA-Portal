@@ -133,11 +133,14 @@ def _unreached(marker) -> bool:
 
 def run(now: datetime.datetime | None = None) -> int:
     """Send again what was refused; tell the board of what never went. Returns emails sent."""
+    from core import failed_work
     from ledger import collection_holds, statement_email
     from ledger.accounts import current_account_id
     from ledger.models_auto import HoldReason
 
     now = now or timezone.now()
+    if failed_work.held(now):  # just restored: what went since the backup isn't known
+        return 0
     with system_access("statement emails refused"):
         markers = list(
             StatementEmail.objects.filter(sent_at__gte=now - GIVE_UP - TOLD_WITHIN)
@@ -233,14 +236,16 @@ def on_paper_already(marker) -> set[int]:
 
     account = marker.account
     with system_access("statement letters since the email"):
+        not_sent = MailingEvent.objects.filter(kind=MailingEventKind.DISCARDED)
         own = [
             groups
             for period, groups in StatementSend.objects.filter(
                 account=account, mailing__isnull=False, sent_at__gte=marker.sent_at
-            ).values_list("period", "mailing__groups")
+            )
+            .exclude(mailing_id__in=not_sent.values("mailing_id"))
+            .values_list("period", "mailing__groups")
             if summary_year(period) is None
         ]
-        not_sent = MailingEvent.objects.filter(kind=MailingEventKind.DISCARDED)
         batches = list(
             Mailing.objects.filter(kind=MailingKind.STATEMENT, created_at__gte=marker.sent_at)
             .exclude(pk__in=not_sent.values("mailing_id"))

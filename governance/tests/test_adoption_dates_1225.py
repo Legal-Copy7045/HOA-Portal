@@ -180,3 +180,27 @@ def test_a_budget_typed_in_too_late_for_the_portal_gets_its_notice_drafted(
     item.refresh_from_db()
     agenda.record_meeting_votes(item, votes=_votes(item), actor=board[0])
     assert (owner_comms.latest(notice_auto.BUDGET, budget.pk) is not None) == drafted
+
+
+def test_a_meeting_started_live_late_decides_the_day_it_was_held(board, dec28):
+    from governance.models_live import LiveMeeting
+
+    m = _meet(board[0], MEET)
+    item = agenda.add_item(title="Repave", meeting=m, needs_decision=True, actor=board[0])
+    LiveMeeting.objects.create(meeting=m, started_at=LATER, started_by=board[0], chair=board[0])
+    dec28.move_to(LATER + datetime.timedelta(days=2))
+    m.refresh_from_db()
+    agenda.record_meeting_votes(item, votes=_votes(item), actor=board[0])
+    item.refresh_from_db()
+    assert item.resolution.adopted_on == datetime.date(2028, 1, 4)
+
+
+def test_a_budget_too_old_once_the_weekend_is_over_is_drafted(board, dec28):
+    from types import SimpleNamespace
+
+    from governance import agenda_sources
+
+    budget = SimpleNamespace(adopted_on=datetime.date(2027, 12, 10))
+    for day, takes in ((6, True), (7, False), (8, False)):  # Thursday, Friday, Saturday
+        dec28.move_to(datetime.datetime(2028, 1, day, 20, tzinfo=UTC))
+        assert agenda_sources._next_run_takes(budget) is takes

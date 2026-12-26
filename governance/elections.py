@@ -918,7 +918,9 @@ def election_quorum(election: Election) -> dict:
         homes, election.voting_opens_at, election.homes_not_counted
     )
     needed = -(-eligible * percent // 100)
-    fallback = meeting is not None and _quorum_fallback(meeting)["elect"]
+    # Those who attend are a quorum only once the meeting was held.
+    held = meeting is not None and meeting.status == MeetingStatus.HELD
+    fallback = held and _quorum_fallback(meeting)["elect"]
     met = bool(eligible and homes and (len(homes) >= needed or fallback))
     return {
         "met": met,

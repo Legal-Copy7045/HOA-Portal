@@ -664,15 +664,18 @@ def not_due_yet(
 ) -> tuple[int, dict | None]:
     """(what is left of the plan that no installment asks for yet, the next installment
     still to come): a statement never asks for the whole debt while the plan is kept.
-    ``coming``: money about to pay the plan's charges, which leaves less of it."""
+    ``coming``: money about to pay the plan's charges, which leaves less of it. What the
+    law put on a fee outside the plan counts as paid toward the installments, and that much
+    of the plan waits until its end (D-LAW-ORDER)."""
     today = today or timezone.localdate()
     rows, paid = schedule(plan, today), paid_cents(plan, today)
     asked = max(
         (r["cumulative_cents"] for r in rows if r["installment"].due_on <= today), default=0
     )
     paid += coming
-    later = [r for r in rows if r["installment"].due_on > today and r["cumulative_cents"] > paid]
-    left = max(plan.total_cents - max(paid, asked), 0)
+    kept = paid + _taken_by_law(plan, today)
+    later = [r for r in rows if r["installment"].due_on > today and r["cumulative_cents"] > kept]
+    left = max(plan.total_cents - paid - max(asked - kept, 0), 0)
     return left, later[0] if later else None
 
 

@@ -784,7 +784,7 @@ def test_a_bankruptcy_hold_placed_while_the_statement_is_made_stops_its_email(du
 
     with (
         mock.patch.object(statement_email, "_body", side_effect=placed_meanwhile) as made,
-        mock.patch.object(statement_email, "_mail_after_failed_email") as by_mail,
+        mock.patch.object(statement_email, "mail_instead") as by_mail,
     ):
         sent = statement_email.send_for_account(account, year=TODAY().year, month=TODAY().month)
     assert made.called and sent == 0 and not by_mail.called

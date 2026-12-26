@@ -86,7 +86,8 @@ def _pages(user):
 
 def page_names(user) -> set[str]:
     """The URL names of the pages the user can open from a menu, a hub or the search."""
-    return {name.partition("?")[0] for _label, name in _pages(user)}
+    names = {name.partition("?")[0] for _label, name in _pages(user)}
+    return {name for name in names if features.url_name_enabled(name)}
 
 
 @register("pages", "Pages", url_name="search")

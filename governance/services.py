@@ -536,11 +536,8 @@ def _notice_on_release(comm, release, actor, request) -> None:
             f"§ 5308(a)): approve it on or after {opens:%B} {opens.day}, {opens.year}."
         )
     named = (comm.facts or {}).get("matters")
-    if (
-        named is not None
-        and meeting.kind in OWNER_MEETING_KINDS
-        and set(notice_matters(meeting)) - set(named)
-    ):
+    # Drafted before 0.191.0: it kept no list, so it is drafted again too.
+    if meeting.kind in OWNER_MEETING_KINDS and set(notice_matters(meeting)) - set(named or ()):
         raise comms.owner_communication_error()(
             "A vote, an amendment or an election was added to this meeting after the notice was "
             "drafted, and the notice doesn't name it. Cancel this notice and draft it again."
