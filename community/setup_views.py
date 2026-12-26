@@ -240,7 +240,9 @@ class RuleStepForm(djforms.Form):
                     and not (row and row.value != "")
                 ):
                     raw = default_of(spec) or ""
-                value = validate_value(spec.key, raw)
+                # A value saved before its limit was lowered stays until it is changed.
+                kept = raw != "" and row is not None and raw == row.value
+                value = raw if kept else validate_value(spec.key, raw)
             except ValueError as exc:
                 self.add_error(f"{slug}__value", str(exc))
                 continue

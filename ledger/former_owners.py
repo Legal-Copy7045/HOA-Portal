@@ -366,10 +366,10 @@ def may_act(user, account: Account) -> bool:
 
 def _how_to_pay() -> str:
     from ledger.letters import balance_questions
-    from payments.services import checks_accepted
+    from payments.services import former_owner_checks
 
     q = balance_questions()
-    if checks_accepted():
+    if former_owner_checks():
         where = ", ".join(q["remit_lines"])
         return f"Please pay it by check payable to {q['payable_to']}" + (
             f", mailed to {where}." if where else "."

@@ -347,6 +347,17 @@ def on_its_way(req, rows=None) -> RefundStep | None:
     return seen[-1] if seen and seen[-1].kind == RefundStepKind.ON_ITS_WAY else None
 
 
+def waits_for_bank(req, rows=None) -> bool:
+    """On its way, and neither seen to go through nor overtaken by the payment's return."""
+    return on_its_way(req, rows) is not None and not _taken_back(req.payment) and not _made(req)
+
+
+ON_ITS_WAY_WORDS = (
+    "The refund was made at Stripe and is on its way to the owner, so the request can't be "
+    "canceled. If the bank refuses it, the board is asked again."
+)
+
+
 def note_pending(payment, refunds: list[tuple[str, int, str, int]]) -> None:
     """The poller, for each payment with an approved request: ``refunds`` as (Stripe's id,
     amount, status, when it was made in seconds). Notes one that is on its way, and one
@@ -699,6 +710,8 @@ def cancel(req: RefundRequest, *, note: str, actor, request=None) -> RefundStep:
         lock(RefundRequest, req.pk)
         if status(req) != APPROVED:
             raise RefundRequestError("Only an approved refund not yet made can be canceled.")
+        if waits_for_bank(req):  # its credit is still kept for the money going back
+            raise RefundRequestError(ON_ITS_WAY_WORDS)
         step = _decision_step(req, RefundStepKind.CANCELED, actor=actor, note=note)
         allocation.release_held(req.lot_id)  # the credit pays what is open again
         _audit("payments.refund_request_canceled", req, actor, request)
@@ -1068,7 +1081,7 @@ def describe(req, user=None) -> dict:
         ),
         "can_withdraw": bool(state == WAITING and mine),
         "can_cancel": bool(
-            user is not None and state == APPROVED and not own and can(user, PROPOSE)
+            user is not None and state == APPROVED and not sent and not own and can(user, PROPOSE)
         ),
         "show_steps": state == APPROVED and not own,
         "dashboard_url": dashboard_url(req.payment),

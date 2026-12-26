@@ -43,6 +43,39 @@ def test_a_booked_area_cannot_be_put_away_from_its_form_either(world):  # noqa: 
         )
     area.refresh_from_db()
     assert area.active
+    # One put away before this was refused can still be corrected.
+    type(area).objects.filter(pk=area.pk).update(active=False)
+    services.save_common_area(
+        area=area,
+        name=area.name,
+        kind=area.kind,
+        notes="Gate code changed",
+        active=False,
+        actor=world["board"],
+    )
+    area.refresh_from_db()
+    assert area.notes == "Gate code changed" and not area.active
+
+
+def test_a_later_day_saved_before_the_limit_stays_until_it_is_changed():
+    """0.204.0 review: it held up the whole step, and an older portal's whole file."""
+    from community.models import GoverningRule
+    from community.rules import REGISTRY
+    from community.setup_views import RuleStepForm
+
+    key = "dues.due_day"
+    row = GoverningRule(key=key, value="30", citation="Declaration 8 (QA)")
+    typed = {"dues-due_day__value": "30", "dues-due_day__citation": "Declaration 8 (QA)"}
+    form = RuleStepForm([REGISTRY[key]], {key: row}, typed)
+    assert form.is_valid(), form.errors
+    typed["dues-due_day__value"] = "29"
+    assert not RuleStepForm([REGISTRY[key]], {key: row}, typed).is_valid()
+    GoverningRule.objects.update_or_create(
+        key=key, defaults={"value": "30", "citation": "Declaration 8 (QA)"}
+    )
+    payload, _ = config_transfer.collect(include_keys=False)
+    config_transfer.validate(payload, keys_expected=False)
+    assert next(r for r in payload["rules"] if r["key"] == key)["value"] == "28"
 
 
 def test_a_merge_keeps_mail_to_my_home():

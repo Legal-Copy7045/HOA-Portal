@@ -696,3 +696,32 @@ def test_a_line_that_cleared_a_check_is_only_ever_that_checks_line(w):
     with pytest.raises(BankFeedError, match="already cleared a check"):
         matching.confirm(line, kind="payment", object_id=second.payment_id, actor=w["board"])
     matching.confirm(line, kind="payment", object_id=first.payment_id, actor=w["board"])
+
+
+def test_the_line_of_a_check_ticked_on_a_statement_gets_no_category(w):
+    """0.204.0 review: ticked by hand, the check left the lists and its line looked open."""
+    from ledger.books import coding
+    from ledger.models import BankReconciliation, ReconciledItem
+
+    (check,) = vc.issue(
+        [_approved_invoice(w, number="INV-C9").pk],
+        first_number="4409",
+        issued_on=TODAY,
+        actor=w["manager"],
+    )
+    line = _bank_line(w, -30000, "no number")
+    vc.mark_cleared(check, bank_transaction=line, actor=w["manager"])
+    assert line.pk not in coding.handled_line_ids()  # it can still be matched to its check
+    rec = BankReconciliation.objects.create(
+        statement_date=TODAY,
+        statement_balance_cents=0,
+        book_balance_cents=0,
+        outstanding_deposits_cents=0,
+        outstanding_payments_cents=0,
+        difference_cents=0,
+        reconciled_by=w["board"],
+    )
+    ReconciledItem.objects.create(
+        reconciliation=rec, kind="payment", object_id=check.payment_id, amount_cents=30000
+    )
+    assert line.pk in coding.handled_line_ids()

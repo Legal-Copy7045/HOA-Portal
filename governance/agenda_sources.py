@@ -569,6 +569,7 @@ def _arc_adopted(req, resolution, actor, request) -> str:
     if work is None or not work.record_outcome:
         raise ValueError("Choose the ARC outcome the board decided, then apply it again.")
     from governance.agenda import latest_decision
+    from governance.live_meeting import held_at
 
     decision = latest_decision(item)
     with_users = (
@@ -577,7 +578,7 @@ def _arc_adopted(req, resolution, actor, request) -> str:
         .exclude(person__user__isnull=True)
         .values_list("person__user_id", flat=True)
     )
-    when = timezone.localtime(decision.meeting.starts_at) if decision.meeting_id else None
+    when = timezone.localtime(held_at(decision.meeting)) if decision.meeting_id else None
     try:
         number = decision.result.executive_number or (
             resolution.number if resolution is not None else ""

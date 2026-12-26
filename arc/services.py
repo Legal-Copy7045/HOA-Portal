@@ -2833,10 +2833,6 @@ def _apply_agreed(req, stage, matching, need, *, actor, request=None):
         # Owner 2026-12-14: waiting for the township permit is not an
         # approval: no decision, letter or appeal; the owner is asked for the
         # permit(s) and the committee approves once one member has checked it.
-        if applier is SYSTEM:  # ``_ask_for_permit`` leaves the system's own step out
-            from arc.notify import notify_permit_requested
-
-            notify_permit_requested(req)
         return Pending(outcome, len(matching), need, applied=True)
     return _record_decision(
         req,

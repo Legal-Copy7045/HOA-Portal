@@ -320,6 +320,10 @@ def _letters() -> dict:
     return {name: getattr(profile, name) or "" for name in LETTER_FIELDS}
 
 
+# Settings whose highest value was lowered (0.204.0): an older file's is brought down to it.
+LOWERED_LIMITS = {"dues.due_day": 28, "interest.posting_day": 27}
+
+
 def _rules() -> list[dict]:
     from community.models import GoverningRule
     from community.rules import REGISTRY
@@ -723,6 +727,10 @@ def validate(data, *, keys_expected: bool = True, fmt: int = FORMAT) -> dict:
         _text(entry["value"], "a rule's value", 200)
         _text(entry["citation"], "a rule's citation", 200)
         _text(entry["notes"], "a rule's notes")
+        latest = LOWERED_LIMITS.get(key)
+        if latest and re.fullmatch(r"[0-9]{1,12}", entry["value"]):
+            # A day saved while a later one was allowed: the latest there is now.
+            entry["value"] = str(min(int(entry["value"]), latest))
         try:
             value = validate_value(key, entry["value"])
         except ValueError as exc:

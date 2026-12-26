@@ -22,7 +22,7 @@ Refunds on their way, home sales, interest dates and payment plans behave as peo
 
 ### Changed
 
-- A refund that Stripe still shows as pending is marked "Made, waiting for the bank". Nobody is asked to make it again unless it fails.
+- A refund that Stripe still shows as pending is marked "Made, waiting for the bank". Nobody is asked to make it again unless it fails, and the request can't be canceled while the bank has it.
 - Interest is posted from the day after the posting day, by hand as well, so a payment made on the posting day counts in time. The posting day can be 27 at the latest, and assessments are due on a day from 1 to 28. A later day already saved stays until it is changed.
 - Payment plans and special assessments that start on the 29th, 30th or 31st fall on the same day each month, or the month's last day, instead of the 28th.
 - Money set aside for the reserve has its own heading in the budget's wording and charts and is not counted as spending.

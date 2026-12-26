@@ -197,7 +197,9 @@ def test_a_meeting_started_live_late_decides_the_day_it_was_held(board, dec28):
 
 def test_every_record_of_a_late_started_meeting_gives_the_day_it_was_held(board, dec28):
     """#765: the vote record and the citation kept the planned day."""
-    from governance import vote_record
+    from unittest.mock import patch
+
+    from governance import record_sources, vote_record
     from governance.models_live import LiveMeeting
 
     m = _meet(board[0], MEET)
@@ -213,6 +215,10 @@ def test_every_record_of_a_late_started_meeting_gives_the_day_it_was_held(board,
     assert agenda._citation(decision) == "Board meeting of January 4, 2028"
     told = agenda.closed_email(decision, item, decision.result.outcome, "meeting")
     assert "January 4, 2028" in str(told)
+    # The decided record's own note too.
+    with patch("governance.record_sources._item_for", return_value=item):
+        assert "January 4, 2028" in record_sources._board_words("x.y", 1, None)
+        assert "January 4, 2028" in record_sources._adopted_words("x.y", 1, 1, 2, "Bills")
 
 
 def test_a_budget_too_old_once_the_weekend_is_over_is_drafted(board, dec28):

@@ -116,8 +116,9 @@ FILE_WITHIN = datetime.timedelta(days=60)
 
 
 def file_missing(now=None) -> int:
-    """Daily: file the statements of a month closed lately that still has none, because
-    filing them kept failing (the virus scanner was down)."""
+    """Daily: file the statements of a month closed lately that still has none, or only
+    those of an earlier close, because filing them kept failing (the virus scanner was
+    down)."""
     from ledger.books.models import CloseHow
     from ledger.tasks import file_month_statements
 
@@ -127,7 +128,10 @@ def file_missing(now=None) -> int:
         # An hour: the close's own job may still be on its way.
         if not now - FILE_WITHIN < close.closed_at < now - datetime.timedelta(hours=1):
             continue
-        if close.how != CloseHow.PAST and filed_document(key) is None:
+        if close.how == CloseHow.PAST:
+            continue
+        document = filed_document(key)
+        if document is None or document.current_version.uploaded_at < close.closed_at:
             file_month_statements.defer(period=key)
             count += 1
     return count

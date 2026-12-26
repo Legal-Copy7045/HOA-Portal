@@ -205,5 +205,17 @@ def test_a_closed_month_whose_filing_failed_is_filed_by_the_daily_check(w):  # n
         assert filing.file_missing(now=timezone.now()) == 0  # its own job may be on its way
         assert filing.file_missing(now=later) == 1
     defer.assert_called_once_with(period=OCT)
-    with mock.patch("ledger.books.filing.filed_document", return_value=object()):
+    # Filed; and one filed at an earlier close, before the month was reopened.
+    filed_now, filed_before = (
+        mock.Mock(
+            current_version=mock.Mock(uploaded_at=timezone.now() + datetime.timedelta(days=d))
+        )
+        for d in (1, -1)
+    )
+    with mock.patch("ledger.books.filing.filed_document", return_value=filed_now):
         assert filing.file_missing(now=later) == 0
+    with (
+        mock.patch("ledger.books.filing.filed_document", return_value=filed_before),
+        mock.patch("ledger.tasks.file_month_statements.defer"),
+    ):
+        assert filing.file_missing(now=later) == 1

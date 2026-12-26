@@ -3422,7 +3422,9 @@ def save_common_area(
     _authorize(actor, "community.manage_rules")
     if kind not in CommonAreaKind.values or not name.strip():
         raise CommunityError("Give the area a name and a type.")
-    if area is not None and not active:
+    # As saved, whatever the form put on ``area``: one already put away can be edited.
+    saved = CommonArea.objects.filter(pk=area.pk, active=True) if area is not None else None
+    if saved is not None and not active and saved.exists():
         _refuse_booked(area)
     with transaction.atomic():
         area = area or CommonArea()

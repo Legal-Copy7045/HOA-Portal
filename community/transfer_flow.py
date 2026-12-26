@@ -1003,12 +1003,12 @@ def _balance_words(balance_cents: int | None, on, *, has_login: bool | None) -> 
             f"{_long(on)}. The board will refund it to you."
         )
     if balance_cents > 0:
-        from payments.services import checks_accepted
+        from payments.services import former_owner_checks
 
         # Former owners keep read-only access and cannot pay in the portal, so
-        # by check only while checks are accepted (D161); otherwise the board
+        # by check unless the board said no checks (D161); then the board
         # arranges it.
-        if checks_accepted():
+        if former_owner_checks():
             q = balance_questions()
             where = ", ".join(q["remit_lines"])
             pay = f"Please pay it by check payable to {q['payable_to']}" + (

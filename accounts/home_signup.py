@@ -601,16 +601,19 @@ def _not_me_value(token: str) -> tuple[int, int] | None:
     return pk, generation
 
 
-def _not_me_good(user, generation: int) -> bool:
-    """Whether the login is still as the link found it. Pressing "Sign out my other
-    devices" there never ends the link: whoever took the login could stop its owner."""
+def not_me_good(user, generation: int, *, since=None) -> bool:
+    """Whether the login is still as a "This wasn't me" link found it (``since``: when).
+    Pressing "Sign out my other devices" there never ends the link: whoever took the
+    login could stop its owner."""
     from audit.models import AuditEvent
 
-    since = user.session_generation - generation
-    if since <= 0:
-        return since == 0
+    more = user.session_generation - generation
+    if more <= 0:
+        return more == 0
     pressed = AuditEvent.objects.filter(action="auth.other_devices_signed_out", actor=user)
-    return since <= pressed.count()
+    if since is not None:
+        pressed = pressed.filter(occurred_at__gte=since)
+    return more <= pressed.count()
 
 
 def user_for_not_me(token: str):
@@ -620,7 +623,7 @@ def user_for_not_me(token: str):
     if value is None:
         return None
     user = User.objects.filter(pk=value[0]).first()
-    if user is None or not _not_me_good(user, value[1]):
+    if user is None or not not_me_good(user, value[1]):
         return None
     return user
 
@@ -698,7 +701,7 @@ def lock_not_me(token: str, *, request=None) -> bool | None:
         return None
     with transaction.atomic():
         locked = User.objects.select_for_update().filter(pk=value[0]).first()
-        if locked is None or not _not_me_good(locked, value[1]):
+        if locked is None or not not_me_good(locked, value[1]):
             return None
         state = suspension.state_of(locked)
         staff = suspension.is_staff_login(locked)

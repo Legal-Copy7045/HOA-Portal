@@ -1351,11 +1351,15 @@ def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request
             item.needs_decision = True
         result = _send_consent(item, text, captured, actor, request)
         _end_offline(item)
+        _topic_waits_again(item)
         _topic_follows(item, actor, considering=True)
         return result
     if path == DecisionPath.MEETING:
+        before = item.meeting_id
         result = _send_to_meeting(item, text, captured, meeting, actor, request)
         _end_offline(item)
+        if before != result.pk:
+            _topic_waits_again(item)  # its owner hears the new date
         _topic_follows(item, actor, meeting=result)
         return result
     raise AgendaError("Choose how the board decides.")

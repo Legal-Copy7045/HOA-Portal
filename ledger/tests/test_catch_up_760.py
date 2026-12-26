@@ -4,6 +4,7 @@ import datetime
 from types import SimpleNamespace
 
 import pytest
+from django.urls import reverse
 from django.utils import timezone
 
 from community import services as community
@@ -128,7 +129,24 @@ def test_a_former_owner_whose_login_is_off_gets_no_emailed_notice(sale):  # noqa
     assert former_owners.notice_emails(seller) == []
 
 
-def test_interest_waits_for_the_end_of_the_posting_day(options, monkeypatch):  # noqa: F811
+def test_a_former_owner_reads_one_way_to_pay(sale, monkeypatch):  # noqa: F811
+    """0.204.0 review: with online payments on, the letter said to contact the board and
+    the statement enclosed with it gave the address for checks."""
+    from community import transfer_flow
+    from payments import services as payments
+
+    monkeypatch.setattr(payments, "online_payments_enabled", lambda *a: True)
+    for words in (
+        former_owners.pay_lines()[0],
+        transfer_flow._balance_words(120_00, ago(1), has_login=None),
+    ):
+        assert "by check payable to" in words
+    community.set_rule(key="payments.accept_checks", value="no", citation="", actor=SYSTEM)
+    assert "contact the board" in former_owners.pay_lines()[0]
+    assert "contact the board" in transfer_flow._balance_words(120_00, ago(1), has_login=None)
+
+
+def test_interest_waits_for_the_end_of_the_posting_day(options, client, monkeypatch):  # noqa: F811
     """#744: a payment sent later that day still counts as in time."""
     _interest_setup()
     today = D(2027, 5, 27)
@@ -138,6 +156,9 @@ def test_interest_waits_for_the_end_of_the_posting_day(options, monkeypatch):  #
     )
     with pytest.raises(interest.InterestError, match="from tomorrow"):
         interest.post_interest(year=2027, month=5, actor=options["board"])
+    client.force_login(options["board"])  # the page offers no button it would refuse
+    page = client.get(reverse("interest")).content.decode()
+    assert "posts on May 28" in page and 'name="do" value="post"' not in page
 
 
 @pytest.mark.parametrize(
