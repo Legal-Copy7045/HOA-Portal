@@ -1384,7 +1384,7 @@ def add_owner_files(
     uploads = list(uploads)
     convert_ahead(*uploads[: attachments.MAX_FILES_PER_UPLOAD])  # before the lock
     with transaction.atomic(), system_access("add files to arc draft"):
-        hold_answers(req)  # before the row, as where a home is added: never a deadlock
+        hold_answers(req)  # first: an answer or an upload takes it too
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in OWNER_EDIT_STATES:
             raise ArcError("The owner can add files only while the request is a draft.")
@@ -1444,7 +1444,7 @@ def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> int:
         raise ArcError(_ADD_OWN_HOME)
 
     with transaction.atomic(), system_access("set affected lots"):
-        hold_answers(req)  # before the row, as where a home is added: never a deadlock
+        hold_answers(req)  # first: an answer or an upload takes it too
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in AFFECTED_LOTS_STATES:
             raise ArcError("Affected homes can be changed only while the request is open.")
@@ -3080,7 +3080,7 @@ def add_permit_files(
     uploads = list(uploads)
     convert_ahead(*uploads[: attachments.MAX_FILES_PER_UPLOAD])  # before the lock
     with transaction.atomic(), system_access("add permit to arc request"):
-        hold_answers(req)  # before the row, as where a home is added: never a deadlock
+        hold_answers(req)  # first: an answer or an upload takes it too
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in PERMIT_UPLOAD_STATES:
             raise ArcError("A permit cannot be added to a request that is closed.")
