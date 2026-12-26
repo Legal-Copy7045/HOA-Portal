@@ -608,6 +608,7 @@ def deliver_mail_fallback(send) -> None:
     else the account's statement as of today. Raises when it cannot be
     sent, so it is tried again; the last failure is audited
     (``comms.after_commit_send_failed``)."""
+    from core.locks import lock
     from core.policy import SYSTEM
     from ledger import collection_holds, statement_send
     from ledger.models_auto import HoldReason
@@ -617,6 +618,7 @@ def deliver_mail_fallback(send) -> None:
         hold = collection_holds.in_force(account.lot_id)
     if account.closed_on is None and hold is not None and hold.reason == HoldReason.BANKRUPTCY:
         return  # placed while the letter waited: no bill by itself
+    lock("ledger_statement_send", account.pk)  # two bounces at once: one letter each
     owed = _owed_a_letter(account, send)
     if not owed:
         return  # a household member's email failed, or everyone has it by now

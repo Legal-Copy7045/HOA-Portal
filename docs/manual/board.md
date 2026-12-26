@@ -363,7 +363,7 @@ The portal does a lot by itself: reminders, statements, late fees, automatic pay
 
 What it can't fix alone becomes an item in **My items**, and the board gets one email that says what it means and what to do. Open the item to see the **Failed work** page:
 
-- **Run it again** repeats it. Whatever was already sent or charged is skipped, so nobody pays or hears twice. It needs one person and no second approval.
+- **Run it again** repeats it. Whatever was already sent or charged is skipped, so nobody pays or hears twice. After a restore from a backup, first check what was sent after that backup: the portal no longer knows of it and would send it again. It needs one person and no second approval.
 - Some things have no button, because people could get them twice, such as a committee's announcement. The page says what to check instead.
 - **Dealt with** takes it off the list when you took care of it another way. If it fails again, it comes back.
 - **The last two weeks** lists what the portal repaired by itself.

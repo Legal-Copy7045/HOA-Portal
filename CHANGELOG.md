@@ -15,13 +15,13 @@ is described in `docs/claude/development.md` (Release notes).
 
 When something the portal does by itself fails, it now tries again where that is safe, and tells the board only what it could not fix. A monthly statement email that was refused is sent again, and one that bounced goes on paper.
 
-- Action needed: Nothing to set up. Once, shut the test server down for a night and start it in the morning: Failed work (search for it) then lists the night's jobs as ran late.
+- Action needed: Nothing to set up. Once the test server has run this version for a day, shut it down for a night and start it in the morning: Failed work (search for it) then lists the night's jobs as ran late.
 
 ### Added
 
 - Failed work, a page for the board and the system administrators, lists what the portal could not finish: what it means, what to do, and Run it again where that is safe. One person presses, and whatever was already sent or charged is skipped.
 - What the portal could not fix alone is an item in My items, and the board gets one email for everything new, at most one an hour. When the background worker itself stops, the server still tells the board.
-- A monthly statement the email service refused is sent again for six days, only to the people it was refused for. If nobody in a home could be reached, the board gets one item with the number of homes.
+- A monthly statement the email service refused is sent again for six days, only to the people it was refused for. An address the email service refuses for good is not tried again. If nobody in a home could be reached, the board gets one item with the number of homes.
 - A monthly statement email that bounces becomes one letter that month, for the owner whose address it was. It waits in Paper mail.
 
 ### Changed

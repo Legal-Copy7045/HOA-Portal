@@ -14,6 +14,12 @@ Diff-scoped security review (bugs, claims, exposure) and the line-level logic pa
 - A letter still waiting when the board places a bankruptcy hold is not made (SIR-509, second read of the fixes).
 - Reviewers' deadline reminders that fail are tried again (SIR-508). After a restore the page says to look first (EXP-001).
 
+## From the outside review of the draft (CodeRabbit)
+
+Fixed: approval reminders refused for every address are tried again the same day; a letter marked Not sent no longer counts as sent; a missed job that found an older one waiting starts after it; a bounce that could not be taken in is read again; two bounces at once make one letter each; no link to a page that is switched off; no statement goes again by itself on the day after a restore.
+
+Left for later (#766): the small points on timing, the 200-difference limit and wording.
+
 ## Left for later (#766)
 
 BUG-003, BUG-005, BUG-006, EXP-002, SIR-504, SIR-506, SIR-507, SIR-510, all low.

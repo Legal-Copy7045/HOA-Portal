@@ -885,7 +885,7 @@ def send_reminder(w: Waiting) -> int:
     req, decision = w.req, w.decision
     letters = Letters(req, decision)
     connection = get_connection(fail_silently=False)
-    sent = 0
+    sent = refused = 0
     done: set[str] = set()
     for pid in w.owners:
         for address in w.targets.get(pid, []):
@@ -909,11 +909,14 @@ def send_reminder(w: Waiting) -> int:
                 with mail_kind(NOTICE), mail_about(ABOUT, decision.pk):
                     sent += message.send()
             except Exception:  # one bad address never stops the rest
+                refused += 1
                 logger.warning(
                     "arc.approval_reminder_email_failed", extra={"decision_id": decision.pk}
                 )
+    if refused and not sent:  # nothing went: the day's run is tried again (D-FAILED-WORK)
+        raise RuntimeError(f"{refused} approval reminder email(s) refused")
     if not sent:
-        return 0  # nothing went: tried again on the next run
+        return 0  # nobody to write to
     try:
         reminder = ApprovalReminder.objects.create(
             decision=decision, number=len(w.sent) + 1, channel=EMAIL, recipients=sent

@@ -597,4 +597,5 @@ words: failed did not finish run again retry recover job error stopped statement
 2. Read what it means and what to do.
 3. Choose [[Run it again]]. Whatever was already sent or charged is skipped.
 4. If you took care of it another way, choose [[Dealt with]].
+After a restore from a backup, first check what was sent after that backup: the portal no longer knows of it and would send it again.
 The portal tries again by itself first, so most of the time you never see anything.

@@ -282,38 +282,40 @@ def ingest(events, *, now=None, provider: str = "smtp2go") -> dict:
             skipped += 1  # not one of that message's recipients
             continue
         dedupe = _dedupe(event, address_hash, provider)
-        try:
-            with transaction.atomic():
-                EmailDelivery.objects.create(
-                    outgoing=outgoing,
-                    provider_message_id=event.email_id,
-                    address_hash=address_hash,
-                    kind=event.kind,
-                    status=event.status,
-                    occurred_at=event.at,
-                    received_at=now,
-                    dedupe=dedupe,
-                )
-        except IntegrityError:  # read before
-            continue
-        stored += 1
-        full = address_hash or outgoing.address_hash
-        if event.kind in ("delivered", "rejected") or not full:
-            continue
-        parsed = bounces.Parsed(
-            address_hash=full,
-            addr16=full[:16],
-            kind=event.kind,
-            status=event.status,
-            mail_kind=outgoing.mail_kind,
-            sent_at=outgoing.sent_at,
-            dedupe=dedupe,
-            about=outgoing.about,
-        )
-        known = bounces._known_addresses() if known is None else known
-        r, h = bounces.record([parsed], known=known, now=now)
-        new_bounces += r
-        hard += h
+        # The report and what follows from it, or neither: it is read once.
+        with transaction.atomic():
+            try:
+                with transaction.atomic():
+                    EmailDelivery.objects.create(
+                        outgoing=outgoing,
+                        provider_message_id=event.email_id,
+                        address_hash=address_hash,
+                        kind=event.kind,
+                        status=event.status,
+                        occurred_at=event.at,
+                        received_at=now,
+                        dedupe=dedupe,
+                    )
+            except IntegrityError:  # read before
+                continue
+            stored += 1
+            full = address_hash or outgoing.address_hash
+            if event.kind in ("delivered", "rejected") or not full:
+                continue
+            parsed = bounces.Parsed(
+                address_hash=full,
+                addr16=full[:16],
+                kind=event.kind,
+                status=event.status,
+                mail_kind=outgoing.mail_kind,
+                sent_at=outgoing.sent_at,
+                dedupe=dedupe,
+                about=outgoing.about,
+            )
+            known = bounces._known_addresses() if known is None else known
+            r, h = bounces.record([parsed], known=known, now=now)
+            new_bounces += r
+            hard += h
     return {
         "stored": stored,
         "bounces": new_bounces,
