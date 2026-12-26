@@ -130,6 +130,9 @@ batch_decisions.register(
 batch_decisions.register(
     "resolution_consent", None, label="Written consents on Resolutions", batch=False
 )
+# Issue 693: each is read and approved on its own page, never in a batch.
+batch_decisions.register("live_minutes", None, label="Meeting minutes to approve", batch=False)
+batch_decisions.register("owner_notice", None, label="Notices to owners to approve", batch=False)
 batch_decisions.register("agenda_reply", None, label="Replies to owners' topics", batch=False)
 batch_decisions.register(
     "presidents_letter", None, label="Annual Board Letters to approve", batch=False

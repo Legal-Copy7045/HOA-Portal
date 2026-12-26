@@ -11,6 +11,33 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.198.0 — 2026-12-26
+
+A new board member or reviewer gets a short list for the first month, decisions about to lapse come first, and a published announcement can be corrected or taken down.
+
+### Added
+
+- Getting started opens with a first-month list for the president, treasurer, secretary, other board members and architectural reviewers. Each line opens its page, and the Dashboard shows one line about it while the role is new.
+- Search finds the how-tos by the words of the task and opens the steps on a page of their own. There are new ones, among others on moving a board meeting, correcting published minutes, waiving a late fee and leaving the board.
+- A board member can correct a published announcement. The correction goes out as a new announcement and the old one links to it.
+- An announcement can be taken down and put back. Owners no longer see one that was taken down; the board does. Emails and letters already sent can't be taken back.
+- A reviewer who agrees with another reviewer's conditions votes for the same words with one press.
+- My items has a Decisions waiting for you button.
+
+### Changed
+
+- The decisions page has Check my decisions, then Record my decisions for the board. Nothing is saved before the second button, and Change my choices keeps what was chosen.
+- Decisions due within a week come before overdue items. Minutes and owner notices waiting for approval are listed with the other decisions.
+- The outcome of an architectural review starts empty instead of on Approve. The page says when the votes don't match, when no plans are attached and which reviewer is being reminded.
+- A long Waiting for you list shows the five most urgent items and folds the rest.
+- After the first day, the reminder to add a second way to sign in is one line.
+- Pages and messages say how many board members approve an owner notice under the current approval rule.
+
+### Fixed
+
+- The how-tos, the board guide and the board manual name the buttons as they are on the pages.
+- The review of held messages says when the mailing behind a message was marked as mailed or not sent after the message was held. The warning never appeared before.
+
 ## 0.197.0 — 2026-12-26
 
 People going to an event hear when it moves or is canceled, letters and texts are not sent twice by mistake, and letters name the board where no contact is set.

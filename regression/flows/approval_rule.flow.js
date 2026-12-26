@@ -65,8 +65,8 @@ module.exports = {
       const secretary = await t.as('secretary');
       await secretary.go(second);
       await secretary.see(`Sysadmin nomination: ${facts.name}`);
-      await secretary.submit({ [`choice_sysadmin_nomination_${id}`]: 'approve' }, { button: 'Submit my decisions' });
-      await secretary.see('You are approving 1 and objecting to 0');
+      await secretary.submit({ [`choice_sysadmin_nomination_${id}`]: 'approve' }, { button: 'Check my decisions' });
+      await secretary.see('You are approving 1.');
       await secretary.see(`Sysadmin nomination: ${facts.name}`);
       await secretary.submit({}, { button: 'Record my decisions for the board' });
       // Granting sysadmin asks for a fresh authenticator check (D168); after it the batch

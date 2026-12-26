@@ -580,6 +580,27 @@ def _alone_needed(st: Status, actor) -> bool:
     )
 
 
+def who_approves() -> str:
+    """Who has to approve an owner notice under today's approval rule, as the pages and messages
+    say it: "another board member approves", "two other board members approve" (issue 698: they
+    said one while the High level asks for two)."""
+    from core import approval_rules
+
+    need = approval_rules.approvals_needed(RULE)
+    if not approval_rules.needs_second(RULE):
+        return "a board member approves"
+    if need < 2:
+        return "another board member approves"
+    count = {2: "two", 3: "three", 4: "four"}.get(need, str(need))
+    return f"{count} other board members approve"
+
+
+def approvers_line() -> str:
+    """As a sentence: "Two other board members approve it"."""
+    words = who_approves()
+    return f"{words[0].upper()}{words[1:]} it"
+
+
 def approval_refusal(
     comm: OwnerCommunication, actor, request=None, *, shown: bool = False
 ) -> str | None:
@@ -617,8 +638,7 @@ def approval_refusal(
         else approval_rules.fallback(RULE, actor, request, started_at=comm.drafted_at)
     )
     if comm.drafted_by_id == actor.pk and approval_rules.needs_second(RULE) and not alone:
-        who = "two other board members approve" if st.need > 1 else "another board member approves"
-        return approval_rules.refusal(RULE, f"You drafted this notice; {who} it.")
+        return approval_rules.refusal(RULE, f"You drafted this notice; {who_approves()} it.")
     if actor.pk in st.approvers and not alone:
         return approval_rules.refusal(
             RULE,
@@ -1562,6 +1582,9 @@ def my_items(user) -> list:
                     "go out together once approved",
                     reverse("owner_communication", args=[comm.pk]),
                     "warning",
+                    # The last day a meeting notice may still be mailed.
+                    due=deadline_of(comm),
+                    decision=("owner_notice", comm.pk),
                 )
             )
     if may_print:

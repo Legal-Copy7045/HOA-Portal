@@ -4,18 +4,22 @@
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'help' %}">Help</a> / Getting started</nav>
   <div class="page-head"><div><h1>Getting started</h1>
-    <p class="subtitle">Welcome to {{ SITE_NAME }}'s portal. A few things worth doing in your first weeks; each step checks itself once it's done.</p></div>
-    <div class="actions">{% if not checklist.complete %}<a class="btn" href="{% url 'getting_started_flow' %}" data-testid="flow-start">{% icon "check-circle" %} Go step by step</a>{% endif %}</div></div>
+    <p class="subtitle">Welcome to {{ SITE_NAME }}'s portal. {% if checklist %}A few things worth doing in your first weeks; each step checks itself once it's done.{% else %}What to look at first in your role.{% endif %}</p></div>
+    <div class="actions">{% if checklist and not checklist.complete %}<a class="btn" href="{% url 'getting_started_flow' %}" data-testid="flow-start">{% icon "check-circle" %} Go step by step</a>{% endif %}</div></div>
+  {% for f in first_month %}<section class="card" {% if forloop.first %}id="first-month" {% endif %}aria-labelledby="first-month-{{ f.who }}" data-testid="first-month-{{ f.who }}">
+    <div class="card-head"><h2 id="first-month-{{ f.who }}">{{ f.title }}</h2><span class="small muted">{{ f.done }} of {{ f.total }} done</span></div>
+    {% include "community/_checklist.html" with checklist=f steps=f.steps compact=False %}
+  </section>{% empty %}{% if not checklist %}<p class="card" data-testid="first-month-done">You have finished your first-month list. Your guide is under Help whenever you need it.</p>{% endif %}{% endfor %}
   {% if welcome_letter %}<section class="card" id="welcome-letter" data-testid="welcome-letter">
     <div class="card-head"><h2>{{ welcome_letter.subject|default:"A letter from the association" }}</h2></div>
     {% for p in welcome_letter.paragraphs %}<p>{{ p|linebreaksbr }}</p>{% endfor %}
   </section>{% endif %}
-  <section class="card">
+  {% if checklist %}<section class="card">
     <div class="card-head"><h2>{% if checklist.name == "More to set up" %}More to set up{% else %}Your steps{% endif %}</h2><span class="small muted">{{ checklist.done }} of {{ checklist.total }} done</span></div>
     <progress class="checklist-progress" max="{{ checklist.total }}" value="{{ checklist.done }}" aria-label="Steps done">{{ checklist.percent }}%</progress>
     {% include "community/_checklist.html" with compact=False %}
     {% if on_dashboard %}<form method="post" action="{% url 'getting_started' %}" class="inline">{% csrf_token %}<button type="submit" name="action" value="hide_all" class="small link">Take this list off my dashboard</button></form>{% endif %}
-  </section>
+  </section>{% endif %}
   {% if documents %}<section class="card" aria-labelledby="docs-h">
     <h2 id="docs-h">Governing documents</h2>
     <ul class="list">{% for d in documents %}<li><a class="title" href="{% url 'document_detail' d.pk %}">{% icon "file" %} {{ d.title }}</a></li>{% endfor %}</ul>

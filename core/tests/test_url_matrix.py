@@ -180,6 +180,9 @@ OWN_ACCOUNT = {
     # login's own steps; the key names a step, never a record.
     "getting_started_step",
     "getting_started_go",
+    # One how-to's steps: the key names a how-to, never a record, and only one whose task
+    # this login may take opens (community/tests/test_howto_search.py).
+    "howto",
     # The short link printed on mailed letters (/email, owner 2026-12-02): a
     # redirect only, to the signed-in login's own My profile (no id, no
     # content); signed out it goes to sign-in first, so D79 holds
@@ -822,6 +825,9 @@ PROTECTED = {
     "announcement_detail": ("GET", "board_announcement"),
     # A mailed announcement's letter as a PDF (0.83.0): whoever may read it; else 404.
     "announcement_pdf": ("GET", "board_announcement"),
+    # The board's correction and take-down (comms/tests/test_announcement_change.py).
+    "announcement_correct": ("POST", "board_announcement"),
+    "announcement_take_down": ("POST", "board_announcement"),
     # Hide from my dashboard (owner, 2026-12-02): out of audience is 404.
     "announcement_dashboard": ("POST", "board_announcement"),
     "event_cancel": ("POST", "event"),

@@ -307,7 +307,7 @@ class UrgentNoticeForm(forms.Form):
             del self.fields["again"]
 
         choices = [(key, label) for key, (label, _) in sms.LINK_CHOICES.items()]
-        recent = Announcement.objects.filter(audience=Audience.MEMBERS)[:10]
+        recent = Announcement.objects.current().filter(audience=Audience.MEMBERS)[:10]
         choices += [(f"announcement:{a.pk}", f"Announcement: {a.title[:60]}") for a in recent]
         self.fields["link"].choices = choices
 

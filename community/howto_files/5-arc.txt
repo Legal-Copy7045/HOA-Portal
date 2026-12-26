@@ -8,7 +8,17 @@ words: arc review vote approve deny conditions committee architectural request d
 1. Open [[ARC review queue]] (under Association) and open the request.
 2. Read the plans, the neighbors' answers and the messages.
 3. Under [[Vote on the decision]], choose the [[Outcome]], add conditions or reasons, and choose [[Record decision]].
-A denial needs the governing section it rests on. The page shows who can vote and how many must agree.
+For a denial, name the governing section it rests on. The page shows who can vote and how many must agree.
+
+### Change your ARC vote, or settle a disagreement
+for: arc.decide
+page: arc_list
+words: change vote disagree disagreement split different conditions reviewers tie visit home inspect
+1. Open [[ARC review queue]] (under Association) and open the request.
+2. Until it is decided, you can vote again under [[Change your vote]]. Only your latest vote counts.
+3. If you agree with another reviewer's conditions, choose [[Agree with these conditions]].
+4. Otherwise talk it over in Messages with an internal note, which the owner doesn't see. A third reviewer can also settle it.
+The portal doesn't ask for a visit to the home. If the plans or photos aren't enough, send the request back and say what is missing.
 
 ### Check that a new ARC request is complete
 for: arc.intake

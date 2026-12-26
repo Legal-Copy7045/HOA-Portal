@@ -552,6 +552,22 @@ def actor_label(context, actor) -> str:
     return "an owner"
 
 
+@register.simple_tag(takes_context=True)
+def reviewer_label(context, actor) -> str:
+    """A fellow reviewer by name, only on the parts of an ARC request that
+    reviewers alone see (votes, who can vote, private opinions): "Remind"
+    says who is reminded. The owner's page and letters use ``actor_label``,
+    which names nobody."""
+    if actor is None:
+        return "automatic"
+    viewer = context.get("user")
+    if viewer is not None and getattr(viewer, "pk", None) == actor.pk:
+        return "you"
+    from core.people import display_name
+
+    return display_name(actor)
+
+
 @register.inclusion_tag("partials/thread.html", takes_context=True)
 def thread_panel(context, kind, obj, reply_hint=""):
     """The message thread on a request, ARC request, violation or work order.
@@ -1299,3 +1315,12 @@ def sysadmin_url(context):
     from core import sysadmin
 
     return sysadmin.home_url(context["request"].user)
+
+
+@register.simple_tag
+def notice_approvers(sentence=False):
+    """Who approves an owner notice under today's approval rule: "two other board members
+    approve it" (comms.owner_comms.who_approves); capitalized as a sentence."""
+    from comms import owner_comms
+
+    return owner_comms.approvers_line() if sentence else f"{owner_comms.who_approves()} it"

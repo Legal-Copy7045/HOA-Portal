@@ -1834,9 +1834,11 @@ def budget_detail(request, pk):
             except services.LedgerError as exc:
                 messages.error(request, str(exc))
                 return redirect("budget_detail", pk=budget.pk)
+            from comms import owner_comms
+
             messages.success(
                 request,
-                "The notice is drafted. A board member other than you approves it; then the "
+                f"The notice is drafted. {owner_comms.approvers_line()}; then the "
                 "emails go out and the paper letters are queued.",
             )
             return redirect("owner_communication", pk=comm.pk)

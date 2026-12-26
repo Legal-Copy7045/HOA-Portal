@@ -1,0 +1,19 @@
+# What tripped up a new board member in their first month (issues 692 to 698), late December 2026.
+- feature: "ARC votes start with no outcome chosen; a changed vote starts on the vote already cast; Agree with these conditions votes the same words in one press; different outcomes say what to do, to reviewers only"
+  since: "0.198.0"
+  match: ["^unit:arc/tests/test_vote_matching\\.py::test_(the_vote_starts|changing_a_vote|a_vote_changed_to|one_press_agrees|a_vote_changed_since|only_a_reviewer_who|different_outcomes)"]
+- feature: "Long Waiting for you lists show the five most urgent and fold the rest, so a page's own title stays in the first screen"
+  since: "0.198.0"
+  match: ["^unit:core/tests/test_waiting_strip\\.py::test_(a_long_list|pages_that_open)"]
+- feature: "First-month lists on Getting started: president, treasurer, secretary, board member and ARC reviewer, with links to the pages they may open; one line on the dashboard while the office is new"
+  since: "0.198.0"
+  match: ["^unit:community/tests/test_first_month\\.py::test_(each_office|two_offices|a_reviewer_without|a_list_ends|an_unknown_step|a_step_the_office|the_dashboard)"]
+- feature: "Search finds the how-tos by the words of the task and opens the steps on a page of their own, only for someone who may take the task"
+  since: "0.198.0"
+  match: ["^unit:community/tests/test_first_month\\.py::test_(every_howto|the_board_finds|owners_find|a_howto_page)"]
+- feature: "A published announcement can be corrected (a new one the old one links to) or taken down and put back; owners never see one taken down, the board does, and each is in the activity log"
+  since: "0.198.0"
+  match: ["^unit:comms/tests/test_announcement_change\\.py::test_(a_correction|taken_down|the_board_is_told|an_email_kept|a_kept_email|nothing_is_emailed|only_who|a_board_only|changes_are)"]
+- feature: "Messages and pages say how many board members approve an owner notice, from today's approval rule"
+  since: "0.198.0"
+  match: ["^unit:comms/tests/test_announcement_change\\.py::test_who_approves"]

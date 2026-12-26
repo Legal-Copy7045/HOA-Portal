@@ -7,7 +7,7 @@
     {% if items %}<ul class="list">{% for a, read in items %}<li>
       <div class="todo-icon {% if a.urgent %}tone-danger{% endif %}">{% icon "megaphone" %}</div>
       <div class="grow"><a class="title" href="{% url 'announcement_detail' a.pk %}">{{ a.title }}</a>
-        <div class="small muted">{{ a.published_at|date:"M j, Y" }}{% if a.audience == "board" %} · Board only{% endif %}{% if a.expires_at %}{% if a.expires_at <= now %} · <span data-testid="announcement-expired">Expired {{ a.expires_at|date:"M j, Y" }}</span>{% else %} · On the dashboard until {{ a.expires_at|date:"M j, Y" }}{% endif %}{% endif %}</div>
+        <div class="small muted">{{ a.published_at|date:"M j, Y" }}{% if a.audience == "board" %} · Board only{% endif %}{% if a.taken_down %} · <strong>Taken down</strong>{% elif a.corrected_by %} · Corrected{% endif %}{% if a.expires_at %}{% if a.expires_at <= now %} · <span data-testid="announcement-expired">Expired {{ a.expires_at|date:"M j, Y" }}</span>{% else %} · On the dashboard until {{ a.expires_at|date:"M j, Y" }}{% endif %}{% endif %}</div>
         {% if a.pk in hidden %}<form method="post" action="{% url 'announcement_dashboard' a.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="action" value="show"><span class="small muted">Hidden from your dashboard ·</span> <button type="submit" class="link small" data-testid="announcement-show">Show on my dashboard again</button></form>{% endif %}</div>
       {% if a.urgent %}<span class="status tone-danger">Urgent</span>{% endif %}
       {% if not read %}<span class="dot-unread" title="Unread"></span><span class="sr-only">Unread</span>{% endif %}</li>{% endfor %}</ul>
@@ -15,7 +15,7 @@
   </section>
   {% if can_publish %}
     <details class="panel" id="publish"{% if open_form %} open{% endif %}><summary>Publish an announcement</summary><div class="panel-body">
-      <p class="muted small">Published announcements can't be edited; publish a correction if needed. Members get an email with the title and a link; owners who chose email and have no sign-in get the whole text. Check "Also mail this to paper homes" to send the same text by letter to owners who get paper: a board member other than you approves it first.{% if can_preview_letter %} With it checked, "Preview the letter (PDF)" opens the letters in a new tab as they would be mailed; previewing sends and saves nothing.{% endif %}</p>
+      <p class="muted small">Published announcements can't be edited; open one to post a correction or take it down. Members get an email with the title and a link; owners who chose email and have no sign-in get the whole text. Check "Also mail this to paper homes" to send the same text by letter to owners who get paper: {% notice_approvers %} first.{% if can_preview_letter %} With it checked, "Preview the letter (PDF)" opens the letters in a new tab as they would be mailed; previewing sends and saves nothing.{% endif %}</p>
       <form method="post" class="announce-form">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Publish</button>{% if can_preview_letter %}<button type="submit" name="step" value="preview_pdf" class="secondary letter-preview-button" formtarget="_blank" data-testid="announcement-preview-pdf">{% icon "file" %} Preview the letter (PDF)</button>{% endif %}</div></form>
       {% if form.can_text %}<p class="small muted"><a href="{% url 'urgent_notice' %}">Urgent texts sent so far</a></p>{% endif %}</div></details>
   {% endif %}

@@ -2349,6 +2349,32 @@ def decide(
     )
 
 
+def agree_with_vote(req: ArcRequest, vote_id, *, actor, request=None):
+    """Vote the same outcome on the same conditions as another reviewer's
+    current vote, word for word (issue 694). The words come from the stored
+    vote, never from the page; a vote its reviewer has changed since is
+    refused. ``decide`` makes every check a typed vote gets."""
+    # Whoever may not decide learns nothing about the votes.
+    from core import policy
+
+    if not policy.can(actor, "arc.decide"):
+        require(actor, "arc.appeal_decide" if would_refer(req, VoteStage.REVIEW) else "arc.decide")
+    if is_recused(actor, req):
+        _refuse_recused(actor, req, "decide", request, WorkflowError)
+    # Under the request's lock, the one every vote takes: the vote agreed with can't be
+    # replaced, nor the request sent back, between reading it and recording this one.
+    with transaction.atomic():
+        locked = ArcRequest.objects.unscoped("arc vote").select_for_update().get(pk=req.pk)
+        vote = next(
+            (v for v in votes_now(locked, VoteStage.REVIEW) if str(v.pk) == str(vote_id)), None
+        )
+        if vote is None or vote.voter_id == actor.pk or not vote.conditions.strip():
+            raise ArcError("That vote has changed since you opened the page. Read it again.")
+        return decide(
+            locked, outcome=vote.outcome, conditions=vote.conditions, actor=actor, request=request
+        )
+
+
 def _record_decision(
     req,
     *,

@@ -335,15 +335,15 @@ def test_dashboard_this_week_my_items_and_the_switch_read_the_decisions_list(cli
 
 def test_rows_show_the_choice_inline_and_submit_stays_in_view(client, w):
     """WD-BOARD-008 (0.68.0): each row shows its facts and the choice without
-    opening it; Submit is in a bar that stays on screen and says nothing is
-    saved until it is pressed."""
+    opening it; the button is in a bar that stays on screen and says nothing is
+    saved yet."""
     client.force_login(w["b2"])
     page = client.get(reverse("decisions")).content.decode()
     row = page.split('data-testid="batch-other"')[1].split("</section>")[0]
     assert 'type="radio"' in row and "<details" not in row
     assert 'data-testid="decision-facts"' in row
     bar = page.split('data-testid="decisions-submit-bar"')[1]
-    assert "Submit my decisions" in bar and "Nothing is saved until you press Submit" in bar
+    assert "Check my decisions" in bar and "Nothing is saved yet" in bar
     assert 'data-testid="decisions-intro"' in page
 
 

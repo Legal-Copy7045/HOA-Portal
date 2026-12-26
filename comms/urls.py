@@ -216,6 +216,14 @@ urlpatterns = [
     path("announcements/<int:pk>/", views.announcement_detail, name="announcement_detail"),
     path("announcements/<int:pk>/pdf/", views.announcement_pdf, name="announcement_pdf"),
     path(
+        "announcements/<int:pk>/correct/", views.announcement_correct, name="announcement_correct"
+    ),
+    path(
+        "announcements/<int:pk>/take-down/",
+        views.announcement_take_down,
+        name="announcement_take_down",
+    ),
+    path(
         "announcements/<int:pk>/dashboard/",
         views.announcement_dashboard,
         name="announcement_dashboard",

@@ -9,6 +9,7 @@
   <section aria-labelledby="start-h" id="start-here">
     <h2 id="start-h" class="sr-only">Start here</h2>
     <ul class="tiles help-start" data-testid="help-start-tiles">
+      {% for f in first_month %}<li><a class="tile" href="{% url 'getting_started' %}#first-month" data-testid="help-tile-first-month">{% icon "check-circle" %}<div><strong>{{ f.title }}</strong><span>{{ f.done }} of {{ f.total }} done: what to look at first.</span></div></a></li>{% endfor %}
       {% if checklist %}<li id="getting-started"><a class="tile" href="{% url 'getting_started_flow' %}" data-testid="help-tile-getting-started">{% icon "check-circle" %}<div><strong>Getting started</strong><span>{% if checklist.complete %}All {{ checklist.total }} steps done.{% else %}{{ checklist.done }} of {{ checklist.total }} done: one step at a time.{% endif %}</span></div></a></li>{% endif %}
       {% if guides %}<li id="guides"><a class="tile" href="{% if guides|length == 1 %}{% url 'guide' guides.0.slug %}{% else %}{% url 'guides' %}{% endif %}" data-testid="help-tile-guides">{% icon "book" %}<div><strong>{% if guides|length == 1 %}{{ guides.0.title }}{% else %}Guides{% endif %}</strong><span>Step by step, with pictures. Printable.</span></div></a></li>{% endif %}
       {% if guide_on %}<li id="community-guide"><a class="tile" href="{% url 'community_guide' %}" data-testid="help-tile-community-guide">{% icon "home" %}<div><strong>Community guide</strong><span>Trash day, utilities, the township, schools and who to call.</span></div></a></li>{% endif %}

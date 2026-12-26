@@ -645,4 +645,4 @@ def test_reserve_plan_is_in_the_finance_menu_and_tabs(client, w):
     assert f'href="{reverse("reserve_plan")}"' not in html
     assert f'href="{reverse("finance_overview")}"' in html
     hub = client.get(reverse("finance_overview")).content.decode()
-    assert hub.count(f'href="{reverse("reserve_plan")}"') == 1
+    assert hub.count(f'class="finance-card" href="{reverse("reserve_plan")}"') == 1

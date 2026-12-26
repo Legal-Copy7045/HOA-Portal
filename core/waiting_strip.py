@@ -3,8 +3,9 @@ People entry showed "(1)" and the People page did not say what it was).
 
 Any page whose menu entry or hub tile shows a count shows, at the top, a
 "Waiting for you" strip listing each counted item, worded as on My items,
-with a link to where it is dealt with. An item counted from a page reached
-from this one (People counts the access review) names that page.
+with a link to where it is dealt with; the five most urgent show and "Show
+all N" opens the rest, so the page's own title stays in the first screen. An
+item counted from a page reached from this one (People counts the access review) names that page.
 
 The strip is built from the same data as the menu: the drawn entry's
 ``count`` and ``keys`` (core.navigation.build) and the request's My items
@@ -16,10 +17,18 @@ this person, never a permission.
 
 from __future__ import annotations
 
+import datetime
 from urllib.parse import parse_qsl, urlsplit
 
 # Pages that are themselves the list of what waits: the strip would repeat them.
-SELF_EXPLAINED = {"home", "my_items"}
+# The Inbox opens on "Needs reply" with the menu's own number, and the Finance
+# overview leads with "To decide" and says how many wait in all (issue 695).
+SELF_EXPLAINED = {"home", "my_items", "inbox", "finance_overview"}
+
+# The strip stands above the page's own title, so it stays short: the most
+# urgent lines, the rest one press away (issue 695). One line more than this is
+# shown rather than folded.
+SHOWN = 5
 
 # Counts that are not My items (core.my_items.nav_counts): how the strip says them.
 EXTRAS = {
@@ -142,6 +151,8 @@ def strip(request, nav: dict) -> dict | None:
     from core.my_items import items_for_request, on_side, view_side
 
     items = on_side(items_for_request(request), view_side(request))
+    from core.my_items import priority
+
     lines = []
     keys = entry.get("keys") or {entry["name"]: entry["count"]}
     ordered = sorted(keys.items(), key=lambda kv: kv[0] != entry["name"])
@@ -158,6 +169,7 @@ def strip(request, nav: dict) -> dict | None:
             lines.append(
                 {
                     "n": 1,
+                    "rank": priority(it),
                     "title": it.title,
                     "detail": it.detail,
                     "url": it.url,
@@ -174,6 +186,7 @@ def strip(request, nav: dict) -> dict | None:
             lines.append(
                 {
                     "n": extra,
+                    "rank": LAST,
                     "title": f"{extra} {one if extra == 1 else many}",
                     "detail": "",
                     "url": navigation._url(key) or "",
@@ -184,7 +197,20 @@ def strip(request, nav: dict) -> dict | None:
                     "where_url": where_url,
                 }
             )
-    return {"count": entry["count"], "listed": sum(line["n"] for line in lines), "lines": lines}
+    # Most urgent first over the whole list (equal ones keep the page's own first).
+    lines.sort(key=lambda line: line["rank"])
+    shown = lines if len(lines) <= SHOWN + 1 else lines[:SHOWN]
+    return {
+        "count": entry["count"],
+        "listed": sum(line["n"] for line in lines),
+        "lines": lines,
+        "shown": shown,
+        "rest": lines[len(shown) :],
+    }
+
+
+# After every item of its own: a count without a list has no date to rank by.
+LAST = (99, datetime.date.max)
 
 
 DUE_SOON_DAYS = 2
@@ -193,8 +219,6 @@ DUE_SOON_DAYS = 2
 def due_status(due) -> str:
     """ "overdue" (its date has passed), "due_soon" (within two days) or "" (no
     date, or later): the Waiting for you row's small tag (owner 2026-12-13)."""
-    import datetime
-
     from django.utils import timezone
 
     if not isinstance(due, datetime.date):

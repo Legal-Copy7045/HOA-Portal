@@ -28,6 +28,64 @@ class AudienceQuerySet(models.QuerySet):
         return self.filter(audience=Audience.MEMBERS)
 
 
+class AnnouncementQuerySet(AudienceQuerySet):
+    """Announcements, with what the board did to them after publishing (AnnouncementChange):
+    owners never see one that was taken down; the board does, marked."""
+
+    def _noted(self):
+        def down(of: str):
+            newest = AnnouncementChange.objects.filter(
+                announcement=models.OuterRef(of), correction__isnull=True
+            ).order_by("-at", "-id")
+            return models.functions.Coalesce(
+                models.Subquery(newest.values("taken_down")[:1]), False
+            )
+
+        def corrections(of: str, further: int):
+            """Those that count: a correction that was taken down only while one of its own
+            does (``further`` steps along), else the old one stands uncorrected."""
+            rows = AnnouncementChange.objects.filter(
+                announcement=models.OuterRef(of), correction__isnull=False
+            ).annotate(down=down("correction"))
+            counts = models.Q(down=False)
+            if further:
+                counts |= models.Exists(corrections("correction", further - 1))
+            return rows.filter(counts)
+
+        return self.annotate(
+            taken_down=down("pk"),
+            corrected_by=models.Subquery(
+                corrections("pk", 3).order_by("-at", "-id").values("correction_id")[:1]
+            ),
+        )
+
+    def standing_correction(self, pk):
+        """The correction to read instead: the first after ``pk`` that was not taken down."""
+        found = self.filter(pk=pk).first()
+        while found is not None and found.taken_down:
+            found = self.filter(pk=found.corrected_by).first()
+        return found
+
+    def for_user(self, user):
+        from core import policy
+
+        found = super().for_user(user)._noted()
+        if policy.can(user, "document.view_board"):
+            return found
+        return found.filter(taken_down=False)
+
+    def uncorrected(self):
+        return self._noted().filter(corrected_by__isnull=True)
+
+    def not_taken_down(self):
+        """What owners can open: also one that was corrected, which names its correction."""
+        return self._noted().filter(taken_down=False)
+
+    def current(self):
+        """What a dashboard or a link shows: not taken down, and not replaced by a correction."""
+        return self._noted().filter(taken_down=False, corrected_by__isnull=True)
+
+
 class Announcement(models.Model):
     """Published announcements are never edited; post a correction instead."""
 
@@ -75,7 +133,7 @@ class Announcement(models.Model):
         related_name="+",
     )
 
-    objects = AudienceQuerySet.as_manager()
+    objects = AnnouncementQuerySet.as_manager()
 
     class Meta:
         ordering = ["-published_at", "-id"]
@@ -88,6 +146,26 @@ class Announcement(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Announcements are kept; publish a correction instead.")
+
+
+class AnnouncementChange(AppendOnlyModel):
+    """What the board did to a published announcement (issue 698), which itself never changes:
+    posted a correction (``correction``, a new announcement the old one links to), or took it
+    down or put it back (``taken_down``, the newest such row decides)."""
+
+    announcement = models.ForeignKey(Announcement, on_delete=models.PROTECT, related_name="+")
+    correction = models.OneToOneField(
+        Announcement, null=True, blank=True, on_delete=models.PROTECT, related_name="corrects"
+    )
+    taken_down = models.BooleanField(default=False)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"announcement change #{self.pk}"
 
 
 class AnnouncementRead(models.Model):

@@ -99,6 +99,8 @@ DECISIONS: dict[str, Guide] = {
     ),
     "invoice": Guide(2, "every bill needs board approval before the manager can pay it."),
     "key_change": Guide(3, "a change to a service key needs a second board member."),
+    "live_minutes": Guide(5, "minutes are official once a majority of the board approves them."),
+    "owner_notice": Guide(3, "a notice to owners waits for another board member's approval."),
     "mfa_reset": Guide(3, "a sign-in reset needs two board members, and you are one of them."),
     "payment_plan": Guide(2, "a payment plan needs the board's approval before it starts."),
     "presidents_letter": Guide(5, "a letter to owners waits for a board member to approve it."),

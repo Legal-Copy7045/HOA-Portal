@@ -1586,6 +1586,9 @@ _SPECS = [
         "committee_id",
         "event_id",
     ),
+    _spec("announcement.corrected", "Correction posted to an announcement", "correction_id"),
+    _spec("announcement.taken_down", "Announcement taken down", "audience"),
+    _spec("announcement.put_back", "Announcement put back", "audience"),
     _spec(
         "event.created",
         "Calendar event created",

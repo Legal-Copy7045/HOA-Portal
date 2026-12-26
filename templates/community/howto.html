@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ howto.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'help' %}">Help</a> / {{ howto.title }}</nav>
+  <div class="page-head"><div><h1>{{ howto.title }}</h1>
+    <p class="subtitle">Step by step{% if where %}, in {{ where }}{% endif %}.</p></div>
+    <div class="actions"><a class="btn" href="{{ button_url }}" data-testid="howto-open">{{ button_label }}</a></div></div>
+  <section class="card prose" data-testid="howto-steps">
+    {% for kind, lines in blocks %}{% if kind == "ol" %}<ol>{% for line in lines %}<li>{{ line }}</li>{% endfor %}</ol>{% else %}{% for line in lines %}<p>{{ line }}</p>{% endfor %}{% endif %}{% endfor %}
+  </section>
+{% endblock %}

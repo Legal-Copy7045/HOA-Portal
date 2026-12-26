@@ -20,7 +20,7 @@ ALL_OPEN_UP_TO = 12
 # "Setup" first (owner, 2026-12-02): set-up warnings are rows like any other
 # item, so the side's count ("Board work 4 need you", the switch, the badge)
 # equals the rows listed on the page.
-KINDS = ("Setup", "Decisions", "Approvals", "Requests", "Renewals", "Votes", "Other")
+KINDS = ("Setup", "Decisions", "Approvals", "Requests", "Renewals", "Votes", "Checks", "Other")
 KIND_OF_AREA = {
     "Setup": "Setup",
     "Board agenda": "Decisions",
@@ -48,7 +48,12 @@ KIND_OF_AREA = {
 
 
 def kind_of(item) -> str:
-    return KIND_OF_AREA.get(item.area, "Other")
+    # Automatic financial checks are looked at, not voted on: with the decisions
+    # they made "Decisions 30" lead to a page of 7 (issue 693).
+    if item.nav == "anomalies":
+        return "Checks"
+    kind = KIND_OF_AREA.get(item.area, "Other")
+    return "Approvals" if kind == "Other" and item.decision else kind
 
 
 def _parts(user, items) -> list[dict]:
@@ -166,10 +171,18 @@ def my_items_page(request):
             for s in side_links
             if s["key"] == (side or "all") or (s["n"] and (s["key"] != "all" or both))
         ]
+    from core import decisions
+
+    to_decide = (
+        decisions.count(request.user, items=items)
+        if side != my_items.HOME and decisions.may_open(request.user)
+        else 0
+    )
     return render(
         request,
         "core/my_items.html",
         {
+            "to_decide": to_decide,
             "items": rest,
             "side": side or ("all" if side_links else ""),
             "side_links": side_links,
