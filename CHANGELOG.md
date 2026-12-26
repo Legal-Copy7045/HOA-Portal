@@ -36,6 +36,7 @@ Emails that did not go out are sent again, and a set of small corrections across
 - After a payment from a saved bank account is refused, the page opens at that home.
 - Importing a configuration file says when its first charge date turned automatic posting on or off.
 - The closing page of a home sale links to Invitations when sign-ups are still closed.
+- The settings workbook keeps a due day saved before the latest allowed day was lowered.
 
 ### Security
 

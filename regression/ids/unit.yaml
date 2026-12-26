@@ -28999,3 +28999,5 @@ UNIT-56166: "ledger/tests/test_statement_again.py::test_a_corrected_address_that
 UNIT-56167: "ledger/tests/test_statement_again.py::test_after_a_sale_the_sellers_own_hold_stops_their_letter[True]"
 UNIT-56168: "ledger/tests/test_statement_again.py::test_after_a_sale_the_sellers_own_hold_stops_their_letter[False]"
 UNIT-56169: "operations/tests/test_volunteering.py::test_a_trade_for_an_earlier_turn_says_until_when_it_can_be_accepted"
+UNIT-56170: "payments/tests/test_refund_requests.py::test_a_pending_refund_is_noted_once_also_when_it_was_recorded_by_hand"
+UNIT-56171: "community/tests/test_rules_workbook.py::test_a_day_saved_before_its_limit_was_lowered_stays_in_the_workbook"

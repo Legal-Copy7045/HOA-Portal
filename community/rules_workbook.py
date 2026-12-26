@@ -355,7 +355,14 @@ def check(data: bytes, *, actor) -> Check:
 def check_rows(raw_rows: list[dict], *, sheet: str = "") -> Check:
     from community.models import GoverningRule
     from community.rule_input import to_stored
-    from community.rules import BOOL, REGISTRY, RETIRED, citation_problem, validate_value
+    from community.rules import (
+        BOOL,
+        LOWERED_LIMITS,
+        REGISTRY,
+        RETIRED,
+        citation_problem,
+        validate_value,
+    )
     from community.services import FRESH_CHECK_RULES
     from core import rule_guard
     from core.text import single_line
@@ -433,7 +440,11 @@ def check_rows(raw_rows: list[dict], *, sheet: str = "") -> Check:
             else:
                 if spec.kind == BOOL:
                     typed = _bool_word(typed)
-                value = validate_value(key, to_stored(spec, typed))
+                raw = to_stored(spec, typed)
+                old = recorded.get(key)
+                # A value saved before its limit was lowered stays until it is changed (#796).
+                kept = key in LOWERED_LIMITS and raw != "" and old is not None and old.value == raw
+                value = raw if kept else validate_value(key, raw)
                 if spec.kind == BOOL:
                     value = _bool_word(value)
         except ValueError as exc:
