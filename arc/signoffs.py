@@ -79,6 +79,10 @@ class SignoffError(ValueError):
     pass
 
 
+class ProjectChanged(SignoffError):
+    """Answered on a page from before the project changed."""
+
+
 def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -751,6 +755,7 @@ def respond(
     evidence_attachment_id=None,
     request=None,
     hold: bool = False,
+    seen_round: int | None = None,
 ) -> SignoffResponse:
     """Record an answer. Portal: an owner of that lot. Link: whoever holds the
     single-use link (the caller checked it). Paper/AI: staff entering it.
@@ -762,7 +767,8 @@ def respond(
     "no objection", BUG-001), and an owner of that home may still answer in
     the portal afterwards: a new record that becomes the current position.
     ``hold``: the caller still has to save what else the form shows, then
-    calls ``pass_on`` itself."""
+    calls ``pass_on`` itself. ``seen_round``: the ask round of the page they answered
+    on; a page left open while the project changed is refused."""
     paper = channel in (SignoffChannel.PAPER, SignoffChannel.AI)
     if paper and position != SignoffState.ACKNOWLEDGED:
         raise SignoffError(PAPER_ONLY_ACKNOWLEDGES)
@@ -797,6 +803,11 @@ def respond(
             raise SignoffError("This has already been acknowledged.")
         if channel == SignoffChannel.LINK and locked.state not in ANSWERABLE:
             raise SignoffError("This has already been acknowledged.")
+        if seen_round is not None and seen_round != locked.ask_round:
+            raise ProjectChanged(
+                "The project was changed after you opened this page. Please look at it again, "
+                "then choose your answer."
+            )
         late = locked.state == SignoffState.NO_RESPONSE
         if locked.arc_request.state not in OPEN_FOR_SIGNOFF:
             raise SignoffError("The request is no longer open for acknowledgments.")

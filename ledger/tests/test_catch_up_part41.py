@@ -145,3 +145,13 @@ def test_only_some_of_the_days_lines_were_in_the_balance(w):  # noqa: F811
 def test_very_many_unsure_lines_leave_two_answers():
     lines = Counter({(2**n, "x", ""): 1 for n in range(9)})
     assert services._with_some(0, lines) == (0, 511)
+
+
+def test_two_lines_that_cancel_out_are_unsure_too(w):  # noqa: F811
+    """The balance may have been read between them."""
+    _sync_balance(w, MONDAY, 1000)
+    _day_line(w, "file:1", 500, "DEPOSIT")
+    _day_line(w, "file:2", -500, "CHECK")
+    assert services.balance_on(w["conn"], MONDAY) == (None, True)
+    _sync_balance(w, MONDAY + DAY, 500)
+    assert services.feed_balance(w["conn"], MONDAY) == 500

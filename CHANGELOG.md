@@ -34,6 +34,7 @@ Emails about an architectural request after a sale reach only the owners it conc
 ### Fixed
 
 - A neighbor's answer to an architectural request counts only for the round it was given in, and two answers in the same moment are taken one after the other.
+- A neighbor who answers on a page opened before the project was changed is asked to look at it again first.
 - An approval email no longer asks for an acknowledgment the home already gave.
 - A scanned architectural form with a file nobody can see stays in the Inbox for a person to look at.
 - iPhone photos are converted before a record is locked, and many emails with slow photos no longer hold up one check of the mailbox.
@@ -45,7 +46,7 @@ Emails about an architectural request after a sale reach only the owners it conc
 - The emails about an architectural request made before a sale never go to the buyer, and a payment text stops when its reader has left the account.
 - A board member's email reply to an appeal notice waits for that person to confirm it in the portal.
 - The server scripts' locks are in a folder only the server's administrator can open, and one masked copy is sent at a time.
-- Undoing the Cloudflare set-up keeps the current order of other services' routes and uses only the rollback files of the same tunnel.
+- Undoing the Cloudflare set-up keeps the current order of other services' routes and uses only the rollback files of the same tunnel. It still restores the domain's records when the tunnel was deleted.
 
 ## 0.194.0 — 2026-12-26
 

@@ -1343,6 +1343,7 @@ def rollback_plan(cf, args) -> list[Item]:
     created = data.get("created")  # None: an older rollback file (before 0.56.1)
     hosts = sorted({r["name"] for r in data.get("records", [])} | set(created or []))
     items: list[Item] = []
+    gone = False
     if tid and data.get("ingress"):
         ing = Item("Tunnel public hostnames: put back", PERM_TUNNEL, status="change")
         ing.lines.append(
@@ -1353,16 +1354,20 @@ def rollback_plan(cf, args) -> list[Item]:
         try:
             cf.get(path)  # before DNS goes back: a tunnel that can't be read stops it all
         except ApiError as exc:
-            if not exc.denied:
+            if exc.missing:  # deleted since: DNS can still go back
+                gone = True
+            elif exc.denied:
+                ing.status = "unreadable"
+            else:
                 raise
-            ing.status = "unreadable"
 
         def apply_ingress():
             now = (cf.get(path) or {}).get("config") or {}
             cf.call("PUT", path, {"config": _rollback_ingress(data["ingress"], now, hosts)})
 
         ing.apply = apply_ingress
-        items.append(ing)
+        if not gone:
+            items.append(ing)
     # DNS first: the tunnel keeps its portal hostnames until the names stop
     # pointing at it. A name whose write fails gets its records back.
     dns = Item("DNS: put back the records from before the cutover", PERM_DNS_EDIT)
@@ -1375,6 +1380,8 @@ def rollback_plan(cf, args) -> list[Item]:
         raise
     now = [r for r in records if r.get("name") in hosts and r.get("type") in PORTAL_TYPES]
     dns.status = "change"
+    if gone:
+        dns.lines.append("the tunnel no longer exists, so its hostnames are not put back")
     dns.lines.append(
         f"remove {len(now)} record(s), restore {len(data.get('records', []))} record(s) "
         f"on {len(hosts)} name(s)"

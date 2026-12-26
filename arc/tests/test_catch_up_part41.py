@@ -5,6 +5,7 @@ neighbor answer, and an approval already acknowledged."""
 
 import pytest
 from django.core import mail
+from django.urls import reverse
 from django.utils import timezone
 
 from arc import appeals, form_files, notify, services, signoffs
@@ -270,3 +271,25 @@ def test_two_answers_in_one_moment_are_taken_one_after_the_other(
     )
     signoffs.confirm_proposal(proposal, actor=make_member(roles=[Role.MANAGER]))
     assert order[:2] == ["hold", "answer"]
+
+
+def test_an_answer_on_a_page_from_before_the_change_is_not_taken(
+    nw, client, django_capture_on_commit_callbacks
+):
+    """The page they answer on carries its round: they look at the changed project first."""
+    signoff = _sent(nw, django_capture_on_commit_callbacks)[nw["portal_lot"].pk]
+    link = reverse("signoff_detail", args=[signoff.pk])
+    client.force_login(nw["neighbor"])
+    assert 'name="round" value="1"' in client.get(link).content.decode()
+    with system_access("t"):
+        services._ask_neighbors_again(nw["req"])
+        SignoffRequest.objects.filter(pk=signoff.pk).update(sent_at=timezone.now())
+    answer = {"position": "approved", "signer_name": "Nina Neighbor", "round": "1"}
+    page = client.post(link, answer).content.decode()
+    assert "The project was changed after you opened this page" in page
+    assert 'name="round" value="2"' in page and " checked>" not in page
+    with system_access("t"):
+        assert not signoff.responses.exists()
+    assert client.post(link, {**answer, "round": "2"}).status_code == 302
+    signoff.refresh_from_db()
+    assert signoff.state == SignoffState.APPROVED

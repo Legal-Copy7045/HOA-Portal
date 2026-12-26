@@ -10,7 +10,13 @@ import os
 import pytest
 
 from core.tests.test_catch_up_part36_scripts import POC, _bash, token  # noqa: F401
-from core.tests.test_cloudflare_cutover import FakeZone, _rollback, cf_apply, cutover
+from core.tests.test_cloudflare_cutover import (
+    FakeZone,
+    _rollback,
+    cf_apply,
+    cutover,
+    portal_records,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -148,6 +154,22 @@ def test_dns_stays_when_the_tunnel_cannot_be_read(token, tmp_path):
     except cf_apply.ApiError:
         code = 1
     assert code and json.dumps(fake.records, sort_keys=True) == records
+
+
+def test_dns_goes_back_when_the_tunnel_was_deleted(token, tmp_path, capsys):
+    fake, rb = FakeZone(), tmp_path / "rb.json"
+    before = portal_records(fake)
+    assert cutover(fake, "--apply", rollback=rb) == 0
+    assert portal_records(fake) != before
+
+    def without_tunnel(method, path, *args, **kw):
+        if "cfd_tunnel" in path:
+            raise cf_apply.ApiError(404, "not found")
+        return fake(method, path, *args, **kw)
+
+    assert _rollback(without_tunnel, rb) == 0
+    assert portal_records(fake) == before
+    assert "the tunnel no longer exists" in capsys.readouterr().out
 
 
 def test_another_portals_rollback_file_is_not_the_way_back(tmp_path):

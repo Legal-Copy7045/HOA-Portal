@@ -384,9 +384,11 @@ def signoff_detail(request, pk):
             "signer_name": request.POST.get("signer_name", ""),
         }
         try:
+            seen = request.POST.get("round", "")
             signoffs.respond(
                 signoff,
                 **posted,
+                seen_round=int(seen) if seen.isdecimal() and len(seen) < 6 else None,
                 channel=SignoffChannel.PORTAL,
                 actor=request.user,
                 request=request,
@@ -394,6 +396,8 @@ def signoff_detail(request, pk):
         except (signoffs.SignoffError, DocumentError) as exc:
             # Shown again with what the neighbor chose and typed.
             error = str(exc)
+            if isinstance(exc, signoffs.ProjectChanged):
+                posted["position"] = ""  # chosen for the project as it was
         else:
             messages.success(
                 request, "Thank you. Your acknowledgment has been sent to the committee."

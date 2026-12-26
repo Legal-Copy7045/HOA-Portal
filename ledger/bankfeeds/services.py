@@ -320,7 +320,8 @@ def closing_choices(balance) -> tuple[int, ...]:
     later = came - again
     unsure = later & by_file
     least = balance.balance_cents + _total(later - unsure)
-    return _with_some(least, unsure) if _total(unsure) else (least,)
+    some = any(cents for cents, _text, _check in unsure)  # two may cancel out: still unsure
+    return _with_some(least, unsure) if some else (least,)
 
 
 def _with_some(least: int, unsure: Counter) -> tuple[int, ...]:

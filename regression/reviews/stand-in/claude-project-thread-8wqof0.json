@@ -1,0 +1,37 @@
+{
+ "branch": "claude/project-thread-8wqof0",
+ "reviewed_commit": "d7278dd06f7e8c551a012e98bb4a205f73fe5ceb",
+ "reviewed_at": "2026-12-26 01:34 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Two statement-file lines that cancel out are treated as certain, so a bank balance that had only one of them is taken as the day's closing balance",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 323,
+   "outcome": "fixed",
+   "note": "Any unsure line counts, also when two cancel out (tested)."
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "An answer given on a neighbor's old page or old paper form is recorded for the changed project",
+   "file": "arc/signoffs.py",
+   "line": 814,
+   "outcome": "fixed",
+   "note": "The answer page carries its round and an old one is refused (tested); paper forms are in #773."
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The Cloudflare rollback stops with a traceback and never restores DNS when the saved tunnel is gone",
+   "file": "infra/cloudflare/apply.py",
+   "line": 1354,
+   "outcome": "fixed",
+   "note": "A deleted tunnel is named and DNS still goes back (tested)."
+  }
+ ]
+}
