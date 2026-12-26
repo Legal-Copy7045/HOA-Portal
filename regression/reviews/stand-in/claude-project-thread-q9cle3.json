@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-q9cle3",
- "reviewed_commit": "580d15bc1513dc9b431b38ff316385be13854628",
- "reviewed_at": "2026-12-26 01:01 UTC",
+ "reviewed_commit": "fea72b0f6e11632bc85d661f9b0475a52d56741c",
+ "reviewed_at": "2026-12-26 02:33 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -555,6 +555,15 @@
    "line": 225,
    "outcome": "catch-up",
    "issue": "#763"
+  },
+  {
+   "id": "SIR-1301",
+   "severity": "info",
+   "title": "The release review says a plan never asks for what a newer fee took, while its own open items say two statements still do",
+   "file": "regression/reviews/release-01900.md",
+   "line": 19,
+   "outcome": "fixed",
+   "note": "sentence narrowed"
   }
  ]
 }
