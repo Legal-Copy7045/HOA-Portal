@@ -4,6 +4,7 @@ import datetime
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
 from community import office_handover
 from community.models import Office, OfficeHolding, Role
@@ -51,7 +52,7 @@ def test_it_goes_away_after_sixty_days_or_when_the_office_ends():
     board = make_member(board=True)
     member = _officer(Office.SECRETARY, days_ago(60))
     holdings = OfficeHolding.objects.unscoped("test").filter(person=member.person)
-    today = datetime.date.today()
+    today = timezone.localdate()
     assert len(office_handover.lists_for(holdings, board)) == 1
     tomorrow = today + datetime.timedelta(days=2)
     assert office_handover.lists_for(holdings, board, tomorrow) == []
