@@ -611,6 +611,7 @@ def deliver_mail_fallback(send) -> None:
     from core.locks import lock
     from core.policy import SYSTEM
     from ledger import collection_holds, statement_send
+    from ledger.accounts import no_sale_meanwhile
     from ledger.models_auto import HoldReason
 
     with system_access("statement mailed after a failed email"):
@@ -618,19 +619,20 @@ def deliver_mail_fallback(send) -> None:
         hold = collection_holds.in_force(account.lot_id)
     if account.closed_on is None and hold is not None and hold.reason == HoldReason.BANKRUPTCY:
         return  # placed while the letter waited: no bill by itself
-    lock("ledger_statement_send", account.pk)  # two bounces at once: one letter each
-    owed = _owed_a_letter(account, send)
-    if not owed:
-        return  # a household member's email failed, or everyone has it by now
-    statement_send.send(
-        account.lot,
-        channel=statement_send.MAIL,
-        period=statement_send.fallback_period(account, send.period),
-        again=True,
-        actor=SYSTEM,
-        account=account,
-        only=owed,
-    )
+    with no_sale_meanwhile(account.lot_id):  # the locks of ``statement_send.send``, in its order
+        lock("ledger_statement_send", account.pk)  # two bounces at once: one letter each
+        owed = _owed_a_letter(account, send)
+        if not owed:
+            return  # a household member's email failed, or everyone has it by now
+        statement_send.send(
+            account.lot,
+            channel=statement_send.MAIL,
+            period=statement_send.fallback_period(account, send.period),
+            again=True,
+            actor=SYSTEM,
+            account=account,
+            only=owed,
+        )
 
 
 def _pay_url(account) -> str:

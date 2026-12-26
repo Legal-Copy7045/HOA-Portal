@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-re8pzr",
- "reviewed_commit": "1c919caf8814483b992d4d1ad2ffd858b5fad1b8",
- "reviewed_at": "2026-12-25 23:45 UTC",
+ "reviewed_commit": "325f96b3a41243b1789b04b2862305fa53f37e54",
+ "reviewed_at": "2026-12-26 00:46 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -203,6 +203,24 @@
    "outcome": "catch-up",
    "note": "low: a sale recorded in the minutes a letter waits, in a bankruptcy; a person still prints it",
    "issue": "#766"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The bounced statement's letter takes its two locks in the opposite order to Send statement: a deadlock is possible",
+   "file": "ledger/statement_email.py",
+   "line": 621,
+   "outcome": "fixed",
+   "note": "fixed right after the read"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "An approval reminder to an address the mail server refuses for good fails the job every day, and Run it again cannot fix it",
+   "file": "arc/approval_notice.py",
+   "line": 917,
+   "outcome": "fixed",
+   "note": "fixed right after the read"
   }
  ]
 }

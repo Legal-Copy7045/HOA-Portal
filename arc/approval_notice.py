@@ -880,7 +880,8 @@ def send_reminder(w: Waiting) -> int:
 
     from arc.models import ApprovalReminder
     from audit.services import record_event
-    from core.email import NOTICE, mail_about, mail_kind
+    from comms.email_backup import MESSAGE_FAULTS
+    from core.email import NOTICE, mail_about, mail_kind, smtp_refused_for_good
 
     req, decision = w.req, w.decision
     letters = Letters(req, decision)
@@ -908,8 +909,10 @@ def send_reminder(w: Waiting) -> int:
             try:
                 with mail_kind(NOTICE), mail_about(ABOUT, decision.pk):
                     sent += message.send()
-            except Exception:  # one bad address never stops the rest
-                refused += 1
+            except Exception as exc:  # one bad address never stops the rest
+                # An address refused for good is refused again: no use in another try today.
+                for_good = getattr(exc, "code", "") in MESSAGE_FAULTS or smtp_refused_for_good(exc)
+                refused += not for_good
                 logger.warning(
                     "arc.approval_reminder_email_failed", extra={"decision_id": decision.pk}
                 )

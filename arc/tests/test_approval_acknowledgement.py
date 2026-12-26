@@ -9,6 +9,7 @@ keeping its own; testers-only mail on a test system (D163)."""
 from __future__ import annotations
 
 import datetime
+import smtplib
 
 import pytest
 import time_machine
@@ -712,6 +713,9 @@ def test_l6_a_relay_outage_does_not_use_up_a_reminder(w):
         pytest.raises(RuntimeError),  # the job failed, so it runs again the same day
     ):
         an.run_reminders()
+    for_good = smtplib.SMTPRecipientsRefused({"x": (550, b"no such user")})
+    with _later(3), mock.patch("django.core.mail.EmailMessage.send", side_effect=for_good):
+        assert an.run_reminders()["reminded"] == 0  # another try today would not help
     assert not ApprovalReminder.objects.exists()
     with _later(4):
         assert an.run_reminders() == {"reminded": 1, "emailed": 1}
