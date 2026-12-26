@@ -168,6 +168,11 @@ def mail_kind(kind: str):
         _kind.reset(token)
 
 
+def said_about() -> str:
+    """Inside ``mail_about``: the record the emails are about."""
+    return _about.get() or ""
+
+
 @contextlib.contextmanager
 def mail_about(area: str, pk):
     """Mark the emails sent inside the block as being about one record (e.g.

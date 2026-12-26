@@ -446,15 +446,16 @@ def _start_bill(added, *, actor, request) -> str:
 def _start_policy(added, choice: str, *, actor, request) -> str:
     from operations import declarations
 
-    reading = hand_over(
-        added,
-        lambda file, made: declarations.upload(file, actor=actor, request=request, made=made),
-        actor=actor,
-        request=request,
-    )
-    if choice != "new":  # kept, so going on with it later opens the same form
-        reading.renews_id = int(choice)
-        reading.save(update_fields=["renews_id"])
+    def start(file, made):
+        def keep(reading):
+            if choice != "new":  # kept, so going on with it later opens the same form
+                reading.renews_id = int(choice)
+                reading.save(update_fields=["renews_id"])
+            made(reading)
+
+        return declarations.upload(file, actor=actor, request=request, made=keep)
+
+    reading = hand_over(added, start, actor=actor, request=request)
     return declarations.form_url(reading)
 
 
