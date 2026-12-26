@@ -209,8 +209,8 @@
    "id": "SIR-602",
    "severity": "low",
    "title": "A vote record lists two signatures for a merged director beside a count of one",
-   "file": "governance/agenda.py",
-   "line": 2053,
+   "file": "governance/vote_record.py",
+   "line": 285,
    "outcome": "fixed",
    "note": "The record lists each director once when merged records counted once (tested)."
   }
