@@ -114,6 +114,17 @@ def test_what_the_board_set_for_notices_still_holds_for_announcements():
     assert ar.value(owner_comms.RULE, ar.APPROVERS) == ar.TWO
 
 
+def test_a_preset_gives_announcements_their_own_value(w):  # noqa: F811
+    """Also when they already had it, borrowed from the notices' rule the preset changes."""
+    make_member(board=True)
+    ar._record(owner_comms.RULE, ar.APPROVERS, ar.ONE, actor=None, how="test")
+    ar.forget()
+    ar.apply_preset(ar.MEDIUM, actor=w["board"], request=fresh(w["board"]))
+    ar.forget()
+    assert ar.value(owner_comms.RULE, ar.APPROVERS) == ar.OTHER
+    assert ar.value(owner_comms.ANNOUNCEMENT_RULE, ar.APPROVERS) == ar.ONE
+
+
 def test_a_pre_launch_send_keeps_two_others(client, production, w):  # noqa: F811
     client.force_login(w["board"])
     data = {k: v for k, v in FORM.items() if k != "also_mail"} | {"prelaunch": "on"}

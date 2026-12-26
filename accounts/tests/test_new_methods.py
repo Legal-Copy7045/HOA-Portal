@@ -415,6 +415,27 @@ def test_the_not_me_link_of_a_removed_method_signs_everyone_out(client, fake, fe
     assert client.post(alone).status_code == 404
 
 
+def test_the_earlier_not_me_link_works_after_the_later_one(client, fake, feature_on):
+    """Two new methods, the newer email answered first: the older one's link still removes it."""
+    owner = _phone_owner_signed_in(client)
+    links = []
+    for kind in ("totp", "webauthn"):
+        new_methods.hold(owner, Authenticator.objects.create(user=owner, type=kind, data={}))
+        row = _held(owner).order_by("-pk").first()
+        if kind == "totp":  # five minutes before the passkey
+            earlier = timezone.now() - datetime.timedelta(minutes=5)
+            _held(owner).filter(pk=row.pk).update(created_at=earlier)
+            Authenticator.objects.filter(pk=row.authenticator_id).update(created_at=earlier)
+            row.refresh_from_db()
+        link = new_methods.not_me_url(row).split("://", 1)[1]
+        links.append(link[link.index("/") :])
+    assert client.post(links[1]).status_code == 200
+    assert [a.type for a in Authenticator.objects.filter(user=owner)] == ["totp"]
+    assert client.post(links[0]).status_code == 200
+    assert not Authenticator.objects.filter(user=owner).exists()
+    assert client.post(links[0]).status_code == 404
+
+
 def test_a_removed_method_vouches_for_nothing(client, fake, feature_on, rf):
     """SIR-101: use a new passkey, remove it, add another: that one is held (and
     told) too, and the first link takes one without a hold as well."""

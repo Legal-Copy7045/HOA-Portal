@@ -1342,6 +1342,17 @@ def _row(key: str, setting: str):
     return rows.get((key, setting)) or rows.get((REGISTRY[key].follows, setting))
 
 
+def _moves_along(key: str, setting: str, level: str | None) -> bool:
+    """Applying the level would change this row only because the row it was split from
+    changes: its own value has to be recorded, also when it is the one in force."""
+    parent = REGISTRY[key].follows
+    if level is None or not parent or (key, setting) in _rows():
+        return False
+    return (parent, setting) in _rows() and not same(
+        parent, setting, preset(parent, setting, level)
+    )
+
+
 def value(key: str, setting: str):
     """The value in force: the newest recorded change, else the level's
     default. A threshold is the governing rule's value (recorded or preset)."""
@@ -2190,7 +2201,7 @@ def change(
     cleaned = []
     for key, setting, raw in changes:
         new = clean(key, setting, raw)
-        if same(key, setting, new):
+        if same(key, setting, new) and not _moves_along(key, setting, _preset_level):
             continue
         cleaned.append((key, setting, new))
     if not cleaned:
@@ -2331,7 +2342,7 @@ def apply_preset(level: str, *, actor, request=None):
             target = preset(e.key, setting, level)
             if setting == THRESHOLD and target is None:
                 continue
-            if not same(e.key, setting, target):
+            if not same(e.key, setting, target) or _moves_along(e.key, setting, level):
                 changes.append((e.key, setting, target))
     if not changes:
         raise ApprovalRuleError("Every rule already has these values.")

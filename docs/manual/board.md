@@ -355,7 +355,7 @@ Every action that needs more than one person or a waiting period is listed by ar
 
 **Write-offs and the board agenda.** A proposed write-off is also suggested for the next board meeting (Agenda step, "Write-offs waiting for approval"), privately in the executive session, and its page has **Put on the board agenda**. It still needs only one board member other than the proposer: approve it on its page, or adopt it at the meeting, where the board member recording the outcome approves it (unless they proposed it or voted against it).
 
-**Making a rule stricter** takes effect at once. **Making one looser** is proposed, like lowering the security level: you confirm it's you, then 24 hours' notice during which any board member may cancel it ("Loosen an approval rule" is itself a rule). A sysadmin may propose a looser rule; a board member must agree. **Apply a preset** sets every rule to High, Medium or Low the same way.
+**Making a rule stricter** takes effect at once. **Making one looser** is proposed, like lowering the security level: you confirm it's you, then 24 hours' notice (7 days at the High level) during which any board member may cancel it ("Loosen an approval rule" is itself a rule). A sysadmin may propose a looser rule; a board member must agree. **Apply a preset** sets every rule to High, Medium or Low the same way.
 
 The one rule that cannot change: nobody approves their own matter, payment or reset (the sole board member excepted, but never for their own expense claims). An expense claim of someone you own a home together with goes to another board member too, as long as another one can take the step.
 
