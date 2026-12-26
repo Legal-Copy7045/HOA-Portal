@@ -84,6 +84,9 @@ def test_the_next_balance_says_whether_a_files_line_was_in_it(w, tuesday, monday
     assert services.feed_balance(w["conn"], MONDAY) == monday
     # A balance neither answer explains is still reported.
     assert bool(anomalies._bank_balances(MONDAY - DAY)) is (monday is None)
+    # The day before is held against the same answer: at 1000 the deposit explains nothing.
+    _sync_balance(w, MONDAY - DAY, 1000)
+    assert bool(anomalies._bank_balances(MONDAY - DAY)) is (monday != 1500)
 
 
 def test_the_lines_between_are_taken_off_the_next_balance(w):  # noqa: F811

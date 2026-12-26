@@ -737,7 +737,7 @@ def _split_claims(since, names) -> list[Found]:
 def _bank_balances(since) -> list[Found]:
     from django.db.models import Sum
 
-    from ledger.bankfeeds.services import closing_choices, live_balances, live_lines
+    from ledger.bankfeeds.services import closing_cents, closing_choices, live_balances, live_lines
     from ledger.models import BankConnection
 
     out = []
@@ -747,6 +747,12 @@ def _bank_balances(since) -> list[Found]:
         for b in live_balances().filter(connection=conn).order_by("as_of", "recorded_at", "id"):
             latest[b.as_of] = b
         days = sorted(latest)
+        # A day can have several answers (a line only a statement file brought) until the
+        # next balance says which: then that one, for the days before and after alike.
+        answers = {}
+        for day, b in latest.items():
+            closing = closing_cents(b)
+            answers[day] = closing_choices(b) if closing is None else (closing,)
         for prev, cur in itertools.pairwise(days):
             if cur < since:
                 continue
@@ -756,11 +762,7 @@ def _bank_balances(since) -> list[Found]:
                 .aggregate(s=Sum("amount_cents"))["s"]
                 or 0
             )
-            # A day can have two answers (a line only a statement file brought): any that
-            # fits explains the balance.
-            moves = [
-                b - a for b in closing_choices(latest[cur]) for a in closing_choices(latest[prev])
-            ]
+            moves = [b - a for b in answers[cur] for a in answers[prev]]  # any that fits
             moved = moves[-1]
             if lines not in moves:
                 out.append(
