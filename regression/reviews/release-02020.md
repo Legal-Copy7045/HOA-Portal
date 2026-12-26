@@ -14,6 +14,8 @@ Diff-scoped security review (bugs, the line-level logic pass, claims, exposure) 
 
 A second look at these fixes, on its own by a fresh reviewer, found 1 medium and 5 small points: where the board lets one member finish after some days, those days let a writer agree a letter to themselves. That is closed too. Whether an approval sends or publishes is now decided under the lock, so two members who approve at the same moment never send a notice, or publish minutes, unasked.
 
+A third look, at the last small edits only, found 1 low point (a missing test, added) and 1 note (#788).
+
 ## Left
 
 - Low points: #788. Claim CLM-006 still names two approvals of a pre-launch send; the owner decided on one (D-ASK), and the wording follows with the next release.
