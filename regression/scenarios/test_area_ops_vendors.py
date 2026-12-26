@@ -121,6 +121,7 @@ OUTCOMES: dict[str, dict[str, str]] = {
     "ops.server_tasks": _decide(("sysadmin",)),
     # The board confirms the envelope and never prints (asserted in its scenario).
     "ops.emergency_sheet": _decide((*BOARD, "sysadmin")),
+    "ops.failed_work": _decide((*BOARD, "sysadmin")),
     "ops.provider_tests": _decide(("sysadmin",)),
     # Declaring and working an incident: board and sysadmin; the auditor reads only.
     "ops.incidents": _decide((*BOARD, "sysadmin", "auditor")),
@@ -1337,6 +1338,41 @@ def test_nobody_else_sees_prints_or_confirms_the_emergency_sheet(world, as_, eff
     )
     assert _sheets() == ([sheet], [])
     assert effects.audit("system.emergency_sheet_printed") == []
+
+
+def _failed_backup():
+    from core.models import FailedWork
+
+    now = timezone.now()
+    return FailedWork.objects.create(
+        source="server", key="backup", name="backup", state="open", first_at=now, last_at=now
+    )
+
+
+@pytest.mark.scenario("ops.failed_work")
+@pytest.mark.parametrize("who", allowed("ops.failed_work"))
+def test_the_board_and_sysadmin_deal_with_failed_work(world, as_, effects, who):
+    row, url = _failed_backup(), reverse("failed_work")
+    effects.mark()
+    page = as_(who).get(url).content.decode()
+    assert "not in a backup yet" in page and "Run it again" in page
+    as_(who).post(url, {"row": row.pk, "do": "close"})
+    row.refresh_from_db()
+    assert (row.state, row.ended_by_id) == ("closed", world.user(who).pk)
+    [event] = effects.audit("system.failed_work_closed")
+    assert event.metadata == {"source": "server", "work": "backup"}
+
+
+@pytest.mark.scenario("ops.failed_work")
+@pytest.mark.parametrize("who", refused("ops.failed_work"))
+def test_nobody_else_sees_or_runs_failed_work(world, as_, effects, who):
+    row, url = _failed_backup(), reverse("failed_work")
+    client = as_(who)
+    effects.mark()
+    expect_refused(client.get(url), "ops.failed_work", who)
+    expect_refused(client.post(url, {"row": row.pk, "do": "close"}), "ops.failed_work", who)
+    row.refresh_from_db()
+    assert row.state == "open" and effects.audit("system.failed_work_closed") == []
 
 
 @pytest.mark.scenario("ops.server_tasks")

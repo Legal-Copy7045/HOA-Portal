@@ -454,6 +454,8 @@ MEMBER_READS = {
                 "system.view_tasks",
                 # The emergency sheet is in its envelope (D-EMERGENCY-SHEET), with the board
                 "system.confirm_emergency_sheet",
+                # Failed work, with the board (D-FAILED-WORK)
+                "failed_work.handle",
                 # Keys and connections (D93)
                 "system.manage_keys",
                 # Configuration export, with service keys only for the sysadmin (D-CONFIG)

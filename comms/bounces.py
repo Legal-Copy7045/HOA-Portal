@@ -556,8 +556,9 @@ def record(parsed: list[Parsed], *, known=None, now=None) -> tuple[int, int]:
             continue
         person_id, full = _match(p, known)
         notice = p.kind in BLOCKING_BOUNCES and p.mail_kind == "notice"
-        about = _about_of(p) if notice else ""
-        people = _emailed_people(full, about) if about else []
+        statement = p.kind == "hard" and p.mail_kind == "statement"
+        about = _about_of(p) if notice or statement else ""
+        people = _emailed_people(full, about) if notice and about else []
         if people and person_id not in people:
             person_id = people[0]
         try:
@@ -572,6 +573,10 @@ def record(parsed: list[Parsed], *, known=None, now=None) -> tuple[int, int]:
                     received_at=now or timezone.now(),
                     dedupe=p.dedupe,
                 )
+                if statement and about:  # with the bounce, or neither: it is read once
+                    from ledger.services import statement_bounced
+
+                    statement_bounced(about)
         except IntegrityError:  # read before (the same bounce again)
             continue
         recorded += 1

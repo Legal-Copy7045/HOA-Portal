@@ -2488,6 +2488,12 @@ _SPECS = [
     ),
     # D42: one per account and month; counts only, never addresses.
     _spec(
+        "ledger.statement_email_given_up",
+        "Monthly statement could not be emailed to a home",
+        "account_id",
+        "period",
+    ),
+    _spec(
         "ledger.statement_emailed",
         "Monthly statement emailed",
         "account_id",
@@ -3610,6 +3616,9 @@ _SPECS = [
     ),
     _spec("system.emergency_sheet_stored", "Emergency access sheet put in its envelope", "sheet"),
     _spec("system.emergency_sheet_checked", "Emergency access sheet checked, still right", "sheet"),
+    # D-FAILED-WORK: which work, by its name in core.failed_work_kinds; never its arguments.
+    _spec("system.failed_work_again", "Failed work run again", "source", "work"),
+    _spec("system.failed_work_closed", "Failed work dealt with another way", "source", "work"),
     # D137: the disaster recovery test's result (outcome, step, times; never a value).
     _spec(
         "system.dr_test_recorded",

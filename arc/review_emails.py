@@ -227,7 +227,7 @@ def run_reminders(today: datetime.date | None = None) -> int:
     from arc.models import ArcRequest, ArcState
 
     today = today or timezone.localdate()
-    sent = 0
+    sent = failed = 0
     with system_access("ARC review deadline reminders"):
         for req in (
             ArcRequest.objects.filter(
@@ -242,6 +242,9 @@ def run_reminders(today: datetime.date | None = None) -> int:
                 sent += _remind(req, today)
             except Exception:
                 logger.exception("arc.review_reminder_failed", extra={"request_id": req.pk})
+                failed += 1
+    if failed:  # run again for these only (D-FAILED-WORK)
+        raise RuntimeError(f"{failed} review reminder(s) failed")
     return sent
 
 

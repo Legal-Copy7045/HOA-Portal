@@ -440,6 +440,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # prints it (system.run_task); a sysadmin or a board member, whoever is at
     # the envelope, confirms that it is there and still right.
     "system.confirm_emergency_sheet": frozenset({BOARD, SYSADMIN}),
+    # Failed work (D-FAILED-WORK): see what the portal could not finish by itself,
+    # run it again or take it off the list. Running again allows nothing new.
+    "failed_work.handle": frozenset({BOARD, SYSADMIN}),
     # --- Keys and connections (D93) ---
     # Entering, testing and removing third-party service keys: sysadmins only
     # (after a fresh passkey or authenticator check). Stripe and SimpleFIN

@@ -1,0 +1,208 @@
+{
+ "branch": "claude/project-thread-tqtkso",
+ "reviewed_commit": "8346de6e8063d78267686442b47c3afaa10e8613",
+ "reviewed_at": "2026-12-25 07:36 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A failing scheduled backup is retried for ever and never becomes 'Needs someone'",
+   "file": "core/failed_work.py",
+   "line": 267,
+   "outcome": "fixed",
+   "note": "a new failure of a server task keeps its tries; blocked over 3 hours is told"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A job that was running when the backup was taken runs again by itself a day after a restore",
+   "file": "core/failed_work.py",
+   "line": 272,
+   "outcome": "fixed",
+   "note": "after a restore everything waits for a person at once, with its button"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "For a day after a restore, new failures are neither run again, nor told to the board, nor given a button",
+   "file": "core/failed_work.py",
+   "line": 272,
+   "outcome": "fixed",
+   "note": "after a restore everything waits for a person at once, with its button"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "medium",
+   "title": "The automatic second try of an AI letter draft overwrites what the board wrote meanwhile",
+   "file": "core/failed_work_kinds.py",
+   "line": 422,
+   "outcome": "fixed",
+   "note": "a person asks for the draft again"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "medium",
+   "title": "A month whose statement emails were refused still counts as sent, so it is never retried or reported",
+   "file": "ledger/statement_email.py",
+   "line": 436,
+   "outcome": "fixed",
+   "note": "homes whose every statement email was refused are told to the board once"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "A working-day job missed on a Friday is never started late",
+   "file": "core/failed_work.py",
+   "line": 418,
+   "outcome": "fixed",
+   "note": "compared with the gap before the missed run"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "Some jobs listed as 'tried again' hide their own failures, so they are never tried again or reported",
+   "file": "core/failed_work_kinds.py",
+   "line": 86,
+   "outcome": "fixed",
+   "note": "these jobs end as failed when a part failed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A scheduled backup that keeps failing is asked for again for ever, and the board is never told",
+   "file": "core/failed_work.py",
+   "line": 267,
+   "outcome": "fixed",
+   "note": "a new failure of a server task keeps its tries; blocked over 3 hours is told"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The automatic second try of the letter draft writes over text the board typed meanwhile",
+   "file": "core/failed_work_kinds.py",
+   "line": 422,
+   "outcome": "fixed",
+   "note": "a person asks for the draft again"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A mail service outage still ends the statement run as succeeded, so nothing is sent again and nobody is told",
+   "file": "ledger/statement_email.py",
+   "line": 330,
+   "outcome": "fixed",
+   "note": "homes whose every statement email was refused are told to the board once"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A reminder job run again by the sweep skips the digest lines of board members, then marks the reminder as given",
+   "file": "core/failed_work_kinds.py",
+   "line": 389,
+   "outcome": "fixed",
+   "note": "a try is a new job with the same arguments"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A job that fails in the day after a restore waits in 'trying' for up to 24 hours: no item, no email, no button",
+   "file": "core/failed_work.py",
+   "line": 272,
+   "outcome": "fixed",
+   "note": "after a restore everything waits for a person at once, with its button"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A page run whose second try ends with a reason in words stays 'trying' and its person never hears",
+   "file": "core/failed_work.py",
+   "line": 481,
+   "outcome": "fixed",
+   "note": "goes to its person"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A run marked 'never resume after a restart' is started again at once after a restart",
+   "file": "core/failed_work_kinds.py",
+   "line": 427,
+   "outcome": "fixed",
+   "note": "left to a person; guard test"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A missed Friday run of a working-days job is never started late",
+   "file": "core/failed_work.py",
+   "line": 418,
+   "outcome": "fixed",
+   "note": "compared with the gap before the missed run"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Owner notices and opening statements run again by the portal can be emailed at night",
+   "file": "core/failed_work_kinds.py",
+   "line": 410,
+   "outcome": "fixed",
+   "note": "daytime only; guard test"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "After two weeks an open item still says 'Press Run it again' but has no button",
+   "file": "core/failed_work.py",
+   "line": 678,
+   "outcome": "fixed",
+   "note": "the step says to do it from its page"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A job that worked on a later try stays 'failed' in the activity log",
+   "file": "audit/background.py",
+   "line": 74,
+   "outcome": "fixed",
+   "note": "a try is a new job with the same arguments"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Some jobs listed as reported and run again never end as failed",
+   "file": "core/failed_work_kinds.py",
+   "line": 379,
+   "outcome": "fixed",
+   "note": "these jobs end as failed when a part failed"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A rerun of the weekly summary sends people who already have theirs a second one",
+   "file": "comms/notify.py",
+   "line": 454,
+   "outcome": "fixed",
+   "note": "only updates from before the run's time"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Production's failed work reaches the test portal's board list and email",
+   "file": "core/maskcopy_fields.py",
+   "line": 1675,
+   "outcome": "fixed",
+   "note": "table left out of the test copy"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "MAN-1660 can't be completed as written",
+   "file": "regression/manual.yaml",
+   "line": 2750,
+   "outcome": "fixed",
+   "note": "rewritten"
+  }
+ ]
+}

@@ -163,6 +163,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Back up now, Backup schedule, Restore drill, Check the off-site lock | System administration | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#81-backups) |
 | Restore from a backup | System administration → Restore from a backup… | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#82-restore-from-a-backup-d98) |
 | Disaster recovery test | System administration → Disaster recovery test… | core (quarterly run: wizard Server warnings) | sysadmins; board told | [sysadmin-setup](sysadmin-setup.md#83-disaster-recovery-test-d137) |
+| Failed work (what the portal could not finish by itself) | My items, or search for Failed work | core | the board and sysadmins run it again or mark it dealt with | [board](board.md#when-something-did-not-finish-d-failed-work) |
 | Emergency sheet (the printed way back in) | System administration → Backups and recovery → Emergency sheet | core | sysadmins type in where things are kept and print; sysadmins and the board confirm it is in the envelope | [sysadmin-setup](sysadmin-setup.md#841-emergency-sheet) |
 | Recovery kit, Restore from a recovery kit | System administration → Recovery kit | core | sysadmins; a second board member approves | [sysadmin-setup](sysadmin-setup.md#84-recovery-kit) |
 | File store move | System administration → File store | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#85-file-store) |

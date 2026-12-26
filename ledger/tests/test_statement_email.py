@@ -322,6 +322,33 @@ def test_one_bad_address_never_stops_the_rest(w, mailoutbox, monkeypatch):
     assert mailoutbox[0].to[0] in {w["owner"].email, authorized.email}
 
 
+def test_a_statement_that_failed_ends_the_run_as_failed_and_only_it_is_sent_again(
+    w, mailoutbox, monkeypatch
+):
+    """D-FAILED-WORK: the run goes on past one home, then ends as failed so that it is run
+    again; the homes that have theirs get nothing twice."""
+    from ledger.tasks import send_statement_emails
+
+    make_member(lots=[LotFactory()])
+    real, broken = statement_email.send_for_account, [w["account"].pk]
+
+    def flaky(account, **kw):
+        if account.pk in broken:
+            raise OSError("no file store")
+        return real(account, **kw)
+
+    monkeypatch.setattr(statement_email, "send_for_account", flaky)
+    with pytest.raises(RuntimeError, match="1 part"):
+        send_statement_emails(YEAR, MONTH)
+    before = len(mailoutbox)
+    assert w["owner"].email not in [a for m in mailoutbox for a in m.to]
+    broken.clear()
+    send_statement_emails(YEAR, MONTH)
+    new = mailoutbox[before:]
+    assert w["owner"].email in [a for m in new for a in m.to]
+    assert not {a for m in new for a in m.to} & {a for m in mailoutbox[:before] for a in m.to}
+
+
 # --- 0.86.0 release review B1: the footer follows the one delivery choice ---------------
 
 

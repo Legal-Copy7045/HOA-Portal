@@ -15,6 +15,7 @@ import datetime
 import email
 import json
 import logging
+from unittest import mock
 
 import pytest
 from django.core import mail
@@ -609,6 +610,18 @@ def test_a_bad_message_never_blocks_the_rest(fake, owner, monkeypatch):
     assert result["state"] == "ok" and result["hard"] == 1 and result["skipped"] == 1
     assert [m["ReceiptHandle"] for m in fake.queue] == [stuck]  # comes back later
     assert seen == ["delivered", "hard"]
+
+
+def test_a_bounce_that_could_not_be_taken_in_is_read_again(fake, owner, monkeypatch):
+    fake.report(_bounce(_send(fake), OWNER_EMAIL))
+    real = bounces.record
+    monkeypatch.setattr(delivery, "QUEUE_BATCHES", 1)
+    monkeypatch.setattr(bounces, "record", mock.Mock(side_effect=RuntimeError("hiccup")))
+    delivery.pull()
+    with system_access("test"):
+        assert len(fake.queue) == 1 and not EmailDelivery.objects.exists()
+    monkeypatch.setattr(bounces, "record", real)
+    assert delivery.pull()["hard"] == 1 and fake.queue == []
 
 
 def test_a_failed_read_shows_in_health_and_keeps_the_reports(fake, owner):

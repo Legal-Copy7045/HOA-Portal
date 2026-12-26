@@ -619,7 +619,11 @@ def test_reconciliation_catches_money_that_never_reached_stripe(
 
     (health,) = [r for r in run_checks() if r.key == "payments"]
     assert not health.ok
-    assert any("do not match Stripe" in m.subject for m in mail.outbox)
+    told = [m for m in mail.outbox if "do not match Stripe" in m.subject]
+    assert told
+    with django_capture_on_commit_callbacks(execute=True):  # the day's job ran again
+        sync.reconcile(now=run.ran_at + datetime.timedelta(seconds=1))
+    assert [m for m in mail.outbox if "do not match Stripe" in m.subject] == told
     client.force_login(w["board"])  # no treasurer recorded: the whole board sees it
     assert "Stripe records do not match" in client.get(reverse("my_items")).content.decode()
 

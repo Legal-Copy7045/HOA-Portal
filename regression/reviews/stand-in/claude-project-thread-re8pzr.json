@@ -1,0 +1,226 @@
+{
+ "branch": "claude/project-thread-re8pzr",
+ "reviewed_commit": "3b1cf8d26ed1bdc679d4619c4ad48f11c0672a40",
+ "reviewed_at": "2026-12-26 04:23 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "\"Dealt with\" on a single job that was run again brings it back in five minutes, and the portal sends it again",
+   "file": "core/failed_work.py",
+   "line": 359,
+   "outcome": "fixed",
+   "note": "in the review fixes of 0.192.0"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "The first sweep after the upgrade runs again every job that was ever cut off, however old",
+   "file": "core/failed_work.py",
+   "line": 306,
+   "outcome": "fixed",
+   "note": "in the review fixes of 0.192.0"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "send_invitation is listed as safe to repeat, but each run sends again and kills the last link",
+   "file": "core/failed_work_kinds.py",
+   "line": 66,
+   "outcome": "catch-up",
+   "note": "low: rare, and nothing is sent wrong or shown to anyone else",
+   "issue": "#766"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "A bounced statement never becomes a letter when a co-owner with the same address has no contact profile",
+   "file": "ledger/statement_email.py",
+   "line": 574,
+   "outcome": "fixed",
+   "note": "in the review fixes of 0.192.0"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "A re-run adds the same line to a board member's digest again",
+   "file": "core/failed_work.py",
+   "line": 612,
+   "outcome": "catch-up",
+   "note": "low: rare, and nothing is sent wrong or shown to anyone else",
+   "issue": "#766"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "A home whose statement was cut off between its marker and its email is never sent, and the job is reported as recovered",
+   "file": "ledger/statement_email.py",
+   "line": 410,
+   "outcome": "catch-up",
+   "note": "low: rare, and nothing is sent wrong or shown to anyone else",
+   "issue": "#766"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "low",
+   "title": "The item about refused statements never says how many homes",
+   "file": "core/failed_work_kinds.py",
+   "line": 557,
+   "outcome": "fixed",
+   "note": "in the review fixes of 0.192.0"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "A bounced statement gets no letter when a co-owner sharing the address has no contact profile",
+   "file": "ledger/statement_email.py",
+   "line": 574,
+   "outcome": "fixed",
+   "note": "in the review fixes of 0.192.0"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "A bounce prepares a statement letter for a home put on a bankruptcy hold since the email",
+   "file": "ledger/statement_again.py",
+   "line": 277,
+   "outcome": "fixed",
+   "note": "in the review fixes of 0.192.0"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "After a restore the page still promises that nothing is sent twice",
+   "file": "core/failed_work.py",
+   "line": 739,
+   "outcome": "fixed",
+   "note": "in the review fixes of 0.192.0"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Dealt with silences a health check that is still failing until it has first passed",
+   "file": "core/failed_work.py",
+   "line": 267,
+   "outcome": "catch-up",
+   "note": "low: rare, and nothing is sent wrong or shown to anyone else",
+   "issue": "#766"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "'Dealt with' does not stick for a one-off job the portal had already retried",
+   "file": "core/failed_work.py",
+   "line": 370,
+   "outcome": "fixed",
+   "note": "in the review fixes of 0.192.0"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A bounced statement's letter crashes when a co-owner shares the address and has no contact profile",
+   "file": "ledger/statement_email.py",
+   "line": 574,
+   "outcome": "fixed",
+   "note": "in the review fixes of 0.192.0"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "One payment that can't be checked makes the board get the 'records do not match Stripe' email up to four times a day",
+   "file": "payments/tasks.py",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "in the review fixes of 0.192.0"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A failed-work retry adds second digest lines and phone notifications to board notices",
+   "file": "core/failed_work.py",
+   "line": 613,
+   "outcome": "catch-up",
+   "note": "low: rare, and nothing is sent wrong or shown to anyone else",
+   "issue": "#766"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The board's item on unreachable homes never gives the number, and homes added later are not announced",
+   "file": "core/failed_work_kinds.py",
+   "line": 556,
+   "outcome": "fixed",
+   "note": "in the review fixes of 0.192.0"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A home whose refused address was corrected gets no statement and the board is not told",
+   "file": "ledger/statement_again.py",
+   "line": 131,
+   "outcome": "catch-up",
+   "note": "low: rare, and nothing is sent wrong or shown to anyone else",
+   "issue": "#766"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A rerun of the month's statements skips a home whose first try broke off, and reports success",
+   "file": "ledger/statement_email.py",
+   "line": 415,
+   "outcome": "catch-up",
+   "note": "low: rare, and nothing is sent wrong or shown to anyone else",
+   "issue": "#766"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Reviewers' deadline reminders still hide their failures",
+   "file": "arc/review_emails.py",
+   "line": 244,
+   "outcome": "fixed",
+   "note": "in the review fixes of 0.192.0"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A statement letter still waiting to be made ignores a bankruptcy hold placed meanwhile",
+   "file": "ledger/statement_email.py",
+   "line": 602,
+   "outcome": "fixed",
+   "note": "deliver_mail_fallback stops for a bankruptcy hold",
+   "issue": "#766"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The waiting statement letter still ignores a bankruptcy hold when the home has a sale date recorded",
+   "file": "ledger/statement_email.py",
+   "line": 618,
+   "outcome": "catch-up",
+   "note": "low: a sale recorded in the minutes a letter waits, in a bankruptcy; a person still prints it",
+   "issue": "#766"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The bounced statement's letter takes its two locks in the opposite order to Send statement: a deadlock is possible",
+   "file": "ledger/statement_email.py",
+   "line": 621,
+   "outcome": "fixed",
+   "note": "fixed right after the read"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "An approval reminder to an address the mail server refuses for good fails the job every day, and Run it again cannot fix it",
+   "file": "arc/approval_notice.py",
+   "line": 917,
+   "outcome": "fixed",
+   "note": "fixed right after the read"
+  }
+ ]
+}

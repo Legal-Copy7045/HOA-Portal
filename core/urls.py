@@ -10,6 +10,7 @@ from core import (
     activity_views,
     appearance_views,
     demo_mode,
+    failed_work_views,
     hub_views,
     preview,
     resume_views,
@@ -117,6 +118,8 @@ urlpatterns = [
         ops_views.recovery_kit_restore,
         name="recovery_kit_restore",
     ),
+    # D-FAILED-WORK: what the portal could not finish by itself.
+    path("ops/failed-work/", failed_work_views.failed_work, name="failed_work"),
     # D-EMERGENCY-SHEET: the printed way back in, and whether the paper is still right.
     path("ops/emergency-sheet/", ops_views.emergency_sheet, name="emergency_sheet"),
     path(

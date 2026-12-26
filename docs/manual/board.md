@@ -357,6 +357,19 @@ Every action that needs more than one person or a waiting period is listed by ar
 
 The one rule that cannot change: nobody approves their own matter, payment or reset (the sole board member excepted, but never for their own expense claims). An expense claim of someone you own a home together with goes to another board member too, as long as another one can take the step.
 
+## When something did not finish (D-FAILED-WORK)
+
+The portal does a lot by itself: reminders, statements, late fees, automatic payments, backups. When one of these fails, it tries again by itself, and starts a run it missed because the server was off. Most of the time you see nothing.
+
+What it can't fix alone becomes an item in **My items**, and the board gets one email that says what it means and what to do. Open the item to see the **Failed work** page:
+
+- **Run it again** repeats it. Whatever was already sent or charged is skipped, so nobody pays or hears twice. After a restore from a backup, first check what was sent after that backup: the portal no longer knows of it and would send it again. It needs one person and no second approval.
+- Some things have no button, because people could get them twice, such as a committee's announcement. The page says what to check instead.
+- **Dealt with** takes it off the list when you took care of it another way. If it fails again, it comes back.
+- **The last two weeks** lists what the portal repaired by itself.
+
+For a day after the portal was restored from a backup, it runs nothing again by itself, because it may have forgotten what it sent after that backup. Look first, then press. The button works once the automatic jobs have resumed.
+
 ## Compare portals (D-COMPARE)
 
 **Where:** Settings → Compare portals (a sysadmin opens it from Keys and connections). It shows what is set differently on another portal, such as the test one. It changes nothing on either, and the two portals never connect to each other.

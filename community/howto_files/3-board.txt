@@ -588,3 +588,14 @@ words: automatic automatically acknowledge records request received reply answer
 1. Open [[Automations]] and find Answer routine owner requests at once.
 2. Propose it. Another board member approves it.
 3. The owner is then told at once that the request arrived, with documents about it that they may already open. The request stays open until you answer it, by the same date.
+
+### Run something again that did not finish
+for: failed_work.handle
+page: failed_work
+words: failed did not finish run again retry recover job error stopped statements reminders late fees not sent
+1. Open [[My items]] and choose the item that says something did not finish. The list is also found by searching for Failed work.
+2. Read what it means and what to do.
+3. Choose [[Run it again]]. Whatever was already sent or charged is skipped.
+4. If you took care of it another way, choose [[Dealt with]].
+After a restore from a backup, first check what was sent after that backup: the portal no longer knows of it and would send it again.
+The portal tries again by itself first, so most of the time you never see anything.

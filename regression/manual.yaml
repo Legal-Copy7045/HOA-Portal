@@ -2769,3 +2769,7 @@
   check: "Print an invitation letter for a made-up owner who has lived here for a year: page 1 is 'First letter for owners already here' (or your own welcome letter if you saved only that one) with one QR code in the whole letter, on page 2, and it opens the activation page. Print one for a home with a tenant on record: the portal asks for the owner's mailing address first (MAN-1661)."
   steps: "Test site with printed invitation letters on; a board login; a printer and a phone."
   last: "not done yet"
+- key: "Failed work after a real restart"
+  check: "On the test site, as sysadmin, choose Stop on the portal's worker (or shut the test server down) before a daily job that isn't paused there, such as Expired cache clean-up at 3:26 AM or Emergency sheet reminder at 9:19 AM, and start it again at least 20 minutes after its time. Within half an hour the job has run late: Failed work lists it under The last two weeks as ran late, and nobody got an email about it. Then enter a wrong password for the outgoing email service, and post an announcement by email to all owners: after two to three hours My items shows that the portal can't send email, and Failed work says what to do. Enter the right password: the announcement goes by itself to the owners who missed it, once each, and the item leaves My items (MAN-1700)."
+  steps: "Test site; a sysadmin login and a board login."
+  last: "not done yet"

@@ -1,3 +1,4 @@
+import datetime
 import logging
 
 from django.conf import settings
@@ -113,7 +114,7 @@ def weekly_digest(timestamp: int) -> int:
     if environment.paused("weekly_digest"):  # the test box (D132)
         return 0
 
-    return send_digests()
+    return send_digests(until=datetime.datetime.fromtimestamp(timestamp, datetime.UTC))
 
 
 @schedule.local("5 7 * * *")  # each morning (community time) (D133)

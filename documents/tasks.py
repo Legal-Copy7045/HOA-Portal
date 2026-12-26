@@ -77,7 +77,9 @@ def esign_daily(timestamp: int) -> int:
     esign_place.purge()  # also while the feature is off
     if not enabled("esign"):
         return 0
-    return esign.complete_due() + esign.standing_sweep() + esign.send_reminders()
+    from core.failed_work import run_all
+
+    return sum(run_all((esign.complete_due, esign.standing_sweep, esign.send_reminders)))
 
 
 @app.task(queue="default")

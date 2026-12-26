@@ -193,7 +193,7 @@ _RESET = {
         AIPlanWarning
         AIKeyPlan DashboardVisit PortalPresence HostTaskDecision DrTest EmergencySheet
         EmergencySheetEvent EmergencySheetAnswer
-        BackgroundRun AIUsage AIUsageNotice ServiceBill ServiceBillRead
+        BackgroundRun FailedWork AIUsage AIUsageNotice ServiceBill ServiceBillRead
         ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification
     """,
     "accounts": """

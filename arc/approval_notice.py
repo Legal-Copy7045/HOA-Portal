@@ -880,12 +880,13 @@ def send_reminder(w: Waiting) -> int:
 
     from arc.models import ApprovalReminder
     from audit.services import record_event
-    from core.email import NOTICE, mail_about, mail_kind
+    from comms.email_backup import MESSAGE_FAULTS
+    from core.email import NOTICE, mail_about, mail_kind, smtp_refused_for_good
 
     req, decision = w.req, w.decision
     letters = Letters(req, decision)
     connection = get_connection(fail_silently=False)
-    sent = 0
+    sent = refused = 0
     done: set[str] = set()
     for pid in w.owners:
         for address in w.targets.get(pid, []):
@@ -908,12 +909,17 @@ def send_reminder(w: Waiting) -> int:
             try:
                 with mail_kind(NOTICE), mail_about(ABOUT, decision.pk):
                     sent += message.send()
-            except Exception:  # one bad address never stops the rest
+            except Exception as exc:  # one bad address never stops the rest
+                # An address refused for good is refused again: no use in another try today.
+                for_good = getattr(exc, "code", "") in MESSAGE_FAULTS or smtp_refused_for_good(exc)
+                refused += not for_good
                 logger.warning(
                     "arc.approval_reminder_email_failed", extra={"decision_id": decision.pk}
                 )
+    if refused and not sent:  # nothing went: the day's run is tried again (D-FAILED-WORK)
+        raise RuntimeError(f"{refused} approval reminder email(s) refused")
     if not sent:
-        return 0  # nothing went: tried again on the next run
+        return 0  # nobody to write to
     try:
         reminder = ApprovalReminder.objects.create(
             decision=decision, number=len(w.sent) + 1, channel=EMAIL, recipients=sent
@@ -932,7 +938,7 @@ def run_reminders(today: datetime.date | None = None) -> dict:
     """Daily: email the reminders that are due. One request's failure never
     stops the rest."""
     today = today or timezone.localdate()
-    reminded = emailed = 0
+    reminded = emailed = failed = 0
     for w in collect(today=today):
         try:
             if not w.reminder_due(today):
@@ -941,10 +947,13 @@ def run_reminders(today: datetime.date | None = None) -> dict:
                 n = send_reminder(w)
         except Exception:
             logger.exception("arc.approval_reminder_failed", extra={"request_id": w.req.pk})
+            failed += 1
             continue
         if n:
             reminded += 1
             emailed += n
+    if failed:  # run again for these only (D-FAILED-WORK)
+        raise RuntimeError(f"{failed} approval reminder(s) failed")
     return {"reminded": reminded, "emailed": emailed}
 
 

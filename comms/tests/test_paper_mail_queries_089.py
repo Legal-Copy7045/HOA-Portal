@@ -49,7 +49,8 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # ever let the portal send its standard notices.
 # D-SWEEP-MONEY board +1: My items asks whether opening balances are still to be recorded.
 # D-REACH both +1: whether the mailing was mailed, so that a mailed letter keeps its names.
-BUDGET = {"board": 223, "manager": 101}
+# D-FAILED-WORK board +1: My items asks for work the portal could not finish.
+BUDGET = {"board": 224, "manager": 102}
 
 
 @pytest.fixture(autouse=True)

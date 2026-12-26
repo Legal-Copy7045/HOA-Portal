@@ -80,7 +80,7 @@ def _orphan(w, sid=ORPHAN, amount=999, line=1, days_ago=3):
 @pytest.fixture
 def d(w):
     _orphan(w)
-    run = sync.reconcile()
+    run = sync.reconcile(now=timezone.now() - datetime.timedelta(days=1))  # yesterday's check
     assert {"code": "stripe_without_ledger", "id": ORPHAN} in run.problems
     return {
         **w,

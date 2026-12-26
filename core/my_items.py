@@ -1933,6 +1933,10 @@ def items_for(user) -> list[Item]:
     # The printed emergency sheet: out of date, not in its envelope yet, or
     # its handwritten part due for a look (D-EMERGENCY-SHEET).
     out.extend(emergency_sheet.board_items(user))
+    # What the portal does by itself and could not finish (D-FAILED-WORK).
+    from core import failed_work
+
+    out.extend(failed_work.board_items(user))
 
     order = {a: i for i, a in enumerate(AREAS)}
     out.sort(key=lambda i: (order.get(i.area, 99), not i.overdue, i.due or datetime.date.max))

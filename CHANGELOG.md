@@ -11,6 +11,31 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.192.0 — 2026-12-26
+
+When something the portal does by itself fails, it now tries again where that is safe, and tells the board only what it could not fix. A monthly statement email that was refused is sent again, and one that bounced goes on paper.
+
+- Action needed: Nothing to set up. Once the test server has run this version for a day, shut it down for a night and start it in the morning: Failed work (search for it) then lists the night's jobs as ran late.
+
+### Added
+
+- Failed work, a page for the board and the system administrators, lists what the portal could not finish: what it means, what to do, and Run it again where that is safe. One person presses, and whatever was already sent or charged is skipped.
+- What the portal could not fix alone is an item in My items, and the board gets one email for everything new, at most one an hour. When the background worker itself stops, the server still tells the board.
+- A monthly statement the email service refused is sent again for six days, only to the people it was refused for. An address the email service refuses for good is not tried again. If nobody in a home could be reached, the board gets one item with the number of homes.
+- A monthly statement email that bounces becomes one letter that month, for the owner whose address it was. It waits in Paper mail.
+
+### Changed
+
+- A failed background job runs again after 10, 30 and 90 minutes where it skips what it already did. Anything that writes to people waits for the daytime.
+- A daily, weekly or monthly job that never ran because the server was off starts late, once.
+- After a restore from a backup, nothing runs again by itself for a day, nor while the automatic jobs wait for the payments made since the backup.
+- One reminder, digest or signed document that fails no longer hides the failure: the others still go, and the failed one is tried again.
+
+### Fixed
+
+- A job that a restart cut off no longer stays "running" and holds up the later ones.
+- An announcement email that did not reach everyone continues with only those who missed it.
+
 ## 0.191.0 — 2026-12-26
 
 Meeting notices say what will be decided, and votes that belong at an owners' meeting are held only there. An election without a quorum elects nobody. Owners hear when a violation hearing is set and what the board decided, and decisions typed in later carry the day they were made.

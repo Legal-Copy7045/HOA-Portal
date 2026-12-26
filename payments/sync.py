@@ -210,7 +210,7 @@ def poll_recorded(now=None) -> int:
     if not config().available:
         return 0
     now = now or timezone.now()
-    count = 0
+    count = failed = 0
     from django.db.models import Q
 
     from payments.refund_receipts import pending_payment_ids
@@ -240,8 +240,11 @@ def poll_recorded(now=None) -> int:
                 "payments.watch_failed",
                 extra={"payment": payment.pk, "error": type(exc).__name__},
             )
+            failed += 1
             continue
         count += 1
+    if failed:  # run again (D-FAILED-WORK): each payment keeps what it has seen
+        raise RuntimeError(f"{failed} payment(s) could not be checked")
     return count
 
 
@@ -898,6 +901,13 @@ def reconcile(now=None) -> StripeReconciliation | None:
 
     close_for_test_resets(problems, cfg.livemode)
     problems, closed = split(problems, cfg.livemode)
+    # The day's job may run again (D-FAILED-WORK): one email a day about the same differences.
+    before = StripeReconciliation.objects.filter(ran_at__lt=now).order_by("-ran_at").first()
+    told = (
+        before is not None
+        and timezone.localdate(before.ran_at) == timezone.localdate(now)
+        and before.problems == problems[:200]
+    )
     run = StripeReconciliation.objects.create(
         ran_at=now,
         ok=not problems,
@@ -918,7 +928,8 @@ def reconcile(now=None) -> StripeReconciliation | None:
             detail=f"{len(problems)} difference(s) between the ledger and Stripe "
             f"({', '.join(sorted({p['code'] for p in problems}))}). See Online payments.",
         )
-        _email_board_and_sysadmins(len(problems))
+        if not told:
+            _email_board_and_sysadmins(len(problems))
     else:
         # Earlier days' items have nothing left to say (catch-up #399).
         _settle_alerts("The next daily check found no difference left.")

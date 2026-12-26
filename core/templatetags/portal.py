@@ -275,6 +275,7 @@ _TONES = {
         "needs_reauth",  # bank feed connection
         "processing",
         "requested",  # server task
+        "trying",  # failed work the portal runs again (D-FAILED-WORK)
         "sealing",  # server task: the worker hands the token over (D-KEYS)
         "running",  # server task
         "approval",  # server task: waiting for a board member (D136)

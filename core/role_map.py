@@ -532,6 +532,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "system.view_tasks": "See the history of server tasks",
             "system.confirm_emergency_sheet": "Confirm the printed emergency sheet is in its "
             "envelope and still right",
+            "failed_work.handle": "See what the portal could not finish by itself and run it again",
             "system.helper_insights": "See helper usage counts (Helper insights)",
             "system.signin_insights": "See failed sign-in counts (Sign-in insights)",
             "system.service_costs": "See what the outside services cost and type in fixed prices",

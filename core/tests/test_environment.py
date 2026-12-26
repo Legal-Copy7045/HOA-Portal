@@ -234,7 +234,7 @@ def test_the_worker_runs_a_job_by_hand_with_the_pause_lifted(test_box, monkeypat
     from comms import notify
 
     calls = []
-    monkeypatch.setattr(notify, "send_digests", lambda: calls.append(1) or 3)
+    monkeypatch.setattr(notify, "send_digests", lambda **kw: calls.append(1) or 3)
     assert environment.run_job_now("weekly_digest") == 3 and calls == [1]
 
 
