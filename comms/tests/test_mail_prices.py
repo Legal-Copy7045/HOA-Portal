@@ -57,7 +57,9 @@ def post(w, settings):
             vendor=vendor,
             actor=w["board"],
         )
-        standing.approve(row.pk, actor=w["board2"])
+        on = use_charges.in_force(vendor.pk)
+        if on is None or on.approval != row:  # a lower limit counts at once
+            standing.approve(row.pk, actor=w["board2"])
 
     def send(counts, cents, *, accept=False):
         n = VendorCharge.objects.count() + 1
@@ -223,7 +225,7 @@ def test_a_price_set_in_community_settings_later_wins(w, post):
 
 
 def test_a_charge_for_letters_sent_before_the_new_price_leaves_it(w, post, monkeypatch):
-    post.turn_on(tolerance_cents=5_00)
+    post.turn_on(tolerance_cents=10_00)
     real = mp._charges
 
     def sent_earlier():

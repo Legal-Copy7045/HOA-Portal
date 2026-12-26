@@ -276,6 +276,12 @@ def _go_through(limits: dict, rows=None, set_at=None) -> tuple[list[MailPrice], 
             if asked is not None and asked.kinds <= set(c.counts):
                 asked = None
             continue
+        taught = {k for k in c.counts if (c.charge.pk, k) in kept}
+        if taught:  # already, whatever the tolerance is now
+            sure |= dict.fromkeys(c.counts, c.at)
+            if asked is not None and asked.kinds <= taught:
+                asked = None
+            continue
         fresh = c.at - datetime.timedelta(days=FRESH_DAYS)
         open_ = [k for k in c.counts if len(c.counts) > 1 and sure.get(k, fresh) <= fresh]
         open_ = open_ or (list(c.counts) if len(c.counts) == 1 else [])
@@ -283,11 +289,6 @@ def _go_through(limits: dict, rows=None, set_at=None) -> tuple[list[MailPrice], 
             asked = Question(c.charge, kinds=set(c.counts))
             continue
         (key,) = open_
-        if (c.charge.pk, key) in kept:  # taught already, whatever the tolerance is now
-            sure |= dict.fromkeys(c.counts, c.at)
-            if asked is not None and asked.kinds <= {key}:
-                asked = None
-            continue
         now = _solve(c, key, prices)
         approved = _in_force([r for r in known if r.person_id], set_at, before=c.at)[key]
         if abs(now - approved) > _room(approved, limits):

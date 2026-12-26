@@ -252,6 +252,22 @@ def test_a_bills_difference_is_matched_with_its_own_mailing(w, charged, settings
     assert not Invoice.objects.filter(number__startswith="CHARGE-").exists()
 
 
+def test_a_bill_of_two_mailings_charged_one_by_one_isnt_counted_twice(w, charged, settings):
+    result, charge = charged
+    later = _sent(w, settings)
+    row = trueup.record(
+        month=_this_month(),
+        bill_cents=232,
+        pieces=[f"m{r.provider_mailing.pk}" for r in (result, later)],
+        actor=w["board"],
+    )
+    assert charge(116) == 0
+    (waiting,) = use_charges.waiting()
+    assert f"{row.invoice.number} already holds a difference" in waiting.why
+    services.INVOICE.apply(row.invoice, "void_approved", actor=w["board"], note="Charged singly")
+    assert use_charges.settle_waiting() == 1
+
+
 def test_a_bill_whose_difference_a_lower_charge_entered_again_is_not_corrected(w, charged):
     result, charge = charged
     wider = standing.propose(

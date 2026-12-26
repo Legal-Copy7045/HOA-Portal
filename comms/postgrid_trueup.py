@@ -420,9 +420,9 @@ CHARGE_CORRECTS = (
 )
 
 
-def goes_with(invoice_ids) -> dict[int, int]:
-    """A bill's difference belongs right after the last mailing on that bill
-    (``use_charges.GOES_WITH``)."""
+def goes_with(invoice_ids) -> dict[int, list[int]]:
+    """A bill's difference belongs with the mailings on that bill: their invoices, oldest
+    first (``use_charges.GOES_WITH``)."""
     out = {}
     with system_access("postgrid true-up"):
         for bill in PostGridTrueUp.objects.filter(invoice_id__in=invoice_ids):
@@ -435,7 +435,8 @@ def goes_with(invoice_ids) -> dict[int, int]:
                 if i is not None and i.pk in set(invoice_ids)
             ]
             if on_it:
-                out[bill.invoice_id] = max(on_it, key=lambda i: (i.invoice_date, i.pk)).pk
+                on_it.sort(key=lambda i: (i.invoice_date, i.pk))
+                out[bill.invoice_id] = [i.pk for i in on_it]
     return out
 
 
