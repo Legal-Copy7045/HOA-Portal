@@ -21,10 +21,11 @@
    "title": "An answer given on a neighbor's old page or old paper form is recorded for the changed project",
    "file": "arc/signoffs.py",
    "line": 806,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
     "fixed: The answer page carries its round and an old one is refused (tested); paper forms are in #773."
-   ]
+   ],
+   "note": "The answer page carries its round; an old one is refused, also after another mistake on it (tested). Paper forms are in #773."
   },
   {
    "id": "EXP-002",
