@@ -85,7 +85,7 @@ env_write_ok() {
 # it is that folder itself.
 root_lock_file() {
   local dir="${HOA_LOCK_DIR:-/run/hoa-portal-locks}" key file
-  if [ "$(id -u)" -ne 0 ]; then printf '%s' "$2"; return 0; fi
+  if [ "$EUID" -ne 0 ]; then printf '%s' "$2"; return 0; fi
   if [ -L "$dir" ] || ! mkdir -p "$dir" || ! chown 0:0 "$dir" || ! chmod 700 "$dir"; then
     echo "The lock folder $dir could not be made." >&2
     return 1
