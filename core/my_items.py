@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime
 from dataclasses import dataclass
 
-from django.db.models import F
+from django.db.models import F, Max
 from django.urls import reverse
 from django.utils import timezone
 
@@ -792,14 +792,27 @@ def items_for(user) -> list[Item]:
                     x.follow_up_on,
                 )
             )
-        for x in v.filter(state="responded"):
+        # One read for both: this runs on every page.
+        for x in v.filter(state__in=["responded", "hearing"]).annotate(
+            answered_at=Max("responses__created_at")
+        ):
             if own(x):
+                continue
+            answered = x.answered_at is not None and x.answered_at > x.state_changed_at
+            day = short_date(x.hearing_at) if x.hearing_at else ""
+            if x.state == "responded":
+                detail = "The owner responded"
+            elif x.hearing_at and x.hearing_at <= timezone.now():
+                detail = f"The hearing was {day}: record the board's decision"
+            elif answered:
+                detail = "The owner answered" + (f"; the hearing is {day}" if day else "")
+            else:
                 continue
             out.append(
                 Item(
                     "Violations",
                     f"{x} ({x.lot.label})",
-                    "The owner responded",
+                    detail,
                     reverse("violation_detail", args=[x.pk]),
                     "info",
                 )
@@ -1567,11 +1580,16 @@ def items_for(user) -> list[Item]:
     if g & {policy.OWNER}:
         from compliance.models import Violation
 
+        # Only the homes they have today: a former owner has nothing to do.
         for v in own_records(Violation.objects.for_user(user), user).filter(
-            state__in=["noticed", "hearing"]
+            state__in=["noticed", "hearing"], lot_id__in=roles.account_lot_ids
         ):
             if v.state == "hearing":
-                detail = "A hearing is scheduled: see the notice"
+                detail = (
+                    f"Hearing {short_date(v.hearing_at)}, {v.hearing_place}"
+                    if v.hearing_at
+                    else "A hearing is scheduled: see the notice"
+                )
             elif v.cure_by:
                 detail = f"Please fix by {short_date(v.cure_by)}"
             else:
@@ -1660,7 +1678,13 @@ def items_for(user) -> list[Item]:
                     nav="arc_list?mine=1",
                 )
             )
-    if can(user, "vote.cast"):
+    # Owners, and a board member without a home who holds a proxy.
+    may_vote = can(user, "vote.cast")
+    if not may_vote and roles.person_id and can(user, "vote.manage"):
+        from governance.elections import holds_proxy
+
+        may_vote = holds_proxy(roles.person_id)
+    if may_vote:
         from governance.models import Vote
         from governance.services import ballot_choices_for
         from governance.window import when
@@ -1684,7 +1708,7 @@ def items_for(user) -> list[Item]:
                         kind=BALLOT,
                     )
                 )
-    if can(user, "vote.cast"):
+    if may_vote:
         # Amendment ballots (2026-12-18): one row for all their questions.
         from governance import amendments
         from governance.window import when

@@ -373,7 +373,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "violation.report",
         "Compliance",
         "Violation: board/manager report and notice; owner sees it after the notice; notice sent by email or Paper mail; others 404; manager never decides; never on own home",
-        ("governance.yaml", "document_send_071.yaml"),
+        ("governance.yaml", "document_send_071.yaml", "governance_check_1225.yaml"),
         (
             *_BOARD,
             "manager",

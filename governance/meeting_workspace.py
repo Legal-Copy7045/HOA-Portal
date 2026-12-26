@@ -175,21 +175,38 @@ def next_line(meeting, current: Step | None, *, approval, publication, notice_by
 
 
 def notice_rule(meeting) -> dict:
-    """The owners' notice rule (days and citation) and the last day to send
-    it, for the Notice step: the legal step stays visible (decision 3)."""
-    import datetime
-
-    from community.rules import rule_with_citation
-    from governance.models import MeetingKind
+    """The owners' notice rule (days and citation), the first and the last day
+    to send it, and whether its letters are still to be mailed, for the Notice
+    step: the legal step stays visible (decision 3)."""
+    from community.rule_input import is_demo_citation
+    from governance import services
+    from governance.models import MeetingKind, MeetingStatus
 
     if meeting.kind == MeetingKind.EXECUTIVE:
         return {}
-    days, citation = rule_with_citation("meeting.owner_notice_days")
+    days, citation = services.required_notice(meeting)
     if days is None:
         return {"days": None, "citation": "", "send_by": None}
-    from community.rule_input import is_demo_citation
-
     if is_demo_citation(citation):
         citation = "demo data, not a real document"
-    send_by = timezone.localdate(meeting.starts_at) - datetime.timedelta(days=days)
-    return {"days": days, "citation": citation, "send_by": send_by}
+    opens = services.notice_opens(meeting)
+    dropped = services.notice_letters_dropped(meeting)
+    unnamed = services.notice_unnamed(meeting)
+    # Each matter a notice names, the second one's too: its letters may still wait.
+    named = [key for key in services.notice_matters(meeting) if key not in unnamed]
+    went_out = timezone.localdate(meeting.notice_sent_at or timezone.now())
+    return {
+        "days": days,
+        "citation": citation,
+        "send_by": services.notice_mail_by(meeting),
+        # Only when it is too early: it can't go out yet, or went out too soon.
+        "opens": opens if opens and opens > went_out else None,
+        # Set for the meeting since the notice went out: a second one names it.
+        "unnamed": list(unnamed.values()) if meeting.status == MeetingStatus.SCHEDULED else [],
+        "letters_waiting": meeting.status == MeetingStatus.SCHEDULED
+        and meeting.notice_sent_at is not None
+        and services.notice_given_at(meeting, named) is None
+        and not dropped,
+        # Its letters were closed as not sent: the notice is given again.
+        "letters_dropped": meeting.status == MeetingStatus.SCHEDULED and dropped,
+    }

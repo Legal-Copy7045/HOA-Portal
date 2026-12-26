@@ -667,7 +667,11 @@ def open_ballot(ballot: AmendmentBallot, *, closes_at=None, actor, request=None)
         deadline = closes_at or ballot.closes_at or meeting.starts_at
         try:
             statute_rules.check_amendment_meeting(
-                meeting, deadline, noun="amendment ballot", short="amendment ballot"
+                meeting,
+                deadline,
+                noun="amendment ballot",
+                short="amendment ballot",
+                matters=[f"amendment:{a.pk}" for a in rows],
             )
         except statute_rules.NoticeNotSentYet as exc:
             raise AmendmentNotYet(str(exc)) from exc
@@ -810,8 +814,10 @@ def ballot_page(ballot: AmendmentBallot, user) -> dict:
 
     on_paper = amendment_paper.waiting_lot_ids(ballot) & set(lots)
     paper_lots = sorted((lots.pop(i) for i in on_paper), key=lambda lot: lot.label)
+    if amendment_paper.is_teller(user, ballot):  # never for another home (``cast``)
+        lots = {pk: lot for pk, lot in lots.items() if not lot.by_proxy}
     for entry in rows:
-        entry["lot_ids"] = entry.get("lot_ids", set()) - on_paper
+        entry["lot_ids"] = entry.get("lot_ids", set()) & set(lots)
         entry["can_vote"] = bool(entry["can_vote"] and entry["lot_ids"])
     lot_list = sorted(lots.values(), key=lambda lot: lot.label)
     gov.mark_shared_homes(lot_list)
@@ -829,9 +835,11 @@ def cast(ballot: AmendmentBallot, *, lot_id: int, choices: dict, actor, request=
     question left blank stays open for that home until voting closes."""
     from governance import services as gov
 
-    require(actor, "vote.cast")
     if ballot.status != AmendmentBallotStatus.OPEN:
+        require(actor, "vote.cast")
         raise AmendmentError("This ballot is not open.")
+    if not any(gov.ballot_choices_for(vote, actor)["lots"] for vote in votes(ballot)):
+        require(actor, "vote.cast")  # a proxy holder without a home may, for any question left
     picked = {}
     for a in amendments(ballot):
         answer = (choices.get(a.pk) or "").strip().lower()
@@ -843,11 +851,21 @@ def cast(ballot: AmendmentBallot, *, lot_id: int, choices: dict, actor, request=
     # the home is said (review SEC-002: no hint whether another home's paper
     # ballot waits).
     own = {
-        lot.pk for a in picked if a.vote_id for lot in gov.ballot_choices_for(a.vote, actor)["lots"]
+        lot.pk: lot.by_proxy
+        for a in picked
+        if a.vote_id
+        for lot in gov.ballot_choices_for(a.vote, actor)["lots"]
     }
     if int(lot_id or 0) not in own:
         raise AmendmentError("Choose which of your homes this ballot is for.")
     from governance import amendment_paper
+
+    if own[int(lot_id)] and amendment_paper.is_teller(actor, ballot):
+        # They read and may refuse the home's paper ballot (0.191.0 review).
+        raise AmendmentError(
+            "You count this ballot's paper votes, so you can't vote by proxy for another home. "
+            "Its owner can vote, or give the proxy to someone else."
+        )
 
     try:
         with transaction.atomic():
@@ -880,7 +898,7 @@ def cast(ballot: AmendmentBallot, *, lot_id: int, choices: dict, actor, request=
         target=ballot,
         metadata={"lot_id": lot_id, "questions": len(picked)},
     )
-    gov.tell_co_owners(ballot, lot_id=lot_id, actor=actor)
+    gov.tell_co_owners(ballot, lot_id=lot_id, actor=actor, by_proxy=own[int(lot_id)])
     # The signed copy of the ballot as recorded, emailed and kept (owner
     # 2026-12-19); never stands in the way of the vote.
     from governance import amendment_copies
@@ -907,7 +925,9 @@ def turnout(ballot: AmendmentBallot) -> dict:
             if vote_ids
             else 0
         )
-    return {"voted": voted, "eligible": first.eligible_lots if first else None}
+    from governance.services import homes_counted
+
+    return {"voted": voted, "eligible": homes_counted(first) or None if first else None}
 
 
 def certify(ballot: AmendmentBallot, *, actor, on_paper: bool = False, request=None) -> int:
@@ -976,7 +996,7 @@ def results(ballot: AmendmentBallot) -> list[dict]:
         by_label = {r["option"].label: r["count"] for r in counted["rows"]}
         yes, no = by_label.get(FOR, 0), by_label.get(AGAINST, 0)
         total = counted["total"]
-        eligible = v.eligible_lots or 0
+        eligible = gov.homes_counted(v)
         quorum_met = total * 100 >= (v.quorum_percent or 0) * eligible if eligible else False
 
         def need(percent, basis, eligible=eligible, total=total):
@@ -985,7 +1005,9 @@ def results(ballot: AmendmentBallot) -> list[dict]:
             base = eligible if basis == vote_types.ALL else total
             return vote_types.needed(int(percent), base)
 
-        needed = need(v.pass_percent, v.threshold_basis)
+        needed = None
+        if v.pass_percent is not None:
+            needed = v.votes_needed(eligible if v.threshold_basis == vote_types.ALL else total)
         also_needed = (
             need(a.also_pass_percent, a.also_basis) if a.also_pass_percent is not None else None
         )

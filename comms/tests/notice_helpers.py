@@ -10,8 +10,13 @@ from community.tests.factories import make_member
 
 
 def send_meeting_notice(meeting, *, actor):
+    from governance import agenda
     from governance import services as gov
+    from governance.models import OWNER_MEETING_KINDS
 
+    # An owner meeting's notice lists its items (68 Pa.C.S. § 5308(a)).
+    if meeting.kind in OWNER_MEETING_KINDS and not gov.notice_agenda(meeting):
+        agenda.add_item(title="Treasurer's report", meeting=meeting, actor=actor)
     with mock.patch("core.background._defer"):
         return gov.send_notice(meeting, actor=actor, approver=make_member(board=True))
 

@@ -556,6 +556,7 @@
   "email_people": {uses: 1, reason: "owner communication deliveries"}
   "emailed": {uses: 1, reason: "the worker reads one released notice's email recipients or release time by its id"}
   "for_mailing": {uses: 1, reason: "owner communication"}
+  "given": {uses: 1, reason: "whether the paper copy of one communication was mailed, and when: the mailing named on its own release"}
   "held_mailing_ids": {uses: 1, reason: "owner communications"}
   "on_bounce": {uses: 1, reason: "owner communication bounce"}
   "paper_instead": {uses: 1, reason: "The owners an approved notice's email missed, for the worker that sends it; nothing shown"}
@@ -901,6 +902,7 @@
 "community/owned_homes.py":
   "has_owner": {uses: 1, reason: "home has an owner"}
   "owned_lot_ids": {uses: 1, reason: "homes with an owner"}
+  "owned_lot_ids_at": {uses: 1, reason: "ids of the homes that had an owner at one moment, to count homes for a vote; no names leave it"}
   "uncounted_homes": {uses: 1, reason: "homes without an owner"}
 "community/owner_setup.py":
   "board_rows": {uses: 1, reason: "owner setup: the board's table on Invitations (invite.send), steps done only"}
@@ -1126,10 +1128,14 @@
   "sample_kind": {uses: 1, reason: "welcome letter, for the board's preview and links: counts only, how many owners without a login have owned their home for a while and how many are new"}
   "save": {uses: 1, reason: "welcome letter save"}
   "values": {uses: 1, reason: "welcome letter owners"}
+"compliance/models.py":
+  "before_sale": {uses: 1, reason: "the moment one home's sale that day was recorded, to tell the seller's violation decision from the buyer's; no owner data returned"}
 "compliance/services.py":
+  "_tell_owners.after.tell": {uses: 1, reason: "the one notice just changed, read again after the save to email that home's own owners"}
   "home_sold": {uses: 1, reason: "system, called by the transfer and the daily job: the sold home's open notices, to put them back to Reported for a fresh notice to the new owner"}
+  "letters_for": {uses: 1, reason: "which letters the signed-in owner may open: their own person id against the addressees at the time"}
   "notice_letter": {uses: 1, reason: "violation notice letter"}
-  "respond": {uses: 2, reason: "SEC-002: one violation's owner responses, written by the owner of that home through the service; owner response"}
+  "respond": {uses: 3, reason: "SEC-002: one violation's owner responses, written by the owner of that home through the service; owner response"}
   "set_follow_up": {uses: 1, reason: "follow-up"}
   "waiting_on_board": {uses: 1, reason: "the board agenda lists violations waiting on the board (D204)"}
 "core/backups.py":
@@ -1436,19 +1442,21 @@
   "_is_owner": {uses: 1, reason: "is owner"}
   "_login_email": {uses: 1, reason: "login email"}
   "_person.read": {uses: 1, reason: "person of actor"}
+  "_represented_lots": {uses: 2, reason: "quorum: homes with an owner present or by proxy at the one meeting; ids only, to count them"}
   "_tell_nominator": {uses: 1, reason: "nominee"}
   "accept_nomination": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "ballot_candidates": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "cast_election_ballot": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "consents_awaiting": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consents awaiting a signer"}
+  "election_quorum": {uses: 2, reason: "quorum of one election: homes that took part, counted, never how anyone voted"}
   "grant_proxy": {uses: 1, reason: "grant proxy"}
+  "holds_proxy": {uses: 1, reason: "My items: whether the person holds a live proxy for a coming meeting (yes or no only)"}
   "is_candidate": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; candidate check"}
   "lots_actor_may_vote_for": {uses: 3, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; proxy lots; voted lots"}
   "my_lots_participation": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; my lots' election participation"}
   "nominate": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "open_nominations_for": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; my open nominations"}
   "propose_consent": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consent signers"}
-  "quorum_status": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; quorum"}
   "remind_nominee": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; nominee"}
   "revoke_proxy": {uses: 1, reason: "revoke proxy"}
   "sign_consent": {uses: 6, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consent signers"}
@@ -1520,6 +1528,7 @@
   "withhold_vote_record": {uses: 1, reason: "which serving members a private decision's record is kept from; writes only who, and shows nothing"}
 "governance/opcal.py":
   "_existing": {uses: 1, reason: "SEC-002: the association's compliance items shown on the operational calendar (board and manager)"}
+  "budget_adopted": {uses: 1, reason: "moves the due dates of the association's own two budget deadlines once the budget is adopted"}
 "governance/packet_notice.py":
   "due_meetings": {uses: 1, reason: "packet notice: meetings with a board packet, for the scheduled ready notice (no actor)"}
 "governance/packet_sections.py":
@@ -1582,6 +1591,7 @@
   "_lock_open": {uses: 1, reason: "share: lock"}
   "_notice_meeting": {uses: 1, reason: "meeting notice"}
   "_own_request": {uses: 1, reason: "own request check"}
+  "_proxy_lot_ids": {uses: 1, reason: "the homes the given person holds a live proxy for at the one meeting, to let them vote for those"}
   "_requester_emails": {uses: 1, reason: "records request: requester email"}
   "_requester_user": {uses: 1, reason: "records request: requester login"}
   "_tell_requester": {uses: 1, reason: "records request: fulfilled email"}
@@ -1593,6 +1603,7 @@
   "complete_notice_deadline": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes)"}
   "documents_requester_may_open": {uses: 3, reason: "records request: requester still current; records request: nothing to offer; records request: owner-wide documents"}
   "end_committee_membership": {uses: 1, reason: "end committee membership"}
+  "homes_counted": {uses: 1, reason: "homes that voted in the one vote, to add those owned only since it opened; a count leaves it"}
   "mark_shared_homes": {uses: 1, reason: "co-owned homes"}
   "minutes_approval": {uses: 1, reason: "minutes approval status"}
   "move_memberships_for_merge": {uses: 1, reason: "merge: committee memberships"}
@@ -1614,6 +1625,7 @@
   "amendment_context": {uses: 2, reason: "counts online ballots for the named reviewer or the board, never who voted"}
   "can_request": {uses: 1, reason: "the signed-in user's own candidacy in an election they can open"}
   "certificate": {uses: 1, reason: "the vote's absentee certificate, shown on a vote page the caller can open"}
+  "check_amendment_vote": {uses: 1, reason: "a vote's own amendment and meeting, checked against the notice the law asks for"}
   "check_cancel": {uses: 1, reason: "whether the meeting being canceled holds a candidates session or an open Bylaws amendment vote; only a yes or no leaves the service"}
   "contested": {uses: 1, reason: "counts accepted candidates against seats; no names leave the service"}
   "current_session": {uses: 1, reason: "the session meeting of an election the caller can open"}
@@ -1625,6 +1637,7 @@
   "reviewer": {uses: 2, reason: "the reviewer's name on a vote page the caller can open"}
   "reviewer_choices": {uses: 1, reason: "owners by name and home for the board's reviewer list, as on the nomination list"}
   "schedule_session": {uses: 1, reason: "candidate names for the session agenda, already public on the ballot"}
+  "takes_amendment": {uses: 1, reason: "whether the one meeting votes on an amendment (yes or no only)"}
 "governance/statute_views.py":
   "vote_reviewer": {uses: 1, reason: "board picks a person by id; the service refuses board members and the manager"}
 "governance/surveys.py":
@@ -2531,7 +2544,7 @@
 "payments/restore_catchup.py":
   "_lines": {uses: 1, reason: "system, after a restore: the home of each online payment missing from the books, for the list emailed to the board (home number and amount only)"}
   "_online_payments_used": {uses: 1, reason: "system: whether any online payment exists at all, to skip the check after a restore; a yes or no"}
-  "missing_since": {uses: 1, reason: "system, after a restore with no actor: which payment references the books already hold, to find those made since the backup"}
+  "_since": {uses: 1, reason: "system, after a restore with no actor: which payment references the books already hold, to find those made since the backup"}
 "payments/saved_bank.py":
   "_end": {uses: 1, reason: "saved bank end"}
   "_failed": {uses: 2, reason: "checkout state; saved bank failed"}

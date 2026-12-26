@@ -161,6 +161,7 @@ def vote_approval_problem(vote, *, title: str, total_cents: int, percent: int | 
     ``special_assessment.vote_percent`` (exact integer comparisons, as
     ``governance.services.results`` does)."""
     from governance import services as governance
+    from governance import vote_types
 
     if vote.status != "closed":
         return "Link the owners' vote once it has closed."
@@ -186,7 +187,11 @@ def vote_approval_problem(vote, *, title: str, total_cents: int, percent: int | 
         or not _approving(leader["option"].label)
     ):
         return "The owners did not approve this special assessment in the linked vote."
-    if percent is not None and leader["count"] * 100 < int(percent) * res["total"]:
+    # 67% means exactly two-thirds here where it did in the vote itself.
+    exact = vote.pass_two_thirds and int(percent or 0) == vote_types.TWO_THIRDS_PERCENT
+    if percent is not None and leader["count"] < vote_types.needed(
+        int(percent), res["total"], two_thirds=exact
+    ):
         return (
             f"The approving option has {leader['count']} of {res['total']} votes, below the "
             f"{percent}% the community's rule requires."

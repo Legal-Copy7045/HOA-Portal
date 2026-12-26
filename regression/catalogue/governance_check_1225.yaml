@@ -1,0 +1,22 @@
+# D-GOV-CHECK (2026-12-25): the governance check's fixes to notices, votes, hearings and dates (#678, #679, #682, #683).
+- feature: "A meeting notice states the agenda, proposed amendments, votes and elections; it can't go out for a canceled or past meeting or an owners' meeting with no agenda; unmailed letters are no notice"
+  since: "0.191.0"
+  match: ["^unit:governance/tests/test_meeting_notices_1225.py::", "^unit:governance/tests/test_owner_votes_1225.py::test_meeting_notice_names"]
+- feature: "A vote, amendment or election set after the notice needs a second notice; an owners' notice goes out at most 60 days ahead; an election without a quorum waits until its meeting is held; a proxy holder finishes a ballot in two visits"
+  since: "0.191.0"
+  match: ["^unit:governance/tests/test_second_notice_1225.py::"]
+- feature: "Votes to amend the Declaration or remove a director only at a noticed owners' meeting; a budget rejection vote closes within the 30 days; exact two-thirds; late first owners counted"
+  since: "0.191.0"
+  match: ["^unit:governance/tests/test_owner_votes_1225.py::"]
+- feature: "A proxy holder votes for the home on the meeting's formal votes, marked by proxy; never on another meeting's, nor after a sale or a revoked proxy"
+  since: "0.191.0"
+  match: ["^unit:governance/tests/test_owner_votes_1225.py::test_(proxy_|a_proxy_|a_stranger|dead_proxies)", "^scenarios:.*test_b_a_proxy_holder_votes"]
+- feature: "An election without its quorum elects nobody; the quorum is fixed when voting opens and counts homes represented at the meeting; the page warns before certifying"
+  since: "0.191.0"
+  match: ["^unit:governance/tests/test_owner_votes_1225.py::test_(election_|the_page_warns|an_election_waits|the_frozen)"]
+- feature: "A violation hearing has a date and place, with the notice the rule asks for; owners are emailed at the hearing and the decision; letters go by email or mail; an answer keeps the hearing; a notice keeps its day and words"
+  since: "0.191.0"
+  match: ["^unit:compliance/tests/test_hearings_1225.py::", "^scenarios:.*test_the_owners_hear_of_the_hearing", "^manual:a violation hearing's letters"]
+- feature: "Votes typed in later keep the meeting's day; no resolution dated ahead or replacing a newer one; the budget's deadlines follow its adoption"
+  since: "0.191.0"
+  match: ["^unit:governance/tests/test_adoption_dates_1225.py::"]

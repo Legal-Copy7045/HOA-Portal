@@ -718,7 +718,8 @@ def _backup_restore(request):
         if restored.pending_now() is None:
             messages.info(request, "The automatic jobs were already running again.")
             return redirect("backup_restore")
-        left = restore_catchup.resume_by_person(request.user, request)
+        found = restore_catchup.resume_by_person(request.user, request)
+        left = found.missing
         messages.success(
             request,
             "Automatic jobs are running again. The board was emailed."
@@ -733,7 +734,8 @@ def _backup_restore(request):
                 "backup, so check its own list."
                 if left is None
                 else ""
-            ),
+            )
+            + (restore_catchup.RECORDING_WORDS if found.recording else ""),
         )
         return redirect("backup_restore")
     inv = backup_points.inventory()

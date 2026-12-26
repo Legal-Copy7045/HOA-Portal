@@ -57,6 +57,7 @@ def meeting(world):
         kind="annual",
         location="Clubhouse",
         starts_at=timezone.now() + datetime.timedelta(days=40),
+        agenda="1. Budget for next year",
         actor=world.user("secretary"),
     )
 

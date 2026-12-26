@@ -5606,3 +5606,16 @@ A rehearsal of the whole go-live on made-up data found six places where the port
 4. **The rule `ledger.assessments_before_fees`** stays for a Declaration that puts dues first; off now means the law's order.
 5. **Nothing recorded changes**: the order counts for money applied from the release on, and the release goes out before the portal's first charge. The total owed is the same either way.
 6. **What owners see**: the payment page lists what a payment pays before the payer picks a way to pay; receipts, statements and open charges read the recorded applications, so they show the same.
+
+## D-GOV-CHECK. Notices, votes, hearings and dates put right (governance check of 0.183.0, 2026-12-25)
+
+Issues #678, #679, #682 and #683, found by a read-only check against the Act and the recorded Declaration.
+
+- **Notice of a meeting** states the agenda, proposed amendments and the owners' votes and elections (68 Pa.C.S. § 5308(a)); it counts from the later of its release and the day its letters are marked mailed; a canceled or past meeting's waiting notice can't go out, nor an owners' meeting's more than 60 days ahead. The notice keeps which votes, amendments and elections it named: one set afterwards needs a second notice, and a Bylaws, Declaration or removal vote won't open without it. The first notice's day stands for everything it named; notices sent before this count for every matter. Days are whole calendar days.
+- **Votes**: amending the Declaration and removing a director need a noticed owners' meeting, as a Bylaws amendment did (Declaration § 13.1, § 5303(f)). A proxy holder casts the home's ballot on the meeting's votes, as in elections. Two-thirds is exact for removals and capital improvements; an amendment set at 67% stays 67%, the words of § 5219(a)(1). A home that gets its first owner while a vote is open and votes joins the total.
+- **Elections** keep the quorum they opened with; homes that voted and homes represented at the meeting count; without a quorum nobody is elected, and the certified record says so. Certifying without a quorum waits until the meeting is marked held or canceled.
+- **Violations**: a hearing has a date and place, checked against the rule; the owners are emailed at the hearing and at the decision, whatever their weekly summary, and each has a letter to send; an answer keeps the hearing. A notice keeps its day and its rule's words. A former owner can't open the buyer's letters; the owners at the time of the decision can open the matter, a later buyer can't.
+- **Dates**: votes typed in later take the meeting's day (resolution, its number, budget, published private outcome). A written consent is dated the day of its last signature, as before.
+- **Paper ballots** keep "the first ballot received counts" and now say that an online ballot cast before the teller checks the paper one counts, which is what the portal does.
+
+**Left as they were, for the owner or the association's lawyer**: whether homes with no owner count in amendment majorities (D175); a consent called unanimous with a director left out for their own matter; an earlier ARC approval after a size correction; the notice of a candidates' session; a vote cast before a recusal; a former officer signing in the office's place. Not built: the notice and 30 days for capital spending (§ 5303(b)).

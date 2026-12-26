@@ -528,7 +528,8 @@ def _cover(p: _Pages, ballot: AmendmentBallot, rows: list[Amendment]) -> None:
         _plain(
             "Online: sign in to the portal and open Votes. On paper: mark For or Against for "
             "each amendment on your home's paper ballot, sign it, and send it back as the "
-            "ballot says. The first ballot received for your home counts."
+            "ballot says. The first ballot received for your home counts; if it votes "
+            "online before the teller checks its paper ballot, the online ballot counts."
         )
     )
 

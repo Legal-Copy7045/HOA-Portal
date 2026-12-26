@@ -70,6 +70,7 @@ MEETING_PLACEHOLDERS = {
     "meeting_when": "Day, date and time",
     "meeting_where": "The place and the join link, as in the notice email",
     "join_link": "The portal's join page for online meetings (blank if in person only)",
+    "meeting_agenda": "The items on the agenda, as owners see them",
     "agenda_link": "The meeting's page online (people sign in to see it)",
 }
 BUDGET_PLACEHOLDERS = {

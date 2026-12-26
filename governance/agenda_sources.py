@@ -16,10 +16,12 @@ those apps' services.
 
 from __future__ import annotations
 
+import datetime
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 from django.urls import reverse
+from django.utils import timezone
 
 from core.money import format_cents
 
@@ -176,12 +178,15 @@ def _adopt_budget(budget, resolution, actor, request, fingerprint="") -> str:
         request=request,
         expected_fingerprint=fingerprint,
         resolution=resolution,
+        adopted_on=resolution.adopted_on if resolution else None,
     )
     budget.refresh_from_db()
     number = f", Resolution {resolution.number}" if resolution else ""
     from comms import notice_auto
 
-    if notice_auto.on():  # adopting it approved its standard notice (D-NOTICE-AUTO)
+    # Adopting it approved its standard notice (D-NOTICE-AUTO). Votes typed in long
+    # after the meeting that adopted it are past what the portal sends by itself.
+    if notice_auto.on() and notice_auto.budget_words(budget) and _next_run_takes(budget):
         return f"Adopted{number}; the portal sends the owners' notice on the next working day"
     # The owners' notice is drafted for the board's approval (owner
     # 2026-12-07): email and paper go out together once another board
@@ -191,6 +196,16 @@ def _adopt_budget(budget, resolution, actor, request, fingerprint="") -> str:
         f"Adopted{number}; the owners' notice is drafted for another board member to approve "
         "(Owner notices)"
     )
+
+
+def _next_run_takes(budget) -> bool:
+    """Whether the budget is still new enough on the next working day, when the
+    portal's own notices go: after a weekend it may no longer be."""
+    from comms import notice_auto
+
+    today = timezone.localdate()
+    run = today + datetime.timedelta(days={4: 3, 5: 2}.get(today.weekday(), 1))
+    return budget.adopted_on >= run - notice_auto.BUDGET_WITHIN
 
 
 def _budget_blocked(budget) -> str:

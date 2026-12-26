@@ -325,16 +325,26 @@ def _notice_state(ballot) -> dict:
     a step still to do reads as one, never as an error)."""
     from django.utils import timezone
 
-    from governance import statute_rules
+    from governance import services, statute_rules
 
     meeting = ballot.meeting
+    matters = {f"amendment:{a.pk}" for a in amendments.amendments(ballot)}
+    unnamed = bool(
+        matters & set(services.notice_unnamed(meeting))
+    ) or services.notice_letters_dropped(meeting)
     by = statute_rules.notice_deadline(meeting)
     sent = meeting.notice_sent_at
+    given = None if unnamed else services.notice_given_at(meeting, matters)
     return {
         "sent": sent,
+        "given": given,
         "by": by,
-        "in_time": sent is not None and sent <= by,
-        "late": (sent is not None and sent > by) or (sent is None and timezone.now() > by),
+        "in_time": given is not None and given <= by,
+        "late": (given is not None and given > by) or (given is None and timezone.now() > by),
+        # Sent, but its letters are not marked mailed: not yet notice to everyone.
+        "letters": sent is not None and given is None and not unnamed,
+        # Sent before these amendments were added: a second notice names them.
+        "unnamed": unnamed,
     }
 
 

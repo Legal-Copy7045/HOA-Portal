@@ -45,7 +45,7 @@
   match: ["^unit:operations/tests/test_volunteer_kinds\\.py::test_(a_shift_is_recorded|a_helper_records|with_names_hidden|a_failed_record|whoever_came|the_runners_record_someone|a_helper_who_may_not)"]
 - feature: "Shift and request reminders, each sent once: a week and a day before a shift, the day before a request; the backup list or the helpers who have not answered and the runners when short; the runners when nothing was recorded; a moved shift reminds for its new day"
   since: "0.172.1"
-  match: ["^unit:operations/tests/test_volunteer_kinds\\.py::test_(shift_reminders|someone_who_cant|a_moved_shift|a_short_request|the_runners_read_that)"]
+  match: ["^unit:operations/tests/test_volunteer_kinds\\.py::test_(shift_reminders|someone_who_cant|a_moved_shift|a_short_request|the_runners_read_that|nobody_reads_still)"]
 - feature: "After heavy rain a help-when-needed activity can ask its list by itself: once per rainy day, not while a rain request for today or later is open; a failure never stops the inspections"
   since: "0.172.1"
   match: ["^unit:operations/tests/test_volunteer_kinds\\.py::test_(heavy_rain|an_old_unrecorded|the_rain_watch_asks|a_failed_request)"]

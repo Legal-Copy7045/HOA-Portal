@@ -100,7 +100,10 @@ def check_window(opens_at, closes_at, *, now=None):
         raise WindowError("Voting must close after it opens.")
     start = max(opens_at, now)
     days = min_open_days()
-    if closes_at - start < datetime.timedelta(days=days):
+    # Whole days by the clock: a week later at the same time is seven days,
+    # also across a clock change.
+    opened, closing = (timezone.localtime(t).replace(tzinfo=None) for t in (start, closes_at))
+    if closing - datetime.timedelta(days=days) < opened:
         raise WindowError(
             f"Voting must stay open at least {days} day{'s' if days != 1 else ''} "
             f"(rule: shortest voting period). Choose a later closing time."
@@ -207,11 +210,13 @@ def extend(target, *, closes_at, reason: str, actor, request=None):
                 f"Choose a time after the current deadline ({when(old)}). "
                 "A deadline is never shortened."
             )
-        if model is Vote and locked.amends_bylaws:
+        if model is Vote:
             from governance import statute_rules
 
             try:  # § 5306(a)(6)(ii): absentee ballots are in by the meeting's start
-                statute_rules.check_amendment_vote(locked, closes_at, opening=False)
+                if statute_rules.held_at_meeting(locked):
+                    statute_rules.check_amendment_vote(locked, closes_at, opening=False)
+                statute_rules.check_rejection_window(locked, closes_at)
             except statute_rules.StatuteError as exc:
                 raise WindowError(str(exc)) from exc
         field = "closes_at" if model is Vote else "voting_closes_at"
@@ -651,8 +656,12 @@ def turnout(target) -> dict:
         voted = Ballot.objects.unscoped("turnout: ballots").filter(vote=target).count()
         if target.kind == VoteKind.FORMAL:
             unit = "homes"
-            eligible = target.eligible_lots or _lot_count()
+            from governance.services import homes_counted
+
+            eligible = homes_counted(target) or _lot_count()
             not_counted = target.homes_not_counted
+            if not_counted and target.eligible_lots:
+                not_counted -= eligible - target.eligible_lots
             quorum = target.quorum_percent
         else:
             unit = "people"
@@ -670,7 +679,8 @@ def turnout(target) -> dict:
         unit = "homes"
         eligible = target.eligible_lots or _lot_count()
         not_counted = target.homes_not_counted
-        quorum = rule("vote.quorum_percent")
+        # Fixed when voting opened; an election opened before that was kept reads the rule.
+        quorum = target.quorum_percent or rule("vote.quorum_percent")
         pending = mixing.pending_count(mixing.ELECTION, target.pk)
     else:
         from governance import surveys
@@ -722,19 +732,20 @@ def _owner_people_count() -> int:
 
 
 def who_has_voted(target) -> list[dict]:
-    """Homes that have voted, in address order: the address (and "by proxy"
-    for an election), never a choice. Formal votes and elections only."""
+    """Homes that have voted, in address order: the address (and "by proxy"),
+    never a choice. Formal votes and elections only."""
     from community.models import Lot
 
     if isinstance(target, Vote):
         if target.kind != VoteKind.FORMAL:
             return []
-        lot_ids = set(
+        cast = dict(
             Ballot.objects.unscoped("who has voted: ballots")
             .filter(vote=target, lot__isnull=False)
-            .values_list("lot_id", flat=True)
+            .values_list("lot_id", "by_proxy")
         )
-        proxy = set()
+        lot_ids = set(cast)
+        proxy = {lot_id for lot_id, by_proxy in cast.items() if by_proxy}
     elif isinstance(target, Election):
         with system_access("election participation"):
             rows = list(

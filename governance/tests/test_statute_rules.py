@@ -432,6 +432,7 @@ def _owners_meeting(w, days):
         kind="annual",
         location="Clubhouse",
         starts_at=timezone.now() + days * DAY,
+        agenda="1. Budget for next year",
         actor=w["board"],
     )
 
@@ -567,5 +568,5 @@ def test_the_session_and_an_open_amendment_vote_hold_their_meetings(w):
     gov.open_vote(
         vote, opens_at=timezone.now(), closes_at=meeting.starts_at - DAY, actor=w["board"]
     )
-    with pytest.raises(gov.GovernanceError, match="amendment vote is open"):
+    with pytest.raises(gov.GovernanceError, match="only at this meeting"):
         gov.set_meeting_status(meeting, "cancelled", actor=w["board"])

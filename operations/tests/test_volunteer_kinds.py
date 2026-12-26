@@ -1475,3 +1475,16 @@ def test_volunteers_read_that_the_event_was_canceled(cleanup, chair, board, owne
     assert words in client.get(url).content.decode()
     shifts.cancel_shift(s, actor=chair)  # nothing left that is still on
     assert words not in client.get(url).content.decode()
+
+
+@pytest.mark.parametrize(("hour", "told"), [(7, True), (18, False)])
+def test_nobody_reads_still_short_once_the_time_has_come(helpers_list, owner, chair, hour, told):
+    """#751: a daily run that comes late asked helpers for something already over."""
+    _on_list(helpers_list, owner)
+    call = _ask(helpers_list, chair)
+    call.needed_time = datetime.time(9)
+    call.save(update_fields=["needed_time"])
+    mail.outbox.clear()
+    with time_machine.travel(_at(call.needed_on, hour), tick=False):
+        _daily(call.needed_on)
+    assert any("Still short" in m.subject for m in mail.outbox) is told

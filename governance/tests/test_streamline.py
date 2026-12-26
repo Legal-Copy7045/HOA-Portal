@@ -45,6 +45,7 @@ def soon(days=20):
 
 
 def _meeting(w, kind="annual", title="Annual owners' meeting", **kw):
+    kw.setdefault("agenda", "1. Budget for next year")
     return gov.create_meeting(
         title=title, kind=kind, starts_at=soon(), location="Clubhouse", actor=w["board"], **kw
     )

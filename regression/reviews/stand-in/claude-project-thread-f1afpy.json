@@ -1,0 +1,293 @@
+{
+ "branch": "claude/project-thread-f1afpy",
+ "reviewed_commit": "2fa9022cef04f13f23654217016cf93d6d55ccf2",
+ "reviewed_at": "2026-12-25 23:46 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Recording an upheld violation as fixed after a sale opens the seller's record to the buyer and emails them",
+   "file": "compliance/models.py",
+   "line": 88,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "After a sale and a new notice, the buyer can open the seller's hearing letter",
+   "file": "compliance/services.py",
+   "line": 592,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A notice mailing marked 'Not sending this' blocks the meeting's amendment and removal votes with no way to put it right",
+   "file": "comms/owner_comms.py",
+   "line": 1687,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "A co-owner told of the decision loses the violation when the board closes it",
+   "file": "compliance/models.py",
+   "line": 88,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "Resume after a restore does not warn about a payment still being recorded when another payment is missing",
+   "file": "payments/restore_catchup.py",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "Marking an upheld violation cured after a sale opens the seller's whole violation record to the buyer, and emails them",
+   "file": "compliance/models.py",
+   "line": 88,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "medium",
+   "title": "After a sale and a fresh notice, the buyer can open the seller's hearing letter",
+   "file": "compliance/services.py",
+   "line": 592,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "A former owner who still owns another home sees the buyer's hearing date and place in My items",
+   "file": "core/my_items.py",
+   "line": 1583,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "A buyer is emailed and can open the seller's upheld violation once the board marks it cured after the sale",
+   "file": "compliance/models.py",
+   "line": 88,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "medium",
+   "title": "After a sale and a new notice, the buyer can download the seller's hearing letter",
+   "file": "compliance/services.py",
+   "line": 598,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "medium",
+   "title": "The independent teller can reject a home's paper ballot and then cast that home's vote by proxy",
+   "file": "governance/amendment_paper.py",
+   "line": 841,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "One board member or the manager can revoke any home's proxy unseen, now also for removal and amendment votes",
+   "file": "governance/elections.py",
+   "line": 1073,
+   "outcome": "catch-up",
+   "note": "older rule; insiders only, and every use is on the audit log",
+   "issue": "#765"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The 'Draft a second notice' button never appears, so a vote, amendment or election added after the notice can't be noticed",
+   "file": "governance/views.py",
+   "line": 404,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A meeting notice whose letters are marked 'not sent' can never be given again, and its votes can never open",
+   "file": "comms/owner_comms.py",
+   "line": 1686,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Marking an upheld violation cured after a sale shows the buyer the seller's whole matter",
+   "file": "compliance/models.py",
+   "line": 90,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "A budget whose votes are typed in later can miss the automatic owners' notice, though the portal says it will be sent",
+   "file": "governance/agenda_sources.py",
+   "line": 179,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The release's 'Action needed' can't be done: a draft vote can't be given a meeting",
+   "file": "CHANGELOG.md",
+   "line": 18,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A home first owned between the click on 'Open voting' and the scheduled start counts toward the election quorum but not in the total",
+   "file": "governance/elections.py",
+   "line": 918,
+   "outcome": "catch-up",
+   "note": "needs a first owner in the hours between opening and a scheduled start",
+   "issue": "#765"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Resuming after a restore doesn't warn of a payment still being recorded when others are missing",
+   "file": "payments/restore_catchup.py",
+   "line": 340,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "An owner told of a decision loses the page once the board closes the violation",
+   "file": "compliance/models.py",
+   "line": 89,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Exactly two-thirds passes a capital improvement vote but is refused when it is linked to the special assessment",
+   "file": "ledger/special_assessments.py",
+   "line": 189,
+   "outcome": "fixed",
+   "note": "35d0aa84"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "After a sale, the decision letter about the seller's violation is addressed to the buyer",
+   "file": "compliance/services.py",
+   "line": 592,
+   "outcome": "fixed",
+   "note": "fixed in the second round"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "medium",
+   "title": "A sale recorded late still shows the buyer a seller's decided notice when the notice went out after the deed date",
+   "file": "compliance/models.py",
+   "line": 96,
+   "outcome": "catch-up",
+   "issue": "#765",
+   "note": "edge case: needs a notice sent between the deed's date and a sale recorded late, decided before it was recorded; older than this release"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "A co-owner added while the matter was open loses the decision they were told of once they sell",
+   "file": "compliance/models.py",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "fixed in the second round"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "The seller can no longer open the hearing letter that was sent to them",
+   "file": "compliance/services.py",
+   "line": 581,
+   "outcome": "catch-up",
+   "issue": "#765"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "The amendment ballot still offers the teller the proxy homes that casting now refuses",
+   "file": "governance/amendments.py",
+   "line": 805,
+   "outcome": "fixed",
+   "note": "fixed in the second round"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "low",
+   "title": "Letters closed as not sent: the page keeps asking for a second notice already drafted, and an empty amendment ballot asks to mail dead letters",
+   "file": "governance/meeting_workspace.py",
+   "line": 210,
+   "outcome": "fixed",
+   "note": "fixed in the second round"
+  },
+  {
+   "id": "SIR-607",
+   "severity": "info",
+   "title": "The late-budget test stubs the very check it is about",
+   "file": "governance/tests/test_adoption_dates_1225.py",
+   "line": 174,
+   "outcome": "fixed",
+   "note": "the test uses the real approval, seven and 45 days late"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A decision made on the sale day, before the sale is recorded, has no decision letter for the seller",
+   "file": "compliance/services.py",
+   "line": 592,
+   "outcome": "fixed",
+   "note": "one rule for both, with a test"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "A co-owner added later loses a matter decided on the morning of the sale day",
+   "file": "compliance/models.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "one rule for both, with a test"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "Vote record and citation still use the planned day after a late live start",
+   "file": "governance/vote_record.py",
+   "line": 266,
+   "outcome": "catch-up",
+   "note": "wording of the day only, low",
+   "issue": "#765"
+  }
+ ]
+}

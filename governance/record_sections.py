@@ -95,11 +95,14 @@ def _violation(item, ctx):
     out.append(_line("State", v.get_state_display()))
     out += [("normal", ""), ("normal", "**Rule and citation**")]
     out.append(("normal", f"Category: {v.get_category_display()}"))
+    kept_days, kept_cure, _hearing = compliance.notice_cites(v) if v.noticed_at else (None, "", "")
     for key, words in (
         ("violation.cure_days", "Days to cure"),
         ("violation.hearing_notice_days", "Hearing notice (days)"),
     ):
         value, citation = rule_with_citation(key)
+        if v.noticed_at and key == "violation.cure_days":  # as the notice said
+            value, citation = kept_days, kept_cure
         shown = str(value) if value is not None else "not set"
         cite = pdf.plain(citation) if citation else "no citation recorded"
         out.append(("normal", f"{words}: {shown} ({cite})"))
@@ -107,6 +110,8 @@ def _violation(item, ctx):
     if v.noticed_at:
         out.append(_row("Notice sent", _local(v.noticed_at)))
         out.append(_row("Cure by", _day(v.cure_by) if v.cure_by else "no date set"))
+        if v.hearing_at:
+            out.append(_row("Hearing", pdf.plain(compliance.hearing_words(v))))
     else:
         out.append(("normal", "No notice sent yet."))
     out += [("normal", ""), ("normal", "**History**")]

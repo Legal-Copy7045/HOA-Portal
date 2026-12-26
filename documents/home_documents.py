@@ -195,15 +195,18 @@ def _violations(v: View) -> list[HomeDocument]:
             noticed_at__isnull=False,
         )
     items = list(items)
+    from compliance import services as compliance
+
     out = []
     for x in items:
-        if x.noticed_at is not None:
+        for part in compliance.letters_for(x, v.user):
             out.append(
                 HomeDocument(
                     "violation",
-                    "Violation notice",
-                    x.noticed_at,
-                    reverse("violation_letter", args=[x.pk]),
+                    compliance.LETTERS[part],
+                    compliance.letter_moment(x, part),
+                    reverse("violation_letter", args=[x.pk])
+                    + ("" if part == "notice" else f"?letter={part}"),
                     f"Notice #{x.pk}: {x.get_category_display()}",
                     reverse("violation_detail", args=[x.pk]),
                 )

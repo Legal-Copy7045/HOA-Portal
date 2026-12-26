@@ -154,6 +154,48 @@ def test_the_notice_letter_reaches_the_owner_by_their_chosen_way(world, effects,
     assert effects.audit("document.sent")
 
 
+@pytest.mark.scenario("violation.report")
+@pytest.mark.parametrize("who", ["sole_owner", "paper_owner"])
+def test_the_owners_hear_of_the_hearing_and_the_decision(world, as_, effects, who):
+    """The board sets a hearing and decides: an owner with a login is emailed at
+    once both times; the paper owner gets each letter by Paper mail from the page."""
+    from comms import document_send
+
+    v = _notice(world, _violation(world, lot_name=who))
+    day = timezone.localdate() + datetime.timedelta(days=30)
+    form = {"hearing_at": f"{day:%Y-%m-%d}T19:00", "hearing_place": "Community room (persona)"}
+    url = reverse("violation_action", args=[v.pk, "schedule_hearing"])
+    effects.mark()
+    # Nobody off the board and management sets it, the owner included.
+    for other in ("sole_owner", "auditor", "tenant"):
+        as_(other).post(url, form)
+    v.refresh_from_db()
+    assert v.state == "noticed"
+    as_("secretary").post(url, form)
+    v.refresh_from_db()
+    assert v.state == "hearing" and v.hearing_place == "Community room (persona)"
+    if who == "sole_owner":
+        assert effects.emailed(who), "the owner was not told of the hearing"
+        page = as_(who).get(reverse("violation_detail", args=[v.pk])).content.decode()
+        assert "Community room (persona)" in page
+        r = as_(who).post(reverse("violation_respond", args=[v.pk]), {"text": "I will come."})
+        assert r.status_code == 302
+        v.refresh_from_db()
+        assert v.state == "hearing", "an answer canceled the hearing"
+    else:
+        document_send.send(
+            "violation_notice", f"{v.pk}-hearing", channel="mail", actor=world.user("secretary")
+        )
+        assert effects.letters_for(who)
+    effects.mark()
+    note = {"note": "Upheld by the board (persona)."}
+    as_("president").post(reverse("violation_action", args=[v.pk, "uphold"]), note)
+    v.refresh_from_db()
+    assert v.state == "upheld"
+    if who == "sole_owner":
+        assert effects.emailed(who), "the owner was not told of the decision"
+
+
 # --- 2. Records requests ----------------------------------------------------------------------
 
 

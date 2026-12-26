@@ -30,6 +30,7 @@ from __future__ import annotations
 import datetime
 import logging
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from django.db import transaction
 from django.utils import timezone
@@ -71,6 +72,19 @@ class NotAnswered(Exception):
     """The payment service could not be asked; try again later."""
 
 
+class Resumed(NamedTuple):
+    """What was open when a person resumed the automatic jobs."""
+
+    missing: int | None  # payments not in the portal; None: the service could not be asked
+    recording: bool = False  # the portal still records one by itself
+
+
+RECORDING_WORDS = (
+    " An online payment is still being recorded. The portal records it by itself: don't record it "
+    "by hand, or the home is credited twice."
+)
+
+
 class StillRecording(NotAnswered):
     """A payment started before the backup was taken: the portal records it by
     itself (an automatic bank payment is looked at every 6 hours)."""
@@ -91,10 +105,18 @@ def _online_payments_used() -> bool:
     )
 
 
-@internal("restore catch-up")
 def missing_since(since: datetime.datetime) -> list[Missing]:
     """Payments the payment service took (or is taking) since ``since`` that
     the portal has no record of."""
+    found, recording = _since(since)
+    if recording and not found:
+        raise StillRecording("a payment is still being recorded")
+    return found
+
+
+@internal("restore catch-up")
+def _since(since: datetime.datetime) -> tuple[list[Missing], bool]:
+    """Those payments, and whether the portal is still recording another by itself."""
     from ledger.models import EntryKind, LedgerEntry
     from payments import stripe_api
     from payments.models import CheckoutState, PendingCheckout, StripePayment
@@ -168,9 +190,7 @@ def missing_since(since: datetime.datetime) -> list[Missing]:
                 status=str(pi.get("status")),
             )
         )
-    if recording and not found:
-        raise StillRecording("a payment is still being recorded")
-    return sorted(found, key=lambda m: (m.made_on, m.payment_id))
+    return sorted(found, key=lambda m: (m.made_on, m.payment_id)), recording
 
 
 @internal("restore catch-up")
@@ -311,23 +331,24 @@ def status() -> dict | None:
     }
 
 
-def resume_by_person(actor, request=None) -> int | None:
+def resume_by_person(actor, request=None) -> Resumed:
     """ "Resume automatic jobs": a sysadmin, after the board recorded what was
-    missing. Returns how many payments are still not in the portal, or None
-    when the payment service could not be asked."""
+    missing."""
     from core import policy
 
     policy.require(actor, "system.run_task")
     mark = restored.pending_now()
     if mark is None:
-        return 0
+        return Resumed(0)
     since = mark.backup_at or mark.restored_at - datetime.timedelta(days=1)
     try:
-        left = len(missing_since(since)) if _online_payments_used() else 0
+        missing, recording = _since(since) if _online_payments_used() else ([], False)
+        found = Resumed(len(missing), recording)
     except NotAnswered:
-        left = None
+        found = Resumed(None)
+    left = found.missing
     if not restored.resume(actor=actor, request=request, missing=left):
-        return 0  # the portal lifted the hold itself in the meantime, and told the board
+        return Resumed(0)  # the portal lifted the hold itself in the meantime, and told the board
     _queue_statements(mark)
     when = restored.when_text(mark)
     _tell_board(
@@ -348,6 +369,7 @@ def resume_by_person(actor, request=None) -> int | None:
             if left is None
             else ""
         )
+        + (f"{RECORDING_WORDS} Until then a statement may not show it." if found.recording else "")
         + f" {LETTERS_WORDS}",
     )
-    return left
+    return found

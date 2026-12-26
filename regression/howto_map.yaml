@@ -117,3 +117,4 @@ features:
   first_day_1225.yaml@0.189.6: ["Print invitation letters with an activation code"]
   leftovers_0188.yaml@0.189.8: nothing_to_do
   law_order.yaml@0.190.0: nothing_to_do
+  governance_check_1225.yaml@0.191.0: ["Report a violation and send the notice", "Respond to a violation notice"]
