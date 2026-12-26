@@ -18,6 +18,8 @@ A second look at these fixes found 1 medium and 6 low points, all fixed too: exc
 
 CodeRabbit's review of the draft (19 points) led to five more fixes: a notice that goes on after a stop never passes over an owner, a home added after the neighbor letters were prepared isn't counted as asked by them, the assistant says "with approval" only where the documents give one for the same thing, a condition in the rule is recognized again, and a cancellation names the event's present day. A fresh reviewer then found 1 medium (the assistant's approvals, fixed) and 3 low points.
 
+The review of 0.198.0 found two more here, both fixed: adding a neighbor while files are added to the same request could end in a deadlock (from 0.195.0), and a home put back on the list counted as asked by an older letter.
+
 ## Left for later (#777)
 
-Thirteen low or very unlikely points: each change of an event's time or place sends an email at once (EXP-004), and the smaller ones from CodeRabbit and the last look.
+Twelve low or very unlikely points: each change of an event's time or place sends an email at once (EXP-004), and the smaller ones from CodeRabbit and the last look.

@@ -670,6 +670,23 @@ def send_urgent_notice(
     return notice
 
 
+def _link_withdrawn(path: str) -> bool:
+    """Whether the text links to an announcement taken down since. One that was only corrected
+    still opens and names its correction, so an urgent text about it goes."""
+    from django.urls import Resolver404, resolve
+
+    from comms.models import Announcement
+
+    try:
+        match = resolve(path)
+    except Resolver404:
+        return False
+    return (
+        match.url_name == "announcement_detail"
+        and not Announcement.objects.not_taken_down().filter(pk=match.kwargs["pk"]).exists()
+    )
+
+
 def deliver_urgent_notice(notice_id: int) -> dict[str, int]:
     """Worker: text the notice to everyone opted in now. Counts only."""
     from community.services import sms_recipients, stop_sms
@@ -680,7 +697,9 @@ def deliver_urgent_notice(notice_id: int) -> dict[str, int]:
         return counts
     body = compose(notice.message, notice.link_path)
     out = provider()
-    for number in sms_recipients():
+    # Its announcement was taken down before the texts went out: nobody gets it.
+    numbers = [] if _link_withdrawn(notice.link_path) else sms_recipients()
+    for number in numbers:
         try:
             result = out.send(number, body)
         except SmsNotConfigured:

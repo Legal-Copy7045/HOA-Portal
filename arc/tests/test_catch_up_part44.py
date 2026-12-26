@@ -4,6 +4,8 @@ import datetime
 
 import pytest
 from django.contrib.messages import get_messages
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from arc import services, signoffs
@@ -11,6 +13,8 @@ from arc.models import ArcState
 from arc.tests import test_arc
 from arc.tests import test_two_votes_send_back as base
 from arc.tests.test_catch_up_part43 import _drop_role
+from community.tests.factories import LotFactory, make_member
+from core.scoping import system_access
 from documents.attachments import attachments_for
 from documents.tests.helpers import pdf
 from governance.models import AgendaItem
@@ -89,3 +93,30 @@ def test_a_new_date_on_the_agenda_item_keeps_what_the_board_wrote(rw, monkeypatc
     text, due = items.get().description, req.review_due_on
     assert f"Decide it by {due:%B} {due.day}, {due.year}" in text and text.count("Decide it") == 1
     assert text.endswith("Bring the site plan.")
+
+
+@pytest.mark.parametrize("step", ["owner_files", "permit_files", "affected_lots", "add_home"])
+def test_every_step_takes_the_locks_of_a_request_in_one_order(w, monkeypatch, step):
+    """One that took the row first and one that took it last could wait for each other."""
+    monkeypatch.setattr("documents.attachments.attach_many", lambda *a, **k: 0)
+    monkeypatch.setattr(services, "permit_required_kinds", lambda req: ["fence"])
+    req = services.create_request(
+        lot=w["lot"], title="Rear fence", description="4 ft black", actor=w["owner"]
+    )
+    if step in ("affected_lots", "add_home"):
+        req = test_arc.submitted(w)
+    board, home = make_member(board=True), LotFactory()
+    with system_access("t"):
+        homes = [*req.affected_lots.all(), home]
+    run = {
+        "owner_files": lambda: services.add_owner_files(req, [], actor=w["owner"], request=None),
+        "permit_files": lambda: services.add_permit_files(req, [], actor=w["owner"], request=None),
+        "affected_lots": lambda: services.set_affected_lots(req, homes, actor=board),
+        "add_home": lambda: signoffs.add_signoff_lot(req, home, actor=board),
+    }[step]
+    with CaptureQueriesContext(connection) as seen:
+        run()
+    sql = [q["sql"] for q in seen.captured_queries]
+    held = next(i for i, q in enumerate(sql) if "pg_advisory_xact_lock" in q)
+    row = next(i for i, q in enumerate(sql) if "FOR UPDATE" in q and '"arc_arcrequest"' in q)
+    assert held < row

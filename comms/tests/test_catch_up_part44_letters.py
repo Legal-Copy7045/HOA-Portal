@@ -252,6 +252,24 @@ def test_a_home_added_after_the_letters_were_made_is_not_asked_by_them(nw, newer
     assert newer_first or old.sent_at is not None
 
 
+def test_a_home_put_back_after_the_letters_were_made_is_not_asked_by_them(nw):  # noqa: F811
+    with system_access("t"):
+        pat = Person.objects.get(display_name="Pat Paper")
+    second = LotFactory()
+    community.record_ownership(person=pat, lot=second, start_date=days_ago(300), actor=SYSTEM)
+    req = _neighbors_state(nw)
+    signoff = signoffs.add_signoff_lot(req, second, actor=nw["board"])
+    signoffs.withdraw_signoff(signoff, actor=nw["board"])
+    result = document_send.send("arc_signoff_form", str(req.pk), channel="mail", actor=nw["board"])
+    signoffs.add_signoff_lot(req, second, actor=nw["board"])
+    with system_access("t"):
+        m = Mailing.objects.get(pk=result["mailing_id"])
+    papermail.record_mailed(m, actor=nw["board"], mailed_on=timezone.localdate())
+    with system_access("t"):
+        signoff.refresh_from_db()
+    assert signoff.state == "pending" and signoff.sent_at is None
+
+
 # --- The words on letters --------------------------------------------------------------------
 
 

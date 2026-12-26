@@ -255,11 +255,10 @@
    "id": "SIR-015",
    "severity": "low",
    "title": "A neighboring home put back on the list keeps its old date",
-   "file": "comms/sendable.py",
+   "file": "arc/signoffs.py",
    "line": 271,
-   "outcome": "catch-up",
-   "note": "One owner of two neighboring homes, one removed and put back between print and mailing.",
-   "issue": "#777"
+   "outcome": "fixed",
+   "note": "Its date is new when it is put back; tested."
   },
   {
    "id": "SIR-016",
@@ -270,6 +269,15 @@
    "outcome": "catch-up",
    "note": "Wording only.",
    "issue": "#777"
+  },
+  {
+   "id": "SIR-017",
+   "severity": "medium",
+   "title": "Adding a neighbor while files are added to the request can wait for each other (lock order)",
+   "file": "arc/services.py",
+   "line": 1387,
+   "outcome": "fixed",
+   "note": "The request is held first everywhere; tested. (review of 0.198.0)"
   }
  ]
 }
