@@ -16,6 +16,8 @@ Diff-scoped security review (bugs with the line-level logic pass, claims, exposu
 
 A second look at these fixes found 1 medium and 6 low points, all fixed too: exceptions and conditions in the assistant's check, single homes in a combined mailing, people's own plus addresses, forwarded text, and a reworded agenda item.
 
+CodeRabbit's review of the draft (19 points) led to five more fixes: a notice that goes on after a stop never passes over an owner, a home added after the neighbor letters were prepared isn't counted as asked by them, the assistant says "with approval" only where the documents give one for the same thing, a condition in the rule is recognized again, and a cancellation names the event's present day. A fresh reviewer then found 1 medium (the assistant's approvals, fixed) and 3 low points.
+
 ## Left for later (#777)
 
-Each change of an event's time or place sends an email at once (EXP-004).
+Thirteen low or very unlikely points: each change of an event's time or place sends an email at once (EXP-004), and the smaller ones from CodeRabbit and the last look.

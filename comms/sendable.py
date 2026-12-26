@@ -262,14 +262,17 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
             for lot in homes[person_id]
         }
         with system_access("document send: neighbors asked on paper"):
-            SignoffRequest.objects.filter(
+            asked = SignoffRequest.objects.filter(
                 arc_request=req,
                 state=SignoffState.PENDING,
                 sent_at__isnull=True,
                 lot_id__in=list(lot_ids),
-            ).update(sent_at=when)
+            )
+            if doc.prepared_at:  # a home added since was not asked by these letters
+                asked = asked.filter(created_at__lte=doc.prepared_at)
+            asked.update(sent_at=when)
 
-    return Document(
+    doc = Document(
         kind="arc_signoff_form",
         key=str(req.pk),
         title="Neighbor acknowledgment form",
@@ -287,6 +290,7 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
         people_lots=people_lots,
         after_mailed=mark_asked,
     )
+    return doc
 
 
 # --- Resale certificate (ledger) -------------------------------------------------------------
