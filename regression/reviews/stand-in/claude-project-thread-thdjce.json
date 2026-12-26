@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-thdjce",
- "reviewed_commit": "d8c82ef4f492b9e79557b4ad536150c62977a852",
- "reviewed_at": "2026-12-26 15:10 UTC",
+ "reviewed_commit": "8859f746579c3439c683c7a574a3f03793650d71",
+ "reviewed_at": "2026-12-26 21:33 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -209,6 +209,16 @@
    "line": 314,
    "outcome": "catch-up",
    "note": "only the writer's own words, rare",
+   "issue": "#789"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "A correction saved from an older page loses its title when only the title differs, and the page says it was kept",
+   "file": "comms/drafts.py",
+   "line": 110,
+   "outcome": "catch-up",
+   "note": "two open pages, one unsent title line",
    "issue": "#789"
   }
  ]

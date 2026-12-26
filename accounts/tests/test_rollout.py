@@ -5,6 +5,7 @@ My items and the weekly board email, and who may open what."""
 from __future__ import annotations
 
 import datetime
+import html
 import re
 from unittest import mock
 
@@ -183,6 +184,11 @@ def test_the_question_before_inviting_everyone_counts_what_goes_today(client, bo
     page = client.get(reverse("rollout")).content.decode()
     assert 'data-send-to="3 owners"' in page and "The other 2 wait" in page
     assert "Invite everyone not yet invited (5)" in page
+    # Held back by the batch size, not the day: a second press still ends at today's limit.
+    _set_rule("invitations.daily_cap", 4)
+    with mock.patch.object(rollout, "MAX_BATCH", 3):
+        page = html.unescape(client.get(reverse("rollout")).content.decode())
+    assert "The other 2 wait: press it again for them, up to today's limit." in page
 
 
 @mock.patch("accounts.tasks.send_invitation.defer")

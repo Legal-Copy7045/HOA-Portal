@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-88z1f6",
- "reviewed_commit": "248a447518085b640da5cf1f814fd9c2712a88ae",
- "reviewed_at": "2026-12-26 15:03 UTC",
+ "reviewed_commit": "9c2eae9c5765dced1eaa8d085dc58224d5f8615b",
+ "reviewed_at": "2026-12-26 22:28 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -188,6 +188,51 @@
    "line": 246,
    "outcome": "fixed",
    "note": "8306b6cc8"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "A statement's cleared check now counts as paid from the primary account even when another account's bank line paid it",
+   "file": "ledger/books/journal.py",
+   "line": 419,
+   "outcome": "catch-up",
+   "issue": "#796"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "A pending surcharge refund already marked seen is noted as 'on its way' again on every check",
+   "file": "payments/refund_requests.py",
+   "line": 351,
+   "outcome": "catch-up",
+   "issue": "#796"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "After a surcharge refund goes through, the request asks for the refund again and promises to record it, which it never will",
+   "file": "payments/refund_requests.py",
+   "line": 748,
+   "outcome": "catch-up",
+   "issue": "#796"
+  },
+  {
+   "id": "SIR-804",
+   "severity": "low",
+   "title": "A citation-only save can put back a day past the limit that someone has just corrected",
+   "file": "community/services.py",
+   "line": 3148,
+   "outcome": "catch-up",
+   "issue": "#796"
+  },
+  {
+   "id": "SIR-805",
+   "severity": "low",
+   "title": "A corrected citation for an old due day is still refused from the settings workbook",
+   "file": "community/rules_workbook.py",
+   "line": 436,
+   "outcome": "catch-up",
+   "issue": "#796"
   }
  ]
 }

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-ttei4c",
- "reviewed_commit": "7a77f261b27ed398955dd6aeea397837cbed98d9",
- "reviewed_at": "2026-12-26 11:22 UTC",
+ "reviewed_commit": "fba3796f113d9acb26cd27962349b3b2417bafe0",
+ "reviewed_at": "2026-12-26 19:08 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -420,8 +420,13 @@
    "severity": "low",
    "title": "The \"Accept the difference\" button is offered for a charge that accept now always refuses",
    "file": "operations/use_charges.py",
-   "line": 282,
-   "outcome": "fixed"
+   "line": 280,
+   "outcome": "catch-up",
+   "history": [
+    "fixed:"
+   ],
+   "note": "Fixed for the usual case; the rest is refused with the reason when pressed; point 19",
+   "issue": "#786"
   },
   {
    "id": "SIR-802",
@@ -455,6 +460,16 @@
    "file": "community/howto_files/3-board.txt",
    "line": 139,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "info",
+   "title": "The board guide's sentence about recording decisions is broken",
+   "file": "community/guide_files/board.txt",
+   "line": 21,
+   "outcome": "catch-up",
+   "note": "Wording; point 20",
+   "issue": "#786"
   }
  ]
 }
