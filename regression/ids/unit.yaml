@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62329
+# highest issued: UNIT-62349
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -28702,7 +28702,6 @@ UNIT-62326: "operations/tests/test_invoice_spending.py::test_a_first_bill_one_me
 UNIT-62327: "operations/tests/test_invoice_spending.py::test_waiting_days_never_finish_a_first_bill"
 UNIT-62328: "operations/tests/test_invoice_spending.py::test_a_contract_its_only_approver_bills_under_does_not_stand_in"
 UNIT-62329: "comms/tests/test_announcement_alone.py::test_what_the_board_set_for_notices_still_holds_for_announcements"
-UNIT-54501: "ledger/tests/test_autopost.py::test_on_from_the_start_but_only_once_the_first_charge_date_is_recorded"
 UNIT-54502: "operations/tests/test_standing_start.py::test_only_what_spends_nothing_and_leaves_the_arc_to_people_starts"
 UNIT-54503: "operations/tests/test_standing_start.py::test_they_turn_on_once_with_one_email"
 UNIT-54504: "operations/tests/test_standing_start.py::test_one_that_cant_work_yet_waits_and_the_page_says_so"
@@ -28722,3 +28721,13 @@ UNIT-54517: "operations/tests/test_standing_together.py::test_nobody_but_the_boa
 UNIT-54518: "operations/tests/test_standing_together.py::test_nobody_but_the_board[auditor]"
 UNIT-54519: "operations/tests/test_standing_together.py::test_nobody_but_the_board[sysadmin]"
 UNIT-54520: "operations/tests/test_standing_together.py::test_nobody_but_the_board[owner]"
+UNIT-62340: "operations/tests/test_standing_start.py::test_at_high_a_second_approver_is_never_spared_unasked"
+UNIT-62341: "operations/tests/test_standing_start.py::test_one_that_started_ends_when_the_board_wants_two"
+UNIT-62342: "operations/tests/test_standing_start.py::test_a_rule_the_board_recorded_for_the_step_keeps_two"
+UNIT-62343: "operations/tests/test_standing_start.py::test_the_board_may_approve_what_started_and_then_it_stays_at_high"
+UNIT-62344: "operations/tests/test_standing_start.py::test_a_managers_plan_waits_until_the_board_approved_the_terms"
+UNIT-62345: "operations/tests/test_standing_start.py::test_each_step_rule_is_the_one_its_page_uses"
+UNIT-62346: "operations/tests/test_standing_together.py::test_a_vendor_paid_under_a_contract_is_not_suggested"
+UNIT-62347: "operations/tests/test_standing_together.py::test_a_member_tied_to_the_mail_service_is_not_offered_its_automations"
+UNIT-62348: "community/tests/test_transfer_flow.py::test_the_last_page_says_what_happened_to_the_welcome_letter[True]"
+UNIT-62349: "community/tests/test_transfer_flow.py::test_the_last_page_says_what_happened_to_the_welcome_letter[False]"

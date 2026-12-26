@@ -247,10 +247,10 @@ REGISTRY: dict[str, RuleSpec] = {
             "dues.auto_post",
             "Post the monthly {term} automatically on the 1st",
             BOOL,
-            "true",
+            "false",
             "Dues",
-            "On from the start (D-SIMPLER), once the date of the portal's first charge is "
-            "recorded. Turned off, the board posts each month with a button.",
+            "Board decision. Recording the date of the portal's first charge turns it on. "
+            "Otherwise the board posts each month with a button.",
         ),
         RuleSpec(
             "dues.prorate_first_month",

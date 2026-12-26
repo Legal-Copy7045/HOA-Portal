@@ -1,6 +1,7 @@
 from django.utils import timezone
 from procrastinate.contrib.django import app
 
+from community.rules import rule
 from core import environment, schedule
 from core.policy import SYSTEM
 from ledger.services import LedgerError, post_monthly_assessments
@@ -9,11 +10,10 @@ from ledger.services import LedgerError, post_monthly_assessments
 @schedule.local("23 5 1 * *")  # 05:23 on the 1st of each month (community time)
 @app.task(queue="maintenance", queueing_lock="monthly_assessments")
 def monthly_assessments(timestamp: int) -> int:
-    """While automatic posting is on (``autopost.on``); otherwise the board posts by button."""
-    from ledger import autopost
-
-    if not autopost.on():
+    """Only if the board turned on dues.auto_post; otherwise they post by button."""
+    if not rule("dues.auto_post"):
         return 0
+    from ledger import autopost
     from ledger.models import PostingFailure
 
     today = timezone.localdate()

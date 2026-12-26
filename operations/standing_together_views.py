@@ -57,7 +57,7 @@ def _change(request) -> str:
         rows = together.approve([_pk(i) for i in post.getlist("approval")], **who)
         return f"Approved. {len(rows)} on." if len(rows) != 1 else "Approved. It is on."
     if action == "cite":
-        together.cite_all(who.pop("note"), **who)
+        together.cite_all([_pk(i) for i in post.getlist("approval")], who.pop("note"), **who)
         return "Resolution added."
     raise StandingError("Choose one of the buttons on this page.")
 

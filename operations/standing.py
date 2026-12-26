@@ -95,6 +95,7 @@ class Spec:
     limits: tuple[Limit, ...] = ()
     expense_line: bool = False
     per_vendor: bool = False  # one approval in force for each vendor
+    mails: bool = False  # through the paid mail service, whose own people take no step
     start: bool = False  # on by itself once it can work, until a board member turns it off
     # Dotted names, imported when asked:
     check: str = ""  # (limits): raises StandingError when they don't go together
@@ -403,7 +404,12 @@ def propose(
             and on.approval.category_id == (category.pk if category else None)
         )
         # The same limits with other people behind them is no lowering: it needs their approval.
-        others = same and not on.from_start and (on.alone or actor not in on.people)
+        # One the portal started has nobody behind it: for one that spares an approver, the
+        # board may still give that approval.
+        if on is not None and on.from_start:
+            others = same and spec.rule == ONE_APPROVER_RULE
+        else:
+            others = same and (on.alone or actor not in on.people)
         tighter = on is not None and not others and _tightens(spec, on, category, limits)
         for st in now:
             if st.status == WAITING:  # the newest proposal replaces it
@@ -481,7 +487,12 @@ def tell_switch(rows: list[StandingApproval], way: str, actor) -> None:
         return
     names = [f"* {title(r)}: {SPECS[r.kind].does}" if way == "on" else title(r) for r in rows]
     what = "An automation was" if len(rows) == 1 else f"{len(rows)} automations were"
-    if actor is None:
+    if actor is None and way == "off":
+        said = (
+            "The portal had started this by itself. The board has chosen the High security "
+            "level, or its own approval rule for this step, so it is off:"
+        )
+    elif actor is None:
         said = "From now on the portal does this by itself. The board can turn any of it off."
     else:
         said = f"{delayed.name(actor)} turned {way}:"
@@ -562,6 +573,13 @@ def stop(approval_id, *, seen: str = "", actor, request=None) -> str:
     return was
 
 
+def end_by_itself(row: StandingApproval) -> None:
+    """One the portal started and the board's own choices rule out now
+    (``standing_start.held``). In the caller's transaction, under its lock."""
+    _add(row, Step.ENDED, actor=None, request=None)
+    tell_switch([row], "off", None)
+
+
 def may_set_tolerances(st: State, user) -> bool:
     """For the page: ``set_tolerances`` decides."""
     return (
@@ -573,8 +591,14 @@ def may_set_tolerances(st: State, user) -> bool:
 
 
 def _interested(row: StandingApproval, user) -> bool:
-    """The vendor has the user's name or email address, or its disclosure names them."""
+    """The vendor has the user's name or email address, or its disclosure names them; the
+    same for the mail service of those that mail."""
     from operations.services import own_interest
+
+    if SPECS[row.kind].mails:
+        from comms import auto_mail
+
+        return auto_mail.own_interest(user)
 
     matter = _matter(row)
     return matter is not None and bool(own_interest(user, matter))

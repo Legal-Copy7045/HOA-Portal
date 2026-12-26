@@ -7,7 +7,3 @@
   since: "0.200.0"
   docs: docs/manual/finance.md
   match: ["^unit:operations/tests/test_standing_together\\.py::", "^scenarios: .*automations_are_set_up_together", "^manual:the automations that spend are set up together"]
-- feature: "The monthly assessment posts by itself from the start, but never before the date of the portal's first charge is recorded"
-  since: "0.200.0"
-  docs: docs/manual/finance.md
-  match: ["^unit:ledger/tests/test_autopost\\.py::"]

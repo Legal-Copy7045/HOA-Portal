@@ -652,7 +652,9 @@ def complete(
         )
     # After the commit: mail trouble never undoes the transfer.
     buyers = [p for p in _existing([p.pk for p in owners]) if p.pk not in continuing]
-    buyer_rows = _invite(lot, buyers, invite=invite, actor=actor, request=request)
+    buyer_rows = _invite(
+        lot, buyers, invite=invite, stays=bool(continuing), actor=actor, request=request
+    )
     leaving = []
     seller_account_id = None
     for o in current:
@@ -784,11 +786,18 @@ def out_of_date(data: dict) -> None:
         data["token"] = new_token()
 
 
-def _invite(lot, buyers, *, invite: bool, actor, request) -> list[dict]:
+def _invite(lot, buyers, *, invite: bool, stays: bool, actor, request) -> list[dict]:
     from accounts import rollout
     from community import welcome_letter
 
     rows = {p.pk: {"person_id": p.pk, "how": "not_invited"} for p in buyers}
+    # With welcome.after_sale on, recording a sale emailed it already, invited or not;
+    # never when an owner stays on the deed (``services.household_stays``).
+    sent = welcome_letter.after_sale_enabled() and not stays
+    if sent:
+        for p in buyers:
+            if buyer_how(p) == "login":
+                rows[p.pk]["how"] = "login"
     if invite:
         to_email = []
         for p in buyers:
@@ -796,8 +805,7 @@ def _invite(lot, buyers, *, invite: bool, actor, request) -> list[dict]:
             rows[p.pk]["how"] = how
             if how == "email":
                 to_email.append(p)
-            elif how == "login" and not welcome_letter.after_sale_enabled():
-                # With welcome.after_sale on, recording the ownership sent it.
+            elif how == "login" and not sent:
                 try:
                     if not welcome_letter.send_after_sale(p, lot, always=True):
                         rows[p.pk]["how"] = "welcome_failed"

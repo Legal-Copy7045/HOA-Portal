@@ -31,7 +31,7 @@
   {% if words %}<section class="card" data-testid="together-resolution"><h2>One board resolution</h2>
     <p>Vote on this at a board meeting. It covers everything {% if uncovered and not mine and not others %}that is on without a resolution{% else %}proposed here{% endif %}.</p>
     <div class="field"><label for="res-words">Wording to copy</label><textarea id="res-words" rows="10" readonly>{{ words }}</textarea></div>
-    {% if uncovered %}<form method="post" class="form-grid" data-testid="together-cite">{% csrf_token %}<input type="hidden" name="action" value="cite">
+    {% if uncovered %}<form method="post" class="form-grid" data-testid="together-cite">{% csrf_token %}<input type="hidden" name="action" value="cite">{% for s in uncovered %}<input type="hidden" name="approval" value="{{ s.approval.pk }}">{% endfor %}
       <div class="field"><label for="ci-note">Resolution's number or date</label><input id="ci-note" name="note" maxlength="300" required placeholder="e.g. Resolution 2027-02, January 12, 2027"></div>
       <div class="form-actions"><button type="submit" class="secondary">Add it to {% if uncovered|length == 1 %}the one{% else %}all {{ uncovered|length }}{% endif %} without one</button></div></form>{% endif %}
   </section>{% endif %}

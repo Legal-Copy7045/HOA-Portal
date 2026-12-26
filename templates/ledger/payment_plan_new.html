@@ -4,7 +4,7 @@
 {% block content %}
   <div class="crumbs"><a href="{% url 'collections' %}">Collections</a> / <a href="{% url 'collection_detail' case.pk %}">{{ case.lot.label }}</a> / Payment plan</div>
   <div class="page-head"><div><h1>Set up a payment plan</h1>
-    <p class="subtitle">{{ case.lot.label }}: the plan covers the {{ total|cents }} open on the home's account today. {% if starts_at_once %}A plan within the board's standard terms takes effect as soon as you prepare it; a board member other than you approves any other.{% else %}A board member other than you approves it.{% endif %}</p></div></div>
+    <p class="subtitle">{{ case.lot.label }}: the plan covers the {{ total|cents }} open on the home's account today. {% if starts_at_once %}A plan within the standard terms takes effect as soon as you prepare it; a board member other than you approves any other.{% else %}A board member other than you approves it.{% endif %}</p></div></div>
   {% if own_matter %}<p class="board-note" data-testid="own-home-note">{{ own_note }}</p>{% else %}
   <section class="card"><h2>What it covers</h2>
     <ul class="list small">{% for c in charges %}<li><span class="grow">{{ c.title }} · {{ c.due_on|short_date }}</span><span>{{ c.open_cents|cents }}</span></li>{% empty %}<li>Nothing is open.</li>{% endfor %}</ul>

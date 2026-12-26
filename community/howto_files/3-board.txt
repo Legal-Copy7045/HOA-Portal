@@ -589,7 +589,7 @@ for: community.manage_rules
 page: automations
 words: one approver approval instead of two second person small amount limit journal entry charge-back letter payment plan standard terms
 1. Open [[Automations]] and find the ones that begin with One board member, and Start a standard payment plan without another approval.
-2. They are on from the start: $100 for a journal entry or charge-back, and plans up to $1,000 over six months. To raise a limit, propose it and another board member approves it. Anyone on the board can lower one or turn it off.
+2. They are on from the start: $100 for a journal entry or charge-back, and plans up to $1,000 over six months. At the High security level, or where the board set its own rule for that step, they are off until the board turns them on. A plan the manager prepares waits for a board member until the board has approved these terms. To raise a limit, propose it and another board member approves it. Anyone on the board can lower one or turn it off.
 3. Whoever enters something within the limits can approve it too, after confirming it's them. The board gets an email each time.
 A journal entry that another page prepared, such as the year-end allowance, still needs a second board member, unless the board set that approval to one person on [[Approval rules]]. Refunds, write-offs, settlements and the reserve fund still need two people, and nobody decides about their own home.
 

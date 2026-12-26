@@ -9,9 +9,11 @@ from django.core import mail
 from django.urls import reverse
 
 from audit.models import AuditEvent
+from community.models import Role
 from community.tests.factories import make_member
-from core import security_level
-from operations import standing, standing_start
+from core import approval_rules, security_level
+from core.models import ApprovalRuleChange
+from operations import one_approver, standing, standing_start
 from operations.standing_models import StandingApproval, StandingHow
 
 pytestmark = pytest.mark.django_db
@@ -106,9 +108,8 @@ def test_the_board_changes_one_that_started(ready):
     one, two = make_member(board=True), make_member(board=True)
     standing_start.run()
     with pytest.raises(standing.StandingError, match="Nothing was changed"):
-        standing.propose(
-            "one_journal", limits={"each_cents": 100_00, "total_cents": 300_00}, actor=one
-        )
+        limits = standing.in_force("next_budget").limits
+        standing.propose("next_budget", limits=limits, actor=one)
     # Lower counts at once; higher needs another board member.
     standing.propose("one_journal", limits={"each_cents": 50_00, "total_cents": 300_00}, actor=one)
     now = standing.in_force("one_journal")
@@ -160,3 +161,64 @@ def test_at_high_a_second_approver_is_never_spared_unasked(ready):
     small = {k for k in START if standing.SPECS[k].rule == standing.ONE_APPROVER_RULE}
     assert len(small) == 4 and set(standing_start.run()) == START - small
     assert not standing_start.waits(standing.SPECS["one_journal"])
+
+
+def test_one_that_started_ends_when_the_board_wants_two(ready, django_capture_on_commit_callbacks):
+    """Raising the level counts at once; the next run ends it and says so."""
+    make_member(board=True)
+    standing_start.run()
+    assert one_approver.on("one_journal") is not None
+    security_level.set_initial(security_level.HIGH)
+    assert one_approver.on("one_journal") is None
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        assert standing_start.run() == []
+    assert standing.in_force("one_journal") is None and standing.in_force("next_budget")
+    assert len(mail.outbox) == 4 and "High security level" in mail.outbox[0].body
+    security_level.set_initial(security_level.MEDIUM)
+    assert standing_start.run() == []  # the board turns it on again, nobody else
+
+
+def test_a_rule_the_board_recorded_for_the_step_keeps_two(ready):
+    board = make_member(board=True)
+    ApprovalRuleChange.objects.create(
+        key="ledger.chargeback", setting=approval_rules.APPROVERS, value="other", by=board
+    )
+    assert "one_chargeback" not in standing_start.run()
+    assert standing.in_force("one_journal") is not None
+
+
+def test_the_board_may_approve_what_started_and_then_it_stays_at_high(ready):
+    one, two = make_member(board=True), make_member(board=True)
+    standing_start.run()
+    limits = standing.in_force("standard_plans").limits
+    row = standing.propose("standard_plans", limits=limits, actor=one)
+    standing.approve(row.pk, actor=two)
+    security_level.set_initial(security_level.HIGH)
+    standing_start.run()
+    assert one_approver.on("standard_plans").people == {one, two}
+
+
+def test_a_managers_plan_waits_until_the_board_approved_the_terms(ready):
+    board, other = make_member(board=True), make_member(board=True)
+    manager = make_member(roles=[Role.MANAGER])
+    standing_start.run()
+    st = one_approver.on("standard_plans")
+    assert one_approver.plans_start_for(board, st)
+    assert not one_approver.plans_start_for(manager, st)
+    row = standing.propose("standard_plans", limits=st.limits, actor=board)
+    standing.approve(row.pk, actor=other)
+    assert one_approver.plans_start_for(manager, one_approver.on("standard_plans"))
+
+
+def test_each_step_rule_is_the_one_its_page_uses():
+    from documents import board_letters
+    from ledger import chargebacks, payment_plans
+    from ledger.books import adjustments
+
+    assert one_approver.STEP_RULES == {
+        "one_journal": adjustments.RULE,
+        "one_chargeback": chargebacks.RULE,
+        "one_letter": board_letters.AGREE_RULE,
+        "standard_plans": payment_plans.RULE,
+    }

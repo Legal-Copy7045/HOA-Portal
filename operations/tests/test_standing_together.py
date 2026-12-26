@@ -14,7 +14,7 @@ from community.tests.factories import LotFactory, make_member
 from core import my_items
 from operations import standing
 from operations import standing_together as together
-from operations.models import ExpenseCategory, Invoice, Vendor
+from operations.models import Contract, ExpenseCategory, Invoice, Vendor
 from operations.standing_models import StandingApproval
 
 pytestmark = pytest.mark.django_db
@@ -130,9 +130,14 @@ def test_the_resolution_is_added_to_all_later(w, client):
     client.force_login(w["one"])
     page = client.get(URL).content.decode()
     assert "Add it to all 2 without one" in page and "the most one late fee may be: $25.00" in page
-    client.post(URL, {"action": "cite", "note": "x"})
+    ids = [r.pk for r in row]
+    assert all(f'name="approval" value="{pk}"' in page for pk in ids)
+    client.post(URL, {"action": "cite", "note": "x", "approval": ids})
     assert len(together.without_resolution()) == 2
-    client.post(URL, {"action": "cite", "note": NOTE})
+    seen = client.post(URL, {"action": "cite", "note": NOTE, "approval": ids[:1]}, follow=True)
+    assert "The list has changed" in seen.content.decode()  # one the page didn't show
+    assert len(together.without_resolution()) == 2
+    client.post(URL, {"action": "cite", "note": NOTE, "approval": ids})
     assert together.without_resolution() == []
 
 
@@ -190,3 +195,34 @@ def test_nobody_but_the_board(w, client, role):
     assert client.get(URL).status_code == 403
     assert client.post(URL, _form(together.offers())).status_code == 403
     assert not StandingApproval.objects.exists()
+
+
+def test_a_vendor_paid_under_a_contract_is_not_suggested(w):
+    """Its contract has limits of its own."""
+    contract = Contract.objects.create(
+        vendor=w["vendor"],
+        title="Lawn care (test)",
+        category=w["lawn"],
+        schedule="monthly",
+        starts_on=timezone.localdate() - datetime.timedelta(days=200),
+        amount_cap_cents=600_00,
+        citation="Pretend minutes",
+        entered_by=w["one"],
+    )
+    Invoice.objects.filter(vendor=w["vendor"]).update(contract=contract)
+    assert not [o for o in together.offers() if o.vendor]
+
+
+def test_a_member_tied_to_the_mail_service_is_not_offered_its_automations(w, monkeypatch):
+    """Approve all can't fail on one they may not approve; it waits for another member."""
+    three = make_member(board=True)
+    standing.propose("vendor_certificates", actor=w["one"])
+    standing.propose(
+        "statements",
+        category=w["mail"],
+        limits={"batch_cents": 50_00, "month_cents": 50_00},
+        actor=w["one"],
+    )
+    monkeypatch.setattr("comms.auto_mail.own_interest", lambda user: user == w["two"])
+    assert [s.spec.kind for s in together.waiting(w["two"])[0]] == ["vendor_certificates"]
+    assert len(together.waiting(three)[0]) == 2

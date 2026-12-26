@@ -66,6 +66,18 @@ def refuse_own(actor, action: str, request) -> None:
         raise standing.StandingError(str(exc)) from exc
 
 
+def own_interest(user) -> bool:
+    """Whether ``refuse_own`` would refuse ``user``, for what a page offers."""
+    from core import conflicts
+    from operations import service_topups
+    from operations.models import Invoice
+
+    return any(
+        conflicts.bars_decision(user, Invoice(vendor=vendor))
+        for vendor in service_topups.vendors("postgrid")
+    )
+
+
 def interested(state) -> bool:
     """D65: somebody whose approval it is was named in PostGrid's disclosure since."""
     from operations import service_topups

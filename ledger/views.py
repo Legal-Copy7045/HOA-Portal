@@ -25,7 +25,6 @@ from governance import record_sources
 from ledger import accounts as ledger_accounts
 from ledger import (
     allocation,
-    autopost,
     collection_holds,
     late_fee_auto,
     period_statements,
@@ -681,13 +680,11 @@ def ledger_home(request):
     with_balance = request.GET.get("balance") == "1"
     # With automatic posting on, the card shows its status instead of the
     # picker, and the button only when this month's run looks missed (D48).
-    from ledger import go_live
-
-    auto_post = autopost.on()
+    auto_post = bool(rule("dues.auto_post"))
     auto = services.auto_post_status() if auto_post else None
     if auto is not None:
-        if first := go_live.before_first_charge():
-            auto["next"] = max(auto["next"], first.replace(day=1))
+        from ledger import autopost
+
         missed = autopost.missed()
         auto["missed"] = missed is not None
         auto["reason_text"] = missed["reason_text"] if missed else ""
@@ -695,6 +692,8 @@ def ledger_home(request):
     # Months in words, not the browser's month grid (D48): the next month not
     # yet posted is chosen, starting from next month, or this month when it was missed.
     default_period = f"{next_month:%Y-%m}"
+    from ledger import go_live
+
     # Months before the portal's first charge are never posted (G3): not
     # offered (#452; posting one is refused anyway), unless already posted.
     month_options = [
@@ -743,7 +742,6 @@ def ledger_home(request):
             if shown not in {m["value"] for m in month_options}
             else None,
             "auto_post": auto_post,
-            "auto_post_waits": not auto_post and bool(rule("dues.auto_post")),
             "auto": auto,
             "can_change_settings": policy.can(request.user, "community.manage_rules"),
             "dues_cents": dues,

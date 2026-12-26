@@ -129,6 +129,7 @@ register(
         ),
         not_ready="comms.statement_autosend.not_ready",
         refuse="comms.auto_mail.refuse_own",
+        mails=True,
         recent="comms.statement_autosend.recent",
     )
 )
@@ -368,7 +369,7 @@ register(
         "the manager prepares it: monthly payments from about a month on, none larger than the "
         "first. The board is emailed each time.",
         exceptions="A larger or longer plan, one with a note, and an account whose earlier plan "
-        "was missed.",
+        "was missed. Also one the manager prepares, until the board has approved these terms.",
         asks="starting standard payment plans without another approval",
         anchor_page="payment_plans",
         anchor="plans",
@@ -419,6 +420,7 @@ register(
         ),
         not_ready="ledger.collection_auto.not_ready",
         refuse="comms.auto_mail.refuse_own",
+        mails=True,
         recent="ledger.collection_auto.recent",
     )
 )
@@ -478,6 +480,7 @@ register(
         ),
         not_ready="comms.notice_auto.not_ready",
         refuse="comms.auto_mail.refuse_own",
+        mails=True,
         recent="comms.notice_auto.recent",
         check="comms.notice_auto.check_limits",
     )

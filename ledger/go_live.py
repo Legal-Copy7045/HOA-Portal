@@ -34,7 +34,7 @@ import datetime
 
 from django.utils import timezone
 
-from community.rules import rule, rule_at, rule_with_citation
+from community.rules import rule, rule_at, rule_origin, rule_with_citation
 from core.money import format_cents
 from ledger.accounts import ALL
 
@@ -448,7 +448,8 @@ BOARD_ITEM_DAYS = 14
 
 def board_items(user, today: datetime.date | None = None) -> list:
     """My items for the board from two weeks before the first charge: mail to the
-    community is still held (owners would be charged without a statement)."""
+    community is still held (owners would be charged without a statement), and
+    automatic posting was never decided (a date recorded before it came with it)."""
     from django.urls import reverse
 
     from comms import mailhold
@@ -456,14 +457,15 @@ def board_items(user, today: datetime.date | None = None) -> list:
     from core.policy import can
 
     # Who may act first: nothing is read for anyone else, on any page's menu.
-    if not can(user, mailhold.OPEN):
+    can_open, can_set = can(user, mailhold.OPEN), can(user, "community.manage_rules")
+    if not (can_open or can_set):
         return []
     first = first_charge_on()
     today = today or timezone.localdate()
     if first is None or today < first - datetime.timedelta(days=BOARD_ITEM_DAYS):
         return []
     out = []
-    if mailhold.active():
+    if can_open and mailhold.active():
         out.append(
             Item(
                 "Finance overview",
@@ -476,6 +478,22 @@ def board_items(user, today: datetime.date | None = None) -> list:
                 nav="ledger_home",
                 action_label="Open mail",
                 action_url=reverse("mail_hold_open"),
+            )
+        )
+    if can_set and today < first and rule_origin("dues.auto_post") != "recorded":
+        link = reverse("community_settings") + "#rule-dues.auto_post"
+        out.append(
+            Item(
+                "Finance overview",
+                "Choose whether the first monthly charge posts itself",
+                f"Automatic posting is off, so nobody is charged on {_day(first)} unless a "
+                "board member posts the month.",
+                link,
+                "warning",
+                first,
+                nav="ledger_home",
+                action_label="Choose",
+                action_url=link,
             )
         )
     return out

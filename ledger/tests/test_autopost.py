@@ -17,9 +17,9 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import health, my_items
 from core.policy import SYSTEM
-from ledger import autopost, go_live
+from ledger import autopost
 from ledger import services as ledger
-from ledger.models import AssessmentPostingCheck, LedgerEntry
+from ledger.models import AssessmentPostingCheck
 from ledger.tasks import monthly_assessments
 
 pytestmark = pytest.mark.django_db
@@ -92,36 +92,10 @@ def _check():
 
 
 def test_off_shows_the_picker_button_and_the_hint(client, w):
-    _auto(w, on=False)
     card = _card(client, w["board"])
     assert '<select id="dperiod"' in card and "Post to every home" in card
     assert "Or switch on automatic posting" in card
     assert _check() is None  # no health check while it is off
-
-
-def test_on_from_the_start_but_only_once_the_first_charge_date_is_recorded(client, w):
-    """D-SIMPLER: a default never charges anybody before the board said from when."""
-    assert not autopost.on()
-    assert monthly_assessments(timestamp=0) == 0
-    assert not LedgerEntry.objects.unscoped("t").filter(kind="assessment").exists()
-    assert "the portal posts by itself on the 1st" in _card(client, w["board"])
-    assert _check() is None
-    community.set_rule(
-        key=go_live.FIRST_CHARGE_RULE,
-        value=f"{_this_month():%Y-%m-%d}",
-        citation="Test",
-        actor=w["board"],
-    )
-    assert autopost.on()
-    assert monthly_assessments(timestamp=0) == 2
-
-
-@pytest.mark.usefixtures("after_the_run")
-def test_the_daily_check_charges_nobody_before_there_is_a_first_charge_date(client, w):
-    """The morning check makes up a lost run. A default alone lost none."""
-    assert autopost.catch_up() == 0
-    assert not LedgerEntry.objects.unscoped("t").filter(kind="assessment").exists()
-    assert not _missed_items(w["board"])
 
 
 def test_on_shows_status_instead_of_the_button(client, w):

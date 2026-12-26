@@ -155,7 +155,7 @@ ELSEWHERE = (
     ),
     (
         "Post the assessments",
-        "ledger.autopost.on",
+        "dues.auto_post",
         "community_settings",
         "rule-dues.auto_post",
         "",

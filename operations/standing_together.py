@@ -99,6 +99,7 @@ def _vendors(taken: set[int], active: set[int]) -> list[Offer]:
             state__in=APPROVED,
             invoice_date__gt=today - datetime.timedelta(days=365),
             vendor__active=True,
+            contract__isnull=True,  # a contract has limits of its own
             fund="operating",
         )
         .exclude(vendor__in=taken)
@@ -209,11 +210,13 @@ def without_resolution() -> list[standing.State]:
     ]
 
 
-def cite_all(note: str, *, actor, request=None) -> int:
-    """One resolution for all of them."""
+def cite_all(ids: list[int], note: str, *, actor, request=None) -> int:
+    """One resolution for all of ``ids``: those whose wording the page showed."""
     note = standing.resolution_note(note)
     with transaction.atomic():
         rows = [s.approval for s in without_resolution()]
+        if not rows or {r.pk for r in rows} != set(ids):
+            raise StandingError("The list has changed. Look at it again.")
         _cite(rows, note, actor, request)
     return len(rows)
 

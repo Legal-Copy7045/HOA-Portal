@@ -414,6 +414,23 @@ def _reset_delivery_on_becoming_owner(person: Person, *, actor, request=None) ->
     )
 
 
+def household_stays(ownership: Ownership) -> bool:
+    """Someone who owned the home before is on the deed with this new owner."""
+    with system_access("welcome after sale"):
+        before = Ownership.objects.filter(
+            lot_id=ownership.lot_id, start_date__lt=ownership.start_date
+        ).values_list("person_id", flat=True)
+        return (
+            Ownership.objects.filter(
+                lot_id=ownership.lot_id,
+                start_date=ownership.start_date,
+                person_id__in=list(before),
+            )
+            .exclude(person_id=ownership.person_id)
+            .exists()
+        )
+
+
 def _welcome_after_sale(ownership: Ownership) -> None:
     """After a sale (the home had an earlier owner who isn't on the deed now),
     email the welcome letter to the new owner who already has a login, when the
@@ -438,20 +455,7 @@ def _welcome_after_sale(ownership: Ownership) -> None:
         # Not a sale when someone who owned the home before is on the deed
         # with them (a spouse or a trust added by a transfer that keeps the
         # owner, #706): read at commit, when everyone is recorded.
-        with system_access("welcome after sale"):
-            before = Ownership.objects.filter(
-                lot_id=ownership.lot_id, start_date__lt=ownership.start_date
-            ).values_list("person_id", flat=True)
-            household_stays = (
-                Ownership.objects.filter(
-                    lot_id=ownership.lot_id,
-                    start_date=ownership.start_date,
-                    person_id__in=list(before),
-                )
-                .exclude(person_id=ownership.person_id)
-                .exists()
-            )
-        if household_stays:
+        if household_stays(ownership):
             return
         try:
             welcome_letter.send_after_sale(person, lot)
