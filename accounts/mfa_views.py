@@ -145,7 +145,10 @@ def _guarded(view, *, adding: bool):
         from accounts.models import User
 
         with transaction.atomic():
-            User.objects.select_for_update().filter(pk=request.user.pk).first()
+            now = User.objects.select_for_update().filter(pk=request.user.pk).first()
+            if now is None or now.session_generation != request.user.session_generation:
+                # Signed out everywhere while this waited ("This wasn't me"): add nothing.
+                return redirect("mfa_index")
             return view(request, *args, **kwargs)
 
     return wrapper

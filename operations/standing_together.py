@@ -221,6 +221,19 @@ def cite_all(ids: list[int], note: str, *, actor, request=None) -> int:
     return len(rows)
 
 
+def open_work() -> bool:
+    """Whether the page still has something to do: propose, approve or add a resolution."""
+    return bool(
+        offers()
+        or without_resolution()
+        or [
+            s
+            for s in standing.states()
+            if s.status == standing.WAITING and s.approval.kind in KINDS
+        ]
+    )
+
+
 def resolution_words(states: list[standing.State]) -> str:
     """A resolution for the board's minutes that covers ``states``."""
     lines = [

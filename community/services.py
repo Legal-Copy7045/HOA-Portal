@@ -318,7 +318,7 @@ def record_ownership(
 ) -> Ownership:
     """``stays``: a transfer re-records an owner who was on the deed the day
     before (adding a spouse, a trust). They never stopped owning, so their
-    delivery choice is kept and no welcome-after-sale letter goes to anyone
+    delivery choice is kept and no welcome-after-sale letter goes to them or anyone
     recorded with them that way (#706)."""
     _authorize(actor, "ownership.manage")
     _refuse_own_account(actor, lot, "record_ownership", request)
@@ -359,7 +359,8 @@ def record_ownership(
             )
     except IntegrityError as exc:
         raise CommunityError("That person already owns this home during that period.") from exc
-    _welcome_after_sale(ownership)
+    if not stays:
+        _welcome_after_sale(ownership)
     # D175 addendum: a first owner arriving after this month was posted gets
     # this month's prorated charge now (never an earlier month's).
     from ledger import services as ledger_services

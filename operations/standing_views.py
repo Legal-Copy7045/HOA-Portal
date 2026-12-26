@@ -223,10 +223,7 @@ def automations(request):
                 if s.status == standing.WAITING
             ],
             "entries": [_entry(spec, states, request.user) for spec in SPECS.values()],
-            "together": bool(
-                {s.kind for s in SPECS.values() if s.kind in standing_together.KINDS}
-                - {s.approval.kind for s in states if s.status == standing.IN_FORCE}
-            ),
+            "together": standing_together.open_work(),
             "elsewhere": _elsewhere(),
             "may_propose": policy.can(request.user, standing.PERMISSION),
             "vendors": Vendor.objects.filter(active=True).order_by("name"),
