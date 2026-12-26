@@ -281,7 +281,8 @@ def decision_email(
         )
     from arc.services import permit_to_check
 
-    waits = permit_to_check(decision)
+    # Sent back meanwhile (a queued or retried email): the owner does have to upload it.
+    waits = permit_to_check(decision) and req.state != ArcState.APPROVED_PENDING_PERMIT
     todo = NEXT_STEP.get(decision.outcome, "Read the decision letter.")
     if waits:
         todo = PERMIT_CHECK_STEP

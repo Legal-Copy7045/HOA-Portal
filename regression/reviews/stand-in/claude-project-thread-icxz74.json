@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-icxz74",
- "reviewed_commit": "732e9b45c80a1a7388ae1d3088d2349e22ce5156",
- "reviewed_at": "2026-12-25 18:20 UTC",
+ "reviewed_commit": "cc272921bffa8792b63a133d430166fc73248967",
+ "reviewed_at": "2026-12-25 20:36 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -322,6 +322,69 @@
    "line": 60,
    "outcome": "fixed",
    "note": "47742f3ad"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "low",
+   "title": "An owner on record whose email the import leaves for another board member is recorded a second time on their other home, without a note",
+   "file": "community/register_import.py",
+   "line": 926,
+   "outcome": "fixed",
+   "note": "3d59cccaf"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "low",
+   "title": "'Invite everyone not yet invited (N)' counts owners with an unmailed letter and an email, but never invites them",
+   "file": "accounts/rollout_views.py",
+   "line": 63,
+   "outcome": "fixed",
+   "note": "3d59cccaf"
+  },
+  {
+   "id": "SIR-1201",
+   "severity": "low",
+   "title": "'Invite everyone not yet invited (N)' counts owners with an unmailed letter but never invites them",
+   "file": "accounts/services.py",
+   "line": 878,
+   "outcome": "fixed",
+   "note": "3d59cccaf"
+  },
+  {
+   "id": "SIR-1202",
+   "severity": "low",
+   "title": "A buyer not invited because sign-ups are closed is never brought back to the board after a transfer",
+   "file": "community/transfer_flow.py",
+   "line": 1765,
+   "outcome": "fixed",
+   "note": "3d59cccaf"
+  },
+  {
+   "id": "SIR-1203",
+   "severity": "low",
+   "title": "The ARC report still prints a decision due date on decided requests and 'Appeal decided' without the answer",
+   "file": "reports/registry.py",
+   "line": 284,
+   "outcome": "catch-up",
+   "issue": "#755"
+  },
+  {
+   "id": "SIR-1301",
+   "severity": "medium",
+   "title": "A second owner with almost the name of the one on record is taken for them on another home",
+   "file": "community/register_import.py",
+   "line": 931,
+   "outcome": "fixed",
+   "note": "2ed20d3b3"
+  },
+  {
+   "id": "SIR-1302",
+   "severity": "low",
+   "title": "A buyer invited after sign-ups opened comes back on My items when the invitation runs out",
+   "file": "community/transfer_flow.py",
+   "line": 1794,
+   "outcome": "fixed",
+   "note": "2ed20d3b3"
   }
  ]
 }
