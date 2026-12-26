@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load portal %}{# D-ASK: the question box as a page, for a browser that did not run its script (core/send_confirm.py). #}
+{% block title %}{{ q.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>{{ q.title }}</h1></div></div>
+  <section class="card" data-testid="send-confirm-page">
+    {% if q.to or q.how or q.cost %}<dl class="ask-facts">{% if q.to %}<div><dt>To</dt><dd>{{ q.to }}</dd></div>{% endif %}{% if q.how %}<div><dt>How</dt><dd>{{ q.how }}</dd></div>{% endif %}{% if q.cost %}<div><dt>Postage</dt><dd>{{ q.cost }}</dd></div>{% endif %}</dl>{% endif %}
+    {% if q.note %}<p>{{ q.note }}</p>{% endif %}
+    <p>Nothing has been sent yet.</p>
+    {% if files %}<p class="alert warning" role="alert">A file was chosen on the last page and can't be kept here. Go back, reload the page and send it again.</p>
+    {% else %}<form method="post" action="{{ request.get_full_path }}" class="stack">{% csrf_token %}<input type="hidden" name="send_asked" value="1">
+      {% for name, value in kept %}<textarea name="{{ name }}" hidden aria-hidden="true">
+{{ value }}</textarea>{% endfor %}
+      {% if q.word %}<p class="ask-word"><label for="send-word">Type <strong>{{ q.word }}</strong> to confirm</label><input id="send-word" name="send_word" required maxlength="20" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"{% if wrong %} aria-invalid="true" aria-describedby="send-word-wrong"{% endif %}></p>{% if wrong %}<p class="errorlist" id="send-word-wrong" role="alert">Type {{ q.word }} to send it.</p>{% endif %}{% endif %}
+      <div class="form-actions"><button type="submit">{{ q.yes }}</button>{% if back %}<a class="btn secondary" href="{{ back }}">Go back</a>{% endif %}</div></form>{% endif %}
+  </section>
+{% endblock %}

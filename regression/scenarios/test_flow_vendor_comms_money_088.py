@@ -136,14 +136,14 @@ def test_flow_an_owner_notice_from_draft_to_letters_mailed(
         actor=world.user("president"),
     )
 
-    # 1. Drafted by the manager (with none, the treasurer): waiting on the
-    #    other board members to approve.
+    # 1. Drafted by the manager (with none, the treasurer): waiting for a
+    #    board member to send it, its writer too (D-ASK).
     comm = special_assessments.draft_notice(sa, actor=world.user(drafter))
     url = reverse("owner_communication", args=[comm.pk])
     assert owner_comms.status(comm).state == owner_comms.WAITING
-    F.handed_to(world, as_, url, set(F.BOARD) - {drafter}, step="drafted")
+    F.handed_to(world, as_, url, set(F.BOARD), step="drafted")
 
-    # 2. A different board member approves on its page: it goes out.
+    # 2. Another board member sends it from its page: it goes out.
     approver = "secretary"
     effects.mark()
     with background_worker():

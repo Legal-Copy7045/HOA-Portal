@@ -9,7 +9,8 @@ words: announcement news email owners publish post tell everyone message
 1. Open [[Announcements]] (under Publish & decide), open [[Publish an announcement]] and write the title and the text.
 2. Choose who it is for. Check [[Also mail this to paper homes]] if owners who chose mail need a letter.
 3. With that checked, [[Preview the letter (PDF)]] shows it as it will be mailed.
-4. Choose [[Publish]]. If it is also mailed, the next page shows the letters and their cost. If you may send it alone, check them and press [[Send it]]. If your board asks for other approvals, it waits on Owner notices until they are in.
+4. Choose [[Publish]], read who gets it and how, type SEND and press the button.
+5. If it is also mailed, Publish opens a page with the letters and their cost instead. If you may send it alone, check them, press [[Send it]] there and type SEND. If your board asks for other approvals, it waits on Owner notices until they are in.
 
 ### Correct or take down an announcement
 for: announcement.publish
@@ -37,7 +38,7 @@ feature: esign
 words: board letter write letterhead company vendor attorney township certified mail signed letter
 1. Open [[Board letters]] (under Publish & decide), choose [[New letter]] and then To a person or company.
 2. Fill in the recipient, subject and body, and choose up to six signers. [[See it as printed]] shows the PDF.
-3. Another board member opens it and agrees the wording. The writer can't agree it alone.
+3. Read it as printed and choose Agree the wording. The board member who wrote it may, unless it is to themselves or the board's approval rules ask for another board member.
 4. Choose [[Send for signing]]. Each signer signs on their own login.
 5. Once everyone has signed, choose Send through PostGrid, or [[Download to print]] and then mark it as mailed by hand.
 
@@ -47,7 +48,7 @@ page: board_letters
 words: annual letter year-end president letter owners facts sheet
 1. Open [[Board letters]] (under Publish & decide), choose [[New letter]] and then [[Annual Board Letter]].
 2. Check the facts sheet, leave out what you don't want, and approve it.
-3. Draft the letter and edit it. The page says who approves it.
+3. Draft the letter, edit it and send it for approval. You can approve it yourself, unless [[Approval rules]] asks for another board member.
 4. The president signs it, then it can be published to every owner.
 Not sending one this year? Choose [[Not sending a letter this year?]] and say why.
 

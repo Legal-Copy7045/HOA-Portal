@@ -73,7 +73,9 @@
   }
 
   function busy(region, doc, composing) {
-    return !!composing || hasFocus(region, doc) || isDirty(region);
+    // A question open over the page (ask.js) is about a form in it: no swap meanwhile.
+    var asking = !!(doc && doc.querySelector && doc.querySelector("dialog.ask[open]"));
+    return !!composing || asking || hasFocus(region, doc) || isDirty(region);
   }
 
   // FNV-1a, 32 bits: enough to tell an unchanged page from a changed one.

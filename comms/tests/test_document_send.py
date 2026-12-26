@@ -940,3 +940,20 @@ def test_nobody_marks_a_letter_about_their_own_matter_mailed(w):
             papermail.record_mailed(mailing, actor=member, **how)
     assert AuditEvent.objects.filter(outcome="denied", actor=member).count() == 2
     papermail.record_mailed(mailing, actor=w["board"], mailed_on=today)
+
+
+def test_the_question_says_how_the_letter_really_goes(w, monkeypatch):
+    """D-ASK: waiting to print, test mode (no price) and each mail class's own price."""
+    from comms import print_mail
+    from comms import services as comms
+
+    monkeypatch.setattr(print_mail, "service_ready", lambda **k: (False, "no key"))
+    waits = comms.print_mail_outlook(1, 1)
+    assert "waiting in Paper mail" in waits["how"] and not waits["prices"]
+    monkeypatch.setattr(print_mail, "service_ready", lambda **k: (True, ""))
+    monkeypatch.setattr(print_mail, "test_mode", lambda: True)
+    tried = comms.print_mail_outlook(1, 1)
+    assert "nothing is mailed" in tried["how"] and not tried["prices"]
+    monkeypatch.setattr(print_mail, "test_mode", lambda: False)
+    price = comms.print_mail_outlook(2, 1)["prices"]
+    assert price["first_class"] < price["certified"] < price["certified_receipt"]

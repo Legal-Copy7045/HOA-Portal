@@ -1,21 +1,21 @@
 # Pre-launch sends (D-PRELAUNCH, owner 2026-12-18): while the pre-launch
-# message hold is on, one board-approved announcement may go past it, only
-# after two board members other than its writer approve it, each with a fresh
-# check; everything else stays held.
+# message hold is on, one announcement may go past it, sent by a board member
+# (its writer too since D-ASK, 0.202.0) with a fresh check; everything else
+# stays held.
 - feature: "Pre-launch send: offered only while the pre-launch message hold is on; ticking it drafts the announcement and sends nothing; its page says what it would do by count"
   since: "0.139"
   docs: docs/decisions.md
   match: ["^unit:comms/tests/test_prelaunch_send\\.py::test_(a_pre_launch_send_only_while|the_form_offers_it_only|ticking_it_drafts)"]
-- feature: "Pre-launch send needs two board members other than its writer, each with a fresh check; never one person alone (setup mode, the sole board member, approval rules); the manager never approves; the approval rule is fixed at two"
+- feature: "Pre-launch send: a board member, its writer included, sends it with a fresh check, recorded by name; where the board asks for two others, neither setup mode nor a sole board member shortens it; the manager never sends it"
   since: "0.139"
   docs: docs/decisions.md
-  match: ["^unit:comms/tests/test_prelaunch_send\\.py::test_(two_board_members|an_approval_without_a_fresh|the_manager_never|setup_mode_never|an_alone_decision|the_approval_rule_is_fixed|the_approve_page_asks)"]
+  match: ["^unit:comms/tests/test_prelaunch_send\\.py::test_(its_writer_sends|two_board_members|an_approval_without_a_fresh|the_manager_never|setup_mode_never|an_alone_decision|the_approval_rule_has|the_approve_page_asks)"]
 - feature: "Only the approved pre-launch send passes the hold: email to every owner with an address on file (no sign-in link), paper for the rest through the print-and-mail service; other mail, a waiting send, a forged tag or another address stay held; the board is told"
   since: "0.139"
   docs: docs/decisions.md
   match: ["^unit:comms/tests/test_prelaunch_send\\.py::test_(it_emails_every_owner|its_email_has_no_sign_in|everything_else_stays_held|a_waiting_or_forged_tag|a_released_send_reaches_only|its_paper_mailing_may_go|the_board_is_told|a_usual_announcement_is_unchanged)"]
-- feature: "Pre-launch send on the production stage checked by a person: two board members, email and paper, everything else held"
+- feature: "Pre-launch send on the production stage checked by a person: its writer, email and paper, everything else held"
   since: "0.139"
   docs: docs/decisions.md
-  match: ["^manual:pre-launch send with two board approvals"]
+  match: ["^manual:pre-launch send by its writer"]
   last: "not done yet"

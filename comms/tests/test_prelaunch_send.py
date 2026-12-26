@@ -5,9 +5,10 @@ approvals before anything goes out ... so no one sends something by mistake";
 card: "Everyone with an email on file".
 
 While the pre-launch message hold is on (D173), an announcement drafted as a
-pre-launch send goes past it only after two board members other than its
-writer approve it, each with a fresh check, never one person alone (setup
-mode, the sole board member and the approval rules included). Then its emails
+pre-launch send goes past it once a board member, its writer included, sends it
+with a fresh check (D-ASK, owner 2026-12-25: "Anything that is a communication
+doesn't need an second approval"); the board can ask for two others on Approval
+rules, and then no fallback shortens it. Then its emails
 reach every owner with an address on file, its paper mailing may go through
 the print-and-mail service, and everything else stays held.
 """
@@ -39,6 +40,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, PersonFactory, days_ago, make_member
 from core import approval_rules, fresh_mfa, setup_mode
 from core import email as core_email
+from core.models import ApprovalRuleUse
 from core.policy import SYSTEM
 from core.scoping import system_access
 
@@ -121,6 +123,13 @@ def _approve(comm, user):
     return owner_comms.approve(comm, actor=user, request=_fresh(user))
 
 
+def _ask_for_two():
+    approval_rules._record(
+        "owner_comms.prelaunch", approval_rules.APPROVERS, approval_rules.TWO, actor=None, how="t"
+    )
+    approval_rules.forget()
+
+
 def _q(model, **filters):
     with system_access("t"):
         return list(model.objects.filter(**filters))
@@ -165,10 +174,24 @@ def test_ticking_it_drafts_a_pre_launch_send_and_sends_nothing(client, productio
     assert "emailed to 3 owners" in page and "paper to 1 owner " in page
 
 
-# --- Two approvals, never one person ---------------------------------------------------------
+# --- Who sends it ----------------------------------------------------------------------------
+
+
+def test_its_writer_sends_it_with_a_fresh_check_recorded_by_name(production, w):
+    comm = _draft(w)
+    with pytest.raises(owner_comms.CommunicationError):
+        owner_comms.approve(comm, actor=w["board"], request=_stale(w["board"]))
+    assert not mail.outbox and not _q(CommunicationDecision)
+    st = _approve(comm, w["board"])
+    assert st.state == owner_comms.SENT and st.need == 1
+    with system_access("t"):
+        assert ApprovalRuleUse.objects.filter(
+            key=owner_comms.PRELAUNCH_RULE, by=w["board"]
+        ).exists()
 
 
 def test_two_board_members_other_than_the_writer_each_with_a_fresh_check(production, w):
+    _ask_for_two()
     comm = _draft(w)
     with pytest.raises(owner_comms.CommunicationError, match="two other board members"):
         _approve(comm, w["board"])  # the writer
@@ -198,7 +221,8 @@ def test_the_manager_never_approves(production, w):
         _approve(comm, w["manager"])
 
 
-def test_setup_mode_never_lets_one_person_send_it(production, w):
+def test_setup_mode_never_shortens_what_the_board_asks(production, w):
+    _ask_for_two()
     setup_mode.start()
     comm = _draft(w)
     with pytest.raises(owner_comms.CommunicationError, match="two other board members"):
@@ -210,6 +234,7 @@ def test_setup_mode_never_lets_one_person_send_it(production, w):
 
 def test_an_alone_decision_never_completes_it(production, w):
     """Even a decision row marked alone (however it came) counts as one."""
+    _ask_for_two()
     comm = _draft(w)
     with system_access("t"):
         CommunicationDecision.objects.create(
@@ -218,12 +243,14 @@ def test_an_alone_decision_never_completes_it(production, w):
     assert owner_comms.status(comm).state == owner_comms.WAITING
 
 
-def test_the_approval_rule_is_fixed_at_two():
+def test_the_approval_rule_has_no_fallback():
     entry = approval_rules.REGISTRY["owner_comms.prelaunch"]
-    assert approval_rules.approvals_needed("owner_comms.prelaunch") == 2
+    assert approval_rules.approvals_needed("owner_comms.prelaunch") == 1
+    assert approval_rules.preset(entry.key, approval_rules.APPROVERS, approval_rules.HIGH) == (
+        approval_rules.TWO
+    )
     assert approval_rules.FALLBACK_SETUP not in entry.settings
     assert approval_rules.FALLBACK_SOLE not in entry.settings
-    assert owner_comms.PRELAUNCH_APPROVALS == 2
 
 
 def test_the_approve_page_asks_for_a_fresh_check_first(client, production, w):
@@ -241,7 +268,6 @@ def test_the_approve_page_asks_for_a_fresh_check_first(client, production, w):
 def _sent(w):
     comm = _draft(w)
     _approve(comm, w["board2"])
-    _approve(comm, w["board3"])
     mail.outbox.clear()
     return comm
 
@@ -275,6 +301,7 @@ def test_everything_else_stays_held(production, w):
 
 
 def test_a_waiting_or_forged_tag_passes_nothing(production, w):
+    _ask_for_two()
     comm = _draft(w)
     _approve(comm, w["board2"])  # one of two
     with core_email.mail_kind("notice"), core_email.mail_about(owner_comms.ABOUT, comm.pk):
@@ -312,7 +339,6 @@ def test_the_board_is_told_when_one_goes_out(production, w, django_capture_on_co
     ):
         comm = _draft(w)
         _approve(comm, w["board2"])
-        _approve(comm, w["board3"])
     kinds = [c.kwargs.get("kind") for c in told.call_args_list]
     assert kinds == ["prelaunch_sent"]
 

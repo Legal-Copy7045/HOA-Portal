@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from comms import owner_comms
-from comms.models import CommunicationDecision, CommunicationKind, OwnerCommunication
+from comms.models import CommunicationDecision, OwnerCommunication
 from core import approval_rules, fresh_resume, policy
 from core.conflicts import OwnMatterError
 from core.scoping import system_access
@@ -62,6 +62,9 @@ def owner_communication(request, pk):
 
     run = background.find(owner_comms.RUN, str(comm.pk))
     deadline = owner_comms.deadline_of(comm)
+    writer_may_send = approval_rules.starter_may_approve(owner_comms.rule_of(comm))
+    waiting = st.state == owner_comms.WAITING
+    cost = owner_comms.sending_cost(comm) if waiting else None
     return render(
         request,
         "comms/owner_communication.html",
@@ -86,15 +89,13 @@ def owner_communication(request, pk):
             "can_print": policy.can(request.user, "mail.print"),
             "max_reminders": owner_comms.MAX_REMINDERS,
             "prelaunch": owner_comms.is_prelaunch(comm),
-            # D-SIMPLER: the letters and their price, before an announcement goes out.
-            "cost": (
-                owner_comms.announcement_cost(comm)
-                if comm.kind == CommunicationKind.ANNOUNCEMENT
-                and not owner_comms.is_prelaunch(comm)
-                and st.state == owner_comms.WAITING
-                else None
-            ),
-            "writer_may_send": approval_rules.starter_may_approve(owner_comms.rule_of(comm)),
+            # The emails, the letters and their price, before it goes out (D-ASK).
+            "cost": cost,
+            "one_step": writer_may_send and st.need == 1,
+            # This approval is the last one needed: it sends.
+            "sends_now": waiting and owner_comms.this_one_sends(st, request.user),
+            "ask_title": f"Send “{comm.subject}”?",
+            "ask_homes": cost["homes"] if cost else None,
             "preview": (
                 owner_comms.prelaunch_preview()
                 if owner_comms.is_prelaunch(comm) and st.state == owner_comms.WAITING
@@ -140,16 +141,21 @@ def owner_communication_approve(request, pk):
             return fresh_mfa.ask(request)
     try:
         st = owner_comms.approve(
-            comm, actor=request.user, note=request.POST.get("note", ""), request=request
+            comm,
+            actor=request.user,
+            note=request.POST.get("note", ""),
+            waits=bool(request.POST.get("waits")),
+            request=request,
         )
+    except owner_comms.SendsNow as exc:
+        messages.info(request, str(exc))
     except (owner_comms.CommunicationError, OwnMatterError) as exc:
         messages.error(request, str(exc))
     else:
         if st.state == owner_comms.SENT:
             messages.success(
                 request,
-                "Approved and sent: the emails are going out and the paper letters are queued on "
-                "Paper mail.",
+                "Sent: the emails are going out and the paper letters are queued on Paper mail.",
             )
         else:
             messages.success(

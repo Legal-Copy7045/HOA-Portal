@@ -761,8 +761,12 @@ def test_the_writer_and_the_manager_never_approve_the_budget_notice(
 ):
     """The writer can't approve; the manager never decides."""
     from comms import owner_comms
+    from core import approval_rules as ar
     from ledger import services as ledger
 
+    # Where the board asks for another member (at first the writer may: D-ASK).
+    ar._record(owner_comms.RULE, ar.APPROVERS, ar.OTHER, actor=None, how="persona")
+    ar.forget()
     comm = ledger.draft_budget_notice(budget, stage="proposed", actor=world.user("treasurer"))
     effects.mark()
     as_(who).post(reverse("owner_communication_approve", args=[comm.pk]))

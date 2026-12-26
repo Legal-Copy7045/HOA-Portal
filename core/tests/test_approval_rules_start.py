@@ -117,13 +117,13 @@ OWNER = [
     (47, "ledger.payment_plan", None, None),
     (48, "ledger.capital_contribution", None, None),
     (49, "ledger.petty_cash_count", None, None),
-    (50, "owner_comms.approve", None, None),
+    (50, "owner_comms.approve", ONE, None),
     (51, "inbox.purge", None, None),
     (52, "thread.anonymity_off", None, None),
     (53, "inbox.address", ONE, None),
     (54, "committee.sender_name", None, None),
     (55, "agenda.reply", ONE, None),
-    (56, "board_letter.approve", None, None),
+    (56, "board_letter.approve", ONE, None),
     (57, "live.dispute", None, None),
 ]
 
@@ -183,6 +183,10 @@ HIGH_BEFORE = {
     "workorder.estimate",  # 25, D-SIMPLER
     "vendor.activate",  # 35, D-SIMPLER
     "owner_comms.announcement",  # D-SIMPLER
+    "owner_comms.approve",  # 50, D-ASK
+    "owner_comms.prelaunch",  # D-ASK
+    "board_letter.approve",  # 56, D-ASK
+    "board_letters.agree",  # D-ASK
     "community.delivery_request",  # D-SIMPLER: only its fresh check changed
 }
 

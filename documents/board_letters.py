@@ -470,6 +470,36 @@ def comment(letter: BoardLetter, *, actor, text: str, request=None) -> BoardLett
     return event
 
 
+OWN_LETTER = (
+    "This letter is to you, your home or a vendor you have an interest in: another board member "
+    "agrees its wording."
+)
+
+
+def to_the_writer(version: BoardLetterVersion) -> bool:
+    """Whether the letter seems to go to its own writer, their home or a vendor of theirs."""
+    from operations import one_approver
+
+    return one_approver._to_own(version, version.created_by)
+
+
+def writer_could_agree(version: BoardLetterVersion, user) -> bool:
+    """For the page: whether ``user`` wrote this wording and may agree it alone now (a fresh
+    check, when needed, is asked on the click)."""
+    from operations import one_approver
+
+    if version.created_by_id != user.pk:
+        return False
+    if to_the_writer(version):
+        return approval_rules.could_fall_back(AGREE_RULE, user)  # never the days waited
+    return approval_rules.starter_could_finish(
+        AGREE_RULE,
+        user,
+        started_at=version.created_at,
+        within_limit=one_approver.letter(version, user),
+    )
+
+
 def agree(letter: BoardLetter, *, actor, version_number: int, request=None) -> BoardLetterEvent:
     """Agree to the current wording (exactly the version the page showed)."""
     from operations import one_approver
@@ -493,21 +523,25 @@ def agree(letter: BoardLetter, *, actor, version_number: int, request=None) -> B
             )
         alone = ""
         if version.created_by_id == actor.pk:
+            own = to_the_writer(version)
+            # Own matters (D65): only setup mode or a sole board member, never the
+            # days waited, so no start is passed for them.
+            started = None if own else version.created_at
             within = one_approver.letter(version, actor)  # D-ONE-APPROVER
-            alone = approval_rules.alone(
-                AGREE_RULE,
-                actor,
-                request,
-                started_at=version.created_at,
-                within_limit=within,
-            )
+            if own:
+                alone = approval_rules.fallback(AGREE_RULE, actor, request)
+            else:
+                alone = approval_rules.alone(
+                    AGREE_RULE, actor, request, started_at=started, within_limit=within
+                )
             if not alone:
                 raise LetterError(
                     approval_rules.refusal(
                         AGREE_RULE,
-                        "Another board member agrees the wording you wrote.",
+                        OWN_LETTER if own else "Another board member agrees the wording you wrote.",
+                        starter=not own,
                         request=request,
-                        started_at=version.created_at,
+                        started_at=started,
                         within_limit=within,
                     )
                 )
@@ -1248,8 +1282,8 @@ def live_service_events() -> list:
 
 
 def my_items(user) -> list:
-    """Board letters waiting for this board member: wording to agree (one
-    they did not write), and signed letters to mail."""
+    """Board letters waiting for this board member: wording to agree (their
+    own too when the approval rule asks for nobody else), and signed letters to mail."""
     from core.my_items import Item
 
     if not may_view(user):
@@ -1260,7 +1294,13 @@ def my_items(user) -> list:
         if (
             st.status == DRAFT
             and st.sent is None
-            and st.version.created_by_id != user.pk
+            and (
+                st.version.created_by_id != user.pk
+                or (  # their own to finish (D-ASK)
+                    approval_rules.starter_may_approve(AGREE_RULE)
+                    and writer_could_agree(st.version, user)
+                )
+            )
             and policy.can(user, "letters.agree")
         ):
             out.append(

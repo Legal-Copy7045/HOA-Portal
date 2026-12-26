@@ -46,7 +46,7 @@
     {% include "governance/_documents.html" with target_pk=survey.pk %}
     <section class="card" id="open-survey"><h2>Open the survey</h2>
       {% if question_rows %}<p class="small muted">Its details, questions and documents are fixed once it opens.</p>
-      <form method="post" action="{% url 'survey_action' survey.pk 'open' %}" data-confirm="Open this survey? Its questions, details and documents are fixed once it opens.">{% csrf_token %}
+      <form method="post" action="{% url 'survey_action' survey.pk 'open' %}">{% csrf_token %}{% confirm_send title="Open this survey?" to="Everyone it is for" how="On the portal, and by email if you left that checked" note="Its questions, details and documents are fixed once it opens." yes="Open survey" %}
         <div class="field checkbox"><label for="notify"><input type="checkbox" id="notify" name="notify" value="1" checked> Email everyone it is for</label><div class="help">People who chose the weekly digest get it there.</div></div>
         <div class="form-actions"><button type="submit">Open survey</button></div>
       </form>{% else %}<p class="muted">Add at least one question first.</p>{% endif %}

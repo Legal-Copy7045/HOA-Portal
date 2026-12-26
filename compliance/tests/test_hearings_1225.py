@@ -2,6 +2,7 @@
 hearing, and each letter keeps its own day and words."""
 
 import datetime
+import re
 
 import pytest
 from django.core import mail
@@ -503,3 +504,22 @@ def test_a_former_owner_has_no_to_do_for_the_home_they_sold(w, time_machine):
         v, at=timezone.now() + datetime.timedelta(days=20), place="Clubhouse", actor=w["board"]
     )
     assert not _items(w["own"]) and _items(buyer)
+
+
+def test_without_the_script_the_server_asks_before_a_decision_goes_out(w, client):
+    """D-ASK: a step that emails the owners asks for SEND; a step that doesn't, never."""
+    v = W.apply(w["v"], "send_notice", actor=w["board"])
+    services.respond(v, text="Not mine", actor=w["own"])
+    client.force_login(w["board"])
+    page = client.get(reverse("violation_detail", args=[v.pk])).content.decode()
+    form = page[page.index('data-testid="next-steps"') :]
+    signed = re.findall(r'name="send_check" value="([^"]+)"', form[: form.index("</form>")])
+    assert signed and 'name="wf_step" value="uphold"' in form
+    url = reverse("violation_action", args=[v.pk, "uphold"])
+    data = {"note": "Bins stay in", "send_check": signed, "wf_step": "uphold"}
+    asked = client.post(url, data).content.decode()
+    v.refresh_from_db()
+    assert 'data-testid="send-confirm-page"' in asked and v.state == "responded"
+    client.post(url, data | {"send_asked": "1", "send_word": "SEND"})
+    v.refresh_from_db()
+    assert v.state != "responded"

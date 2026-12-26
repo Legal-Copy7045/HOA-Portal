@@ -34,7 +34,14 @@ ICONS = [
 ]
 # Static files the service worker keeps for fast, offline-tolerant loading.
 # Pages and downloads are never cached: they can hold personal data.
-PRECACHE = ["css/site.css", "js/app.js", "js/alerts.js", "img/icons.svg", "img/favicon.svg"]
+PRECACHE = [
+    "css/site.css",
+    "js/ask.js",
+    "js/app.js",
+    "js/alerts.js",
+    "img/icons.svg",
+    "img/favicon.svg",
+]
 
 
 def _theme_color() -> str:

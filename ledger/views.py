@@ -1308,6 +1308,27 @@ def _mail_classes():
     return CLASSES
 
 
+def _statement_question(plan) -> dict:
+    """How the statement goes and each mail class's price, for the question before
+    it is sent (D-ASK)."""
+    if plan is None:
+        return {}
+    from core.money import format_cents
+    from core.send_confirm import ways
+
+    parts = [ways(email=len(plan.emails))]
+    rows = [(value, label, "") for value, label in _mail_classes()]
+    if plan.letters:
+        n, prices = len(plan.letters), plan.service["prices"]
+        how = plan.service["how"]
+        parts.append(f"{n} letter{'s' if n != 1 else ''} {how[0].lower()}{how[1:]}")
+        rows = [
+            (value, label, f"{label}, about {format_cents(prices[value])}" if prices else "")
+            for value, label, _how in rows
+        ]
+    return {"ask_how": "; ".join(filter(None, parts)), "mail_rows": rows}
+
+
 @login_required
 def lot_statement_send(request, pk):
     """Send this home's statement now (owner 2026-12-02): GET shows the
@@ -1382,6 +1403,7 @@ def lot_statement_send(request, pk):
             "error": error,
             "again": data.get("again") == "1",
             "mail_classes": _mail_classes(),
+            **_statement_question(plan),
             "can_mail": policy.can(request.user, "mail.print"),
             "recent_minutes": statement_send.RECENT_MINUTES,
         },

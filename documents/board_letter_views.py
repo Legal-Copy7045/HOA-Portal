@@ -21,7 +21,6 @@ from core import approval_rules, features, pdf, policy
 from documents import board_letters as bl
 from documents import esign, letter_sheet
 from documents.models import SigningOrder
-from operations import one_approver
 
 # How one board member agreed the wording alone (core.approval_rules).
 ALONE_WORDS = {
@@ -257,12 +256,7 @@ def board_letter(request, pk):
             # The writer gets the button only when the rule lets them agree
             # alone now (setup mode, the sole board member, the row's value).
             "agree_alone": st.version.created_by_id == request.user.pk
-            and approval_rules.starter_could_finish(
-                bl.AGREE_RULE,
-                request.user,
-                started_at=st.version.created_at,
-                within_limit=one_approver.letter(st.version, request.user),
-            ),
+            and bl.writer_could_agree(st.version, request.user),
             "orders": SigningOrder.choices,
             "mail_classes": bl.MAIL_CLASSES,
             **_costs(st, request.user, ready),

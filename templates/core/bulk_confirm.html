@@ -11,7 +11,7 @@
     {% if rows %}
       <p>Each one is done separately, with the same checks as doing it on its own. One that cannot be done (your own matter, already done, no longer due) is skipped and listed with the reason.</p>
       <ul class="list" data-testid="bulk-items">{% for pk, label in rows %}<li data-testid="bulk-item-{{ pk }}">{{ label }}</li>{% endfor %}</ul>
-      <form method="post" action="{% url 'bulk_confirm' action.key %}" class="form-actions">{% csrf_token %}
+      <form method="post" action="{% url 'bulk_confirm' action.key %}" class="form-actions">{% csrf_token %}{% if action.sends_email %}{% confirm_send title="{}?" of=phrase homes=rows|length how="By email" %}{% endif %}
         <input type="hidden" name="step" value="go"><input type="hidden" name="run_key" value="{{ run_key }}">
         {% for pk in ids %}<input type="hidden" name="ids" value="{{ pk }}">{% endfor %}
         <button type="submit" data-testid="bulk-go">{{ phrase }}</button>

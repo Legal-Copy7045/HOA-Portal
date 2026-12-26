@@ -1324,3 +1324,13 @@ def notice_approvers(sentence=False):
     from comms import owner_comms
 
     return owner_comms.approvers_line() if sentence else f"{owner_comms.who_approves()} it"
+
+
+@register.simple_tag
+def confirm_send(what="", on="", unless="", **words):
+    """{% confirm_send "the statement" homes=44 email=38 letters=6 cents=750 %}
+    inside a form: the question before a formal communication goes out
+    (core.send_confirm)."""
+    from core import send_confirm
+
+    return send_confirm.field(send_confirm.question(what, **words), on=on, unless=unless)

@@ -22,6 +22,7 @@ from django.urls import reverse
 
 from community.models import Role
 from community.tests.factories import make_member
+from core import approval_rules as ar
 from core import credentials, fresh_mfa, fresh_resume, security_level
 from core.credential_checks import TestResult as Result
 
@@ -481,6 +482,9 @@ def test_agreeing_ones_own_letter_in_setup_mode_asks_for_the_check_and_finishes(
 
 
 def test_a_second_persons_step_is_refused_as_before_when_nobody_may_act_alone(client, board):
+    # Where the board asks for another board member (at first the writer may: D-ASK).
+    ar._record("board_letters.agree", ar.APPROVERS, ar.OTHER, actor=None, how="t")
+    ar.forget()
     make_member(board=True)
     letter, page, bl = _letter(board)
     _sign_in(client, board, age=3600)

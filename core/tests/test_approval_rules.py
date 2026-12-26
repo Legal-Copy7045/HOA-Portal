@@ -526,6 +526,11 @@ START = {
     ("workorder.estimate", ar.APPROVERS): ONE,  # 25
     ("vendor.activate", ar.APPROVERS): ONE,  # 35
     ("owner_comms.announcement", ar.APPROVERS): ONE,
+    # D-ASK (owner 2026-12-25): no communication needs a second approval.
+    ("owner_comms.approve", ar.APPROVERS): ONE,
+    ("owner_comms.prelaunch", ar.APPROVERS): ONE,
+    ("board_letter.approve", ar.APPROVERS): ONE,
+    ("board_letters.agree", ar.APPROVERS): ONE,
     ("community.delivery_request", ar.FRESH): False,
     ("books.reopen", ar.APPROVERS): ONE,  # 36: no notice (D-SIMPLER)
     ("books.reopen", ar.WAIT): 0,
@@ -570,6 +575,11 @@ HIGH_BEFORE = {
     "vendor.activate",
     "community.delivery_request",
     "owner_comms.announcement",
+    # D-ASK
+    "owner_comms.approve",
+    "owner_comms.prelaunch",
+    "board_letter.approve",
+    "board_letters.agree",
 }
 
 
