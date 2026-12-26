@@ -38,6 +38,7 @@ from comms.models import (
 )
 from community import services as community
 from community.models import ContactProfile, Lot, Person
+from community.tests.factories import make_member
 from core import approval_rules as ar
 from core import fresh_mfa, security_level, setup_mode
 from core.append_only import AppendOnlyError
@@ -277,8 +278,27 @@ def test_one_who_approved_finishes_it_when_fewer_are_needed(w):  # noqa: F811
     owner_comms.approve(comm, actor=w["board2"], request=_fresh(w["board2"]))
     assert owner_comms.approval_refusal(comm, w["board2"])
     _ask_for(ar.ONE)
+    # On the lists of the two who may finish it now: who approved, and who wrote it.
+    here = reverse("owner_communication", args=[comm.pk])
+    for user in (w["board"], w["board2"]):
+        assert next(i.title for i in items_for(user) if i.url == here).startswith("Send ")
     st = owner_comms.approve(comm, actor=w["board2"], request=_fresh(w["board2"]))
     assert st.state == owner_comms.SENT
+
+
+def test_a_page_opened_before_anothers_approval_never_sends_unasked(client, w):  # noqa: F811
+    """It said "when another board member approves it too"; now this approval sends it."""
+    _ask_for(ar.TWO)
+    _sa, comm = _drafted(w)
+    client.force_login(w["board2"])
+    here = reverse("owner_communication", args=[comm.pk])
+    assert 'name="waits" value="1"' in client.get(here).content.decode()
+    third = make_member(board=True)
+    owner_comms.approve(comm, actor=third, request=_fresh(third))
+    approve = reverse("owner_communication_approve", args=[comm.pk])
+    page = client.post(approve, {"waits": "1"}, follow=True).content.decode()
+    assert "approved it meanwhile" in page and "data-send-check" in page
+    assert owner_comms.status(comm).state == owner_comms.WAITING
 
 
 @pytest.mark.parametrize("asked", [ar.OTHER, ar.TWO])

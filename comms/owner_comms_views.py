@@ -139,6 +139,16 @@ def owner_communication_approve(request, pk):
 
         if not fresh_mfa.is_fresh(request):
             return fresh_mfa.ask(request)
+    if request.POST.get("waits") and owner_comms.this_one_sends(
+        owner_comms.status(comm), request.user
+    ):
+        # Somebody else approved since the page opened: this one sends it, so ask first.
+        messages.info(
+            request,
+            "Another board member approved it meanwhile, so yours sends it now. Read who gets "
+            "it, then approve and send it.",
+        )
+        return redirect("owner_communication", pk=comm.pk)
     try:
         st = owner_comms.approve(
             comm, actor=request.user, note=request.POST.get("note", ""), request=request

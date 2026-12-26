@@ -108,6 +108,35 @@ def test_a_new_letter_is_a_draft_the_writer_cannot_agree_alone(board, board2):
     assert bl.state(letter).status == bl.AGREED
 
 
+def test_nobody_agrees_a_letter_to_themselves_alone(client, board, board2):
+    """Own matters (D65) hold where one board member is enough: the writer's letter to
+    themselves or to their home waits for another board member, and is on no list of theirs."""
+    from core import approval_rules as ar
+    from core.tests.test_approval_rules import fresh as checked
+
+    ar._record(bl.AGREE_RULE, ar.APPROVERS, ar.ONE, actor=None, how="t")
+    ar.forget()
+    home = LotFactory(street_address="45 Example Lane")
+    writer = make_member(board=True, lots=[home])
+    other = write(writer, [writer])
+    named = write(writer, [writer], recipient_name=name_of(writer))
+    housed = write(writer, [writer], recipient_address="45 Example Lane\nAnytown, PA 19380")
+    fresh(client, writer)
+    for letter in (named, housed):
+        assert not bl.writer_could_agree(bl.state(letter).version, writer)
+        with pytest.raises(bl.LetterError, match="to you, your home"):
+            bl.agree(letter, actor=writer, version_number=1, request=checked(writer))
+        page = client.get(reverse("board_letter", args=[letter.pk])).content.decode()
+        assert "another board member agrees it" in page
+        assert "Agree the wording</button>" not in page
+    listed = " ".join(i.url for i in items_for(writer))
+    assert reverse("board_letter", args=[other.pk]) in listed
+    assert reverse("board_letter", args=[named.pk]) not in listed
+    assert bl.writer_could_agree(bl.state(other).version, writer)
+    bl.agree(named, actor=board2, version_number=1)
+    assert bl.state(named).status == bl.AGREED
+
+
 def test_agreeing_is_bound_to_the_version_shown(board, board2):
     letter = write(board, [board])
     bl.revise(letter, actor=board, **{**WORDING, "subject": "Changed"}, signers=["board"])

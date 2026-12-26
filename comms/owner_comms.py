@@ -1635,11 +1635,14 @@ def my_items(user) -> list:
                 continue
             if conflicts.own_matter(user, comm):
                 continue
-            mine = comm.drafted_by_id == user.pk or user.pk in st.approvers
-            send = (  # the writer may send it alone (D-SIMPLER)
-                comm.drafted_by_id == user.pk
-                and not st.approvers
-                and approval_rules.starter_may_approve(rule_of(comm))
+            wrote = comm.drafted_by_id == user.pk
+            mine = wrote or user.pk in st.approvers
+            # The writer may send it alone (D-SIMPLER); one who approved it when more
+            # were needed may finish it.
+            send = (
+                approval_rules.starter_may_approve(rule_of(comm))
+                if wrote
+                else mine and len(st.approvers) >= st.need
             )
             if mine and not send and not setup_mode.on():
                 continue
