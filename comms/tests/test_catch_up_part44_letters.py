@@ -14,6 +14,7 @@ from arc.tests.test_review_fixes_088 import _neighbors_state
 from arc.tests.test_signoffs import w as nw  # noqa: F401
 from comms import combine, document_send, papermail, print_mail
 from comms.models import Mailing, ProviderPiece, ProviderPieceEvent
+from comms.tests.test_combine import _letter as _letter_for
 from comms.tests.test_combine import _pair
 from comms.tests.test_combine import w as cw  # noqa: F401
 from comms.tests.test_document_send import service  # noqa: F401
@@ -103,11 +104,20 @@ def test_a_letter_canceled_before_this_release_is_pointed_out_too(pw, settings):
 def test_a_letter_canceled_in_a_combined_mailing_can_be_sent_again(cw, settings):  # noqa: F811
     _live(cw, settings)
     one, two = _pair(cw)
-    combined = combine.create([one, two], actor=cw["board"])
+    alone = _letter_for(cw, "For one home", lot=cw["lot_a"])
+    combined = combine.create([one, two, alone], actor=cw["board"])
     print_mail.send(combined, actor=cw["board"], category=cw["postage"])
     assert document_send.mailings_state([one]) == "sent"
-    for order in cw["fake"].orders.values():
-        cw["fake"].status[order["id"]] = {"status": "cancelled"}
+    with system_access("t"):
+        pieces = {
+            p.lot_id: p.order_id
+            for p in ProviderPiece.objects.filter(provider_mailing__mailing=combined)
+        }
+    cw["fake"].status[pieces[cw["lot_a"].pk]] = {"status": "cancelled"}
+    print_mail.poll()  # one home's envelope: only the letter to that home alone went to nobody
+    assert document_send.mailings_state([alone]) == ""
+    assert document_send.mailings_state([one]) == "sent"
+    cw["fake"].status[pieces[cw["lot_b"].pk]] = {"status": "cancelled"}
     print_mail.poll()
     assert document_send.mailings_state([one, two]) == ""
 

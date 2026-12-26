@@ -2848,8 +2848,8 @@ def renew_words(item, old: re.Pattern, new: str, *, after: str) -> None:
         locked = _items().select_for_update().get(pk=item.pk)
         if locked.state not in EDITABLE or _open_consent(locked) is not None:
             return
-        text = old.sub("", locked.description)
-        if new and after in text:
+        text, found = old.subn(lambda _m: new, locked.description, count=1)
+        if not found:
             text = text.replace(after, after + new, 1)
         if text != locked.description:
             _items().filter(pk=item.pk).update(description=text)

@@ -301,7 +301,9 @@ def _quote_start(lines: list[str]) -> int | None:
 _PORTAL_CLOSING = re.compile(
     r"^(?:To answer, reply to this email\.|To stop emails from this )", re.I
 )
-_REPLY_CODE = re.compile(r"(?:mailto:)?[\w.-]+\+[a-km-z2-9]{12}@[\w.-]+(?:\?subject=STOP)?", re.I)
+_REPLY_CODE = re.compile(
+    r"(?:mailto:)?[\w.-]+\+[a-km-np-z2-9]{12}@[\w.-]+(?:\?subject=STOP)?", re.I
+)
 CODE_LEFT_OUT = "(reply address left out)"
 QUOTE_CONTEXT = 3  # quoted lines kept above an answer written under them
 
@@ -838,7 +840,8 @@ def parse(
         return out
     markup = ""
     total = 0
-    for part, _attached in _parts(msg):
+    own_files = 0  # not those inside an attached email
+    for part, attached in _parts(msg):
         if part.is_multipart():
             continue
         ctype = (part.get_content_type() or "").lower()
@@ -860,6 +863,7 @@ def parse(
             data = part.get_payload(decode=True) or b""
             if not data:
                 continue
+            own_files += not attached
             if len(out.attachments) >= MAX_ATTACHMENTS or total + len(data) > MAX_ATTACHMENT_BYTES:
                 out.attachments_dropped += 1
                 if len(out.left_out) < MAX_LEFT_OUT:
@@ -881,11 +885,12 @@ def parse(
     out.forwarded = forwarded_text(text, out.subject)
     if others:  # new mail that sends another email on as an attachment
         out.forwarded = f"{out.forwarded or trim(text)}\n\n{others}"
-    out.forwarded = out.forwarded[:MAX_TEXT].strip()
+    # Staff may file it on a conversation: no private reply address there either.
+    out.forwarded = _REPLY_CODE.sub(CODE_LEFT_OUT, out.forwarded)[:MAX_TEXT].strip()
     text = trim(text)[:MAX_TEXT].strip()
     if text and others:
         text = f"{text}\n\n{EMAIL_ATTACHED}"
-    if not text and others and not (out.attachments or out.attachments_dropped):
+    if not text and others and not own_files:
         text = EMAIL_ATTACHED
     if not text and (out.attachments or out.attachments_dropped):
         text = ATTACHMENTS_ONLY

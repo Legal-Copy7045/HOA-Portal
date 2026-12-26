@@ -14,6 +14,8 @@ Diff-scoped security review (bugs with the line-level logic pass, claims, exposu
 - **An owner of two neighboring homes** counts as asked for both, also when one has answered (BUG-006).
 - **An email with only another email attached** says so on the conversation (BUG-007), and one limit covers all the text of an email (EXP-003).
 
+A second look at these fixes found 1 medium and 6 low points, all fixed too: exceptions and conditions in the assistant's check, single homes in a combined mailing, people's own plus addresses, forwarded text, and a reworded agenda item.
+
 ## Left for later (#777)
 
 Each change of an event's time or place sends an email at once (EXP-004).

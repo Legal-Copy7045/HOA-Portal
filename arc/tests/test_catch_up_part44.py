@@ -79,7 +79,8 @@ def test_a_new_date_on_the_agenda_item_keeps_what_the_board_wrote(rw, monkeypatc
     base.near_deadline(req)
     services.refer_short_requests()
     items = AgendaItem.objects.unscoped("t").filter(source_key="arc_referral", source_id=req.pk)
-    items.update(description=items.get().description + " Bring the site plan.")
+    words = items.get().description.replace("with the minutes reference", "with the minutes")
+    items.update(description=words + " Bring the site plan.")
     req.refresh_from_db()
     old = req.review_due_on
     req.referred_stage, req.review_due_on = "", old + datetime.timedelta(days=9)

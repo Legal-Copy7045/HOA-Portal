@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-gj4q12",
- "reviewed_commit": "e1dc7cef2bb61ba51ff961d10d2db71affe93ac2",
- "reviewed_at": "2026-12-26 04:39 UTC",
+ "reviewed_commit": "295bfa5671ba75fb942eb222a738830db16a59fd",
+ "reviewed_at": "2026-12-26 04:52 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -132,6 +132,69 @@
    "outcome": "catch-up",
    "note": "Low; needs a committee member, and every edit is audited.",
    "issue": "#777"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A yes that the rule forbids still passes when the rule has an exception or the sentence says 'if' (BUG-001 incomplete)",
+   "file": "community/assistant.py",
+   "line": 1984,
+   "outcome": "fixed",
+   "note": "A limit counts only when the rule lets the same thing through or stops at the same figure (tested)."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Correct 'no approval needed' answers are now dropped for common wordings",
+   "file": "community/assistant.py",
+   "line": 1962,
+   "outcome": "fixed",
+   "note": "'No permission is needed' and 'needs no approval' are understood (tested)."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A letter sent in a combined mailing that the service canceled still counts as mailed (BUG-003 incomplete)",
+   "file": "comms/document_send.py",
+   "line": 213,
+   "outcome": "fixed",
+   "note": "In a combined mailing only the letters to the part's own homes are asked about (tested)."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A person's own plus address is replaced with '(reply address left out)'",
+   "file": "comms/inbox_parse.py",
+   "line": 304,
+   "outcome": "fixed",
+   "note": "The pattern has exactly the letters of a reply code (tested)."
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "A private reply address can still reach a conversation through a forwarded email (SEC-001 incomplete)",
+   "file": "comms/inbox_parse.py",
+   "line": 881,
+   "outcome": "fixed",
+   "note": "Forwarded and attached text loses the code too (tested)."
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "An attached email that holds a file is still posted as '(attachments only)' (BUG-007 incomplete)",
+   "file": "comms/inbox_parse.py",
+   "line": 888,
+   "outcome": "fixed",
+   "note": "Files inside the attached email are not counted as the reply's own (tested)."
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "The automatic-approval date disappears from an agenda item whose standard sentence the board reworded",
+   "file": "governance/agenda.py",
+   "line": 2851,
+   "outcome": "fixed",
+   "note": "The new date takes the place of the old one, whatever surrounds it (tested)."
   }
  ]
 }

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62255
+# highest issued: UNIT-62260
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -28601,3 +28601,8 @@ UNIT-62252: "community/tests/test_catch_up_part44_assistant.py::test_a_limit_or_
 UNIT-62253: "community/tests/test_catch_up_part44_assistant.py::test_a_limit_or_a_section_number_is_compared_with_the_rule[only-with]"
 UNIT-62254: "community/tests/test_catch_up_part44_assistant.py::test_a_limit_or_a_section_number_is_compared_with_the_rule[section]"
 UNIT-62255: "community/tests/test_catch_up_part44_assistant.py::test_a_limit_or_a_section_number_is_compared_with_the_rule[other-section]"
+UNIT-62256: "comms/tests/test_catch_up_part44_inbox.py::test_an_attached_email_with_a_file_and_a_reply_address_shows_neither_as_the_senders"
+UNIT-62257: "community/tests/test_catch_up_part44_assistant.py::test_a_limit_or_a_section_number_is_compared_with_the_rule[exception-dropped]"
+UNIT-62258: "community/tests/test_catch_up_part44_assistant.py::test_a_limit_or_a_section_number_is_compared_with_the_rule[if-against-a-ban]"
+UNIT-62259: "community/tests/test_catch_up_part44_assistant.py::test_a_limit_or_a_section_number_is_compared_with_the_rule[no-permission-needed]"
+UNIT-62260: "community/tests/test_catch_up_part44_assistant.py::test_a_limit_or_a_section_number_is_compared_with_the_rule[needs-no-approval]"

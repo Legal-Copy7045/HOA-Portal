@@ -1961,7 +1961,8 @@ _EXCEPTION = re.compile(r"\b(unless|until|except|only)\b", re.I)
 _WITHOUT = re.compile(r"\bwithout\b[^.,;]*", re.I)
 _NOT_NEEDED = re.compile(
     r"\b(?:not|never)\s+(?:be\s+)?(?:required|needed|necessary)\b|"
-    r"\b(?:not|never)\s+(?:need|require)\b|\bno\s+(?:\w+\s+)?approval\s+is\b",
+    r"\b(?:not|never)\s+(?:need|require)\b|\b(?:needs?|requires?)\s+no\b|"
+    r"\bno\s+(?:\w+\s+){1,5}(?:is|are)\s+(?:needed|required|necessary)\b",
     re.I,
 )
 
@@ -1971,6 +1972,14 @@ def _clauses(text: str) -> list[str]:
     return [s for s in parts if s.strip()]
 
 
+def _content(text: str) -> set[str]:
+    """The words that carry the meaning, and the figures."""
+    text = _THOUSANDS.sub("", text.lower())
+    return {_stem(w) for w in WORD.findall(text) if w not in STOP} | set(
+        re.findall(r"\d+(?:\.\d+)*", text)
+    )
+
+
 def _keeps_the_limit(said: str, rule: str) -> bool:
     """Whether a sentence that allows something keeps the condition or limit of the rule
     closest to it. "Without approval" is no condition: it widens what is allowed."""
@@ -1978,12 +1987,18 @@ def _keeps_the_limit(said: str, rule: str) -> bool:
         return True
     if _WITHOUT.search(said):
         return bool(_NOT_NEEDED.search(rule))
-    limits = {m.group(1).lower() for m in _LIMIT.finditer(said)}
-    if not limits:
+    limit = _LIMIT.search(said)
+    if not limit:
         return False
-    return bool(_EXCEPTION.search(rule)) or not any(
-        re.search(rf"\b{re.escape(limit)}", rule, re.I) for limit in limits
-    )
+    # What the rule lets through ("... unless they are less than 2 feet wide"), or the figure
+    # it stops at ("not taller than 16 feet"): the sentence must name the same.
+    named = _content(said[limit.start() :])
+    let_through = _EXCEPTION.search(rule)
+    if let_through:
+        return bool(named & _content(rule[let_through.end() :]))
+    figures = {w for w in named if w[0].isdigit()}
+    same_words = re.search(rf"\b{re.escape(limit.group(1))}", rule, re.I)
+    return not same_words and bool(figures & _content(rule))
 
 
 def _allows_what_is_forbidden(summary: str, passages: list) -> bool:

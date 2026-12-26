@@ -210,7 +210,7 @@ def mailings_state(mailings) -> str:
                 continue
             # In a combined mailing, that one has the news (#583).
             held = combine.holder(mailing) or mailing
-            if print_mail.all_canceled(held):  # nobody got it: to be sent again (#689)
+            if print_mail.all_canceled(held, mailing):  # nobody got it: to be sent again (#689)
                 continue
             if event is not None:
                 return "sent"
@@ -249,7 +249,7 @@ def mailed_since(kind: str, key: str, since=None) -> bool:
             event = papermail.closing_event(mailing)
             if event is not None and event.kind == "discarded":
                 continue
-            if not print_mail.all_canceled(combine.holder(mailing) or mailing):
+            if not print_mail.all_canceled(combine.holder(mailing) or mailing, mailing):
                 return True
     return False
 

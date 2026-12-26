@@ -2340,14 +2340,14 @@ def uncertain_letters(mailing: Mailing) -> bool:
         )
 
 
-def all_canceled(mailing: Mailing) -> bool:
-    """The service took this mailing's letters and then canceled every one (#689)."""
+def all_canceled(mailing: Mailing, part: Mailing | None = None) -> bool:
+    """The service took this mailing's letters and then canceled every one (#689). ``part``:
+    only the letters to that mailing's homes, when ``mailing`` carried it with others."""
     with system_access("service settlement"):
-        pieces = set(
-            ProviderPiece.objects.filter(provider_mailing__mailing=mailing).values_list(
-                "pk", flat=True
-            )
-        )
+        rows = ProviderPiece.objects.filter(provider_mailing__mailing=mailing)
+        if part is not None and part.pk != mailing.pk:
+            rows = rows.filter(lot_id__in=[int(g["lot"]) for g in part.groups or []])
+        pieces = set(rows.values_list("pk", flat=True))
         canceled = ProviderPieceEvent.objects.filter(
             piece__in=pieces, field=ProviderPieceEvent.ERROR, value=CANCELED
         ).values_list("piece_id", flat=True)
