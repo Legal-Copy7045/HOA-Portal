@@ -1382,6 +1382,17 @@ def threshold(key: str) -> int | None:
     return value(key, THRESHOLD)
 
 
+def wants_another(*keys: str) -> bool:
+    """The board has asked for another person at these steps: it chose the High level, or
+    recorded a stricter rule than one person for one of them. What the portal starts by
+    itself never spares anyone then (``operations.standing_start``)."""
+    from core import security_level
+
+    return _level() == security_level.HIGH or any(
+        recorded(key, APPROVERS) and approvers(key) != ONE for key in keys
+    )
+
+
 def approvers(key: str, amount_cents: int | None = None) -> str:
     """``one``, ``other`` or ``two`` for this action (at ``amount_cents``)."""
     e = REGISTRY[key]

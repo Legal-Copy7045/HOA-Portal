@@ -15,7 +15,7 @@ from django.db import transaction
 from django.utils.module_loading import import_string
 
 from accounts.models import User
-from core import approval_rules, policy, security_level
+from core import approval_rules, policy
 from core.scoping import system_access
 from operations import standing
 from operations.standing_models import StandingApproval, StandingHow
@@ -33,12 +33,7 @@ def held(spec: standing.Spec) -> bool:
 
     if spec.rule != standing.ONE_APPROVER_RULE:
         return False
-    keys = (spec.rule, one_approver.STEP_RULES[spec.kind])
-    return security_level.is_high() or any(
-        approval_rules.recorded(key, approval_rules.APPROVERS)
-        and approval_rules.approvers(key) != approval_rules.ONE
-        for key in keys
-    )
+    return approval_rules.wants_another(spec.rule, one_approver.STEP_RULES[spec.kind])
 
 
 def _starts(spec: standing.Spec) -> bool:
