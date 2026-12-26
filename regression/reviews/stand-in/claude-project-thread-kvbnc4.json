@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-kvbnc4",
- "reviewed_commit": "35dbb3d1f7360d5c986f9cc336f82136904445e4",
- "reviewed_at": "2026-12-25 23:30 UTC",
+ "reviewed_commit": "73de36f31abb074ca3603cb6046a4193a4d1de90",
+ "reviewed_at": "2026-12-26 01:49 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 1,
+ "passes": 2,
  "findings": [
   {
    "id": "BUG-001",
@@ -99,6 +99,15 @@
    "line": 926,
    "outcome": "fixed",
    "note": "The same difference on the day's next run opens no new item; tested."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A dashed date or 'check 1 of 2' after the word check is read as the check number, so the receipt counts twice",
+   "file": "operations/insurance_claims.py",
+   "line": 651,
+   "outcome": "fixed",
+   "note": "Another check only when neither check number is among the other reference's numbers; both texts are tested."
   }
  ]
 }

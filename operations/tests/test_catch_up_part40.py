@@ -223,6 +223,10 @@ def test_an_older_claim_form_never_undoes_a_newer_change(client, w):
         ("", "Check 1042", True),
         ("First part", "first  part", True),
         ("Check 1042, claim 887766", "1042", True),
+        ("Check 1042, claim 887766", "Check no. 1042, deposit 998877", True),
+        ("Check 1042, claim 887766", "Check 1043, claim 887766", False),
+        ("Check 12-20-2026 #1042", "Check 1042", True),
+        ("Check 1 of 2, no. 1042", "Check 1042", True),
     ],
 )
 def test_another_check_of_the_same_amount_is_other_money(w, typed, bank_says, same):
@@ -236,6 +240,25 @@ def test_another_check_of_the_same_amount_is_other_money(w, typed, bank_says, sa
         actor=w["manager"],
     )
     assert (ic._typed_before(claim, 50_000, today, bank_says) is not None) is same
+
+
+def test_two_checks_of_one_day_each_linked_to_their_deposit_count_once(w):
+    claim, today = _claim(w), timezone.localdate()
+    say = {"kind": InsuranceMoney.RECEIVED, "amount_cents": 50_000, "on": today}
+    for check in ("Check 1042", "Check 1043"):
+        ic.record_money(claim, **say, reference=check, actor=w["manager"])
+    for check in ("1042", "1043"):
+        typed = ic._typed_before(claim, 50_000, today, check)
+        assert typed is not None and typed.reference == f"Check {check}"
+        InsuranceMoney.objects.create(
+            claim=claim,
+            kind=InsuranceMoney.RECEIVED,
+            amount_cents=-50_000,
+            on=today,
+            reference=ic._linked_words(typed),
+            recorded_by=w["manager"],
+        )
+    assert ic._typed_before(claim, 50_000, today, "1042") is None
 
 
 # --- Reminders tried again ------------------------------------------------------------------------
@@ -283,6 +306,25 @@ def test_a_phone_notification_goes_once_for_the_tries_of_a_notice(mail_up, monke
     assert pushed == ["Turn open", "Turn open", "Another"]  # two days are two notices
     with system_access("t"):
         assert not DigestItem.objects.exists()
+
+
+def test_a_notice_tried_again_goes_only_to_the_phones_it_had_not_reached(mail_up, monkeypatch):
+    from django.core.cache import cache
+
+    from core.email import mail_about
+
+    cache.clear()
+    pushed = []
+    monkeypatch.setattr("comms.notify._push", lambda emails, **kw: pushed.append(list(emails)))
+    say = {"subject": "Turn open", "body": "Sat", "link": "/x/"}
+    a, b, c = (f"{x}@example.test" for x in "abc")
+    for who in ({a, b}, {a}, {a, c}):
+        with mail_tried(True):
+            send_update(who, **say)
+    assert pushed == [[a, b], [c]]
+    with mail_tried(True), mail_about("arc_started", "7.3"):  # the next round is another notice
+        send_update({a}, **say)
+    assert pushed[-1] == [a] and len(pushed) == 3
 
 
 def test_two_runs_of_the_reminders_never_send_one_twice(monkeypatch):
@@ -462,3 +504,21 @@ def test_a_line_left_out_never_uses_up_the_one_another_repeats(client, bank_w):
     client.force_login(w["board"])
     page = client.get(reverse("bank_import_review", args=[imp.pk])).content.decode()
     assert 'data-testid="left-out"' in page and "1 line is not checked" in page
+
+
+def test_a_line_already_marked_keeps_the_one_it_repeats_once_the_month_reopens(bank_w):
+    w = bank_w
+    from ledger.bankfeeds.base import TransactionInfo
+
+    closed = _close_month(10)
+    line = TransactionInfo("sfin:1", datetime.date(2026, 10, 5), 500, "SAME", "")
+    bank.store_lines(w["conn"], [line], source="simplefin", actor=w["board"])
+    csv = b"Date,Description,Amount\n2026-10-05,SAME,5.00\n2026-10-05,SAME,5.00\n"
+    imp = _import(w, csv)
+    first, second = imp.lines.order_by("row")
+    assert first.duplicate_of_id and second.duplicate_of_id is None
+    _reopen(w, closed)
+    assert imports.recheck_closed_months(imp) == 1
+    first.refresh_from_db()
+    second.refresh_from_db()
+    assert (first.include, second.include, second.duplicate_of_id) == (False, True, None)

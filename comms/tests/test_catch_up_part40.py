@@ -274,6 +274,61 @@ def test_a_double_press_records_one_policy(client, world):
     assert InsurancePolicy.objects.count() == 2
 
 
+def test_another_page_of_the_same_name_and_size_is_another_press(client, world, monkeypatch):
+    from documents import renewals
+
+    page = real_pdf().read()
+    one, two = page + b"%one", page + b"%two"
+    client.force_login(world["board"])
+    made = []
+
+    def record(**kw):
+        made.append(kw["file"].read())
+        raise renewals.RenewalError("Not now")
+
+    real = renewals.record_policy
+    form = {"run_key": "k1", "kind": "property", "carrier": "Fictional Mutual"}
+    form |= {"coverage_cents": "750,000", "starts_on": "2026-07-01", "ends_on": "2027-07-01"}
+
+    def press(inside):
+        sent = SimpleUploadedFile("page.pdf", inside, content_type="application/pdf")
+        return client.post(reverse("renewal_policy_new"), {**form, "file": sent}, follow=True)
+
+    monkeypatch.setattr(renewals, "record_policy", record)
+    press(one)
+    assert made == [one]  # still read whole after it was compared
+    monkeypatch.setattr(renewals, "record_policy", real)
+    press(one)
+    assert "already recorded" in press(one).content.decode()
+    assert "already recorded" not in press(two).content.decode()
+    assert InsurancePolicy.objects.count() == 2
+
+
+def test_a_renewal_cut_off_while_it_is_read_opens_the_same_form(world, bills_topic, monkeypatch):
+    from documents import renewals
+
+    old = renewals.record_policy(
+        kind="property",
+        carrier="Fictional Mutual",
+        coverage_cents=75_000_000,
+        starts_on=datetime.date(2025, 7, 1),
+        ends_on=datetime.date(2026, 7, 1),
+        actor=world["board"],
+    )
+    email, att = bill_mail(bills_topic)
+    inbox_documents.read_email(email, reader=Reader(POLICY))
+    inbox_documents.use(email, str(att.pk), actor=world["board"])
+    copy = AddedDocument.objects.latest("pk")
+
+    def cut_off(att):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("operations.declarations._scan_clean", cut_off)
+    with pytest.raises(KeyboardInterrupt):
+        add_places.open_place(copy, str(old.pk), actor=world["board"])
+    assert DeclarationsReading.objects.get().renews_id == old.pk
+
+
 def test_going_on_with_a_renewal_opens_the_same_form(world, bills_topic, monkeypatch):
     from documents import renewals
 
