@@ -39,10 +39,11 @@
    "title": "'Everyone in person except Pat Lee (could not join by phone)' now counts Pat Lee as present",
    "file": "governance/certified_minutes.py",
    "line": 500,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
     "fixed: A bracket that says someone was not there, or only tried, no longer counts as attending another way (tested)."
-   ]
+   ],
+   "note": "Only a bracket that begins with the way of joining counts, never one with excused or regrets (tested; SIR-002 of the second read)."
   },
   {
    "id": "SEC-001",
