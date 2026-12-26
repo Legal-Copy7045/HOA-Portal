@@ -331,6 +331,11 @@ def put_source_on_agenda(request, key, pk):
     return redirect("agenda_item", pk=item.pk)
 
 
+# The governance calendar's pages that not everyone who reads the agenda may open
+# (officer appointments link to People, tax duties to the Tax worksheet).
+_CLOSED_LINKS = (("people", "person.manage"), ("tax_worksheet", "tax.view"))
+
+
 def _source_link(item) -> tuple[str, str]:
     from governance import agenda_sources
 
@@ -491,8 +496,8 @@ def agenda_item(request, pk):
         ]
     topic = agenda.topic_request_for_item(item)
     label, url = _source_link(item)
-    if url.startswith(reverse("people")) and not policy.can(user, "person.manage"):
-        url = ""  # the officer-appointment reminder links to People, which only the board opens
+    if any(url.startswith(reverse(n)) and not policy.can(user, p) for n, p in _CLOSED_LINKS):
+        url = ""  # a calendar reminder's page that this person may not open
     form = ItemForm(
         initial={
             "title": item.title,
