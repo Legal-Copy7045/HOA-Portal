@@ -219,7 +219,7 @@ def test_a_member_tied_to_the_mail_service_is_not_offered_its_automations(w, mon
     standing.propose("vendor_certificates", actor=w["one"])
     standing.propose(
         "statements",
-        category=w["mail"],
+        category_id=w["mail"].pk,
         limits={"batch_cents": 50_00, "month_cents": 50_00},
         actor=w["one"],
     )

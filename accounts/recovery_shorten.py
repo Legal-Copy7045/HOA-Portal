@@ -1,6 +1,6 @@
 """Two board members shorten a self-service account recovery's wait (D104).
 
-The wait of an account recovery (D58, ``recovery.wait_hours``, at least 24)
+The wait of an account recovery (D58, ``recovery.wait_hours``, at least 48)
 is what gives the real owner time to see the alerts and cancel when someone
 else controls their mailbox. Shortening it keeps that protection in another
 form:

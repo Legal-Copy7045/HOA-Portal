@@ -498,6 +498,9 @@ def for_not_me(token: str) -> NotMe | None:
         )
     except (signing.BadSignature, ValueError):
         return None
+    row = _holds().filter(pk=found.hold_id).first()
+    if row is not None:  # still there: also when a later method's link was used first
+        return found if row.confirmed_at is None else None
     if AuditEvent.objects.filter(
         action="mfa.new_method_not_me",
         target_type="accounts.user",
@@ -505,9 +508,6 @@ def for_not_me(token: str) -> NotMe | None:
         occurred_at__gte=found.since,
     ).exists():
         return None  # used: what the owner adds afterwards is their own (SIR-102)
-    row = _holds().filter(pk=found.hold_id).first()
-    if row is not None:
-        return found if row.confirmed_at is None else None
     if _since(found).exists():
         return found
     now = User.objects.filter(pk=found.user_id).values_list("session_generation", flat=True).first()

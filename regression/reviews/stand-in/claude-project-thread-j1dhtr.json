@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-j1dhtr",
- "reviewed_commit": "cd25264b6a9f46ce7aaccfb17e962a9232a255eb",
- "reviewed_at": "2026-12-26 07:26 UTC",
+ "reviewed_commit": "fd542803681ee6e2203e27f73bee26787d0d525a",
+ "reviewed_at": "2026-12-26 08:31 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -287,6 +287,53 @@
    "line": 332,
    "outcome": "fixed",
    "note": "The message asks what the page asks"
+  },
+  {
+   "id": "SIR-107",
+   "severity": "medium",
+   "title": "An earlier \"This wasn't me\" link was refused after a later one was used, though its own method was still there (found by the 0.200.0 review)",
+   "file": "accounts/new_methods.py",
+   "line": 505,
+   "outcome": "fixed",
+   "note": "The link's own method is looked at first; test added."
+  },
+  {
+   "id": "SIR-201",
+   "severity": "low",
+   "title": "Using a later \"This wasn't me\" link spends the earlier one when its own method is gone, so a sign-in phone changed in between stays",
+   "file": "accounts/new_methods.py",
+   "line": 504,
+   "outcome": "catch-up",
+   "note": "Needs four steps by the intruder, and the owner and board are told of the phone change, which waits 24 hours.",
+   "issue": "#780"
+  },
+  {
+   "id": "SIR-202",
+   "severity": "low",
+   "title": "The sysadmin manual said reopening a closed month carries a notice",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 189,
+   "outcome": "fixed",
+   "note": "Words corrected."
+  },
+  {
+   "id": "SIR-203",
+   "severity": "low",
+   "title": "The security manual gave 48 hours for the recovery wait and lock",
+   "file": "docs/manual/security.md",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "Both numbers corrected."
+  },
+  {
+   "id": "SIR-204",
+   "severity": "info",
+   "title": "Two code comments keep the older numbers",
+   "file": "core/elevation.py",
+   "line": 340,
+   "outcome": "catch-up",
+   "note": "Comments only; with 0.200.0.",
+   "issue": "#780"
   }
  ]
 }

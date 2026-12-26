@@ -330,23 +330,23 @@ def test_with_welcome_after_sale_on_the_letter_is_sent_once(
 
 
 @pytest.mark.parametrize("invite", [True, False])
+@pytest.mark.parametrize("stays", [True, False])
 def test_the_last_page_says_what_happened_to_the_welcome_letter(
-    client, w, django_capture_on_commit_callbacks, invite
+    client, w, django_capture_on_commit_callbacks, stays, invite
 ):
     """An owner who stays: recording it sends no letter, so Invite does. Everyone
     else gets it with the sale, invited or not."""
     _rule("welcome.after_sale", "true")
-    for stays in (True, False):
-        buyer = make_member()
-        with system_access("test"):
-            person = Person.objects.get(user=buyer)
-        owners = [person, w["seller_person"]] if stays else [person]
-        mail.outbox = []
-        _walk(client, w, owners=owners, invite=invite, capture=django_capture_on_commit_callbacks)
-        sent = [m for m in mail.outbox if m.to == [buyer.email]]
-        assert len(sent) == (0 if stays and not invite else 1), stays
-        done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
-        assert ("Not invited now" in done) is (stays and not invite), stays
+    buyer = make_member()
+    with system_access("test"):
+        person = Person.objects.get(user=buyer)
+    owners = [person, w["seller_person"]] if stays else [person]
+    mail.outbox = []
+    _walk(client, w, owners=owners, invite=invite, capture=django_capture_on_commit_callbacks)
+    unsent = stays and not invite
+    assert len([m for m in mail.outbox if m.to == [buyer.email]]) == (0 if unsent else 1)
+    done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
+    assert ("Not invited now" in done) is unsent
 
 
 def test_the_daily_cap_queues_the_rest_and_says_so(client, w, django_capture_on_commit_callbacks):

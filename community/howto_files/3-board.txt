@@ -9,7 +9,7 @@ words: announcement news email owners publish post tell everyone message
 1. Open [[Announcements]] (under Publish & decide), open [[Publish an announcement]] and write the title and the text.
 2. Choose who it is for. Check [[Also mail this to paper homes]] if owners who chose mail need a letter.
 3. With that checked, [[Preview the letter (PDF)]] shows it as it will be mailed.
-4. Choose [[Publish]]. If it is also mailed, it waits on Owner notices until other board members approve it.
+4. Choose [[Publish]]. If it is also mailed, the next page shows the letters and their cost: check them and press [[Send it]]. If your board asks for a second approval, it waits on Owner notices until then.
 
 ### Correct or take down an announcement
 for: announcement.publish
@@ -20,7 +20,6 @@ words: correct fix edit change wrong mistake delete remove announcement take dow
 2. For a mistake, choose [[Post a correction]], change the text and choose [[Post the correction]]. Owners get it as a new announcement, and the old one links to it.
 3. To hide it from owners, choose [[Take down]]. The board still sees it, and [[Put it back]] shows it again.
 Emails that already went out can't be taken back.
-4. Choose [[Publish]]. If it is also mailed, the next page shows the letters and their cost: check them and press [[Send it]].
 
 ### Send an urgent text message
 for: sms.send_urgent

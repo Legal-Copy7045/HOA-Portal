@@ -1003,7 +1003,7 @@
   "_sync_account_closing": {uses: 1, reason: "sets one account's closing date from its own ownerships, inside a change the board was authorized to make"}
   "_tell_change_requester": {uses: 1, reason: "account change: who asked"}
   "_transfer": {uses: 1, reason: "transfer_lot"}
-  "_welcome_after_sale": {uses: 1, reason: "welcome after sale"}
+  "_welcome_after_sale.send": {uses: 1, reason: "system, after the transfer commits: the new owner and the home, for the welcome letter"}
   "add_account_contact": {uses: 2, reason: "add account contact: lot; add account contact"}
   "add_contact_method": {uses: 1, reason: "add contact method"}
   "address_has_login": {uses: 1, reason: "yes or no: the address an email goes to has a login, for its footer"}
@@ -1028,7 +1028,7 @@
   "fill_email_from_register": {uses: 1, reason: "register import: fill in an email"}
   "gets_urgent_texts": {uses: 1, reason: "whether one person may still be texted urgent notices; yes or no only"}
   "has_board_seat": {uses: 1, reason: "has board seat"}
-  "household_stays": {uses: 1, reason: "system: yes or no, whether an owner who was already on the deed stays; for the welcome letter after a sale"}
+  "letter_after_sale": {uses: 1, reason: "system: yes or no, whether recording this ownership emails the welcome letter"}
   "letter_owner_ids": {uses: 1, reason: "The owners a home's letter is addressed to on its date, for the caller that already checked who may send it; returns ids only"}
   "link_login": {uses: 1, reason: "link_login"}
   "lot_letter_recipient": {uses: 1, reason: "letter recipient"}

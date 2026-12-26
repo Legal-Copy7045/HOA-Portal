@@ -15,6 +15,8 @@ Diff-scoped security review (bugs with the line-level logic pass, claims, exposu
 
 A second look at these fixes found 1 medium and 5 low points: a removed passkey still vouched for the next one, and a used link worked again. Fixed too.
 
+A third look, at the last fixes, found 3 low points and 1 info; the review of 0.200.0 and CodeRabbit found 1 medium (an earlier link refused after a later one was used, fixed) and 5 minor ones.
+
 ## Left
 
-- Three low points: #780.
+- Six small points: #780.
