@@ -35,6 +35,18 @@ One page lists every scheduled job and when it runs, and a sysadmin can change t
 
 - The `UPDATE_NIGHTLY_HOUR` setting. A value left in the server's settings file has no effect.
 
+## 0.203.0 — 2026-12-26
+
+What you write can be saved as a draft and finished later.
+
+### Added
+
+- Announcements, corrections, urgent texts and replies to messages have a Save as draft button. Nothing is sent, only the writer sees the draft, and it goes away once it is sent or deleted, or 60 days after it was last saved. Leaving an announcement or an urgent text with unsaved words offers it too. The Inbox is not included.
+
+### Changed
+
+- The manual, the "Who can do what" page and the board's email about an announcement sent before the portal opens now say that the board member who wrote a communication may send it.
+
 ## 0.202.0 — 2026-12-26
 
 The portal asks once, in its own style, before anything formal goes out, and a communication no longer waits for a second person.

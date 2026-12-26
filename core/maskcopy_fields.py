@@ -477,6 +477,7 @@ FIELDS: dict[str, dict[str, str]] = {
     # Board-written FAQ text may name an outside contact (CodeRabbit sweep).
     "comms.FaqEntry": {"question": TEXT, "answer": TEXT, "category": TEXT},
     "comms.DigestItem": {"subject": TEXT, "link": K},
+    "comms.SavedDraft": {"kind": K, "key": K, "data": JSON_TEXT},
     "comms.UrgentNotice": {"message": TEXT, "link_path": K},
     "comms.EventRsvp": {"answer": K},
     # A household's counts of people not in the portal (0.77.0): numbers only.

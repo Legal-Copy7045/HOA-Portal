@@ -1,0 +1,1 @@
+{# D-DRAFTS: a reply never sent on a thread its writer can't post to now: to copy or delete. #}{% load saved_replies %}{% draft_reply kind obj acc "" as dr %}{% if dr.draft %}{% include "comms/partials/draft_kept.html" with draft=dr.draft kind="reply" note="Your draft. You can't post here now." words=True %}{% endif %}

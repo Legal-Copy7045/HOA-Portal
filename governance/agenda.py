@@ -1678,8 +1678,8 @@ def schedule_with_items(
             send(item, path=DecisionPath.MEETING, meeting=meeting, actor=actor, request=request)
     notice = None
     if send_notice and kind == MeetingKind.BOARD:
-        # Drafted for the board's approval (owner 2026-12-07): email and
-        # paper go out together once another board member approves it.
+        # Drafted (owner 2026-12-07): email and paper go out together
+        # once a board member sends it (D-ASK).
         notice = gov.draft_notice(meeting, actor=actor, request=request)
     return meeting, items, notice
 

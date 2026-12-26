@@ -63,7 +63,7 @@
 {"as": "board", "ask": "What happens if an invoice goes over the contract total?", "guides": [], "sections": ["Finance manual: Contracts and their totals", "Finance manual: Invoices and approvals"]},
 {"as": "board", "ask": "Can a closed month be changed later?", "guides": [], "sections": ["Finance manual: Month and year close", "Finance manual: Statements, reporting basis and year end"]},
 {"as": "board", "ask": "Who sees a document I share with one home after that home is sold?", "guides": [], "sections": ["Board manual: Documents for one home: who sees them"]},
-{"as": "board", "ask": "Why did a statement go by mail when they asked for email?", "guides": [], "sections": ["Board manual: Owner notices: one notice, one approval, email and paper", "Board manual: Paper mail", "Finance manual: Payments and automatic payments"]},
+{"as": "board", "ask": "Why did a statement go by mail when they asked for email?", "guides": [], "sections": ["Board manual: Owner notices: one notice, email and paper", "Board manual: Paper mail", "Finance manual: Payments and automatic payments"]},
 {"as": "board", "ask": "What does the portal do when I'm the only board member?", "guides": [], "sections": ["Board manual: When you are the only board member"]},
 {"as": "board", "ask": "what is the difference between a formal vote and a survey", "guides": [], "sections": ["Board manual: Votes by type", "Board manual: Votes, elections and surveys"]}
 ]

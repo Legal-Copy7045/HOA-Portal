@@ -22,7 +22,7 @@
   where: [docs/claude/security.md]
   code: ["accounts/*.py", "accounts/tests/test_enrollment_review.py"]
 - id: CLM-006
-  claim: A fresh passkey or authenticator check (never a password, an emailed code or a recovery code) is asked again only for destructive or security-root actions, on one clock (the security level's window); ordinary approvals, signing, publishing, voting, auto-pay and routine server tasks need only the signed-in session (except the two approvals of a pre-launch send past the message hold, D-PRELAUNCH), and casting a vote needs no re-authentication (D168 withdrew D24's).
+  claim: A fresh passkey or authenticator check (never a password, an emailed code or a recovery code) is asked again only for destructive or security-root actions, on one clock (the security level's window); ordinary approvals, signing, publishing, voting, auto-pay and routine server tasks need only the signed-in session (except each approval of a pre-launch send past the message hold, D-PRELAUNCH; since D-ASK one board member, the writer included, or one or two others where the board asks and two at High), and casting a vote needs no re-authentication (D168 withdrew D24's).
   where: [docs/claude/security.md, docs/decisions.md D168 D24]
   code: ["accounts/*.py", "governance/*.py", "core/fresh_mfa.py", "core/role_map.py", "core/tests/test_fresh_registry.py"]
 - id: CLM-007

@@ -54,7 +54,7 @@ NOTICES = {
     "are held again with everything else while the pre-launch message hold is on. Open "
     "Pre-launch message hold under Settings to see it.",
     "prelaunch_sent": "A pre-launch send went out while the pre-launch message hold is on: "
-    "two board members approved one announcement, which is now emailed to the owners with an "
+    "the board sent one announcement, which is now emailed to the owners with an "
     "email address on file and queued on paper for the rest. Everything else stays held. Open "
     "Owner notices under Paper mail to see it.",
     "prorate_changed": 'The setting "Prorate a new home\'s first month" was changed. '

@@ -467,9 +467,10 @@ def owner_comm_reminders(timestamp: int) -> int:
 def reconcile_sends(timestamp: int) -> int:
     """Sends and deliveries (0.109.0, D-SENDS): count the last week's sends
     still unconfirmed by their service or refused, in the audit log."""
-    from comms import sends, sent_detail
+    from comms import drafts, sends, sent_detail
 
     sent_detail.purge()  # D-SENT-LIST: subjects are kept for a limited time
+    drafts.purge()  # D-DRAFTS: words nobody came back to
     counts = sends.reconcile()
     return counts["unconfirmed"] + counts["failed"]
 
