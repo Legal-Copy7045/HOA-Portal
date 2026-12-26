@@ -27,9 +27,10 @@ A board member who sends a mailing approves its cost by sending it. Bank charges
 
 ### Changed
 
-- The send page of a mailing or a board letter shows its estimated cost and says that sending it approves that cost. The invoice is then approved, with a record of who sent it, the estimate and when. A mailing sent by an automation is covered by the board's approval of that automation.
-- A mailing the manager sends, an amount that needs two approvals and a sender with an interest in the vendor still go to the board for approval.
+- The send page of a mailing or a board letter shows its estimated cost and says that sending it approves that cost. The invoice is then approved, with a record of who sent it, the estimate and when, as long as it is no more than half again or $25 over the estimate. A mailing sent by an automation is covered by the board's approval of that automation.
+- A mailing the manager sends, one that costs more than that, an amount that needs two approvals and a sender with an interest in the vendor still go to the board for approval.
 - PostGrid's own bill, uploaded or emailed, opens on PostGrid's bill page and can't become a second invoice for the same letters.
+- A Disbursement register signed earlier for a month with top-ups shows that it changed since it was signed, because it now lists them. Its other lines are the same.
 - Estimates count tenths of a cent, and later collection notices use the newest price. Letters already sent keep their cost.
 
 ## 0.200.0 — 2026-12-26

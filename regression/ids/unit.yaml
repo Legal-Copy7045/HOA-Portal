@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62362
+# highest issued: UNIT-62380
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -28818,3 +28818,14 @@ UNIT-61069: "comms/tests/test_mail_prices.py::test_what_is_no_price_is_refused[1
 UNIT-61070: "comms/tests/test_mail_prices.py::test_what_is_no_price_is_refused[101]"
 UNIT-61071: "comms/tests/test_mail_prices.py::test_what_is_no_price_is_refused[1.0595]"
 UNIT-61072: "comms/tests/test_mail_prices.py::test_a_real_send_keeps_what_it_held"
+UNIT-62370: "comms/tests/test_send_authorizes.py::test_a_send_authorizes_only_about_what_it_showed"
+UNIT-62371: "comms/tests/test_send_authorizes.py::test_approving_the_vendor_approves_what_waited"
+UNIT-62372: "comms/tests/test_send_authorizes.py::test_a_bill_with_no_mailing_on_it_waits_for_the_board"
+UNIT-62373: "comms/tests/test_send_authorizes.py::test_a_bills_difference_is_matched_with_its_own_mailing"
+UNIT-62374: "comms/tests/test_send_authorizes.py::test_a_bill_whose_difference_a_lower_charge_entered_again_is_not_corrected"
+UNIT-62375: "operations/tests/test_use_charges.py::test_a_lower_charge_undone_on_a_later_day_still_finds_its_invoice"
+UNIT-62376: "operations/tests/test_use_charges.py::test_an_invoice_entered_again_keeps_its_contract"
+UNIT-62377: "operations/tests/test_use_charges.py::test_a_part_paid_invoice_counts_whole"
+UNIT-62378: "operations/tests/test_use_charges.py::test_a_difference_the_boards_approval_does_not_carry_waits"
+UNIT-62379: "comms/tests/test_mail_prices.py::test_a_charge_for_letters_sent_before_the_new_price_leaves_it"
+UNIT-62380: "comms/tests/test_mail_prices.py::test_a_lower_tolerance_does_not_ask_again"

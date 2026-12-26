@@ -445,6 +445,13 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
     return out
 
 
+def shown_cents(row: ProviderMailing, receipt: bool) -> int:
+    """The estimate the page showed for a mailing already recorded, worked out again."""
+    if row.provider == DOCUPOST:
+        return row.estimated_cents  # its quote
+    return plan(row.mailing, receipt=receipt).total_cents
+
+
 # --- The check of a finished statement (D-ONE-SHEET) --------------------------------------
 #
 # Nobody looks at a statement before it is mailed (owner 2026-12-23), so the

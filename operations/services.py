@@ -391,6 +391,9 @@ def _fix_required_approvals(obj, actor) -> None:
     """On submit: fix the approvals the invoice needs. An invoice under an
     active contract, within its cap and the first for its period, needs none:
     the board approved it in advance (recorded, and audited as such)."""
+    if SpendAuthorization.objects.filter(invoice=obj).exists():  # D-SEND-AUTHORIZES
+        Invoice.objects.filter(pk=obj.pk).update(required_approvals=0)
+        return  # ``authorize`` approves it, once its vendor is approved
     period = _contract_period(obj, sender=actor)
     if period:
         Invoice.objects.filter(pk=obj.pk).update(required_approvals=0, contract_period=period)
@@ -405,9 +408,6 @@ def _fix_required_approvals(obj, actor) -> None:
             metadata={"contract_id": obj.contract_id, "period": period},
         )
         return
-    if SpendAuthorization.objects.filter(invoice=obj).exists():  # D-SEND-AUTHORIZES
-        Invoice.objects.filter(pk=obj.pk).update(required_approvals=0)
-        return  # ``authorize`` approves it, once its vendor is approved
     from operations import routine_bills
 
     if routine_bills.approve_if_routine(obj):  # D-ROUTINE-BILLS

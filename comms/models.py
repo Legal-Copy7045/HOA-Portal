@@ -1498,7 +1498,7 @@ class ProviderMailing(ScopedAppendOnlyModel):
     pieces_count = models.PositiveIntegerField(default=0)
     estimated_cents = models.PositiveBigIntegerField(default=0)
     # How many of each price its pieces hold (``comms.mail_prices.parts``).
-    priced = models.JSONField(default=dict, blank=True)
+    priced = models.JSONField(default=dict, blank=True, db_default={})
     category = models.ForeignKey(
         "operations.ExpenseCategory",
         null=True,

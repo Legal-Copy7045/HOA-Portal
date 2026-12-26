@@ -5,12 +5,15 @@ consider it authorized").
 The portal enters the invoice of a mailing the moment the service took the letters.
 ``after_send`` then approves it without asking anybody again when
 
-* a person who may approve invoices pressed Send and saw the estimate, or
+* a person who may approve invoices pressed Send and saw the estimate, and it came to no
+  more than ``allows`` lets it (the page counts one page a letter), or
 * the board's standing approval (``operations.standing``) sent it,
 
 and keeps who, the estimate and when (``SpendAuthorization``). Anybody else's send
 (the manager's) goes to the board for approval, with a page saying what it cost. So
-does an amount that needs two board approvals, and one of the sender's own interest.
+does an amount that needs two board approvals, and one of the sender's own interest. The
+send stands in for the second person of a vendor's first bill: the portal works the
+amount out, nobody types it.
 The letters are gone by then, so nothing here ever undoes the send.
 """
 
@@ -28,6 +31,12 @@ from core.policy import SYSTEM, can
 from operations.models import Invoice, SpendAuthorization
 
 logger = logging.getLogger(__name__)
+OVER_CENTS = 25_00  # what a send may cost more than its estimate, or half of it if more
+
+
+def allows(shown_cents: int, cents: int) -> bool:
+    """Whether a send that showed ``shown_cents`` authorizes ``cents``."""
+    return cents <= shown_cents + max(shown_cents // 2, OVER_CENTS)
 
 
 def may_authorize(person, invoice) -> bool:
@@ -55,15 +64,22 @@ def would_authorize(user, cents: int) -> bool:
     )
 
 
-def approval_carries(approval, invoice) -> bool:
-    """The standing approval has as many board members behind it as the invoice needs
-    (as SEC-002 for contracts), none with an interest in the vendor."""
+def approval_carries(approval, invoice, cents: int | None = None) -> bool:
+    """The standing approval has as many board members behind it as the invoice needs, or
+    ``cents`` more of its kind (as SEC-002 for contracts), none with an interest in the
+    vendor."""
+    from core import approval_rules
     from operations import services, standing
+
+    if cents is None:
+        needed = services._approvals_by_rule(invoice)
+    else:
+        needed = approval_rules.approvals_needed(services.INVOICE_RULE, cents)
 
     people = standing.state(approval).people
     fair = [p for p in people if not services.own_interest(p, invoice)]
     # Set by the only board member: the page says so, and it stands for one approval.
-    return len(fair) == len(people) and len(fair) >= services._approvals_by_rule(invoice)
+    return len(fair) == len(people) and len(fair) >= needed
 
 
 def authorize(
@@ -123,7 +139,11 @@ def after_send(
         with transaction.atomic():
             if standing is not None and approval_carries(standing, invoice):
                 authorize(invoice, standing=standing, estimated_cents=shown_cents, request=request)
-            elif standing is None and may_authorize(actor, invoice):
+            elif (
+                standing is None
+                and allows(shown_cents, invoice.amount_cents)
+                and may_authorize(actor, invoice)
+            ):
                 authorize(invoice, person=actor, estimated_cents=shown_cents, request=request)
             else:
                 _ask_the_board(invoice, what, request)

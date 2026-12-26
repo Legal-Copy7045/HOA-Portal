@@ -2366,9 +2366,17 @@ def _activate(rnd, submission, *, request=None) -> None:
         target=vendor,
         metadata={"round_id": rnd.pk, "payee_changed": payee_changed},
     )
+    transaction.on_commit(_finish_authorized, robust=True)
     _tell_inviter_activated(rnd, vendor)
     if not direct:  # it never had a form, so there is nothing to tell it
         _tell_vendor_activated(rnd, vendor)
+
+
+def _finish_authorized() -> None:
+    """Invoices whose cost a send authorized while the vendor waited (D-SEND-AUTHORIZES)."""
+    from operations import authorize
+
+    authorize.finish_waiting()
 
 
 def _tell_vendor_activated(rnd, vendor) -> None:

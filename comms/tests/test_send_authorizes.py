@@ -25,7 +25,7 @@ from ledger.bankfeeds import services as feeds
 from ledger.books import funds
 from ledger.books.models import Fund, InvoiceAccrual
 from ledger.models import AccountingSetup, BankTransaction, JournalEntry
-from operations import authorize, services, standing, use_charges
+from operations import authorize, services, standing, use_charges, vendor_onboarding
 from operations.models import ExpenseCategory, Invoice, SpendAuthorization, Vendor
 
 pytestmark = pytest.mark.django_db
@@ -89,6 +89,25 @@ def test_an_amount_that_needs_two_approvals_still_gets_them(w, settings, monkeyp
 def test_a_senders_own_interest_goes_to_the_board(w, settings, monkeypatch):
     monkeypatch.setattr(services, "own_interest", lambda user, invoice: "It is their own")
     assert _sent(w, settings).invoice.state == "pending_approval"
+
+
+def test_a_send_authorizes_only_about_what_it_showed(w, settings, monkeypatch):
+    assert authorize.allows(100, 100 + 25_00) and not authorize.allows(100, 101 + 25_00)
+    assert authorize.allows(80_00, 120_00) and not authorize.allows(80_00, 120_01)
+    monkeypatch.setattr(authorize, "OVER_CENTS", 0)
+    monkeypatch.setattr(print_mail.Plan, "total_cents", property(lambda self: 50))
+    invoice = _sent(w, settings).invoice  # $1.06 came out, $0.50 was on the page
+    assert invoice.state == "pending_approval" and not SpendAuthorization.objects.exists()
+
+
+def test_approving_the_vendor_approves_what_waited(w, settings, django_capture_on_commit_callbacks):
+    vendor = Vendor.objects.create(name="PostGrid", active=False)
+    invoice = _sent(w, settings).invoice
+    rnd = vendor_onboarding.submit_without_form(vendor, vendor_type="online", actor=w["manager"])
+    with django_capture_on_commit_callbacks(execute=True):
+        vendor_onboarding._activate(rnd, vendor_onboarding.latest_submission(rnd))
+    invoice.refresh_from_db()
+    assert invoice.state == "approved"
 
 
 def test_a_vendor_the_board_has_not_approved_holds_it_until_then(w, settings):
@@ -208,6 +227,46 @@ def test_a_bill_within_the_tolerance_needs_no_approval_and_the_charge_pays_it(w,
     assert row.invoice.state == "approved" and row.invoice.authorization.standing is not None
     assert charge(126) == 1
     assert set(Invoice.objects.values_list("state", flat=True)) == {"paid"}
+
+
+def test_a_bill_with_no_mailing_on_it_waits_for_the_board(w, charged):
+    row = trueup.record(
+        month=_this_month(), bill_cents=90, bill_number="X1", pieces=[], actor=w["manager"]
+    )
+    assert row.invoice.state == "draft"
+
+
+def test_a_bills_difference_is_matched_with_its_own_mailing(w, charged, settings):
+    result, charge = charged
+    later = _sent(w, settings)  # went out before the first one's bill came
+    row = trueup.record(
+        month=_this_month(),
+        bill_cents=126,
+        pieces=[f"m{result.provider_mailing.pk}"],
+        actor=w["board"],
+    )
+    assert charge(126) == 1
+    for invoice, state in ((result.invoice, "paid"), (row.invoice, "paid"), (later.invoice, None)):
+        invoice.refresh_from_db()
+        assert invoice.state == (state or "approved")
+    assert not Invoice.objects.filter(number__startswith="CHARGE-").exists()
+
+
+def test_a_bill_whose_difference_a_lower_charge_entered_again_is_not_corrected(w, charged):
+    result, charge = charged
+    wider = standing.propose(
+        use_charges.KIND,
+        limits={"charge_cents": 100_00, "tolerance_cents": 5_00},
+        vendor=result.invoice.vendor,
+        actor=w["board"],
+    )
+    standing.approve(wider.pk, actor=w["board2"])
+    row = trueup.record(month=_this_month(), bill_cents=300, actor=w["board"])
+    assert row.invoice.state == "approved" and charge(290) == 1
+    row.invoice.refresh_from_db()
+    assert row.invoice.state == "void"  # the larger one carries the correction
+    with pytest.raises(trueup.TrueUpError, match="Undo that payment"):
+        trueup.reverse(row, reason="Typed wrong", actor=w["board"])
 
 
 def test_a_bill_outside_the_tolerance_waits_for_the_board(w, charged):

@@ -44,6 +44,8 @@ from operations.models import Invoice, InvoicePayment, VendorCharge, VendorCharg
 
 KIND = "use_charges"
 RECENT = 5
+# Invoice ids -> the invoice each belongs right after: one that corrects an earlier one.
+GOES_WITH = ("comms.postgrid_trueup.goes_with",)
 MORE_RECENT = ("comms.mail_prices.recent",)  # what somebody else learned from the charges
 EARLY_DAYS = 1  # a charge may post this long before its invoice's date (time zones)
 OLDEST_DAYS = 120
@@ -132,6 +134,23 @@ def _vendor_of(line) -> set[int]:
     return {vendor.pk} if vendor is not None else set()
 
 
+def _first_dates(bills) -> dict[int, datetime.date]:
+    """invoice id -> its date, or that of the invoice it was entered again for."""
+    out = {b.invoice.pk: b.invoice.invoice_date for b in bills}
+    was = {
+        row.replacement_id: row.invoice
+        for row in VendorChargeBill.objects.filter(replacement__isnull=False).select_related(
+            "invoice"
+        )
+    }
+    for pk in out:
+        at, seen = pk, set()
+        while at in was and at not in seen:
+            seen.add(at)
+            out[pk], at = min(out[pk], was[at].invoice_date), was[at].pk
+    return out
+
+
 def _open(vendor_ids_) -> dict[int, list[Bill]]:
     """Each vendor's invoices to pay, oldest first, and those not approved yet."""
     out: dict[int, list[Bill]] = {pk: [] for pk in vendor_ids_}
@@ -143,7 +162,13 @@ def _open(vendor_ids_) -> dict[int, list[Bill]]:
     ).select_related("vendor"):
         out[invoice.vendor_id].append(Bill(invoice, invoice.amount_cents))
     for bills in out.values():
-        bills.sort(key=lambda b: (b.invoice.invoice_date, b.invoice.pk))
+        place = {b.invoice.pk: (b.invoice.invoice_date, b.invoice.pk) for b in bills}
+        after: dict[int, int] = {}
+        for path in GOES_WITH:
+            after |= import_string(path)(list(place))
+        bills.sort(
+            key=lambda b: (*place.get(after.get(b.invoice.pk), place[b.invoice.pk]), b.invoice.pk)
+        )
     return out
 
 
@@ -202,7 +227,8 @@ def _look(line, st, names, bills: list[Bill], undone: set[int]) -> Waiting:
         row.open_bill = True  # so the page offers the expense line, not a new bill
         return row
     day = line.posted_on
-    near = [b for b in bills if -EARLY_DAYS <= (day - b.invoice.invoice_date).days <= OLDEST_DAYS]
+    dates = _first_dates(bills)
+    near = [b for b in bills if -EARLY_DAYS <= (day - dates[b.invoice.pk]).days <= OLDEST_DAYS]
     row.open_bill = bool(near)
     if not near:
         row.why = _nothing_open(line, vendor)
@@ -230,9 +256,18 @@ def _look(line, st, names, bills: list[Bill], undone: set[int]) -> Waiting:
     part = [b.invoice.number for b in found.bills if b.remaining != b.invoice.amount_cents]
     if row.ready and part and row.cents < total:
         row.why = f"{part[0]} is part paid, so the portal can't lower it to what was charged."
+    if row.ready and not _carried(st, found.bills, abs(total - row.cents)):
+        row.why = "The difference needs a board member's approval."
     if row.ready:
         row.why = row.blocked
     return row
+
+
+def _carried(st, bills: list[Bill], difference: int) -> bool:
+    """Whether the people behind the automation may approve that difference."""
+    from operations import authorize
+
+    return not difference or authorize.approval_carries(st.approval, bills[0].invoice, difference)
 
 
 def _nothing_open(line, vendor) -> str:
@@ -349,6 +384,7 @@ def _more(line, bills, cents, *, basis, request) -> Invoice:
         amount_cents=cents,
         category=invoice.category,
         fund=invoice.fund,
+        contract=invoice.contract,
         description=(
             f"What {invoice.vendor.name}'s bank charge was more than expected for {numbers}."
         ),
@@ -383,7 +419,9 @@ def _less(bills, cents, *, basis, request) -> dict[int, Invoice | None]:
                 amount_cents=old.amount_cents - off,
                 category=old.category,
                 fund=old.fund,
+                due_date=old.due_date,
                 work_order=old.work_order,
+                contract=old.contract,
                 covers_from=old.covers_from,
                 covers_months=old.covers_months,
                 description=(
@@ -394,6 +432,8 @@ def _less(bills, cents, *, basis, request) -> dict[int, Invoice | None]:
             if old.amount_cents > off
             else None
         )
+        if out[old.pk] and old.contract_period:  # its month under the contract stays used
+            Invoice.objects.filter(pk=out[old.pk].pk).update(contract_period=old.contract_period)
     return out
 
 
@@ -491,7 +531,7 @@ def settle_waiting() -> int:
         try:
             with transaction.atomic():
                 _lock()
-                if not standing.still(st.approval.pk) or not _still_open(row.together):
+                if not standing.hold(st) or not _still_open(row.together):
                     raise ChargeError("Changed meanwhile.")
                 _settle(row.line, row.together, basis={"standing": st.approval}, actor=SYSTEM)
         except (ChargeError, WorkflowError):
@@ -582,12 +622,13 @@ def now_owed(invoices) -> dict[int, int | None]:
         new = row.replacement
         if out[row.invoice_id] is None and new is not None:
             out[row.invoice_id] = now_owed([new])[new.pk]
-    for pk, cents in (
+    entered = {i.pk: i.amount_cents for i in invoices}
+    for pk, expected, cents in (
         _standing_bills()
         .filter(invoice_id__in=list(out))
-        .values_list("invoice_id", "charged_cents")
+        .values_list("invoice_id", "estimated_cents", "charged_cents")
     ):
-        out[pk] = cents
+        out[pk] = entered[pk] + cents - expected  # part of it may have been paid before
     return out
 
 
@@ -626,7 +667,7 @@ def outcome(invoice) -> Outcome | None:
             charge = row.charge
             return Outcome(
                 first,
-                row.charged_cents,
+                invoice.amount_cents + row.charged_cents - row.estimated_cents,
                 charge.settlement.transaction.posted_on,
                 charge.bills.count(),
             )

@@ -23,7 +23,7 @@ from ledger.books import coding
 from ledger.models import BankSettlement
 from ledger.tests.test_settle import DAY, bill, line, state, w  # noqa: F401
 from operations import services, standing, use_charges, vendor_onboarding
-from operations.models import ExpenseCategory, Invoice, InvoicePayment, VendorCharge
+from operations.models import Contract, ExpenseCategory, Invoice, InvoicePayment, VendorCharge
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 CHARGE = "ACH DEBIT BRAMBLEWICK LAWNS"
@@ -303,6 +303,64 @@ def test_a_lower_charge_undone_then_settled_again_is_followed(w):
     use_charges.accept(charge, [again.pk], actor=w["board"])
     found = use_charges.outcome(invoice)
     assert (found.estimated_cents, found.charged_cents) == (44_00, 43_40)
+
+
+def test_a_lower_charge_undone_on_a_later_day_still_finds_its_invoice(w):
+    on(w, tolerance_cents=1_00)
+    sent(w, 44_00)
+    charge = line(w, 43_40, CHARGE, day=12)
+    with time_machine.travel(datetime.datetime(2026, 6, 18, 16, tzinfo=datetime.UTC), tick=False):
+        use_charges.settle_waiting()
+        settle.undo(BankSettlement.objects.get(), actor=w["board"])
+        row = only()
+        again = Invoice.objects.get(number="B-1-charged")
+        assert again.invoice_date.day == 18 and [b.invoice for b in row.together] == [again]
+        use_charges.accept(charge, [again.pk], actor=w["board"])
+    assert state(again) == "paid"
+
+
+def test_an_invoice_entered_again_keeps_its_contract(w):
+    on(w, tolerance_cents=1_00)
+    contract = Contract.objects.create(
+        vendor=w["lawns"],
+        title="Mowing",
+        category=w["cat"],
+        schedule="monthly",
+        amount_cap_cents=100_00,
+        starts_on=DAY.replace(day=1),
+        citation="2026-01",
+        state="active",
+        entered_by=w["board"],
+    )
+    invoice = sent(w, 44_00)
+    Invoice.objects.filter(pk=invoice.pk).update(contract=contract, contract_period="2026-06")
+    line(w, 43_40, CHARGE)
+    assert use_charges.settle_waiting() == 1
+    again = Invoice.objects.get(number="B-1-charged")
+    assert (again.contract, again.contract_period) == (contract, "2026-06")
+
+
+def test_a_part_paid_invoice_counts_whole(w):
+    on(w, tolerance_cents=1_00)
+    invoice = sent(w, 100_00)
+    services.record_payment(
+        invoice, paid_on=DAY, method="ach", amount_cents=40_00, actor=w["board"], note="part"
+    )
+    line(w, 60_50, CHARGE)
+    assert use_charges.settle_waiting() == 1
+    assert use_charges.outcome(invoice).charged_cents == 100_50
+    assert use_charges.now_owed([invoice]) == {invoice.pk: 100_50}
+
+
+def test_a_difference_the_boards_approval_does_not_carry_waits(w, monkeypatch):
+    """Somebody behind the automation has an interest in the vendor since."""
+    on(w, tolerance_cents=1_00)
+    sent(w, 44_00)
+    line(w, 44_64, CHARGE)
+    with monkeypatch.context() as m:
+        m.setattr(services, "own_interest", lambda user, invoice: "It is their own")
+        assert "needs a board member's approval" in only().why
+    assert use_charges.settle_waiting() == 1
 
 
 def test_part_paid_invoices_are_not_corrected(w):

@@ -1106,7 +1106,12 @@ def postgrid_bill(request):
                     messages.success(
                         request,
                         f"The difference, {format_cents(row.difference_cents)}, is entered as "
-                        "PostGrid's invoice for approval.",
+                        "PostGrid's invoice"
+                        + (
+                            ", within the board's tolerance."
+                            if row.invoice.state == "approved"
+                            else " for approval."
+                        ),
                     )
                 elif row.difference_cents < 0 and row.journal_entry_id:
                     messages.success(

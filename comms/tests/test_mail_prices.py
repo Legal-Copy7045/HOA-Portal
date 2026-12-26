@@ -222,6 +222,29 @@ def test_a_price_set_in_community_settings_later_wins(w, post):
     assert mp.current()["letter"] == 1080
 
 
+def test_a_charge_for_letters_sent_before_the_new_price_leaves_it(w, post, monkeypatch):
+    post.turn_on(tolerance_cents=5_00)
+    real = mp._charges
+
+    def sent_earlier():
+        out = real()
+        for c in out:
+            c.sent -= datetime.timedelta(days=2)
+        return out
+
+    monkeypatch.setattr(mp, "_charges", sent_earlier)
+    mp.approve({**START, "letter": 1130}, actor=w["board"])
+    post({"letter": 100}, 106_00)  # what the older letters cost
+    assert mp.current()["letter"] == 1130 and mp.question() is None
+
+
+def test_a_lower_tolerance_does_not_ask_again(w, post):
+    post.turn_on(tolerance_percent=5)
+    post({"letter": 100}, 110_00)
+    post.turn_on(tolerance_percent=2)
+    assert mp.current()["letter"] == 1100 and mp.question() is None
+
+
 def test_another_service_uses_the_rules_as_they_are(w, post):
     post.turn_on(tolerance_cents=5_00)
     post({"letter": 100}, 110_00)

@@ -5389,6 +5389,8 @@ For 60 days after an office starts, the officer's page lists what to change outs
 
 **Decision**: the send page shows the estimated cost. A board member's send approves the invoice it makes, and nobody approves it again. An append-only record keeps who, the estimate and when. A mailing the portal sends under an automation the board approved is authorized by that approval. The manager's send still goes to a board member, with a page saying what was sent, since only the board spends money.
 
+**How far a send reaches**: the estimate counts the pages the portal expects, so a send covers its estimate and up to half again, or $25 more if that is larger. A mailing that costs more goes to the board like the manager's. The send also stands in for the second person a vendor's first bill needs (D-SIMPLER): the portal works that amount out from the letters it handed over and nobody types it.
+
 **Kept**: an amount that needs two approvals gets both, a sender with an interest in the vendor doesn't approve it, and a vendor the board hasn't approved holds the invoice until it is. Trouble with the invoice never undoes a send. No new approvals.
 
 **Where no price is shown first**: a single letter sent as part of another step (an address change, an ownership transfer) is authorized at the estimate then.
@@ -5405,7 +5407,9 @@ For 60 days after an office starts, the officer's page lists what to change outs
 
 **An owner's collection charge doesn't change** with the actual postage: the notice already said the amount.
 
-**Undo** takes back the payment and the difference together, and the portal then leaves that line to people.
+**The difference is money too**: it settles by itself only while the board members behind the automation could approve that amount and none has an interest in the vendor. A PostGrid bill within the tolerance is approved the same way only when it lists a mailing the portal sent; a bill with none waits for the board.
+
+**Undo** takes back the payment and the difference together, and the portal then leaves that line to people. A PostGrid bill whose invoice a lower charge entered again is corrected only after that payment is undone.
 
 ## D-MAIL-PRICES. Mailing prices follow what PostGrid charges (owner, 2026-12-24)
 
@@ -5413,7 +5417,7 @@ For 60 days after an office starts, the officer's page lists what to change outs
 
 **Decision**: PostGrid reports no prices, so the portal works them out from its bank charges once those settle by themselves (D-USE-CHARGES). It changes a price only when the charge leaves one explanation: letters of one kind, or a mix whose other prices a charge confirmed in the last 14 days. Prices are kept to a tenth of a cent, since PostGrid's letter is $1.059.
 
-**A person is asked** when more than one price could have moved, or when a price moves further than the tolerance (never more than a tenth) from the one a person last approved, so small steps can't add up unseen. The board enters the four prices from one PostGrid invoice on Print and mail service. A price a person sets later always wins.
+**A person is asked** when more than one price could have moved, or when a price moves further than the tolerance (never more than a tenth) from the one a person last approved, so small steps can't add up unseen. The board enters the four prices from one PostGrid invoice on Print and mail service. A price a person sets later always wins, also over a charge that arrives afterwards for letters sent before it.
 
 **Owners**: later collection notices are charged at the new price where the board's rule allows. A notice already sent doesn't change.
 

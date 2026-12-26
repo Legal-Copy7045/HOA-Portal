@@ -420,6 +420,25 @@ CHARGE_CORRECTS = (
 )
 
 
+def goes_with(invoice_ids) -> dict[int, int]:
+    """A bill's difference belongs right after the last mailing on that bill
+    (``use_charges.GOES_WITH``)."""
+    out = {}
+    with system_access("postgrid true-up"):
+        for bill in PostGridTrueUp.objects.filter(invoice_id__in=invoice_ids):
+            pieces = PostGridBillPiece.objects.filter(bill=bill).select_related(
+                "mailing__invoice", "letter_event__invoice"
+            )
+            on_it = [
+                i
+                for i in ((p.mailing or p.letter_event).invoice for p in pieces)
+                if i is not None and i.pk in set(invoice_ids)
+            ]
+            if on_it:
+                out[bill.invoice_id] = max(on_it, key=lambda i: (i.invoice_date, i.pk)).pk
+    return out
+
+
 def _charge_settles():
     """The board's approval that settles PostGrid's bank charges, or None."""
     from comms import print_mail
@@ -431,12 +450,14 @@ def _charge_settles():
 
 
 def _within_tolerance(invoice, estimate: int, bill_cents: int, request):
-    """A bill as far above its estimates as a charge may be needs no other approval."""
+    """A bill for mailings the portal sent, as far above their estimates as a charge may
+    be, needs no other approval. One that lists no mailing does."""
     from operations import authorize, use_charges
 
     st = _charge_settles()
     if (
         st is None
+        or not estimate
         or bill_cents > st.limits["charge_cents"]
         or not use_charges.tolerance(st.limits).allows(estimate, bill_cents)
         or not authorize.approval_carries(st.approval, invoice)
@@ -513,9 +534,16 @@ def reverse(row: PostGridTrueUp, *, reason: str, actor, request=None) -> PostGri
         # BUG-006 (0.55.0 full check): what the entry posted must be undone
         # first, or a re-entered bill would count it twice.
         if row.invoice_id:
+            from operations import use_charges
             from operations.models import Invoice
 
             invoice = Invoice.objects.get(pk=row.invoice_id)  # its state now
+            if use_charges.now_owed([invoice])[invoice.pk] and invoice.state == "void":
+                raise TrueUpError(
+                    f"A lower bank charge settled its invoice {invoice.number}, which is entered "
+                    "again for what was charged. Undo that payment and void the newer invoice "
+                    "first, then correct this entry."
+                )
             if invoice.state not in ("rejected", "void"):
                 raise TrueUpError(
                     f"Reject or void its invoice {invoice.number} in invoice approval first, "

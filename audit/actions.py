@@ -1767,7 +1767,13 @@ _SPECS = [
         "number",
         "recipients",
     ),
-    _spec("mailing.settings_changed", "Paper mail settings changed", "window", "barcode"),
+    _spec(
+        "mailing.settings_changed",
+        "Paper mail settings changed",
+        "window",
+        "barcode",
+        "expense_lines",
+    ),
     # D155: sent through the print-and-mail service; counts only.
     _spec(
         "mailing.service_sent",

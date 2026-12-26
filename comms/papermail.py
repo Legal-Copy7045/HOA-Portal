@@ -132,6 +132,11 @@ def settings() -> PaperMailSettings:
     return PaperMailSettings.get()
 
 
+def _lines_said(lines: dict) -> str:
+    """Type of mailing and expense line number, for the audit log."""
+    return " ".join(f"{kind}:{pk}" for kind, pk in sorted(lines.items()))
+
+
 def save_settings(*, actor, request=None, **values) -> PaperMailSettings:
     """Window style and positions (inches), duplex, and the Intelligent
     Mail barcode settings. Audited without values."""
@@ -159,7 +164,8 @@ def save_settings(*, actor, request=None, **values) -> PaperMailSettings:
                 )
                 continue
             setattr(current, field, value)
-        if "expense_lines" in values:
+        lines_changed = values.get("expense_lines", current.expense_lines) != current.expense_lines
+        if lines_changed:
             current.expense_lines = values["expense_lines"]
         if "duplex" in values:
             current.duplex = bool(values["duplex"])
@@ -194,7 +200,11 @@ def save_settings(*, actor, request=None, **values) -> PaperMailSettings:
             actor=actor,
             request=request,
             target=current,
-            metadata={"window": current.window, "barcode": current.barcode_on},
+            metadata={
+                "window": current.window,
+                "barcode": current.barcode_on,
+                **({"expense_lines": _lines_said(current.expense_lines)} if lines_changed else {}),
+            },
         )
     return current
 

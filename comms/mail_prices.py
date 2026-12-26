@@ -144,6 +144,7 @@ class _Charge:
     charge: object
     counts: dict[str, int]
     invoices: int
+    sent: datetime.datetime  # its first letters
 
     @property
     def at(self):
@@ -193,28 +194,31 @@ def _charges() -> list[_Charge]:
     charges = list(
         VendorCharge.objects.filter(at__gte=since, settlement__undone_by__isnull=True)
         .order_by("at", "pk")
-        .prefetch_related("bills")
+        .prefetch_related("bills__invoice")
     )
     ids = {b.invoice_id for c in charges for b in c.bills.all()}
     if not ids:
         return []
     with system_access("mailing prices"):
         held = {
-            row.invoice_id: row.priced
+            row.invoice_id: (row.priced, row.sent_at)
             for row in ProviderMailing.objects.filter(
                 provider="postgrid", live=True, invoice_id__in=ids
             )
         }
         held |= {
-            e.invoice_id: board_letters.priced(e)
+            e.invoice_id: (board_letters.priced(e), e.at)
             for e in board_letters.live_service_events()
             if e.invoice_id in ids
         }
     out = []
     for c in charges:
-        bills = [b.invoice_id for b in c.bills.all()]
-        if all(held.get(pk) for pk in bills):
-            out.append(_Charge(c, add(held[pk] for pk in bills), len(bills)))
+        bills = list(c.bills.all())
+        if any(b.estimated_cents != b.invoice.amount_cents for b in bills):
+            continue  # part of it was paid before: the charge isn't the whole price
+        found = [held.get(b.invoice_id) for b in bills]
+        if all(x and x[0] for x in found):
+            out.append(_Charge(c, add(x[0] for x in found), len(bills), min(x[1] for x in found)))
     return out
 
 
@@ -263,6 +267,8 @@ def _go_through(limits: dict, rows=None, set_at=None) -> tuple[list[MailPrice], 
     asked: Question | None = None
     sure: dict[str, datetime.datetime] = {}
     for c in _charges():
+        if _set_since(c, rows, set_at):
+            continue  # its letters went before a person set the price
         known = sorted([*rows, *new], key=lambda r: r.at)
         prices = _in_force(known, set_at, before=c.at)
         if abs(cost(c.counts, prices) - c.tenths) <= c.slack:
@@ -277,6 +283,11 @@ def _go_through(limits: dict, rows=None, set_at=None) -> tuple[list[MailPrice], 
             asked = Question(c.charge, kinds=set(c.counts))
             continue
         (key,) = open_
+        if (c.charge.pk, key) in kept:  # taught already, whatever the tolerance is now
+            sure |= dict.fromkeys(c.counts, c.at)
+            if asked is not None and asked.kinds <= {key}:
+                asked = None
+            continue
         now = _solve(c, key, prices)
         approved = _in_force([r for r in known if r.person_id], set_at, before=c.at)[key]
         if abs(now - approved) > _room(approved, limits):
@@ -285,11 +296,15 @@ def _go_through(limits: dict, rows=None, set_at=None) -> tuple[list[MailPrice], 
         sure |= dict.fromkeys(c.counts, c.at)
         if asked is not None and asked.kinds <= {key}:
             asked = None
-        if (c.charge.pk, key) not in kept:
-            new.append(MailPrice(key=key, tenths=now, charge=c.charge, at=c.at))
+        new.append(MailPrice(key=key, tenths=now, charge=c.charge, at=c.at))
     if asked is not None and _answered(asked, rows, set_at):
         asked = None
     return new, asked
+
+
+def _set_since(c: _Charge, rows, set_at) -> bool:
+    said = [(r.key, r.at) for r in rows if r.person_id] + list(set_at.items())
+    return any(key in c.counts and c.sent < at <= c.at for key, at in said)
 
 
 def _answered(asked: Question, rows, set_at) -> bool:

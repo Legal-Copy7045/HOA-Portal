@@ -757,7 +757,10 @@ def _result_from(row, send: ServiceSend) -> dict:
 
     if row.invoice_id and row.invoice.state == "draft":
         print_mail._authorize(
-            row.invoice, row, standing=send.standing, shown_cents=row.estimated_cents
+            row.invoice,
+            row,
+            standing=send.standing,
+            shown_cents=print_mail.shown_cents(row, send.receipt),
         )
         row.invoice.refresh_from_db()
     try:
