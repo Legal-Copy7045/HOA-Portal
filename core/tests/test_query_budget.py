@@ -246,7 +246,7 @@ BUDGETS = {
     (
         "board",
         "print_mail_choice",
-    ): 206,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1; D-MAIL-PRICES +1
+    ): 207,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1; 0.201.0 +2
     # See history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; 0.121.0 +2 (F17:
     # which accounts have a job of their own, read once per page).
     ("board", "chart_of_accounts"): 246,  # D-LETTERS +1
