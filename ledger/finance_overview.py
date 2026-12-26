@@ -120,7 +120,7 @@ def _resales(ctx) -> str:
         .filter(state__in=["submitted", "in_progress"])
         .count()
     )
-    return f"{_n(n, 'certificate')} being prepared." if n else "No certificates in progress."
+    return f"{_n(n, 'request')} being prepared." if n else "No requests in progress."
 
 
 def _accounting(ctx) -> str:

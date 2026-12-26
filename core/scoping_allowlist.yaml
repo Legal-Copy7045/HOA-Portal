@@ -1683,10 +1683,12 @@
   "free_credit": {uses: 1, reason: "allocation: autopay sees the credit that will pay later charges, a sum only"}
   "left_of_next": {uses: 1, reason: "allocation: autopay sees what the next charge will cost, a sum only"}
   "load_book": {uses: 1, reason: "allocation"}
+  "month_paid": {uses: 1, reason: "whether one account's month was paid in full in time; called by the late fee runs after their permission check, returns yes or no"}
   "on_the_way_to": {uses: 1, reason: "allocation: autopay sees which charges a bank payment still processing will pay, in memory only"}
   "open_after": {uses: 1, reason: "what would have been open of a home's charges had its bank payments arrived that day, on the account as it stood; called by the late fee and interest runs after their permission check, returns amounts only"}
   "open_before": {uses: 1, reason: "allocation"}
   "post_moved": {uses: 1, reason: "allocation"}
+  "preview": {uses: 1, reason: "what a payment would pay of the payer's own account; called by the payment page after flow.require_can_pay, records nothing"}
   "release_held": {uses: 1, reason: "allocation: after payments.manage on the refund request, applies the home's own credit; nothing is shown"}
   "state_as_of": {uses: 1, reason: "allocation"}
   "unapplied_credit": {uses: 1, reason: "allocation"}
@@ -2025,6 +2027,7 @@
 "ledger/payment_plans.py":
   "_case": {uses: 1, reason: "payment plan case"}
   "_events": {uses: 1, reason: "payment plan events"}
+  "_taken_by_law": {uses: 1, reason: "what one plan's own account paid of fees since the plan began, an amount"}
   "acknowledge": {uses: 1, reason: "payment plan home"}
   "active_on_current_account": {uses: 1, reason: "payment plans on the account"}
   "approve": {uses: 2, reason: "plan approval; plan count"}
@@ -2047,6 +2050,13 @@
 "ledger/payment_slips.py":
   "homes": {uses: 1, reason: "payment slips: every home"}
   "slips": {uses: 1, reason: "payment slips: the home's installments"}
+"ledger/payoff.py":
+  "certificate_issued": {uses: 1, reason: "yes or no only: was a certificate issued for the account the caller asks for (request_resale checked the home)"}
+  "closing_payment_ids": {uses: 1, reason: "ids only, of one home's closing payments, for the move of entries when its sale is recorded"}
+  "figures": {uses: 1, reason: "internal: the caller holds a request already scoped to the reader"}
+  "is_paid": {uses: 1, reason: "one certificate request the caller already resolved: whether its closing check stands"}
+  "keep_payment": {uses: 1, reason: "writes the link on the one request record_payment checked with pays()"}
+  "pays": {uses: 1, reason: "yes or no only, for a request the caller already holds"}
 "ledger/period_statements.py":
   "download": {uses: 1, reason: "period statement account"}
 "ledger/prepaid_gap.py":
@@ -2055,6 +2065,7 @@
   "line_for_home": {uses: 1, reason: "My account calls it for a home in the viewer's own scope: the open account's one sentence"}
   "only_the_rise_is_open": {uses: 1, reason: "late fees read one charge's own home and account: which payments paid its months"}
 "ledger/resale.py":
+  "_account_number": {uses: 1, reason: "the pinned account of a request already scoped to the reader"}
   "_prefill": {uses: 3, reason: "resale certificate prefill for the board member preparing it: the last certificate and settings"}
   "current_insurance": {uses: 1, reason: "resale certificate insurance"}
   "facts": {uses: 1, reason: "the certificate's figures and statements for one home, built after resale.require for people who may prepare it; the home is the one the request names"}
@@ -2080,6 +2091,7 @@
   "take_back_check_fee": {uses: 1, reason: "reversing a payment: its own fee, found by the payment the caller was authorized for"}
 "ledger/services.py":
   "_actual_for": {uses: 1, reason: "ledger service"}
+  "_contribution_payments": {uses: 1, reason: "ids only, of one home's contribution payments, for the duplicate check of a recorded payment"}
   "_correct": {uses: 1, reason: "ledger service: corrected resale certificate (workflow step)"}
   "_duplicate_reference": {uses: 1, reason: "duplicate check"}
   "_issue": {uses: 1, reason: "ledger service"}
@@ -2136,6 +2148,7 @@
   "set_case_follow_up": {uses: 1, reason: "follow-up"}
   "special_installments_not_posted": {uses: 1, reason: "installments of one home, for its autopay charge (callers check the payer)"}
   "statement_pdf": {uses: 1, reason: "ledger service"}
+  "tell_resale_requested": {uses: 1, reason: "internal: emails those who issue it about a request just made"}
   "uncharged_since_owner": {uses: 2, reason: "charges since the owner"}
   "upcoming_charges": {uses: 1, reason: "ledger service"}
   "upcoming_within": {uses: 1, reason: "ledger service"}
@@ -2447,6 +2460,7 @@
   "fell_through": {uses: 2, reason: "late fees: whether a bank payment on this charge's own account failed or came back; answers yes or no"}
   "one_time_processing": {uses: 1, reason: "autopay on the way: the current account's processing one-time payments (amount and chosen charges), never shown"}
   "one_time_processing_cents": {uses: 1, reason: "year-ahead limit"}
+  "paid_but_for_fees": {uses: 2, reason: "the account's own bank payments sent in time, for the late fee run after its permission check; returns yes or no"}
   "sent_by": {uses: 2, reason: "late fees and interest: bank payments of one account, sent by a day and on their way or cleared since (amount and chosen charges); never per payer"}
 "payments/checkout.py":
   "_from_payment_intent": {uses: 1, reason: "checkout state"}

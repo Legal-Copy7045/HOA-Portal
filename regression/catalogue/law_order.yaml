@@ -1,0 +1,7 @@
+# Payments follow the order the law sets (D-LAW-ORDER).
+- feature: "A payment pays interest, late fees and collection costs, then dues (68 Pa.C.S. § 5315(i)); no new late fee when the month's dues were paid in full"
+  since: "0.190.0"
+  match: ["^unit:ledger/tests/test_law_order\\.py::"]
+- feature: "The payment page lists what a payment pays before the payer picks a way to pay"
+  since: "0.190.0"
+  match: ["^unit:payments/tests/test_law_order_page\\.py::"]

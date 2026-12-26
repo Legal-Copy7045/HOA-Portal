@@ -356,7 +356,11 @@ def _paying(request=None) -> list[Section]:
         term_text("Payments pay {terms} first (oldest first), then late fees and other charges")
         + f"{order_cite}."
         if order
-        else "Each payment pays the oldest open charge first."
+        else term_text(
+            "Each payment pays interest first, then late fees, then collection costs, then the "
+            "oldest open charge (68 Pa.C.S. § 5315(i)). When you pay the month's {terms} in full "
+            "and an older fee takes part of the money, there is no new late fee."
+        )
     )
     out.append(late)
 
@@ -393,7 +397,9 @@ def _paying(request=None) -> list[Section]:
             term_text(
                 "Automatic payments: on My account, choose Set up monthly auto-pay to have each "
                 "month's {term} paid on its due day, or Set up annual auto-pay to pay the next "
-                "twelve months once a year. Late fees and fines are never paid automatically. "
+                "twelve months once a year. Late fees and fines are never added to it; if you owe "
+                + ("an older month or fee" if not order else "an older month")
+                + ", the money pays that first. "
                 "Special assessment installments are paid only if you include them in monthly "
                 "auto-pay. Upcoming charges on My account marks which charges autopay pays and "
                 "which you pay yourself. You can turn it off at any time, and it ends when the "

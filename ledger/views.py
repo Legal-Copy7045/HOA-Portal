@@ -79,11 +79,18 @@ class PaymentForm(forms.Form):
         required=False,
         label="Apply payment to\u2026",
         widget=forms.CheckboxSelectMultiple,
-        help_text="Leave all unchecked to pay the oldest charges first (the application rule).",
     )
 
     def __init__(self, *args, open_charges=(), accounts=(), **kwargs):
         super().__init__(*args, **kwargs)
+        from ledger import allocation
+
+        self.fields["apply_to"].help_text = (
+            "Leave all unchecked for the usual order. What is owed in interest, late fees, "
+            "collection costs and past-due months is paid first either way (68 Pa.C.S. § 5315)."
+            if allocation.follows_law()
+            else "Leave all unchecked for the usual order, the Declaration's."
+        )
         numbers = {a.pk: a.number for a in accounts}
         self.fields["apply_to"].choices = [
             (
@@ -865,7 +872,12 @@ def lot_ledger(request, pk):
             "former_accounts": [a for a in lot_accounts if not a.is_active and a.balance_cents],
             # Dated when nobody owned the home on record (D-OWN-ERA).
             "no_owner_cents": services.balance(lot.pk, account=None) if lot_accounts else 0,
-            "payment_form": PaymentForm(open_charges=open_charges, accounts=lot_accounts),
+            "payment_form": PaymentForm(
+                open_charges=open_charges,
+                accounts=lot_accounts,
+                initial=(closing := _closing_payment(request, lot)),
+            ),
+            "closing_payment": closing,
             "charge_form": ChargeForm(accounts=lot_accounts),
             "credit_form": CreditForm(accounts=lot_accounts),
             "move_notices": services.open_move_notices(lot.pk, user=request.user),
@@ -875,6 +887,29 @@ def lot_ledger(request, pk):
             .first(),
         },
     )
+
+
+def _closing_payment(request, lot) -> dict:
+    """The payment form filled in from a payoff page (``?payoff=<request>``,
+    D-PAYOFF): what the seller's account gets of the closing's check. The
+    buyer's capital contribution is recorded with the transfer."""
+    from core.money import format_cents
+
+    wanted = request.POST.get("payoff", "") or request.GET.get("payoff", "")
+    if not (wanted.isascii() and wanted.isdigit()) or len(wanted) > 9:
+        return {}
+    req = ResaleRequest.objects.for_user(request.user).filter(pk=wanted, lot=lot).first()
+    revisions = services.certificate_revisions(req) if req is not None else []
+    if not revisions or revisions[-1].payoff_cents is None:
+        return {}
+    cents = revisions[-1].payoff_cents - (revisions[-1].payoff_contribution_cents or 0)
+    if not cents:
+        return {}
+    return {
+        "amount_cents": format_cents(cents).lstrip("$"),
+        "account_id": req.account_id,
+        "request": req,
+    }
 
 
 def _writeoff_candidates(lot_id, open_charges) -> bool:
@@ -900,7 +935,11 @@ def lot_ledger_action(request, pk, action):
             _flash(
                 request,
                 lambda: services.record_payment(
-                    lot=lot, actor=actor, request=request, **form.cleaned_data
+                    lot=lot,
+                    closing=_closing_payment(request, lot).get("request"),
+                    actor=actor,
+                    request=request,
+                    **form.cleaned_data,
                 ),
                 "Payment recorded.",
             )
@@ -2049,10 +2088,16 @@ def _reserve_suggestion(request):
 
 
 class ResaleForm(forms.Form):
+    purpose = forms.ChoiceField(
+        label="What do you need?",
+        choices=ResaleRequest.PURPOSES,
+        initial=ResaleRequest.SALE,
+        required=False,
+    )
     lot = forms.ModelChoiceField(queryset=Lot.objects.none(), label="Home")
     requester_name = forms.CharField(max_length=120, label="Requested by (name)")
     requester_email = forms.EmailField(required=False, label="Email for updates")
-    expected_settlement = _date(required=False)
+    expected_settlement = _date(required=False, label="Closing date, if known")
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
@@ -2065,6 +2110,9 @@ class ResaleForm(forms.Form):
             # The board and manager pick any home by street address (D96).
             self.fields["lot"] = HomeField(label="Home")
         self.fields["lot"].queryset = lots.order_by("street_address", "number")
+
+    def clean_purpose(self):
+        return self.cleaned_data["purpose"] or ResaleRequest.SALE
 
     def _fill_in_for_owner(self, user, lots):
         """WP-HOME-026 (0.68.0): an owner asking for their own home's
@@ -2092,11 +2140,20 @@ def resales(request):
             obj = _flash(
                 request,
                 lambda: services.request_resale(
-                    actor=request.user, request=request, **form.cleaned_data
+                    # A payoff page issued in the same step asks nobody to issue it.
+                    tell=form.cleaned_data["purpose"] == ResaleRequest.SALE,
+                    actor=request.user,
+                    request=request,
+                    **form.cleaned_data,
                 ),
                 "Request received.",
             )
             if obj:
+                if obj.payoff_only:
+                    _issue_at_once(request, obj)
+                    obj.refresh_from_db()
+                    if obj.state != "issued":
+                        services.tell_resale_requested(obj, actor=request.user)
                 return redirect("resale_detail", pk=obj.pk)
         return redirect("resales")
     return render(
@@ -2116,10 +2173,17 @@ def resale_detail(request, pk):
     # Own matters (D65): the certificate for one's own home is another board
     # member's (or the manager's) to prepare and issue.
     own = conflicts.page_context(request.user, obj, services.RESALE)
+    if obj.payoff_only and "blocked_steps" in own:
+        own["blocked_steps"] = services.payoff_steps(own["blocked_steps"])
     can_manage = policy.can(request.user, "resale.manage") and not own["own_matter"]
+    from ledger import payoff as payoffs
     from ledger import resale, resale_history
 
-    if request.method == "POST" and policy.can(request.user, "resale.manage"):
+    if (
+        request.method == "POST"
+        and not obj.payoff_only
+        and policy.can(request.user, "resale.manage")
+    ):
         _flash(
             request,
             lambda: services.save_disclosures(
@@ -2146,12 +2210,12 @@ def resale_detail(request, pk):
     issuing = can_manage and obj.state in ("submitted", "in_progress")
     # D-RESALE-CORRECT: an issued certificate can be corrected by those who
     # prepare it (never on their own home's, D65).
-    correcting = can_manage and obj.state == "issued"
+    correcting = can_manage and obj.state == "issued" and not obj.payoff_only
     revisions = services.certificate_revisions(obj) if obj.state == "issued" else []
     # D-NEEDS: the certificate's own answers, prefilled from the last certificate
     # until the board saves them here.
     start, start_from = ({}, "")
-    if issuing and not resale.answered(obj):
+    if issuing and not obj.payoff_only and not resale.answered(obj):
         start, start_from = resale.prefill(obj)
     cert_answers = {f: start[f] if start else getattr(obj, f) for f in resale.PER_CERT_FIELDS}
     return render(
@@ -2176,21 +2240,66 @@ def resale_detail(request, pk):
             "correcting": correcting,
             "revisions": revisions,
             "current_revision": revisions[-1] if revisions else None,
-            "five_days": _five_days(revisions[-1]) if revisions else None,
+            "five_days": (_five_days(revisions[-1]) if revisions and not obj.payoff_only else None),
             # D-RESALE-HISTORY: steps, certificates, sends, mailings, downloads.
             "cert_history": resale_history.history(obj, request.user),
             "cert_answers": cert_answers,
             "cert_prefilled_from": start_from,
             "seal_ready": esign_seal.configured() is not None if issuing or correcting else False,
-            "actions": services.RESALE.available(obj, request.user),
+            "actions": services.resale_steps(obj, request.user),
+            # D-PAYOFF: the issued page's figures, and where its check is recorded.
+            "payoff": _payoff_card(request.user, obj, revisions),
+            "payoff_draft": payoffs.figures(obj) if issuing and obj.payoff_only else None,
             "history": services.RESALE.history(obj),
             "action_url_name": "resale_action",
             # 0.91.0 (D204): put it on the board agenda, where the board decides it.
-            "put_agenda": record_sources.put_offer(request.user, "resale", obj),
+            "put_agenda": (
+                None if obj.payoff_only else record_sources.put_offer(request.user, "resale", obj)
+            ),
             # 0.55.0: what the certificate states the buyer pays on the transfer.
-            "capital_contribution": _capital_contribution_text(obj),
+            "capital_contribution": "" if obj.payoff_only else _capital_contribution_text(obj),
         },
     )
+
+
+def _issue_at_once(request, obj) -> None:
+    """The board or manager asking for a payoff page gets it in the same step
+    (D-PAYOFF): asking and issuing are one press unless something is missing,
+    or the home is their own (D65)."""
+    from ledger import resale
+
+    if "issue" not in {t.action for t in services.resale_steps(obj, request.user)}:
+        return
+
+    def step():
+        with resale.issuing(request):
+            return services.RESALE.apply(obj, "issue", actor=request.user, request=request)
+
+    _flash(request, step, "Payoff page issued.")
+
+
+def _payoff_card(user, obj, revisions) -> dict | None:
+    """What the issued payoff page says to pay and until when; for those who
+    record payments, the link that fills in the closing's check."""
+    if not revisions or revisions[-1].payoff_cents is None:
+        return None
+    from ledger import payoff as payoffs
+
+    last, paid = revisions[-1], payoffs.is_paid(obj)
+    may_record = policy.can(user, "ledger.manage") and not conflicts.own_matter(user, obj)
+    due = last.payoff_cents - (last.payoff_contribution_cents or 0)
+    return {
+        "total_cents": last.payoff_cents,
+        "contribution_cents": last.payoff_contribution_cents,
+        "good_through": last.good_through,
+        "ended": last.good_through < timezone.localdate(),
+        "paid": paid,
+        "record_url": (
+            f"{reverse('lot_ledger', args=[obj.lot_id])}?payoff={obj.pk}#record-payment"
+            if may_record and due and not paid
+            else ""
+        ),
+    }
 
 
 def _five_days(revision) -> dict:
@@ -2288,7 +2397,8 @@ def resale_pdf(request, pk):
             services.corrected_certificate_preview(obj),
             f"resale-certificate-{obj.pk}-correction-draft.pdf",
         )
-    return pdf_response(services.resale_certificate(obj), f"resale-certificate-{obj.pk}.pdf")
+    name = "payoff-page" if obj.payoff_only else "resale-certificate"
+    return pdf_response(services.resale_certificate(obj), f"{name}-{obj.pk}.pdf")
 
 
 @login_required

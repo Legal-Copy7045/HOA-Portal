@@ -112,9 +112,9 @@ def _pages(data: bytes) -> list[str]:
 
 
 def _certificate_pages(data: bytes) -> list[str]:
-    """The pages of the certificate itself: up to the attached statement."""
+    """The pages of the certificate itself: up to the payoff page (D-PAYOFF)."""
     pages = _pages(data)
-    end = next(i for i, t in enumerate(pages) if "Account statement as of" in t)
+    end = next(i for i, t in enumerate(pages) if "PAYOFF STATEMENT" in t)
     return pages[:end]
 
 
@@ -226,11 +226,12 @@ def test_attached_account_follows_any_change_to_the_statement_builder(w, monkeyp
 def test_every_attachment_is_branded_with_the_legal_name(w):
     data = services.resale_certificate(_request(w))
     pages = _pages(data)
-    statement = next(i for i, t in enumerate(pages) if "Account statement as of" in t)
-    branded = [0, statement] + [
+    payoff = next(i for i, t in enumerate(pages) if "PAYOFF STATEMENT" in t)
+    statement = payoff + 1
+    branded = [0, payoff, statement] + [
         i for i, t in enumerate(pages) if re.search(r"Attachment [BDE]: ", t)
     ]
-    assert len(branded) == 5
+    assert len(branded) == 6
     for i in branded:
         assert pages[i].startswith(LEGAL), (i, pages[i][:80])
         assert "Example Management Co. (test)" in pages[i]  # the house footer

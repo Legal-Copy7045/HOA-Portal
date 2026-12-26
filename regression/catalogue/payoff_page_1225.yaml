@@ -1,0 +1,10 @@
+# D-PAYOFF (owner 2026-12-25): the payoff page that goes with a resale certificate, or by itself.
+- feature: "Payoff page: today's balance plus every assessment, interest charge and automatic late fee due by the good-through date (30 days, or a known closing up to 60), the certificate fee, the buyer's capital contribution and one total; a credit is used up first and never pays the contribution"
+  since: "0.190.0"
+  match: ["^unit:ledger/tests/test_payoff_page\\.py::test_(the_total|a_sale_adds|a_credit_pays|good_for|interest_|late_fees_only|a_late_fee_that|no_late_fee_|a_month_posted_late|the_contribution_never|the_total_has|nothing_is_added|an_installment_never|dues_taken_back)"]
+- feature: "The resale certificate is unchanged and the payoff page follows it; by itself (68 Pa.C.S. § 5315(h)) it is one signed page due in ten business days with no fee, needs only a mailing address and a signer, and is issued in one step by the board or manager, never for their own home; another owner or the buyer never sees it"
+  since: "0.190.0"
+  match: ["^unit:ledger/tests/test_payoff_page\\.py::test_(the_certificate_keeps|the_page_by_itself|due_in_ten|it_needs_only|a_payoff_page_is_never|the_board_gets|an_owner_asks|a_board_member_never|another_owner|a_buyer_never|an_updated_page|verify_names)", "^scenarios:.*test_flow_a_payoff_page", "^manual:payoff page read by a title company"]
+- feature: "A closing's check: recorded from the payoff page with the home, account and amount filled in, no check fee, one check for the seller's balance and the buyer's contribution, and it stays on the seller's account when the sale is recorded"
+  since: "0.190.0"
+  match: ["^unit:ledger/tests/test_payoff_page\\.py::test_(the_payment_form|a_closing_check|one_closing_check|a_second_check|a_refinance_page)"]

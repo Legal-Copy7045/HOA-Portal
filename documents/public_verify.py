@@ -203,7 +203,7 @@ def check_file(data: bytes, *, request=None) -> Answer:
     if resale is not None and resale.outcome == "resale_genuine":
         _record("public_resale_genuine", None, request)
         issued = (resale.resale_revision or resale.resale).issued_at
-        title = "Resale certificate issued by the association"
+        title = f"{resale.resale.doc_name} issued by the association"
         if resale.superseded_by is not None:
             title += " (later replaced by a corrected certificate)"
         return Answer(True, "file", title=title, completed_on=issued)

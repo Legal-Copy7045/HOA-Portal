@@ -266,12 +266,10 @@ def _resale(v: View) -> list[HomeDocument]:
             out.append(
                 HomeDocument(
                     "resale",
-                    "Resale certificate"
-                    if rev.number == 1
-                    else f"Corrected certificate {rev.number}",
+                    r.doc_name if rev.number == 1 else f"Corrected certificate {rev.number}",
                     rev.issued_at,
                     reverse("resale_pdf", args=[r.pk]) + f"?certificate={rev.number}",
-                    f"Resale certificate {r.number_label}",
+                    f"{r.doc_name} {r.number_label}",
                     reverse("resale_detail", args=[r.pk]),
                     note="" if current else "Superseded",
                 )

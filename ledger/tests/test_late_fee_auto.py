@@ -445,6 +445,9 @@ def test_money_sent_for_another_charge_does_not_pay_the_month(f):
         actor=SYSTEM,
     )
     bank_payment(f["late"], 45_00, datetime.date(2027, 7, 10), charges=[other])
+    # The law puts July, past due by now, before the charge they chose (D-LAW-ORDER).
+    assert not services.late_fee_candidates(year=2027, month=7, on=DAY)
+    rule("ledger.assessments_before_fees", "true")  # a Declaration with its own order
     assert services.late_fee_candidates(year=2027, month=7, on=DAY)
 
 
@@ -581,15 +584,13 @@ def test_a_payment_that_fell_through_next_month_still_gets_the_fee(f, ending):
 
 
 def test_sixty_grace_days_still_reach_the_month(f):
-    """June's dues fall late on August 1, July's on August 31."""
+    """June's dues fall late on August 1, July's on August 31. The home that paid a month
+    in full before August 1 gets no fee for June (D-LAW-ORDER)."""
     rule("late_fee.grace_days", 60)
     services.post_monthly_assessments(year=2027, month=6, actor=SYSTEM)
     with on_day(2027, 8, 20):
         rows = late_fee_auto.rows(timezone.localdate())
-        assert {(r["lot"].pk, r["entry"].period) for r in rows} == {
-            (f["late"].pk, "2027-06"),
-            (f["paid"].pk, "2027-06"),
-        }
+        assert [(r["lot"], r["entry"].period) for r in rows] == [(f["late"], "2027-06")]
     with on_day(2027, 9, 1):
         months = late_fee_auto._months(timezone.localdate(), datetime.date(2027, 8, 1))
         assert [r["lot"] for r in months[(2027, 7)]] == [f["late"]]
@@ -741,6 +742,25 @@ def test_a_month_posted_late_gives_every_owner_the_grace_days(f):
         assert _of(8) == []
     with on_day(2027, 9, 5):
         assert {r["lot"] for r in _of(8)} == {f["late"], f["paid"]}
+
+
+@pytest.mark.parametrize(("cents", "late"), [(45_00, False), (44_00, True)], ids=["full", "short"])
+def test_a_month_posted_late_and_paid_in_full_by_then_brings_no_fee(f, cents, late):
+    """An older fee took part of the money (D-LAW-ORDER): the days that count are those the
+    owners really had, from the day the month was posted."""
+    on(f)
+    with on_day(2027, 7, 20):
+        assert late_fee_auto.run() == 1  # July's fee, still owed with July
+    with on_day(2027, 8, 20):
+        services.post_monthly_assessments(year=2027, month=8, actor=SYSTEM)
+    services.record_payment(
+        lot=f["late"],
+        amount_cents=cents,
+        received_on=datetime.date(2027, 8, 25),
+        actor=f["board"],
+    )
+    with on_day(2027, 9, 5):
+        assert (f["late"] in [r["lot"] for r in _of(8)]) == late
 
 
 def test_a_month_posted_six_weeks_late_still_falls_late(f):

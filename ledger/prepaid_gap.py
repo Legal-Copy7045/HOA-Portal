@@ -74,7 +74,7 @@ def only_the_rise_is_open(entry, on: datetime.date) -> bool:
     first one it paid, as it holds of the amount in effect when it was made: $480.00 at
     $40.00 is twelve months, though a rise uses it up sooner. Whoever paid at the present
     amount, or never paid ahead, is as late as before."""
-    from ledger import dues
+    from ledger import allocation, dues
     from ledger.models import EntryKind, PaymentApplication
 
     paid: dict[int, dict[str, int]] = {}
@@ -92,19 +92,38 @@ def only_the_rise_is_open(entry, on: datetime.date) -> bool:
             months = paid.setdefault(source, {})
             months[period] = months.get(period, 0) + cents
             paid_on[source] = day
+    # What the law had these payments pay of older fees first (D-LAW-ORDER) was paid ahead too.
+    fees = allocation.law_took(
+        PaymentApplication.objects.filter(
+            source_id__in=paid, charge__kind__in=allocation.LAW_ORDER, effective_on__lte=on
+        )
+    )
     # Two payments made at the same amount (two owners, or one in parts) count as one.
     together: dict[int, dict[str, int]] = {}
+    joint_fees: dict[int, list[tuple[str, int]]] = {}  # (last month its payment paid, cents)
     for source, months in paid.items():
         months = {m: cents for m, cents in months.items() if cents > 0}
         then = _amount_then(months, paid_on[source], dues)
-        if _rise_since(entry.period, months, then, dues) >= open_cents:
+        # Only from a payment that reached beyond its own day: one that paid what was owed
+        # paid the fees in it on purpose.
+        ahead = any(f"{m}-01" > f"{paid_on[source]}" for m in months)
+        fee = fees.get(source, 0) if ahead else 0
+        if _rise_since(entry.period, months, then, dues, fee) >= open_cents:
             return True
+        if fee:
+            joint_fees.setdefault(then, []).append((max(months), fee))
         joint = together.setdefault(then, {})
         for m, cents in months.items():
             joint[m] = joint.get(m, 0) + cents
     # From each month on: one paid in part long ago takes nothing from the later ones.
     return any(
-        _rise_since(entry.period, {m: c for m, c in months.items() if m >= first}, then, dues)
+        _rise_since(
+            entry.period,
+            {m: c for m, c in months.items() if m >= first},
+            then,
+            dues,
+            sum(cents for last, cents in joint_fees.get(then, []) if last >= first),
+        )
         >= open_cents
         for then, months in together.items()
         for first in months
@@ -120,20 +139,21 @@ def _amount_then(months: dict[str, int], day: datetime.date, dues) -> int:
     return next((c for d in (day, first) if (c := dues.amount_for(d.year, d.month) or 0) > 0), 0)
 
 
-def _rise_since(period: str, months: dict[str, int], then: int, dues) -> int:
+def _rise_since(period: str, months: dict[str, int], then: int, dues, fees: int = 0) -> int:
     """What the monthly amount rose by from ``then``, over the months this money covers up
-    to ``period``; 0 when it doesn't reach that month."""
+    to ``period``, and what of it went to older ``fees``; 0 when it doesn't reach that
+    month, or nothing rose (``allocation.month_paid`` answers for the fees alone)."""
     if then <= 0 or not months or min(months) > period:
         return 0
     first = datetime.date.fromisoformat(f"{min(months)}-01")
-    last = dues.add_months(first, sum(months.values()) // then - 1)
+    last = dues.add_months(first, (sum(months.values()) + fees) // then - 1)
     if f"{last:%Y-%m}" < period:
         return 0
     risen, month = 0, first
     while f"{month:%Y-%m}" <= period:
         risen += max((dues.amount_for(month.year, month.month) or 0) - then, 0)
         month = dues.add_months(month, 1)
-    return risen
+    return risen + fees if risen else 0
 
 
 @internal("prepaid credit runs short after a rise")

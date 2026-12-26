@@ -430,6 +430,32 @@ def test_with_the_feature_off_the_note_only_step_works(w):
     assert case.state == "payment_plan"
 
 
+def test_a_plan_whose_installments_were_all_paid_ends_although_a_fee_took_part(w):
+    """SIR-506: the law put part of the money on a cost charged after the plan began."""
+    case = _arrears(w)
+    plan = _plan(w, case)
+    payment_plans.approve(plan, actor=w["board"])
+    with system_access("t"):
+        like = LedgerEntry.objects.filter(lot=w["lots"][0]).first()
+        LedgerEntry.objects.create(
+            lot=w["lots"][0],
+            account_id=like.account_id,
+            kind="legal_cost",
+            amount_cents=2000,
+            posted_on=TODAY,
+            description="Letter",
+        )
+    services.record_payment(
+        lot=w["lots"][0], amount_cents=30000, received_on=TODAY, reference="7", actor=w["board"]
+    )
+    last = payment_plans.schedule(plan)[-1]
+    assert last["status"] == "met" and payment_plans.paid_cents(plan) == 28000
+    payment_plans.check_plans(last["grace_end"])
+    assert payment_plans.status(plan) == "active"
+    payment_plans.check_plans(last["grace_end"] + D(days=1))
+    assert payment_plans.status(plan) == "completed"
+
+
 def test_plan_completes_and_closes_case(w):
     case = _arrears(w)
     plan = _plan(w, case)

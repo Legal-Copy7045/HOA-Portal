@@ -1135,6 +1135,13 @@ FUNCTIONS += (
         ("sole_owner",),
     ),
     F(
+        "flow.payoff",
+        "Finance",
+        "Payoff page by itself end to end: the owner asks, one press issues it, the owner opens it, the closing check's form is filled in",
+        ("payoff_page_1225.yaml",),
+        ("sole_owner",),
+    ),
+    F(
         "flow.records_request",
         "Governance",
         "Records request end to end: ask, acknowledge, share a document, fulfil, the owner opens it",
@@ -5665,6 +5672,7 @@ DECISIONS.update({**DECISIONS_A, **DECISIONS_B, **DECISIONS_C, **DECISIONS_D})
 for _flow in (
     "flow.owner_request",
     "flow.resale",
+    "flow.payoff",
     "flow.records_request",
     "flow.arc",
     "flow.account_change",

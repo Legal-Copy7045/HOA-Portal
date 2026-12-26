@@ -191,6 +191,7 @@ not_persona:
   catch_up_part39.yaml: server_or_deployment  # Catch-up part 39: vendor approvals, withheld records and server scripts; narrower than before, no new permission (operations/tests/test_catch_up_part39.py)
   catch_up_money.yaml: server_or_deployment  # Money points before launch: whose card, waits for opening balances, refund checks and late fees; narrower than before, no new permission (payments/tests/test_catch_up_650.py)
   paid_checks_figures.yaml: server_or_deployment  # Checks the bank has paid and budget figures: corrections of what pages say, no new permission (ledger/tests/test_catch_up_714.py)
+  law_order.yaml: server_or_deployment  # The order a payment pays charges (68 Pa.C.S. § 5315(i)) and the late fee it never causes; no new permission (ledger/tests/test_law_order.py)
   check_asked.yaml: tooling  # D-CHECK-ASKED: the button that asks for the check, tested on each page in core/tests/test_check_asked.py
   sysadmin_dashboard.yaml: layout_or_wording  # D-SYSADMIN: presentation only; who opens each area is unchanged, tested in core/tests/test_sysadmin_dashboard.py and the URL matrix
   update_notes_141.yaml: layout_or_wording
@@ -216,5 +217,6 @@ not_persona:
   autopay_posted_late_1225.yaml: tooling  # D-AUTOPAY-LATE: the hourly charge run and one email; who may set up or stop autopay is unchanged
   refund_hold_1225.yaml: tooling  # D-REFUND-HOLD: how credit is applied; who asks for, approves and cancels a refund is unchanged
   messages_reach_1225.yaml: tooling  # D-REACH: background sends (retries, the paper copy, held mail, who a letter names), each tested in its own area across the people it reaches; who may add people, open mail or mail letters is unchanged
+  outside_changes_1225.yaml: layout_or_wording  # reminders on pages the board already opens; nothing to press, no role acts differently
   where_you_are_068.yaml: layout_or_wording
 baseline_b083: []

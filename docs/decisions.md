@@ -5125,6 +5125,34 @@ Owner: "sent in by requester, homeowner or unknown email address"; "They're all 
 
 **Not chosen**: refusing or accepting a form by its sender. A person checks every form.
 
+## D-PAYOFF. A payoff page goes with the resale certificate (owner, 2026-12-25)
+
+Owner: "Make the resale cert remain as is, and make a sub page which is the payoff piece and good through", and "we might have to take checks".
+
+**Law**: 68 Pa.C.S. § 5315(h): on written request, a statement of the unpaid assessments and any surplus credits within ten business days, binding on the association, the board and every unit owner. § 5407: the certificate within ten days; a purchaser owes no more than it states.
+
+**Decision**: the certificate does not change. One page follows it with the total to pay at closing, a good-through date and where to send the money. The same page can be issued by itself for a refinance or when the date has passed.
+
+**Choices**:
+- *Good for 30 days*, or through a known closing date up to 60 days ahead. The total includes the assessments, interest and automatic late fees on monthly dues due by then, because the amount is binding. The page says a late fee on a special assessment installment is not in it.
+- *No fee and no extra approval* for the page by itself. Asking for it as the board or manager issues it in the same press. Nobody issues one for their own home (D65).
+- *Never corrected, only replaced*: the old page already binds the association, so an updated one is issued.
+- *A closing may always pay by check*, whatever owners are told, with no check fee. The payment recorded from the page stays on the seller's account; before this, a check dated on the day of the sale moved to the buyer's. One check pays a page: a later one is an everyday payment unless the first was reversed.
+- *This month's dues are in the total before they are posted*, once the portal has begun charging and the home had an owner on the 1st. Late fees are only those the daily job would post: none for a month the board waived or a fee over what it approved.
+- *A page for a refinance is never sent once the home was sold*: it states what the former owner owed.
+
+**Not chosen**: a separate payoff letter, a pay code for title companies and a rule for closing checks. The page covers all three.
+
+## D-1099-PA. Pennsylvania's 1099 copy and the IRS access code (owner, 2026-12-25)
+
+The portal said 1099s are federal only. Payors who must file a federal 1099-NEC or 1099-MISC for Pennsylvania income of an individual, a partnership or a single-member LLC also file a copy with the PA Department of Revenue by January 31 (Personal Income Tax Bulletin 2023-01). The checklist, the deadlines and the settings' help say so. An IRIS access code can take 45 days (IRS Publication 5718), so it is on the agenda in November. In the books' first calendar year the checklist asks for what the previous manager paid, because those payments count toward the same forms and are not in the portal.
+
+## D-HANDOVER. A short list when an office changes hands (owner, 2026-12-25)
+
+For 60 days after an office starts, the officer's page lists what to change outside the portal, each with its link: IRS Form 8822-B (due within 60 days), the bank's signers, the card processor's contact, the state's annual report, outside logins, the emergency sheet.
+
+**Not chosen**: tasks to check off or approvals. The owner prefers few steps; the list goes away by itself. The portal can't see whether these outside changes were made.
+
 ## D-SERVICE-TOPUPS. Prepaid services: the bank's top-up is the expense (owner, 2026-12-24)
 
 **Asked**: once the association's bank account is open the services move onto it, and "most of these work on a top-up credits basis rather than consumption. Would you be able to see it on the bank statement and start auto matching the expenses?" Then: "Build that."
@@ -5565,3 +5593,16 @@ A rehearsal of the whole go-live on made-up data found six places where the port
 4. *Sign-up links* (#655): in the last two days of an emailed invitation the portal emails the invitee once, by itself, the board's gentle reminder with a fresh link (`accounts/invite_last_days.py`, daily, paused on the test box). Links still last 7 days. Never to somebody with a login, a bouncing address, a printed letter, somebody who left every home they were on record for, while the pre-launch message hold would drop it, or whoever first opened the link in the past day; the daily cap counts it. One whose email failed is sent again the next day. It invites nobody new.
 
 **Open, for the owner to decide before 2028** (#674): collecting the gap after a raise with the yearly payer's automatic payment, in the month it falls due and after notice. It takes money from owners by itself, so nothing was built. Until then those owners are told to pay it themselves.
+
+## D-LAW-ORDER. Payments follow the order the law sets (owner 2026-12-25: "Follow the law")
+
+68 Pa.C.S. § 5315(i): unless the declaration sets another order, a payment on a past-due account goes to interest, then late fees, then collection costs, then the assessment, whatever the payer writes on it. The Declaration is silent, so this replaces "oldest charge first" (D32-payments).
+
+1. **The order** (`ledger/allocation.py` `LotBook._charge_key`, `_law_first`): interest, late fees, collection costs, then every other charge, oldest first. A payment with chosen charges pays the first three and past-due dues (more than the late fee's grace days old) before a chosen charge that isn't past due; among past-due dues, the chosen month first. Among charges that aren't past due the payer still chooses. *Why the grace days*: § 5315(i) puts a payment against "the delinquent assessment", and covers what is received in connection with the lien. The Act doesn't say how many days make an assessment delinquent, so the portal takes the community's own line, the days after which it calls a payment late (`late_fee.grace_days`; 30 when none is set). Taking the due day itself would let a payment sent for this month's dues go to a special assessment due the same day. An opening balance carried over from before the portal is one sum of unknown parts, so it is paid by age like any other charge, never ahead of what the payer chose.
+2. **Not the account's debt**: a payment made for a resale certificate fee or a buyer's capital contribution pays that. A credit or a write-off goes to the charge the board names, as before.
+3. **No new late fee when the month's dues were paid in full** (`payments/bank_status.py` `paid_but_for_fees`, `allocation.month_paid`): a month, or an installment, counts as paid in time when what the owner paid for it pays it (from 10 days before it was due until the grace days end), or when all they ever paid would, fees left out. A payment without a chosen charge whose amount is exactly an open installment, or all there was to pay, was for that, the fees in it included: those are not dues paid ahead. Any other is for the dues first. Money refunded since counts for nothing, and a charge due after the month is paid after it unless the payer chose it. So someone a month behind who then pays every month in full gets no further late fee. A payment the owner sent for something else, a fee included, counts for that. What an older fee or month took is still owed.
+   *Trade-off*: a payment sent late for one month, without naming it, can count for the next, and a choice the fees left nothing for isn't recorded, so it can't be read later. Both spare an owner a fee and never add one. Interest (off until the board turns it on) does count what stays open of a month's dues, also the part a fee took: the Act allows it, and leaving it out would need a second set of books.
+   A payment plan's installment counts as met when it was paid in full although a new fee took part of it, and the plan ends when all of them are met and the last grace days are over; what the fee took is then owed like any charge. The same holds for a month paid ahead (`ledger/prepaid_gap.py`).
+4. **The rule `ledger.assessments_before_fees`** stays for a Declaration that puts dues first; off now means the law's order.
+5. **Nothing recorded changes**: the order counts for money applied from the release on, and the release goes out before the portal's first charge. The total owed is the same either way.
+6. **What owners see**: the payment page lists what a payment pays before the payer picks a way to pay; receipts, statements and open charges read the recorded applications, so they show the same.

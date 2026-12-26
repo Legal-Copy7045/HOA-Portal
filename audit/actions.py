@@ -2439,7 +2439,7 @@ _SPECS = [
     _spec("ledger.payment_recorded", "Owner payment recorded", "lot_id", "amount_cents"),
     _spec(
         "ledger.check_fee_not_charged",
-        "Check payment fee not charged (a closing check on a former owner's account)",
+        "Check payment fee not charged (a check for a closing)",
         "lot_id",
         "reason",
     ),

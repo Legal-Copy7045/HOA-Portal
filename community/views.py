@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from community import forms, services, site_time
+from community import forms, office_handover, services, site_time
 from community.models import (
     BoardSeat,
     GoverningRule,
@@ -523,6 +523,7 @@ def person_detail(request, pk):
         from accounts.services import setup_again_refusal
 
         setup_again = {"refusal": setup_again_refusal(person)}
+    offices = OfficeHolding.objects.for_user(user).filter(person=person)
     return render(
         request,
         "community/person_detail.html",
@@ -553,7 +554,9 @@ def person_detail(request, pk):
             .filter(person=person)
             .select_related("lot"),
             "seats": BoardSeat.objects.for_user(user).filter(person=person),
-            "offices": OfficeHolding.objects.for_user(user).filter(person=person),
+            "offices": offices,
+            # What to change outside the portal, for 60 days (D-HANDOVER).
+            "handovers": office_handover.lists_for(offices, user),
             "roles": RoleAssignment.objects.for_user(user).filter(person=person),
             "invitations": Invitation.objects.for_user(user).filter(person=person)[:5],
             "ownership_form": forms.LotOwnershipForm(user=user),

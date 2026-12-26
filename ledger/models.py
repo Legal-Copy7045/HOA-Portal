@@ -440,6 +440,34 @@ class ResaleRequest(ScopedModel):
             seq = order.index(r.pk) + 1 if r.pk in order else 1
             r.__dict__["_number_label"] = f"{numbers.get(r.lot_id, 0)}-{seq:02d}"
 
+    # What was asked for (D-PAYOFF, owner 2026-12-25): the certificate, which goes
+    # out with its payoff page, or the payoff page by itself.
+    SALE, PAYOFF_SALE, PAYOFF = "sale", "payoff_sale", "payoff"
+    PURPOSES = (
+        (SALE, "Resale certificate with its payoff page (a sale)"),
+        (PAYOFF_SALE, "Updated payoff page only (a sale whose certificate was issued)"),
+        (PAYOFF, "Payoff page only (a refinance, or to see what the home owes)"),
+    )
+
+    @property
+    def payoff_only(self) -> bool:
+        return self.purpose != self.SALE
+
+    @property
+    def for_sale(self) -> bool:
+        return self.purpose != self.PAYOFF
+
+    @property
+    def doc_name(self) -> str:
+        """What the page, the emails and the lists call it."""
+        return "Payoff page" if self.payoff_only else "Resale certificate"
+
+    purpose = models.CharField(max_length=12, choices=PURPOSES, default=SALE)
+    # The payment recorded from this request's payoff page (D-PAYOFF); the
+    # latest one, when a returned check was replaced.
+    closing_payment = models.ForeignKey(
+        "ledger.LedgerEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
     # The selling owners' ownership account when the request was made (0.89.0
     # review C-1): every figure and Attachment A come from it, never from a
@@ -570,6 +598,11 @@ class ResaleCertificateRevision(ScopedAppendOnlyModel):
     # The certificate's own answers as printed (ledger.resale.PER_CERT_FIELDS,
     # other disclosures and item 11 for the home).
     answers = models.JSONField(default=dict, blank=True)
+    # The payoff page's figures as printed (D-PAYOFF): the total, the buyer's capital
+    # contribution inside it and the last day it is good. Empty before it existed.
+    payoff_cents = models.BigIntegerField(null=True, blank=True)
+    payoff_contribution_cents = models.BigIntegerField(null=True, blank=True)
+    good_through = models.DateField(null=True, blank=True)
     # What a correction changed, in the issuer's words ("" for number 1).
     reason = models.TextField(blank=True)
     created_at = models.DateTimeField(default=timezone.now)

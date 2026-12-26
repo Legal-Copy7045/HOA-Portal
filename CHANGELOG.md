@@ -11,6 +11,34 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.190.0 — 2026-12-25
+
+Payments on an overdue balance follow the order the law sets, and paying a month in full never brings a new late fee. A payoff page for the closing goes with the resale certificate or out by itself. A new officer sees what to change outside the portal, and the tax deadlines name Pennsylvania's own 1099 copy.
+
+- Action needed: Install this before the portal posts its first monthly charge. The new order counts for payments recorded from then on.
+- Action needed: Before the first real closing, issue a payoff page for a practice home, print it and check who the check is payable to and where it is sent.
+
+### Added
+
+- A payoff page follows every resale certificate: today's balance, what comes due by the good-through date, the certificate fee, the buyer's capital contribution and one total to pay at closing, with where to send the money. The certificate itself is unchanged.
+- Payoff page only, under Resale certificates, for a refinance or once the date has passed. It is free, due in ten business days, and issued in one step when the board or manager asks, never for their own home.
+- Record the closing check, on the request's page, fills in the account and the amount. That payment has no check fee, and one check pays a page.
+- For 60 days after an office starts, the officer's page lists what to change outside the portal, with links.
+- The tax deadlines and the 1099 checklist name Pennsylvania's own copy (January 31), the IRS access code to ask for in November and, in the first year, what the previous manager paid.
+
+### Changed
+
+- A payment on an overdue balance pays interest first, then late fees, then collection costs, then the oldest dues (68 Pa.C.S. § 5315(i)), whatever the payer chose. Among charges that are not past due the payer still chooses. The total owed is the same either way.
+- The payment page lists what a payment will pay before the owner picks a way to pay.
+- A month, or a payment plan's installment, counts as paid when the owner paid it in full, although an older fee took part of the money. What the fee took is still owed. A plan ends when every installment was paid.
+- Money the association refunded no longer counts as having paid a month.
+
+### Fixed
+
+- A closing check dated on the day of the sale stays on the seller's account when it is recorded from the payoff page.
+- A month posted late and paid in full by its own later deadline brings no late fee.
+- An old late fee paid from money sent ahead no longer brings a late fee for the last month that money covers.
+
 ## 0.189.8 — 2026-12-25
 
 Follow-ups for the automatic collection notices, late fees and notices, and for the automations and expense claims of the last week. A hold on a home's account now stops everything up to the last moment, and a late fee is charged only when an owner really had the grace days.

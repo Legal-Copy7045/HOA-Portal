@@ -44,7 +44,7 @@ Open [[My account]] from the menu (under My home). It shows, top to bottom, your
 > Tip: prefer a check? [[How to pay]] on My account gives the address to send it to.
 
 ### Pay automatically every month
-Choose [[Set up monthly auto-pay]] on My account. Pick one of the three cards, bank account (no fee), debit card (no fee) or credit card (with its surcharge); each shows what auto-pay takes. Auto-pay pays each monthly assessment on its due day. It never pays late fees. You can also include special assessment installments, or choose [[Set up annual auto-pay]] to pay once a year.
+Choose [[Set up monthly auto-pay]] on My account. Pick one of the three cards, bank account (no fee), debit card (no fee) or credit card (with its surcharge); each shows what auto-pay takes. Auto-pay pays each monthly assessment on its due day. It never takes a late fee on top. If you owe an older month or fee, the money pays that first, as the law has it (unless the association's Declaration sets another order). You can also include special assessment installments, or choose [[Set up annual auto-pay]] to pay once a year.
 
 ![Setting up monthly auto-pay](owners-autopay)
 

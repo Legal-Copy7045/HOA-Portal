@@ -283,6 +283,9 @@ def resale_certificate(key: str, user, *, final: bool = False) -> Document | Non
         return None
     number = revisions[-1].number if revisions else 1
     by_number = {r.number: r for r in revisions}
+    if not obj.for_sale and obj.account_id != _current_account(obj.lot_id):
+        # What the former owner owed, for a refinance: never sent to the buyers.
+        return None
 
     def render(final=False):
         # The certificate as issued (stored, sealed): never made again. A
@@ -312,8 +315,8 @@ def resale_certificate(key: str, user, *, final: bool = False) -> Document | Non
     doc = Document(
         kind="resale_certificate",
         key=str(obj.pk),
-        title="Resale certificate" if number == 1 else "Corrected resale certificate",
-        filename="resale-certificate.pdf",
+        title=obj.doc_name if number == 1 else "Corrected resale certificate",
+        filename="payoff-page.pdf" if obj.payoff_only else "resale-certificate.pdf",
         lot=_lot(obj.lot_id),
         people=owners_on(obj.lot_id),
         matter=obj,

@@ -607,7 +607,7 @@ How long a self-service recovery waits (48 hours, at least 48, at most 336), how
 | Late fee per late month | none | From the collection policy. |
 | Post late fees automatically after the grace period | No | Off: the board reviews the late list and posts with a button. Start manual (D21). |
 | Days after the due date before a payment is late | none | The grace period. |
-| Apply payments to charges before late fees | No | Off: oldest charge first. |
+| The Declaration has payments pay charges before late fees | No | Off: the law's order: interest, late fees, collection costs, then the oldest charge. |
 
 Collection notices and reminders are the next step; the 1099 threshold is on Vendors and the invoice approval limit on Books and close.
 

@@ -191,7 +191,7 @@ def _pages(data: bytes) -> list[str]:
 
 def _certificate_pages(data: bytes) -> list[str]:
     pages = _pages(data)
-    end = next(i for i, t in enumerate(pages) if "Attachment A:" in t or "Attachment A to" in t)
+    end = next(i for i, t in enumerate(pages) if "PAYOFF STATEMENT" in t)
     return pages[:end]
 
 

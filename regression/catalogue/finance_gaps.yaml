@@ -14,7 +14,7 @@
   match: ["^unit:ledger/tests/test_finance_gaps.py::test_(prepare_checks_total|preparer_cannot_approve|generic_case_step|payment_plan_pages)"]
 - feature: "Payment plans: installments met or missed from allocation, missed ones on My items, automatic default back to the case's prior state and completion closing the case (SYSTEM, audited), late fees suspended while current"
   since: M5
-  match: ["^unit:ledger/tests/test_finance_gaps.py::test_(plan_completes|plan_defaults|late_fees_suspended)"]
+  match: ["^unit:ledger/tests/test_finance_gaps.py::test_(plan_completes|a_plan_whose|plan_defaults|late_fees_suspended)"]
 - feature: "Payment plans: owner sees the plan and next installment on My account, agrees by a signed-in click, downloads the agreement letter; other owners get 404"
   since: M5
   match: ["^unit:ledger/tests/test_finance_gaps.py::test_owner_acknowledges", "^unit:core/tests/test_url_matrix.py::test_.*payment_plan"]

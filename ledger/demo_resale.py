@@ -58,6 +58,9 @@ def ready(board, obj=None, *, preparer=None) -> None:
         setattr(profile, field_name, "None")
     if blank:
         profile.save(update_fields=blank)
+    if not profile.remit_to.strip():  # the payoff page's mailing address (D-PAYOFF)
+        profile.remit_to = "Oak Creek Farms (demo)\nPO Box 1\nExampletown, PA 00000"
+        profile.save(update_fields=["remit_to"])
 
     if not resale._reserve_known():
         profile.resale_reserves_cents = 2_500_000

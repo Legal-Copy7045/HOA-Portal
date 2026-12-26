@@ -25,7 +25,7 @@
   match: ["^unit:ledger/tests/test_anomalies.py::test_(a_vendors_next|a_retyped|an_agreed)", "^unit:accounts/tests/test_rollout.py::test_the_weekly_email_stops", "^unit:comms/tests/test_owner_comms_083.py::test_the_my_item_names_emails"]
 - feature: "No late fee on a month paid ahead that is short only by a later raise; the difference is still owed, and any other shortfall is late as before"
   since: "0.189.7"
-  match: ["^unit:ledger/tests/test_prepaid_gap.py::test_(no_late|two_payments|an_old_cheaper|paying_part|a_month_short|a_payment_after|an_owner_who|a_reversed|posting_late|a_year_paid|months_before_the_payment|money_from)"]
+  match: ["^unit:ledger/tests/test_prepaid_gap.py::test_(no_late|an_old_fee|old_fees|two_payments|an_old_cheaper|paying_part|a_month_short|a_payment_after|an_owner_who|a_reversed|posting_late|a_year_paid|months_before_the_payment|money_from)"]
 - feature: "Formal collection notices count their days from the end of the go-live grace period, for today's and former owners; the Collections page says so; a home the previous manager gave notice keeps its place"
   since: "0.189.7"
   match: ["^unit:ledger/tests/test_go_live_grace.py::test_(notice_days|an_opening_balance_counts|a_charge_the_grace|the_friendly|the_wait|no_grace_period_counts|a_home_already|a_former_owners|the_collections_page_says|a_small_charge)"]
