@@ -100,7 +100,8 @@
    "title": "Adding a neighbor now takes the request's two locks in the opposite order to file uploads and the affected-homes card: a deadlock is a 500",
    "file": "arc/signoffs.py",
    "line": 297,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed in 0.197.0, whose code it is: uploads and the affected-homes card take the locks in the same order."
   },
   {
    "id": "SIR-502",
@@ -136,7 +137,8 @@
    "title": "A home removed and asked again after the letters were made is still counted as asked by them",
    "file": "comms/sendable.py",
    "line": 272,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Fixed in 0.197.0, whose code it is: a home put back counts from the day it is asked again."
   },
   {
    "id": "SIR-506",
