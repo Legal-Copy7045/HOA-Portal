@@ -1,0 +1,19 @@
+# Review of 0.197.0 (2026-12-26)
+
+Diff-scoped security review (bugs with the line-level logic pass, claims, exposure) of catch-up part 44, on 0.196.0. The part had its own review rounds before (`stand-in/part44.json`).
+
+**Counts:** critical 0, high 0, medium 1, low 11, info 2; three points were found more than once. All 53 claims held. bandit found nothing; pip-audit nothing but the one accepted advisory.
+
+## Fixed in this release
+
+- **The help assistant's own sentence** could still allow what the rule forbids when it said "without approval" or named a limit (BUG-001, medium), and refused a section number with three parts (BUG-002).
+- **A person's private reply address** could show on a conversation with the lines quoted above their answer (SEC-001, EXP-001). It never worked without their own email address.
+- **Only the portal's own stop link** reads "send STOP by email" (BUG-008, SEC-002, EXP-002).
+- **Letters the mail service canceled**: also in a combined mailing (BUG-003), and those canceled before this release (BUG-004).
+- **The agenda item of a referred request** keeps what the board wrote on it when its date is renewed (BUG-005).
+- **An owner of two neighboring homes** counts as asked for both, also when one has answered (BUG-006).
+- **An email with only another email attached** says so on the conversation (BUG-007), and one limit covers all the text of an email (EXP-003).
+
+## Left for later (#777)
+
+Each change of an event's time or place sends an email at once (EXP-004).

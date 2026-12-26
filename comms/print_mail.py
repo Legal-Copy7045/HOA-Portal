@@ -1491,6 +1491,22 @@ def _canceled_later(piece: ProviderPiece, status: str) -> bool:
     return _record(piece, ProviderPieceEvent.ERROR, CANCELED)
 
 
+def _canceled_before() -> int:
+    """Letters whose cancellation was read before the portal pointed it out (0.197.0):
+    they are final, so no later read would."""
+    since = timezone.now() - datetime.timedelta(days=POLL_DAYS)
+    status = ProviderPieceEvent.objects.filter(
+        field=ProviderPieceEvent.STATUS, value=click2mail.CANCELLED
+    )
+    pointed_out = ProviderPieceEvent.objects.filter(field=ProviderPieceEvent.ERROR)
+    pieces = (
+        ProviderPiece.objects.filter(created_at__gte=since, pk__in=status.values("piece_id"))
+        .exclude(pk__in=pointed_out.values("piece_id"))
+        .exclude(provider_mailing__provider=DOCUPOST)
+    )
+    return sum(_canceled_later(piece, click2mail.CANCELLED) for piece in pieces)
+
+
 def _read_click2mail(piece: ProviderPiece) -> int:
     """A Click2Mail job's status, then its newest USPS scan (a certified
     piece: its certified tracking, with the USPS tracking number)."""
@@ -1931,6 +1947,7 @@ def poll() -> dict:
     failure = ""
     stopped: set[str] = set()
     with system_access("service status"):
+        new += _canceled_before()
         for piece in open_pieces():
             which = piece.provider_mailing.provider
             if which in stopped:

@@ -1,5 +1,7 @@
 """Catch-up part 44 (#712): files on an ARC request, and the clock while the board waits."""
 
+import datetime
+
 import pytest
 from django.contrib.messages import get_messages
 from django.urls import reverse
@@ -64,3 +66,25 @@ def test_the_agenda_item_says_when_the_clock_would_approve(rw, monkeypatch, cloc
     due = req.review_due_on
     said = f"Decide it by {due:%B} {due.day}, {due.year}"
     assert (said in item.description) is clock
+
+
+def test_a_new_date_on_the_agenda_item_keeps_what_the_board_wrote(rw, monkeypatch):
+    real = services.rule
+    monkeypatch.setattr(
+        services, "rule", lambda key, *a: True if key == "arc.deemed_approval" else real(key, *a)
+    )
+    req = base.in_review(rw)
+    for who in ("r2", "r3", "neighbor_reviewer"):
+        _drop_role(rw[who])
+    base.near_deadline(req)
+    services.refer_short_requests()
+    items = AgendaItem.objects.unscoped("t").filter(source_key="arc_referral", source_id=req.pk)
+    items.update(description=items.get().description + " Bring the site plan.")
+    req.refresh_from_db()
+    old = req.review_due_on
+    req.referred_stage, req.review_due_on = "", old + datetime.timedelta(days=9)
+    req.save(update_fields=["referred_stage", "review_due_on"])
+    assert services.refer_if_short(req, "review")
+    text, due = items.get().description, req.review_due_on
+    assert f"Decide it by {due:%B} {due.day}, {due.year}" in text and text.count("Decide it") == 1
+    assert text.endswith("Bring the site plan.")

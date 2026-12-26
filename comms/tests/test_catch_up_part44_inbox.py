@@ -88,9 +88,9 @@ def test_an_attached_email_never_becomes_the_senders_words(setup):  # noqa: F811
     assert inbox_parse.EMAIL_ATTACHED in message.body  # and the thread says it was there
 
 
-def test_an_attached_email_alone_is_attachments_only_on_a_thread(setup):  # noqa: F811
+def test_an_attached_email_alone_is_said_on_a_thread(setup):  # noqa: F811
     receive(_reply(setup, "mixed", [ATTACHED]))
-    assert _posted(setup) == inbox_parse.ATTACHMENTS_ONLY
+    assert _posted(setup) == inbox_parse.EMAIL_ATTACHED
 
 
 def test_new_mail_shows_the_attached_email_under_its_own_writer():
@@ -123,6 +123,36 @@ def test_the_quoted_emails_footer_is_not_kept_with_an_answer():
     kept = inbox_parse.trim("On Thu, Dec 3, 2026 The board wrote:\n" + quoted + "\nPlease don't.")
     assert "May we enter" in kept and "Please don't." in kept
     assert "Stop these" not in kept and "Oak Creek" not in kept
+
+
+CODE = "abcdefghjkmn"
+STOP = f"mailto:board+{CODE}@example.org?subject=STOP"
+
+
+@pytest.mark.parametrize(
+    "quoted",
+    [
+        # The closing of ``thread_people.outside_email`` as a mail program quotes it.
+        "> May we enter the yard?\n> \n> To answer, reply to this email. Your reply is added.\n"
+        f"> To stop emails from this conversation, reply with STOP, or use this link: {STOP}\n"
+        "> \n> -- \n> Oak Creek\n",
+        f"> May we enter the yard?\n> or use this link: {STOP}\n",
+    ],
+    ids=["closing", "link"],
+)
+def test_a_persons_private_reply_address_never_shows_on_the_conversation(quoted):
+    kept = inbox_parse.trim("On Thu, Dec 3, 2026 The board wrote:\n" + quoted + "\nPlease don't.")
+    assert "May we enter" in kept and "Please don't." in kept and CODE not in kept
+
+
+def test_an_address_with_a_plus_of_ones_own_stays():
+    assert "pat+news@example.org" in inbox_parse.trim("Write to pat+news@example.org please.")
+
+
+def test_one_limit_covers_all_the_text_of_an_email(monkeypatch):
+    monkeypatch.setattr(inbox_parse, "MAX_HTML", 40)
+    msg = _multi("mixed", ["Content-Type: text/html\r\n\r\n<p>" + "a" * 30 + "</p>"] * 5)
+    assert inbox_parse.parse(msg).text.count("a") <= 40
 
 
 def test_a_quote_with_nothing_under_it_is_still_cut():

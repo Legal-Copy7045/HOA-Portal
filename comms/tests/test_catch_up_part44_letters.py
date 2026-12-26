@@ -12,8 +12,10 @@ from arc import signoffs
 from arc.models import SignoffRequest
 from arc.tests.test_review_fixes_088 import _neighbors_state
 from arc.tests.test_signoffs import w as nw  # noqa: F401
-from comms import document_send, papermail, print_mail
-from comms.models import Mailing
+from comms import combine, document_send, papermail, print_mail
+from comms.models import Mailing, ProviderPiece, ProviderPieceEvent
+from comms.tests.test_combine import _pair
+from comms.tests.test_combine import w as cw  # noqa: F401
 from comms.tests.test_document_send import service  # noqa: F401
 from comms.tests.test_document_send import w as dsw  # noqa: F401
 from comms.tests.test_print_mail import _case_copy, _live, _rule
@@ -82,6 +84,34 @@ def test_a_canceled_letters_cost_taken_back_is_not_mentioned(pw, settings):  # n
 # --- Never twice by accident -----------------------------------------------------------------
 
 
+def test_a_letter_canceled_before_this_release_is_pointed_out_too(pw, settings):  # noqa: F811
+    _live(pw, settings)
+    _rule(pw)
+    _case, _letter, m = _case_copy(pw)
+    row = print_mail.send(m, actor=pw["board"], category=pw["postage"]).provider_mailing
+    with system_access("t"):
+        for piece in ProviderPiece.objects.filter(
+            provider_mailing=row
+        ):  # as 0.196.0 kept it: the status alone, never read again
+            print_mail._record(piece, ProviderPieceEvent.STATUS, "cancelled")
+    print_mail.poll()
+    print_mail.poll()
+    assert [t for t in _titles(pw["board"]) if "was not sent by PostGrid" in t]
+    assert print_mail.all_canceled(m)
+
+
+def test_a_letter_canceled_in_a_combined_mailing_can_be_sent_again(cw, settings):  # noqa: F811
+    _live(cw, settings)
+    one, two = _pair(cw)
+    combined = combine.create([one, two], actor=cw["board"])
+    print_mail.send(combined, actor=cw["board"], category=cw["postage"])
+    assert document_send.mailings_state([one]) == "sent"
+    for order in cw["fake"].orders.values():
+        cw["fake"].status[order["id"]] = {"status": "cancelled"}
+    print_mail.poll()
+    assert document_send.mailings_state([one, two]) == ""
+
+
 def test_a_second_press_of_send_by_mail_is_asked_first(dsw, service, client):  # noqa: F811
     client.force_login(dsw["board"])
     form = {"channel": "mail", "mail_class": "first_class", "next": dsw["page"]}
@@ -113,7 +143,8 @@ def test_a_second_paper_copy_of_a_case_letter_is_asked_first(pw, settings, clien
         assert Mailing.objects.count() == 2
 
 
-def test_an_owner_of_both_neighbor_homes_is_asked_for_both(nw):  # noqa: F811
+@pytest.mark.parametrize("answered", [False, True], ids=["waiting", "answered"])
+def test_an_owner_of_both_neighbor_homes_is_asked_for_both(nw, answered):  # noqa: F811
     with system_access("t"):
         pat = Person.objects.get(display_name="Pat Paper")
     second = LotFactory()
@@ -125,6 +156,9 @@ def test_an_owner_of_both_neighbor_homes_is_asked_for_both(nw):  # noqa: F811
     result = document_send.send("arc_signoff_form", str(req.pk), channel="mail", actor=nw["board"])
     with system_access("t"):
         m = Mailing.objects.get(pk=result["mailing_id"])
+        first = m.groups[0]["lot"]
+        if answered:  # the home the letter is prepared for, before it is marked mailed
+            SignoffRequest.objects.filter(arc_request=req, lot_id=first).update(state="approved")
     papermail.record_mailed(m, actor=nw["board"], mailed_on=timezone.localdate())
     with system_access("t"):
         asked = dict(
@@ -132,7 +166,8 @@ def test_an_owner_of_both_neighbor_homes_is_asked_for_both(nw):  # noqa: F811
                 "lot_id", "sent_at"
             )
         )
-    assert asked[nw["paper_lot"].pk] and asked[second.pk]
+    homes = {nw["paper_lot"].pk, second.pk} - ({first} if answered else set())
+    assert all(asked[pk] for pk in homes)
 
 
 def test_co_owners_with_one_address_get_one_notice():
@@ -297,6 +332,11 @@ def test_the_stop_link_reads_as_words():
     )
     assert ">mailto:" not in html and "send STOP by email</a>" in html
     assert 'href="mailto:board+abcdefghjkmn@example.com?subject=STOP"' in html
+
+
+def test_an_address_a_person_typed_stays_as_typed():
+    html = _html(body="Write to mailto:office@example.com?subject=Card today.")
+    assert "send STOP" not in html and "mailto:office@example.com" in html
 
 
 def test_a_title_with_a_question_mark_gets_no_period():

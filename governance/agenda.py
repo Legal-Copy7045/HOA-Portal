@@ -2840,10 +2840,20 @@ def awaiting_signature(user) -> list:
 # --- A meeting's agenda ------------------------------------------------------------------------
 
 
-def set_description(item, text: str) -> None:
-    """A record's own words on its open item, brought up to date by the portal."""
-    _items().filter(pk=item.pk).update(description=text)
-    item.description = text
+def renew_words(item, old: re.Pattern, new: str, *, after: str) -> None:
+    """The portal's own sentence on an open item, brought up to date: it takes the place of
+    ``old``, or follows ``after``. What people wrote stays, and an item whose text the board is
+    approving by written consent keeps it (review BUG-005)."""
+    with transaction.atomic():
+        locked = _items().select_for_update().get(pk=item.pk)
+        if locked.state not in EDITABLE or _open_consent(locked) is not None:
+            return
+        text = old.sub("", locked.description)
+        if new and after in text:
+            text = text.replace(after, after + new, 1)
+        if text != locked.description:
+            _items().filter(pk=item.pk).update(description=text)
+        item.description = text
 
 
 def close_source_items(key: str, object_id: int, note: str) -> None:

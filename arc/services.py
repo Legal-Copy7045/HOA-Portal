@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import datetime
 import logging
+import re
 
 from django.db import models, transaction
 from django.utils import timezone
@@ -1794,6 +1795,10 @@ def required_votes(req: ArcRequest, stage: str) -> int:
     return need
 
 
+_WITH_REFERENCE = "the ARC request with the minutes reference."
+_DECIDE_BY = re.compile(r" Decide it by [^:\n]{1,40}: with no decision by then [^.\n]*\.")
+
+
 def _clock_words(req: ArcRequest, stage: str) -> str:
     """The review clock keeps running while a request waits for the meeting: the agenda
     item says when it would be approved by itself (#712)."""
@@ -1828,8 +1833,7 @@ def refer_if_short(req: ArcRequest, stage: str) -> bool:
         "Too few people who may decide this "
         + ("appeal" if stage == VoteStage.APPEAL else "request")
         + " remain (the others are recused or took part), so the board decides it at the "
-        "meeting. Record the outcome on the ARC request with the minutes reference."
-        + _clock_words(req, stage)
+        "meeting. Record the outcome on " + _WITH_REFERENCE + _clock_words(req, stage)
     )
     item = agenda.add_item(
         title=f"{what} #{req.pk}: {req.title}"[:200],
@@ -1842,9 +1846,10 @@ def refer_if_short(req: ArcRequest, stage: str) -> bool:
         source=("arc_referral", req.pk),
         actor=SYSTEM,
     )
-    if item.description != description and item.description.startswith("Too few people"):
-        # Sent back and referred again: the open item gets the new date (stand-in SIR-506).
-        agenda.set_description(item, description)
+    if item.description != description:
+        # Sent back and referred again: the open item gets the new date (stand-in SIR-506),
+        # and what the board wrote on it stays.
+        agenda.renew_words(item, _DECIDE_BY, _clock_words(req, stage), after=_WITH_REFERENCE)
     ArcRequest.objects.unscoped("arc referral").filter(pk=req.pk).update(
         referred_stage=stage, referred_at=timezone.now()
     )
