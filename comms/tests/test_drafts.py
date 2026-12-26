@@ -3,6 +3,8 @@ owner 2026-12-25)."""
 
 from __future__ import annotations
 
+import datetime
+
 import pytest
 from django.core import mail
 from django.urls import reverse
@@ -220,3 +222,77 @@ def test_a_choice_no_longer_offered_is_said(client, board, monkeypatch):
     client.force_login(board)
     page = client.get(f"{reverse('urgent_notice')}?draft={draft.pk}").content.decode()
     assert "what you chose for link to isn" in page
+
+
+def test_a_draft_left_alone_goes_after_sixty_days(board):
+    from django.utils import timezone
+
+    from comms.tasks import reconcile_sends
+
+    old = drafts.save(board, drafts.ANNOUNCEMENT, {"title": "Old"})
+    new = drafts.save(board, drafts.ANNOUNCEMENT, {"title": "New"})
+    for draft, days in ((old, drafts.KEEP_DAYS + 1), (new, drafts.KEEP_DAYS - 1)):
+        SavedDraft.objects.filter(pk=draft.pk).update(
+            saved_at=timezone.now() - datetime.timedelta(days=days)
+        )
+    reconcile_sends(0)
+    assert list(SavedDraft.objects.all()) == [new]
+
+
+def test_a_reply_draft_shows_where_its_writer_cannot_post_now(client, monkeypatch):
+    from comms import threads
+
+    lot = LotFactory()
+    owner = make_member(lots=[lot])
+    obj = operations.submit_request(
+        lot=lot, request_type="maintenance", subject="Fence", description="Details",
+        share_with_household=False, actor=owner,
+    )  # fmt: skip
+    draft = drafts.save(owner, drafts.REPLY, {"body": "Half a thought"}, key=f"request-{obj.pk}")
+    monkeypatch.setattr(threads, "access", lambda *a, **k: threads.Access(read=True))
+    client.force_login(owner)
+    page = client.get(reverse("request_detail", args=[obj.pk])).content.decode()
+    assert "Half a thought" in page and "Write a message" not in page
+    assert reverse("draft_delete", args=["reply", draft.pk]) in page
+
+
+def test_a_preview_as_an_owner_never_shows_the_viewers_draft(board, monkeypatch):
+    from types import SimpleNamespace
+
+    from comms.templatetags.saved_replies import draft_reply
+
+    drafts.save(board, drafts.REPLY, {"body": "Between us"}, key="request-7")
+    ask = ({"user": board}, "request", SimpleNamespace(pk=7), SimpleNamespace(post_internal=False))
+    assert draft_reply(*ask, "")["draft"].data["body"] == "Between us"
+    monkeypatch.setattr("core.preview.current_for", lambda user: object())
+    assert draft_reply(*ask, "") == {}
+
+
+def test_a_refused_send_still_asks_before_leaving(client, board):
+    client.force_login(board)
+    page = client.post(reverse("announcements"), {"title": "", "body": "Words"}).content.decode()
+    assert "data-unsaved" in page and 'data-testid="drafts"' not in page
+    assert "data-unsaved" not in client.get(reverse("announcements")).content.decode()
+
+
+def test_a_correction_posted_second_keeps_its_words_and_says_why(client, board):
+    news = Announcement.objects.create(title="Pool", body="May 1", published_by=board)
+    url = reverse("announcement_correct", args=[news.pk])
+    client.force_login(make_member(board=True))
+    client.post(url, {"title": "Correction: Pool", "body": "May 2"})
+    client.force_login(board)
+    page = client.post(url, {"title": "Correction: Pool", "body": "It is May 9"}).content.decode()
+    assert Announcement.objects.count() == 2
+    assert SavedDraft.objects.get().data["body"] == "It is May 9"
+    assert "It is May 9" in page and "was never posted" in page and "corrected" in page.lower()
+
+
+def test_words_with_no_box_any_more_are_shown(client, board):
+    draft = drafts.save(
+        board, drafts.ANNOUNCEMENT, {"title": "Pool", "text_message": "Pool closed today"}
+    )
+    client.force_login(board)  # texting is off: the form has no box for it
+    page = client.get(f"{reverse('announcements')}?draft={draft.pk}").content.decode()
+    assert "Pool closed today" in page and page.index('data-testid="drafts"') < page.index(
+        'id="publish"'
+    )

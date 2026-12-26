@@ -381,7 +381,8 @@ def _announcements_page(request, form, draft=None, *, unsaved=False):
             or bool(request.GET.get("volunteer"))
             or bool(draft)
             or unsaved,
-            "unsaved": unsaved,  # its words are only on this page: leaving asks
+            # Its words are only on this page: leaving asks.
+            "unsaved": unsaved or request.method == "POST",
             "draft": draft,
             "drafts": drafts.mine(request.user, drafts.ANNOUNCEMENT),
         },
@@ -491,6 +492,12 @@ def announcement_correct(request, pk):
             )
         except services.CommsError as exc:
             form.add_error(None, str(exc))
+            if announcement.corrected_by:  # somebody else's went first: no box to give back
+                messages.error(request, str(exc))
+                try:
+                    drafts.save(request.user, drafts.CORRECTION, request.POST, key=key)
+                except drafts.DraftError as why:
+                    messages.error(request, str(why))
         else:
             drafts.done(request.user, drafts.CORRECTION, key, request.POST.get("draft"))
             words = "Correction posted. Members are being emailed a link; the old one says so."
@@ -498,7 +505,7 @@ def announcement_correct(request, pk):
                 words += f" {STILL_GOING}"
             messages.success(request, words)
             return redirect("announcement_detail", pk=correction.pk)
-    return _announcement_page(request, announcement, form)
+    return _announcement_page(request, announcement, form, unsaved=True)
 
 
 @login_required

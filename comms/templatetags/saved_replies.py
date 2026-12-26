@@ -32,11 +32,15 @@ def saved_reply_box(context, kind, obj):
 def draft_reply(context, kind, obj, acc, saved_reply):
     """The reader's own unsent message on this thread (D-DRAFTS): ``draft``, and whether
     it fills the box. Not while a saved reply does, and never an internal note where its
-    writer can't post one any more: sent from there it would be public."""
+    writer can't post one any more: sent from there it would be public. Without a box
+    (a closed topic) it is still shown, to copy or delete. Never in a preview as an owner."""
     from comms import drafts
+    from core import preview
 
     user = context.get("user")
     if user is None or not getattr(user, "is_authenticated", False):
+        return {}
+    if preview.current_for(user) is not None:
         return {}
     draft = drafts.mine(user, drafts.REPLY, f"{kind}-{obj.pk}").first()
     if draft is None:

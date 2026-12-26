@@ -331,7 +331,6 @@ def urgent_notice(request):
         asks_again="again" in request.POST,
         initial=draft.data if draft else None,
     )
-    unsaved = False
     if request.method == "GET" and draft is not None:
         from comms.views import _say_what_is_gone
 
@@ -342,7 +341,6 @@ def urgent_notice(request):
         saved = _save_draft(request, drafts.URGENT_TEXT, "urgent_notice", draft=draft)
         if saved is not None:
             return saved
-        unsaved = True
     elif request.method == "POST" and form.is_valid():
         try:
             notice = sms.send_urgent_notice(
@@ -377,7 +375,7 @@ def urgent_notice(request):
         {
             "form": form,
             "draft": draft,
-            "unsaved": unsaved,
+            "unsaved": request.method == "POST",  # refused: the words are only on this page
             "drafts": drafts.mine(request.user, drafts.URGENT_TEXT),
             "opted_in": len(sms_recipients()),
             "can_send": sms.can_send(),

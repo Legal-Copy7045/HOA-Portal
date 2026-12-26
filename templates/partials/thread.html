@@ -38,9 +38,10 @@
     </div>
   {% endif %}
   {% include "partials/thread_people.html" %}
-  {% if acc.post and reply_hint and not acc.post_internal %}<p class="small muted">{{ reply_hint }}</p>
+  {% load saved_replies %}
+  {% if acc.post and reply_hint and not acc.post_internal %}<p class="small muted">{{ reply_hint }}</p>{% include "comms/partials/draft_unposted.html" %}
   {% elif acc.post %}
-    {% load saved_replies %}{% saved_reply_box kind obj as sr %}{% draft_reply kind obj acc sr.body as dr %}{# 0.74.0: the board's saved replies, filled in and edited before Send; never sent by themselves. #}
+    {% saved_reply_box kind obj as sr %}{% draft_reply kind obj acc sr.body as dr %}{# 0.74.0: the board's saved replies, filled in and edited before Send; never sent by themselves. #}
     {% if sr.replies %}<details class="panel" data-testid="saved-replies"{% if sr.chosen %} open{% endif %}><summary>Use a saved reply</summary><div class="panel-body"><p class="tags-line">{% for r in sr.replies %}<a class="tag-badge" href="?saved_reply={{ r.pk }}&amp;for={{ kind }}-{{ obj.pk }}#thread-body-{{ obj.pk }}"{% if sr.chosen == r %} aria-current="true"{% endif %}>{{ r.title }}</a>{% endfor %}</p><p class="small muted">Its text goes into the message box below with the name and home filled in. Edit it, then press Send: nothing is sent until you do.</p></div></details>{% endif %}
     {% if dr.fills %}{% include "comms/partials/draft_kept.html" with draft=dr.draft kind="reply" note="Your draft is in the box below." words=False %}
     {% elif dr.note_only %}{% include "comms/partials/draft_kept.html" with draft=dr.draft kind="reply" note="Your draft of an internal note. You can't post internal notes here now." words=True %}
@@ -54,5 +55,5 @@
       <div class="form-actions"><button type="submit">Send</button>{% if dr.fills or not dr.draft %}{% include "comms/partials/save_draft.html" %}{% endif %}</div>
     </form>
     {% if not acc.post_internal %}<p class="small muted">We'll email you a link when there's a reply.</p>{% endif %}
-  {% endif %}
+  {% else %}{% include "comms/partials/draft_unposted.html" %}{% endif %}
 </section>

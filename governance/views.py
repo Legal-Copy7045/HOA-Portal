@@ -568,8 +568,8 @@ def meeting_action(request, pk, action):
     meeting = get_object_or_404(Meeting.objects.for_user(request.user), pk=pk)
     if action == "notice":
         # Drafted for the board's approval (owner 2026-12-07): the manager
-        # or a board member drafts; a board member other than the drafter
-        # approves on the notice's page; then email and paper go together.
+        # or a board member drafts; a board member, who may be the drafter,
+        # sends it from the notice's page (D-ASK); then email and paper go together.
         deadline_id = _form_id(request.POST.get("deadline"))
         try:
             comm = services.draft_notice(

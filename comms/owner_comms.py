@@ -21,8 +21,8 @@ Steps:
 * **Draft** (``owner_comms.draft``: the manager or a board member, through
   the source's own page and its own checks). One live draft per source.
 * **Approve** (``owner_comms.approve``: board only, the manager never
-  decides). Never the person who drafted it ("the writer can't approve"),
-  never one's own home's matter (D65, ``conflict_of_interest``), two board
+  decides). The person who drafted it may (D-ASK), unless the Approval rules
+  ask for a second person; never one's own home's matter (D65, ``conflict_of_interest``), two board
   members at the High security level and one at Medium and Low (D111); in
   initial setup mode one board member with a fresh second factor completes
   it alone, recorded as approved alone (D112). No fresh check otherwise

@@ -1,9 +1,11 @@
 """Save as draft for what a person writes and sends (D-DRAFTS, owner 2026-12-25):
 announcements, corrections, urgent texts and message replies. A draft is seen and
 opened only by the one who wrote it, whatever their role; saving one sends nothing
-and asks nothing. It goes when it is sent or deleted."""
+and asks nothing. It goes when it is sent, deleted or left alone for 60 days."""
 
 from __future__ import annotations
+
+import datetime
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -38,6 +40,7 @@ WRITTEN = ("title", "body", "message", "text_message")
 ONE_EACH = {CORRECTION, REPLY}  # one draft per announcement or thread
 MOST = 20
 MAX_CHARS = 20_000
+KEEP_DAYS = 60  # since it was last saved; as held messages (mailhold_release.EXPIRE_DAYS)
 STEP = "save_draft"  # the button: name="step" value="save_draft"
 
 
@@ -91,16 +94,24 @@ def done(user, kind: str, key: str = "", pk=None) -> None:
         draft.delete()
 
 
+def purge() -> int:
+    """Remove drafts nobody saved for ``KEEP_DAYS`` days: their writer may have lost the
+    page they were on. Run daily (``comms.tasks.reconcile_sends``)."""
+    before = timezone.now() - datetime.timedelta(days=KEEP_DAYS)
+    return SavedDraft.objects.filter(saved_at__lt=before).delete()[0]
+
+
 def no_longer_offered(form, draft) -> list[str]:
-    """The choices kept in ``draft`` that ``form`` doesn't offer any more, by name:
-    opened without a word, the send would quietly be another one."""
+    """What is kept in ``draft`` that ``form`` doesn't offer any more: a choice by name,
+    written words in full. Opened without a word, the send would quietly be another one."""
     from django import forms
 
     lost = []
     for name, value in draft.data.items():
         field = form.fields.get(name)
         if field is None:
-            lost.append(name.replace("_", " "))
+            label = name.replace("_", " ")
+            lost.append(f"{label} (\u201c{value}\u201d)" if name in WRITTEN else label)
         elif isinstance(field, forms.ChoiceField) and not field.valid_value(value):
             lost.append(str(field.label or name.replace("_", " ")).lower())
     return lost
