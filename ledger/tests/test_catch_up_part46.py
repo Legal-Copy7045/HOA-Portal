@@ -169,6 +169,29 @@ def test_a_written_off_charge_is_not_paid_in_the_years_credit(w):
         assert [cents for _a, cents in disbursements.assessments_paid(2026)] == [1500]
 
 
+def test_a_recovery_counts_on_a_charge_a_late_sale_moved(w):
+    _post()
+    (charge,) = _charges(w["home"])
+    proposal = writeoffs.propose(
+        lot=w["home"],
+        charge_ids=[charge.pk],
+        reason="bankruptcy",
+        citation="Collection policy §6",
+        lien="none",
+        actor=w["board"],
+    )
+    writeoffs.approve(proposal, actor=make_member(board=True))
+    writeoffs.recover(proposal, amount_cents=1500, reference="77", actor=w["board"])
+    community.transfer_lot(
+        w["home"], new_owners=[PersonFactory()], transfer_date=D(2026, 9, 20), actor=SYSTEM
+    )
+    copy = _charges(w["home"])[-1]
+    assert copy.moved_from_id == charge.pk
+    with system_access("t"):
+        assert writeoffs.recovered_on()[copy.pk] == 1500
+        assert [cents for _a, cents in disbursements.assessments_paid(2026)] == [1500]
+
+
 @pytest.mark.parametrize("used", ["budget", "closed month", ""])
 def test_the_fiscal_year_keeps_its_start_once_it_is_used(w, used, monkeypatch):
     profile = CommunityProfile.get()
@@ -234,3 +257,17 @@ def test_a_month_before_the_portals_first_charge_is_never_charged_again(w, monke
     assert services.charge_again_choices(w["home"], [entry]) == {}
     with pytest.raises(services.LedgerError):
         services.charge_month_again(entry, actor=w["board"])
+
+
+def test_a_month_no_account_covers_is_never_charged_to_todays_owner(w, monkeypatch):
+    """The seller left before the due day and the buyer came later."""
+    from ledger import accounts
+
+    entry = _reversed(w)
+    assert entry.account_id is not None
+    real = accounts.account_on
+    monkeypatch.setattr(
+        accounts, "account_on", lambda lot, on: None if on.month == 10 else real(lot, on)
+    )
+    assert real(w["home"].pk, timezone.localdate()) is not None
+    assert services.charge_month_again(entry, actor=w["board"]).account_id is None

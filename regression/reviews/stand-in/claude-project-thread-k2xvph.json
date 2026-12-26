@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-k2xvph",
- "reviewed_commit": "358dbe36711de81745e900866f511fd72d485699",
- "reviewed_at": "2026-12-26 04:14 UTC",
+ "reviewed_commit": "e1d6ddb56ad703aa897ba4d4c1113f383c669d93",
+ "reviewed_at": "2026-12-26 05:49 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -195,6 +195,24 @@
    "line": 109,
    "outcome": "fixed",
    "note": "Both steps run on their own (tested); a whole missed morning still has the reminder before the deadline."
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "Charge again still bills a former owner for a month no account covers on its due day",
+   "file": "ledger/services.py",
+   "line": 873,
+   "outcome": "fixed",
+   "note": "No fallback: a month nobody's account covers stays on none (tested)."
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A vote record lists two signatures for a merged director beside a count of one",
+   "file": "governance/vote_record.py",
+   "line": 285,
+   "outcome": "fixed",
+   "note": "The record lists each director once when merged records counted once (tested)."
   }
  ]
 }
