@@ -14,8 +14,8 @@ from community.tests.factories import make_member
 from core import policy
 from core.scoping import system_access
 from core.tests.pdftext import pdf_text
-from documents.models import Document
-from governance import agenda, minutes_withheld, packets, tasks, vote_record
+from documents.models import Document, Visibility
+from governance import agenda, live_minutes, minutes_withheld, packets, tasks, vote_record
 from governance import certified_minutes as copies
 from governance.models import (
     AgendaItem,
@@ -76,7 +76,7 @@ def test_an_item_made_private_leaves_the_owners_packet_too(seats, monkeypatch):
             raise OSError("the file store is away")
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(packets, "_try_again", asked.append)
+    monkeypatch.setattr(packets, "_try_again", lambda pk, _since: asked.append(pk))
     with system_access("t"):
         packets.build_packet(meeting, variant="owner", actor=seats[0])
         since = timezone.now()
@@ -100,13 +100,68 @@ def test_the_owners_packet_does_not_wait_for_the_boards(seats, monkeypatch):
             raise OSError("its folder can't be used")
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(packets, "_try_again", asked.append)
+    monkeypatch.setattr(packets, "_try_again", lambda pk, _since: asked.append(pk))
     with system_access("t"):
         packets.build_packet(meeting, variant="owner", actor=seats[0])
         AgendaItem.objects.filter(pk=item.pk).update(private=True)
         monkeypatch.setattr(packets, "build_packet", away)
         assert not packets.rebuild_for_new_recusals(meeting.pk, made_private=True)
     assert owners.count() == 2 and asked == [meeting.pk]
+
+
+def test_a_packet_drawn_before_an_item_was_made_private_is_never_saved(seats, monkeypatch):
+    """CodeRabbit, 0.194.0: it would replace the one made without the item."""
+    meeting, item = _public_item(seats)
+    real = packets.render_packet
+
+    def meanwhile(*args, **kwargs):
+        AgendaItem.objects.filter(pk=item.pk).update(private=True)
+        return real(*args, **kwargs)
+
+    owners = MeetingPacket.objects.filter(meeting=meeting, variant="owner")
+    monkeypatch.setattr(packets, "render_packet", meanwhile)
+    with system_access("t"):
+        with pytest.raises(packets.PacketError, match="made private while"):
+            packets.build_packet(meeting, variant="owner", actor=seats[0])
+        assert not owners.exists()
+        packets.build_packet(meeting, variant="owner", actor=seats[0])
+    assert owners.count() == 1
+
+
+def test_an_owners_packet_saved_just_after_the_change_is_built_again(seats):
+    """CodeRabbit, 0.194.0: when it was saved doesn't say when it was drawn."""
+    meeting, item = _public_item(seats)
+    owners = MeetingPacket.objects.filter(meeting=meeting, variant="owner")
+    with system_access("t"):
+        with time_machine.travel(timezone.now() + datetime.timedelta(minutes=1)):
+            packets.build_packet(meeting, variant="owner", actor=seats[0])
+        AgendaItem.objects.filter(pk=item.pk).update(private=True)
+        assert packets.rebuild_for_new_recusals(meeting.pk, made_private=True)
+    assert owners.count() == 2
+
+
+def test_the_owners_packet_keeps_its_own_papers_beside_the_boards(seats):
+    """CodeRabbit, 0.194.0: published with the board's too, it took the board's choice."""
+    meeting, item = _public_item(seats)
+    owners = MeetingPacket.objects.filter(meeting=meeting, variant="owner")
+    with system_access("t"):
+        paper = agenda._file_pdf(
+            live_minutes._pdf("Fictional handout", "For the owners."),
+            title="Fictional handout",
+            filename="handout.pdf",
+            folder=agenda._folder("Fictional handouts", Visibility.OWNERS),
+            earlier=None,
+            actor=seats[0],
+            request=None,
+        )
+        packets.build_packet(meeting, variant="board", owner_copy=True, actor=seats[0])
+        packets.build_packet(meeting, variant="owner", attachment_ids=[paper.pk], actor=seats[0])
+        before = owners.count()
+        AgendaItem.objects.filter(pk=item.pk).update(private=True)
+        assert packets.rebuild_for_new_recusals(meeting.pk, made_private=True)
+        latest = owners.order_by("-pk").first()
+        papers = [r.document_id for r in latest.items.all() if r.role == "attachment"]
+    assert owners.count() == before + 1 and papers == [paper.pk]
 
 
 def test_a_rebuild_that_fails_after_that_is_tried_again(seats, monkeypatch):
@@ -361,6 +416,30 @@ def test_a_record_made_before_that_day_was_kept_still_states_what_it_prints(boar
     older.meeting_at = None
     with mock.patch.object(vote_record, "record_for", return_value=older):
         assert vote_record.facts(result).decided_on == timezone.localdate(meeting.starts_at)
+
+
+def test_minutes_approved_by_a_live_vote_keep_the_day_it_was_taken(board):
+    """SIR-501: approved before 0.194, at a meeting held later than planned."""
+    from types import SimpleNamespace
+
+    from governance.models import LiveBallot
+
+    meeting, result = _entered(board, held_after=datetime.timedelta(days=3))
+    words = live_minutes._at_meeting_words(result.decision, planned=True)
+    approval = SimpleNamespace(note=words)
+    planned = timezone.localdate(meeting.starts_at)
+    with system_access("t"):
+        assert copies._decided_on(result.decision, approval) == planned
+        LiveBallot.objects.create(
+            decision=result.decision,
+            person=agenda._person(board[0]),
+            choice="approve",
+            how="own",
+            recorded_by=board[0],
+        )
+        assert copies._decided_on(result.decision, approval) == timezone.localdate(
+            result.decided_at
+        )
 
 
 def test_matters_of_ones_own_take_no_place_on_the_search_list(seats, monkeypatch):

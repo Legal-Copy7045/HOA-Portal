@@ -806,7 +806,9 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
             seat = {"first": "term_start", "last": "ended_on"}
             last_made = (item.get("more") or [new])[-1]
             why_now = (
-                BoardSeat.objects.filter(pk=last_made).values_list("end_reason", flat=True).first()
+                BoardSeat.objects.filter(pk=last_made, ended_on=item.get("until"))
+                .values_list("end_reason", flat=True)
+                .first()
             )
             for changed, begins in _take_back(
                 BoardSeat, item, on, **seat, end_reason=SeatEndReason.MERGED
@@ -814,7 +816,8 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
                 # Never before the seat's own start, and with the ending the keeper's
                 # record carries (one recorded since the merge included).
                 start = max(begins, s.term_start)
-                # So does a reason the board changed since, the day being the same (#590).
+                # So does a reason the board changed since, the day being the same (#590):
+                # the reason of another day is not this ending's.
                 ended, why = _until(item, start), why_now or item.get("why", "")
                 if changed:
                     ended, why = changed.ended_on, changed.end_reason

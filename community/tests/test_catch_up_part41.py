@@ -44,6 +44,28 @@ def test_an_end_reason_changed_since_the_merge_goes_back_with_the_seat(people):
     assert (back.ended_on, back.end_reason) == (ends, SeatEndReason.RESIGNED)
 
 
+def test_the_reason_of_another_ending_does_not_go_back_with_the_seat(people):
+    """CodeRabbit, 0.194.0: the keeper's row ended where the keeper's own seat begins."""
+    today = timezone.localdate()
+    dup, keeper = _get(_twin().pk), people["keeper"]
+    with system_access("t"):
+        BoardSeat.objects.create(
+            person=dup,
+            seat_type="owner_elected",
+            term_start=days_ago(9),
+            ended_on=today + 30 * DAY,
+            end_reason=SeatEndReason.RESIGNED,
+        )
+        BoardSeat.objects.create(
+            person=keeper, seat_type="owner_elected", term_start=today + 20 * DAY
+        )
+    merge = _merge(dup, keeper, people)
+    with system_access("t"):
+        merges._move_back(merge, people["board"])
+        back = BoardSeat.objects.filter(person=dup).latest("pk")
+    assert (back.ended_on, back.end_reason) == (today + 30 * DAY, SeatEndReason.RESIGNED)
+
+
 def test_an_office_that_would_begin_after_the_seats_new_end_never_begins(people):
     today = timezone.localdate()
     with system_access("t"):

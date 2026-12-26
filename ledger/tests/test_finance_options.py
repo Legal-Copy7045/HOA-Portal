@@ -21,7 +21,7 @@ from core import features
 from core.my_items import items_for
 from core.policy import SYSTEM
 from core.scoping import system_access
-from ledger import allocation, cashflow, fee_schedule, interest, legal
+from ledger import allocation, cashflow, fee_schedule, finance_overview, interest, legal
 from ledger import services as ledger
 from ledger.cashflow import Inputs, Scenario, add_months, apply_scenario, project, spread
 from ledger.models import EntryKind, LedgerEntry
@@ -130,6 +130,7 @@ def test_no_rate_above_the_laws_fifteen_percent_is_taken_or_charged(w):
     # A higher rate saved before the portal knew the limit charges nothing.
     GoverningRule.objects.filter(key="interest.annual_rate_bp").update(value="1800")
     assert "15% a year the law allows" in interest.current_policy().problem
+    assert finance_overview._interest(None).startswith("Nothing is charged. The interest rate")
     fee = next(f for f in fee_schedule.schedule() if f.key == "interest")
     assert fee.status == fee_schedule.NOT_CHARGED and "above the highest one" in fee.why_not
 

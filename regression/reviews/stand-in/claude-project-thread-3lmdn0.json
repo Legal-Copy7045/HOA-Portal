@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-3lmdn0",
- "reviewed_commit": "9bd20dc565ddcea158d94cdf002f72e59ce5cada",
- "reviewed_at": "2026-12-26 01:19 UTC",
+ "reviewed_commit": "9f00877c3fedb6dcb4dd0c5b46b4de83497be06c",
+ "reviewed_at": "2026-12-26 03:11 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 1,
+ "passes": 2,
  "findings": [
   {
    "id": "BUG-001",
@@ -90,6 +90,24 @@
    "line": 630,
    "outcome": "fixed",
    "note": "Taken back: only the item's own meeting is rebuilt."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "info",
+   "title": "A meeting's first board packet, being saved at the moment an item is made private, is not built again",
+   "file": "governance/packets.py",
+   "line": 1070,
+   "outcome": "fixed",
+   "note": "The newest board packet is looked up under the meeting's lock too, so one being saved is seen."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A certified copy gives two approval days, and Verify can differ from a copy already signed, when the approving meeting was postponed",
+   "file": "governance/certified_minutes.py",
+   "line": 621,
+   "outcome": "fixed",
+   "note": "Minutes approved by a live vote keep the day it was taken (tested)."
   }
  ]
 }

@@ -770,13 +770,15 @@ def build_packet(
     actor,
     request=None,
     rebuild: bool = False,
+    with_owners: bool = True,
 ) -> MeetingPacket:
     """Build the PDF, save it as a new document version and record the build.
     ``meeting`` must have been fetched through ``Meeting.objects.for_user``.
     ``owner_copy`` (board packet, open meetings): publish an owner-safe copy
     with it now and with every rebuild (saved on the meeting, D197); None
     keeps the meeting's choice. ``rebuild``: the portal repeats an earlier build with its
-    choices, which its builder may not all open any more."""
+    choices, which its builder may not all open any more. ``with_owners`` False: the
+    owners' packet is not published with it, its caller builds that one itself."""
 
     require(actor, "meeting.packet_build")
     if variant not in BUILT_BY_HAND:
@@ -824,6 +826,7 @@ def build_packet(
     )
     with transaction.atomic():
         Meeting.objects.select_for_update().filter(pk=meeting.pk).exists()
+        _refuse_made_private_since(sections)
         packet = _save(
             meeting,
             variant,
@@ -869,7 +872,12 @@ def build_packet(
                 sections=(sections[0], []),
             )
             _save(meeting, PacketVariant.AUDITOR, copy, kept, actor=actor, request=request)
-    if board and meeting.owner_packet_with_board and meeting.kind != MeetingKind.EXECUTIVE:
+    if (
+        board
+        and with_owners
+        and meeting.owner_packet_with_board
+        and meeting.kind != MeetingKind.EXECUTIVE
+    ):
         # D197: the board chose to publish the owner packet with each board
         # packet for this meeting: owner-wide documents only, public items.
         owner_ids = set(
@@ -885,6 +893,19 @@ def build_packet(
             request=request,
         )
     return packet
+
+
+def _refuse_made_private_since(sections) -> None:
+    """Under the meeting's lock, before a build is saved: an item it shows as public may
+    have been made private while it was drawn. That build would replace the one made for
+    the change (CodeRabbit, 0.194.0)."""
+    from governance.models import AgendaItem
+
+    shown = [x.item.pk for x in sections[0]]
+    if AgendaItem.objects.unscoped("packet check").filter(pk__in=shown, private=True).exists():
+        raise PacketError(
+            "An item was made private while this packet was being built. Build it again."
+        )
 
 
 OWN_MINUTES = "The draft minutes for approval are withheld from you: they cover your own matter."
@@ -991,7 +1012,7 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False, since=No
     done, failed = False, None
     builds = [lambda: _rebuild_board(meeting_id, made_private=made_private, since=since)]
     if made_private:
-        builds.append(lambda: _rebuild_owners(meeting_id, start))
+        builds.append(lambda: _rebuild_owners(meeting_id, since))
     for build in builds:
         try:
             done = build() or done
@@ -1006,17 +1027,24 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False, since=No
         if since is not None:  # one of the later tries: its task counts it
             raise failed
         if made_private:
-            _try_again(meeting_id)
+            _try_again(meeting_id, start)
         return False
     return done
 
 
-def _rebuild_owners(meeting_id, start) -> bool:
-    """The owners' packet again with its own choices, unless it was built since ``start``."""
-    latest = MeetingPacket.objects.filter(
-        meeting_id=meeting_id, variant=PacketVariant.OWNER
-    ).first()
-    if latest is None or latest.built_by is None or latest.built_at >= start:
+def _latest(meeting_id, variant) -> MeetingPacket | None:
+    """The newest build, one being saved now included: that waits for its lock."""
+    with transaction.atomic():
+        Meeting.objects.select_for_update().filter(pk=meeting_id).exists()
+        return MeetingPacket.objects.filter(meeting_id=meeting_id, variant=variant).first()
+
+
+def _rebuild_owners(meeting_id, since) -> bool:
+    """The owners' packet again with its own choices. A later try leaves one built
+    ``since`` the change; the first never does: one saved just after the change may have
+    been drawn just before it."""
+    latest = _latest(meeting_id, PacketVariant.OWNER)
+    if latest is None or (since is not None and latest.built_at >= since):
         return False
     meeting = Meeting.objects.get(pk=meeting_id)
     if meeting.status == MeetingStatus.CANCELLED or meeting.kind == MeetingKind.EXECUTIVE:
@@ -1041,9 +1069,7 @@ def _rebuild_board(meeting_id, *, made_private: bool, since) -> bool:
     from core import sole_board
     from governance import packet_sections
 
-    latest = MeetingPacket.objects.filter(
-        meeting_id=meeting_id, variant=PacketVariant.BOARD
-    ).first()
+    latest = _latest(meeting_id, PacketVariant.BOARD)
     if latest is None:
         return False
     builder = latest.built_by or SYSTEM  # the portal built it (governance.meeting_prep)
@@ -1083,6 +1109,7 @@ def _rebuild_board(meeting_id, *, made_private: bool, since) -> bool:
         minutes_id=minutes,
         actor=_rebuilder(latest.built_by),
         rebuild=True,
+        with_owners=not made_private,  # ``_rebuild_owners`` keeps that packet's own choices
     )
     # Its builds are recorded in a board member's name: say that the portal did it.
     record_event(
@@ -1094,13 +1121,13 @@ def _rebuild_board(meeting_id, *, made_private: bool, since) -> bool:
     return True
 
 
-def _try_again(meeting_id) -> None:
+def _try_again(meeting_id, since) -> None:
     from governance.tasks import rebuild_private_packet
 
     # A queue that can't be reached must not turn a saved change into an error page.
     with contextlib.suppress(Exception):
         rebuild_private_packet.configure(schedule_in={"minutes": 5}).defer(
-            meeting_id=int(meeting_id), since=timezone.now().isoformat()
+            meeting_id=int(meeting_id), since=since.isoformat()
         )
 
 
