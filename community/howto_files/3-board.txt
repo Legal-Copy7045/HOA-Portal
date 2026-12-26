@@ -254,7 +254,7 @@ covers: Add a board member, office or role; Record who can sign at the bank
 2. Open the new member and choose [[Record a board seat]]. If they have an office, choose [[Record an office]] too.
 3. The seat may wait for another board member's approval. The page says whose.
 4. If the bank's signers change, ask the bank first, then choose [[Record a change]] under [[Bank signers]] on the Finance overview.
-5. Work through the short list at the top of the new officer's page. It shows for 60 days after an office is recorded, with links: the IRS contact person (Form 8822-B, within 60 days), the card processor's contact person, the state's annual report, outside logins and a fresh emergency sheet.
+5. Work through the short list at the top of the new officer's page. It shows for 60 days from the office's start date, with links: the IRS contact person (Form 8822-B, within 60 days), the card processor's contact person, the state's annual report, outside logins and a fresh emergency sheet.
 Nothing on that list needs an approval in the portal. Skip what did not change.
 
 ### Add a board member, office or role
@@ -597,4 +597,5 @@ words: failed did not finish run again retry recover job error stopped statement
 2. Read what it means and what to do.
 3. Choose [[Run it again]]. Whatever was already sent or charged is skipped.
 4. If you took care of it another way, choose [[Dealt with]].
+After a restore from a backup, first check what was sent after that backup: the portal no longer knows of it and would send it again.
 The portal tries again by itself first, so most of the time you never see anything.

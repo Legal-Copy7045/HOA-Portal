@@ -259,6 +259,7 @@ def test_an_answer_does_not_restart_the_wait(w):
 def test_the_hearing_and_decision_letters(w, client):
     v = _hearing(w, note="Bring photos if you have any.")
     text = " ".join(pdf_text(services.notice_letter(v, "hearing")).split())
+    assert "Bring photos" in text
     assert "Notice of hearing" in text and "Clubhouse" in text
     v = W.apply(v, "uphold", actor=w["board"], note="The bins stayed out all week.")
     text = " ".join(pdf_text(services.notice_letter(v, "decision")).split())
@@ -418,10 +419,11 @@ def test_a_decision_the_morning_of_the_sale_is_still_the_sellers(w, client, time
     v = _hearing(w)
     time_machine.move_to(timezone.now() + datetime.timedelta(days=5))
     added = make_member(lots=[w["lot"]], since=timezone.localdate())
-    time_machine.move_to(datetime.datetime(2027, 6, 1, 13, tzinfo=datetime.UTC))
+    day = timezone.localtime(timezone.now() + datetime.timedelta(days=5))
+    time_machine.move_to(day.replace(hour=9, minute=0))
     v = W.apply(v, "uphold", actor=w["board"], note="Upheld")
     decided = services.letter_moment(v, "decision")
-    time_machine.move_to(datetime.datetime(2027, 6, 1, 19, tzinfo=datetime.UTC))
+    time_machine.move_to(day.replace(hour=15, minute=0))
     buyer = make_member()
     community.transfer_lot(lot=w["lot"], new_owners=[buyer.person], actor=SYSTEM)
     v.refresh_from_db()

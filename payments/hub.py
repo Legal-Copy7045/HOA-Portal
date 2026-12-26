@@ -213,15 +213,16 @@ def _one_time(
     from ledger import allocation
     from ledger.accounts import CURRENT
 
-    shares, credit = [], 0
+    shares, credit, waiting = [], 0, []
     fees_first = allocation.law_puts_first(open_charges)
     if quote is not None and not paying_all and open_charges:
+        waiting = bank_status.all_on_the_way(lot.pk)
         shares, credit = allocation.preview(
             lot.pk,
             quote.base_cents,
             quote.charge_ids,
             account=CURRENT,
-            coming=bank_status.all_on_the_way(lot.pk),
+            coming=waiting,
         )
     return {
         "open_charges": open_charges,
@@ -229,6 +230,7 @@ def _one_time(
         # before the charges chosen (D-LAW-ORDER).
         "shares": shares,
         "shares_credit_cents": credit,
+        "shares_wait": bool(waiting),  # worked out as if those on their way arrive first
         "fees_first": fees_first,
         "chosen": set(picked),
         "amount": amount,

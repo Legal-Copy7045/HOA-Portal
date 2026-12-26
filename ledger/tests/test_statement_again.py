@@ -512,6 +512,41 @@ def test_a_yearly_summary_or_a_discarded_batch_is_not_that_letter(
     assert _letters() == [[casey.pk], [casey.pk]]
 
 
+def test_an_owner_whose_own_letter_was_not_sent_gets_the_email_again(
+    signed_up, refuse, django_capture_on_commit_callbacks
+):
+    lot = _home()
+    casey = _signs_in(lot, CASEY, signed_up)
+    refuse.add("all")
+    _month(django_capture_on_commit_callbacks)
+    refuse.clear()
+    batch = _batch(lot, casey)
+    with system_access("test"):
+        StatementSend.objects.create(
+            account=Account.objects.get(lot=lot),
+            channel="mail",
+            period=f"{timezone.localdate():%Y-%m}",
+            as_of=timezone.localdate(),
+            letters=1,
+            mailing=batch,
+        )
+        assert statement_again.run() == 0  # the letter waits in Paper mail
+        MailingEvent.objects.create(mailing=batch, kind="discarded")
+    assert statement_again.run() == 1 and _to() == [CASEY]
+
+
+def test_an_owner_is_sent_nothing_again_just_after_a_restore(
+    signed_up, refuse, django_capture_on_commit_callbacks
+):
+    _signs_in(_home(), CASEY, signed_up)
+    refuse.add("all")
+    _month(django_capture_on_commit_callbacks)
+    refuse.clear()
+    with mock.patch.object(failed_work, "held", return_value=True):
+        assert statement_again.run() == 0 and mail.outbox == []
+    assert statement_again.run() == 1
+
+
 def test_a_bounce_and_its_letter_are_kept_together(signed_up, django_capture_on_commit_callbacks):
     """Read once only: when the letter can't be recorded, neither is the bounce."""
     casey = _signs_in(_home(), CASEY, signed_up)

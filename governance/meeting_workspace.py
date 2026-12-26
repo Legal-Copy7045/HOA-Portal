@@ -191,6 +191,9 @@ def notice_rule(meeting) -> dict:
         citation = "demo data, not a real document"
     opens = services.notice_opens(meeting)
     dropped = services.notice_letters_dropped(meeting)
+    unnamed = services.notice_unnamed(meeting)
+    # Each matter a notice names, the second one's too: its letters may still wait.
+    named = [key for key in services.notice_matters(meeting) if key not in unnamed]
     went_out = timezone.localdate(meeting.notice_sent_at or timezone.now())
     return {
         "days": days,
@@ -199,12 +202,10 @@ def notice_rule(meeting) -> dict:
         # Only when it is too early: it can't go out yet, or went out too soon.
         "opens": opens if opens and opens > went_out else None,
         # Set for the meeting since the notice went out: a second one names it.
-        "unnamed": list(services.notice_unnamed(meeting).values())
-        if meeting.status == MeetingStatus.SCHEDULED
-        else [],
+        "unnamed": list(unnamed.values()) if meeting.status == MeetingStatus.SCHEDULED else [],
         "letters_waiting": meeting.status == MeetingStatus.SCHEDULED
         and meeting.notice_sent_at is not None
-        and services.notice_given_at(meeting) is None
+        and services.notice_given_at(meeting, named) is None
         and not dropped,
         # Its letters were closed as not sent: the notice is given again.
         "letters_dropped": meeting.status == MeetingStatus.SCHEDULED and dropped,

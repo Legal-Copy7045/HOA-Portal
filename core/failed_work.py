@@ -494,24 +494,24 @@ def _start_scheduled(pt, key: tuple[str, str], stamp: int) -> bool:
     can never start twice."""
     from procrastinate.exceptions import AlreadyEnqueued
 
-    with transaction.atomic():
-        mark = _rows(
-            "INSERT INTO procrastinate_periodic_defers (task_name, periodic_id, defer_timestamp) "
-            "VALUES (%s, %s, %s) ON CONFLICT DO NOTHING RETURNING id",
-            [*key, stamp],
-        )
-        if not mark:
-            return False
-        try:
-            with transaction.atomic():
-                job_id = pt.task.configure(**pt.configure_kwargs).defer(timestamp=stamp)
-        except AlreadyEnqueued:  # a run of it waits already
-            return False
-        with connection.cursor() as cur:
-            cur.execute(
-                "UPDATE procrastinate_periodic_defers SET job_id = %s WHERE id = %s",
-                [job_id, mark[0][0]],
+    try:
+        with transaction.atomic():
+            mark = _rows(
+                "INSERT INTO procrastinate_periodic_defers "
+                "(task_name, periodic_id, defer_timestamp) "
+                "VALUES (%s, %s, %s) ON CONFLICT DO NOTHING RETURNING id",
+                [*key, stamp],
             )
+            if not mark:
+                return False
+            job_id = pt.task.configure(**pt.configure_kwargs).defer(timestamp=stamp)
+            with connection.cursor() as cur:
+                cur.execute(
+                    "UPDATE procrastinate_periodic_defers SET job_id = %s WHERE id = %s",
+                    [job_id, mark[0][0]],
+                )
+    except AlreadyEnqueued:  # an earlier run waits: no mark either, the next look tries again
+        return False
     return True
 
 

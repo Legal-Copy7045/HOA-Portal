@@ -100,11 +100,10 @@ def check_window(opens_at, closes_at, *, now=None):
         raise WindowError("Voting must close after it opens.")
     start = max(opens_at, now)
     days = min_open_days()
-    from governance.statute_rules import days_before
-
     # Whole days by the clock: a week later at the same time is seven days,
     # also across a clock change.
-    if days_before(closes_at, days) < start:
+    opened, closing = (timezone.localtime(t).replace(tzinfo=None) for t in (start, closes_at))
+    if closing - datetime.timedelta(days=days) < opened:
         raise WindowError(
             f"Voting must stay open at least {days} day{'s' if days != 1 else ''} "
             f"(rule: shortest voting period). Choose a later closing time."

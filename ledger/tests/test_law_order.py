@@ -444,3 +444,27 @@ def test_months_paid_ahead_stay_paid_beside_an_installment_paid_that_day(lot, bo
     for month in (7, 8):
         _dues(lot, month)
         assert not _late(lot, month, D(2027, month, 25))
+
+
+def test_month_close_counts_a_full_payment_that_cleared_since(lot, one_fee, board):
+    """It was sent in June and cleared in July; the older fee took part of it."""
+    from payments.models import CheckoutState, PendingCheckout, StripePayment
+
+    _dues(lot, 6)
+    end = D(2027, 6, 30)
+    paying = bank_payment(lot, 45_00, D(2027, 6, 12))
+    assert not _late(lot, 6, end)
+    entry = _pay(lot, 45_00, D(2027, 7, 2), board)
+    PendingCheckout.objects.unscoped("t").filter(pk=paying.pk).update(state=CheckoutState.PAID)
+    StripePayment.objects.create(
+        checkout=paying,
+        lot=lot,
+        entry=entry,
+        payment_intent_id="pi_t",
+        charge_id="ch_t",
+        method="bank",
+        base_cents=45_00,
+    )
+    assert not _late(lot, 6, end)
+    services.reverse_entry(entry, reason="Came back", actor=board)
+    assert _late(lot, 6, end)

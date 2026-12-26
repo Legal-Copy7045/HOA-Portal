@@ -301,3 +301,29 @@ def test_the_teller_never_votes_for_another_home_by_proxy(amendment_world):
         amendments.cast(ballot, lot_id=_home(owner), choices={change.pk: "for"}, actor=teller)
     amendments.cast(ballot, lot_id=_home(teller), choices={change.pk: "for"}, actor=teller)
     amendments.cast(ballot, lot_id=_home(owner), choices={change.pk: "against"}, actor=owner)
+
+
+def test_a_notice_drafted_before_the_list_was_kept_is_drafted_again(w, monkeypatch):
+    """A draft from before 0.191.0 can't show that it names the vote."""
+    m = _meeting(w)
+    _removal(w, m)
+    subject, body, facts = gov.meeting_notice_wording(m)
+    facts.pop("matters")
+    monkeypatch.setattr(gov, "meeting_notice_wording", lambda _m: (subject, body, facts))
+    comm = gov.draft_notice(m, actor=w["board"][0])
+    with pytest.raises(owner_comms.CommunicationError, match="draft it again"):
+        owner_comms.approve(comm, actor=w["board"][1])
+
+
+def test_the_second_notices_unmailed_letters_are_still_asked_for(w):
+    from governance import meeting_workspace
+
+    m = _meeting(w)
+    _send(w, m)
+    _removal(w, m)
+    comm = gov.draft_notice(m, actor=w["board"][0])
+    owner_comms.approve(comm, actor=w["board"][1])
+    m.refresh_from_db()
+    rule = meeting_workspace.notice_rule(m)
+    waits = bool(owner_comms.status(comm).release.mailing_id)
+    assert not rule["unnamed"] and rule["letters_waiting"] is waits

@@ -508,3 +508,26 @@ def test_exactly_two_thirds_also_approves_the_special_assessment():
     ask = {"title": "Build a pavilion", "total_cents": 90000}
     assert vote_approval_problem(closed, **ask, percent=67) == ""
     assert "below the 68%" in vote_approval_problem(closed, **ask, percent=68)
+
+
+def test_those_who_attend_are_a_quorum_only_once_the_meeting_was_held(monkeypatch):
+    """§ 5309(a)(2) speaks of a meeting's attendance: not of one still to come."""
+    board, owners = world(10)
+    m = annual(board, days=30)
+    e = _election(board, owners[0], owners[1], meeting=m)
+    _pick(e, owners[0], owners[0])
+    e = _eclose(e)
+    monkeypatch.setattr(elections, "_quorum_fallback", lambda _m: {"elect": True})
+    assert elections.election_quorum(e)["waiting"]
+    Meeting.objects.filter(pk=m.pk).update(status="held")
+    e.refresh_from_db()
+    assert elections.election_quorum(Election.objects.get(pk=e.pk))["met"]
+
+
+def test_seven_days_from_the_repeated_hour_of_the_november_clock_change():
+    opens = datetime.datetime(2027, 11, 7, 1, 30, tzinfo=ET, fold=1)
+    closes = datetime.datetime(2027, 11, 14, 1, 30, tzinfo=ET)
+    with time_machine.travel(opens - DAY, tick=False):
+        assert window.check_window(opens, closes) == opens
+        with pytest.raises(window.WindowError, match="at least 7 days"):
+            window.check_window(opens, closes - datetime.timedelta(minutes=1))

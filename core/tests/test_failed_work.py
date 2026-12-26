@@ -21,7 +21,7 @@ from audit.models import AuditEvent
 from comms.models import BoardNotice
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
-from core import background, failed_work, my_items, restored
+from core import background, failed_work, features, my_items, restored
 from core.failed_work_kinds import AGAIN, RUNS
 from core.models import (
     AlertState,
@@ -32,6 +32,8 @@ from core.models import (
     HostTask,
     UpdateStatus,
 )
+from core.page_search import page_names
+from core.policy import SYSTEM
 
 pytestmark = pytest.mark.django_db
 
@@ -327,6 +329,18 @@ def test_a_monthly_run_the_server_slept_through_starts_late_and_once(president):
     row = FailedWork.objects.get()
     assert (row.state, row.how, row.first_at) == (State.DONE, "late", due)
     assert not BoardNotice.objects.exists()
+
+
+def test_a_monthly_run_behind_an_older_one_starts_once_that_one_is_done():
+    task = "comms.tasks.weekly_digest"
+    pt = next(p for (name, _id), p in failed_work._registry().items() if name == task)
+    key, stamp = (task, ""), int(NOON.timestamp())
+    older = _job(task, "todo", lock="weekly_digest")
+    assert not failed_work._start_scheduled(pt, key, stamp)
+    assert not _sql("SELECT id FROM procrastinate_periodic_defers")  # nothing says it ran
+    _sql("UPDATE procrastinate_jobs SET status = 'succeeded' WHERE id = %s RETURNING id", [older])
+    assert failed_work._start_scheduled(pt, key, stamp)
+    assert not failed_work._start_scheduled(pt, key, stamp)
 
 
 @pytest.mark.parametrize(
@@ -657,6 +671,12 @@ def test_nobody_else_sees_or_runs_it(roles):
 def test_a_made_up_row_is_refused_plainly(president, value):
     response = _client(president).post(reverse("failed_work"), {"row": value}, follow=True)
     assert response.status_code == 200 and "Nothing to run again here" in response.content.decode()
+
+
+def test_the_page_links_to_no_page_that_is_switched_off(president):
+    assert "signatures" in page_names(president)
+    features.set_feature("esign", False, actor=SYSTEM)
+    assert "signatures" not in page_names(president)
 
 
 def test_my_items_leads_to_the_page(president):
