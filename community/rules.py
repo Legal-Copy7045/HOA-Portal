@@ -3105,6 +3105,11 @@ TERM_RULES = frozenset({"charge.term", "charge.everyday_term"})
 TEXT_MAX = 200  # GoverningRule.value's length
 
 
+# Settings whose highest value was lowered (0.204.0). A later day already saved stays until it
+# is changed; a choice that no longer exists is refused as always.
+LOWERED_LIMITS = {"dues.due_day": 28, "interest.posting_day": 27}
+
+
 def validate_value(key: str, raw: str) -> str:
     spec = REGISTRY[key]
     raw = (raw or "").strip()

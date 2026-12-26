@@ -3130,7 +3130,7 @@ def set_rule(
     ``effective_month`` (the 1st of a month, this month or later; this month
     when not given), read by ``ledger.services.dues_amount_for``."""
     from community.models import GoverningRule
-    from community.rules import REGISTRY, citation_problem, validate_value
+    from community.rules import LOWERED_LIMITS, REGISTRY, citation_problem, validate_value
 
     _authorize(actor, "community.manage_rules")
     if key not in REGISTRY:
@@ -3144,7 +3144,8 @@ def set_rule(
         value = validate_value(key, value)
     except ValueError as exc:
         # A value saved before its limit was lowered stays while its citation changes.
-        if not (value and GoverningRule.objects.filter(key=key, value=value).exists()):
+        kept = key in LOWERED_LIMITS and value
+        if not (kept and GoverningRule.objects.filter(key=key, value=value).exists()):
             raise CommunityError(str(exc)) from exc
     problem = citation_problem(key, value, citation)
     if problem:
