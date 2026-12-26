@@ -18,4 +18,4 @@ A third look, after CodeRabbit's points, found 1 medium and 4 low. Fixed: a save
 
 ## Left
 
-- Two low points: #789 (a reply being written when its topic closes, or longer than 20,000 characters, isn't kept; Delete draft pressed on a page opened earlier).
+- Low points: #789 (a reply being written when its topic closes, or longer than 20,000 characters, isn't kept; Delete draft pressed on a page opened earlier; an urgent text refused after its announcement went out; a page still open, or drafts left behind, when the server goes back to an older version).
