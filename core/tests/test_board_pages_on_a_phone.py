@@ -141,6 +141,9 @@ def test_each_reports_download_says_which_report(client, board):
 def test_an_items_button_is_under_its_text_on_a_phone():
     phone = CSS.split("/* Phones (0.206.0).", 1)[1].split("\n}\n", 1)[0]
     assert ".list > li.todo:has(> .todo-action) { flex-wrap: wrap; }" in phone
+    # At about double text a label may take two lines, and the later "never wraps" rules don't win over it.
+    large = CSS.split("@media (max-width: 17rem) {", 1)[1].split("\n}\n", 1)[0]
+    assert ":root :is(.status, .badge, .btn, button, .value, .nowrap) { white-space: normal;" in large
 
 
 def test_the_mode_line_never_lies_over_its_switch():

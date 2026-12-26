@@ -1119,6 +1119,17 @@ dialog.ask::backdrop { background: rgba(10, 20, 15, .55); }
   .filters a, .subnav a, table.stack-sm td a[href*="/lots/"], table.stack-sm td .lot-link { white-space: normal; max-width: 100%; }
 }
 
+/* A phone whose reader set the browser's own text to about double: the width is then few "rem". Status labels may
+   take two lines there and boxes never pass the edge of their card. Never true at the usual text size. */
+@media (max-width: 17rem) {
+  :root :is(.status, .badge, .btn, button, .value, .nowrap) { white-space: normal; flex-shrink: 1; }
+  :root main :is(form, label, input, select, textarea, button, summary, li, dd, td, div, span) { min-width: 0; max-width: 100%; }
+  :root main :is(h1, h2, h3, p, li, dd, td, span, div, label, button, summary) { overflow-wrap: anywhere; }
+  .topbar .topbar-name { display: none; }
+  :root .board-chip { flex-wrap: wrap; }
+  :root .board-chip > * { flex: 1 1 100%; max-width: 100%; }
+}
+
 /* A long outcome ("Owner vote open until ...") goes under the item's title when both don't fit. */
 .live-item { flex-wrap: wrap; }
 .live-item > span:first-child { flex: 1 1 8rem; min-width: 0; }

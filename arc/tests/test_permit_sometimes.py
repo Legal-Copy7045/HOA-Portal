@@ -203,7 +203,9 @@ def test_the_committee_and_board_see_the_owner_was_told(client, w, kinds, who):
     assert REVIEWER_BADGE in page and "does not hold up the approval" in page
     assert "Permit required" not in page
     list_page = client.get(reverse("arc_list"), {"show": "open"}).content.decode()
-    assert REVIEWER_BADGE in list_page and 'data-testid="arc-permit-advice-badge"' in list_page
+    # The list has the short label (it must fit a phone); the request page and the CSV have it in full.
+    assert "Permit sometimes needed</span>" in list_page
+    assert 'data-testid="arc-permit-advice-badge"' in list_page
     assert 'data-testid="arc-permit-badge"' not in list_page
     csv = client.get(reverse("arc_list"), {"show": "open", "export": "csv"}).content.decode()
     assert REVIEWER_BADGE in csv
