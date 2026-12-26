@@ -5864,6 +5864,23 @@ Owner: "I want to err more on automation and simplicity, ease of use, over absol
 7. **A stop that only counts differently is not news.** "3 homes have no email" and then "4 homes" is one line in the log of an automation, not two.
 8. **The board is emailed when an automation is turned on or off**, so nobody finds out only by opening Automations.
 
+## D-JOB-TIMES. Scheduled jobs on one page, and a restart window (owner, 2026-12-26)
+
+Owner: "Can we have a feature that allows the sysadmin to set the restart window and the application restart if there's a need for it to. It would be good to see on one page all the scheduled jobs and be able to adjust them (so a restart doesn't affect the assessment posting)". The assessment "was just an example": no scheduled job may be cut by a restart.
+
+**What was built**
+- *One page*, System administration, Scheduled jobs and restarts. The board reads it; one sysadmin changes it, and each change is audited. No approval: a time of day changes neither what a job does nor who approves it.
+- *Only the time of day moves*, never the day: the 1st, the appeal and notice periods and the weekdays come from the rules. Each job has limits (messages stay in the daytime, a charge posts by 8:00 AM) and an order (bank feed, late fees, collection notices).
+- *A new time counts from the next day*. A change during the day could otherwise give a day two runs or none.
+- *The restart window* (1:00 to 2:00 AM to start with; no job had a time in that hour) replaces the fixed 4:00 AM of Install tonight, which had jobs all around it. The portal refuses a job, the backup or a window that would put one in the other.
+- *A restart when it is needed* is off until a sysadmin turns it on: before, the server never restarted itself. On, it happens once a night at most, only when nobody is using the portal.
+- *Any restart waits for running jobs*, up to 20 minutes, key changes and address changes on the server included. Before, the worker had ten seconds, so a restart at the wrong moment cut a job off, and Failed work had to repair it.
+- *The weekly update of the server's own software* moves from Sunday 04:30 on the server's clock (Saturday night here) to the middle of the window: restarts begin with the window, and one would cut it off. A week in which the server was off then is skipped, not made up for in the daytime.
+
+**Trade-offs, accepted**: a restart asked for now can take up to 20 minutes longer when a long job runs; one that runs longer than that is cut, and Failed work runs it again. Jobs that run every few minutes have no time to set. Times on the test portal and the live portal are separate settings (Compare portals shows them).
+
+*Not chosen*: free cron entry (one typing mistake would stop a charge), moving days, a second approver, and restarting every night whether needed or not.
+
 ## D-SWEEP-LEFT-1227. The best of the small points left in 0.189 to 0.204 (owner, 2026-12-26)
 
 1. **A hearing or decision email is tried again** by the worker, for the owners the mail service failed, while the step still stands. A hearing decided meanwhile is not announced.

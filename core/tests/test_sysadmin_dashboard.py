@@ -71,6 +71,7 @@ def test_every_area_keeps_the_permission_of_what_it_shows():
         "secrets",
         "testing",
         "history",
+        "jobs",  # D-JOB-TIMES: the board reads the times, a sysadmin changes them
     }
 
 

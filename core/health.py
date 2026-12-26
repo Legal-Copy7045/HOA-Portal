@@ -62,6 +62,11 @@ def _worker():
         return False, "The background worker has not reported yet"
     age = timezone.now() - beat.at
     minutes = int(age.total_seconds() // 60)
+    draining = Heartbeat.objects.filter(
+        name="worker_drain", at__gte=timezone.now() - datetime.timedelta(minutes=30)
+    ).exists()
+    if draining and minutes <= 2 * WORKER_STALE_MINUTES:
+        return True, f"Last report {minutes} min ago: a restart lets its jobs finish"
     if age > datetime.timedelta(minutes=WORKER_STALE_MINUTES):
         return False, f"No report from the background worker for {minutes} minutes"
     return True, f"Last report {minutes} min ago"
@@ -526,9 +531,12 @@ def _reboot_required():
         else f"Restart needed ({st['packages']} packages)"
     )
     if st["scheduled"]:
-        return True, detail + "; a restart is scheduled tonight"
+        return True, detail + "; a restart is set for the restart window"
     if since and timezone.now() - since > datetime.timedelta(hours=REBOOT_ALERT_HOURS):
-        return False, detail + ". System administration, Restart the server (now or tonight)."
+        return (
+            False,
+            detail + ". System administration, Restart the server (now or in the restart window).",
+        )
     return True, detail
 
 

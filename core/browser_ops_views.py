@@ -597,15 +597,14 @@ def _file_store_page(request):
 
 @login_required
 def server_reboot(request):
-    """Server tasks -> Restart the server (D136): now or tonight at the
-    nightly hour; sysadmins, RESTART typed (no fresh check, D168)."""
+    """Server tasks -> Restart the server (D136): now or in the next
+    restart window; sysadmins, RESTART typed (no fresh check, D168)."""
     policy.require(request.user, "system.run_task")
     return _server_reboot(request)
 
 
 def _server_reboot(request):
-    from core import busy
-    from core.views import next_update_window
+    from core import busy, restart_window
 
     spec = browser_ops.GUARDED[Kind.REBOOT_SERVER]
     if request.method == "POST":
@@ -630,7 +629,7 @@ def _server_reboot(request):
                     Kind.REBOOT_SERVER,
                     request=request,
                     confirmation=request.POST.get("confirm", "").strip(),
-                    run_after=next_update_window() if when == "tonight" else None,
+                    run_after=restart_window.next_start() if when == "tonight" else None,
                 )
                 messages.success(
                     request,
@@ -638,8 +637,9 @@ def _server_reboot(request):
                     + timezone_label(task.run_after)
                     + ". The board was told."
                     if task.run_after
-                    else "Restart requested: the server restarts within a couple of minutes "
-                    "and this page shows when it is back.",
+                    else "Restart requested: the server restarts within a couple of minutes, "
+                    "or once the background jobs that are running are done (at most 20 "
+                    "minutes more). This page shows when it is back.",
                 )
         except host_tasks.HostTaskRefused as exc:
             messages.error(request, str(exc))
@@ -651,7 +651,8 @@ def _server_reboot(request):
             "spec": spec,
             "st": browser_ops.reboot_status(),
             "busy_now": busy.current(request),
-            "tonight": next_update_window(),
+            "tonight": restart_window.next_start(),
+            "running": restart_window.running_words(),
             "history": _rows(Kind.REBOOT_SERVER),
             "agent_warning": _agent_warning(),
         },

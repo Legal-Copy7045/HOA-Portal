@@ -207,7 +207,7 @@ def test_the_next_posting_shown_counts_the_time_of_the_daily_check(w, day, hour,
 def test_the_daily_checks_time_is_the_schedules():
     from pathlib import Path
 
-    at = autopost.DAILY_CHECK
+    at = autopost.daily_check()
     source = Path(ledger_tasks.__file__).read_text()
     assert f'"{at.minute} {at.hour} * * *")' in source.split("def monthly_assessments_check")[0]
     run = go_live.monthly_run(datetime.date(2027, 4, 1))

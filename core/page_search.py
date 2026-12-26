@@ -25,6 +25,7 @@ EXTRA = (
     ("Error reports", "error_reports", "system.view_status"),
     ("Keys and connections", "keys_connections", "system.manage_keys"),
     ("Restore from a backup", "backup_restore", "system.run_task"),
+    ("Scheduled jobs and restarts", "scheduled_jobs", "system.view_tasks"),
     ("Failed work", "failed_work", "failed_work.handle"),
     ("Emergency sheet", "emergency_sheet", "system.view_tasks"),
     ("Restart the portal", "system_restart", "system.run_task"),
@@ -52,6 +53,8 @@ KEYWORDS = {
     "backup_restore": "backup restore",
     "failed_work": "failed work jobs did not finish run again retry recover error stopped late",
     "emergency_sheet": "emergency access envelope breakglass break glass locked out lockout print",
+    "scheduled_jobs": "scheduled jobs times schedule cron automatic nightly when does it run "
+    "restart window reboot maintenance",
     "system_restart": "restart reboot",
     "owner_budget": "budget reserves reserve money where our money stands finances charts "
     "spending percent funded",

@@ -149,6 +149,9 @@ JOBS: dict[str, Work] = {
     "record_chain_nightly": _again("Last night's check that no record was altered did not run."),
     # --- Server ---
     "backup_schedule": _next("The scheduled backup may not start.", "server_tasks", urgent=True),
+    "restart_when_needed": _next(
+        "A restart the server or the portal needs may not start in its window.", "scheduled_jobs"
+    ),
     "dr_test_schedule": _next(
         "The quarterly recovery test may not start on its day.", "server_tasks"
     ),

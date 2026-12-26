@@ -362,9 +362,12 @@ def period_before_first_charge(year: int, month: int) -> bool:
 
 
 def monthly_run(month: datetime.date) -> datetime.datetime:
-    """When the month's charge posts by itself: 05:23 on ``month``, its 1st
-    (ledger.tasks.monthly_assessments)."""
-    return timezone.make_aware(datetime.datetime.combine(month, datetime.time(5, 23)))
+    """When the month's charge posts by itself: early on ``month``, its 1st
+    (ledger.tasks.monthly_assessments, at the time on Scheduled jobs)."""
+    from core import job_times
+
+    at = job_times.time_of("monthly_assessments", on=month)
+    return timezone.make_aware(datetime.datetime.combine(month, at))
 
 
 def late_first_day(month: datetime.date) -> datetime.date | None:

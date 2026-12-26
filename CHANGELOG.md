@@ -42,6 +42,30 @@ Emails that did not go out are sent again, and a set of small corrections across
 
 - After a home is sold, a seller's bankruptcy hold still stops letters about the seller's account.
 
+## 0.205.0 — 2026-12-26
+
+One page lists every scheduled job and when it runs, and a sysadmin can change the times. Restarts and updates have a window of their own that no scheduled job falls in, and every restart lets running jobs finish first, for up to 20 minutes.
+
+- Action needed: After installing, open System administration, Scheduled jobs and restarts, and check the restart window (1:00 AM to 2:00 AM to start with). Try Restart the portal on a test portal before relying on it: the changed server scripts have not been tried on a real server yet.
+
+### Added
+
+- Scheduled jobs and restarts, under System administration, shows each job with its time, last run and next run. The board can read it. A sysadmin can change the time of day of any job that runs once on its day.
+- A new time counts from the next day. The page refuses a time that is too late for a charge, that would write to people at night, or that breaks the order of the jobs.
+- The restart window can be changed there. A window with a scheduled job or the backup in it is refused, and the page names the job.
+- The portal or the server can restart in the window by itself when a restart is needed and nobody is using the portal. This is off until a sysadmin turns it on.
+- Restart the portal can wait for the next restart window, and can be canceled until then.
+
+### Changed
+
+- Install tonight and Restart the server start at the beginning of the restart window instead of 4:00 AM.
+- The weekly update of the server's own software runs halfway through the restart window, on the night chosen there, instead of early on Sunday by the server's clock.
+- Every restart, update and key change first waits up to 20 minutes for the background jobs that are running.
+
+### Removed
+
+- The `UPDATE_NIGHTLY_HOUR` setting. A value left in the server's settings file has no effect.
+
 ## 0.204.0 — 2026-12-26
 
 Refunds on their way, home sales, interest dates and payment plans behave as people expect, along with smaller corrections.
