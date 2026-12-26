@@ -1951,10 +1951,18 @@ def without_yes_or_no(summary: str) -> str:
 
 _THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 _ALLOWS = re.compile(r"\b(may|can|could|allowed|permitted|okay|ok)\b", re.I)
-# A summary that keeps the rule's limit or condition says no more than the rule does.
-_LIMITED = re.compile(
-    r"\b(only|unless|until|except|need|needs|must|required?|requires|without|approv\w*|"
-    r"up to|at most|maximum|no more|less than|under \d|if|within \d)\b",
+# A summary that keeps the rule's condition says no more than the rule does.
+_CONDITION = re.compile(
+    r"\b(only|unless|until|except|need|needs|must|required?|requires|approv\w*)\b", re.I
+)
+# Nor one with a limit, unless the rule forbids just what is inside that limit.
+_LIMIT = re.compile(r"\b(up to|at most|maximum|no more|less than|under \d|if|within \d)", re.I)
+_EXCEPTION = re.compile(r"\b(unless|until|except|only)\b", re.I)
+_WITHOUT = re.compile(r"\bwithout\b[^.,;]*", re.I)
+_NOT_NEEDED = re.compile(
+    r"\b(?:not|never)\s+(?:be\s+)?(?:required|needed|necessary)\b|"
+    r"\b(?:not|never)\s+(?:need|require)\b|\b(?:needs?|requires?)\s+no\b|"
+    r"\bno\s+(?:\w+\s+){1,5}(?:is|are)\s+(?:needed|required|necessary)\b",
     re.I,
 )
 
@@ -1962,6 +1970,35 @@ _LIMITED = re.compile(
 def _clauses(text: str) -> list[str]:
     parts = re.split(r"(?<=[.!?;])\s+|,\s+(?=(?:but|and no|however)\b)", text or "")
     return [s for s in parts if s.strip()]
+
+
+def _content(text: str) -> set[str]:
+    """The words that carry the meaning, and the figures."""
+    text = _THOUSANDS.sub("", text.lower())
+    return {_stem(w) for w in WORD.findall(text) if w not in STOP} | set(
+        re.findall(r"\d+(?:\.\d+)*", text)
+    )
+
+
+def _keeps_the_limit(said: str, rule: str) -> bool:
+    """Whether a sentence that allows something keeps the condition or limit of the rule
+    closest to it. "Without approval" is no condition: it widens what is allowed."""
+    if _CONDITION.search(_WITHOUT.sub(" ", said)):
+        return True
+    if _WITHOUT.search(said):
+        return bool(_NOT_NEEDED.search(rule))
+    limit = _LIMIT.search(said)
+    if not limit:
+        return False
+    # What the rule lets through ("... unless they are less than 2 feet wide"), or the figure
+    # it stops at ("not taller than 16 feet"): the sentence must name the same.
+    named = _content(said[limit.start() :])
+    let_through = _EXCEPTION.search(rule)
+    if let_through:
+        return bool(named & _content(rule[let_through.end() :]))
+    figures = {w for w in named if w[0].isdigit()}
+    same_words = re.search(rf"\b{re.escape(limit.group(1))}", rule, re.I)
+    return not same_words and bool(figures & _content(rule))
 
 
 def _allows_what_is_forbidden(summary: str, passages: list) -> bool:
@@ -1973,11 +2010,13 @@ def _allows_what_is_forbidden(summary: str, passages: list) -> bool:
         for s in _clauses(p.text)
     ]
     for said in _clauses(summary):
-        if not _ALLOWS.search(said) or NEGATION.search(said) or _LIMITED.search(said):
+        if not _ALLOWS.search(said) or NEGATION.search(said):
             continue
         words = {_stem(w) for w in WORD.findall(said.lower()) if w not in STOP}
         nearest = max(lines, key=lambda line: len(words & line[0]), default=None)
-        if nearest and words & nearest[0] and NEGATION.search(nearest[1]):
+        if not nearest or not words & nearest[0] or not NEGATION.search(nearest[1]):
+            continue
+        if not _keeps_the_limit(said, nearest[1]):
             return True
     return False
 
@@ -1990,7 +2029,8 @@ def supported(summary: str, passages: list, question: str = "") -> bool:
     source = " ".join(p.text for p in passages).lower()
     # Whole numbers only: "$20" isn't in "$200", nor "5 days" in "15 days" (#711).
     figures = _THOUSANDS.sub("", source)
-    for number in re.findall(r"\d+(?:\.\d+)?", _THOUSANDS.sub("", summary)):
+    # A section number ("4.2.1") is one number.
+    for number in re.findall(r"\d+(?:\.\d+)*", _THOUSANDS.sub("", summary)):
         if not re.search(rf"(?<![\d.]){re.escape(number)}(?:\.0+)?(?!\d|\.\d)", figures):
             return False
     if _allows_what_is_forbidden(summary, passages):

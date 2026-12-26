@@ -31,7 +31,10 @@ from django.conf import settings
 from django.template.loader import render_to_string
 
 URL_RE = re.compile(r"https?://[^\s<>\"']+")
-LINK_RE = re.compile(r"(?:https?://|mailto:)[^\s<>\"']+")  # in a sentence
+# The portal's own way to stop a conversation's emails (comms.thread_people.stop_link); an
+# address a person typed stays as they typed it.
+STOP_LINK = r"mailto:[\w.-]+\+[a-km-np-z2-9]{12}@[\w.-]+\?subject=STOP\b"
+LINK_RE = re.compile(rf"{STOP_LINK}|https?://[^\s<>\"']+")  # in a sentence
 LONE_URL_RE = re.compile(r"^\s*(https?://[^\s<>\"']+)\s*$")
 SIGNATURE_RE = re.compile(r"\n-- ?\n.*\Z", re.DOTALL)
 

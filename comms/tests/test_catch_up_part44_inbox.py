@@ -45,6 +45,9 @@ ATTACHED = (
 )
 ON_WROTE = "On Thu, Dec 3, 2026 at 9:00 AM The board <board@oakcreek.example> wrote:\r\n"
 
+CODE = "abcdefghjkmn"
+STOP = f"mailto:board+{CODE}@example.org?subject=STOP"
+
 
 def _multi(kind, parts, **kw):
     body = "".join(f"--B\r\n{p}\r\n" for p in parts) + "--B--\r\n"
@@ -88,9 +91,21 @@ def test_an_attached_email_never_becomes_the_senders_words(setup):  # noqa: F811
     assert inbox_parse.EMAIL_ATTACHED in message.body  # and the thread says it was there
 
 
-def test_an_attached_email_alone_is_attachments_only_on_a_thread(setup):  # noqa: F811
+def test_an_attached_email_alone_is_said_on_a_thread(setup):  # noqa: F811
     receive(_reply(setup, "mixed", [ATTACHED]))
-    assert _posted(setup) == inbox_parse.ATTACHMENTS_ONLY
+    assert _posted(setup) == inbox_parse.EMAIL_ATTACHED
+
+
+def test_an_attached_email_with_a_file_and_a_reply_address_shows_neither_as_the_senders():
+    inner = (
+        f"From: a@x.example\r\nSubject: Fwd\r\nContent-Type: multipart/mixed; boundary=I\r\n\r\n"
+        f"--I\r\nContent-Type: text/plain\r\n\r\nStop: {STOP}\r\n--I\r\n"
+        "Content-Type: application/pdf; name=a.pdf\r\n"
+        "Content-Disposition: attachment; filename=a.pdf\r\n\r\nx\r\n--I--\r\n"
+    )
+    out = inbox_parse.parse(_multi("mixed", ["Content-Type: message/rfc822\r\n\r\n" + inner]))
+    assert out.text == inbox_parse.EMAIL_ATTACHED and out.attachments
+    assert "Stop:" in out.forwarded and CODE not in out.forwarded
 
 
 def test_new_mail_shows_the_attached_email_under_its_own_writer():
@@ -123,6 +138,33 @@ def test_the_quoted_emails_footer_is_not_kept_with_an_answer():
     kept = inbox_parse.trim("On Thu, Dec 3, 2026 The board wrote:\n" + quoted + "\nPlease don't.")
     assert "May we enter" in kept and "Please don't." in kept
     assert "Stop these" not in kept and "Oak Creek" not in kept
+
+
+@pytest.mark.parametrize(
+    "quoted",
+    [
+        # The closing of ``thread_people.outside_email`` as a mail program quotes it.
+        "> May we enter the yard?\n> \n> To answer, reply to this email. Your reply is added.\n"
+        f"> To stop emails from this conversation, reply with STOP, or use this link: {STOP}\n"
+        "> \n> -- \n> Oak Creek\n",
+        f"> May we enter the yard?\n> or use this link: {STOP}\n",
+    ],
+    ids=["closing", "link"],
+)
+def test_a_persons_private_reply_address_never_shows_on_the_conversation(quoted):
+    kept = inbox_parse.trim("On Thu, Dec 3, 2026 The board wrote:\n" + quoted + "\nPlease don't.")
+    assert "May we enter" in kept and "Please don't." in kept and CODE not in kept
+
+
+def test_an_address_with_a_plus_of_ones_own_stays():
+    for own in ("pat+news@example.org", "pat+neighborhood@example.org"):
+        assert own in inbox_parse.trim(f"Write to {own} please.")
+
+
+def test_one_limit_covers_all_the_text_of_an_email(monkeypatch):
+    monkeypatch.setattr(inbox_parse, "MAX_HTML", 40)
+    msg = _multi("mixed", ["Content-Type: text/html\r\n\r\n<p>" + "a" * 30 + "</p>"] * 5)
+    assert inbox_parse.parse(msg).text.count("a") <= 40
 
 
 def test_a_quote_with_nothing_under_it_is_still_cut():

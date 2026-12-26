@@ -1491,6 +1491,22 @@ def _canceled_later(piece: ProviderPiece, status: str) -> bool:
     return _record(piece, ProviderPieceEvent.ERROR, CANCELED)
 
 
+def _canceled_before() -> int:
+    """Letters whose cancellation was read before the portal pointed it out (0.197.0):
+    they are final, so no later read would."""
+    since = timezone.now() - datetime.timedelta(days=POLL_DAYS)
+    status = ProviderPieceEvent.objects.filter(
+        field=ProviderPieceEvent.STATUS, value=click2mail.CANCELLED
+    )
+    pointed_out = ProviderPieceEvent.objects.filter(field=ProviderPieceEvent.ERROR)
+    pieces = (
+        ProviderPiece.objects.filter(created_at__gte=since, pk__in=status.values("piece_id"))
+        .exclude(pk__in=pointed_out.values("piece_id"))
+        .exclude(provider_mailing__provider=DOCUPOST)
+    )
+    return sum(_canceled_later(piece, click2mail.CANCELLED) for piece in pieces)
+
+
 def _read_click2mail(piece: ProviderPiece) -> int:
     """A Click2Mail job's status, then its newest USPS scan (a certified
     piece: its certified tracking, with the USPS tracking number)."""
@@ -1931,6 +1947,7 @@ def poll() -> dict:
     failure = ""
     stopped: set[str] = set()
     with system_access("service status"):
+        new += _canceled_before()
         for piece in open_pieces():
             which = piece.provider_mailing.provider
             if which in stopped:
@@ -2323,14 +2340,14 @@ def uncertain_letters(mailing: Mailing) -> bool:
         )
 
 
-def all_canceled(mailing: Mailing) -> bool:
-    """The service took this mailing's letters and then canceled every one (#689)."""
+def all_canceled(mailing: Mailing, part: Mailing | None = None) -> bool:
+    """The service took this mailing's letters and then canceled every one (#689). ``part``:
+    only the letters to that mailing's homes, when ``mailing`` carried it with others."""
     with system_access("service settlement"):
-        pieces = set(
-            ProviderPiece.objects.filter(provider_mailing__mailing=mailing).values_list(
-                "pk", flat=True
-            )
-        )
+        rows = ProviderPiece.objects.filter(provider_mailing__mailing=mailing)
+        if part is not None and part.pk != mailing.pk:
+            rows = rows.filter(lot_id__in=[int(g["lot"]) for g in part.groups or []])
+        pieces = set(rows.values_list("pk", flat=True))
         canceled = ProviderPieceEvent.objects.filter(
             piece__in=pieces, field=ProviderPieceEvent.ERROR, value=CANCELED
         ).values_list("piece_id", flat=True)

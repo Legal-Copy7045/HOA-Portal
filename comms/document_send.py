@@ -208,12 +208,13 @@ def mailings_state(mailings) -> str:
             event = papermail.closing_event(mailing)
             if event is not None and event.kind == "discarded":
                 continue
-            if print_mail.all_canceled(mailing):  # nobody got it: to be sent again (#689)
+            # In a combined mailing, that one has the news (#583).
+            held = combine.holder(mailing) or mailing
+            if print_mail.all_canceled(held, mailing):  # nobody got it: to be sent again (#689)
                 continue
             if event is not None:
                 return "sent"
-            # In a combined mailing, that one has the news (#583).
-            mailing = combine.holder(mailing) or mailing
+            mailing = held
             event = papermail.closing_event(mailing)
             if event is not None and event.kind != "discarded":
                 return "sent"
@@ -235,7 +236,7 @@ def mailings_state(mailings) -> str:
 def mailed_since(kind: str, key: str, since=None) -> bool:
     """A mailing of document ``kind``/``key`` (made at or after ``since``, when
     given) that was not closed as not sent."""
-    from comms import papermail, print_mail
+    from comms import combine, papermail, print_mail
     from comms.models import Mailing
 
     with system_access("document send: mailed before"):
@@ -246,9 +247,9 @@ def mailed_since(kind: str, key: str, since=None) -> bool:
             rows = rows.filter(created_at__gte=since)
         for mailing in rows:
             event = papermail.closing_event(mailing)
-            if (event is None or event.kind != "discarded") and not print_mail.all_canceled(
-                mailing
-            ):
+            if event is not None and event.kind == "discarded":
+                continue
+            if not print_mail.all_canceled(combine.holder(mailing) or mailing, mailing):
                 return True
     return False
 
@@ -689,6 +690,10 @@ def mailing_mailed(mailing, when, by=None, sender=None) -> None:
     if doc.after_mailed is None:
         return
     lots = {int(g["lot"]) for g in (mailing.groups or []) if g.get("lot")}
+    # A letter to several people, or to an owner of several homes, names one home: the
+    # homes these people are written to about count too, also once that one has answered.
+    people = {int(p) for g in (mailing.groups or []) for p in g.get("people") or ()}
+    lots |= {lot.pk for pid, lot in (doc.people_lots or {}).items() if pid in people and lot}
     doc.after_mailed(lots, when, by or (sender if doc.names_sender else None))
 
 

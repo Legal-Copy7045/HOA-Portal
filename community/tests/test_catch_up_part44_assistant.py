@@ -49,6 +49,76 @@ def test_a_summary_never_says_more_than_the_rule(said, kept):
     assert assistant.supported(said, RULE) is kept
 
 
+@pytest.mark.parametrize(
+    ("rule", "said", "kept"),
+    [
+        (
+            "No fence may be built without approval of the committee.",
+            "You can build a fence without approval.",
+            False,
+        ),
+        (
+            "Rentals of less than 30 days are not allowed.",
+            "Rentals of less than 30 days are allowed.",
+            False,
+        ),
+        (
+            "Signs are not allowed unless they are less than 2 feet wide.",
+            "Signs less than 2 feet wide are allowed.",
+            True,
+        ),
+        (
+            "Approval is not required to plant a tree.",
+            "You can plant a tree without approval.",
+            True,
+        ),
+        (
+            "No fence may be built without approval of the committee.",
+            "You can build a fence only with approval of the committee.",
+            True,
+        ),
+        (
+            "Rentals of less than 30 days are not allowed unless the board approves.",
+            "Rentals of less than 30 days are allowed.",
+            False,
+        ),
+        (
+            "Chickens may not be kept on any lot.",
+            "Chickens may be kept on a lot if they stay on the lot.",
+            False,
+        ),
+        (
+            "No permission is needed to plant a tree.",
+            "You can plant a tree without permission.",
+            True,
+        ),
+        (
+            "Planting a tree needs no approval.",
+            "Planting a tree is allowed without approval.",
+            True,
+        ),
+        ("Section 4.2.1 Fences must be wood.", "Section 4.2.1 says fences must be wood.", True),
+        ("Section 4.2.1 Fences must be wood.", "Section 4.2.2 says fences must be wood.", False),
+    ],
+    ids=[
+        "without",
+        "less-than",
+        "unless",
+        "not-needed",
+        "only-with",
+        "exception-dropped",
+        "if-against-a-ban",
+        "no-permission-needed",
+        "needs-no-approval",
+        "section",
+        "other-section",
+    ],
+)
+def test_a_limit_or_a_section_number_is_compared_with_the_rule(rule, said, kept):
+    passage = SimpleNamespace(text=rule)
+    assert assistant.supported(said, [passage]) is kept
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     ("typed", "gone", "stays"),

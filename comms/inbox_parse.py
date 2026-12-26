@@ -43,7 +43,7 @@ MAX_DEPTH = 20  # parts inside parts
 MAX_LEFT_OUT = 50  # files over the limit, named on the email's page
 MAX_ATTACHMENTS = 20
 MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024  # in all, per email (spec: 15 MB per email)
-MAX_HTML = 2 * 1024 * 1024  # of one HTML part
+MAX_HTML = 2 * 1024 * 1024  # characters of text and HTML read, in all
 
 ATTACHMENTS_ONLY = "(attachments only)"
 EMAIL_ATTACHED = "(Another email was attached. The board can open it with the original email.)"
@@ -296,6 +296,15 @@ def _quote_start(lines: list[str]) -> int | None:
     return None
 
 
+# How ``thread_people.outside_email`` closes, and a reply address with its code, which is one
+# person's own and never shows on a conversation.
+_PORTAL_CLOSING = re.compile(
+    r"^(?:To answer, reply to this email\.|To stop emails from this )", re.I
+)
+_REPLY_CODE = re.compile(
+    r"(?:mailto:)?[\w.-]+\+[a-km-np-z2-9]{12}@[\w.-]+(?:\?subject=STOP)?", re.I
+)
+CODE_LEFT_OUT = "(reply address left out)"
 QUOTE_CONTEXT = 3  # quoted lines kept above an answer written under them
 
 
@@ -319,6 +328,8 @@ def _answers_below(lines: list[str]) -> list[str]:
             # Not the quoted email's own signature and footer ("> -- " and what follows).
             words = [q.strip(" >\t") for q in quoted]
             ends = words.index("--") if "--" in words else len(words)
+            # Nor the portal's own closing lines: they hold the person's private reply address.
+            ends = next((i for i, w in enumerate(words[:ends]) if _PORTAL_CLOSING.match(w)), ends)
             asked = [q for q, said in zip(quoted[:ends], words, strict=False) if said]
             out += ["", *asked[-QUOTE_CONTEXT:]]
             quoted = []
@@ -350,7 +361,7 @@ def trim(text: str) -> str:
             break
     trimmed = "\n".join([*lines, *answers]).strip()
     trimmed = re.sub(r"\n{3,}", "\n\n", trimmed)
-    return trimmed or text.strip()
+    return _REPLY_CODE.sub(CODE_LEFT_OUT, trimmed or text.strip())
 
 
 _FORWARD_HEAD = re.compile(
@@ -728,27 +739,29 @@ def _is_words(part) -> str:
     return ctype
 
 
-def _words(part, depth: int = 0) -> str:
+def _words(part, budget: list[int], depth: int = 0) -> str:
     """The message's own words: every text part in order (words after a photo
     placed in the message too), the first version that has any where the email
-    offers several, and nothing from an email that is attached (#688)."""
+    offers several, and nothing from an email that is attached (#688). ``budget``: how
+    many characters may still be read, shared by all the parts."""
     if depth > MAX_DEPTH:
         return ""
     if not part.is_multipart():
         kind = _is_words(part)
         if not kind:
             return ""
-        text = _decoded(part)
+        text = _decoded(part)[: max(budget[0], 0)]
+        budget[0] -= len(text)
         return clean_text(html_to_text(text) if kind == "text/html" else text).strip()
     if part.get_content_maintype() == "message":
         return ""
-    found = (_words(child, depth + 1) for child in part.get_payload()[:MAX_PARTS])
+    found = (_words(child, budget, depth + 1) for child in part.get_payload()[:MAX_PARTS])
     if part.get_content_type() == "multipart/alternative":
         return next((words for words in found if words), "")
     return "\n\n".join(words for words in found if words)
 
 
-def _attached_emails(msg) -> str:
+def _attached_emails(msg, budget: list[int]) -> str:
     """The words of the emails attached to this one, each under who it is from
     and its subject: shown with new mail in the Inbox, never as the sender's."""
     out = []
@@ -763,7 +776,7 @@ def _attached_emails(msg) -> str:
         except Exception:  # malformed headers: its words still show
             who, about = "", ""
         out.append(f"---------- Attached email ----------\nFrom: {who}\nSubject: {about}\n")
-        out.append(_words(inner[0]))
+        out.append(_words(inner[0], budget))
     return "\n".join(out).strip()
 
 
@@ -827,7 +840,8 @@ def parse(
         return out
     markup = ""
     total = 0
-    for part, _attached in _parts(msg):
+    own_files = 0  # not those inside an attached email
+    for part, attached in _parts(msg):
         if part.is_multipart():
             continue
         ctype = (part.get_content_type() or "").lower()
@@ -841,7 +855,7 @@ def parse(
             continue
         if _is_words(part):
             if ctype == "text/html":  # an attached email's links are checked too
-                markup += _decoded(part)[:MAX_HTML]
+                markup += _decoded(part)[: MAX_HTML - len(markup)]
             continue
         if disposition == "attachment" or filename or not ctype.startswith("text/"):
             if ctype.startswith("multipart/") or ctype == "message/delivery-status":
@@ -849,6 +863,7 @@ def parse(
             data = part.get_payload(decode=True) or b""
             if not data:
                 continue
+            own_files += not attached
             if len(out.attachments) >= MAX_ATTACHMENTS or total + len(data) > MAX_ATTACHMENT_BYTES:
                 out.attachments_dropped += 1
                 if len(out.left_out) < MAX_LEFT_OUT:
@@ -857,7 +872,8 @@ def parse(
             total += len(data)
             out.attachments.append(Attachment(filename or "attachment", ctype[:100], data))
     try:
-        text, others = _words(msg), _attached_emails(msg)
+        budget = [MAX_HTML]
+        text, others = _words(msg, budget), _attached_emails(msg, budget)
     except Exception:  # a structure Python's parser can't walk: what a person sees is the original
         text, others = "", ""
     if markup:
@@ -869,11 +885,14 @@ def parse(
     out.forwarded = forwarded_text(text, out.subject)
     if others:  # new mail that sends another email on as an attachment
         out.forwarded = f"{out.forwarded or trim(text)}\n\n{others}"
-    out.forwarded = out.forwarded[:MAX_TEXT].strip()
+    # Staff may file it on a conversation: no private reply address there either.
+    out.forwarded = _REPLY_CODE.sub(CODE_LEFT_OUT, out.forwarded)[:MAX_TEXT].strip()
     text = trim(text)[:MAX_TEXT].strip()
     if text and others:
         text = f"{text}\n\n{EMAIL_ATTACHED}"
-    if not text and (out.attachments or out.attachments_dropped or others):
+    if not text and others and not own_files:
+        text = EMAIL_ATTACHED
+    if not text and (out.attachments or out.attachments_dropped):
         text = ATTACHMENTS_ONLY
     out.text = text
     return out
