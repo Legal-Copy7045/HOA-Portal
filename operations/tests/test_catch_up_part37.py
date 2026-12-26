@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime
 from datetime import time
+from unittest import mock
 
 import pytest
 from django.urls import reverse
@@ -14,6 +15,7 @@ from community.services import set_rule
 from core import batch_decisions
 from core.policy import SYSTEM
 from core.scoping import system_access
+from operations import tasks
 from operations import vendor_onboarding as vo
 from operations import volunteer_calls as calls
 from operations import volunteer_shifts as shifts
@@ -101,6 +103,12 @@ def _day(fixed_day):
     return fixed_day
 
 
+def _worker():
+    """The email is a job made with the change (#622): run as the worker would."""
+    job = tasks.send_volunteer_replaced
+    return mock.patch.object(job, "defer", side_effect=lambda **kw: job(None, **kw))
+
+
 def _hold(user):
     type(user).objects.filter(pk=user.pk).update(is_active=False)
 
@@ -120,7 +128,7 @@ def test_taking_a_shift_place_over_is_audited_and_told(
     shifts.join(shift, actor=owner)
     _hold(owner)
     mailoutbox.clear()
-    with django_capture_on_commit_callbacks(execute=True):
+    with _worker(), django_capture_on_commit_callbacks(execute=True):
         shifts.join(shift, actor=neighbor)
     event = AuditEvent.objects.get(action="volunteer.shift_place_ended")
     assert event.actor_id == neighbor.pk
@@ -142,7 +150,7 @@ def test_a_yes_taken_over_is_audited_told_and_no_answer_of_theirs(
     calls.answer(call, come=True, actor=owner)
     _hold(owner)
     mailoutbox.clear()
-    with django_capture_on_commit_callbacks(execute=True):
+    with _worker(), django_capture_on_commit_callbacks(execute=True):
         calls.answer(call, come=True, actor=neighbor)
     assert AuditEvent.objects.filter(action="volunteer.call_answer_ended").count() == 1
     (message,) = [m for m in mailoutbox if owner.email in m.to + m.bcc]

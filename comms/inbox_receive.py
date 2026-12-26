@@ -14,6 +14,7 @@ audit carry ids, counts and keyed hashes only.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import hashlib
 import logging
@@ -90,6 +91,18 @@ def _store(field, name: str, data: bytes) -> None:
         field.save(name, ContentFile(data), save=False)
     except Exception as exc:
         raise StorageDown(type(exc).__name__) from exc
+
+
+@dataclasses.dataclass
+class Converted:
+    """Seconds one check of the mailbox has spent converting photos."""
+
+    seconds: float = 0.0
+
+    def must_wait(self, parsed: Parsed) -> bool:
+        """This email's photos are for the next check: nothing is lost, and
+        many emails of slow photos never add up in one."""
+        return self.seconds >= CONVERT_SECONDS and any(_to_convert(i) for i in parsed.attachments)
 
 
 def _to_convert(item) -> bool:
@@ -175,8 +188,10 @@ def store(
     *,
     mailbox_uid: str = "",
     now=None,
+    converted: Converted | None = None,
 ) -> tuple[InboundEmail | None, bool]:
     """Keep one email (``route`` and ``match`` from comms.inbox_match).
+    ``converted`` counts the time its photos took, for the whole check.
     Returns (email, new): ``new`` False when the same message was already
     kept (recognized by its Message-ID). Never raises for the email's content."""
     now = now or timezone.now()
@@ -268,7 +283,10 @@ def store(
                     began = time.monotonic()
                     attachment = _scan_attachment(email, item, convert=converting < CONVERT_SECONDS)
                     if _to_convert(item):
-                        converting += time.monotonic() - began
+                        took = time.monotonic() - began
+                        converting += took
+                        if converted is not None:
+                            converted.seconds += took
                     if attachment.file:
                         written.append(attachment.file.name)
                 if message is not None:
@@ -332,7 +350,8 @@ def staff_hold_reason(email: InboundEmail, person) -> str:
     ``several_senders`` (more than one From), ``unknown_sender`` (an address
     not known for them: a look-alike, a forwarded copy, a display-name
     trick), ``shared_address`` (known for them, but shared with someone else
-    or not their own login address), else ``rate_limit``."""
+    or not their own login address), ``appeal_notice`` (a reply to the notice of an appeal,
+    which only the board got: ``inbox_match.to_the_board_alone``), else ``rate_limit``."""
     from comms import inbox_match
     from comms.inbox_parse import SEVERAL_SENDERS
 
@@ -343,6 +362,8 @@ def staff_hold_reason(email: InboundEmail, person) -> str:
         return "unknown_sender"
     if not inbox_match.own_staff_address(address, person):
         return "shared_address"
+    if inbox_match.to_the_board_alone(email.outgoing):
+        return "appeal_notice"
     return "rate_limit"
 
 

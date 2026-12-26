@@ -316,7 +316,7 @@ def _text(checkout: PendingCheckout, about: str, *, key: str) -> None:
         user_ids = {checkout.user_id}
     elif checkout.pay_code_id and checkout.account_id == current_account_id(checkout.lot_id):
         user_ids = texts.owner_logins(checkout.lot_id, checkout.account_id)
-    texts.payment_event(about, user_ids=user_ids, key=key)
+    texts.payment_event(about, user_ids=user_ids, key=key, account_id=checkout.account_id)
 
 
 @internal("bank payment emails")

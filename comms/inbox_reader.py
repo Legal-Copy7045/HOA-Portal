@@ -314,13 +314,23 @@ def poll(*, factory=None, now=None) -> dict:
             topics = None
             to_move: list[int] = []
             stopped = ""
+            converted = inbox_receive.Converted()
             for uid in box.new_uids(state.last_uid):
                 counts["read"] += 1
                 size = box.size(uid)
                 large = size > MAX_MESSAGE_BYTES
                 raw = box.fetch(uid, headers_only=large)
                 try:
-                    outcome = _one(raw, uid, cfg, large=large, now=now, topics=topics, state=state)
+                    outcome = _one(
+                        raw,
+                        uid,
+                        cfg,
+                        large=large,
+                        now=now,
+                        topics=topics,
+                        state=state,
+                        converted=converted,
+                    )
                 except (StorageDown, OperationalError, InterfaceError) as exc:
                     # The portal's own storage or database, not the message:
                     # stop here, so the next read starts with this one.
@@ -335,6 +345,9 @@ def poll(*, factory=None, now=None) -> dict:
                     # the error's type is logged (no address, subject or text).
                     logger.warning("inbox.message_failed", extra={"exc_type": type(exc).__name__})
                     outcome = {"count": "failed"}
+                if outcome["count"] == "later":  # the next read starts with this one
+                    counts["read"] -= 1
+                    break
                 topics = outcome.get("topics", topics)
                 counts[outcome["count"]] += 1
                 counts["imported"] += 1 if outcome.get("imported") else 0
@@ -371,7 +384,9 @@ def poll(*, factory=None, now=None) -> dict:
     return {"state": "ok", **counts}
 
 
-def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) -> dict:
+def _one(
+    raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state, converted=None
+) -> dict:
     """What to do with one message: (count key, whether to move it)."""
     if not raw or _spam(raw):
         return {"count": "skipped"}
@@ -392,6 +407,8 @@ def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) 
         route = inbox_match.classify(parsed, topics=topics)
     if route.skip:
         return {"count": "skipped", "topics": topics}
+    if converted is not None and converted.must_wait(parsed):
+        return {"count": "later"}
     match = inbox_match.match(parsed, route, now=now)
     if parsed.forwarded and match.hold in (InboxHold.TOPIC, InboxHold.OTHER):
         # D-EMAIL-DOC: new mail that sends another email on is kept whole, so
@@ -399,7 +416,13 @@ def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) 
         # to a thread is still cut to its new words.
         parsed.text = parsed.forwarded
     email, new = inbox_receive.store(
-        parsed, raw, route, match, mailbox_uid=f"{state.uid_validity}:{uid}", now=now
+        parsed,
+        raw,
+        route,
+        match,
+        mailbox_uid=f"{state.uid_validity}:{uid}",
+        now=now,
+        converted=converted,
     )
     if not new:
         return {"count": "duplicates", "move": True, "topics": topics}

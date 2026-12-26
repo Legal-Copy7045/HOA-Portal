@@ -109,6 +109,7 @@ def send_decision_email(decision_id: int) -> int:
                 "address_hash", flat=True
             )
         )
+        covered = notice is not None and approval_notice.covered_earlier(decision)
     letters = approval_notice.Letters(req, decision) if notice is not None else None
     sent, failed = 0, None
     seen: set[str] = set()
@@ -132,8 +133,9 @@ def send_decision_email(decision_id: int) -> int:
                     failed = exc
                 continue
             message = EmailMessage(subject, body, None, [address])
-            # Owner 2026-12-12: the link's button says what it is for.
-            message.portal_buttons = {ack_link(req): ACK_BUTTON}
+            if not covered:
+                # Owner 2026-12-12: the link's button says what it is for.
+                message.portal_buttons = {ack_link(req): ACK_BUTTON}
             if data is not None:
                 message.attach(
                     approval_notice.letter_filename(req, decision), data, "application/pdf"
@@ -301,6 +303,7 @@ def decision_email(
 
     with system_access("ARC decision email: approval wording"):
         notice = approval_notice.notice_for(decision)
+        covered = notice is not None and approval_notice.covered_earlier(decision)
     # D-ARC-APPEAL (owner 2026-12-12): only a denial or an approval with
     # conditions may be appealed; a plain approval never mentions an appeal.
     inside = _letter_holds(decision)
@@ -311,27 +314,40 @@ def decision_email(
         # wording on the request's page (sign-in needed, no one-click link).
         # Owner 2026-12-12: "What to do" starts with the acknowledgment, and
         # the button reads Acknowledge Approval (send_decision_email names it).
-        todo = ACK_STEP.get(decision.outcome, f"Acknowledge the approval. {todo}")
-        if waits:
-            todo = f"Acknowledge the approval. {PERMIT_CHECK_STEP}"
+        # ``covered``: an earlier approval with the same wording was already
+        # acknowledged, so this one asks for nothing, as its letter
+        # (approval_notice.covered_earlier).
+        if not covered:
+            todo = ACK_STEP.get(decision.outcome, f"Acknowledge the approval. {todo}")
+            if waits:
+                todo = f"Acknowledge the approval. {PERMIT_CHECK_STEP}"
         if decision.is_appeal and decision.outcome == ArcState.APPROVED_WITH_CONDITIONS:
             from arc.services import APPEAL_FINAL
 
             todo = f"{todo} {APPEAL_FINAL}"
         body = (
             f"{happened}\n\nOutcome: {outcome}.\n\nWhat to do: {todo}\n\n"
-            "Please acknowledge this approval: sign in, read \u201cAbout this approval\u201d "
-            f"on the request's page, check \u201c{approval_notice.CHECKBOX}\u201d and press "
-            f"{ACK_BUTTON}:\n{ack_link(req)}\n\n"
-            f"{approval_notice.HEADING}\n\n{notice.text}\n\n"
+            + (
+                "Your home already acknowledged this approval's wording: there is nothing more "
+                f"to acknowledge. The request's page:\n{link}\n\n"
+                if covered
+                else "Please acknowledge this approval: sign in, read \u201cAbout this "
+                f"approval\u201d on the request's page, check \u201c{approval_notice.CHECKBOX}"
+                f"\u201d and press {ACK_BUTTON}:\n{ack_link(req)}\n\n"
+            )
+            + f"{approval_notice.HEADING}\n\n{notice.text}\n\n"
             + (
                 f"The decision letter is attached (PDF){inside_colon}. "
                 if attached
                 else f"The decision letter{inside_paren} is on the request's page. "
             )
-            + "Until someone from your home acknowledges the approval, we will remind you now "
-            f"and then, {approval_notice.MAX_REMINDERS} times at most.\n\n-- \n{settings.SITE_NAME}"
-        )
+            + (
+                ""
+                if covered
+                else "Until someone from your home acknowledges the approval, we will remind you "
+                f"now and then, {approval_notice.MAX_REMINDERS} times at most."
+            )
+        ).rstrip() + f"\n\n-- \n{settings.SITE_NAME}"
         return subject[:200], body
     if decision.outcome == ArcState.DENIED and not decision.is_appeal:
         return subject[:200], _denial_body(decision, req, happened)
@@ -384,6 +400,7 @@ def unsent_for(req, user) -> dict:
 
     from django.utils import timezone
 
+    from arc import approval_notice
     from arc.models import ArcState
     from comms import bounces
     from comms.models import OutgoingEmail
@@ -406,7 +423,12 @@ def unsent_for(req, user) -> dict:
             # A denial also goes to the home's other owners: the applicant
             # still needs their own email or the letter, whoever else got one.
             own = {bounces.address_hash(a) for pid, a in recipients if pid == req.applicant_id}
-            if any(pid in (None, req.applicant_id) or h in own for pid, h in rows):
+            # A receipt that names nobody at another owner's address is theirs.
+            others = {bounces.address_hash(a) for pid, a in recipients} - own
+            if any(
+                pid == req.applicant_id or h in own or (pid is None and h not in others)
+                for pid, h in rows
+            ):
                 continue
             missed = notice is None and not own
             if missed or not recipients:
@@ -414,7 +436,10 @@ def unsent_for(req, user) -> dict:
                     "label": "Not emailed",
                     "tone": "neutral",
                     "text": (
-                        "no email goes out, because the owners of the home get official "
+                        "no email goes out, because the home was sold while the request was in "
+                        "review or since."
+                        if notice is not None and approval_notice.sold(req, d)
+                        else "no email goes out, because the owners of the home get official "
                         "notices on paper. Mail the letter once: it waits in My items for "
                         "whoever sends Paper mail (or use Send by paper mail here)."
                         if notice is not None

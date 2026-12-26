@@ -273,26 +273,36 @@ def _imported(conn, source, new, seen, skipped, actor, request) -> dict:
 # --- Statement balance from the feed -------------------------------------------------------
 
 
-def closing_cents(balance) -> int:
-    """The balance at the end of its date. A statement's is one already; the
-    feed's was read during the day, so the lines of that day which came after it
-    are added (a line is stored with the balance that has it), also from a
-    statement file: the feed's own copy of such a line is then left out."""
-    if balance.source not in (BankTransactionSource.SIMPLEFIN, BankTransactionSource.STRIPE_FA):
-        return balance.balance_cents
+FEEDS = (BankTransactionSource.SIMPLEFIN, BankTransactionSource.STRIPE_FA)
+
+
+MAX_CHOICES = 32
+
+
+def closing_choices(balance) -> tuple[int, ...]:
+    """What the balance may have been at the end of its date. A statement's is one
+    already; the feed's was read during the day, so the lines of that day which the feed
+    brought after it are added (a line is stored with the balance that has it). Of a line
+    that only a statement file brought later nobody can say from this balance whether it
+    had it (the feed's own copy is left out): then one answer without it and one with it, and
+    of several such lines one for each part of them that may have been in it."""
+    if balance.source not in FEEDS:
+        return (balance.balance_cents,)
     that_day = BankTransaction.objects.filter(
         connection_id=balance.connection_id, posted_on=balance.as_of
     ).exclude(source=BankTransactionSource.ENTERED)
     read_at = balance.recorded_at
     came = Counter()  # after the balance was read, and still here
+    by_file = Counter()  # those of them a statement file brought
     here = defaultdict(list)  # in the account when it was read: when each came
     voided_since, voided_before = Counter(), defaultdict(list)
-    for cents, text, check, at, voided in that_day.values_list(
-        "amount_cents", "description", "check_number", "imported_at", "void__voided_at"
+    for cents, text, check, at, voided, source in that_day.values_list(
+        "amount_cents", "description", "check_number", "imported_at", "void__voided_at", "source"
     ):
         key = (cents, text.casefold(), check)
         if at > read_at:
             came[key] += voided is None
+            by_file[key] += voided is None and source not in FEEDS
         elif voided is None:
             here[key].append(at)
         elif voided > read_at:
@@ -308,33 +318,77 @@ def closing_cents(balance) -> int:
         put_back = sum(at > min(voids) for at in here[key])
         again[key] += max(len(voids) - put_back, 0)
     later = came - again
-    return balance.balance_cents + sum(cents for cents, _text, _check in later.elements())
+    unsure = later & by_file
+    least = balance.balance_cents + _total(later - unsure)
+    some = any(cents for cents, _text, _check in unsure)  # two may cancel out: still unsure
+    return _with_some(least, unsure) if some else (least,)
+
+
+def _with_some(least: int, unsure: Counter) -> tuple[int, ...]:
+    """``least`` with none, any and all of the ``unsure`` lines: those two alone when there
+    are more than ``MAX_CHOICES`` ways, as any figure would fit one then."""
+    ways = {least}
+    for cents, _text, _check in unsure.elements():
+        ways |= {way + cents for way in ways}
+        if len(ways) > MAX_CHOICES:
+            return (least, least + _total(unsure))
+    last = least + _total(unsure)
+    return (least, *sorted(ways - {least, last}), last)
+
+
+def _total(lines: Counter) -> int:
+    return sum(cents for cents, _text, _check in lines.elements())
+
+
+def closing_cents(balance) -> int | None:
+    """The balance at the end of its date. Where the balance itself can't say
+    (``closing_choices``) the bank's next one does (owner, #595): less the lines between,
+    it is one of them. None while there is no next one, or when it fits neither."""
+    choices = closing_choices(balance)
+    if len(choices) == 1:
+        return choices[0]
+    after = (
+        live_balances()
+        .filter(connection_id=balance.connection_id, as_of__gt=balance.as_of)
+        .order_by("as_of", "-id")
+        .first()
+    )
+    closing = closing_cents(after) if after else None
+    if closing is None:
+        return None
+    worked_out = closing - _moved(balance.connection_id, balance.as_of, after.as_of)
+    return worked_out if worked_out in choices else None
+
+
+def _moved(connection_id: int, after: datetime.date, through: datetime.date) -> int:
+    lines = live_lines().filter(
+        connection_id=connection_id, posted_on__gt=after, posted_on__lte=through
+    )
+    return lines.aggregate(t=Sum("amount_cents"))["t"] or 0
 
 
 def feed_balance(conn: BankConnection, on: datetime.date) -> int | None:
     """The account's balance at the end of ``on``, worked out from the nearest
     balance the bank reported and the lines between; None when unknown."""
+    return balance_on(conn, on)[0]
+
+
+def balance_on(conn: BankConnection, on: datetime.date) -> tuple[int | None, bool]:
+    """``feed_balance``, and whether it is only unknown because nobody can say yet if the
+    bank's balance had a line that came from a statement file (``closing_cents``)."""
     after = live_balances().filter(connection=conn, as_of__gte=on).order_by("as_of", "-id").first()
     if after is not None:
-        moved = (
-            live_lines()
-            .filter(connection=conn, posted_on__gt=on, posted_on__lte=after.as_of)
-            .aggregate(t=Sum("amount_cents"))["t"]
-            or 0
+        closing = closing_cents(after)
+        return (
+            (None, True) if closing is None else (closing - _moved(conn.pk, on, after.as_of), False)
         )
-        return closing_cents(after) - moved
     before = live_balances().filter(connection=conn, as_of__lt=on).order_by("-as_of", "-id")
     before = before.first()
     synced = conn.last_synced_at and timezone.localdate(conn.last_synced_at) >= on
     if before is None or not synced:
-        return None
-    moved = (
-        live_lines()
-        .filter(connection=conn, posted_on__gt=before.as_of, posted_on__lte=on)
-        .aggregate(t=Sum("amount_cents"))["t"]
-        or 0
-    )
-    return closing_cents(before) + moved
+        return None, False
+    closing = closing_cents(before)
+    return (None, True) if closing is None else (closing + _moved(conn.pk, before.as_of, on), False)
 
 
 # --- For the online-payments reconciliation (payments.sync) --------------------------------

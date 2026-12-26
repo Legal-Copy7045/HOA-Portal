@@ -32,6 +32,11 @@ cd "$APP_DIR"
 [ -f .env ] || { echo "No .env in $APP_DIR." >&2; exit 1; }
 command -v python3 >/dev/null || { echo "python3 is needed (apt-get install python3)." >&2; exit 1; }
 
+# One send at a time: a second would delete the first one's temporary database (#619).
+send_lock="$(root_lock_file test-copy "$APP_DIR")" || exit 1
+exec 7<"$send_lock"
+flock -n 7 || { echo "Refusing: a masked copy is being sent already; try again when it is done." >&2; exit 1; }
+
 BACKUP_ROOT="${HOA_BACKUP_DIR:-/var/backups/hoa-portal}"
 KEY_FILE="${HOA_BACKUP_KEY:-/root/hoa-backup.key}"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)

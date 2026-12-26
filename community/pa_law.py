@@ -1780,7 +1780,7 @@ GUIDES["statements.paper_frequency"] = Guide(
 )
 GUIDES["texts.dues_reminder_days"] = Guide(
     BOARD,
-    "Not covered by the Act. A courtesy to owners who asked for it, never a notice of a "
+    "Not covered by the Act. A courtesy to those who asked for it, never a notice of a "
     "balance owed; official notices still go by email or mail.",
     "3 days before the due day; 0 sends none.",
 )

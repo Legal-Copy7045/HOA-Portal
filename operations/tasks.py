@@ -52,6 +52,28 @@ def volunteer_reminders(context=None, timestamp: int = 0) -> int:
     return send_reminders(again=_again(context))
 
 
+# Someone may still set out: tried again within minutes, for about two hours.
+REPLACED_RETRY = RetryStrategy(max_attempts=5, linear_wait=720, retry_exceptions={MailNotSent})
+
+
+@app.task(queue="email", retry=REPLACED_RETRY, pass_context=True)
+def send_volunteer_replaced(context, kind: str, record_id: int, person_id: int) -> None:
+    """Tell a volunteer whose login is on hold that someone else has their place."""
+    from core.email import mail_tried
+    from operations import volunteer_calls, volunteer_shifts
+    from operations.volunteering_models import VolunteerCall, VolunteerShift
+
+    module, model = {
+        "call": (volunteer_calls, VolunteerCall),
+        "shift": (volunteer_shifts, VolunteerShift),
+    }[kind]
+    record = model.objects.select_related("activity").get(pk=record_id)
+    with mail_tried(again=_again(context)) as tried:
+        module._tell_replaced(record, person_id)
+    if tried.lost:
+        raise MailNotSent("a replaced volunteer could not be emailed")
+
+
 @schedule.local("33 8 * * *")  # community time
 @app.task(queue="email", queueing_lock="inspection_reminders")
 def inspection_reminders(timestamp: int) -> int:

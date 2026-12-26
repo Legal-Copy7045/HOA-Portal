@@ -77,6 +77,7 @@ WORDS = {
     "read_governing_documents": "Reading the governing documents for the Setup guide",
     "arc_deemed_approvals": "Architectural review deadlines",
     "compliance_reminders": "Recurring deadline reminders",
+    "send_volunteer_replaced": "Telling a volunteer that someone else has their turn",
     "volunteer_reminders": "Volunteer turn reminders and gap alerts",
     "inspection_reminders": "Inspection reminders",
     "rain_watch": "Rain watch (after-storm inspections)",

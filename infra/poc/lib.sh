@@ -79,13 +79,30 @@ env_write_ok() {
   return 1
 }
 
+# root_lock_file <name> <path>: the lock file for <name> about <path>, in a folder only root
+# can open. A lock on the portal's own folder could be held by any local account that may
+# read it, which would keep updates and settings changes waiting. Run without root (tests),
+# it is that folder itself.
+root_lock_file() {
+  local dir="${HOA_LOCK_DIR:-/run/hoa-portal-locks}" key file
+  if [ "$EUID" -ne 0 ]; then printf '%s' "$2"; return 0; fi
+  if [ -L "$dir" ] || ! mkdir -p "$dir" || ! chown 0:0 "$dir" || ! chmod 700 "$dir"; then
+    echo "The lock folder $dir could not be made." >&2
+    return 1
+  fi
+  key="$(readlink -f "$2" | sha256sum | cut -c1-16)"
+  file="$dir/$1-$key"
+  [ -e "$file" ] || (umask 077; : >>"$file") || return 1
+  printf '%s' "$file"
+}
+
 # env_locked <function> <file> [...]: the function while no other script rewrites the
-# same .env, so neither loses the other's keys. The lock is on the file's folder (the
-# file itself is replaced) and goes with this process.
+# same .env, so neither loses the other's keys. The lock goes with this process.
 env_locked() {
-  local fn="$1" fd rc=0
+  local fn="$1" fd rc=0 file
   shift
-  exec {fd}<"$(dirname "$1")" || return 1
+  file="$(root_lock_file settings "$(dirname "$1")")" || return 1
+  exec {fd}<"$file" || return 1
   if flock -w "${ENV_LOCK_SECONDS:-60}" "$fd"; then
     "$fn" "$@" || rc=$?
   else
@@ -640,12 +657,17 @@ running_commit() {
 
 # keep_running_version: for a script that only recreates web and worker. Compose
 # gives them APP_VERSION from its own environment: the version they already say,
-# as their image does not change. A web that doesn't answer names none, and the
-# checkout may be ahead of the image: nothing is claimed then, nor for "dev", which is
-# no commit.
+# as their image does not change. A web that doesn't answer (Docker was just restarted)
+# is asked through its container's own settings (#592). The checkout may be ahead of the
+# image: nothing is claimed when neither says, nor for "dev", which is no commit.
 keep_running_version() {
-  local now
+  local now box
   now="$(running_commit)"
+  if [ "${#now}" -lt 7 ]; then
+    box="$( ("${COMPOSE[@]}" ps -aq web 2>/dev/null || true) | head -1)"
+    now="$( (docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "${box:-none}" \
+      2>/dev/null || true) | sed -n 's/^APP_VERSION=//p' | head -1 | LC_ALL=C grep -xE '[0-9a-f]{7,40}' || true)"
+  fi
   [ "${#now}" -lt 7 ] || export APP_VERSION="$now"
 }
 

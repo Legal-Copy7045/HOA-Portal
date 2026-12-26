@@ -152,6 +152,13 @@ def next_line(meeting, current: Step | None, *, approval, publication, notice_by
         return ""
     key = current.key
     if key == "notice":
+        if timezone.now() >= meeting.starts_at:
+            return "Mark the meeting held, then upload its minutes"
+        if notice_by and notice_by < timezone.localdate():  # #698: never a day already past
+            return (
+                f"The last day to send owners the notice was {_day_date(notice_by)}: move the "
+                "meeting to a later date, or send it now if the matter can't wait"
+            )
         return (
             f"Send the notice to owners by {_day_date(notice_by)}"
             if notice_by

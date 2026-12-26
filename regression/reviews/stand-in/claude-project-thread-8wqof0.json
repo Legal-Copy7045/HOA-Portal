@@ -1,0 +1,76 @@
+{
+ "branch": "claude/project-thread-8wqof0",
+ "reviewed_commit": "be0684fa306cbfa4837c0058c5a1a851381332fd",
+ "reviewed_at": "2026-12-26 11:58 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Two statement-file lines that cancel out are treated as certain, so a bank balance that had only one of them is taken as the day's closing balance",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 323,
+   "outcome": "fixed",
+   "note": "Any unsure line counts, also when two cancel out (tested)."
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "An answer given on a neighbor's old page or old paper form is recorded for the changed project",
+   "file": "arc/signoffs.py",
+   "line": 806,
+   "outcome": "fixed",
+   "history": [
+    "fixed: The answer page carries its round and an old one is refused (tested); paper forms are in #773."
+   ],
+   "note": "The answer page carries its round; an old one is refused, also after another mistake on it (tested). Paper forms are in #773."
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The Cloudflare rollback stops with a traceback and never restores DNS when the saved tunnel is gone",
+   "file": "infra/cloudflare/apply.py",
+   "line": 1354,
+   "outcome": "fixed",
+   "note": "A deleted tunnel is named and DNS still goes back (tested)."
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Adding a home to a request takes the request's row before the lock an answer takes first, so the two can deadlock",
+   "file": "arc/signoffs.py",
+   "line": 287,
+   "outcome": "fixed",
+   "note": "The answers' lock comes first there too."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Two unsure days in a row can each fit a different balance for the same day, so a missing amount is not reported yet",
+   "file": "ledger/anomalies.py",
+   "line": 752,
+   "outcome": "fixed",
+   "note": "What fits the day before goes on to the next day (tested)."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The bank balance check works out closing balances for the account's whole history",
+   "file": "ledger/anomalies.py",
+   "line": 753,
+   "outcome": "fixed",
+   "note": "Only the days looked at are worked out."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "medium",
+   "title": "An upload or a change of affected homes takes the request's row before the lock an answer takes first, so two people saving at once can deadlock",
+   "file": "arc/services.py",
+   "line": 1363,
+   "outcome": "fixed",
+   "note": "They take the answers' lock first too (tested)."
+  }
+ ]
+}

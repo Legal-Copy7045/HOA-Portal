@@ -2,7 +2,8 @@
 {% load portal %}
 {% block title %}People · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>People</h1><p class="subtitle">Everyone on the register: owners, contacts and tenants, and anyone with a board, committee or staff role. A person can exist before they have a login.</p></div></div>
+  <div class="page-head"><div><h1>People</h1><p class="subtitle">Everyone on the register: owners, contacts and tenants, and anyone with a board, committee or staff role. A person can exist before they have a login.</p></div>
+    <div class="actions"><a class="btn" href="#add-person" data-testid="to-add-person">{% icon "plus" %} Add a person</a></div></div>
   {# Owner 2026-12-02: People is a tab of Homes and owners too. #}
   <nav class="subnav" aria-label="Views" data-testid="people-tabs">
     {% if user|can:"lot.view_all" %}<a href="{% url 'lot_list' %}#results">Homes</a>{% endif %}

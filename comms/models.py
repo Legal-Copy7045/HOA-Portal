@@ -418,10 +418,17 @@ class TextMessage(models.Model):
     ``comms.texts``). Holds what it is about, never the number or the words;
     one per login and ``key``, sent at most once."""
 
+    # Its own login only (``OwnLoginQuerySet``), also when it is about an account.
+    scope_lot_path, scope_person_path = None, "user__person"
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
     kind = models.CharField(max_length=20)
     about = models.CharField(max_length=40)
     key = models.CharField(max_length=80)
+    # The ownership account a payment text is about.
+    account = models.ForeignKey(
+        "community.Account", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
     due_on = models.DateField(null=True, blank=True)
     state = models.CharField(
         max_length=10, choices=TextState.choices, default=TextState.QUEUED, db_index=True

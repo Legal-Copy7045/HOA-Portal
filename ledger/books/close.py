@@ -414,33 +414,63 @@ def enter_balance(connection, *, as_of: datetime.date, balance_cents: int, actor
 # --- Matching into a closed month ----------------------------------------------------------------
 
 
-def refuse_match_into_closed(line, item_on, *, error=ValueError) -> None:
+def refuse_match_into_closed(line, item_on, *, returned: int = 0, error=ValueError) -> None:
     """A match decides which bank account holds an item: once a month is
-    closed, its items stay in the account they were in (D70)."""
+    closed, its items stay in the account they were in (D70). ``returned``: the entry of a
+    returned payment, which is where its deposit is until it has a match of its own."""
     p = funds.primary()
-    if p is None or line.connection_id == p.connection_id:
+    here = _returned_in(returned) if returned else p and p.connection_id
+    if here is None or line.connection_id == here:
         if periods.is_closed(line.posted_on):
             raise error("This bank line is in a closed month.")
         return
     if periods.is_closed(item_on) or periods.is_closed(line.posted_on):
         raise error(
-            "That item is in a closed month: it stays in the primary account. Post a "
+            f"That item is in a closed month: it stays in {'its' if returned else 'the primary'} "
+            "account. Post a "
             "correction in the open month instead."
         )
 
 
 def undo_moves_closed_item(match) -> bool:
-    """Undoing a match puts its item back in the primary account. An item of a
-    closed month would move there after its reports were closed (D70)."""
+    """Undoing a match puts its item back in the primary account (a returned
+    payment: where its deposit is). An item of a closed month would move there
+    after its reports were closed (D70)."""
     from ledger.bankfeeds.matching import item_date
 
-    p = funds.primary()
-    if p is None or match.transaction.connection_id == p.connection_id:
-        return False
-    if funds.setup_for(match.transaction.connection_id) is None:
-        return False  # an account not in the books: the item is in the primary one already
+    if match.kind == "returned":
+        if not _returned_moves(match.object_id):
+            return False
+    else:
+        p = funds.primary()
+        if p is None or match.transaction.connection_id == p.connection_id:
+            return False
+        if funds.setup_for(match.transaction.connection_id) is None:
+            return False  # not in the books: the item is in the primary one already
     on = item_date(match.kind, match.object_id)
     return on is not None and periods.is_closed(on)
+
+
+def _returned_in(entry_id: int) -> int | None:
+    from ledger.books.journal import cash_locator
+    from ledger.models import LedgerEntry
+
+    with system_access("bank matching: where a returned payment is"):
+        entry = LedgerEntry.objects.get(pk=entry_id)
+    return cash_locator().entry_connection(entry)
+
+
+def _returned_moves(entry_id: int) -> bool:
+    """Whether a returned payment is in another account without its own match."""
+    from ledger.books.journal import cash_locator
+    from ledger.models import LedgerEntry
+
+    with system_access("bank matching: where a returned payment is"):
+        entry = LedgerEntry.objects.get(pk=entry_id)
+    locate = cash_locator()
+    now = locate.entry_connection(entry)
+    locate.matched.pop(("returned", entry_id), None)
+    return locate.entry_connection(entry) != now
 
 
 # --- The month checks ---------------------------------------------------------------------------
@@ -603,7 +633,11 @@ def _reconciliation_checks(end: datetime.date) -> tuple[Check, Check, list]:
                 Item(
                     f"account:{setup.connection_id}",
                     f"{setup.connection.label}: enter the balance on {end:%B %-d, %Y}",
-                    "No balance from the feed or a statement file for that day.",
+                    "A statement file brought a line after the bank feed read the balance, and "
+                    "it isn't sure whether that balance includes it. The bank's next balance "
+                    "can settle it, or enter the one on the statement."
+                    if r.bank_unsure
+                    else "No balance from the feed or a statement file for that day.",
                     obj=setup,
                     explainable=False,
                 )

@@ -675,6 +675,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "weather": TEXT,
         "checklist": JSON_TEXT,
         "places": K,
+        "place_ids": K,
         "answers": JSON_TEXT,
         "rating": K,
         "summary": TEXT,

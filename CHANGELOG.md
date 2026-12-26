@@ -11,6 +11,43 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.195.0 — 2026-12-26
+
+Emails about an architectural request after a sale reach only the owners it concerns, a bank reconciliation says when it can't be sure of a balance, and owners are told of their right to reject a budget.
+
+- Action needed: After installing, a month whose reconciliation says it is not sure whether the bank's balance includes a line can't be closed until the bank's next balance arrives. To close it sooner, enter the balance from the bank statement.
+
+### Added
+
+- The notice of an adopted budget names the owners' right to reject it, with the last day and the vote it takes (68 Pa.C.S. § 5303(b)). A notice sent again after that day leaves it out.
+- For 30 days after the board approves a capital project, its page reminds the board to tell every owner, with a link to write the announcement.
+- Board agenda, Invoices, People, Reserve plan, Vendors, Tasks and Recurring deadlines have their "Add" button at the top of the page.
+
+### Changed
+
+- When a statement file brings a line for the same day as the bank's balance, the bank's next balance settles whether it was included. Until then the reconciliation says it is not sure instead of guessing.
+- A returned payment stays in the bank account that holds its deposit until it is matched itself.
+- Recording a payment of an invoice has no method picked beforehand, and the page confirms the amount recorded.
+- An urgent text to a number that two owners share goes out while one of them still gets urgent texts.
+- A meeting whose last day to send the notice has passed says so and what to do.
+
+### Fixed
+
+- A neighbor's answer to an architectural request counts only for the round it was given in, and two answers in the same moment are taken one after the other.
+- A neighbor who answers on a page opened before the project was changed is asked to look at it again first.
+- An approval email no longer asks for an acknowledgment the home already gave.
+- A scanned architectural form with a file nobody can see stays in the Inbox for a person to look at.
+- iPhone photos are converted before a record is locked, and many emails with slow photos no longer hold up one check of the mailbox.
+- Two inspected places with the same name are told apart, and a volunteer's missed-turn and taken-over emails are each recorded and tried again.
+- When two records of one person are merged, what either received about a vote is kept.
+
+### Security
+
+- The emails about an architectural request made before a sale never go to the buyer, and a payment text stops when its reader has left the account.
+- A board member's email reply to an appeal notice waits for that person to confirm it in the portal.
+- The server scripts' locks are in a folder only the server's administrator can open, and one masked copy is sent at a time.
+- Undoing the Cloudflare set-up keeps the current order of other services' routes and uses only the rollback files of the same tunnel. It still restores the domain's records when the tunnel was deleted.
+
 ## 0.194.0 — 2026-12-26
 
 Private matters stay closed in meeting packets and minutes built or filed earlier, interest on overdue balances keeps to the limit Pennsylvania law sets, and a restore or restart that is interrupted recovers cleanly.

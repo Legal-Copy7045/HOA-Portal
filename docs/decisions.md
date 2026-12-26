@@ -5687,3 +5687,25 @@ Issues #678, #679, #682 and #683, found by a read-only check against the Act and
 6. **The emergency sheet** (#643): changing its first lines asks for a fresh sign-in check, as its answers do.
 7. **A flagged file** is in the audit log whoever files it, the portal included (#635).
 8. **The lien time limit** is four years (§ 5315(e)), put right in the money part (D-SWEEP-MONEY).
+
+## D-SWEEP-PART-42. The bank's balance on the day of an import, texts and ARC emails after a sale (catch-up builder, 2026-12-25; #590, #595, #615, #622, #635, #637)
+
+1. **A statement file's line on the same day as a balance** (#595): the portal can't see whether the bank's balance already had it. The bank's next balance settles it: with the line or without, or with some of several. Until there is one, or when neither fits, the reconciliation says it is not sure instead of guessing. *Trade-off*: that month can't be closed until the next balance arrives or a person settles the line.
+2. **After a sale** (#637): the decision email about a request goes to who owned the home when it was made, never to the buyer.
+3. **A neighbor's answer** belongs to the round it was given in. When the project changes and neighbors are asked again, an answer from before no longer counts, whatever the times say.
+4. **A scanned ARC form with a file nobody can see** (a photo that wasn't kept, a scan without an answer) stays in the Inbox for a person.
+5. **Texts** (#637): an urgent text to a number two owners share goes while one of them still gets urgent texts. A payment text waits no longer than the person is on that account.
+6. **Photos** (#635) are converted before a record is locked.
+7. **A board member's email reply to an appeal notice** waits for them to confirm in the portal. It never goes on the owner's thread by itself.
+8. **A returned payment** is where its deposit is until it has a match of its own, also when a match is refused because the month is closed.
+9. **Server scripts' locks** (#592, #619) are files in `/run/hoa-portal-locks`, which only root can open. Before, any local account that may read the portal's folder could hold up updates and settings changes. One masked copy is sent at a time.
+10. **Cloudflare's way back** (#619) keeps today's order of other services' routes, puts the portal's routes before any wildcard made since, reads the tunnel before it touches DNS, and points only to rollback files of the same tunnel and names.
+
+## D-SWEEP-PART-47. What owners are told about a budget, and buttons at the top (catch-up builder, 2026-12-25; leftovers of PR 738 and PR 739)
+
+1. **The adopted budget's notice names the owners' right to reject it**, with the last day and the vote it takes from the board's own rules (68 Pa.C.S. § 5303(b)). A notice sent again after that day leaves it out.
+2. **An approved capital project reminds the board, for 30 days, to tell every owner** (the same section), with a link to write the announcement. A reminder only: the portal can't tell which announcement it was, and a bill or contract isn't treated as a capital expenditure by itself.
+3. **"Add" is a button at the top** of Board agenda, Invoices, People, Reserve plan, Vendors, Tasks and Recurring deadlines; it opens the form further down. Announcements follows once PR 738 is in.
+4. **Recording a bill's payment** has no method picked beforehand, so one press never marks a bill as paid by check, and the page says what was recorded.
+5. **A meeting whose last day for the notice has passed** says so and what to do, instead of naming a day already gone.
+6. *Left as they are* (`accept-as-is.md` in the project files): who a removal vote is about (its title says it) and two thirds counted over the ballots cast (offer Abstain among the options, and record whoever is present and does not vote under it); entries made in the evening as checks (the board can change the hours).

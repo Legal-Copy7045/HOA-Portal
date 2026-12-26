@@ -88,18 +88,18 @@ def decide(req: ImportReversalRequest, *, reason: str, actor, request=None):
         decision = ImportReversalDecision.objects.create(
             request=req, outcome=outcome, reason=text, decided_by=actor
         )
-    record_event(
-        "bank_feed.import_reversal_decided",
-        actor=actor,
-        request=request,
-        target=req.batch,
-        metadata={
-            "batch_id": req.batch_id,
-            "import_id": req.batch.statement_id,
-            "request_id": req.pk,
-            "outcome": outcome,
-        },
-    )
+        record_event(
+            "bank_feed.import_reversal_decided",
+            actor=actor,
+            request=request,
+            target=req.batch,
+            metadata={
+                "batch_id": req.batch_id,
+                "import_id": req.batch.statement_id,
+                "request_id": req.pk,
+                "outcome": outcome,
+            },
+        )
     return decision
 
 

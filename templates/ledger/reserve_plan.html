@@ -8,6 +8,7 @@
     <div><h1>Reserve plan</h1>
       <p class="subtitle">What the association will need to replace, when, and whether the {% explain "reserve_fund" "reserve fund" %} keeps up. A simple in-house reserve study: the board keeps the list current and records the plan as adopted, usually with the budget.</p></div>
     <div class="actions">
+      {% if can_manage %}<a class="btn secondary" href="#add-component" data-testid="to-add-component">{% icon "plus" %} Add a component</a>{% endif %}
       <a class="btn secondary" href="{% url 'reserve_export' %}">{% icon "download" %} Download CSV</a>
       {% if user|can:"reserves.import" %}<a class="btn secondary" href="{% url 'reserve_import' %}" data-testid="reserve-import-link">{% icon "plus" %} Import a reserve study</a>{% endif %}
       {% if can_manage %}<form method="post" action="{% url 'reserve_adopt' %}" data-confirm="Record this plan as adopted by the board today? Its figures are kept exactly as they are now and owners see its summary; later changes need a new adoption.">{% csrf_token %}<button type="submit">{% icon "check" %} Record as adopted</button></form>{% endif %}
@@ -85,7 +86,7 @@
   {% endif %}
 
   {% if can_manage %}
-    <details class="panel"{% if open_component or not components %} open{% endif %}><summary>Add a component</summary><div class="panel-body">
+    <details class="panel" id="add-component"{% if open_component or not components %} open{% endif %}><summary>Add a component</summary><div class="panel-body">
       {% include "partials/form_errors.html" with form=component_form %}
       <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="section" value="component">{{ component_form }}<div class="form-actions"><button type="submit">Add component</button></div></form>
     </div></details>

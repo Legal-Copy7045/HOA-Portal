@@ -204,12 +204,14 @@
 "arc/approval_notice.py":
   "_name": {uses: 1, reason: "ARC approval: who acknowledged"}
   "_ownerships": {uses: 1, reason: "ARC approval: owners"}
+  "_their_time": {uses: 1, reason: "one owner's own ownership dates, to leave a buyer out of the emails about an earlier request; yes or no only"}
   "_user_name": {uses: 1, reason: "ARC approval: who"}
   "acknowledge": {uses: 2, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope; ARC approval: the owner acknowledging"}
   "acknowledgement_for": {uses: 1, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope"}
   "collect": {uses: 3, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope; ARC approvals waiting"}
   "email_targets": {uses: 1, reason: "ARC approval: who chose email"}
   "letter_pdf": {uses: 1, reason: "ARC approval: the letter"}
+  "my_items": {uses: 1, reason: "which waiting approvals the signed-in owner may open, by the same scope as the request page (scope_for_owner)"}
   "paper_letter_sent": {uses: 1, reason: "ARC approval: paper letter"}
   "run_reminders": {uses: 1, reason: "ARC approval reminders"}
 "arc/check_in.py":
@@ -748,6 +750,7 @@
   "_page": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
 "comms/texts.py":
   "_finish": {uses: 1, reason: "the worker marks one queued text sent, failed or skipped by its own id"}
+  "_on_account": {uses: 1, reason: "the worker rechecks that a queued payment text's login is still on that account; yes or no only"}
   "_queue": {uses: 1, reason: "creates the waiting text of a login already chosen by its own switch; no text is read back to anyone"}
   "_still_wanted": {uses: 1, reason: "the worker rechecks, for the text's own login, whether a home they own still owes"}
   "_will_owe": {uses: 1, reason: "the worker asks whether one home will owe on the due day; yes or no only, never shown"}
@@ -1090,8 +1093,9 @@
   "settlement": {uses: 1, reason: "transfer: the sellers' settlement"}
   "summary": {uses: 1, reason: "transfer finish: invitations"}
 "community/vendor_review_photos.py":
+  "_check_may_add": {uses: 1, reason: "counts one review's photos against its limit, for the writer it was just checked to be; a number only"}
   "_decide_photo": {uses: 2, reason: "moderate a photo; vendor review photos: service"}
-  "add_photo": {uses: 3, reason: "add a photo; photo count; vendor review photos: service"}
+  "add_photo": {uses: 2, reason: "locks the one review its writer adds to, checked again under the lock, and gives back the photo just made"}
   "decide_photo": {uses: 1, reason: "vendor review photos: moderate"}
   "photo_count": {uses: 1, reason: "photo count"}
   "photos_of": {uses: 1, reason: "photo decision"}
@@ -1757,6 +1761,8 @@
 "ledger/books/close.py":
   "_assessment_check": {uses: 1, reason: "books: assessments posted"}
   "_refuse_own_lot": {uses: 1, reason: "books: waiver lot"}
+  "_returned_in": {uses: 1, reason: "where a returned payment is counted before its own match, to refuse a match into a closed month (D70); called by matching after its permission check, returns an account id"}
+  "_returned_moves": {uses: 1, reason: "One entry by the id of a match the caller may undo; only which bank account holds it is worked out, nothing is shown"}
   "closed_fund_positions": {uses: 1, reason: "books: closed_fund_positions"}
   "evaluate_month": {uses: 1, reason: "books: evaluate_month"}
   "evaluate_year": {uses: 1, reason: "books: evaluate_year"}

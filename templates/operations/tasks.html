@@ -2,7 +2,8 @@
 {% load portal %}
 {% block title %}{% if tab == "deadlines" %}Recurring deadlines · {% endif %}Tasks and deadlines · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>Tasks and deadlines</h1><p class="subtitle">Follow-ups for the board and manager{% if deadlines_on %}, and the filings and renewals the association must not miss{% endif %}. Owners don't see these.</p></div></div>
+  <div class="page-head"><div><h1>Tasks and deadlines</h1><p class="subtitle">Follow-ups for the board and manager{% if deadlines_on %}, and the filings and renewals the association must not miss{% endif %}. Owners don't see these.</p></div>
+    <div class="actions">{% if tab == "deadlines" %}<a class="btn" href="#new-deadline" data-testid="to-add-deadline">{% icon "plus" %} Add an item</a>{% else %}<a class="btn" href="#new" data-testid="to-add-task">{% icon "plus" %} Add a task</a>{% endif %}</div></div>
   {% if deadlines_on %}<nav class="subnav" aria-label="Tasks and deadlines">
     <a href="{% url 'tasks' %}"{% if tab == "tasks" %} aria-current="page"{% endif %}>Tasks</a>
     <a href="{% url 'tasks' %}?tab=deadlines"{% if tab == "deadlines" %} aria-current="page"{% endif %}>Recurring deadlines</a>

@@ -82,7 +82,7 @@ def test_a_settings_file_another_script_holds_is_left_alone(tmp_path):
     env = tmp_path / ".env"
     env.write_text("KEPT=1\n")
     done = _bash(
-        """source "$1"; exec 9<"$(dirname "$2")"; flock -n 9
+        """source "$1"; f="$(root_lock_file settings "$(dirname "$2")")"; exec 9<"$f"; flock -n 9
 env_update "$2" NEW 1 9<&-""",
         POC / "lib.sh",
         env,
@@ -133,8 +133,9 @@ for k in one two three two four five six; do history_add "$k"; done; cat "$HISTO
 def test_a_second_update_is_refused_while_one_runs(tmp_path):
     (tmp_path / ".git").mkdir()
     text = (POC / "update-portal.sh").read_text()
-    part = re.search(r'^exec 7<"\$APP_DIR/\.git"\n.*?\n(?=\n)', text, re.M | re.S).group(0)
-    script = 'APP_DIR="$1"; stop() { echo "$2"; exit "$1"; }\n' + part
+    part = re.search(r"^update_lock=.*?\n(?=\n)", text, re.M | re.S).group(0)
+    script = f'source "{POC / "lib.sh"}"\n'
+    script += 'APP_DIR="$1"; stop() { echo "$2"; exit "$1"; }\n' + part
     script += 'echo on; "${@:2}"; exit $?'
     done = _bash(script, tmp_path, BASH, "-c", script, "bash", tmp_path)
     assert done.stdout.split() == ["on", "update-running"] and done.returncode == 16
@@ -387,12 +388,12 @@ def test_a_rollback_keeps_the_saved_order():
     got = cf_apply._rollback_ingress(
         {"ingress": [path_only, wild, portal, end]}, {"ingress": moved}, {"example.org"}
     )
-    assert got["ingress"] == [path_only, wild | {"service": "x"}, portal, new, end]
-    # A new route put before a wildcard is not taken over by it.
+    assert got["ingress"] == [path_only, wild | {"service": "x"}, new, portal, end]
+    # A new route put before a wildcard is not taken over by it, nor is the portal's.
     got = cf_apply._rollback_ingress(
         {"ingress": [portal, wild, end]}, {"ingress": [new, wild, end]}, {"example.org"}
     )
-    assert got["ingress"] == [portal, new, wild, end]
+    assert got["ingress"] == [new, portal, wild, end]
 
 
 def test_a_rollback_file_of_another_zone_is_refused(token, tmp_path, capsys):

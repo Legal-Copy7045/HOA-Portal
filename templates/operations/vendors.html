@@ -3,7 +3,8 @@
 {% block title %}Vendors · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
-  <div class="page-head"><div><h1>Vendors</h1><p class="subtitle">Contractors and service providers. Insurance expiring within 30 days is highlighted.</p></div></div>
+  <div class="page-head"><div><h1>Vendors</h1><p class="subtitle">Contractors and service providers. Insurance expiring within 30 days is highlighted.</p></div>{% if can_manage %}
+    <div class="actions"><a class="btn" href="#new" data-testid="to-add-vendor">{% icon "plus" %} Add a vendor</a></div>{% endif %}</div>
   {% include "operations/onboarding/_vendors_link.html" %}
   {% if chase.on %}<section class="card" id="vendor-chase" data-testid="vendor-chase"><h2>Certificates and W-9s</h2>
     <p class="small">{% icon "check" %} The portal asks vendors for these by itself.{% if user|can:"automation.stop" %} <a href="{% url 'automations' %}#vendor_reminders">Change or turn off</a>.{% endif %}</p>

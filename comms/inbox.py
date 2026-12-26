@@ -267,7 +267,7 @@ class Thread:
 
 def thread_of_about(about: str) -> Thread | None:
     """The thread an outgoing email's ``about`` names (``thread.<kind>:<id>``,
-    or an ARC decision's request), else None."""
+    an ARC decision's request or an appeal's), else None."""
     from comms.threads import KINDS
 
     area, _, pk = (about or "").partition(":")
@@ -284,6 +284,8 @@ def thread_of_about(about: str) -> Thread | None:
                 Decision.objects.filter(pk=int(pk)).values_list("request_id", flat=True).first()
             )
         return Thread("arc", request_id) if request_id else None
+    if area == "arc_appeal":  # the appeal notice to the board names the request itself
+        return Thread("arc", int(pk))
     return None
 
 
@@ -460,12 +462,20 @@ def released_files(email: InboundEmail) -> list:
 
 
 def lost_photo(email: InboundEmail) -> bool:
-    """A photo in the email was not kept because it could not be checked,
-    read or converted (D-HEIC): nobody knows what was on it."""
+    """A file in the email is missing from ``released_files`` and nobody knows
+    what was on it: a photo not kept because it could not be checked, read or
+    converted (D-HEIC), or a file whose safety scan gave no answer."""
+    from comms import inbox_receive
     from documents import heic
 
     with system_access("inbox photo not kept"):
-        return email.attachments.filter(quarantine_reason__in=heic.NOT_KEPT).exists()
+        files = list(email.attachments.all())
+        return any(
+            a.quarantine_reason in heic.NOT_KEPT
+            if a.quarantined
+            else not inbox_receive.downloadable(a)
+            for a in files
+        )
 
 
 def file_on_arc_request(email: InboundEmail, arc_request_id: int) -> InboxAction:

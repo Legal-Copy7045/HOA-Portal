@@ -33,6 +33,7 @@ PHOTOS = ("image/jpeg", "image/png")
 _one = threading.Lock()  # one form's files at a time in a web process
 
 IN_PORTAL = "see it in the portal"
+NOT_CLEARED = "it has not passed the safety scan"
 
 
 @dataclass
@@ -44,6 +45,7 @@ class Printed:
     wide: tuple[bool, ...]  # for each page: is its sheet on its side
     owner_type: str
     scan: str
+    pk: int = 0  # the file itself, for the last check (``still``)
 
 
 @dataclass
@@ -121,7 +123,7 @@ def _sheets(f, name: str, room: int, bytes_left: int, seconds: float) -> Printed
     from documents.attachments import current_scan
 
     if not _cleared(f):
-        raise _NotPrinted("it has not passed the safety scan")
+        raise _NotPrinted(NOT_CLEARED)
     is_pdf = f.content_type == "application/pdf"
     if not is_pdf and f.content_type not in PHOTOS:
         raise _NotPrinted(f"files of this type can't be printed here, {IN_PORTAL}")
@@ -148,7 +150,7 @@ def _sheets(f, name: str, room: int, bytes_left: int, seconds: float) -> Printed
     if len(made.data) > bytes_left:
         raise _NotPrinted(f"the files are too large to print together, {IN_PORTAL}")
     return Printed(
-        name, made.data, made.printed, made.total, made.wide, f.owner_type, current_scan(f)
+        name, made.data, made.printed, made.total, made.wide, f.owner_type, current_scan(f), f.pk
     )
 
 
@@ -179,6 +181,22 @@ def behind(form: bytes, files: Files, *, reference: str) -> bytes | None:
         return joined or None
     finally:
         _one.release()
+
+
+def still(req, files: Files) -> Files:
+    """``files`` as they may be handed out now: making the sheets takes a while, and a file
+    can be taken off the request or stopped by a newer scan meanwhile (#635). One taken off
+    isn't named any more; ``files`` itself when nothing changed."""
+    from arc import signoffs
+
+    now = {f.pk: f for f in signoffs.neighbor_files(req)}
+    stopped = [
+        (f.name, NOT_CLEARED) for f in files.printed if f.pk in now and not _cleared(now[f.pk])
+    ]
+    keep = [f for f in files.printed if f.pk in now and _cleared(now[f.pk])]
+    if len(keep) == len(files.printed):
+        return files
+    return Files(printed=keep, left_out=[*stopped, *files.left_out])
 
 
 def not_joined(files: Files) -> Files:

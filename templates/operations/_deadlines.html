@@ -18,7 +18,7 @@
           <button type="submit" class="small">Save</button></form></details></td></tr>
     {% empty %}<tr><td colspan="5">{% include "partials/empty.html" with icon="calendar" title="Nothing on the calendar yet" text="Add the suggested items, then set their real dates." %}</td></tr>{% endfor %}</tbody>
   </table></div></div>
-  <details class="panel"><summary>Add an item</summary><div class="panel-body"><form method="post" action="?tab=deadlines" class="form-grid">{% csrf_token %}
+  <details class="panel" id="new-deadline"><summary>Add an item</summary><div class="panel-body"><form method="post" action="?tab=deadlines" class="form-grid">{% csrf_token %}
     <p><label>Title <input type="text" name="title" maxlength="200" required></label></p>
     <p><label>Category <select name="category">{% for v, l in categories %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label></p>
     <p><label>Due <input type="date" name="due_on" required></label></p>

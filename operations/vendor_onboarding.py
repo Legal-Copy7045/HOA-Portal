@@ -1021,12 +1021,14 @@ def coverage_gaps(answers: dict) -> tuple[list[str], list[str]]:
     return low, expired
 
 
-def approved_version(rnd: OnboardingRound) -> str:
+def approved_version(rnd: OnboardingRound, *, shown: bool = False) -> str:
     """What an approval is of, for the page that shows it: the submission, the kind of work
     and the vendor's record as it is now (#580). Of a vendor with the form only the name and
-    the email address: approving puts the form's answers over the rest."""
+    the email address: approving puts the form's answers over the rest.
+    ``shown``: of the vendor as ``rnd`` holds it, which is what the page prints; a second
+    read could already hold a later change (#622)."""
     submission = latest_submission(rnd)
-    vendor = Vendor.objects.get(pk=rnd.vendor_id)
+    vendor = rnd.vendor if shown else Vendor.objects.get(pk=rnd.vendor_id)
     parts = [submission.pk if submission else 0, round_vendor_type(rnd)]
     own = ("name", "email")
     fields = [f for _key, _words, f in SENT_AS] if without_form(submission) else own
@@ -3363,7 +3365,7 @@ def my_items(user) -> list:
                     reverse("vendor_onboarding_review", args=[rnd.pk]),
                     "warning",
                     decision=("vendor_activation", rnd.pk),
-                    seen=approved_version(rnd),
+                    seen=approved_version(rnd, shown=True),
                 )
             )
     if policy.can(user, "vendor.onboarding_invite"):

@@ -2433,7 +2433,7 @@ def text_payers(
 
     to = payer_emails(account_id, user, still_pays=still_pays, logins=True)
     to |= texts.household_logins(account_id)
-    texts.payment_event(about, user_ids=to, key=key)
+    texts.payment_event(about, user_ids=to, key=key, account_id=account_id)
 
 
 def _attempt_what(attempt: AutopayAttempt) -> str:

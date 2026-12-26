@@ -416,6 +416,9 @@ JOBS: dict[str, Work] = {
         "The board was not reminded of a coming deadline.", "compliance", urgent=True
     ),
     "volunteer_reminders": _again("Volunteers were not reminded of their turn.", people=True),
+    "send_volunteer_replaced": _again(
+        "A volunteer was not told that someone else has their turn.", people=True
+    ),
     "inspection_reminders": _again("Nobody was reminded of an inspection.", "inspections"),
     "rain_watch": _again(
         "The rain was not checked, so an after-storm inspection may be missing.", "inspections"

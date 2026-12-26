@@ -27,6 +27,7 @@ it yet (their figures are by account and fund, 0.40.0).
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 
 from django.db import IntegrityError, transaction
@@ -405,6 +406,21 @@ def current_approvals(project: CapitalProject):
     return project.approvals.filter(
         budget_cents=project.budget_cents, resolution_ref=project.resolution_ref
     )
+
+
+def owners_may_reject_until(project: CapitalProject) -> datetime.date | None:
+    """While owners may still reject the board's approval (68 Pa.C.S. § 5303(b): notice of a
+    capital expenditure promptly after it, and 30 days): the last day, else None."""
+    from governance.opcal import REJECTION_DAYS
+
+    if project.state not in (*OPEN_FOR_CHANGES, ProjectState.COMPLETED):
+        return None
+    # Not the last approval's day: an earlier one may complete it later (a fallback).
+    approved = project.events.filter(action="approved").order_by("-at", "-id").first()
+    if approved is None:
+        return None
+    until = timezone.localdate(approved.at) + datetime.timedelta(days=REJECTION_DAYS)
+    return until if until >= timezone.localdate() else None
 
 
 def approved_version(project: CapitalProject) -> str:

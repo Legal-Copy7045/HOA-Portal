@@ -1294,9 +1294,21 @@ def _missed(minutes, groups: list[dict]) -> list[dict]:
             body=body,
             created_at__gte=minutes.published_at,
         ).values_list("groups", flat=True)
-        on_paper = {int(p) for rows in made for g in rows for p in g["people"]}
+        # Somebody entered twice and merged since: what either record got, they have (#590).
+        into = dict(
+            Person.objects.filter(merged_into__isnull=False).values_list("pk", "merged_into_id")
+        )
+
+        def now(pid: int) -> int:
+            for _ in into:
+                if pid not in into:
+                    break
+                pid = into[pid]
+            return pid
+
+        on_paper = {now(int(p)) for rows in made for g in rows for p in g["people"]}
         gone = OutgoingEmail.objects.filter(about=f"{MINUTES_ABOUT}:{minutes.pk}")
-        emailed = {p for p in gone.values_list("person_id", flat=True) if p}
+        emailed = {now(p) for p in gone.values_list("person_id", flat=True) if p}
         hashes = set(gone.values_list("address_hash", flat=True))
         ids = {p for g in groups for p in g["people"]} - emailed
         for person in Person.objects.filter(pk__in=ids).select_related("user"):
