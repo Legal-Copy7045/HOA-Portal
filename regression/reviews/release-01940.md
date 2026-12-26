@@ -7,10 +7,13 @@ Diff-scoped security review (bugs with the line-level logic pass, claims, exposu
 ## Fixed in this release
 
 - **Two packets, each on its own**: when an item is made private, a board packet that can't be built no longer keeps the owners' packet from being built again (BUG-003, SEC-001, EXP-002).
-- **An item taken off a meeting first and then made private** leaves that meeting's packets too (EXP-001).
 - **The note that an earlier meeting was never marked held** shows once, also when the only written consents are private (BUG-001).
-- **"(could not join by phone)"** no longer counts someone as present in certified minutes (BUG-004).
+- **"(could not join by phone)" and "(excused by phone)"** no longer count someone as present in certified minutes; "(not in person, but by phone)" does (BUG-004, SIR-001, SIR-002).
 - **The finance options note** gives the lien four years, as everywhere else (BUG-002).
+
+## Left for later (#771)
+
+An item taken off a meeting first and only then made private stays in that meeting's owners' packet until it is built again (EXP-001). The first fix rebuilt every open meeting's packets, which would have published changes nobody chose to publish, so it was taken back (SIR-003).
 
 ## Not tried
 

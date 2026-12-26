@@ -39,7 +39,7 @@ Private matters stay closed in meeting packets and minutes built or filed earlie
 
 ### Security
 
-- Making an agenda item private rebuilds the coming packets, the owners' packet included. Only the newest build of a member's own copy or the auditor's copy can be downloaded.
+- Making an agenda item private rebuilds the packets of its meeting, the owners' packet included. Only the newest build of a member's own copy or the auditor's copy can be downloaded.
 - Each night, private minutes filed earlier are closed to members who were kept from a part of them.
 - Changing the first lines of the emergency sheet asks for a fresh sign-in check, and a safe's combination is refused in more wordings.
 - A file flagged by the malware scan is in the audit log whoever files it.

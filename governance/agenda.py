@@ -195,15 +195,6 @@ def recusal_check(meeting_id, *, made_private: bool = False) -> None:
     transaction.on_commit(_check)
 
 
-def _coming_packets_since(moment) -> list[int]:
-    """The meetings not marked held or canceled yet with a packet built since ``moment``."""
-    from governance.models import MeetingPacket
-
-    built = MeetingPacket.objects.filter(built_at__gte=moment).values("meeting_id")
-    coming = Meeting.objects.filter(pk__in=built, status=MeetingStatus.SCHEDULED)
-    return list(coming.values_list("pk", flat=True))
-
-
 # --- Rules ---------------------------------------------------------------------------------
 
 
@@ -625,11 +616,6 @@ def update_item(
         _set_documents(item, document_ids, actor)
         if locked.meeting_id:  # a paper added here can be closed to a packet's reader
             recusal_check(locked.meeting_id, made_private=private and not locked.private)
-        if private and not locked.private:
-            # Taken off another coming meeting before: a packet built until then still has it.
-            for pk in _coming_packets_since(locked.created_at):
-                if pk != locked.meeting_id:
-                    recusal_check(pk, made_private=True)
         record_event(
             "agenda.item_changed",
             actor=_user(actor),

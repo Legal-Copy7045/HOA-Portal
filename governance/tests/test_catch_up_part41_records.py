@@ -109,30 +109,6 @@ def test_the_owners_packet_does_not_wait_for_the_boards(seats, monkeypatch):
     assert owners.count() == 2 and asked == [meeting.pk]
 
 
-def test_an_item_taken_off_first_and_then_made_private_leaves_the_owners_packet(
-    seats, django_capture_on_commit_callbacks
-):
-    """0.194.0 review: the packet built while it was on the agenda still had it."""
-    meeting, item = _public_item(seats)
-    with system_access("t"):
-        packets.build_packet(meeting, variant="owner", actor=seats[0])
-    agenda.remove_from_meeting(item, actor=seats[0])
-    item.refresh_from_db()
-    with django_capture_on_commit_callbacks(execute=True):
-        agenda.update_item(
-            item,
-            title=item.title,
-            private=True,
-            private_topic=next(iter(agenda.TOPIC_LABELS)),
-            private_reason="Fictional reason",
-            description="",
-            motion_text="",
-            needs_decision=False,
-            actor=seats[0],
-        )
-    assert MeetingPacket.objects.filter(meeting=meeting, variant="owner").count() == 2
-
-
 def test_a_rebuild_that_fails_after_that_is_tried_again(seats, monkeypatch):
     """SIR-902."""
     meeting, item = _public_item(seats)
@@ -257,6 +233,8 @@ def _line(said):
         "Everyone in person except Pat Lee (by phone)",
         "Everyone in the room, except Pat Lee (joined by phone, 7:01 PM).",
         "All online except Pat Lee (in person)",
+        "Everyone in person except Pat Lee (not in person, but by phone)",
+        "Everyone in person except Pat Lee (by phone, missed the first item)",
     ],
 )
 def test_someone_who_joined_another_way_was_there(words):
@@ -273,6 +251,7 @@ def test_someone_who_joined_another_way_was_there(words):
         "Everyone in person except Pat Lee",
         "Everyone in person except Pat Lee (sick)",
         "Everyone in person except Pat Lee (could not join by phone)",
+        "Everyone in person except Pat Lee (excused by phone)",
         "Everyone except Pat Lee (by phone)",
     ],
 )

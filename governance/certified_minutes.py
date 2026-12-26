@@ -496,9 +496,13 @@ _WHOLE_BOARD = re.compile(
 _WAY = r"in[ -]person|in the room|online|remotely|by (?:phone|telephone|video|zoom)"
 
 
-# "(could not join by phone)", "(absent, tried by phone)": not there after all.
-_NOT_THERE = re.compile(
-    r"\b(?:not|cannot|unable|never|no|absent|failed|tried|missed)\b|n['\u2019]t\b", re.I
+# The bracket after a name that says how they were there: "(by phone)", "(joined by phone,
+# 7:01 PM)", "(not in person, but online)"; not "(could not join by phone)" or "(excused by phone)".
+_THERE_BY = re.compile(
+    r"\(\s*(?:(?:who|he|she|they)\s+)?(?:(?:joined|attended|participated|took part|present)\s+)?"
+    rf"(?:not in[ -]person,?\s+but\s+)?({_WAY})\b"
+    r"(?![^()]*\b(?:absent|excused|regrets|unable|failed|could not)\b)[^()]*\)\s*$",
+    re.I,
 )
 
 
@@ -510,9 +514,7 @@ def _another_way(match) -> bool:
     # Each of them has another way in brackets after the name.
     said = re.sub(r",?\s+and\s+|,\s*(?![^()]*\))", "|", match["named"].strip().rstrip("."))
     parts = [p for p in said.split("|") if p.strip()]
-    others = [re.search(rf"\((?:[^()]*\b)?({_WAY})\b[^()]*\)\s*$", p, re.I) for p in parts]
-    if any(o and _NOT_THERE.search(o[0]) for o in others):
-        return False
+    others = [_THERE_BY.search(p) for p in parts]
     return bool(parts) and all(o and o[1].lower() != way[0].lower() for o in others)
 
 

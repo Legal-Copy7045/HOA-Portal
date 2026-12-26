@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62160
+# highest issued: UNIT-62162
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -28269,7 +28269,9 @@ UNIT-46653: "core/tests/test_catch_up_part41_scripts.py::test_a_second_restart_n
 UNIT-46654: "governance/tests/test_catch_up_part41_records.py::test_an_item_made_private_leaves_the_owners_packet_too"
 UNIT-46655: "governance/tests/test_catch_up_part41_records.py::test_a_total_said_to_be_not_under_the_limit_names_the_vote[Capital improvement under the spending limit (projects not under the limit need an owner vote)-False]"
 UNIT-62156: "governance/tests/test_catch_up_part41_records.py::test_the_owners_packet_does_not_wait_for_the_boards"
-UNIT-62157: "governance/tests/test_catch_up_part41_records.py::test_an_item_taken_off_first_and_then_made_private_leaves_the_owners_packet"
+UNIT-62157: "governance/tests/test_catch_up_part41_records.py::test_someone_who_joined_another_way_was_there[Everyone in person except Pat Lee (not in person, but by phone)]"
 UNIT-62158: "governance/tests/test_catch_up_part41_records.py::test_the_note_about_that_meeting_shows_once_also_for_a_private_consent[False]"
 UNIT-62159: "governance/tests/test_catch_up_part41_records.py::test_the_note_about_that_meeting_shows_once_also_for_a_private_consent[True]"
 UNIT-62160: "governance/tests/test_catch_up_part41_records.py::test_someone_left_out_without_another_way_was_not[Everyone in person except Pat Lee (could not join by phone)]"
+UNIT-62161: "governance/tests/test_catch_up_part41_records.py::test_someone_who_joined_another_way_was_there[Everyone in person except Pat Lee (by phone, missed the first item)]"
+UNIT-62162: "governance/tests/test_catch_up_part41_records.py::test_someone_left_out_without_another_way_was_not[Everyone in person except Pat Lee (excused by phone)]"
