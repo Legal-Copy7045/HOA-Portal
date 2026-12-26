@@ -120,10 +120,11 @@
    "title": "An owner's topic that leaves a meeting another way stays \"accepted\" and its owner hears nothing",
    "file": "governance/agenda.py",
    "line": 1354,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
     "fixed: 1e381dd50"
-   ]
+   ],
+   "note": "8306b6cc8"
   },
   {
    "id": "SIR-508",
@@ -158,7 +159,8 @@
    "title": "The bank line of a check ticked on a finished statement is now hidden, but the books still count the check as in transit",
    "file": "ledger/books/coding.py",
    "line": 77,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "8306b6cc8"
   },
   {
    "id": "SIR-701",
@@ -166,7 +168,8 @@
    "title": "A refund on its way that turns out to be the card surcharge leaves its request open for ever: it can no longer be canceled",
    "file": "payments/refund_requests.py",
    "line": 352,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "8306b6cc8"
   },
   {
    "id": "SIR-703",
@@ -174,7 +177,8 @@
    "title": "A check ticked on an old statement now hides its bank line, but the books still count the check as outstanding",
    "file": "ledger/books/coding.py",
    "line": 57,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "8306b6cc8"
   },
   {
    "id": "SIR-704",
@@ -182,7 +186,8 @@
    "title": "Correcting only the citation of a due day saved before the limit still refuses the whole setup step",
    "file": "community/setup_views.py",
    "line": 246,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "8306b6cc8"
   }
  ]
 }
