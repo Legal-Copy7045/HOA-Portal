@@ -147,6 +147,7 @@ def test_the_board_is_told_in_my_items_and_on_the_pages(client, key, days):
     client.force_login(board)
     for url in ("bank_feed", "service_costs"):
         page = client.get(reverse(url)).content.decode()
+        # "December 20" is not "December 2026".
         assert bool(re.search(rf"{end:%B} {end.day}(?!\d)", page)) is (days == 1)
         assert "paid Google plan" in page
 

@@ -530,7 +530,7 @@
   "_role_words": {uses: 1, reason: "held mail review: roles"}
   "_settle": {uses: 1, reason: "SEC-002: clears the kept copy of a held message the board's release has settled"}
   "_sharing": {uses: 1, reason: "the worker finds who else uses a held message's address, to re-check whom it was for"}
-  "_source_changed": {uses: 1, reason: "held mail review: source"}
+  "_source_changed": {uses: 3, reason: "held mail review: source"}
   "_store": {uses: 2, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
   "decide": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
   "expire_old": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
