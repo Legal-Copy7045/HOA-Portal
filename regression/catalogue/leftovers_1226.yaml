@@ -23,3 +23,9 @@
 - feature: "A topic taken off a meeting is considered again and its owner hears the new date; a board member stays in Board Mode on the base calendar"
   since: "0.204.0"
   match: ["^unit:governance/tests/test_agenda_public_on_executive.py::", "^unit:core/tests/test_board_pages_067.py::"]
+- feature: "A sale recorded after a violation was decided, with an earlier deed, never shows the buyer what was decided for the seller, nor does the yearly summary sent to them"
+  since: "0.204.0"
+  match: ["^unit:compliance/tests/test_hearings_1225.py::"]
+- feature: "An agenda item made from a governance calendar reminder links to its page (People, the Tax worksheet) only for those who may open it"
+  since: "0.204.0"
+  match: ["^unit:governance/tests/test_calendar_links_1226.py::"]
