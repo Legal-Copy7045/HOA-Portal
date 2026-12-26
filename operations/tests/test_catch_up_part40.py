@@ -225,6 +225,8 @@ def test_an_older_claim_form_never_undoes_a_newer_change(client, w):
         ("Check 1042, claim 887766", "1042", True),
         ("Check 1042, claim 887766", "Check no. 1042, deposit 998877", True),
         ("Check 1042, claim 887766", "Check 1043, claim 887766", False),
+        ("Check 12-20-2026 #1042", "Check 1042", True),
+        ("Check 1 of 2, no. 1042", "Check 1042", True),
     ],
 )
 def test_another_check_of_the_same_amount_is_other_money(w, typed, bank_says, same):

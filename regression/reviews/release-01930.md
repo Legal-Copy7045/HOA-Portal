@@ -20,3 +20,11 @@ Whether an entered invoice's file should be withheld too (SEC-001, the owner's c
 ## Not tried
 
 Real emails, bills and bank lines.
+
+## Outside review (CodeRabbit) and the second round
+
+CodeRabbit read the draft on 2026-12-25: 12 comments and 4 in its summary. Fixed: a repeated bank line marked twice once
+its month reopens, two matches of insurance checks to their deposits, renewal papers cut off while being read, another
+file of the same name and size, direct debits as a payment change, phone notifications by person, the next round of an
+ARC request, and one open item for the day's Stripe check. Left for #768: four small points. A fresh reader read these
+fixes: 0 critical, high or medium, 1 low (SIR-502), fixed.

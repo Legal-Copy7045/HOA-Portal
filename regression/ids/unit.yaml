@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62188
+# highest issued: UNIT-62190
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -28212,3 +28212,5 @@ UNIT-62185: "operations/tests/test_catch_up_part40.py::test_a_line_already_marke
 UNIT-62186: "documents/tests/test_catch_up_part40.py::test_only_a_payment_change_reads_as_one[We have moved all direct debits to Example Finance.-True]"
 UNIT-62187: "comms/tests/test_catch_up_part40.py::test_another_page_of_the_same_name_and_size_is_another_press"
 UNIT-62188: "comms/tests/test_catch_up_part40.py::test_a_renewal_cut_off_while_it_is_read_opens_the_same_form"
+UNIT-62189: "operations/tests/test_catch_up_part40.py::test_another_check_of_the_same_amount_is_other_money[Check 12-20-2026 #1042-Check 1042-True]"
+UNIT-62190: "operations/tests/test_catch_up_part40.py::test_another_check_of_the_same_amount_is_other_money[Check 1 of 2, no. 1042-Check 1042-True]"
