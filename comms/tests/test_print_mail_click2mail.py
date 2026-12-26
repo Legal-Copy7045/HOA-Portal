@@ -428,7 +428,9 @@ def test_production_enters_click2mails_invoice_and_charges_the_owner_with_the_ru
     assert result.live and result.pieces == 1 and result.estimated_cents == 116 + 10  # 2 pages
     invoice = result.invoice
     assert invoice.vendor.name == "Click2Mail" and invoice.number == f"C2M-{mailing.pk}"
-    assert invoice.amount_cents == 126 and invoice.state == "draft"  # normal approval
+    assert (
+        invoice.amount_cents == 126 and invoice.state == "pending_approval"
+    )  # the manager sent it
     assert "Click2Mail's statement" in invoice.description
     cost = CollectionMailingCost.objects.unscoped("t").get(letter=letter)
     assert cost.amount_cents == 126 and cost.how == "service" and cost.citation == CITE

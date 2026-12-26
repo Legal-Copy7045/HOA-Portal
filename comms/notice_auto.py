@@ -363,8 +363,8 @@ def _estimate() -> str:
     plan, _one, _citation = owner_comms._release_plan(False)
     emails = sum(1 for r in plan if r["channel"] == "email")
     letters = len(owner_comms._paper_groups(plan, False))
-    cents = letters * print_mail.price(
-        1, "regular", receipt=False, address_page=print_mail.adds_page()
+    cents = print_mail.price_of(
+        letters, 1, "regular", receipt=False, address_page=print_mail.adds_page()
     )
     return (
         f"about {emails} email{'' if emails == 1 else 's'} and {letters} "

@@ -685,7 +685,7 @@ def test_a_finished_send_says_whether_an_invoice_was_entered():
     from comms.service_send import result_words
 
     done = {"provider": "postgrid", "live": True, "pieces": 1, "estimated_cents": 106}
-    assert "invoice for approval" in result_words({**done, "invoice": True})[0][1]
+    assert "invoice for the board's approval" in result_words({**done, "invoice": True})[0][1]
     assert "No invoice is entered" in result_words({**done, "invoice": False})[0][1]
 
 

@@ -23,6 +23,10 @@ force at most, so none is counted twice. The difference from their estimates:
   true-up is recorded without it and ``journal_problem`` says why;
 * the same: recorded, nothing to post.
 
+While PostGrid's bank charges settle by themselves (D-USE-CHARGES), a mailing already
+charged counts at its share of the charge, a higher bill within the board's tolerance is
+authorized by it, and a lower one needs no journal entry: the charge corrects the books.
+
 A bill is entered once (by its number; without one, by its dates; append-only
 ``PostGridTrueUp``); a mistake is put right with ``reverse`` (a new row, amounts
 negated), after which its mailings are free and it may be entered again.
@@ -50,7 +54,6 @@ BILL_FILES = {"pdf", "csv"}
 # it, so a mailing sent up to this many days before a bill's first day is offered
 # as on it. The person checks.
 EARLY_DAYS = 3
-NOT_OWED = ("rejected", "void")
 MAX_DAYS = 366
 
 
@@ -125,34 +128,39 @@ def open_pieces() -> list[Piece]:
     paid by somebody else (no invoice), or whose invoice was rejected or voided:
     its estimate is not in the books, so a bill for it counts in full."""
     from documents import board_letters
+    from operations import use_charges
 
     covered = Covered()
     with system_access("postgrid true-up"):
+        mailings = list(
+            ProviderMailing.objects.filter(
+                provider="postgrid", live=True, invoice__isnull=False
+            ).select_related("invoice__category")
+        )
+        letters = board_letters.live_service_events()
+        owed = use_charges.now_owed(row.invoice for row in [*mailings, *letters])
         found = [
             Piece(
                 f"m{row.pk}",
                 row.sent_at,
-                row.estimated_cents,
+                owed[row.invoice_id],
                 f"Paper mail {row.mailing_id}, {row.pieces_count} "
                 f"piece{'' if row.pieces_count == 1 else 's'}",
                 row.invoice.category,
             )
-            for row in ProviderMailing.objects.filter(
-                provider="postgrid", live=True, invoice__isnull=False
-            )
-            .exclude(invoice__state__in=NOT_OWED)
-            .select_related("invoice__category")
+            for row in mailings
+            if owed[row.invoice_id] is not None
         ]
         found += [
             Piece(
                 f"l{e.pk}",
                 e.at,
-                e.estimated_cents,
+                owed[e.invoice_id],
                 f"Board letter L-{e.letter_id}",
                 e.invoice.category,
             )
-            for e in board_letters.live_service_events()
-            if e.invoice.state not in NOT_OWED
+            for e in letters
+            if owed[e.invoice_id] is not None
         ]
     return sorted((p for p in found if not covered.has(p.key, p.at)), key=lambda p: (p.at, p.key))
 
@@ -281,9 +289,11 @@ def record(
             "service costs), so it is not the association's to enter."
         )
     from comms import print_mail
+    from operations import use_charges
 
     with transaction.atomic():
         locks.lock(PostGridTrueUp, 0)  # one bill at a time: each looks at every other's
+        use_charges.lock_settlements()  # and no bank charge settles its mailings meanwhile
         with system_access("postgrid true-up"):
             free = {p.key: p for p in open_pieces()}
         if pieces is None:
@@ -339,8 +349,12 @@ def record(
                 from operations import bills
 
                 bills.note_warnings(invoice, set(warnings), actor=actor, request=request)
+            else:
+                invoice = _within_tolerance(invoice, estimate, bill_cents, request)
         journal, problem = None, ""
-        if difference < 0:
+        if difference < 0 and _charge_settles():
+            problem = CHARGE_CORRECTS
+        elif difference < 0:
             journal, problem = _prepare_journal(
                 number or (f"{month:%Y-%m}" if whole else dates),
                 chosen,
@@ -401,6 +415,61 @@ def record(
         },
     )
     return row
+
+
+CHARGE_CORRECTS = (
+    "No adjusting entry is needed: the bank charge settles PostGrid's invoices for what it took."
+)
+
+
+def goes_with(invoice_ids) -> dict[int, list[int]]:
+    """A bill's difference belongs with the mailings on that bill: their invoices, oldest
+    first (``use_charges.GOES_WITH``)."""
+    out = {}
+    with system_access("postgrid true-up"):
+        for bill in PostGridTrueUp.objects.filter(invoice_id__in=invoice_ids):
+            pieces = PostGridBillPiece.objects.filter(bill=bill).select_related(
+                "mailing__invoice", "letter_event__invoice"
+            )
+            on_it = [
+                i
+                for i in ((p.mailing or p.letter_event).invoice for p in pieces)
+                if i is not None and i.pk in set(invoice_ids)
+            ]
+            if on_it:
+                on_it.sort(key=lambda i: (i.invoice_date, i.pk))
+                out[bill.invoice_id] = [i.pk for i in on_it]
+    return out
+
+
+def _charge_settles():
+    """The board's approval that settles PostGrid's bank charges, or None."""
+    from comms import print_mail
+    from operations import use_charges
+    from operations.models import Vendor
+
+    vendor = Vendor.objects.filter(name__iexact=print_mail.PROVIDER_NAMES["postgrid"]).first()
+    return use_charges.in_force(vendor.pk) if vendor is not None else None
+
+
+def _within_tolerance(invoice, estimate: int, bill_cents: int, request):
+    """A bill for mailings the portal sent, as far above their estimates as a charge may
+    be, needs no other approval. One that lists no mailing does."""
+    from operations import authorize, standing, use_charges
+
+    st = _charge_settles()
+    if (
+        st is None
+        or not estimate
+        or bill_cents > st.limits["charge_cents"]
+        or not use_charges.tolerance(st.limits).allows(estimate, bill_cents)
+        or not authorize.approval_carries(st.approval, invoice)
+        or not standing.hold(st)  # turned off or lowered meanwhile
+    ):
+        return invoice
+    return authorize.authorize(
+        invoice, standing=st.approval, estimated_cents=invoice.amount_cents, request=request
+    )
 
 
 def _expense_account(pieces: list[Piece]) -> str:
@@ -469,9 +538,16 @@ def reverse(row: PostGridTrueUp, *, reason: str, actor, request=None) -> PostGri
         # BUG-006 (0.55.0 full check): what the entry posted must be undone
         # first, or a re-entered bill would count it twice.
         if row.invoice_id:
+            from operations import use_charges
             from operations.models import Invoice
 
             invoice = Invoice.objects.get(pk=row.invoice_id)  # its state now
+            if use_charges.now_owed([invoice])[invoice.pk] and invoice.state == "void":
+                raise TrueUpError(
+                    f"A lower bank charge settled its invoice {invoice.number}, which is entered "
+                    "again for what was charged. Undo that payment and void the newer invoice "
+                    "first, then correct this entry."
+                )
             if invoice.state not in ("rejected", "void"):
                 raise TrueUpError(
                     f"Reject or void its invoice {invoice.number} in invoice approval first, "

@@ -833,6 +833,46 @@ def service_status(request=None) -> tuple[bool, str]:
     return True, ""
 
 
+def _copies(mail_class: str) -> list[tuple[str, str]]:
+    """(copy, PostGrid's mailing class) of each piece."""
+    from comms import postgrid
+    from comms.models import ProviderPiece
+
+    regular = (ProviderPiece.REGULAR, postgrid.FIRST_CLASS)
+    if mail_class == FIRST_CLASS:
+        return [regular]
+    receipt = mail_class == CERTIFIED_RECEIPT
+    return [
+        (ProviderPiece.CERTIFIED, postgrid.CERTIFIED_RECEIPT if receipt else postgrid.CERTIFIED),
+        regular,
+    ]
+
+
+def estimate(st: LetterState, mail_class: str) -> int:
+    """What mailing the signed copy costs, in cents: the send page shows it and the
+    send authorizes it (D-SEND-AUTHORIZES)."""
+    from comms import mail_prices
+
+    counts = _price_counts(st, mail_class)
+    return mail_prices.to_cents(mail_prices.cost(counts, mail_prices.current()))
+
+
+def _price_counts(st: LetterState, mail_class: str) -> dict[str, int]:
+    """How many of each price the letter holds."""
+    from comms import mail_prices
+    from documents import letter_sheet
+
+    return mail_prices.add(
+        mail_prices.parts(
+            st.signed.pages,
+            copy,
+            receipt=mail_class == CERTIFIED_RECEIPT,
+            address_page=not letter_sheet.laid_out(st.envelope),
+        )
+        for copy, _class in _copies(mail_class)
+    )
+
+
 def mail_by_service(
     letter: BoardLetter,
     *,
@@ -846,7 +886,6 @@ def mail_by_service(
     letters). Live: the service's invoice for the estimate is entered, on
     the expense line chosen. Test mode mails nothing and says so."""
     from comms import mailhold, postgrid, print_mail
-    from comms.models import ProviderPiece
 
     policy.require(actor, "mail.print")
     if mail_class not in dict(MAIL_CLASSES):
@@ -885,19 +924,7 @@ def mail_by_service(
     # the first page; an earlier one still needs PostGrid's own address page.
     address_page = not letter_sheet.laid_out(st.envelope)
     double_sided = pages > 1 and print_mail.double_sided_default()
-    certified = mail_class != FIRST_CLASS
-    receipt = mail_class == CERTIFIED_RECEIPT
-    copies = (
-        [
-            (
-                ProviderPiece.CERTIFIED,
-                postgrid.CERTIFIED_RECEIPT if receipt else postgrid.CERTIFIED,
-            ),
-            (ProviderPiece.REGULAR, postgrid.FIRST_CLASS),
-        ]
-        if certified
-        else [(ProviderPiece.REGULAR, postgrid.FIRST_CLASS)]
-    )
+    copies = _copies(mail_class)
     # One send at a time per letter: a double press never mails it twice. What
     # a failure leaves at PostGrid is recorded under the same lock and kept, so
     # the refusal is raised only after the commit. A live send is recorded
@@ -922,7 +949,6 @@ def mail_by_service(
                 raise LetterError("This letter was marked meanwhile.")
             orders: list[postgrid.Order] = []
             asking = False  # PostGrid was asked, and nothing here has its answer
-            estimated = 0
             try:
                 for copy, mailing_class in copies:
                     asking = True
@@ -943,20 +969,20 @@ def mail_by_service(
                         other = postgrid.PostGridError("mode")
                         other.maybe_taken = False  # its number is known
                         raise other
-                    estimated += print_mail.price(
-                        pages, copy, receipt=receipt, address_page=address_page
-                    )
-                return _record_service_send(
+                sent = _record_service_send(
                     letter,
                     st,
                     [order.id for order in orders],
                     actor=actor,
                     live=live,
                     mail_class=mail_class,
-                    estimated=estimated,
+                    estimated=estimate(st, mail_class),
                     category=category,
                     request=request,
                 )
+                # The letter went: nothing below undoes it, and it never raises.
+                _authorize(letter, sent, request)
+                return sent
             except postgrid.PostGridError as exc:
                 cause = exc
                 lost = exc.maybe_taken  # the piece's number was not kept
@@ -1182,6 +1208,26 @@ def _record_service_send(
             estimated_cents=estimated,
             invoice=invoice,
         )
+
+
+def priced(event: BoardLetterEvent) -> dict[str, int]:
+    """How many of each price a mailed letter held (``comms.mail_prices``)."""
+    st = state(event.letter)
+    return _price_counts(st, event.mail_class) if st.signed is not None else {}
+
+
+def _authorize(letter, sent: BoardLetterEvent, request) -> None:
+    if sent.invoice_id is None:
+        return
+    from operations import authorize
+
+    authorize.after_send(
+        sent.invoice,
+        actor=sent.actor,
+        shown_cents=sent.estimated_cents,
+        what=f"Board letter {letter.ref}",
+        request=request,
+    )
 
 
 def live_service_events() -> list:

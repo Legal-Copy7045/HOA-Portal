@@ -424,6 +424,25 @@ def test_other_forms_that_need_an_expense_line_say_so_too(client, board, page):
     assert 'data-testid="no-expense-lines"' not in client.get(reverse(page)).content.decode()
 
 
+def test_the_letters_page_shows_the_cost_and_the_send_authorizes_it(
+    client, board, signed, fake_postgrid, settings
+):
+    """D-SEND-AUTHORIZES: what each way costs is on the page, and the send approves it."""
+    settings.POSTGRID_API_KEY = LIVE_KEY
+    fake_postgrid.live = True
+    line = ops.save_category(code="5390", name="Postage", actor=board)
+    cents = bl.estimate(signed_state := bl.state(signed), bl.CERTIFIED)
+    assert cents > bl.estimate(signed_state, bl.FIRST_CLASS) > 0
+    fresh(client, board)
+    url = reverse("board_letter", args=[signed.pk])
+    page = client.get(url).content.decode()
+    assert f"about ${cents / 100:.2f}" in page and "Sending it authorizes this cost" in page
+    event = bl.mail_by_service(signed, actor=board, mail_class=bl.CERTIFIED, category=line)
+    event.invoice.refresh_from_db()
+    assert (event.invoice.state, event.invoice.amount_cents) == ("approved", cents)
+    assert event.invoice.authorization.person == board
+
+
 def test_a_live_letter_counts_in_the_monthly_postgrid_true_up(
     board, signed, fake_postgrid, settings
 ):

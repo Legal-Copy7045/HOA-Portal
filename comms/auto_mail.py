@@ -111,7 +111,7 @@ def cost(mailing, most: int) -> int:
         raise Refused("the association's return address can't be used")
     if plan.skipped:
         raise Refused("a mailing address can't be used")
-    cents = sum(p.cost_cents for p in plan.pieces)
+    cents = plan.total_cents
     if cents > most:
         raise Refused(f"it would cost {format_cents(cents)}, over the {format_cents(most)} limit")
     return cents

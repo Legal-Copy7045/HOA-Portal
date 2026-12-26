@@ -321,10 +321,13 @@ def apply_rules(lines=None) -> int:
     (D-SERVICE-TOPUPS), and a line that names a vendor with an open bill, which
     would be booked twice (``_vendor_bill_open``). Lines that pay an approved bill
     are recorded as its payment first (D-BILL-SETTLE)."""
+    from comms import mail_prices
     from ledger.bankfeeds import settle
-    from operations import service_topups
+    from operations import service_topups, use_charges
 
     service_topups.book_waiting()
+    use_charges.settle_waiting()
+    mail_prices.learn()  # what PostGrid charged for its letters (D-MAIL-PRICES)
     settle.settle_waiting()
     rules = active_rules()
     if not rules:

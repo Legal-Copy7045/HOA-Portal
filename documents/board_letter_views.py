@@ -265,15 +265,36 @@ def board_letter(request, pk):
             ),
             "orders": SigningOrder.choices,
             "mail_classes": bl.MAIL_CLASSES,
+            **_costs(st, request.user, ready),
             "service_ready": ready,
             "service_why": why,
             "service_test": bool(print_mail.test_mode()),  # nothing is invoiced
             "categories": ExpenseCategory.objects.filter(active=True).order_by("code")
             if st.status == bl.SIGNED
             else [],
-            "default_category": print_mail.default_category() if st.status == bl.SIGNED else None,
+            "default_category": print_mail.default_category("board_letters")
+            if st.status == bl.SIGNED
+            else None,
         },
     )
+
+
+def _costs(st, user, ready: bool) -> dict:
+    """What each way of mailing costs, and whether this person's send authorizes it."""
+    from operations import authorize, use_charges
+
+    if st.end is not None:
+        return {"charged": use_charges.outcome(st.end.invoice)}
+    if not ready:
+        return {}
+    from comms import print_mail
+
+    costs = [(value, label, bl.estimate(st, value)) for value, label in bl.MAIL_CLASSES]
+    return {
+        "service_classes": costs,
+        "enters_invoice": print_mail.enters_invoice("postgrid"),
+        "authorizes": authorize.would_authorize(user, max(cents for _v, _l, cents in costs)),
+    }
 
 
 def _int(value) -> int:

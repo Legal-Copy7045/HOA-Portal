@@ -1762,12 +1762,11 @@ def letter_cost_words() -> str:
     chosen (Community settings); "" otherwise (printing it yourself has no
     recorded price)."""
     try:
-        from comms import print_mail
-        from community.rules import rule
+        from comms import mail_prices, print_mail
 
         if not print_mail.feature_on() or print_mail.provider() == print_mail.SELF:
             return ""
-        cents = int(rule("print_mail.letter_cents") or 0)
+        cents = mail_prices.to_cents(mail_prices.current()[mail_prices.LETTER])
     except Exception:  # no rules yet (start-up checks): no figure
         return ""
     if cents <= 0:
