@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import datetime
 
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
+from accounts.models import User
 from comms.models import SavedDraft
 
 ANNOUNCEMENT = "announcement"
@@ -85,7 +85,7 @@ def save(user, kind: str, post, *, key: str = "") -> SavedDraft:
     below = False
     with transaction.atomic():
         # One save at a time for each person: the limits hold for a double press too.
-        get_user_model().objects.select_for_update().filter(pk=user.pk).first()
+        User.objects.select_for_update().filter(pk=user.pk).first()
         draft = find(user, kind, named, key)  # None: sent or deleted meanwhile, so a new one
         if draft is not None and ref(draft) != named:
             draft = None
@@ -120,7 +120,7 @@ def done(user, kind: str, key: str = "", named=None) -> None:
     """It was sent: the draft its form was filled from goes, never another one, and never
     words saved into it since from another page."""
     with transaction.atomic():
-        get_user_model().objects.select_for_update().filter(pk=user.pk).first()  # as save
+        User.objects.select_for_update().filter(pk=user.pk).first()  # as save
         draft = find(user, kind, named, key)
         if draft is not None and ref(draft) == named:
             draft.delete()
