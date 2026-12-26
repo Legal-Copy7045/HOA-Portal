@@ -1960,7 +1960,10 @@ _LIMIT = re.compile(r"\b(up to|at most|maximum|no more|less than|under \d|if|wit
 _EXCEPTION = re.compile(r"\b(unless|until|except|only)\b", re.I)
 _APPROVAL = re.compile(r"\bapprov\w*", re.I)
 # "Even with board approval, sheds may not ...": the rule shuts out just that way around it.
-_EVEN_WITH = re.compile(r"\b(?:even|regardless|irrespective|whether or not)\b[^,;]*", re.I)
+_EVEN_WITH = re.compile(
+    r"\b(?:even|regardless|irrespective|whether or not)\b(?:(?!\bwithout\b)[^.,;\n])*", re.I
+)
+_NEVER_APPROVED = re.compile(r"(?:\b(?:not|never|cannot)|n['\u2019]t)\s+(?:be\s+)?approv", re.I)
 _WITHOUT = re.compile(r"\bwithout\b[^.,;]*", re.I)
 _NOT_NEEDED = re.compile(
     r"\b(?:not|never)\s+(?:be\s+)?(?:required|needed|necessary)\b|"
@@ -1983,12 +1986,27 @@ def _content(text: str) -> set[str]:
     )
 
 
+def _approval_helps(said: str, source: str) -> bool:
+    """Whether the documents speak of an approval for the same thing: not one for something
+    else, one that is refused, or one that changes nothing ("even with approval")."""
+
+    def about(text: str) -> set[str]:
+        return {_stem(w) for w in WORD.findall(text.lower()) if w not in _NO_SUBJECT}
+
+    return any(
+        _APPROVAL.search(_EVEN_WITH.sub(" ", clause))
+        and not _NEVER_APPROVED.search(clause)
+        and about(clause) & about(said)
+        for clause in _clauses(source)
+    )
+
+
 def _keeps_the_limit(said: str, rule: str, source: str) -> bool:
     """Whether a sentence that allows something keeps the condition or limit of the rule
     closest to it. "Without approval" is no condition: it widens what is allowed."""
     if _KEEPS.search(_WITHOUT.sub(" ", said)):
         # "... with approval" only where the documents speak of an approval that helps.
-        return not _APPROVAL.search(said) or bool(_APPROVAL.search(_EVEN_WITH.sub(" ", source)))
+        return not _APPROVAL.search(said) or _approval_helps(said, source)
     if _WITHOUT.search(said):
         return bool(_NOT_NEEDED.search(rule))
     limit = _LIMIT.search(said)

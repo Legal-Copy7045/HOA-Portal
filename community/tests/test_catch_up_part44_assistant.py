@@ -108,6 +108,21 @@ def test_a_summary_never_says_more_than_the_rule(said, kept):
             False,
         ),
         (
+            "Chickens may not be kept on any lot. Fences require board approval.",
+            "Chickens may be kept on a lot with board approval.",
+            False,
+        ),
+        (
+            "The board will not approve chickens on any lot.",
+            "Chickens may be kept on a lot with board approval.",
+            False,
+        ),
+        (
+            "Regardless of size no shed may be built without board approval.",
+            "A shed may be built with board approval.",
+            True,
+        ),
+        (
             "Sheds are not allowed. The board may approve a shed for tools.",
             "A shed for tools is allowed if the board approves.",
             True,
@@ -132,6 +147,9 @@ def test_a_summary_never_says_more_than_the_rule(said, kept):
         "needs-no-approval",
         "even-with-approval",
         "approval-nobody-gives",
+        "approval-of-something-else",
+        "approval-refused",
+        "regardless-of-size",
         "approval-in-the-next-sentence",
         "only-on-leashes",
         "section",
