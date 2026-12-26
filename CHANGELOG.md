@@ -76,6 +76,7 @@ A new board member or reviewer gets a short list for the first month, decisions 
 ### Fixed
 
 - The how-tos, the board guide and the board manual name the buttons as they are on the pages.
+- The review of held messages says when the mailing behind a message was marked as mailed or not sent after the message was held. The warning never appeared before.
 
 ## 0.197.0 — 2026-12-26
 
@@ -125,7 +126,7 @@ A unanimous written consent asks the directors in office now, a reversed monthly
 
 ### Added
 
-- A monthly charge that was reversed has "Charge again" beside it on the home's account. It posts the month at the amount in effect now, dated that day, on the account of whoever owned the home for that month. It never happens by itself.
+- A monthly charge that was reversed has "Charge again" beside it on the home's account. It posts the month at the amount now set for that month, dated that day, on the account of whoever owned the home for that month. It never happens by itself.
 - Verify says when a signed document was replaced by a newer signed version, with the day.
 - A person who sent a document for signatures sees on My items when someone asked to sign no longer can, and can replace them or cancel.
 - The privacy policy also says how long the list of sent email, email people send in and a former owner's address are kept.

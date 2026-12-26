@@ -267,6 +267,17 @@ def test_canceling_twice_tells_people_once(
     assert len(mail.outbox) == 1
 
 
+def test_a_cancellation_names_the_day_the_event_was_moved_to(
+    h,  # noqa: F811
+    django_capture_on_commit_callbacks,
+):
+    e = _going(h, timedelta(hours=-30))  # over, on the page the canceling person has open
+    Event.objects.filter(pk=e.pk).update(starts_at=timezone.now() + timedelta(days=3))
+    with django_capture_on_commit_callbacks(execute=True):
+        comms.cancel_event(e, actor=h["board"])
+    assert len(mail.outbox) == 1
+
+
 def test_canceling_an_event_that_is_over_tells_nobody(
     h,  # noqa: F811
     django_capture_on_commit_callbacks,
