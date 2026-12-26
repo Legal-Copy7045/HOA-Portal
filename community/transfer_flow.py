@@ -652,7 +652,7 @@ def complete(
         )
     # After the commit: mail trouble never undoes the transfer.
     buyers = [p for p in _existing([p.pk for p in owners]) if p.pk not in continuing]
-    sent = {o.person_id for o in created if services.letter_after_sale(o)}
+    sent = {o.person_id: not o.letter_failed for o in created if services.letter_after_sale(o)}
     buyer_rows = _invite(lot, buyers, invite=invite, sent=sent, actor=actor, request=request)
     leaving = []
     seller_account_id = None
@@ -785,23 +785,27 @@ def out_of_date(data: dict) -> None:
         data["token"] = new_token()
 
 
-def _invite(lot, buyers, *, invite: bool, sent: set[int], actor, request) -> list[dict]:
+def _invite(lot, buyers, *, invite: bool, sent: dict[int, bool], actor, request) -> list[dict]:
     from accounts import rollout
     from community import welcome_letter
 
     rows = {p.pk: {"person_id": p.pk, "how": "not_invited"} for p in buyers}
-    # ``sent``: recording the sale emailed them the welcome letter already, invited or not.
+    # ``sent``: recording the sale emailed them the welcome letter, invited or not; whether
+    # it went.
+    after_sale = {p.pk: "login" if sent[p.pk] else "welcome_failed" for p in buyers if p.pk in sent}
     for p in buyers:
-        if p.pk in sent and buyer_how(p) == "login":
-            rows[p.pk]["how"] = "login"
+        if p.pk in after_sale and buyer_how(p) == "login":
+            rows[p.pk]["how"] = after_sale[p.pk]
     if invite:
         to_email = []
         for p in buyers:
             how = buyer_how(p)
+            if how == "login" and p.pk in after_sale:
+                continue
             rows[p.pk]["how"] = how
             if how == "email":
                 to_email.append(p)
-            elif how == "login" and p.pk not in sent:
+            elif how == "login":
                 try:
                     if not welcome_letter.send_after_sale(p, lot, always=True):
                         rows[p.pk]["how"] = "welcome_failed"

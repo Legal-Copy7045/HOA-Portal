@@ -35,7 +35,9 @@ def held(spec: standing.Spec) -> bool:
         return False
     keys = (spec.rule, one_approver.STEP_RULES[spec.kind])
     return security_level.is_high() or any(
-        approval_rules.recorded(key, approval_rules.APPROVERS) for key in keys
+        approval_rules.recorded(key, approval_rules.APPROVERS)
+        and approval_rules.approvers(key) != approval_rules.ONE
+        for key in keys
     )
 
 
@@ -87,12 +89,14 @@ def _turn_on(spec: standing.Spec, limits: dict) -> bool:
 
 
 def _end_held() -> None:
-    """The board raised the level or recorded its own rule since they started."""
-    for spec in standing.SPECS.values():
-        if not spec.start or not held(spec):
-            continue
-        with transaction.atomic():
+    """The board raised the level or recorded its own rule since they started: one email."""
+    ended = []
+    with transaction.atomic():
+        for spec in standing.SPECS.values():
+            if not spec.start or not held(spec):
+                continue
             standing.lock_kind(spec.kind)
             st = standing.in_force(spec.kind)
             if st is not None and st.from_start:
-                standing.end_by_itself(st.approval)
+                ended.append(st.approval)
+        standing.end_by_themselves(ended)

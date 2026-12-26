@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
+import json
+import re
 
 import pytest
 from django.core import mail
@@ -174,7 +176,8 @@ def test_one_that_started_ends_when_the_board_wants_two(ready, django_capture_on
     with django_capture_on_commit_callbacks(execute=True):
         assert standing_start.run() == []
     assert standing.in_force("one_journal") is None and standing.in_force("next_budget")
-    assert len(mail.outbox) == 4 and "High security level" in mail.outbox[0].body
+    assert len(mail.outbox) == 1 and "High security level" in mail.outbox[0].body
+    assert "4 automations were turned off" in mail.outbox[0].subject
     security_level.set_initial(security_level.MEDIUM)
     assert standing_start.run() == []  # the board turns it on again, nobody else
 
@@ -182,10 +185,59 @@ def test_one_that_started_ends_when_the_board_wants_two(ready, django_capture_on
 def test_a_rule_the_board_recorded_for_the_step_keeps_two(ready):
     board = make_member(board=True)
     ApprovalRuleChange.objects.create(
-        key="ledger.chargeback", setting=approval_rules.APPROVERS, value="other", by=board
+        key="ledger.chargeback",
+        setting=approval_rules.APPROVERS,
+        value=json.dumps("other"),
+        by=board,
     )
     assert "one_chargeback" not in standing_start.run()
     assert standing.in_force("one_journal") is not None
+
+
+def test_a_rule_that_asks_less_holds_nothing_back(ready):
+    board = make_member(board=True)
+    ApprovalRuleChange.objects.create(
+        key="automation.one_approver",
+        setting=approval_rules.APPROVERS,
+        value=json.dumps(approval_rules.ONE),
+        by=board,
+    )
+    assert "one_chargeback" in standing_start.run()
+
+
+def test_raised_to_high_the_page_says_off_and_nobody_lowers_it_back_on(ready, client):
+    """Before the next run too: a lower limit is a proposal then, not a change at once."""
+    one = make_member(board=True)
+    standing_start.run()
+    security_level.set_initial(security_level.HIGH)
+    client.force_login(one)
+    page = client.get(reverse("automations")).content.decode()
+    card = page.split('data-testid="auto-one_journal"')[1].split("</section>")[0]
+    assert '<span class="badge">Off</span>' in card and "Propose turning it on" in card
+    row = standing.propose(
+        "one_journal", limits={"each_cents": 50_00, "total_cents": 100_00}, actor=one
+    )
+    assert standing.state(row).status == standing.WAITING
+    assert one_approver.on("one_journal") is None
+
+
+@pytest.mark.parametrize("kind", ["one_letter", "standard_plans"])
+def test_the_board_approves_it_as_it_is_from_the_page(ready, client, kind):
+    one, two = make_member(board=True), make_member(board=True)
+    standing_start.run()
+    client.force_login(one)
+    page = client.get(reverse("automations")).content.decode()
+    form = page.split(f'data-testid="auto-back-{kind}"')[1].split("</form>")[0]
+    assert "Propose that the board approves it as it is" in form
+    fields = dict(re.findall(r'type="hidden" name="(\w+)" value="([^"]*)"', form))
+    client.post(reverse("automations"), fields)
+    row = StandingApproval.objects.filter(kind=kind).latest("pk")
+    assert standing.state(row).status == standing.WAITING
+    assert standing.in_force(kind).from_start  # on as before meanwhile
+    standing.approve(row.pk, actor=two)
+    assert standing.in_force(kind).people == {one, two}
+    page = client.get(reverse("automations")).content.decode()
+    assert f'data-testid="auto-back-{kind}"' not in page
 
 
 def test_the_board_may_approve_what_started_and_then_it_stays_at_high(ready):

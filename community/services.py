@@ -436,8 +436,11 @@ def letter_after_sale(ownership: Ownership) -> bool:
 def _welcome_after_sale(ownership: Ownership) -> None:
     """After a sale, email the welcome letter to the new owner who already has a login,
     when the board switched ``welcome.after_sale`` on (D157). Sent after commit, when
-    everyone on the deed is recorded; a mail failure never undoes the ownership."""
+    everyone on the deed is recorded; a mail failure never undoes the ownership, but the
+    transfer page says it (``ownership.letter_failed``)."""
     from community import welcome_letter
+
+    ownership.letter_failed = False
 
     def send():
         if not letter_after_sale(ownership):
@@ -446,8 +449,9 @@ def _welcome_after_sale(ownership: Ownership) -> None:
             person = Person.objects.select_related("user").get(pk=ownership.person_id)
             lot = Lot.objects.get(pk=ownership.lot_id)
         try:
-            welcome_letter.send_after_sale(person, lot)
+            ownership.letter_failed = not welcome_letter.send_after_sale(person, lot)
         except Exception as exc:  # mail trouble never undoes the sale
+            ownership.letter_failed = True
             logger.warning("welcome.after_sale_failed", extra={"exc_type": type(exc).__name__})
 
     if welcome_letter.after_sale_enabled():

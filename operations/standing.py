@@ -376,6 +376,7 @@ def propose(
     """A board member turns an automation on, or changes it. The one in force stays
     until this one is approved; a change that only lowers its limits counts at once."""
     from core import approval_rules
+    from operations import standing_start
 
     spec = _spec(kind)
     require(actor, spec.permission)
@@ -398,6 +399,8 @@ def propose(
         lock_kind(kind)
         now = states(kind, vendor_id)
         on = next((s for s in now if s.status == IN_FORCE), None)
+        if on is not None and on.from_start and standing_start.held(spec):
+            on = None  # it no longer counts: nothing to lower
         same = (
             on is not None
             and on.approval.limits == limits
@@ -489,8 +492,8 @@ def tell_switch(rows: list[StandingApproval], way: str, actor) -> None:
     what = "An automation was" if len(rows) == 1 else f"{len(rows)} automations were"
     if actor is None and way == "off":
         said = (
-            "The portal had started this by itself. The board has chosen the High security "
-            "level, or its own approval rule for this step, so it is off:"
+            "The portal had started this by itself. The board has since chosen the High "
+            "security level, or a rule that wants another board member, so it is off:"
         )
     elif actor is None:
         said = "From now on the portal does this by itself. The board can turn any of it off."
@@ -573,11 +576,13 @@ def stop(approval_id, *, seen: str = "", actor, request=None) -> str:
     return was
 
 
-def end_by_itself(row: StandingApproval) -> None:
-    """One the portal started and the board's own choices rule out now
-    (``standing_start.held``). In the caller's transaction, under its lock."""
-    _add(row, Step.ENDED, actor=None, request=None)
-    tell_switch([row], "off", None)
+def end_by_themselves(rows: list[StandingApproval]) -> None:
+    """Those the portal started and the board's own choices rule out now
+    (``standing_start.held``). In the caller's transaction, under its locks."""
+    for row in rows:
+        _add(row, Step.ENDED, actor=None, request=None)
+    if rows:
+        tell_switch(rows, "off", None)
 
 
 def may_set_tolerances(st: State, user) -> bool:

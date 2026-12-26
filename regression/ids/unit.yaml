@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62351
+# highest issued: UNIT-62362
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -28735,3 +28735,14 @@ UNIT-62348: "community/tests/test_transfer_flow.py::test_the_last_page_says_what
 UNIT-62349: "community/tests/test_transfer_flow.py::test_the_last_page_says_what_happened_to_the_welcome_letter[True-False]"
 UNIT-62350: "community/tests/test_transfer_flow.py::test_the_last_page_says_what_happened_to_the_welcome_letter[False-True]"
 UNIT-62351: "community/tests/test_transfer_flow.py::test_the_last_page_says_what_happened_to_the_welcome_letter[False-False]"
+UNIT-62352: "operations/tests/test_standing_start.py::test_a_rule_that_asks_less_holds_nothing_back"
+UNIT-62353: "operations/tests/test_standing_start.py::test_raised_to_high_the_page_says_off_and_nobody_lowers_it_back_on"
+UNIT-62354: "operations/tests/test_standing_start.py::test_the_board_approves_it_as_it_is_from_the_page[one_letter]"
+UNIT-62355: "operations/tests/test_standing_start.py::test_the_board_approves_it_as_it_is_from_the_page[standard_plans]"
+UNIT-62356: "operations/tests/test_one_approver.py::test_the_managers_plan_waits_under_what_the_portal_started"
+UNIT-62357: "operations/tests/test_one_approver.py::test_a_board_members_plan_under_the_starting_terms[medium-active]"
+UNIT-62358: "operations/tests/test_one_approver.py::test_a_board_members_plan_under_the_starting_terms[high-proposed]"
+UNIT-62359: "operations/tests/test_one_approver.py::test_what_the_portal_started_spares_nobody_at_high"
+UNIT-62360: "operations/tests/test_one_approver.py::test_a_small_charge_back_waits_at_high_under_what_the_portal_started"
+UNIT-62361: "community/tests/test_transfer_flow.py::test_a_welcome_letter_that_didnt_go_is_said_on_the_last_page[raises]"
+UNIT-62362: "community/tests/test_transfer_flow.py::test_a_welcome_letter_that_didnt_go_is_said_on_the_last_page[nothing]"

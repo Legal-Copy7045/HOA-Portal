@@ -112,11 +112,15 @@ def _one(st: State, user) -> dict:
         "tolerances": _fields(st.spec, st, only_tolerance=True)
         if standing.may_set_tolerances(st, user)
         else [],
+        # One that spares an approver, with nobody on the board behind it yet.
+        "unapproved": st.from_start and st.spec.rule == standing.ONE_APPROVER_RULE,
     }
 
 
 def _entry(spec: Spec, states: list[State], user) -> dict:
     mine = [s for s in states if s.approval.kind == spec.kind]
+    if standing_start.held(spec):  # those it started end with the next run
+        mine = [s for s in mine if not s.from_start]
     on = [_one(s, user) for s in mine if s.status == standing.IN_FORCE]
     return {
         "spec": spec,

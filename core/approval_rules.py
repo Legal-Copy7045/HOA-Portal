@@ -915,7 +915,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         was_always_two=True,
         decision="0.54.0",
-        note="The board can let one board member finish a small one, on Automations.",
+        note="One board member may finish a small one while Automations allows it.",
     ),
     _entry(
         "ledger.chargeback",
@@ -926,7 +926,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         was_always_two=True,
         decision="0.54.0",
-        note="The board can let one board member finish a small one, on Automations.",
+        note="One board member may finish a small one while Automations allows it.",
     ),
     _entry(
         "ledger.interfund",
@@ -978,7 +978,7 @@ _ENTRIES: tuple[Entry, ...] = (
         "Lenient terms for oneself or a friend.",
         approvers=OTHER,
         decision="D76",
-        note="The board can let a plan within its standard terms start without this (Automations).",
+        note="A plan within the standard terms starts without this while Automations allows it.",
     ),
     _entry(
         "ledger.opening_import",
@@ -1163,7 +1163,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         setup=True,
         decision="D-LETTERS",
-        note="The board can let the writer agree it alone, on Automations.",
+        note="The writer may agree it alone while Automations allows it.",
     ),
     _entry(
         "live.dispute",
@@ -1788,7 +1788,7 @@ def _tell_alone(key: str, actor, basis: str) -> None:
 
     how = {
         BASIS_RULE: "as the approval rule allows (one board member)",
-        BASIS_STANDING: "within the limit the board approved on Automations",
+        BASIS_STANDING: "within the limit on Automations",
     }.get(basis, "after the approval rule's waiting days")
     subject = f"Done by one person: {REGISTRY[key].name}"
     done = f'{_name(actor)} completed "{REGISTRY[key].name}" alone, {how}'
@@ -1880,7 +1880,7 @@ def refusal(
     if within_limit and _board(getattr(request, "user", None)) and not _fresh_any(request):
         return fresh_resume.offer(
             f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to finish "
-            "it alone: it is within the limit the board approved.",
+            "it alone: it is within the limit on Automations.",
             request=request,
         )
     e = REGISTRY[key]

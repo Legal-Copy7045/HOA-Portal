@@ -349,6 +349,27 @@ def test_the_last_page_says_what_happened_to_the_welcome_letter(
     assert ("Not invited now" in done) is unsent
 
 
+@pytest.mark.parametrize("fault", ["raises", "nothing"])
+def test_a_welcome_letter_that_didnt_go_is_said_on_the_last_page(
+    client, w, monkeypatch, django_capture_on_commit_callbacks, fault
+):
+    _rule("welcome.after_sale", "true")
+    with system_access("test"):
+        person = Person.objects.get(user=make_member())
+
+    def send(*args, **kwargs):
+        if fault == "raises":
+            raise OSError("pretend mail trouble")
+        return False
+
+    monkeypatch.setattr("community.welcome_letter.send_after_sale", send)
+    # As outside a test, where the sale has been committed by then.
+    monkeypatch.setattr("community.services.transaction.on_commit", lambda run, **kw: run())
+    _walk(client, w, owners=[person], invite=False, capture=django_capture_on_commit_callbacks)
+    done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
+    assert "The welcome letter email could not be sent" in done
+
+
 def test_the_daily_cap_queues_the_rest_and_says_so(client, w, django_capture_on_commit_callbacks):
     _rule("invitations.daily_cap", "1")
     second = {"display_name": "Casey Buyer", "email": "casey.buyer@example.org"}

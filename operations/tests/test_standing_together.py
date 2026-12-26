@@ -220,7 +220,7 @@ def test_a_member_tied_to_the_mail_service_is_not_offered_its_automations(w, mon
     standing.propose(
         "statements",
         category_id=w["mail"].pk,
-        limits={"batch_cents": 50_00, "month_cents": 50_00},
+        limits={"batch_cents": 50_00, "rise_cents": 100_00},
         actor=w["one"],
     )
     monkeypatch.setattr("comms.auto_mail.own_interest", lambda user: user == w["two"])
