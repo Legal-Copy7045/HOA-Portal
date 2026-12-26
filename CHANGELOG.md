@@ -11,6 +11,26 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.206.0 — 2026-12-26
+
+The board's pages are easier to use on a phone and with large text. The vendors' 1099 checklist also covers tax withheld for Pennsylvania.
+
+### Changed
+
+- On a phone, the button of an item in My items, on the agenda and in similar lists is under its text instead of squeezing it into a narrow column.
+- The live meeting page starts with what is happening now: the current item, the vote and the next step. The agenda and the notes follow.
+- Reports show each row as a card on a phone, with the name of every figure beside it.
+- The list of ARC requests says "Permit sometimes needed". The full advice is on the request.
+- The checklist for vendors' 1099s asks whether Pennsylvania income tax was withheld from individuals and single-member LLCs outside the state. It is optional below $5,000 a year, and the portal does not withhold it.
+- The deadline for Pennsylvania's copy of the 1099s gives the address for filing by mail.
+
+### Fixed
+
+- The activity log, budgets, vendor onboarding, work orders, notices and several other pages were wider than a phone's screen.
+- With very large text, labels and boxes ran past the edge of the page, and the link to Homeowner Mode covered the text beside it.
+- Adding a person or a committee kept nothing of what was typed when one box was wrong.
+- Boxes on a person's page, a home's account, My profile and an insurance policy have names of their own, so a screen reader and voice control find the right one.
+
 ## 0.205.0 — 2026-12-26
 
 One page lists every scheduled job and when it runs, and a sysadmin can change the times. Restarts and updates have a window of their own that no scheduled job falls in, and every restart lets running jobs finish first.
