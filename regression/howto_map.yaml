@@ -132,4 +132,5 @@ features:
   board_first_month_1225.yaml@0.198.0: ["Start in a new board office or as an ARC reviewer", "Correct or take down an announcement", "Change your ARC vote, or settle a disagreement", "Waive a late fee", "Decide what is waiting for you"]
   simpler_1225.yaml@0.199.0: ["Post an announcement", "Approve a vendor", "Approve an invoice"]
   ask_1225.yaml@0.202.0: ["Post an announcement", "Schedule an owners' or committee meeting"]
+  drafts_1225.yaml@0.203.0: ["Post an announcement"]
   use_charges_1225.yaml@0.201.0: ["Send letters through PostGrid", "Let the portal settle a vendor that charges as you use it", "Check what PostGrid charges for letters"]

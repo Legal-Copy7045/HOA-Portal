@@ -214,6 +214,7 @@ urlpatterns = [
         name="person_communication",
     ),
     path("announcements/", views.announcements, name="announcements"),
+    path("drafts/<slug:kind>/<int:pk>/delete/", views.draft_delete, name="draft_delete"),
     path("announcements/<int:pk>/", views.announcement_detail, name="announcement_detail"),
     path("announcements/<int:pk>/pdf/", views.announcement_pdf, name="announcement_pdf"),
     path(

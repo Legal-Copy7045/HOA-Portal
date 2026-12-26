@@ -19,6 +19,7 @@ from django.utils import timezone
 from accounts import mfa_reset
 from accounts import services as account_services
 from accounts.models import Invitation, MfaReset, VerificationMethod
+from comms.models import SavedDraft
 from community import services
 from community.models import (
     Account,
@@ -832,6 +833,8 @@ PROTECTED = {
     # The board's correction and take-down (comms/tests/test_announcement_change.py).
     "announcement_correct": ("POST", "board_announcement"),
     "announcement_take_down": ("POST", "board_announcement"),
+    # Save as draft (D-DRAFTS): only its writer deletes one; anyone else's is 404.
+    "draft_delete": ("POST", "board_draft"),
     # Hide from my dashboard (owner, 2026-12-02): out of audience is 404.
     "announcement_dashboard": ("POST", "board_announcement"),
     "event_cancel": ("POST", "event"),
@@ -2279,6 +2282,9 @@ def build_world():
         "recovery_b": (recovery_b := _recovery_for(owner_b)).pk,
         "shorten_b": _shortening_for(recovery_b, board).pk,
         "board_announcement": board_note.pk,
+        "board_draft": SavedDraft.objects.create(
+            user=board, kind="announcement", data={"title": "Draft"}
+        ).pk,
         # A background run's progress (owner 2026-12-04): only the person
         # who pressed or someone allowed to do the work reads it.
         "background_b": _background_run_for(board).pk,
@@ -2571,7 +2577,9 @@ def _url(name, key, targets):
     kwargs = {}
     if key:
         kwargs["pk"] = targets[key]
-    if name == "recovery_shorten_decide":
+    if name == "draft_delete":
+        kwargs["kind"] = "announcement"
+    elif name == "recovery_shorten_decide":
         kwargs["sid"] = targets["shorten_b"]
     elif name == "nomination_decide" or name == "reset_decide":
         kwargs["decision"] = "approve"

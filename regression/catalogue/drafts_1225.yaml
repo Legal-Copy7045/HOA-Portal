@@ -1,0 +1,5 @@
+# D-DRAFTS (owner 2026-12-25): Save as draft for what a person writes and sends.
+- feature: "An announcement, a correction, an urgent text and a message reply can be saved as a draft, finished later or deleted; saving sends nothing and asks nothing; a draft is seen only by its writer and goes when it is sent; leaving with unsaved words offers it"
+  since: "0.203.0"
+  docs: docs/decisions.md
+  match: ["^unit:comms/tests/test_drafts.py::", "^manual:save as draft"]

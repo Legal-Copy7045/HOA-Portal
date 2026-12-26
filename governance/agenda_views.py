@@ -121,7 +121,7 @@ def _schedule_form_class():
 
         send_notice = forms.BooleanField(
             required=False,
-            label="Draft the owners' notice now for another board member to approve (board "
+            label="Draft the owners' notice now, to check and send from its page (board "
             "meetings; executive sessions are never noticed)",
         )
 

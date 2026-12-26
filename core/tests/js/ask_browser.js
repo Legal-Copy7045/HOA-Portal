@@ -19,6 +19,8 @@ const PAGE = `<main><h1>Test</h1>
   <button id="go">Send it</button> <button id="look" name="step" value="preview">Preview</button></form>
 <form method="post" action="/remove" data-confirm="Remove this file? It is kept on record."><button id="remove">Remove</button></form>
 <form method="post" action="/notes" data-warn-unsaved="Board notes"><input name="n" id="n"></form>
+<form method="post" action="/news" data-warn-unsaved="the announcement"><input name="title" id="title"><input name="body" required>
+  <button id="publish">Publish</button><button name="step" value="save_draft" formnovalidate data-save-draft>Save as draft</button></form>
 <form method="post" action="/plain"><button id="plain">Save</button></form>
 <form method="post" action="/who"><input type="hidden" name="send_check" value="s" data-send-check data-send-title="Publish?" data-send-to="Everyone you chose" data-send-word="SEND" data-send-yes="Publish">
   <select name="audience" data-send-who><option>All owners</option><option selected>Board only</option></select><button id="who">Publish</button></form>
@@ -124,6 +126,23 @@ async function others(browser) {
   assert.deepEqual(page.errors, []);
 }
 
+// D-DRAFTS: leaving a half-written announcement offers Save as draft; other forms don't.
+async function drafts(browser) {
+  let page = await open(browser);
+  await page.fill("#n", "words");
+  await page.click("#away");
+  assert.equal(await page.getByTestId("ask-also").count(), 0, "Board notes keeps no drafts");
+  await page.getByTestId("ask-no").click();
+  page = await open(browser);
+  await page.fill("#title", "Pool");
+  await page.click("#away");
+  assert.equal(await page.getByTestId("ask-also").innerText(), "Save as draft");
+  await armed(page);
+  await page.getByTestId("ask-also").click();
+  await page.waitForSelector("text=Done");
+  assert.deepEqual(page.posts, [["/news", "title=Pool&body=&step=save_draft"]]);
+}
+
 // What stays on the page loses nothing and never switches the warning off; a name's initial
 // isn't the end of a sentence.
 async function stays(browser) {
@@ -157,6 +176,7 @@ async function stays(browser) {
     await typed(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await conditions(browser);
     await others(browser);
+    await drafts(browser);
     await stays(browser);
     console.log("ok");
   } finally {

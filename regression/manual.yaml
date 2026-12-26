@@ -2801,3 +2801,7 @@
   check: "On the test site with fictional owners, on a computer (Edge) and a phone, light and dark: publish an announcement, send a home's statement and open a mailing's Send through the mail service. Each opens the portal's own box with what, to whom, how and the postage; the button works only after SEND is typed (try small letters, and the phone's suggestions), and a double tap sends once. Cancel sends nothing. Reply in the Inbox: no box. Delete something: the same look, no word to type. With a screen reader the box is read out with its question (MAN-1761, D-ASK)."
   steps: "The test site, a board login, a computer with Edge, an iPhone or Android phone, the mail service in test mode."
   last: "not done yet"
+- key: "save as draft on a computer and a phone"
+  check: "On the test site, on a computer and a phone: start an announcement and press Save as draft; it is listed at the top of the page, opens with every choice as it was, and is gone once published. Start another, press a menu link and choose Save as draft in the box. A second board login sees neither draft. Do the same with an urgent text and with a reply on a request: nobody gets an email or a text (MAN-1762, D-DRAFTS)."
+  steps: "The test site, two board logins, a computer and a phone, email to a test address."
+  last: "not done yet"

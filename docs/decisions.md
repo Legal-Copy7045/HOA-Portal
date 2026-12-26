@@ -5844,3 +5844,11 @@ Owner: "I want to err more on automation and simplicity, ease of use, over absol
 **Every other browser box** (delete, withdraw, unsaved changes, files too large) uses the same box without the word. The browser's own box remains only for closing the tab, Back or a typed address with unsaved changes: browsers don't allow a site to draw that one. Without the portal's script the server asks on a page, so a formal send never goes unasked.
 
 **Trade-off, accepted**: one person's mistake in a legal notice (a wrong date, a missing item) is no longer caught by a second reader, and a notice with a wrong date can mean sending it again or moving the meeting. The typed word stops slips, not mistakes in the wording or bad faith; the board is emailed at once and can ask for a second reader again on Approval rules.
+
+## D-DRAFTS. Save as draft on what a person writes and sends (owner, 2026-12-25)
+
+**Asked**: "Can we save for draft on things?", then "Inbox replies are fine not saving if it's too much work".
+
+**Built**: Save as draft beside the send button of announcements (mailed ones too), corrections, urgent texts and message replies, and in the "Leave without saving?" box of the first three. Saving sends nothing and asks nothing. A draft is seen only by its writer, whatever anyone's role, and goes when it is sent or deleted. At most 20 of a kind; a correction or a reply has one each. Text too long to keep is refused, never cut. An internal note's draft never fills a box that would post it publicly, and a choice no longer offered is said when the draft is opened.
+
+**Not a record**: a draft is nobody's decision and reached nobody, so it may be changed and deleted, goes by itself 60 days after its last save, and is not in the audit log. It never travels to the test box in real words. Letters, notices and the Annual Board Letter already keep their own drafts.

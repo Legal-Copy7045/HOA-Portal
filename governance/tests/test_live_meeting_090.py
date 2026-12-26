@@ -512,10 +512,13 @@ def test_minutes_are_assembled_edited_approved_on_each_device_and_published(
     minutes.refresh_from_db()
     assert minutes.mode == "now" and minutes.sha256
     # An approval of an older text is refused.
+    assert "data-send-check" not in c[1].get(review).content.decode()
     c[1].post(review, {"action": "approve", "sha": "0" * 64})
     assert not LiveMinutesApproval.objects.unscoped("test").exists()
     c[1].post(review, {"action": "approve", "sha": minutes.sha256})
     assert LiveMinutesApproval.objects.unscoped("test").count() == 1
+    # The first approval sends nothing; the one that publishes asks for SEND (D-ASK).
+    assert "data-send-check" in c[2].get(review).content.decode()
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
         c[2].post(review, {"action": "approve", "sha": minutes.sha256})
