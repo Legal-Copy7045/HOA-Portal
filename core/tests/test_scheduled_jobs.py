@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime
 import html
+import importlib
 import os
 import shutil
 import subprocess  # nosec B404
@@ -45,6 +46,11 @@ def _registry_as_written():
     yield
     registry.clear()
     registry.update(before)
+
+
+# Loaded before a test here stops the clock: it keeps the "now" of its first import, so a
+# stopped one stayed in it, and what later tests cached had always expired.
+importlib.import_module("django.core.cache.backends.db")
 
 
 def _at(monkeypatch, year, month, day, hour=12, minute=0):
@@ -465,7 +471,55 @@ def test_a_waiting_restart_never_starts_after_its_window(admin, monkeypatch):
     assert task.run_after == datetime.datetime(2027, 3, 10, 23, 0, tzinfo=NY)
 
 
-def test_the_recovery_test_keeps_out_of_the_window(client, admin):
+def test_an_update_set_for_the_window_moves_with_it(admin, monkeypatch):
+    _at(monkeypatch, 2027, 3, 10, 20, 0)
+    UpdateStatus.objects.update_or_create(
+        pk=1, defaults={"state": "scheduled", "scheduled_for": restart_window.next_start()}
+    )
+    restart_window.save(admin, **_window(start=T(23, 0), end=T(23, 40)))
+    moved = UpdateStatus.objects.get(pk=1).scheduled_for
+    assert moved == datetime.datetime(2027, 3, 10, 23, 0, tzinfo=NY)
+
+
+def test_the_agent_starts_a_waiting_restart_only_while_its_window_is_open():
+    """The statement the server's agent runs, as it is in its script (SIR-503)."""
+    text = (POC / "host-tasks.sh").read_text()
+    sql = text[text.index("UPDATE core_hosttask SET state = 'requested'") :].split("\nSQL", 1)[0]
+
+    def state(minutes):
+        HostTask.objects.all().delete()
+        late = timezone.now() - timedelta(minutes=minutes)
+        task = HostTask.objects.create(kind="reboot_server", state="scheduled", run_after=late)
+        with connection.cursor() as cur:
+            cur.execute(sql)
+        task.refresh_from_db()
+        return task.state
+
+    assert (state(-5), state(50), state(70)) == ("scheduled", "requested", "scheduled")
+    RestartWindow.objects.create(pk=1, start_at=T(23, 30), end_at=T(1, 30))
+    assert (state(110), state(130)) == ("requested", "scheduled")
+
+
+def test_a_key_change_holds_saving_longer_than_a_restart_waits():
+    from core import credentials
+
+    assert credentials.ROTATING_SECONDS > restart_window.DRAIN_MOST + 10 * 60
+
+
+def test_a_window_over_midnight_names_its_night(client, admin):
+    restart_window.save(admin, **_window(start=T(23, 50), end=T(0, 20)))
+    client.force_login(admin)
+    page = client.get(reverse("scheduled_jobs")).content.decode()
+    assert "Sunday nights, after midnight at 12:05 AM" in page
+
+
+def test_the_recovery_test_keeps_out_of_the_window(client, admin, monkeypatch):
+    from core import dr_test
+
+    monkeypatch.setattr(dr_test, "enabled", lambda: False)  # also while it is off
+    with pytest.raises(restart_window.WindowRefused, match="quarterly recovery test"):
+        restart_window.save(admin, **_window(start=T(4, 50), end=T(5, 20)))
+    monkeypatch.undo()
     with pytest.raises(restart_window.WindowRefused, match="quarterly recovery test \\(5:00 AM\\)"):
         restart_window.save(admin, **_window(start=T(4, 50), end=T(5, 20)))
     client.force_login(admin)
@@ -609,8 +663,16 @@ def test_every_restart_of_the_server_side_waits_for_the_jobs():
         text = (POC / f"{name}.sh").read_text()
         assert text.index("  drain_worker") < text.index("web worker") < text.index("resume_worker")
     assert start.index("\ndrain_worker\n") < start.index('"${COMPOSE[@]}" up -d --remove-orphans')
-    assert reboot.index("    drain_worker\n") < reboot.rindex('while [ -n "$(busy)" ]')
-    assert reboot.index("    drain_worker\n") < reboot.index("exec systemctl reboot")
+    after = reboot[
+        reboot.index("    with_worker drain_worker\n") :
+    ]  # then once more: is one running?
+    assert after.index('[ -n "$(busy)" ] || break') < after.index("    with_worker resume_worker\n")
+    assert after.index("    with_worker resume_worker\n") < after.index("exec systemctl reboot")
+    secrets = (POC / "server-secrets.sh").read_text()
+    rotate = secrets[secrets.index("\nrotate_db_password() {") :]
+    assert rotate.index("  drain_worker\n") < rotate.index('set_role_password "$app" "$app_old"')
+    for name in ("set-ses", "set-smtp2go"):  # a failed start is seen, so the old settings go back
+        assert "web worker >/dev/null || return 1\n" in (POC / f"{name}.sh").read_text()
     assert updates.index("|| drain_worker") < updates.index("--only-upgrade")
     assert agent.index("flock -n 9") < agent.index("\nresume_left_worker || true\n")
     assert "stop_grace_period: 2m" in Path("docker-compose.yml").read_text()

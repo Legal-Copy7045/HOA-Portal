@@ -1956,7 +1956,9 @@ ROTATING_WORDS = (
     "a few minutes."
 )
 _ROTATING_KEY = "credentials:kek-rotating"
-ROTATING_SECONDS = 15 * 60  # an interrupted replacement never blocks saving for longer
+# An interrupted replacement never blocks saving for longer. It covers the restart in the
+# middle, which waits up to 20 minutes for running jobs (core.restart_window.DRAIN_MOST).
+ROTATING_SECONDS = 40 * 60
 
 
 def rotating() -> bool:

@@ -12,8 +12,8 @@
 - feature: "Restart window: no scheduled job or backup falls in it, tonight's restarts and updates and the server's own weekly update start in it, and a restart that is needed can happen there by itself"
   since: "0.205.0"
   docs: docs/claude/operations.md
-  match: ["^unit:core/tests/test_scheduled_jobs\\.py::test_(a_window|the_backup|a_needed|a_hung|restart_the_portal|the_weekly|the_agent_reads|an_automatic|a_waiting|the_recovery|a_job_can_not)", "^unit:core/tests/test_monitoring.py::test_install_tonight_is", "^manual:The restart window on a real server"]
+  match: ["^unit:core/tests/test_scheduled_jobs\\.py::test_(a_window|the_backup|a_needed|a_hung|restart_the_portal|the_weekly|an_update_set|the_agent_starts|the_agent_reads|an_automatic|a_waiting|the_recovery|a_job_can_not)", "^unit:core/tests/test_monitoring.py::test_install_tonight_is", "^manual:The restart window on a real server"]
 - feature: "Every restart lets the background jobs that are running finish first, and the background worker comes back also when the restart was cut off"
   since: "0.205.0"
   docs: docs/claude/operations.md
-  match: ["^unit:core/tests/test_scheduled_jobs\\.py::test_(the_server_is|the_worker_is_not|the_worker_is|a_worker_that|every_restart|the_agent_leaves)", "^manual:The restart window on a real server"]
+  match: ["^unit:core/tests/test_scheduled_jobs\\.py::test_(the_server_is|the_worker_is_not|the_worker_is|a_worker_that|every_restart|the_agent_leaves|a_key_change)", "^manual:The restart window on a real server"]

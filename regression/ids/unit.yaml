@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-63568
+# highest issued: UNIT-63572
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -28934,3 +28934,7 @@ UNIT-63565: "core/tests/test_scheduled_jobs.py::test_the_last_run_stays_after_th
 UNIT-63566: "core/tests/test_scheduled_jobs.py::test_the_worker_is_not_called_silent_while_a_restart_waits"
 UNIT-63567: "core/tests/test_scheduled_jobs.py::test_the_agent_leaves_a_worker_alone_while_its_script_is_at_it"
 UNIT-63568: "core/tests/test_scheduled_jobs.py::test_the_agent_reads_the_middle_of_the_window[same night]"
+UNIT-63569: "core/tests/test_scheduled_jobs.py::test_an_update_set_for_the_window_moves_with_it"
+UNIT-63570: "core/tests/test_scheduled_jobs.py::test_the_agent_starts_a_waiting_restart_only_while_its_window_is_open"
+UNIT-63571: "core/tests/test_scheduled_jobs.py::test_a_key_change_holds_saving_longer_than_a_restart_waits"
+UNIT-63572: "core/tests/test_scheduled_jobs.py::test_a_window_over_midnight_names_its_night"

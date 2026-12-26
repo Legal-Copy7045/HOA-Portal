@@ -650,11 +650,15 @@ process_host_task() {
 SELECT 1 FROM core_hosttask LIMIT 1;
 SQL
   # A server restart asked for here (D136): record when it was back, then
-  # turn a restart scheduled for tonight into a request when it is due.
+  # turn a restart scheduled for tonight into a request when it is due. One whose
+  # window has closed is left: the portal moves it to the next one (D-JOB-TIMES).
   host_task_after_reboot
   psql_run >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_hosttask SET state = 'requested'
  WHERE id = (SELECT id FROM core_hosttask WHERE state = 'scheduled' AND run_after <= now()
+                AND run_after > now() - COALESCE((SELECT make_interval(mins =>
+                      ((extract(epoch FROM end_at - start_at) / 60)::int + 1440) % 1440)
+                      FROM core_restartwindow WHERE id = 1), interval '1 hour')
               ORDER BY run_after, id LIMIT 1)
    AND NOT EXISTS (SELECT 1 FROM core_hosttask WHERE state IN ('requested', 'running'));
 SQL

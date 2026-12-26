@@ -32,7 +32,7 @@
         <a class="btn small secondary" href="{% url 'backup_schedule' %}">{% if can_run %}Change<span class="sr-only"> the backup's time</span>{% else %}Open<span class="sr-only"> the backup schedule</span>{% endif %}</a></li>
       {% if recovery_next %}<li data-testid="job-recovery"><div class="grow"><div class="title">Quarterly recovery test</div><div class="small">Once a quarter, on a Sunday at {{ recovery_next|date:"g:i A" }}</div>
         <div class="small muted">Next {{ recovery_next|date:"M j, g:i A" }}.</div></div></li>{% endif %}
-      <li data-testid="job-software"><div class="grow"><div class="title">Updates of the server's own software</div><div class="small">{{ software_night }}s at {{ window.middle|date:"g:i A" }}, halfway through the restart window</div></div>
+      <li data-testid="job-software"><div class="grow"><div class="title">Updates of the server's own software</div><div class="small">{% if window.middle < window.start %}{{ software_night }} nights, after midnight at{% else %}{{ software_night }}s at{% endif %} {{ window.middle|date:"g:i A" }}, halfway through the restart window</div></div>
         {% if can_run %}<a class="btn small secondary" href="{% url 'restart_window' %}">Change<span class="sr-only"> the night of the server's own updates</span></a>{% endif %}</li>
     </ul>
   </section>

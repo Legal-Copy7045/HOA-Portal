@@ -13,6 +13,13 @@ The review ran on 2026-12-26, scoped to this release's own changes. Three indepe
 - **Restarts (low):** one whose window went by waits for the next; the weekly software update starts halfway through the window; a server restart checks again for a backup or an update after the wait; key and address changes wait for running jobs too, with time limits to match; the server agent leaves the worker alone while a script started by hand is at it.
 - **Words and records (low, info):** an automatic restart says the portal asked for it, the audit entry says when a restart was set for the window, the quarterly recovery test is on the page and kept out of the window.
 
+## Second round, on the fixes themselves
+
+Two fresh reviewers (design and line by line) read the fixes the same day: critical 0, high 0, medium 3, low 7 (some found by both). All fixed but one low.
+
+- **Medium:** a failed start in the two email set-up scripts is noticed again, so the old settings go back; new database passwords wait for running jobs first; a server restart lets the background worker go on while a backup or restore runs, and gives up after three hours.
+- **Low:** a waiting restart starts only while its window is open; an update set for the window moves with it; a window over midnight names its night.
+
 ## Left for a catch-up release
 
-- **BUG-005, BUG-012 in part (low):** issue #793.
+- **BUG-005, BUG-012 in part, SIR-506 (low):** issue #793.

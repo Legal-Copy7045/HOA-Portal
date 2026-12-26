@@ -134,10 +134,11 @@ def _in_the_way(window: Window) -> list[str]:
                 found[(minute, what)] = f"{what} ({job_times.clock(at)})"
     backup = BackupSchedule.objects.filter(pk=1).first() or BackupSchedule()
     if backup.mode == BackupSchedule.Mode.DAILY and window.covers(backup.run_at):
-        found[(_minute(backup.run_at), "")] = f"The backup ({job_times.clock(backup.run_at)})"
-    if dr_test.enabled() and window.covers(datetime.time(dr_test.START_HOUR)):
-        at = datetime.time(dr_test.START_HOUR)
-        found[(_minute(at), "")] = f"The quarterly recovery test ({job_times.clock(at)})"
+        found[(_minute(backup.run_at), "backup")] = f"The backup ({job_times.clock(backup.run_at)})"
+    # Also while the test is off: turning it on later asks nothing about the window.
+    at = datetime.time(dr_test.START_HOUR)
+    if window.covers(at):
+        found[(_minute(at), "recovery")] = f"The quarterly recovery test ({job_times.clock(at)})"
     return [found[key] for key in sorted(found)]
 
 
@@ -161,6 +162,7 @@ def save(
     from audit.services import record_event
     from community import site_time
     from core import demo_mode
+    from core.models import UpdateStatus
 
     demo_mode.refuse_switched(request, error=WindowRefused)
     policy.require(actor, PERMISSION)
@@ -183,6 +185,8 @@ def save(
         saved.updated_by, saved.updated_at = actor, timezone.now()
         saved.save()
         _move_waiting()
+        # An update set for the window moves with it ("Install" in the next window).
+        UpdateStatus.objects.filter(pk=1, state="scheduled").update(scheduled_for=next_start())
         record_event(
             "system.restart_window_saved",
             actor=actor,

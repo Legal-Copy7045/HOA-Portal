@@ -637,8 +637,9 @@ def _server_reboot(request):
                     + timezone_label(task.run_after)
                     + ". The board was told."
                     if task.run_after
-                    else "Restart requested: the server restarts within a couple of minutes "
-                    "and this page shows when it is back.",
+                    else "Restart requested: the server restarts within a couple of minutes, "
+                    "or once the background jobs that are running are done (at most 20 "
+                    "minutes more). This page shows when it is back.",
                 )
         except host_tasks.HostTaskRefused as exc:
             messages.error(request, str(exc))
