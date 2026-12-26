@@ -32,9 +32,9 @@ PERMISSION = "system.run_task"
 SHORTEST, LONGEST = 30, 240  # minutes
 LAST_START = datetime.timedelta(minutes=10)  # none begins later than this before the end
 DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-# How long a restart waits for running jobs. One that has hung is not waited for.
+# How long a restart waits for running jobs: at most, and when only hung ones run.
 DRAIN_MOST = 1200
-DRAIN_IDLE = 30
+DRAIN_HUNG = 300
 DRAIN_BEAT = "worker_drain"
 
 Kind, State = HostTask.Kind, HostTask.State
@@ -249,9 +249,9 @@ def running_words(now=None) -> list[str]:
 
 def drain_seconds(now=None) -> int:
     """How long the server waits for the background worker to finish before a restart. An
-    idle one stops at once, so it gets the whole time too: a job may begin just now. Only
-    when nothing but hung jobs run is there nothing to wait for."""
-    return DRAIN_IDLE if _running(now) and not running_words(now) else DRAIN_MOST
+    idle one stops at once, so it gets the whole time too: a job may begin just now. When
+    only hung jobs run, five minutes: enough for one that begins beside them just now."""
+    return DRAIN_HUNG if _running(now) and not running_words(now) else DRAIN_MOST
 
 
 def note_drain() -> None:
@@ -336,17 +336,18 @@ def run_if_needed(now=None) -> str:
     if need is None or _someone_active(now):
         return ""
     try:
-        return _ask(need, now)
+        return _ask(need)
     except IntegrityError:  # another server task was asked for in the same moment
         return ""
 
 
-def _ask(need: Need, now) -> str:
+def _ask(need: Need) -> str:
     from audit.services import record_event
 
     with transaction.atomic():
         saved = _locked_row()
-        # Turned off, or the window moved, since it was read without the lock.
+        # Turned off, or the window moved or over, since it was read without the lock.
+        now = timezone.now()
         local = timezone.localtime(now).time()
         if not saved.when_needed or not Window(saved.start_at, saved.end_at).covers(local):
             return ""

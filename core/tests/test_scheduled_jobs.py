@@ -443,7 +443,7 @@ def test_an_automatic_restart_gives_way_and_names_the_portal(client, admin, monk
     UpdateStatus.objects.create(pk=1, agent_seen_at=timezone.now())
     _job(60)
 
-    def taken(need, now):
+    def taken(need):
         raise IntegrityError
 
     with monkeypatch.context() as patch:
@@ -559,10 +559,10 @@ def test_an_automatic_restart_turned_off_meanwhile_is_not_asked_for(admin, monke
     _at(monkeypatch, 2027, 3, 10, 1, 10)
     need = restart_window.Need("restart_app", "A job has hung.")
     restart_window.save(admin, **_window(when_needed=False))
-    assert restart_window._ask(need, timezone.now()) == ""
+    assert restart_window._ask(need) == ""
     restart_window.save(admin, **_window(when_needed=True))
     _at(monkeypatch, 2027, 3, 10, 2, 10)
-    assert restart_window._ask(need, timezone.now()) == ""
+    assert restart_window._ask(need) == ""
     assert not HostTask.objects.exists()
 
 
@@ -619,8 +619,8 @@ def test_the_server_is_told_how_long_to_wait(capsys):
         return capsys.readouterr().out.strip()
 
     assert seconds() == "1200"  # an idle one stops at once; a job may begin just now
-    _job(60)  # hung: not waited for
-    assert seconds() == "30" and restart_window.running_words() == []
+    _job(60)  # hung: not waited for, but another may begin beside it
+    assert seconds() == "300" and restart_window.running_words() == []
     _job(5)
     assert seconds() == "1200"
     assert restart_window.running_words() == ["Posting the monthly assessment"]
