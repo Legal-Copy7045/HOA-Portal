@@ -392,6 +392,13 @@ def _announcement_page(request, announcement, form=None):
     )
 
 
+# An announcement also mailed goes out as an owner notice, which has its own emails and letters.
+STILL_GOING = (
+    "Its emails not sent yet still go out, and so do its letters waiting on Paper mail unless you "
+    "cancel them there."
+)
+
+
 @login_required
 @require_POST
 def announcement_correct(request, pk):
@@ -407,9 +414,10 @@ def announcement_correct(request, pk):
         except services.CommsError as exc:
             form.add_error(None, str(exc))
         else:
-            messages.success(
-                request, "Correction posted. Members are being emailed a link; the old one says so."
-            )
+            words = "Correction posted. Members are being emailed a link; the old one says so."
+            if announcement.communication_id:
+                words += f" {STILL_GOING}"
+            messages.success(request, words)
             return redirect("announcement_detail", pk=correction.pk)
     return _announcement_page(request, announcement, form)
 
@@ -426,7 +434,7 @@ def announcement_take_down(request, pk):
         words = "Taken down. Owners no longer see it; the board still does."
         words += " Emails already sent can't be taken back."
         if announcement.communication_id:
-            words += " Letters waiting on Paper mail still go out unless you cancel them there."
+            words += f" {STILL_GOING}"
         if services.shown_again(announcement):
             words += " The announcement it corrected is shown again: take that one down too if it "
             words += "is wrong."

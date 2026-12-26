@@ -671,7 +671,8 @@ def send_urgent_notice(
 
 
 def _link_withdrawn(path: str) -> bool:
-    """Whether the text links to an announcement taken down or corrected since."""
+    """Whether the text links to an announcement taken down since. One that was only corrected
+    still opens and names its correction, so an urgent text about it goes."""
     from django.urls import Resolver404, resolve
 
     from comms.models import Announcement
@@ -682,7 +683,7 @@ def _link_withdrawn(path: str) -> bool:
         return False
     return (
         match.url_name == "announcement_detail"
-        and not Announcement.objects.current().filter(pk=match.kwargs["pk"]).exists()
+        and not Announcement.objects.not_taken_down().filter(pk=match.kwargs["pk"]).exists()
     )
 
 
@@ -696,7 +697,7 @@ def deliver_urgent_notice(notice_id: int) -> dict[str, int]:
         return counts
     body = compose(notice.message, notice.link_path)
     out = provider()
-    # Its announcement was taken down or corrected before the texts went out: nobody gets it.
+    # Its announcement was taken down before the texts went out: nobody gets it.
     numbers = [] if _link_withdrawn(notice.link_path) else sms_recipients()
     for number in numbers:
         try:

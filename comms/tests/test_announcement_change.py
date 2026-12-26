@@ -271,8 +271,41 @@ def test_an_urgent_text_linking_to_a_taken_down_announcement_is_not_sent(w, monk
         )
 
     linked, plain = notice(f"announcement:{w['news'].pk}"), notice("home")
+    typo = services.publish_announcement(title="Water of", body="Tonight.", actor=w["board"])
+    corrected = notice(f"announcement:{typo.pk}")
+    services.correct_announcement(typo, title="Water off", body="Tonight.", actor=w["board"])
     services.set_taken_down(w["news"], down=True, actor=w["board"])
     assert sms.deliver_urgent_notice(linked.pk)["sent"] == 0 and sent == []
     linked.refresh_from_db()
     assert linked.finished_at is not None
     assert sms.deliver_urgent_notice(plain.pk)["sent"] == 1  # an ordinary page still goes
+    # A corrected one still opens and names its correction: the urgent text goes.
+    assert sms.deliver_urgent_notice(corrected.pk)["sent"] == 1
+
+
+def test_correcting_or_taking_down_a_mailed_one_says_what_still_goes_out(client, w):
+    from django.utils import timezone
+
+    from comms.models import CommunicationKind, OwnerCommunication
+    from core.scoping import system_access
+
+    client.force_login(w["board"])
+    for name, data in (
+        ("announcement_correct", {"title": "Pool", "body": "May 8"}),
+        ("announcement_take_down", {"action": "take_down"}),
+    ):
+        with system_access("t"):
+            comm = OwnerCommunication.objects.create(
+                kind=CommunicationKind.ANNOUNCEMENT,
+                subject="Pool",
+                body="x",
+                notice_date=timezone.localdate(),
+            )
+        mailed = services.publish_announcement(
+            title="Pool", body="x", actor=w["board"], communication=comm
+        )
+        page = client.post(reverse(name, args=[mailed.pk]), data, follow=True).content.decode()
+        assert "letters waiting on Paper mail" in page
+        plain = services.publish_announcement(title="Pool", body="x", actor=w["board"])
+        page = client.post(reverse(name, args=[plain.pk]), data, follow=True).content.decode()
+        assert "letters waiting on Paper mail" not in page
