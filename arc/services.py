@@ -1352,6 +1352,7 @@ def add_owner_files(
     Returns the number of files added."""
     from django.contrib import messages
 
+    from arc.signoffs import hold_answers
     from documents import attachments
     from documents.validation import convert_ahead
 
@@ -1360,6 +1361,7 @@ def add_owner_files(
     uploads = list(uploads)
     convert_ahead(*uploads[: attachments.MAX_FILES_PER_UPLOAD])  # before the lock
     with transaction.atomic(), system_access("add files to arc draft"):
+        hold_answers(req)  # first: an answer or an upload takes it too
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in OWNER_EDIT_STATES:
             raise ArcError("The owner can add files only while the request is a draft.")
@@ -1402,7 +1404,7 @@ def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> int:
 
     require(actor, "arc.intake")
     _refuse_recused(actor, req, "affected_lots", request)
-    from arc.signoffs import ask_affected_homes, withdraw_removed_affected
+    from arc.signoffs import ask_affected_homes, hold_answers, withdraw_removed_affected
 
     _ADD_OWN_HOME = (
         "You are part of one of those homes, so adding it would recuse you from "
@@ -1419,6 +1421,7 @@ def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> int:
         raise ArcError(_ADD_OWN_HOME)
 
     with transaction.atomic(), system_access("set affected lots"):
+        hold_answers(req)  # first: an answer or an upload takes it too
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in AFFECTED_LOTS_STATES:
             raise ArcError("Affected homes can be changed only while the request is open.")
@@ -2963,6 +2966,7 @@ def add_permit_files(
     any open state, as permit files kept apart from the ordinary
     attachments. Outside the states where the committee asked for the permit,
     only while the board's rules require one."""
+    from arc.signoffs import hold_answers
     from documents import attachments
     from documents.validation import convert_ahead
 
@@ -2970,6 +2974,7 @@ def add_permit_files(
     uploads = list(uploads)
     convert_ahead(*uploads[: attachments.MAX_FILES_PER_UPLOAD])  # before the lock
     with transaction.atomic(), system_access("add permit to arc request"):
+        hold_answers(req)  # first: an answer or an upload takes it too
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in PERMIT_UPLOAD_STATES:
             raise ArcError("A permit cannot be added to a request that is closed.")
