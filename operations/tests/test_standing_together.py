@@ -226,3 +226,27 @@ def test_a_member_tied_to_the_mail_service_is_not_offered_its_automations(w, mon
     monkeypatch.setattr("comms.auto_mail.own_interest", lambda user: user == w["two"])
     assert [s.spec.kind for s in together.waiting(w["two"])[0]] == ["vendor_certificates"]
     assert len(together.waiting(three)[0]) == 2
+
+
+def test_the_page_is_linked_while_it_has_something_to_do(w):
+    """Also for one more vendor once every kind is on."""
+    for o in together.offers():
+        limits = {k: v for k, v in o.limits.items() if v is not None}
+        if o.spec.kind == "late_fees":
+            limits["fee_cents"] = 25_00
+        row = standing.propose(
+            o.spec.kind,
+            limits=limits,
+            category_id=o.category_id,
+            vendor=o.vendor,
+            actor=w["one"],
+        )
+        standing.approve(row.pk, actor=w["two"])
+    assert together.offers() == [] and together.open_work()  # no resolution yet
+    ids = [s.approval.pk for s in together.without_resolution()]
+    together.cite_all(ids, NOTE, actor=w["one"])
+    assert not together.open_work()
+    other = Vendor.objects.create(name="Pretend Trash LLC (test)")
+    for n in range(4):
+        _bill(w, 40 + n, 100_00, other)
+    assert together.open_work()
