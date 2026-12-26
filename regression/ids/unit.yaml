@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62197
+# highest issued: UNIT-62199
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -28497,3 +28497,5 @@ UNIT-62194: "ledger/tests/test_catch_up_part46.py::test_a_sale_recorded_later_le
 UNIT-62195: "ledger/tests/test_catch_up_part46.py::test_a_month_before_the_portals_first_charge_is_never_charged_again"
 UNIT-62196: "documents/tests/test_catch_up_part43.py::test_the_public_page_says_when_the_newer_version_was_signed"
 UNIT-62197: "arc/tests/test_catch_up_part43.py::test_one_that_cannot_be_settled_stops_no_other_and_is_not_deemed_approved"
+UNIT-62198: "governance/tests/test_catch_up_part43.py::test_a_failed_meeting_preparation_leaves_no_director_unasked"
+UNIT-62199: "arc/tests/test_catch_up_part43.py::test_votes_that_reach_both_answers_do_not_stop_the_clock"

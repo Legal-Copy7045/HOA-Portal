@@ -104,10 +104,14 @@ def prepare_meetings(timestamp: int) -> int:
     """Fill the next board meeting's agenda, draft its notice and build its packet, once
     the board turned it on (D-MEETING-PREP). Sends nothing to owners. Then ask a director
     whose seat starts today for their answer to an open written consent."""
+    from core.job_parts import Parts
     from governance import agenda, meeting_prep
 
-    done = sum(meeting_prep.run().values())
-    return done + agenda.ask_new_directors()
+    parts = Parts("prepare_meetings")  # a failed preparation never leaves a director unasked
+    done = parts.run("prepare", lambda: sum(meeting_prep.run().values()))
+    asked = parts.run("ask", agenda.ask_new_directors)
+    parts.finish()
+    return done + asked
 
 
 @app.periodic(cron="*/15 * * * *")  # every fifteen minutes

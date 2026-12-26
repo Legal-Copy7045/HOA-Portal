@@ -2722,6 +2722,8 @@ def _day(d) -> str:
 
 def _why(decision, how) -> str:
     if how == "unreachable":
+        if not unreachable_signers(decision):
+            return "too few of the directors first asked are left"
         return (
             "a board member asked to sign can no longer sign "
             "(now their own matter, or off the board)"
