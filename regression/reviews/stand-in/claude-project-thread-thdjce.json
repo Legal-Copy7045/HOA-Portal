@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-thdjce",
- "reviewed_commit": "2636244b4e51e045608fd5012fb2b2dbfa5a94a5",
- "reviewed_at": "2026-12-26 13:24 UTC",
+ "reviewed_commit": "b74f6bf94f00e7214940ce01c1eefe2309339181",
+ "reviewed_at": "2026-12-26 13:26 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -94,9 +94,11 @@
    "severity": "low",
    "title": "Posting a correction somebody else posted first loses the typed words and never shows why",
    "file": "comms/views.py",
-   "line": 501,
-   "outcome": "fixed",
-   "note": "b74f6bf94"
+   "line": 499,
+   "outcome": "open",
+   "history": [
+    "fixed: b74f6bf94"
+   ]
   },
   {
    "id": "SIR-505",
@@ -142,6 +144,24 @@
    "line": 135,
    "outcome": "fixed",
    "note": "b74f6bf94"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "A correction posted twice by its own writer comes back as a draft that 'was never posted'",
+   "file": "comms/views.py",
+   "line": 495,
+   "outcome": "fixed",
+   "note": "3fe585915"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "info",
+   "title": "The 0.203.0 changelog doesn't say that drafts are deleted after 60 days",
+   "file": "comms/drafts.py",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "3fe585915"
   }
  ]
 }
