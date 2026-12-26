@@ -11,6 +11,27 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.201.0 — 2026-12-26
+
+A board member who sends a mailing approves its cost by sending it. Bank charges of a vendor that bills as it is used, such as PostGrid, can settle themselves, and the prices letters are estimated with follow what PostGrid really charges.
+
+- Action needed: Once the association's own card or account pays PostGrid, open Settings, Automations, find "Settle charges of a vendor that bills as you use it", choose PostGrid with the most one charge may be and a tolerance, and propose it; another board member approves it. Until then nothing settles by itself.
+
+### Added
+
+- Automations can settle a vendor's bank charges. Each charge is matched with that vendor's oldest unpaid invoices, exactly or within the tolerance the board approved, and the difference goes on the same expense lines. The President or the Treasurer can change the tolerance up to what the board approved.
+- A larger difference, a charge that fits two sets of invoices or none, one over the limit, a possible double charge and money back wait in Bank payments to check, where a board member accepts the difference or chooses other invoices.
+- Print and mail service shows what PostGrid charges for each kind of letter. Settled charges update a price by themselves only when one price explains the difference and it stays within the tolerance, never more than a tenth from the price a person last approved. Otherwise the board is asked to enter the prices from one PostGrid invoice.
+- Paper mail settings has a usual expense line for each type of mailing.
+- The monthly Disbursement register lists top-ups of prepaid services and their refunds.
+
+### Changed
+
+- The send page of a mailing or a board letter shows its estimated cost and says that sending it approves that cost. The invoice is then approved, with a record of who sent it, the estimate and when. A mailing sent by an automation is covered by the board's approval of that automation.
+- A mailing the manager sends, an amount that needs two approvals and a sender with an interest in the vendor still go to the board for approval.
+- PostGrid's own bill, uploaded or emailed, opens on PostGrid's bill page and can't become a second invoice for the same letters.
+- Estimates count tenths of a cent, and later collection notices use the newest price. Letters already sent keep their cost.
+
 ## 0.200.0 — 2026-12-26
 
 The automations that only save work are on from the start. The ones that spend money or write to owners are set up on one page, with one approval by a second board member and one board resolution.
