@@ -525,6 +525,8 @@
   "_current": {uses: 1, reason: "held mail: still current"}
   "_elsewhere": {uses: 1, reason: "the worker checks whether the same held notice reached the person at another address of theirs"}
   "_for_owners_now": {uses: 1, reason: "A held paper mailing being released by the worker: reads the homes' owners and accounts now to re-address a notice or leave out a sold home's letter (Aikido #18); writes only a new mailing"}
+  "_mailing": {uses: 1, reason: "held mail review (board only): the mailing a kept message is about, to say whether it is gone or closed; none of its words are shown"}
+  "_notice_ended": {uses: 1, reason: "held mail review (board only): whether the notice a kept message carries was withdrawn or canceled since (yes or no only)"}
   "_on_paper_instead": {uses: 1, reason: "the worker reads the released notice to queue its own paper copy, on the board's approval of it"}
   "_paper_for_the_others": {uses: 1, reason: "the worker reads the released notice to queue its own paper copy, on the board's approval of it"}
   "_person": {uses: 1, reason: "held mail: recipient"}
