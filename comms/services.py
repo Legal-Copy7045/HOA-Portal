@@ -686,6 +686,7 @@ def cancel_event(event: Event, *, actor, request=None) -> Event:
         locked = Event.objects.select_for_update()
         if event.cancelled or locked.get(pk=event.pk).cancelled:
             raise CommsError("Already canceled.")
+        event.refresh_from_db()  # the emails name the day it has now
         event.cancelled = True
         event.save(update_fields=["cancelled"])
         record_event("event.cancelled", actor=actor, request=request, target=event)

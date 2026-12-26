@@ -86,7 +86,7 @@ A unanimous written consent asks the directors in office now, a reversed monthly
 
 ### Added
 
-- A monthly charge that was reversed has "Charge again" beside it on the home's account. It posts the month at the amount in effect now, dated that day, on the account of whoever owned the home for that month. It never happens by itself.
+- A monthly charge that was reversed has "Charge again" beside it on the home's account. It posts the month at the amount now set for that month, dated that day, on the account of whoever owned the home for that month. It never happens by itself.
 - Verify says when a signed document was replaced by a newer signed version, with the day.
 - A person who sent a document for signatures sees on My items when someone asked to sign no longer can, and can replace them or cancel.
 - The privacy policy also says how long the list of sent email, email people send in and a former owner's address are kept.

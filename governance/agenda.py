@@ -2019,6 +2019,9 @@ def asked(decision) -> list[int]:
         serving = serving_people()
         seated = {p.pk for p in serving}
         ids = [pk for pk in ids if pk in seated or pk in signed]
+        # Someone seated since who signed and left stays too, so that their approval
+        # never stands in for one still missing.
+        ids += sorted(signed - set(ids))
         left_out = set(_kept(decision.excluded).values())
         # In initial setup mode the list stays as sent (owner 2026-11-30).
         ids += [
@@ -2032,8 +2035,22 @@ def asked(decision) -> list[int]:
     return ids
 
 
+def _one_each(answers) -> list:
+    """The row of one answer per person from [(person id, choice, row)]: two records merged
+    since both signed are one director, and an objection on either stands."""
+    now = _kept(person_id for person_id, _choice, _row in answers)
+    kept: dict = {}
+    for person_id, choice, row in answers:
+        pk = now[person_id]
+        if pk not in kept or choice == VoteChoice.OBJECT:
+            kept[pk] = row
+    return list(kept.values())
+
+
 def tally(decision) -> dict:
     votes = list(BoardVote.objects.unscoped("tally: board votes").filter(decision=decision))
+    if decision.path == DecisionPath.CONSENT and len(votes) > 1:
+        votes = _one_each([(v.person_id, v.choice, v) for v in votes])
     count = {c: sum(1 for v in votes if v.choice == c) for c in VoteChoice.values}
     return {
         "votes": votes,
@@ -2121,16 +2138,17 @@ def open_consent_counts(items) -> dict[int, dict]:
     if not decisions:
         return {}
     chosen: dict[int, list] = {}
-    for decision_id, choice in (
+    for decision_id, person_id, choice in (
         BoardVote.objects.unscoped("agenda list: consent counts")
         .filter(decision__in=[d.pk for d in decisions.values()])
-        .values_list("decision_id", "choice")
+        .values_list("decision_id", "person_id", "choice")
     ):
-        chosen.setdefault(decision_id, []).append(choice)
+        chosen.setdefault(decision_id, []).append((person_id, choice, choice))
+    counted = {pk: _one_each(answers) for pk, answers in chosen.items()}
     return {
         item_id: {
-            "approvals": chosen.get(d.pk, []).count(VoteChoice.APPROVE),
-            "objections": chosen.get(d.pk, []).count(VoteChoice.OBJECT),
+            "approvals": counted.get(d.pk, []).count(VoteChoice.APPROVE),
+            "objections": counted.get(d.pk, []).count(VoteChoice.OBJECT),
             "eligible": len(asked(d)),
             "closes_at": d.closes_at,
         }

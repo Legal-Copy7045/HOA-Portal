@@ -852,7 +852,8 @@ def charge_month_again(
     _refuse_own(actor, entry, "charge", request)
     if entry.kind != EntryKind.ASSESSMENT or not entry.period:
         raise LedgerError("Only a monthly charge is posted again this way.")
-    with transaction.atomic():
+    # No sale is recorded between finding whose month it was and posting it.
+    with accounts.no_sale_meanwhile(entry.lot_id):
         allocation.lock_lot(entry.lot_id)
         choice = _months_to_charge_again(entry.lot, [entry.period]).get(entry.period)
         if choice is None:
@@ -868,10 +869,8 @@ def charge_month_again(
             before = charges.count()
             # Whose month it was by the sales on record now: a charge moved to the buyer by
             # a sale recorded late never goes back to the seller.
-            account_id = (
-                accounts.account_on(entry.lot_id, due) or charges.order_by("-pk")[0].account_id
-            )
-            new = LedgerEntry.objects.create(
+            account_id = accounts.account_on(entry.lot_id, due)
+            new = LedgerEntry(
                 lot=entry.lot,
                 account_id=account_id,
                 posted_on=max(due, entry.posted_on, timezone.localdate()),
@@ -882,6 +881,9 @@ def charge_month_again(
                 description=words,
                 posted_by=_user(actor),
             )
+            # A month nobody's account covers stays on none: never today's owner's.
+            new._no_account = account_id is None
+            new.save()
         record_event(
             "ledger.assessment_charged_again",
             actor=_user(actor),
