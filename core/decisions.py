@@ -305,16 +305,20 @@ def recused(user) -> list[dict]:
             for claim in claims:
                 if claim.request_id in seen:
                     continue  # one line for a request with several items
-                if (
-                    reimbursements.own_claim(user, claim)
-                    and reimbursements.state(claim)["status"] == "awaiting"
+                own = reimbursements.own_claim(user, claim)
+                if not own and not reimbursements.is_co_owner(user, claim):
+                    continue
+                if reimbursements.state(claim)["status"] == "awaiting" and (
+                    own or reimbursements.co_owner_waits(user, claim)
                 ):
                     out.append(
                         _recused(
                             "reimbursement",
                             claim.pk,
                             "Approve a reimbursement",
-                            reimbursements.own_claim_words(user),
+                            reimbursements.own_claim_words(user)
+                            if own
+                            else reimbursements.CO_OWNER_WORDS,
                         )
                     )
                     if claim.request_id:

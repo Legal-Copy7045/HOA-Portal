@@ -497,6 +497,10 @@ def auto_match() -> int:
     for row in found:
         for c in row["candidates"]:
             fits[(c.kind, c.object_id)] += 1
+    # A line naming a vendor whose bill nobody approved or paid yet: on the amount alone
+    # it takes only a payment to that vendor, never another's (#741).
+    owed = _vendor_bill_open([row["line"] for row in found if row["candidates"]])
+    theirs = settle.pays_named_vendor(found) if owed else None
     done = 0
     for row in found:
         named = [c for c in row["candidates"] if matching.named_by_reference(c)]
@@ -510,6 +514,8 @@ def auto_match() -> int:
         else:
             continue
         if fits[(pick.kind, pick.object_id)] != 1:
+            continue
+        if not named and row["line"].pk in owed and not theirs(row["line"], pick):
             continue
         try:
             matching.confirm(row["line"], kind=pick.kind, object_id=pick.object_id, actor=SYSTEM)

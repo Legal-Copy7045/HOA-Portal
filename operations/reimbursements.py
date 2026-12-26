@@ -420,11 +420,98 @@ def own_claim_words(actor) -> str:
     return words
 
 
-def _refuse_own(actor, claim, action: str, request=None) -> None:
-    if not own_claim(actor, claim):
+CO_OWNER_WORDS = (
+    "You own a home together with the claimant: another board member decides and pays this claim."
+)
+
+
+def _co_owners(actor) -> set[int]:
+    """The people on a deed today together with ``actor``."""
+    from community.models import Ownership
+    from core import request_cache
+
+    person_id = None if actor is SYSTEM or actor is None else roles_for(actor).person_id
+    if person_id is None:
+        return set()
+
+    def read() -> set[int]:
+        with system_access("reimbursements: co-owners of a home"):
+            deeds = Ownership.objects.active()
+            homes = deeds.filter(person_id=person_id).values("lot_id")  # one read, not two
+            people = deeds.filter(lot_id__in=homes).values_list("person_id", flat=True)
+            return set(people) - {person_id}
+
+    return request_cache.remember(f"reimbursements.co_owners:{person_id}", read)
+
+
+def _may_decide(claim, *, approving: bool = True):
+    """Whether a login could decide the claim now, judged as the step itself is:
+    nobody decides twice, and declining is never open as a second approval is."""
+    decisions = ReimbursementDecision.objects.filter(
+        **({"claim__request_id": claim.request_id} if claim.request_id else {"claim": claim})
+    )
+    with system_access("reimbursements: who has decided"):
+        by = list(decisions.values_list("by_id", "decision"))
+    decided = {user_id for user_id, _ in by}
+    second = approving and any(kind == ReimbursementDecisionKind.APPROVE for _, kind in by)
+
+    def may(user) -> bool:
+        return user.pk not in decided and can(
+            user, RULE, matter=claim, since=claim.created_at, second=second
+        )
+
+    return may
+
+
+def _may_pay(user) -> bool:
+    return can(user, "reimbursement.pay")
+
+
+def _another_can(claim, may) -> bool:
+    """Whether a board member who neither made the claim nor owns a home with the
+    claimant can take the step: an active login with a second factor that ``may``."""
+    from community.models import Person
+    from core.policy_mfa import people_with_mfa
+
+    people = _board_person_ids()
+    mfa = people_with_mfa()
+    if mfa is not None:
+        people = people & mfa
+    with system_access("reimbursements: who else can decide"):
+        seated = list(
+            Person.objects.filter(pk__in=people, user__is_active=True).select_related("user")
+        )
+    return any(
+        not own_claim(p.user, claim) and claim.claimant_id not in _co_owners(p.user) and may(p.user)
+        for p in seated
+    )
+
+
+def is_co_owner(actor, claim) -> bool:
+    return claim.claimant_id in _co_owners(actor)
+
+
+def co_owner_waits(actor, claim, may=None) -> bool:
+    """Whether ``actor`` owns a home together with the claimant, and another
+    board member can take the step instead (D-CLAIM-DUTIES, 2026-12-25). With
+    nobody else, they take it. ``may``: whether a login could take this very
+    step, judged as the step judges it (approving, when left out)."""
+    return is_co_owner(actor, claim) and _another_can(claim, may or _may_decide(claim))
+
+
+def _refuse_own(actor, claim, action: str, request=None, *, whole: bool = False) -> None:
+    """``whole``: one item of a request; who else could decide it was judged for
+    the request, before this decision's first item was recorded."""
+    if own_claim(actor, claim):
+        words = own_claim_words(actor)
+    elif not whole and co_owner_waits(
+        actor, claim, _may_decide(claim, approving=action == "approve")
+    ):
+        words = CO_OWNER_WORDS
+    else:
         return
     conflicts.audit_refusal(actor, claim, area="reimbursement", action=action, request=request)
-    raise ReimbursementError(own_claim_words(actor))
+    raise ReimbursementError(words)
 
 
 def _payee_vendor() -> Vendor:
@@ -537,7 +624,7 @@ def approve(
     waiting_only = "Only a claim waiting for approval can be approved."
     if state(claim)["status"] != "awaiting":  # before any check that couldn't help (#556)
         raise ReimbursementError(waiting_only)
-    _refuse_own(actor, claim, "approve", request)
+    _refuse_own(actor, claim, "approve", request, whole=whole)
     alone = approval_rules.fallback(RULE, actor, request, started_at=claim.created_at)
     if not has_clean_receipt(claim):
         raise ReimbursementError(
@@ -645,7 +732,7 @@ def decline(claim, *, note: str, actor, request=None, whole: bool = False) -> di
         raise ReimbursementError("Say why the claim is declined.")
     if state(claim)["status"] != "awaiting":  # before any check that couldn't help (#556)
         raise ReimbursementError(waiting_only)
-    _refuse_own(actor, claim, "decline", request)
+    _refuse_own(actor, claim, "decline", request, whole=whole)
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(ReimbursementClaim, claim.pk)
@@ -693,10 +780,11 @@ def _board_person_ids() -> set[int]:
     return request_cache.remember("reimbursements.board_people", read)  # asked for every claim
 
 
-def payment_refusal(actor, claim) -> str:
+def payment_refusal(actor, claim, may=_may_pay) -> str:
     """Why ``actor`` may not pay this claim ("" when they may): never one's
     own claim; a claim of a board member only by another board member,
-    never the manager (D66)."""
+    never the manager (D66); a co-owner's only when no other board member
+    ``may`` take the step (``co_owner_waits``; None: judged already)."""
     if actor is SYSTEM:
         return ""
     roles = roles_for(actor)
@@ -704,13 +792,15 @@ def payment_refusal(actor, claim) -> str:
         return own_claim_words(actor)
     if claim.claimant_id in _board_person_ids() and BOARD not in roles.groups:
         return "This claim pays a board member; another board member processes it."
+    if may is not None and co_owner_waits(actor, claim, may):
+        return CO_OWNER_WORDS
     return ""
 
 
-def refuse_payment(actor, claim, action: str, request=None) -> None:
-    reason = payment_refusal(actor, claim)
+def refuse_payment(actor, claim, action: str, request=None, may=_may_pay) -> None:
+    reason = payment_refusal(actor, claim, may)
     if reason:
-        if own_claim(actor, claim):
+        if own_claim(actor, claim) or reason == CO_OWNER_WORDS:
             conflicts.audit_refusal(
                 actor, claim, area="reimbursement", action=action, request=request
             )
@@ -722,6 +812,15 @@ PRINTED = (
     "destroyed, a board member records it on Checks and voids it there; then the transfer can be "
     "recorded."
 )
+
+
+def transfer_waits(st: dict) -> str:
+    """Why the page offers no bank transfer: a printed check may be on its way."""
+    from operations import vendor_checks
+
+    if st["status"] != "approved" or st["invoice"] is None:
+        return ""
+    return PRINTED if vendor_checks.printed_unrecorded(st["invoice"]) else ""
 
 
 def pay_by_transfer(claim, *, paid_on: datetime.date, reference: str, actor, request=None):
@@ -824,6 +923,10 @@ def tell_claimant(
     lines["credit_undone"] = (
         f"The credit of {paid} for your reimbursement claim of {amount} was taken back from your "
         f"homeowner account. The claim is owed to you again. The reason: {note}"
+    )
+    lines["check_voided"] = (
+        f"Check #{check_number} of {paid} for your reimbursement claim of {amount} was voided, so "
+        f"please don't cash it. The claim is owed to you again. The reason: {note}"
     )
     if what == "paid" and check_number:
         lines["paid"] = (
@@ -1003,6 +1106,8 @@ def board_items(user) -> list:
             continue
         asked = _asked_credit(unit, to_credit)
         if st["status"] == "awaiting" and approver and user.pk not in st["approvers"]:
+            if co_owner_waits(user, claim):
+                continue
             items.append(
                 Item(
                     "Finance overview",

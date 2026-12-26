@@ -15,8 +15,9 @@ from community.models import Office, OfficeHolding, Role
 from community.tests.factories import LotFactory, days_ago, make_member
 from core import approval_rules, my_items, policy
 from core.append_only import AppendOnlyError
+from core.models import BoardPermissionMatrix
 from core.scoping import system_access
-from operations import bill_auto, standing, vendor_onboarding
+from operations import bill_auto, standing, standing_acts, vendor_onboarding
 from operations.models import ExpenseCategory, StandingApproval, StandingApprovalStep, Vendor
 from operations.standing import SPECS, StandingError
 
@@ -349,3 +350,45 @@ def test_one_that_can_no_longer_work_says_so(w, client, monkeypatch):
 
 def broken() -> str:
     return "Turn on Bank feeds first."
+
+
+# --- Leftovers of 0.187.0 (#741) ------------------------------------------------------------
+
+
+def test_nothing_is_saved_under_one_turned_off_or_changed_meanwhile(w):
+    first = approved(w)
+    before = standing.in_force("bills_routine", w["vendor"].pk)
+    assert standing.hold(before) and standing_acts.record(before, "x:1")
+    routine(w, year_cents=550_000)  # lowered at once
+    now = standing.in_force("bills_routine", w["vendor"].pk)
+    assert not standing.hold(before) and not standing_acts.record(before, "x:2")
+    assert standing.hold(now) and not standing_acts.record(now, "x:1")  # done before
+    standing.set_tolerances(now.approval.pk, {"tolerance_percent": 5}, actor=w["treasurer"])
+    assert not standing.hold(now)
+    last = standing.in_force("bills_routine", w["vendor"].pk)
+    standing.stop(last.approval.pk, actor=w["director"])
+    assert not standing.hold(last) and not standing_acts.record(last, "x:3")
+    assert standing_acts.keys("bills_routine", "x:") == {"x:1"} and first.pk
+
+
+def test_every_board_member_stops_one_when_turning_one_on_is_narrowed(w, client):
+    row = approved(w)
+    waiting = standing.propose("bills_enter", limits={"over_percent": 20}, actor=w["president"])
+    BoardPermissionMatrix.objects.create(
+        narrowed={
+            "community.manage_rules": ["president", "treasurer"],
+            "automation.stop": ["president"],  # never narrowed
+        }
+    )
+    policy.invalidate_roles()
+    with pytest.raises(PermissionDenied):
+        routine(w, year_cents=550_000)
+    client.force_login(w["director"])
+    page = client.get(URL).content.decode()
+    assert "Turn off" in page and "Decline" in page
+    assert "Propose" not in page.split('data-testid="auto-elsewhere"')[0].replace("Proposed by", "")
+    client.post(URL, {"action": "stop", "approval": row.pk})
+    client.post(URL, {"action": "stop", "approval": waiting.pk, "seen": "waiting"})
+    assert not standing.states()
+    client.force_login(w["treasurer"])
+    assert "Propose turning it on" in client.get(URL).content.decode()

@@ -553,11 +553,16 @@ def send_courtesy_email(lot: Lot, emails, owed: int, today) -> int:
 
     from comms import mailhold
     from core.locks import lock
+    from ledger import collection_holds
+    from ledger.models_auto import CollectionHold
 
     without = set(emails) & _reminder_recipients(lot)[1]
     period = today.strftime("%Y-%m")
     with transaction.atomic():
         lock(CourtesyReminder, lot.pk)
+        lock(CollectionHold, lot.pk)  # a hold placed since the run began counts
+        if held := collection_holds.refusal(lot.pk):
+            raise CollectionPolicyError(held)
         with system_access("courtesy reminder: sent this month"):
             if CourtesyReminder.objects.filter(lot=lot, period=period).exists():
                 raise CollectionPolicyError("A reminder already went to this home this month.")

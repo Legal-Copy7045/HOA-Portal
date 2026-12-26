@@ -168,7 +168,7 @@ HUBS = {
             "Automations",
             "automations",
             "refresh",
-            "community.manage_rules",
+            "automation.stop",
             "What the portal does by itself: each switch, its limits and tolerance, and what it "
             "did lately.",
         ),

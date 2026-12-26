@@ -140,9 +140,10 @@ def _names(to: str, name: str) -> bool:
 
 def still_within(kind: str, fits, error) -> None:
     """In the transaction that saves it: ``fits()`` again, one at a time, so that two at
-    once can't go over the total together."""
+    once can't go over the total together, nor finish after it was turned off."""
     lock("operations_one_approver", kind)
-    if not fits():
+    st = standing.in_force(kind)
+    if st is None or not standing.hold(st) or not fits():
         raise error("This now needs a second board member: the limit was reached or turned off.")
 
 

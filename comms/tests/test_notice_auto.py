@@ -341,3 +341,24 @@ def test_a_meeting_called_by_somebody_who_left_the_board_since_still_goes(n):
     seats.update(ended_on=TODAY() - datetime.timedelta(days=1), end_reason="resigned")
     assert notice_auto.called_by_board(Meeting.objects.get(pk=m.pk))
     assert notice_auto.run() == 1
+
+
+def test_a_meeting_canceled_after_the_list_was_made_is_not_announced(n):
+    from governance.models import Meeting, MeetingStatus
+
+    on(n)
+    m = meeting(n)
+    state = standing.in_force(NOTICES)
+    Meeting.objects.filter(pk=m.pk).update(status=MeetingStatus.CANCELLED)
+    assert notice_auto._send(notice_auto.MEETING, m, state) is False
+    assert not comms().exists() and not runs().exists()  # nothing left to do, so no email
+
+
+def test_the_failure_email_says_what_to_look_for_first(n):
+    send = mock.Mock(mailing_id=1)
+    with (
+        mock.patch("comms.service_send.to_check_words", return_value="Look on PostGrid."),
+        mock.patch.object(notice_auto, "_tell_board") as told,
+    ):
+        notice_auto.failed(send)
+    assert "First: Look on PostGrid." in told.call_args.args[1]

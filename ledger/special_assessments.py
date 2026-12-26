@@ -874,6 +874,7 @@ def late_fee_candidates(on: datetime.date | None = None) -> list[dict]:
     from payments.bank_status import paid_in_time
 
     on_hold = collection_holds.in_force_map()
+    past_holds = collection_holds.PastHolds()
     # Per account (review BUG-004, 0.44.0): a seller's plan never stops the buyer's fee.
     suspended = late_fee_suspended(on)
     from community import owned_homes
@@ -897,6 +898,8 @@ def late_fee_candidates(on: datetime.date | None = None) -> list[dict]:
         due_late = c.entry.posted_on + datetime.timedelta(days=int(grace) + 1)
         if go_live.late_fee_waived(c.entry.posted_on, due_late, on):
             continue  # held, or fell late inside the go-live grace period
+        if past_holds.cover(c.lot_id, c.entry.account_id, due_late):
+            continue  # fell late while the home was on hold
         open_cents = allocation.load_book(c.lot_id).remaining(c.entry_id)
         if open_cents <= 0 or paid_in_time(c.entry, open_cents, due_late, on):
             continue
@@ -908,15 +911,22 @@ def late_fee_candidates(on: datetime.date | None = None) -> list[dict]:
 
 @internal("special assessment late fees")
 def post_late_fees(
-    *, actor, request=None, on: datetime.date | None = None, only: frozenset[int] | None = None
+    *,
+    actor,
+    request=None,
+    on: datetime.date | None = None,
+    only: frozenset[int] | None = None,
+    approval=None,
 ) -> int:
     """Post the late fee on each late installment (once). The board by
     button; SYSTEM only under the board's standing approval (``ledger.late_fee_auto``).
-    ``only``: the charges (ids) to post for; None: every late one."""
-    if actor is SYSTEM:
-        from ledger import late_fee_auto
+    ``only``: the charges (ids) to post for; None: every late one. ``approval``: the
+    State the portal acts under, asked again for every fee."""
+    from ledger import late_fee_auto
 
-        if not late_fee_auto.on():
+    if actor is SYSTEM:
+        approval = approval or late_fee_auto.approved()
+        if approval is None:
             return 0
     else:
         require(actor, "late_fee.post")
@@ -931,6 +941,8 @@ def post_late_fees(
 
     if not services.late_fee_cited():
         raise SpecialAssessmentError(services.LATE_FEE_UNCITED)
+    if approval is not None and int(fee) > approval.limits.get("fee_cents", fee):
+        return 0
     from core import conflicts
 
     created = 0
@@ -942,6 +954,8 @@ def post_late_fees(
             continue  # own matters (D65): another board member posts it
         try:
             with transaction.atomic():
+                if not late_fee_auto.may_save(approval, row):
+                    continue
                 conflicts.record_own_step(
                     actor, c.lot, area="special assessment", action="late_fee"
                 )

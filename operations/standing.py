@@ -7,7 +7,8 @@ mode, or as the only board member, one person does both and the page says so,
 with a place for the board resolution that covers it, ``cite``). The portal then takes the step by
 itself within the limits and shows people only the exceptions. Turning one on,
 raising a limit or changing its expense line needs that approval; any board member
-turns one off, or lowers a limit, at once. A change is a new row: nothing is edited.
+turns one off at once, and lowering a limit counts at once. A change is a
+new row: nothing is edited.
 Within the board's approval the Treasurer or the President sets the tolerances
 alone (owner 2026-12-24; ``automation.set_tolerances``, whose offices the board
 chooses on Board permissions): a limit marked ``tolerance`` is approved by the
@@ -16,8 +17,10 @@ board is told by email each time. Read
 ``State.limits``, never the approval's own.
 The page "Automations" (``operations.standing_views``) is made from these entries.
 
-An automation asks ``in_force(kind)`` before it acts and ``still(id)`` again just
-before a step that can't be undone.
+An automation asks ``in_force(kind)`` before it acts and ``hold(state)`` in the
+transaction that saves each action (``standing_acts.record`` does it), so nothing is
+saved once the board turned it off or changed a limit; ``still(id)`` before a step
+outside a transaction, such as an email.
 """
 
 from __future__ import annotations
@@ -44,6 +47,7 @@ WAITING, IN_FORCE, OVER = "waiting", "approved", "over"
 RULE = "automation.turn_on"  # its approval rule (D181, core.approval_rules)
 ONE_APPROVER_RULE = "automation.one_approver"  # that of those that spare a second approver
 PERMISSION = "community.manage_rules"  # the board
+STOP_PERMISSION = "automation.stop"  # every board member's, never narrowed; opens the page
 SET_PERMISSION = "automation.set_tolerances"  # the offices the board chose
 MOST = 100_000_000  # $1,000,000, or as many of any other unit: a typing mistake
 
@@ -250,6 +254,20 @@ def still(approval_id: int) -> bool:
     """Whether this very approval is still in force."""
     row = StandingApproval.objects.filter(pk=approval_id).first()
     return row is not None and state(row).status == IN_FORCE
+
+
+def same(st: State) -> bool:
+    """Whether ``st`` is in force with the same limits as when it was read."""
+    row = StandingApproval.objects.get(pk=st.approval.pk)  # its steps read again
+    now = state(row)
+    return now.status == IN_FORCE and now.limits == st.limits
+
+
+def hold(st: State) -> bool:
+    """``same`` in the transaction that saves an action: turning it off or changing it
+    waits for that transaction, or comes first."""
+    _lock(st.approval.kind)
+    return same(st)
 
 
 def _refuse_own(actor, spec: Spec, action: str, request, vendor) -> None:
@@ -463,9 +481,10 @@ def approve(approval_id, *, actor, request=None) -> StandingApproval:
 
 def stop(approval_id, *, seen: str = "", actor, request=None) -> str:
     """Decline (or withdraw) a waiting one, or turn off the one in force: which it
-    was. ``seen``: which of the two the person's page showed."""
+    was. ``seen``: which of the two the person's page showed. Every board member's
+    (``STOP_PERMISSION``), whoever may turn one on."""
     row = _get(approval_id)
-    require(actor, SPECS[row.kind].permission)
+    require(actor, STOP_PERMISSION)
     with transaction.atomic():
         _lock(row.kind)
         row = _get(approval_id)

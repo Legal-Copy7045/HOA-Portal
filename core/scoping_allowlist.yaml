@@ -609,6 +609,7 @@
   "completes_notice": {uses: 1, reason: "Whether a letter the service did not send holds back its mailing, after the page's or service's own permission check; yes or no"}
   "failed_pieces": {uses: 2, reason: "service pieces; homes of letters not sent"}
   "held_statements": {uses: 1, reason: "statements held back from a live send, for My items of those who may mail them"}
+  "is_own": {uses: 1, reason: "own matter: the collection case of a letter, so a hold on it is never named to the home's own board member"}
   "mark_checked": {uses: 1, reason: "service pieces"}
   "mark_held_mailed": {uses: 1, reason: "marks a held statement as mailed by hand, after its own mail.print check"}
   "none_sent": {uses: 1, reason: "Counts only: whether the service finished one mailing and sent none of it; the caller already holds the mailing after its own permission check"}
@@ -1191,6 +1192,7 @@
   "write_placeholders": {uses: 1, reason: "test copy placeholders"}
 "core/my_items.py":
   "_online_payment_items": {uses: 1, reason: "treasurer exists"}
+  "_paper_mail_items": {uses: 1, reason: "whether any home was ever put on hold, a yes or no, before the open mailings are checked against it"}
   "items_for": {uses: 2, reason: "SEC-002: My items lists only the reader's own tasks, letters to sign and deadlines (each filtered by the reader); seats without a home"}
 "core/ops_trends.py":
   "email_per_day": {uses: 1, reason: "System administration email-per-day chart: sums OutgoingEmail recipient counts by day only (no address or text), sysadmin page"}
@@ -1851,7 +1853,10 @@
   "charge": {uses: 1, reason: "collection mailing cost"}
   "existing": {uses: 1, reason: "collection mailing cost"}
 "ledger/collection_holds.py":
+  "PastHolds.__init__": {uses: 1, reason: "the days each home was on hold, only to leave out late fees that fell due then; nothing is shown"}
+  "PastHolds._bought": {uses: 1, reason: "the day a home without owners was bought, which ends its hold; nothing is shown"}
   "_newest": {uses: 1, reason: "collection holds: the newest row per home; callers show it only on a page scoped to that home"}
+  "_standing": {uses: 1, reason: "the day a home without owners was bought, which ends its hold; nothing is shown"}
   "bankrupt": {uses: 1, reason: "collection holds: whether one former owner's account is on hold for a bankruptcy, before anything is written; yes or no"}
   "in_force": {uses: 1, reason: "collection holds: one home's newest row, checked before a letter or a fee whoever asks"}
 "ledger/collection_policy.py":
@@ -2036,7 +2041,7 @@
   "paid_cents": {uses: 1, reason: "payment plan progress"}
   "plan_for_case": {uses: 1, reason: "payment plan of a case"}
   "plan_kept": {uses: 1, reason: "payment plan kept"}
-  "prepare": {uses: 1, reason: "plan case"}
+  "prepare": {uses: 2, reason: "the collection case a payment plan is prepared for, read as it is today and again under its lock, after payment_plan.prepare and the own-matter check"}
   "schedule": {uses: 1, reason: "payment plan schedule"}
   "statement_words": {uses: 1, reason: "a statement whose caller already read the account: its own plan's next installment in one sentence"}
 "ledger/payment_slips.py":
@@ -2265,7 +2270,10 @@
   "payments": {uses: 1, reason: "the association's own vendor payments for the month; the view checks the register view permission first"}
   "waited": {uses: 1, reason: "only the newest record time of the association's own vendor payments in the month, for the acting-signer wait; sign() requires register.sign first"}
 "operations/reimbursements.py":
+  "_another_can": {uses: 1, reason: "the logins of the other board members, only to tell whether one of them can take the step on a co-owner's claim; nothing is shown"}
   "_board_person_ids.read": {uses: 1, reason: "person ids of the active board seats, only to tell whether a claimant is on the board; nothing is shown"}
+  "_co_owners.read": {uses: 1, reason: "person ids on a deed together with the board member, only to tell whether a claimant is one; nothing is shown"}
+  "_may_decide": {uses: 1, reason: "login ids of who decided a claim or its request, only to tell who else could; nothing is shown"}
   "approve": {uses: 1, reason: "claim lock"}
   "board_items": {uses: 1, reason: "reimbursement items"}
   "claim_for_invoice": {uses: 1, reason: "claim of an invoice"}

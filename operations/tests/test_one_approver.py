@@ -9,9 +9,11 @@ import datetime
 import pytest
 from django.core import mail
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
+from comms.models import BoardNotice
 from core import approval_rules
 from core.models import ApprovalRuleUse
 from core.policy import SYSTEM
@@ -22,7 +24,7 @@ from documents.tests.test_board_letters import write
 from ledger import chargebacks, payment_plans
 from ledger.books.models import Fund
 from ledger.chargebacks import ChargeBackError
-from ledger.models import PaymentPlanEvent
+from ledger.models import CollectionCase, PaymentPlanEvent
 from ledger.tests import test_chargebacks, test_finance_gaps, test_journal_entries
 from ledger.tests.test_chargebacks import _propose, fresh
 from ledger.tests.test_finance_gaps import _arrears
@@ -122,6 +124,28 @@ def test_turned_off_it_needs_two_again_at_once(homes):
     row = allow(ONE_CHARGEBACK, w)
     standing.stop(row.pk, actor=w.board2)
     assert chargebacks.status(_propose(w, cents=10_00, request=fresh(w.board))) == "waiting"
+
+
+def test_the_boards_notice_is_kept_with_what_one_person_finished(homes):
+    """#741: a server that stops right after the commit loses neither."""
+    w = homes
+    allow(ONE_CHARGEBACK, w)
+    with transaction.atomic():
+        _propose(w, cents=10_00, request=fresh(w.board))
+        assert BoardNotice.objects.filter(subject__startswith="Done by one person").count() == 1
+        transaction.set_rollback(True)
+    assert not BoardNotice.objects.filter(subject__startswith="Done by one person").exists()
+
+
+def test_turned_off_while_it_was_being_finished_it_waits(homes, monkeypatch):
+    w = homes
+    row = allow(ONE_CHARGEBACK, w)
+    waiting = _propose(w, cents=10_00)
+    monkeypatch.setattr(approval_rules, "finish_alone", lambda *a, **k: "standing")
+    monkeypatch.setattr(chargebacks, "small", lambda cb: True)
+    standing.stop(row.pk, actor=w.board2)
+    with pytest.raises(ChargeBackError, match="turned off"):
+        chargebacks.approve(waiting, actor=w.board, request=fresh(w.board))
 
 
 # --- Journal entries ------------------------------------------------------------------------
@@ -255,6 +279,23 @@ def test_a_plan_outside_the_terms_waits_for_the_board(plans, case, what):
     }[what]
     extra = {"note": "They asked for a pause in June"} if what == "note" else {}
     assert payment_plans.status(prepare(plans, case, items, **extra)) == "proposed"
+
+
+def test_a_case_that_changed_while_the_plan_was_written_is_looked_at_again(
+    plans, case, monkeypatch
+):
+    items = monthly(300_00, 3)
+    real, seen = payment_plans.rule_with_citation, []
+
+    def closed_meanwhile(key):
+        if not seen:
+            seen.append(key)
+            CollectionCase.objects.unscoped("t").filter(pk=case.pk).update(state="closed")
+        return real(key)
+
+    monkeypatch.setattr(payment_plans, "rule_with_citation", closed_meanwhile)
+    with pytest.raises(payment_plans.PaymentPlanError, match="changed meanwhile"):
+        prepare(plans, case, items)
 
 
 def test_after_the_board_canceled_a_plan_it_decides_the_next(plans, case):

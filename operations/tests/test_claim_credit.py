@@ -263,7 +263,7 @@ def test_the_claimant_agrees_first_and_the_words_are_kept(w):
     assert "every owner on it, not to me alone" in row.agreed_words
     assert "$125.00" in row.agreed_words and "2 Alpha Way" in row.agreed_words
     # The other owner of the home is a board member: not their credit to make.
-    with pytest.raises(rb.ReimbursementError, match="own home"):
+    with pytest.raises(rb.ReimbursementError, match="own a home together"):
         _credit(w, claim, who="spouse")
     _credit(w, claim)
     assert _balance(w.joint) == -CENTS

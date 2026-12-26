@@ -91,6 +91,7 @@ LOCKED: dict[str, str] = {
     "board_permissions.view": "Every board member sees the board permissions.",
     "board_permissions.change": "Every board member may propose or agree to a change.",
     "delayed.cancel": "Any board member may cancel a notice or agree to a waiting change.",
+    "automation.stop": "Any board member may turn an automation off, at once.",
     "setup_mode.end": "Any board member may end initial setup mode early.",
     "security.change_level": "Any board member may raise the security level.",
     "account_recovery.cancel": "Any board member may stop a recovery that looks wrong.",

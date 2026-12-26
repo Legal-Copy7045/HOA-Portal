@@ -482,3 +482,37 @@ def test_an_answer_to_a_redirected_request_waits_for_the_board(w, by_the_portal)
     process(sub)
     assert w["read"] == []
     assert "changed the vendor's name" in str(CertificateCheck.objects.get(submission=sub).points)
+
+
+def test_an_address_changed_while_it_is_read_waits_for_the_board(w, monkeypatch):
+    """Before the reading nothing was changed yet; the acceptance looks again (#735)."""
+    from operations import services
+
+    on(w)
+    _rnd, sub = submitted(w)
+    clear = ai.read_certificate
+
+    def changed_meanwhile(data):
+        services.save_vendor(
+            vendor=w["vendor"], name=w["vendor"].name, email="other@example.test", actor=w["b1"]
+        )
+        return clear(data)
+
+    monkeypatch.setattr(ai, "read_certificate", changed_meanwhile)
+    assert process(sub) == "unclear" and expires(w) == OLD
+
+
+def test_the_board_is_told_when_the_reading_cannot_be_queued(w, monkeypatch):
+    from operations.tasks import read_vendor_certificate
+
+    def refused(**kwargs):
+        raise RuntimeError("the queue is down")
+
+    on(w)
+    monkeypatch.setattr(read_vendor_certificate, "defer", refused)
+    mail.outbox.clear()
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        rnd, _sub = submitted(w)
+    rnd.refresh_from_db()
+    assert rnd.status == RoundStatus.SUBMITTED
+    assert [m for m in mail.outbox if "for your review" in m.subject]

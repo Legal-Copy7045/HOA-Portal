@@ -13,7 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
-from community.models import CommunityProfile, Lot
+from community.models import Lot
 from community.rules import rule, rule_with_citation
 from community.terms import charge_term, official_term, term_text
 from core import conflicts, needs
@@ -2469,7 +2469,9 @@ def open_case(*, lot: Lot, notes: str = "", actor, request=None) -> CollectionCa
 
 
 def fiscal_months(fiscal_year: int) -> list[tuple[int, int]]:
-    start = CommunityProfile.get().fiscal_year_start_month
+    from core.site_name import community_profile
+
+    start = community_profile().fiscal_year_start_month
     months = []
     year, month = fiscal_year, start
     for _ in range(12):
@@ -3463,6 +3465,7 @@ def late_fee_candidates(*, year: int, month: int, on=None, on_the_way=None) -> l
     from payments.bank_status import paid_in_time
 
     on_hold = collection_holds.in_force_map()
+    past_holds = collection_holds.PastHolds()
     # Per account (review BUG-004, 0.44.0): a seller's plan never stops the buyer's fee.
     suspended = late_fee_suspended(on)
     from community import owned_homes
@@ -3482,6 +3485,7 @@ def late_fee_candidates(*, year: int, month: int, on=None, on_the_way=None) -> l
                 or entry.lot_id in already
                 or entry.lot_id not in owned
                 or (entry.lot_id in on_hold and _held_account(entry, on_hold[entry.lot_id]))
+                or past_holds.cover(entry.lot_id, entry.account_id, late_from)
                 or (entry.lot_id, entry.account_id) in suspended
                 # The go-live grace period holds dues owed before it began
                 # (or every month that falls late inside it, when it covers all).
@@ -3517,16 +3521,27 @@ def _held_account(entry: LedgerEntry, hold) -> bool:
 
 @internal("ledger service")
 def post_late_fees(
-    *, year: int, month: int, actor, request=None, on=None, skip_lots=frozenset()
+    *,
+    year: int,
+    month: int,
+    actor,
+    request=None,
+    on=None,
+    skip_lots=frozenset(),
+    only_lots=None,
+    approval=None,
 ) -> int:
     """Post the late fee to each late lot for the month (once per lot and month).
     The board does this by button; SYSTEM only under the board's standing approval
     (``ledger.late_fee_auto``). ``skip_lots``: lot ids whose fee for the month was
-    waived on Month close, or waits for a person."""
-    if actor is SYSTEM:
-        from ledger import late_fee_auto
+    waived on Month close, or waits for a person. ``only_lots``: the homes that were
+    checked, nobody else. ``approval``: the standing approval (its State) the portal acts
+    under; every fee asks again whether it stands, and the fee is within it."""
+    from ledger import late_fee_auto
 
-        if not late_fee_auto.on():
+    if actor is SYSTEM:
+        approval = approval or late_fee_auto.approved()
+        if approval is None:
             return 0
     else:
         _authorize(actor, "late_fee.post")
@@ -3539,14 +3554,18 @@ def post_late_fees(
         )
     if not late_fee_cited():
         raise LedgerError(LATE_FEE_UNCITED)
+    if approval is not None and int(fee) > approval.limits.get("fee_cents", fee):
+        return 0
     _refuse_closed(on or timezone.localdate(), "The date of the fee")
     period = _period(year, month)
     created = 0
     for row in late_fee_candidates(year=year, month=month, on=on):
-        if row["lot"].pk in skip_lots:
+        if row["lot"].pk in skip_lots or (only_lots is not None and row["lot"].pk not in only_lots):
             continue
         try:
             with transaction.atomic():
+                if not late_fee_auto.may_save(approval, row):
+                    continue
                 LedgerEntry.objects.create(
                     lot=row["lot"],
                     account_id=row["account_id"],

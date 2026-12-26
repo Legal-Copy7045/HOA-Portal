@@ -453,16 +453,35 @@ def _lines() -> list[BankTransaction]:
     return [r["line"] for r in rows if not r["candidates"] or r["line"].pk in theirs]
 
 
+def pays_named_vendor(rows: list[dict]):
+    """A test of (line, candidate): the candidate is a payment to the vendor the line names."""
+    names, paid = _Names(), _paid_to(rows)
+
+    def test(line, candidate) -> bool:
+        vendor, _sure = names.vendor(line)
+        return (
+            vendor is not None
+            and candidate.kind == "payment"
+            and paid.get(candidate.object_id) == vendor.pk
+        )
+
+    return test
+
+
+def _paid_to(rows: list[dict]) -> dict[int, int]:
+    """payment id -> its vendor, for the payments among the rows' candidates."""
+    from operations.models import InvoicePayment
+
+    ids = {c.object_id for r in rows for c in r["candidates"] if c.kind == "payment"}
+    return dict(InvoicePayment.objects.filter(pk__in=ids).values_list("pk", "invoice__vendor_id"))
+
+
 def _anothers_payment(rows: list[dict]) -> set[int]:
     """Lines that surely name one vendor while every recorded payment of that amount
     went to another: the amount and the date alone don't make it theirs."""
-    from operations.models import InvoicePayment
-
     if not rows:
         return set()
-    names = _Names()
-    ids = {c.object_id for r in rows for c in r["candidates"] if c.kind == "payment"}
-    paid = dict(InvoicePayment.objects.filter(pk__in=ids).values_list("pk", "invoice__vendor_id"))
+    names, paid = _Names(), _paid_to(rows)
     out = set()
     for r in rows:
         vendor, sure = names.vendor(r["line"])
@@ -766,14 +785,20 @@ def _line_free(line) -> None:
 
 def settle_waiting() -> int:
     """Settle, with the automation on, every line nobody needs to look at."""
-    if not enabled():
+    from operations import standing as approvals
+
+    st = approvals.in_force(KIND) if _features_on() else None
+    if st is None:
         return 0
     done = 0
     for row in _all_rows():
         if not row.ready:
             continue
         try:
-            settle(row.line, [b.invoice for b in row.bills], actor=SYSTEM)
+            with transaction.atomic():
+                if not approvals.hold(st):
+                    break  # turned off meanwhile
+                settle(row.line, [b.invoice for b in row.bills], actor=SYSTEM)
         except SettleError:
             continue
         done += 1

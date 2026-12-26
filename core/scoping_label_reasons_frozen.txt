@@ -1059,7 +1059,6 @@ ledger/payment_plans.py :: late_fee_suspended_lots :: 1
 ledger/payment_plans.py :: paid_cents :: 1
 ledger/payment_plans.py :: plan_for_case :: 1
 ledger/payment_plans.py :: plan_kept :: 1
-ledger/payment_plans.py :: prepare :: 1
 ledger/payment_plans.py :: schedule :: 1
 ledger/payment_slips.py :: homes :: 1
 ledger/payment_slips.py :: slips :: 1

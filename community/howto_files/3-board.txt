@@ -346,7 +346,7 @@ words: vendor insurance certificate coi w-9 w9 expired expiring renew remind rem
 2. Choose how many days to wait before the next email and propose it. Another board member approves it.
 3. The portal then emails a vendor before its certificate runs out, or when its W-9 is missing, and reminds it twice. My items tells you when a vendor doesn't answer.
 4. To have clear certificates accepted without you, turn on Accept a vendor's clear insurance certificate the same way. Unclear ones and scanned ones still wait for the board.
-Vendors whose type of work needs no such document are never asked.
+Vendors whose type of work needs no such document are never asked. A vendor with no type of work on file may be asked for a W-9.
 
 ### Add a contract
 for: contract.manage
@@ -576,7 +576,7 @@ words: one approver approval instead of two second person small amount limit jou
 1. Open [[Automations]] and find the ones that begin with One board member, and Start a standard payment plan without another approval.
 2. For each one you want, set its limits and propose it. Another board member approves it with a passkey or app check.
 3. Whoever enters something within the limits can then approve it too, after confirming it's them. The board gets an email each time.
-A journal entry that another page prepared, such as the year-end allowance, still needs a second board member. Refunds, write-offs, settlements and the reserve fund still need two people, and nobody decides about their own home.
+A journal entry that another page prepared, such as the year-end allowance, still needs a second board member, unless the board set that approval to one person on [[Approval rules]]. Refunds, write-offs, settlements and the reserve fund still need two people, and nobody decides about their own home.
 
 ### Acknowledge owners' requests at once
 for: community.manage_rules

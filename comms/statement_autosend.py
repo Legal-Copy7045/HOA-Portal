@@ -249,6 +249,8 @@ def run(today: datetime.date | None = None) -> str:
             raise Stopped("its expense line is no longer used")
         with transaction.atomic():
             facts = _checked(batch, approval.limits)
+            if not standing.hold(approval):
+                return "off"  # turned off or changed meanwhile: the next run looks again
             send, new = service_send.queue(batch, actor=SYSTEM, category=row.category, standing=row)
             if not new:
                 return "nothing"  # a person pressed Send meanwhile

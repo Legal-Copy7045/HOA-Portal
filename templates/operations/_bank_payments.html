@@ -1,6 +1,6 @@
 {% load portal %}{# D-BILL-SETTLE: money that left the bank and that the portal could not match to one bill by itself. #}
 <section class="card tone-warning" id="bank-payments" data-testid="bank-payments"><h2>Bank payments to check</h2>
-  <p class="small muted">The portal records a payment by itself when it clearly fits one vendor's bill ({% if user|can:"community.manage_rules" %}<a href="{% url 'automations' %}#bills_pay">Automations</a>{% else %}Automations{% endif %}). These need a person to look.</p>
+  <p class="small muted">The portal records a payment by itself when it clearly fits one vendor's bill ({% if user|can:"automation.stop" %}<a href="{% url 'automations' %}#bills_pay">Automations</a>{% else %}Automations{% endif %}). These need a person to look.</p>
   <ul class="list">{% for w in bank_payments %}<li data-testid="bank-payment-{{ w.line.pk }}"><div class="grow"><strong>{{ w.line.posted_on|date:"M j, Y" }}: {{ w.cents|cents }}</strong>
       <p class="small muted">{{ w.line.description|default:"(no description)" }}</p>
       <p class="small">{{ w.why }}{% if w.blocked and w.blocked != w.why %} {{ w.blocked }}{% endif %}</p>

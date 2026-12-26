@@ -774,3 +774,31 @@ def test_a_disputed_phone_vote_never_proves_the_member_was_there(w):
     (vote,) = live_meeting.phone_votes_to_answer(b[2])
     live_meeting.answer_phone_vote(vote.pk, confirmed=False, note="I was not there", actor=b[2])
     live_meeting.refuse_not_present_after_voting(m, person.pk)
+
+
+def test_a_draft_sent_again_for_the_next_meeting_holds_the_edits_made_meanwhile(w):
+    """#742 point 7: next meeting, then approve now, an edit, then next meeting again."""
+    from governance import meeting_prep
+
+    m, c = _executive_minutes(w)
+    review = reverse("live_minutes", args=[m.pk])
+    c[0].post(review, {"action": "send", "mode": "next"})
+    c[0].post(review, {"action": "send", "mode": "now"})
+    minutes = LiveMinutes.objects.get(meeting=m)
+    changed = {"action": "edit", "text": minutes.text + "\nCorrected spelling.", "private": "New."}
+    c[0].post(review, changed)
+    later = Meeting.objects.create(
+        title="Next",
+        kind=m.kind,
+        starts_at=m.starts_at + datetime.timedelta(days=30),
+        created_by=w["board"][0],
+    )
+    # Out for "approve now": the filed draft is an older text, so no packet takes it.
+    assert "Corrected" not in _text(_doc(minutes.document_id))
+    assert meeting_prep._draft_minutes(later) is None
+    assert packets.default_draft_minutes(w["board"][0], later) is None
+    c[0].post(review, {"action": "send", "mode": "next"})
+    assert "Corrected spelling." in _text(_doc(minutes.document_id))
+    assert "New." in _text(_doc(LiveMinutes.objects.get(meeting=m).private_document_id))
+    assert meeting_prep._draft_minutes(later).pk == minutes.document_id
+    assert packets.default_draft_minutes(w["board"][0], later).pk == minutes.document_id

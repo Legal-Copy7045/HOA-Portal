@@ -54,7 +54,8 @@ def f():
     rule("dues.monthly_cents", 45_00)
     rule("late_fee.cents", 25_00)
     rule("late_fee.grace_days", 15)
-    services.post_monthly_assessments(year=2027, month=7, actor=SYSTEM)
+    with on_day(2027, 7, 1):
+        services.post_monthly_assessments(year=2027, month=7, actor=SYSTEM)
     services.record_payment(
         lot=paid, amount_cents=45_00, received_on=datetime.date(2027, 7, 2), actor=board
     )
@@ -300,9 +301,10 @@ def test_month_close_and_the_fee_schedule_know_an_uncited_fee_is_not_charged(f):
 
 def test_a_typed_fee_counts_for_one_month_only(f):
     on(f)
-    with time_machine.travel(datetime.datetime(2027, 8, 20, 16, tzinfo=datetime.UTC), tick=True):
-        BankConnection.objects.update(last_synced_at=timezone.now())
+    with on_day(2027, 8, 1):
         services.post_monthly_assessments(year=2027, month=8, actor=SYSTEM)
+    with on_day(2027, 8, 20):
+        BankConnection.objects.update(last_synced_at=timezone.now())
         services.post_charge(
             lot=f["late"],
             kind=EntryKind.LATE_FEE,
@@ -334,14 +336,15 @@ def levied(f, *due):
     from ledger import special_assessments as sa
 
     rule("special_assessment.late_fees", "true")
-    return sa.levy(
-        title="Pond dredging",
-        purpose="Dredge the pond",
-        total_cents=200_00,
-        due_dates=list(due),
-        resolution_ref="Resolution 2026-20 (test)",
-        actor=SYSTEM,
-    )
+    with on_day(2027, 7, 1):  # posted on its due day, not later
+        return sa.levy(
+            title="Pond dredging",
+            purpose="Dredge the pond",
+            total_cents=200_00,
+            due_dates=list(due),
+            resolution_ref="Resolution 2026-20 (test)",
+            actor=SYSTEM,
+        )
 
 
 def test_a_boards_special_assessment_fee_never_stands_in_for_the_monthly_one(f):
@@ -405,7 +408,7 @@ def bank_payment(lot, cents, sent, charges=()):
     payer = make_member(lots=[lot])
     at = datetime.datetime.combine(sent, datetime.time(22), tzinfo=timezone.get_default_timezone())
     return PendingCheckout.objects.create(
-        nonce=f"n-{lot.pk}-{sent}",
+        nonce=f"n-{lot.pk}-{sent}-{cents}",
         lot=lot,
         account_id=current_account_id(lot.pk),
         user=payer,
@@ -416,6 +419,7 @@ def bank_payment(lot, cents, sent, charges=()):
         total_cents=cents,
         state=CheckoutState.PROCESSING,
         created_at=at,
+        state_changed_at=at,
         expires_at=at + datetime.timedelta(days=1),
     )
 
@@ -571,3 +575,294 @@ def test_a_payment_that_fell_through_next_month_still_gets_the_fee(f, ending):
         assert [r["lot"] for r in late_fee_auto.rows(timezone.localdate())] == [f["late"]]
         assert late_fee_auto.post_by_hand(timezone.localdate(), actor=f["board"]) == 1
     assert fees().get().period == "2027-07"
+
+
+# --- After the outside review of 0.189.0 (#749) ------------------------------------------------
+
+
+def test_sixty_grace_days_still_reach_the_month(f):
+    """June's dues fall late on August 1, July's on August 31."""
+    rule("late_fee.grace_days", 60)
+    services.post_monthly_assessments(year=2027, month=6, actor=SYSTEM)
+    with on_day(2027, 8, 20):
+        rows = late_fee_auto.rows(timezone.localdate())
+        assert {(r["lot"].pk, r["entry"].period) for r in rows} == {
+            (f["late"].pk, "2027-06"),
+            (f["paid"].pk, "2027-06"),
+        }
+    with on_day(2027, 9, 1):
+        months = late_fee_auto._months(timezone.localdate(), datetime.date(2027, 8, 1))
+        assert [r["lot"] for r in months[(2027, 7)]] == [f["late"]]
+
+
+def test_the_limit_holds_when_the_amount_goes_up_meanwhile(f):
+    on(f)
+    with mock.patch.object(late_fee_auto, "_problem", return_value=""):  # checked before
+        rule("late_fee.cents", LIMITS["fee_cents"] + 1)
+        assert late_fee_auto.run() == 0
+    assert not fees().exists()
+
+
+def test_only_the_homes_that_were_checked_are_charged(f):
+    n = services.post_late_fees(
+        year=2027, month=7, actor=f["board"], on=DAY, only_lots=frozenset({f["paid"].pk})
+    )
+    assert n == 0 and not fees().exists()
+
+
+def test_a_fee_typed_on_the_sellers_account_is_not_the_buyers(f):
+    row = late_fee_auto.rows(DAY)
+    with mock.patch.object(late_fee_auto, "_typed", return_value={(f["late"].pk, -1, DAY)}):
+        on(f)
+        assert late_fee_auto.rows(DAY) == row
+    typed = {(f["late"].pk, row[0]["account_id"], DAY)}
+    with mock.patch.object(late_fee_auto, "_typed", return_value=typed):
+        assert late_fee_auto.rows(DAY) == []
+
+
+def test_a_fee_typed_the_day_after_the_next_month_fell_late_is_that_months(f):
+    """July is late from July 17 and August from August 17: August 18 is August's."""
+    on(f)
+    account = late_fee_auto.rows(DAY)[0]["account_id"]
+    typed = {(f["late"].pk, account, datetime.date(2027, 8, 18))}
+    with on_day(2027, 8, 1):
+        services.post_monthly_assessments(year=2027, month=8, actor=SYSTEM)
+    with on_day(2027, 8, 20), mock.patch.object(late_fee_auto, "_typed", return_value=typed):
+        months = late_fee_auto._months(timezone.localdate(), datetime.date(2027, 7, 1))
+    assert [r["lot"] for r in months[(2027, 7)]] == [f["late"]]
+    assert [r["lot"] for r in months[(2027, 8)]] == [f["paid"]]
+
+
+@pytest.mark.parametrize("automatic", [False, True])
+@pytest.mark.parametrize(
+    ("placed", "lifted", "charged"),
+    [((7, 10), (7, 19), False), ((7, 25), (8, 2), False), ((7, 1), (7, 9), True)],
+    ids=["fell due during it", "began later that month", "over before it fell due"],
+)
+def test_no_fee_for_the_time_on_hold_after_it_is_lifted(f, automatic, placed, lifted, charged):
+    """#743 point 1: neither by the portal nor on the board's list and button."""
+    if automatic:
+        on(f)
+    with on_day(2027, *placed):
+        collection_holds.place(f["late"], reason="hardship", actor=f["board"])
+    with on_day(2027, *lifted):
+        collection_holds.lift(f["late"], actor=f["board"])
+    with on_day(2027, 8, 3):
+        late = services.late_fee_candidates(year=2027, month=7)
+        assert [r["lot"] for r in late] == ([f["late"]] if charged else [])
+        if automatic:
+            services.post_late_fees(year=2027, month=7, actor=f["board"])
+            assert fees().exists() == charged
+
+
+def test_a_sellers_hold_spares_no_buyer_and_one_without_owners_ends_at_the_sale(f):
+    from core.scoping import system_access
+    from ledger.accounts import current_account_id
+    from ledger.models_auto import CollectionHold
+
+    account = current_account_id(f["late"].pk)
+    with system_access("t"):
+        CollectionHold.objects.create(
+            lot=f["late"],
+            reason="hardship",
+            recorded_by=f["board"],
+            recorded_at=timezone.now() - datetime.timedelta(days=9000),
+        )
+    assert collection_holds.in_force(f["late"].pk) is None  # nobody's then, bought since
+    assert not collection_holds.PastHolds().cover(f["late"].pk, account, DAY)
+    with system_access("t"):
+        row = CollectionHold.objects.create(
+            lot=f["late"], reason="hardship", account_id=account, recorded_by=f["board"]
+        )
+    assert collection_holds.in_force(f["late"].pk) == row
+    assert not collection_holds.PastHolds().cover(f["paid"].pk, account, DAY)
+
+
+@pytest.mark.parametrize(("sold", "spared"), [(0, False), (1, True)])
+def test_a_hold_ends_the_day_before_the_sale(f, sold, spared):
+    from community.models import Account
+    from core.scoping import system_access
+    from ledger.accounts import current_account_id
+    from ledger.models_auto import CollectionHold
+
+    account = current_account_id(f["late"].pk)
+    with system_access("t"):
+        CollectionHold.objects.create(
+            lot=f["late"],
+            reason="hardship",
+            account_id=account,
+            recorded_by=f["board"],
+            recorded_at=timezone.make_aware(datetime.datetime(2027, 7, 5, 12)),
+        )
+        closed = DAY + datetime.timedelta(days=sold)
+        Account.objects.filter(pk=account).update(closed_on=closed)
+    assert collection_holds.PastHolds().cover(f["late"].pk, account, DAY) is spared
+
+
+def test_a_failed_payment_brings_back_only_a_fee_it_would_have_paid(f):
+    """#743 point 2, #749 point 25."""
+    from payments.models import CheckoutState
+
+    small = bank_payment(f["late"], 10_00, datetime.date(2027, 7, 14))
+    with on_day(2027, 8, 3):
+        small.state, small.state_changed_at = CheckoutState.FAILED, timezone.now()
+        small.save()
+        assert late_fee_auto.rows(timezone.localdate()) == []
+        rest = bank_payment(f["late"], 35_00, datetime.date(2027, 7, 14))
+        assert rest.state == CheckoutState.PROCESSING
+        # Together they paid all of it, so the fee follows the one that failed.
+        assert [r["lot"] for r in late_fee_auto.rows(timezone.localdate())] == [f["late"]]
+
+
+@pytest.mark.parametrize(("heard", "late"), [((0, 20), False), ((9, 0), True)])
+def test_a_payment_counts_from_when_it_was_sent_not_when_its_page_was_opened(f, heard, late):
+    """#749 point 24: the page opened on the last day in time stays open for a day."""
+    paying = bank_payment(f["late"], 45_00, datetime.date(2027, 7, 16))
+    day = datetime.datetime(2027, 7, 17, *heard, tzinfo=timezone.get_default_timezone())
+    paying.session_id, paying.state_changed_at = "cs_test_page", day
+    paying.save()
+    assert bool(services.late_fee_candidates(year=2027, month=7, on=DAY)) == late
+    paying.session_id = None  # an automatic payment has no page: sent when it was made
+    paying.save()
+    assert not services.late_fee_candidates(year=2027, month=7, on=DAY)
+
+
+def test_a_month_posted_late_gives_every_owner_the_grace_days(f):
+    """The week's review, point 1: the grace days count from the day it was posted."""
+    on(f)
+    with on_day(2027, 8, 20):
+        services.post_monthly_assessments(year=2027, month=8, actor=SYSTEM)
+        assert [r["lot"] for r in _of(8)] == []
+        late_fee_auto.run()
+        assert not fees().filter(period="2027-08").exists()
+        # The board's own list still shows them: a person can decide otherwise.
+        assert len(services.late_fee_candidates(year=2027, month=8)) == 2
+    with on_day(2027, 9, 4):
+        assert _of(8) == []
+    with on_day(2027, 9, 5):
+        assert {r["lot"] for r in _of(8)} == {f["late"], f["paid"]}
+
+
+def test_a_month_posted_six_weeks_late_still_falls_late(f):
+    on(f)
+    with on_day(2027, 9, 20):
+        services.post_monthly_assessments(year=2027, month=8, actor=SYSTEM)
+    with on_day(2027, 10, 5):
+        assert _of(8) == []
+    with on_day(2027, 10, 6):
+        assert len(_of(8)) == 2
+
+
+def _of(month: int) -> list[dict]:
+    today = timezone.localdate()
+    return late_fee_auto._months(today, late_fee_auto._since()).get((2027, month), [])
+
+
+@pytest.mark.parametrize(
+    ("posted", "typed", "looked"),
+    [((8, 20), (8, 25), (9, 6)), ((8, 20), (9, 20), (9, 24)), ((9, 20), (10, 7), (10, 9))],
+    ids=["before the portals day", "weeks after it", "posted six weeks late"],
+)
+def test_a_fee_typed_for_a_month_posted_late_is_not_charged_again(f, posted, typed, looked):
+    """The board's list shows a month posted late from its due day, so people may type it then."""
+    on(f)
+    with on_day(2027, *posted):
+        services.post_monthly_assessments(year=2027, month=8, actor=SYSTEM)
+    with on_day(2027, *typed):
+        services.post_charge(
+            lot=f["late"],
+            kind=EntryKind.LATE_FEE,
+            amount_cents=25_00,
+            description="Late fee August",
+            actor=f["board"],
+        )
+    with on_day(2027, *looked):
+        assert {r["lot"] for r in _of(8)} == {f["paid"]}
+
+
+def test_one_typed_fee_spares_one_of_two_late_months(f):
+    """September 20 can be August's, posted late, or September's: only August is spared."""
+    on(f)
+    with on_day(2027, 8, 20):
+        services.post_monthly_assessments(year=2027, month=8, actor=SYSTEM)
+    with on_day(2027, 9, 1):
+        services.post_monthly_assessments(year=2027, month=9, actor=SYSTEM)
+    account = late_fee_auto.rows(DAY)[0]["account_id"]
+    typed = [(f["late"].pk, account, datetime.date(2027, 9, 20))]
+    with on_day(2027, 9, 24), mock.patch.object(late_fee_auto, "_typed", return_value=typed):
+        assert {r["lot"] for r in _of(8)} == {f["paid"]}
+        assert f["late"] in {r["lot"] for r in _of(9)}
+
+
+def test_an_installments_fee_typed_before_it_was_turned_on_counts(f):
+    levied(f, datetime.date(2027, 7, 1))
+    on(f)
+    typed = {
+        (lot.pk, r["account_id"], datetime.date(2027, 7, 18))
+        for lot in (f["late"], f["paid"])
+        for r in late_fee_auto._special(DAY, datetime.date(2027, 7, 1))
+        if r["lot"] == lot
+    }
+    assert len(typed) == 2
+    # Posted late: its own day is July 25, the board's list had it from July 17.
+    with (
+        mock.patch.object(late_fee_auto, "_counted", side_effect=_later),
+        mock.patch.object(late_fee_auto, "_typed", return_value=typed) as asked,
+    ):
+        assert late_fee_auto._special(DAY, datetime.date(2027, 7, 20)) == []
+    asked.assert_called_once_with(datetime.date(2027, 7, 17))
+
+
+def _later(late, today):
+    week = datetime.timedelta(days=8)
+    return [r | {"late_from": r["late_from"] + week, "by_due_day": r["late_from"]} for r in late]
+
+
+def test_a_hold_on_the_portals_later_day_spares_the_fee(f):
+    on(f)
+    with on_day(2027, 8, 20):
+        services.post_monthly_assessments(year=2027, month=8, actor=SYSTEM)
+    with on_day(2027, 9, 2):
+        collection_holds.place(f["late"], reason="hardship", actor=f["board"])
+    with on_day(2027, 9, 8):
+        collection_holds.lift(f["late"], actor=f["board"])
+    with on_day(2027, 9, 9):
+        assert {r["lot"] for r in _of(8)} == {f["paid"]}
+
+
+@pytest.mark.parametrize("reason", ["bankruptcy", "hardship"])
+def test_only_a_bankruptcy_hold_goes_on_after_the_sale(f, reason):
+    from community.models import Account
+    from ledger.accounts import current_account_id
+
+    account = current_account_id(f["late"].pk)
+    with on_day(2027, 7, 5):
+        collection_holds.place(f["late"], reason=reason, actor=f["board"])
+    Account.objects.unscoped("t").filter(pk=account).update(closed_on=datetime.date(2027, 7, 10))
+    covered = collection_holds.PastHolds().cover(f["late"].pk, account, datetime.date(2027, 7, 17))
+    assert covered is (reason == "bankruptcy")
+    # Also when it was placed after the month the fee fell due.
+    june = datetime.date(2027, 6, 17)
+    covered = collection_holds.PastHolds().cover(f["late"].pk, account, june)
+    assert covered is (reason == "bankruptcy")
+
+
+@pytest.mark.parametrize("change", ["turned off", "limit", "hold"])
+def test_a_change_during_the_run_stops_the_fees_not_saved_yet(f, change):
+    row = on(f)
+    wanted = services.late_fee_candidates
+
+    def meanwhile(**which):
+        late = wanted(**which)
+        if late and change == "turned off":
+            standing.stop(row.pk, actor=f["board"])
+        elif late and change == "limit":
+            standing.propose(LATE_FEES, limits=LIMITS | {"homes": 1}, actor=f["board"])
+        elif late:
+            collection_holds.place(f["late"], reason="hardship", actor=f["board"])
+        return late
+
+    state = late_fee_auto.approved()
+    with mock.patch.object(services, "late_fee_candidates", side_effect=meanwhile):
+        n = services.post_late_fees(year=2027, month=7, actor=SYSTEM, on=DAY, approval=state)
+    assert n == 0 and not fees().exists()

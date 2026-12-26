@@ -349,6 +349,13 @@ def own(user, account: Account) -> bool:
     return conflicts.own_matter(user, account) or conflicts.own_matter(user, account.lot)
 
 
+def is_own(user, account: Account) -> bool:
+    """Whose account it is, also for the sole board member who may act on it (D177)."""
+    from core import conflicts
+
+    return conflicts.is_own(user, account) or conflicts.is_own(user, account.lot)
+
+
 def may_act(user, account: Account) -> bool:
     return can(user, "collections.manage") and not own(user, account)
 

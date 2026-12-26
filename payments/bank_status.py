@@ -20,6 +20,8 @@ for official notices, D44). Nothing here logs or audits personal data.
 
 from __future__ import annotations
 
+import datetime
+
 from django.conf import settings
 from django.db.models import Q
 
@@ -81,11 +83,28 @@ def all_on_the_way(lot_id: int) -> list[tuple[int, list]]:
     return list(rows.order_by("created_at", "id").values_list("base_cents", "charge_ids"))
 
 
+HEARD_WITHIN = datetime.timedelta(hours=1)  # open payment pages are asked about every 15 min
+
+
+def _sent_before(checkout, day) -> bool:
+    """Whether a bank payment was sent before ``day``. The payment page stays open for a
+    day, so one still on its way counts from when the portal heard it was sent, with an
+    hour for hearing late; once it cleared or failed, that moment is no longer kept. One
+    without a page (automatic, or from a saved bank) was sent when it was made."""
+    from django.utils import timezone
+
+    if timezone.localdate(checkout.created_at) >= day:
+        return False
+    if checkout.state != CheckoutState.PROCESSING or not checkout.session_id:
+        return True
+    return timezone.localdate(checkout.state_changed_at - HEARD_WITHIN) < day
+
+
 def sent_by(lot_id: int, account_id: int | None, *, before, on) -> list[tuple[int, list]]:
-    """The account's bank payments started before ``before`` that weren't posted by ``on``,
-    oldest first, as (cents, the charges chosen): still on their way, or posted since. An
-    owner pays on the day they send it; the bank takes a few days (#650). Never shown per
-    payer. One that failed or came back isn't here."""
+    """The account's bank payments sent before ``before`` (``_sent_before``) that
+    weren't posted by ``on``, oldest first, as (cents, the charges chosen): still on their
+    way, or posted since. An owner pays on the day they send it; the bank takes a few days (#650).
+    Never shown per payer. One that failed or came back isn't here."""
     from payments.models import StripePayment
 
     started = PendingCheckout.objects.unscoped("late charges: started in time").filter(
@@ -98,11 +117,28 @@ def sent_by(lot_id: int, account_id: int | None, *, before, on) -> list[tuple[in
         entry__posted_on__gt=on,
         entry__reversed_by__isnull=True,
     )
-    return list(
-        started.filter(Q(state=CheckoutState.PROCESSING) | Q(pk__in=cleared.values("checkout_id")))
-        .order_by("created_at", "id")
-        .values_list("base_cents", "charge_ids")
+    rows = started.filter(
+        Q(state=CheckoutState.PROCESSING) | Q(pk__in=cleared.values("checkout_id"))
     )
+    return [
+        (c.base_cents, c.charge_ids)
+        for c in rows.order_by("created_at", "id")
+        if _sent_before(c, before)
+    ]
+
+
+def _would_pay(entry, waiting) -> tuple[int, int]:
+    """(what the payments ``waiting`` (cents, chosen charges) pay of this charge, what is
+    left to pay of it), posted as each would be."""
+    from ledger import allocation
+
+    left = allocation.load_book(entry.lot_id).remaining(entry.pk)
+    if not left or not waiting:
+        return 0, left
+    account = entry.account_id or allocation.ALL
+    credit = allocation.on_the_way_to(entry.lot_id, waiting, [], account=account)
+    paid = allocation.on_the_way_to(entry.lot_id, waiting, [entry.pk], account=account) - credit
+    return paid, left
 
 
 def paid_in_time(entry, open_cents: int, late_from, on) -> bool:
@@ -121,8 +157,8 @@ def paid_in_time(entry, open_cents: int, late_from, on) -> bool:
 
 
 def fell_through(entry, late_from) -> bool:
-    """Whether a bank payment sent before ``late_from`` held this charge's late fee and
-    then failed, or cleared and came back."""
+    """Whether bank payments sent before ``late_from`` held this charge's late fee, because
+    they would have paid all of it, and one then failed, or cleared and came back."""
     from django.utils import timezone
 
     from payments.models import EventKind, StripeEvent
@@ -130,16 +166,29 @@ def fell_through(entry, late_from) -> bool:
     rows = PendingCheckout.objects.unscoped("late fees: failed since").filter(
         lot_id=entry.lot_id, account_id=entry.account_id, method=Method.BANK
     )
-    sent = [c for c in rows if timezone.localdate(c.created_at) < late_from]
-    if any(
-        c.state == CheckoutState.FAILED and timezone.localdate(c.state_changed_at) >= late_from
+    sent = [c for c in rows.order_by("created_at", "id") if _sent_before(c, late_from)]
+    lost = {
+        c.pk
         for c in sent
-    ):
-        return True
+        if c.state == CheckoutState.FAILED and timezone.localdate(c.state_changed_at) >= late_from
+    }
     returned = StripeEvent.objects.unscoped("late fees: came back since").filter(
         kind=EventKind.RETURNED, payment__checkout__in=[c.pk for c in sent]
     )
-    return any(timezone.localdate(e.seen_at) >= late_from for e in returned)
+    lost |= {
+        e.payment.checkout_id
+        for e in returned.select_related("payment")
+        if timezone.localdate(e.seen_at) >= late_from
+    }
+    if not lost:
+        return False
+    waiting = [
+        (c.base_cents, c.charge_ids)
+        for c in sent
+        if c.pk in lost or c.state == CheckoutState.PROCESSING
+    ]
+    paid, left = _would_pay(entry, waiting)
+    return left > 0 and paid >= left
 
 
 def processing(user, lot_id: int, since=None) -> list[dict]:

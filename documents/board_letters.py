@@ -511,6 +511,10 @@ def agree(letter: BoardLetter, *, actor, version_number: int, request=None) -> B
                         within_limit=within,
                     )
                 )
+        if alone == approval_rules.BASIS_STANDING:
+            one_approver.still_within(
+                one_approver.ONE_LETTER, lambda: one_approver.letter(version, actor), LetterError
+            )
         event = BoardLetterEvent.objects.create(
             letter=letter,
             version=version,

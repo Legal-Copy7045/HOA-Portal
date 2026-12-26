@@ -18,6 +18,7 @@ from documents import services as documents
 from documents.tests.helpers import pdf as pdf_upload
 from governance import agenda, meeting_prep, packets, services
 from governance.models import AgendaItem, LiveMinutes, MeetingPacket
+from operations import standing
 from operations.standing_specs import MEETINGS
 from operations.tests.standing_helpers import turn_on
 
@@ -153,6 +154,30 @@ def test_the_packet_is_built_again_when_the_agenda_changed(w):
     meeting_prep.run()
     item(w)
     assert meeting_prep.run()["packets"] == 1 and built(m).count() == 2
+
+
+def test_the_packet_is_built_again_when_a_requests_file_passes_its_scan(w, monkeypatch):
+    allow(w)
+    m = meeting(w)
+    found = []
+    monkeypatch.setattr(packets, "item_file_ids", lambda meeting: list(found))
+    assert meeting_prep.run()["packets"] == 1 and meeting_prep.run()["packets"] == 0
+    found.append(7)
+    assert meeting_prep.run()["packets"] == 1 and built(m).count() == 2
+
+
+def test_a_packet_is_not_kept_when_it_was_turned_off_while_it_was_built(w, monkeypatch):
+    row = allow(w)
+    m = meeting(w)
+    build = packets.build_packet
+
+    def then_off(*args, **kwargs):
+        packet = build(*args, **kwargs)
+        standing.stop(row.pk, actor=w["b1"])
+        return packet
+
+    monkeypatch.setattr(packets, "build_packet", then_off)
+    assert meeting_prep.run()["packets"] == 0 and not built(m).exists()
 
 
 @pytest.mark.parametrize("live", [False, True])

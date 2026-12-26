@@ -208,6 +208,13 @@ def _line_choice(claim, line, st, can_decide: bool, memo=None) -> dict:
     }
 
 
+def _aside_words(user, own: bool, waits: bool) -> str:
+    """Why this board member leaves the claim to another one ("" when they don't)."""
+    if own:
+        return rb.own_claim_words(user)
+    return rb.CO_OWNER_WORDS if waits else ""
+
+
 def _claim(request, pk) -> ReimbursementClaim:
     return get_object_or_404(
         ReimbursementClaim.objects.for_user(request.user).select_related("claimant", "category"),
@@ -233,6 +240,8 @@ def reimbursement_detail(request, pk):
         and not own["own_matter"]
         and user.pk not in st["approvers"]
     )
+    waits = can_decide and rb.co_owner_waits(user, claim)
+    can_decide = can_decide and not waits
     return render(
         request,
         "operations/reimbursement_detail.html",
@@ -254,7 +263,7 @@ def reimbursement_detail(request, pk):
             )
             if can_decide
             else [],
-            "own_claim_words": rb.own_claim_words(user) if own["own_matter"] else "",
+            "own_claim_words": _aside_words(user, own["own_matter"], waits),
             "clean_receipt": rb.has_clean_receipt(claim),
             "can_withdraw": st["status"] == "awaiting" and rb.may_withdraw(user, claim),
             "can_pay": st["status"] == "approved"
@@ -262,6 +271,7 @@ def reimbursement_detail(request, pk):
             and not refusal
             and "asked" not in credit,
             "pay_refusal": refusal if st["status"] == "approved" else "",
+            "transfer_waits": rb.transfer_waits(st),
             "today": timezone.localdate(),
         },
     )
@@ -382,6 +392,8 @@ def _request_page(request, req, sent: dict | None = None):
         and not own["own_matter"]
         and user.pk not in st["approvers"]
     )
+    waits = can_decide and rb.co_owner_waits(user, first)
+    can_decide = can_decide and not waits
     lines = rb.lines_of(claims)
     waiting = [c for c in claims if states[c.pk]["status"] == "awaiting"] if can_decide else []
     budgets = claim_requests.budgets(waiting, lines)
@@ -426,13 +438,16 @@ def _request_page(request, req, sent: dict | None = None):
             "receipts_ready": all(
                 r["clean_receipt"] for r in rows if r["st"]["status"] == "awaiting"
             ),
-            "own_claim_words": rb.own_claim_words(user) if own["own_matter"] else "",
+            "own_claim_words": _aside_words(user, own["own_matter"], waits),
             "can_withdraw": st["status"] == "awaiting" and rb.may_withdraw(user, req),
             "can_pay": st["status"] == "approved"
             and policy.can(user, "reimbursement.pay")
             and not refusal
             and "asked" not in credit,
             "pay_refusal": refusal if st["status"] == "approved" else "",
+            "transfer_waits": next(
+                filter(None, (rb.transfer_waits(states[c.pk]) for c in claims)), ""
+            ),
             "today": timezone.localdate(),
             "note": request.POST.get("note", "") if sent else "",
         },

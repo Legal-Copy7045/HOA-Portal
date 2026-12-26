@@ -1481,7 +1481,9 @@ def send_courtesy_reminders(*, today=None) -> int:
                 continue
             try:
                 sent += bool(collection_policy.send_courtesy_email(lot, emails, owed, today))
-            except collection_policy.CollectionPolicyError:  # sent by hand meanwhile
+            except (
+                collection_policy.CollectionPolicyError
+            ):  # sent by hand, or put on hold meanwhile
                 continue
     if sent:
         record_event("collections.courtesy_sent", actor=None, metadata={"count": sent})

@@ -132,9 +132,11 @@ def _accounts_on(day: datetime.date) -> list[dict]:
     ]
 
 
-def hints_for(line, cache: dict | None = None) -> list[OwnerHint]:
+def hints_for(
+    line, cache: dict | None = None, *, most: int | None = MAX_PER_LINE
+) -> list[OwnerHint]:
     """The owner accounts a money-in bank line's description names (by last
-    name or street address), at most three; [] for money out or no name."""
+    name or street address), at most ``most`` (None: all); [] for money out or no name."""
     if line.amount_cents <= 0:
         return []
     text = words(line.description)
@@ -156,10 +158,12 @@ def hints_for(line, cache: dict | None = None) -> list[OwnerHint]:
                 OwnerHint(account.lot_id, account.pk, account.lot.label, account.number, why)
             )
     found.sort(key=lambda h: (h.why != ADDRESS, h.lot_label))
-    return found[:MAX_PER_LINE]
+    return found[:most]
 
 
-def suggestions(lines, *, referenced: set[int] | None = None) -> list[dict]:
+def suggestions(
+    lines, *, referenced: set[int] | None = None, most: int | None = MAX_PER_LINE
+) -> list[dict]:
     """Owner suggestions for the money-in lines that the referenced matching
     found nothing for (``referenced``: ids of lines that have a candidate)."""
     referenced = referenced or set()
@@ -168,7 +172,7 @@ def suggestions(lines, *, referenced: set[int] | None = None) -> list[dict]:
     for line in lines:
         if line.pk in referenced or line.amount_cents <= 0:
             continue
-        for hint in hints_for(line, cache):
+        for hint in hints_for(line, cache, most=most):
             out.append({"line": line, "hint": hint})
     return out
 

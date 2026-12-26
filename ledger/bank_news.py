@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime
 
 from django.db.models import Max
+from django.db.models.functions import Greatest
 from django.utils import timezone
 
 from core.dates import short_date
@@ -14,17 +15,25 @@ from core.dates import short_date
 def _day(conn) -> datetime.date | None:
     """Up to which day the portal has seen this bank account."""
     from ledger.bankfeeds.models import StatementImport
-    from ledger.models import BankConnectionStatus, BankTransaction
+    from ledger.bankfeeds.services import live_lines
+    from ledger.models import BankConnectionStatus
 
+    today = timezone.localdate()
+    # Not what an import reversed since had said. A file imported in the middle of its
+    # period says nothing about the days after the import.
+    files = StatementImport.objects.filter(connection=conn, status="committed").filter(
+        batch__reversal__isnull=True
+    )
     days = [
-        BankTransaction.objects.filter(connection=conn).aggregate(d=Max("posted_on"))["d"],
-        *StatementImport.objects.filter(connection=conn, status="committed")
-        .aggregate(a=Max("period_end"), b=Max("chosen_end"))
-        .values(),
+        live_lines()
+        .filter(connection=conn, posted_on__lte=today)
+        .aggregate(d=Max("posted_on"))["d"],
     ]
+    ends = files.annotate(end=Greatest("period_end", "chosen_end")).filter(end__isnull=False)
+    days += [min(end, timezone.localdate(at)) for end, at in ends.values_list("end", "uploaded_at")]
     if conn.status == BankConnectionStatus.ACTIVE and conn.last_synced_at:
         days.append(_fed_until(conn))
-    return min(max((d for d in days if d), default=None) or datetime.date.min, timezone.localdate())
+    return min(max((d for d in days if d), default=None) or datetime.date.min, today)
 
 
 def _fed_until(conn) -> datetime.date | None:

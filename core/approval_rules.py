@@ -639,8 +639,8 @@ _ENTRIES: tuple[Entry, ...] = (
         "One person letting the portal approve, record or send things without anyone looking.",
         approvers=OTHER,
         decision="D-AUTOMATIONS",
-        note="Any board member turns one off, or lowers a limit, at once. A tolerance within the "
-        "approved limit is set by the offices on Board permissions.",
+        note="Any board member turns one off at once; lowering a limit counts at once too. "
+        "A tolerance within the approved limit is set by the offices on Board permissions.",
     ),
     # D-ONE-APPROVER (owner 2026-12-24): operations.one_approver.
     _entry(
@@ -1721,8 +1721,9 @@ def _rules_url() -> str:
 
 def _tell_alone(key: str, actor, basis: str) -> None:
     """Shown to the board (owner 2026-12-08): every step completed by one
-    person under an approval rule is emailed to the board, by name, after
-    the transaction commits. Never fails the step."""
+    person under an approval rule is emailed to the board, by name. The
+    notice is kept in the step's own transaction, so neither is saved without the other
+    (``comms.board_notice``), and goes once that commits."""
     from core import delayed
 
     how = {
@@ -1742,15 +1743,7 @@ def _tell_alone(key: str, actor, basis: str) -> None:
             "member can turn this off there."
         )
 
-    def send():
-        try:
-            delayed.tell_board(subject, body, link)
-        except Exception:  # pragma: no cover - mail trouble never undoes the step
-            import logging
-
-            logging.getLogger(__name__).warning("approval_rules.tell_failed")
-
-    transaction.on_commit(send)
+    delayed.tell_board(subject, body, link)
 
 
 def approved_alone(obj, action: str | None = None) -> bool:

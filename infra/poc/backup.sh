@@ -211,7 +211,11 @@ if [ "$WRITE_KEY" -eq 0 ] || { [ "$WRITE_KEY" -ne 1 ] && offsite_is; }; then
   fi
 elif offsite_is; then
   # A new server with the recovery kit's read-only key.
-  echo "    (the off-site bucket's write key is not on this server; local copy only)"
+  if [ "$HERE_IS_ENOUGH" -eq 1 ]; then
+    echo "    (the off-site bucket's write key is not on this server; local copy only)"
+  else
+    echo "WARNING: this backup has no off-site copy: the off-site bucket's write key is not on this server. Enter it on Keys and connections." >&2
+  fi
 else
   echo "    (no off-site bucket set up on Keys and connections; local copy only)"
 fi

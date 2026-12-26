@@ -1,6 +1,7 @@
 """Automations (D-AUTOMATIONS, owner 2026-12-24): one page with everything the
 portal does by itself, each with its switch, its limits and tolerance, and what it
-did lately. Made from ``operations.standing_specs``; the board only."""
+did lately. Made from ``operations.standing_specs``; the board only. Every board member
+sees it and turns one off; proposing one is ``standing.PERMISSION``."""
 
 from __future__ import annotations
 
@@ -183,7 +184,7 @@ def _elsewhere() -> list[dict]:
 
 @login_required
 def automations(request):
-    policy.require(request.user, standing.PERMISSION)
+    policy.require(request.user, standing.STOP_PERMISSION)
     if request.method == "POST":
         kind = ""
         try:
@@ -205,6 +206,7 @@ def automations(request):
             ],
             "entries": [_entry(spec, states, request.user) for spec in SPECS.values()],
             "elsewhere": _elsewhere(),
+            "may_propose": policy.can(request.user, standing.PERMISSION),
             "vendors": Vendor.objects.filter(active=True).order_by("name"),
             "categories": ExpenseCategory.objects.filter(active=True),
         },

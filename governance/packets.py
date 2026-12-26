@@ -191,9 +191,19 @@ def default_draft_minutes(user, meeting: Meeting) -> Document | None:
     that is the latest earlier held meeting of this kind whose minutes are
     attached and not yet approved; else, with none attached, a Minutes
     document filed since the previous meeting."""
+    from governance.models import LiveMinutes, MinutesMode
     from governance.services import minutes_approval
 
-    choices = minutes_choices(user)
+    # Out for "approve now": the draft filed earlier may be an older text. The
+    # executive part is its own document: a person adds it.
+    live = LiveMinutes.objects.filter(document_id__isnull=False)
+    stale = live.filter(mode=MinutesMode.NOW, published_at__isnull=True)
+    executive = live.filter(private_document_id__isnull=False)
+    choices = (
+        minutes_choices(user)
+        .exclude(pk__in=stale.values("document_id"))
+        .exclude(pk__in=executive.values("private_document_id"))
+    )
     earlier = (
         Meeting.objects.filter(
             kind=meeting.kind,
@@ -1225,6 +1235,13 @@ def packet_for(user, meeting: Meeting, packet_id) -> MeetingPacket | None:
         if latest.pk != packet.pk or packet.document.current_version_id != packet.version_id:
             return None
     return packet
+
+
+def item_file_ids(meeting: Meeting) -> list[int]:
+    """The workflow files a board packet built now would hold: one joins once its scan is
+    clean."""
+    items = _sections(meeting, SYSTEM, BOARD_AUDIENCE)
+    return sorted(f.pk for s in [*items[0], *items[1]] for f in s.files)
 
 
 def _item_file(row: dict):

@@ -11,6 +11,38 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.189.8 — 2026-12-25
+
+Follow-ups for the automatic collection notices, late fees and notices, and for the automations and expense claims of the last week. A hold on a home's account now stops everything up to the last moment, and a late fee is charged only when an owner really had the grace days.
+
+### Added
+
+- Any board member can open Automations and turn one off or decline it, whatever Board permissions says. Turning one on and changing its limits stay with the members who may change the community's rules.
+- The claimant of an expense claim is told when their check is voided: not to cash it, and that the amount is owed again.
+- The nightly backup warns when it has no off-site copy because the key to write one is missing on the server.
+
+### Changed
+
+- No late fee is charged for a month that fell late while the home's account was on hold, also after the board lifts the hold. The button that lifts it says so.
+- A month posted after its due day gives owners the full grace days from the day it was posted before the portal charges a late fee by itself. While the portal charges them, Late this month lists the home from that day too. A list without the automation, and month close, still go by the due day.
+- A bank payment counts for late fees from the day it was sent, not from the day its payment page was opened.
+- When two owners of one home are involved in an expense claim, another board member decides, pays or credits it if one can. If nobody else can, the co-owner still may.
+- A bank line that names a vendor is matched to a bill of that vendor, never to another vendor's bill of the same amount.
+
+### Fixed
+
+- A hold placed while notices, reminders or statements are being sent stops the ones not sent yet, up to the moment the mail service takes the letter. My items no longer asks anybody to mail a notice a hold stopped.
+- A hold placed while nobody owned a home ends when somebody buys it, also when the sale is recorded late.
+- A bank payment that fails or is returned brings a late fee back only when it would have paid that charge.
+- Grace periods longer than a month still reach the month they belong to.
+- An automation that is turned off, or whose limits change, while it is working saves and sends nothing more.
+- The only board member can lift a hold on their own home. The page doesn't say why it was placed.
+- The notice of a meeting canceled meanwhile isn't sent.
+- The meeting packet is built again when a file on its agenda passes its virus scan. Draft minutes sent again for the next meeting carry the edits made since.
+- A vendor certificate waits for the board when the vendor's address changed while the certificate was read, and the board is emailed when the reading can't start.
+- An automatic paper statement waits when a deposit could belong to any of more than three homes. A charge dated later no longer counts as a jump in the balance.
+- No bank transfer form is offered for an expense claim while a printed check for it is still open.
+
 ## 0.189.7 — 2026-12-25
 
 What a practice run of the portal's first full year found. Statements and reminders ask only for what an owner still has to pay, reviewers of architectural requests are emailed before a deadline passes, and formal collection notices and late fees leave more room at the start.

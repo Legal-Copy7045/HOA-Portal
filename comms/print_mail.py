@@ -548,9 +548,10 @@ def _hold_back(mailing: Mailing, the_plan: Plan, job=None) -> list[dict]:
     unseen = mailing.kind == MailingKind.STATEMENT and job is not None and job.standing is not None
     if unseen:
         from comms import statement_autosend
-        from operations.standing import state
+        from operations import standing
 
-        unusual = statement_autosend.unusual(mailing, state(job.standing).limits["rise_cents"])
+        approval = standing.state(job.standing)
+        unusual = statement_autosend.unusual(mailing, approval.limits["rise_cents"])
     for index in dict.fromkeys(piece.group for piece in the_plan.pieces):
         if job is not None and job.asked_for(index):
             continue
@@ -564,6 +565,13 @@ def _hold_back(mailing: Mailing, the_plan: Plan, job=None) -> list[dict]:
                 held.append({**x, "why": "its mailing address can't be used"})
         already = {x["index"] for x in held}
         the_plan.skipped[:] = [x for x in the_plan.skipped if x["index"] not in already]
+
+        # Checking a batch takes a while: a stop or a new limit meanwhile still counts.
+        if not standing.same(approval):
+            raise PrintMailError(
+                "The board turned off or changed the automatic mailing of statements before the "
+                "letters went."
+            )
     out = {x["index"] for x in held}
     the_plan.pieces[:] = [p for p in the_plan.pieces if p.group not in out]
     the_plan.skipped += held
@@ -790,6 +798,21 @@ def refuse_own(
     _refuse_own_one(mailing, actor, request, action, error)
 
 
+def is_own(mailing: Mailing, user) -> bool:
+    """Whether a mailing of one home is ``user``'s own matter, asked without a refusal."""
+    from comms import document_send
+    from core import conflicts
+
+    spec = papermail.document_spec(mailing)
+    if spec is not None and conflicts.is_own(user, document_send.record_of(spec)):
+        return True
+    letter = case_letter(mailing)
+    if letter is None:
+        return False
+    with system_access("own matter: case of the letter"):
+        return conflicts.is_own(user, letter.case)
+
+
 def _refuse_own_one(mailing: Mailing, actor, request, action: str, error) -> None:
     from core import conflicts
 
@@ -939,6 +962,13 @@ def on_hold(mailing: Mailing) -> str:
     return collection_holds.refusal(case.lot_id)
 
 
+def _refuse_held(mailing: Mailing, sent: list) -> None:
+    """A hold placed while the letter was being made still stops it: asked again just
+    before the service gets the first one."""
+    if not sent and (held := on_hold(mailing)):
+        raise PrintMailError(held)
+
+
 def check_send(
     mailing: Mailing,
     *,
@@ -1069,6 +1099,7 @@ def _send_postgrid(
                 spent = sum(p.cost_cents for p, _k, _o in sent) + piece.cost_cents
                 if spent > job.standing.limits["batch_cents"]:
                     raise _StatementNotRight(OVER_LIMIT)
+            _refuse_held(mailing, sent)
             if job is not None:
                 job.starting(piece, live=live)
             order = _create_with_retry(
@@ -1388,6 +1419,7 @@ def _send_click2mail(
             pdf_bytes, piece.pages = made.pdf, made.pages
             piece.cost_cents = price(made.pages, piece.copy, receipt=receipt)
             key = job.key(piece) if job is not None else uuid.uuid4().hex
+            _refuse_held(mailing, sent)
             if job is not None:
                 job.starting(piece, live=live)
             order = click2mail.create_letter(
@@ -1703,6 +1735,8 @@ def _send_docupost(
                 if prior is not None:
                     sent.append(prior)
                     continue
+            _refuse_held(mailing, sent)
+            if job is not None:
                 job.starting(piece, live=True)  # Sandbox Mode shows only later
             key = job.key(piece) if job is not None else uuid.uuid4().hex
             queued = _docupost_create_with_retry(

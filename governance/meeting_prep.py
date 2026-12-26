@@ -195,7 +195,8 @@ def _scan(version) -> tuple:
 
 def _mark(meeting: Meeting, minutes, documents) -> str:
     """What the packet is made of, for whether to build it again: the agenda with the
-    figures behind it, its papers and whether they passed the scan, and the minutes. Not
+    figures behind it, its papers, its requests' own files, the minutes, and whether each
+    passed the scan. Not
     the day's balances, which move every day."""
     from ledger import money
 
@@ -205,13 +206,14 @@ def _mark(meeting: Meeting, minutes, documents) -> str:
         meeting.starts_at.isoformat(),
         meeting.location,
         meeting.agenda,
-        minutes.current_version_id if minutes else None,
+        (minutes.current_version_id, *_scan(minutes.current_version)) if minutes else None,
         sorted((d.pk, d.current_version_id, *_scan(d.current_version)) for d in documents),
         closed["period"]["label"] if closed else "",
         [
             [i.pk, i.title, i.description, i.motion_text, i.private, agenda.figures_mark(i)]
             for i in agenda.meeting_items(meeting)
         ],
+        packets.item_file_ids(meeting),
     ]
     return hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:32]
 
@@ -220,13 +222,13 @@ def _draft_minutes(meeting: Meeting):
     """The previous meeting's own minutes while they wait for approval, or None: a person
     says whose minutes any other document is. Those sent from the live meeting for the next
     one are kept on ``LiveMinutes`` until they are published."""
-    from governance.models import LiveMinutes
+    from governance.models import LiveMinutes, MinutesMode
     from governance.services import minutes_approval
 
     held = packets.previous_meeting(meeting)
     if held is None or minutes_approval(held) is not None:
         return None
-    live = LiveMinutes.objects.filter(meeting=held).exclude(mode="").first()
+    live = LiveMinutes.objects.filter(meeting=held, mode=MinutesMode.NEXT).first()
     pk = held.minutes_document_id or (live.document_id if live else None)
     return packets.minutes_choices(SYSTEM).filter(pk=pk).first() if pk else None
 
@@ -237,11 +239,7 @@ def _build(meeting: Meeting, st: standing.State) -> bool:
         return False  # a person's packet stays theirs
     minutes = _draft_minutes(meeting)
     ids = packets.agenda_document_ids(meeting, owners=False)
-    documents = list(
-        packets.attachment_choices(SYSTEM, PacketVariant.BOARD).filter(pk__in=ids)[
-            : packets.MAX_ATTACHMENTS
-        ]
-    )
+    documents = packets.attachment_choices(SYSTEM, PacketVariant.BOARD).filter(pk__in=ids)
     mark = _mark(meeting, minutes, documents)
     before = standing_acts.latest(MEETINGS, f"packet:{meeting.pk}:")
     if latest is not None and before is not None and before.detail.get("mark") == mark:
@@ -259,7 +257,9 @@ def _build(meeting: Meeting, st: standing.State) -> bool:
                 minutes_id=minutes.pk if minutes else None,
                 actor=SYSTEM,
             )
-            standing_acts.record(st, f"packet:{meeting.pk}:{packet.pk}", mark=mark)
+            if not standing_acts.record(st, f"packet:{meeting.pk}:{packet.pk}", mark=mark):
+                transaction.set_rollback(True)  # turned off or changed while it was built
+                return False
     except packets.PacketError as exc:
         cache.set(_failed_key(meeting), str(exc)[:200], 2 * 24 * 60 * 60)
         return False
