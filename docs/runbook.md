@@ -699,7 +699,8 @@ board and the sysadmins are emailed, then the agent, within a minute:
    When the bucket still can't be read, the half-restored database may hold older
    keys, and keys saved in the portal win over `.env`: remove them with
    `sudo docker compose run --rm -T --no-deps worker python manage.py clear_portal_keys offsite_backup`
-   in `/opt/hoa-portal`, then run the restore again.
+   and the same command with `offsite_readonly` (the read-only key is used first),
+   both in `/opt/hoa-portal`, then run the restore again.
 
 Afterwards everyone signs in again with the logins, passkeys and
 authenticator apps of the backup; service keys are the backup's too, so

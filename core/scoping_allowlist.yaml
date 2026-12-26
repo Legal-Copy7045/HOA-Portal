@@ -1550,6 +1550,7 @@
   "_topic": {uses: 1, reason: "packet: the owner's topic of an agenda item, in the packet build (owner packet: public items only)"}
   "library": {uses: 1, reason: "packet: the papers of a board packet the portal builds itself, without the copies made for one reader; who may read the packet is judged when it is opened"}
 "governance/packets.py":
+  "_refuse_made_private_since": {uses: 1, reason: "packet: before a build is saved, whether an item it shows as public was made private meanwhile; only yes or no, shows nothing"}
   "agenda_document_ids": {uses: 1, reason: "packet: the agenda's documents"}
   "approved_minutes": {uses: 1, reason: "packet: approved minutes"}
   "financial_summary": {uses: 1, reason: "packet: receivables totals"}
