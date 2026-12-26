@@ -125,7 +125,7 @@ words: postgrid print and mail service send letters automatically postage certif
 1. Open [[Paper mail]] from the Association overview and open the prepared mailing.
 2. Check the letters, the estimated cost, the expense line and whether to print on both sides.
 3. Choose Send through PostGrid and confirm the estimated cost.
-The mailing is marked mailed, and the estimated cost is entered as PostGrid's invoice, unless Outside service costs says PostGrid isn't billed to the association afterward. When a board member sends it, that approves the cost, and nobody approves the invoice again. When the manager sends it, a board member approves the invoice. With a test key, nothing is really mailed.
+The mailing is marked mailed, and the estimated cost is entered as PostGrid's invoice, unless Outside service costs says PostGrid isn't billed to the association afterward. The page says before you send whether sending it approves this cost. If it doesn't, the invoice waits for approval under My items. With a test key, nothing is really mailed.
 
 ### Enter PostGrid's monthly bill
 for: mail.print

@@ -23,6 +23,7 @@ from core.models import FeatureSetting
 from core.my_items import items_for
 from core.policy import SYSTEM
 from ledger.bankfeeds import services as feeds
+from ledger.bankfeeds import settle
 from ledger.books import coding, funds
 from ledger.books.models import Fund
 from ledger.models import AccountingSetup, BankTransaction
@@ -238,6 +239,15 @@ def test_a_charge_for_letters_sent_before_the_new_price_leaves_it(w, post, monke
     mp.approve({**START, "letter": 1130}, actor=w["board"])
     post({"letter": 100}, 106_00)  # what the older letters cost
     assert mp.current()["letter"] == 1130 and mp.question() is None
+
+
+def test_a_price_learned_from_a_charge_undone_since_no_longer_counts(w, post):
+    post.turn_on(tolerance_percent=5)
+    was = mp.current()["letter"]
+    post({"letter": 100}, 110_00)
+    assert mp.current()["letter"] == 1100
+    settle.undo(VendorCharge.objects.get().settlement, actor=w["board"])
+    assert mp.current()["letter"] == was
 
 
 def test_a_lower_tolerance_does_not_ask_again(w, post):

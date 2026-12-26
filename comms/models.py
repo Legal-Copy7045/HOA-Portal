@@ -1714,6 +1714,8 @@ class ServiceSend(ScopedAppendOnlyModel):
     receipt = models.BooleanField(default=True)
     double_sided = models.BooleanField(default=False)
     quoted_cents = models.PositiveBigIntegerField(null=True, blank=True)
+    # The estimate when Send was pressed: what the send authorizes (D-SEND-AUTHORIZES).
+    shown_cents = models.PositiveBigIntegerField(null=True, blank=True)
     letters_total = models.PositiveIntegerField(default=0)
     pieces_total = models.PositiveIntegerField(default=0)
     # Who authorized it: a person, or the board's standing approval (D-STATEMENT-AUTO).

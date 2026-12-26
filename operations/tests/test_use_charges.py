@@ -432,6 +432,11 @@ def test_the_limits(w):
     assert loosens(was, {"charge_cents": 100_00, "tolerance_percent": 5})
     assert not loosens(was, {"charge_cents": 100_00})
     assert not loosens(was, {"charge_cents": 50_00, "tolerance_percent": 5, "tolerance_cents": 90})
+    # A lower percent reaches further when the dollars rise: a $250 invoice, a $100 charge.
+    assert loosens(
+        {"charge_cents": 100_00, "tolerance_percent": 100, "tolerance_cents": 100_00},
+        {"charge_cents": 100_00, "tolerance_percent": 80, "tolerance_cents": 200_00},
+    )
     assert not loosens({"charge_cents": 9, "tolerance_cents": 5}, {**was, "charge_cents": 9})
 
 

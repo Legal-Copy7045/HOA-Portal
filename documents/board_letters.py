@@ -851,16 +851,23 @@ def _copies(mail_class: str) -> list[tuple[str, str]]:
 def estimate(st: LetterState, mail_class: str) -> int:
     """What mailing the signed copy costs, in cents: the send page shows it and the
     send authorizes it (D-SEND-AUTHORIZES)."""
-    from comms import print_mail
+    from comms import mail_prices
+
+    counts = _price_counts(st, mail_class)
+    return mail_prices.to_cents(mail_prices.cost(counts, mail_prices.current()))
+
+
+def _price_counts(st: LetterState, mail_class: str) -> dict[str, int]:
+    """How many of each price the letter holds."""
+    from comms import mail_prices
     from documents import letter_sheet
 
-    address_page = not letter_sheet.laid_out(st.envelope)
-    return sum(
-        print_mail.price(
+    return mail_prices.add(
+        mail_prices.parts(
             st.signed.pages,
             copy,
             receipt=mail_class == CERTIFIED_RECEIPT,
-            address_page=address_page,
+            address_page=not letter_sheet.laid_out(st.envelope),
         )
         for copy, _class in _copies(mail_class)
     )
@@ -1205,21 +1212,8 @@ def _record_service_send(
 
 def priced(event: BoardLetterEvent) -> dict[str, int]:
     """How many of each price a mailed letter held (``comms.mail_prices``)."""
-    from comms import mail_prices
-    from documents import letter_sheet
-
     st = state(event.letter)
-    if st.signed is None:
-        return {}
-    return mail_prices.add(
-        mail_prices.parts(
-            st.signed.pages,
-            copy,
-            receipt=event.mail_class == CERTIFIED_RECEIPT,
-            address_page=not letter_sheet.laid_out(st.envelope),
-        )
-        for copy, _class in _copies(event.mail_class)
-    )
+    return _price_counts(st, event.mail_class) if st.signed is not None else {}
 
 
 def _authorize(letter, sent: BoardLetterEvent, request) -> None:

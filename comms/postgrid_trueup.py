@@ -289,9 +289,11 @@ def record(
             "service costs), so it is not the association's to enter."
         )
     from comms import print_mail
+    from operations import use_charges
 
     with transaction.atomic():
         locks.lock(PostGridTrueUp, 0)  # one bill at a time: each looks at every other's
+        use_charges.lock_settlements()  # and no bank charge settles its mailings meanwhile
         with system_access("postgrid true-up"):
             free = {p.key: p for p in open_pieces()}
         if pieces is None:
@@ -453,7 +455,7 @@ def _charge_settles():
 def _within_tolerance(invoice, estimate: int, bill_cents: int, request):
     """A bill for mailings the portal sent, as far above their estimates as a charge may
     be, needs no other approval. One that lists no mailing does."""
-    from operations import authorize, use_charges
+    from operations import authorize, standing, use_charges
 
     st = _charge_settles()
     if (
@@ -462,6 +464,7 @@ def _within_tolerance(invoice, estimate: int, bill_cents: int, request):
         or bill_cents > st.limits["charge_cents"]
         or not use_charges.tolerance(st.limits).allows(estimate, bill_cents)
         or not authorize.approval_carries(st.approval, invoice)
+        or not standing.hold(st)  # turned off or lowered meanwhile
     ):
         return invoice
     return authorize.authorize(

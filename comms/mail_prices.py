@@ -79,7 +79,9 @@ def _rules_set_at() -> dict[str, datetime.datetime]:
 
 
 def _rows() -> list[MailPrice]:
-    return list(MailPrice.objects.order_by("at", "pk"))
+    """What a person set or a charge taught, unless that charge was undone since."""
+    stands = MailPrice.objects.filter(charge__settlement__undone_by__isnull=True)
+    return list(stands.order_by("at", "pk"))
 
 
 def _in_force(rows, set_at, *, before=None) -> dict[str, int]:

@@ -445,11 +445,19 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
     return out
 
 
-def shown_cents(row: ProviderMailing, receipt: bool) -> int:
-    """The estimate the page showed for a mailing already recorded, worked out again."""
+def shown_cents(row: ProviderMailing, send) -> int:
+    """The estimate when Send was pressed, for a mailing already recorded."""
     if row.provider == DOCUPOST:
         return row.estimated_cents  # its quote
-    return plan(row.mailing, receipt=receipt).total_cents
+    if send.shown_cents is not None:
+        return send.shown_cents
+    return plan(row.mailing, receipt=send.receipt).total_cents
+
+
+def _estimate_shown(the_plan: Plan, job) -> int:
+    """The estimate when Send was pressed: prices may have changed since."""
+    kept = job.send.shown_cents if job is not None else None
+    return the_plan.total_cents if kept is None else kept
 
 
 # --- The check of a finished statement (D-ONE-SHEET) --------------------------------------
@@ -1105,7 +1113,7 @@ def _send_postgrid(
 
     sender = sender_address()
     the_plan = plan(mailing, receipt=receipt, render=False)
-    shown_cents = the_plan.total_cents
+    shown_cents = _estimate_shown(the_plan, job)
     held = _hold_back(mailing, the_plan, job)
     if job is not None:
         job.keep_accepted(the_plan, receipt=receipt)
@@ -1471,7 +1479,7 @@ def _send_click2mail(
         raise PrintMailError("Choose the expense line for the service's invoice.")
     sender = sender_address()
     the_plan = plan(mailing, receipt=receipt, render=False)
-    shown_cents = the_plan.total_cents
+    shown_cents = _estimate_shown(the_plan, job)
     if job is not None:
         job.keep_accepted(the_plan, receipt=receipt)
     _refuse_plan(the_plan)
