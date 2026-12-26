@@ -368,27 +368,24 @@ def send_arc_deemed_email(context, decision_id: int) -> int:
 
 
 @app.task(queue="email", retry=EMAIL_RETRY)
-def send_violation_email(violation_id: int, event: str, since: str) -> None:
-    """A hearing or decision email the mail service did not take when the step was
-    made: only the addresses still without it, while the step stands (#765)."""
-    import datetime
+def send_violation_email(violation_id: int, event: str, address: str) -> None:
+    """A hearing or decision email the mail service did not take when the step was made
+    (#765): one job for each owner (``address``: its keyed hash), while the step stands."""
+    from compliance.services import email_owner_again
 
-    from compliance.services import email_owners
-
-    lost = email_owners(violation_id, event, datetime.datetime.fromisoformat(since), again=True)
-    if lost:
-        raise EmailUnavailable(f"{lost} violation email(s) not taken")
+    if not email_owner_again(violation_id, event, address):
+        raise EmailUnavailable("the violation email was not taken")
 
 
 @app.task(queue="email", retry=EMAIL_RETRY, pass_context=True)
-def tell_event_changed(context, event_id: int, was: list, since: str) -> None:
+def tell_event_changed(context, event_id: int, was: list) -> None:
     """A changed event's new time and place, once for all the changes made in the
     minutes before (#777). ``was``: its time and place before the first of them."""
     from comms import rsvp
     from core.email import mail_tried
 
     with mail_tried(again=bool(context.job.attempts)) as counts:
-        rsvp.tell_changed_since(event_id, was, since)
+        rsvp.tell_changed_since(event_id, was)
     if counts.lost:  # nobody has it
         raise EmailUnavailable("the event's change could not be emailed")
 

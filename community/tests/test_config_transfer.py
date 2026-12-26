@@ -1294,6 +1294,6 @@ def test_the_page_says_what_an_imported_first_charge_date_turned_on():
     from community.config_views import _done_words
 
     result = ImportResult(rules=1, auto_post_note="Automatic posting is on.")
-    assert _done_words(result).endswith("Automatic posting is on.")
+    assert " Automatic posting is on. " in _done_words(result)
     result.auto_post_note = ""
     assert "Automatic posting" not in _done_words(result)

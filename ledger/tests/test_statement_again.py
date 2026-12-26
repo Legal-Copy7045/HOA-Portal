@@ -325,6 +325,9 @@ def test_a_corrected_address_gets_the_statement_the_old_one_refused(
         type(casey.user).objects.filter(pk=casey.user_id).update(email="right@example.com")
     assert statement_again.run() == 1 and _to() == ["right@example.com"]
     assert statement_again.run() == 0 and not FailedWork.objects.exists()
+    with system_access("test"):  # changed once more: this month went already
+        type(casey.user).objects.filter(pk=casey.user_id).update(email="newest@example.com")
+    assert statement_again.run() == 0 and _to() == ["right@example.com"]
 
 
 def test_a_corrected_address_that_is_refused_too_is_told_to_the_board(

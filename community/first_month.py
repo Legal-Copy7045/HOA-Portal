@@ -343,30 +343,40 @@ def lists(user, request=None) -> list[FirstMonth]:
     return out
 
 
-def _carried_on(user, began: datetime.date) -> bool:
-    """Whether everything they began on ``began`` they had held until then: another
-    term, or the same office again, is no first month. A new office is one."""
-    from community.models import BoardSeat, OfficeHolding
+def _something_new(user) -> bool:
+    """Whether a seat, office or ARC reviewer role of theirs began lately that they did not
+    hold until then: another term, or the same office again, is no first month."""
+    from community.models import BoardSeat, OfficeHolding, Role, RoleAssignment
 
     person_id = policy.roles_for(user).person_id
-    until = began - datetime.timedelta(days=1)
-    with system_access("first month: did they serve until this term"):
-        seats = list(
-            BoardSeat.objects.filter(person_id=person_id).values_list("term_start", "ended_on")
-        )
-        held = list(
-            OfficeHolding.objects.filter(person_id=person_id).values_list(
+    today, day = timezone.localdate(), datetime.timedelta(days=1)
+    with system_access("first month: what they held until now"):
+        held = [
+            *(
+                ("seat", *row)
+                for row in BoardSeat.objects.filter(person_id=person_id).values_list(
+                    "term_start", "ended_on"
+                )
+            ),
+            *(
+                ("arc", *row)
+                for row in RoleAssignment.objects.filter(
+                    person_id=person_id, role=Role.ARC_REVIEWER
+                ).values_list("start_date", "end_date")
+            ),
+            *OfficeHolding.objects.filter(person_id=person_id).values_list(
                 "office", "start_date", "end_date"
-            )
+            ),
+        ]
+    return any(
+        start <= today
+        and today - start <= DASHBOARD_DAYS * day
+        and (end is None or end > today)
+        and not any(
+            other == what and before < start and until is not None and until >= start - day
+            for other, before, until in held
         )
-    begun = [("seat", *row) for row in seats] + held
-    new = [what for what, start, _end in begun if start == began]
-    return bool(new) and all(
-        any(
-            other == what and start < began and end is not None and end >= until
-            for other, start, end in begun
-        )
-        for what in new
+        for what, start, end in held
     )
 
 
@@ -382,7 +392,7 @@ def dashboard_line(user, request=None) -> dict | None:
     if began is None or timezone.localdate() - began > datetime.timedelta(days=DASHBOARD_DAYS):
         return None
     found = lists(user, request)
-    if not found or _carried_on(user, began):
+    if not found or not _something_new(user):
         return None
     return {
         "title": found[0].title if len(found) == 1 else "Your first month in your new roles",

@@ -296,10 +296,22 @@ def _tell(user, authenticator, words: str, *, held: bool = False) -> None:
     the worker later: without it nobody has the "This wasn't me" link (#780)."""
     at = timezone.now()
 
+    def send() -> bool:
+        return _mail_change(user, authenticator, words, held=held, at=at)
+
+    if "added" in words:
+        _or_later(send, user, authenticator, held=held, at=at)
+    else:
+        transaction.on_commit(send)
+
+
+def _or_later(send, user, authenticator, *, held: bool, at) -> None:
+    """``send`` after the commit; the worker tries again when it says nobody got it."""
+
     def go():
         from accounts.tasks import send_method_notice
 
-        if _mail_change(user, authenticator, words, held=held, at=at) and "added" in words:
+        if send():
             send_method_notice.configure(schedule_in={"minutes": 5}).defer(
                 user_id=user.pk, authenticator_id=authenticator.pk, held=held, at=at.isoformat()
             )
@@ -397,7 +409,15 @@ def hold(user, authenticator, *, request=None):
             },
         )
     request_cache.forget_all()
-    notify(user, row)
+
+    def send() -> bool:
+        from core.email import mail_tried
+
+        with mail_tried() as counts:
+            notify(user, row)
+        return counts.lost
+
+    _or_later(send, user, authenticator, held=True, at=now)
     return row
 
 

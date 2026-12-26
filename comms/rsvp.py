@@ -1188,23 +1188,39 @@ def tell_going_changed(event: Event, changed, was) -> bool:
     were only told of a cancellation). An event already reminded about, moved
     to later, is reminded about again; a move to within the next day is its
     own reminder. The caller holds the event's row. ``was``: its time and place before.
-    An event more than a day away is told ``TELL_AFTER`` the first change, once: whoever
-    corrects it five times sends one email (#777)."""
+    An event that was and is more than a day away is told ``TELL_AFTER`` the first
+    change, once: whoever corrects it five times sends one email (#777)."""
     if not {"starts_at", "location"} & set(changed):
         return False
     emails, no_login = _going(event)
-    soon = event.starts_at <= timezone.now() + timezone.timedelta(days=1)
+    tomorrow = timezone.now() + timezone.timedelta(days=1)
+    soon = event.starts_at <= tomorrow
     if "starts_at" in changed:
         told = soon and bool(emails or no_login)
         event.rsvp_reminded_at = timezone.now() if told else None
         event.save(update_fields=["rsvp_reminded_at"])
     if not emails and not no_login:
         return False
-    if soon:
+    if soon or was[0] <= tomorrow:  # people may be about to set out
+        _forget_waiting(event)  # they are told what is true now
         _email_change(event, changed, emails, no_login)
     else:
         _tell_later(event, was)
     return True
+
+
+def _forget_waiting(event: Event) -> None:
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "DELETE FROM procrastinate_jobs WHERE status = 'todo' AND queueing_lock = %s",
+            [_waiting(event)],
+        )
+
+
+def _waiting(event: Event) -> str:
+    return f"event-changed-{event.pk}"
 
 
 def _tell_later(event: Event, was) -> None:
@@ -1215,23 +1231,17 @@ def _tell_later(event: Event, was) -> None:
     starts_at, place = was
     seconds = int(TELL_AFTER.total_seconds())
     job = tell_event_changed.configure(
-        queueing_lock=f"event-changed-{event.pk}", schedule_in={"seconds": seconds}
+        queueing_lock=_waiting(event), schedule_in={"seconds": seconds}
     )
     with contextlib.suppress(AlreadyEnqueued), transaction.atomic():  # one waits already
-        job.defer(
-            event_id=event.pk,
-            was=[starts_at.isoformat(), place],
-            since=timezone.now().isoformat(),
-        )
+        job.defer(event_id=event.pk, was=[starts_at.isoformat(), place])
 
 
-def tell_changed_since(event_id: int, was: list, since: str) -> bool:
+def tell_changed_since(event_id: int, was: list) -> bool:
     """The worker's part of ``_tell_later``: what differs from before the first change."""
     event = Event.objects.filter(pk=event_id, cancelled=False).first()
     if event is None or event.starts_at <= timezone.now():
         return False
-    if event.rsvp_reminded_at and event.rsvp_reminded_at >= datetime.datetime.fromisoformat(since):
-        return False  # told since: a later change was to the next day
     changed = {
         name
         for name, before, now in (

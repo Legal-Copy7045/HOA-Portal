@@ -100,7 +100,14 @@ def test_a_second_method_added_or_one_removed_is_told_by_email(django_capture_on
     assert mail.outbox and all("passkey was removed from" in m.body for m in mail.outbox)
 
 
-def test_a_notice_the_mail_service_did_not_take_is_sent_later(monkeypatch):
+def _hold_notice(user, row):
+    from comms.notify import send_now
+
+    send_now([user.email], subject="Changed", body="A passkey was added")
+
+
+@pytest.mark.parametrize("by_phone_code", [False, True])
+def test_a_notice_the_mail_service_did_not_take_is_sent_later(monkeypatch, by_phone_code):
     """#780: without the email nobody has the "This wasn't me" link."""
     from unittest import mock
 
@@ -127,9 +134,15 @@ def test_a_notice_the_mail_service_did_not_take_is_sent_later(monkeypatch):
     monkeypatch.setattr("django.core.mail.backends.locmem.EmailBackend.send_messages", send)
     monkeypatch.setattr("django.conf.settings.EMAIL_BACKEND", "core.email.RedirectingBackend")
     mail.outbox.clear()
-    signals.authenticator_added.send(
-        sender=Authenticator, request=None, user=owner, authenticator=key
-    )
+    if by_phone_code:  # its own notice, of the hold
+        from accounts import new_methods
+
+        monkeypatch.setattr(new_methods, "notify", _hold_notice)
+        new_methods.hold(owner, key)
+    else:
+        signals.authenticator_added.send(
+            sender=Authenticator, request=None, user=owner, authenticator=key
+        )
     (args,) = jobs
     assert mail.outbox == []
     with pytest.raises(EmailUnavailable):

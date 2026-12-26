@@ -125,6 +125,15 @@ def test_another_term_right_after_the_last_is_no_first_month(gap):
     assert (line is None) is (gap == 1)
 
 
+def test_a_new_role_shows_its_first_month_also_when_the_seat_was_renewed_since():
+    user = make_member(lots=[LotFactory()])
+    _term(user, days_ago(700), days_ago(5))
+    _term(user, days_ago(5))
+    _office(user, Office.TREASURER, since=days_ago(20))
+    line = first_month.dashboard_line(type(user).objects.get(pk=user.pk))
+    assert line["title"] == "Your first month as treasurer"
+
+
 # --- How-tos in Search ---------------------------------------------------------------------------
 
 

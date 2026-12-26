@@ -73,15 +73,17 @@ def _tell_owners(event: str):
         if obj.noticed_at is None:
             return  # never noticed: the owner was never told of it at all
 
-        since = timezone.now()
-
         def tell():
+            from comms import threads
             from comms.tasks import send_violation_email
 
-            if email_owners(obj.pk, event, since):
-                send_violation_email.configure(schedule_in={"minutes": 5}).defer(
-                    violation_id=obj.pk, event=event, since=since.isoformat()
-                )
+            with system_access("violation: tell the owners"):
+                fresh = Violation.objects.select_related("lot").get(pk=obj.pk)
+            for address in threads.owner_side_hashes("violation", fresh):
+                if not email_owner(fresh, event, address):
+                    send_violation_email.configure(schedule_in={"minutes": 5}).defer(
+                        violation_id=obj.pk, event=event, address=address
+                    )
 
         transaction.on_commit(tell)
 
@@ -92,28 +94,24 @@ def _tell_owners(event: str):
 _STILL = {"hearing": {S.HEARING}, "decision": {S.CURED, S.UPHELD, S.DISMISSED, S.CLOSED}}
 
 
-def email_owners(violation_id: int, event: str, since: datetime.datetime, again=False) -> int:
-    """Tell the home's owners with a login of a step taken at ``since``, each address
-    once. Returns how many emails the mail service did not take."""
+def email_owner(violation: Violation, event: str, address: str, again: bool = False) -> bool:
+    """Tell one of the home's owners, by the keyed hash of their address, of a step.
+    False: the mail service did not take the email."""
     from comms import threads
-    from comms.inbox import thread_about
-    from comms.models import OutgoingEmail
     from core.email import mail_tried
 
+    with mail_tried(again=again) as counts:
+        threads.notify_owner_side("violation", violation, event=event, only=address)
+    return not counts.failed
+
+
+def email_owner_again(violation_id: int, event: str, address: str) -> bool:
+    """The worker's try, while the step still stands and they may still see it."""
     with system_access("violation: tell the owners"):
         fresh = Violation.objects.select_related("lot").filter(pk=violation_id).first()
-        if fresh is None or fresh.state not in _STILL[event]:
-            return 0
-        had = set()
-        if again:
-            had = set(
-                OutgoingEmail.objects.filter(
-                    about=f"{thread_about('violation')}:{violation_id}", sent_at__gte=since
-                ).values_list("address_hash", flat=True)
-            )
-    with mail_tried(again=again) as counts:
-        threads.notify_owner_side("violation", fresh, event=event, had=had)
-    return counts.failed
+    if fresh is None or fresh.state not in _STILL[event]:
+        return True
+    return email_owner(fresh, event, address, again=True)
 
 
 def _hearing_set(obj, actor):

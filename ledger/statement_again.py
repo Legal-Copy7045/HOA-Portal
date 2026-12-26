@@ -93,7 +93,9 @@ def _corrected(marker, people: list) -> list:
             )
         )
     new = [p for p in people if address_hash(p.email) not in refused | went]
-    return new[: len(gone)]
+    # Each correction once: those tried or sent beyond the month's own recipients are used up.
+    used = max(0, len(refused | went) - marker.recipients)
+    return new[: max(0, len(gone) - used)]
 
 
 def _sent_by_hand(marker) -> bool:

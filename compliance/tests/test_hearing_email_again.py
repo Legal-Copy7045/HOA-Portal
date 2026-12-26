@@ -1,15 +1,14 @@
 """A hearing or decision email the mail service did not take is sent again (issue #765): only to
 the owner still without it, and only while the step stands."""
 
-import datetime
 from unittest import mock
 
 import pytest
 from django.core import mail
 from django.core.mail.backends.locmem import EmailBackend
-from django.utils import timezone
 
 from comms import tasks
+from comms.bounces import address_hash
 from compliance import services
 from compliance.models import Violation
 from compliance.tests.test_hearings_1225 import W, w  # noqa: F401
@@ -68,8 +67,8 @@ def test_only_the_owner_without_the_hearing_email_gets_it_again(w, refuse, later
         tasks.send_violation_email(**later[0])
     refuse.clear()
     tasks.send_violation_email(**later[0])
-    tasks.send_violation_email(**later[0])  # everyone has it now
     assert _to() == [ONE, TWO]
+    assert ONE not in str(later)  # no address in the job queue
 
 
 def test_a_hearing_that_was_decided_meanwhile_is_not_announced(w, refuse, later):  # noqa: F811
@@ -88,9 +87,8 @@ def test_when_every_email_went_nothing_is_left_for_later(w, refuse, later):  # n
 
 
 def test_a_violation_that_is_gone_or_reopened_is_told_nothing(w):  # noqa: F811
-    since = timezone.now() - datetime.timedelta(minutes=5)
-    assert services.email_owners(999_999, "hearing", since, again=True) == 0
+    assert services.email_owner_again(999_999, "hearing", "x")
     with system_access("t"):
         assert Violation.objects.get(pk=w["v"].pk).state == "open"
-    assert services.email_owners(w["v"].pk, "decision", since, again=True) == 0
+    assert services.email_owner_again(w["v"].pk, "decision", address_hash(ONE))
     assert _to() == []

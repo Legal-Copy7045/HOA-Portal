@@ -1268,6 +1268,8 @@ def deliver_emails(
     for index, person_id in enumerate(people):
         if index < skip:
             continue
+        if withdrawn(comm):  # while these go out
+            break
         if progress:
             progress(index, total, f"Emailing owner {index + 1} of {total}")
         row = rows.get(person_id)

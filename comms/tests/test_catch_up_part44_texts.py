@@ -194,6 +194,15 @@ def _move(e, actor, **fields):
     e.refresh_from_db()
 
 
+def _waits(e):
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT 1 FROM procrastinate_jobs WHERE status = 'todo' AND queueing_lock = %s",
+            [f"event-changed-{e.pk}"],
+        )
+        return cur.fetchone() is not None
+
+
 def _told_later(e):
     """The worker's run of the one email that waits about the event's change."""
     with connection.cursor() as cur:
@@ -204,7 +213,7 @@ def _told_later(e):
         )
         ((args,),) = cur.fetchall()
     args = json.loads(args) if isinstance(args, str) else args
-    rsvp.tell_changed_since(args["event_id"], args["was"], args["since"])
+    rsvp.tell_changed_since(args["event_id"], args["was"])
 
 
 def test_an_event_moved_after_its_reminder_is_told_and_reminded_again(
@@ -215,8 +224,7 @@ def test_an_event_moved_after_its_reminder_is_told_and_reminded_again(
     new = timezone.now() + timedelta(days=7)
     with django_capture_on_commit_callbacks(execute=True):
         assert rsvp.send_reminders() == 1
-        _move(e, h["board"], starts_at=new)
-        _told_later(e)
+        _move(e, h["board"], starts_at=new)  # it was tonight: told at once
         assert rsvp.send_reminders() == 0  # not yet
         assert rsvp.send_reminders(now=new - timedelta(hours=12)) == 1
     first, told, again = mail.outbox
@@ -254,16 +262,19 @@ def test_a_change_put_back_or_an_event_canceled_tells_nobody_of_a_change(
     assert mail.outbox == []
 
 
-def test_moved_again_to_tomorrow_the_waiting_email_is_not_sent_too(
+def test_moved_to_tomorrow_by_mistake_and_put_back_they_hear_both(
     h,  # noqa: F811
     django_capture_on_commit_callbacks,
 ):
     e = _going(h, timedelta(days=9))
+    start = e.starts_at
     with django_capture_on_commit_callbacks(execute=True):
-        _move(e, h["board"], starts_at=timezone.now() + timedelta(days=8))
+        _move(e, h["board"], starts_at=start + timedelta(hours=1))
         _move(e, h["board"], starts_at=timezone.now() + timedelta(hours=20))
-        _told_later(e)
-    assert len(mail.outbox) == 1
+        assert not _waits(e)  # told what is true now, once
+        _move(e, h["board"], starts_at=start)
+    assert not _waits(e) and rsvp.when_words(e) in mail.outbox[-1].body
+    assert len(mail.outbox) == 2
 
 
 def test_a_move_to_tomorrow_is_its_own_reminder(

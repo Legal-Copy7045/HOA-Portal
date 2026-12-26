@@ -538,6 +538,9 @@ def announcement_take_down(request, pk):
             words += "is wrong."
     else:
         words = "Put back. Owners see it again."
+        if announcement.communication_id:
+            words += " Emails stopped while it was down are not sent by themselves: if some were "
+            words += "still waiting, post it again as a new announcement."
     messages.success(request, words)
     return redirect("announcement_detail", pk=announcement.pk)
 
@@ -842,7 +845,7 @@ def thread_post(request, kind, pk):
             request=request,
         )
     except threads.ThreadError as exc:
-        words = request.POST.get("body", "").strip()[:5000]
+        words = request.POST.get("body", "").strip()[: drafts.MAX_CHARS]
         # The page may have no box any more (#789): what was written is given back.
         messages.error(request, f"{exc} You wrote: {words}" if words else str(exc))
     else:
