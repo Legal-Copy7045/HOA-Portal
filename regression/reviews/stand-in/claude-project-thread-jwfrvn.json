@@ -21,10 +21,11 @@
    "title": "Taking down a corrected correction puts the first, wrong announcement back on owners' dashboards",
    "file": "comms/models.py",
    "line": 49,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
     "fixed: A correction that was taken down still counts while its own correction stands (tested)."
-   ]
+   ],
+   "note": "Corrections are followed up to four steps along (tested)."
   },
   {
    "id": "BUG-003",
@@ -50,10 +51,11 @@
    "title": "Announcement emails kept by the pre-launch message hold can still be released after the announcement is taken down or corrected, with no warning",
    "file": "comms/mailhold_release.py",
    "line": 443,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
     "fixed: The review of kept messages says the announcement was taken down or corrected (tested)."
-   ]
+   ],
+   "note": "Marked in the review of kept messages, also for an announcement mailed as an owner notice (tested)."
   },
   {
    "id": "EXP-003",
