@@ -1,0 +1,210 @@
+{
+ "branch": "claude/project-thread-j1dhtr",
+ "reviewed_commit": "cd25264b6a9f46ce7aaccfb17e962a9232a255eb",
+ "reviewed_at": "2026-12-26 07:18 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "At the High level, several rows and settings were loosened although D-SIMPLER says High keeps what applied before",
+   "file": "core/approval_rules.py",
+   "line": 1214,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "The \"This wasn't me\" link dies when its passkey is removed, leaving what was added through it",
+   "file": "accounts/new_methods.py",
+   "line": 472,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "medium",
+   "title": "\"This wasn't me\" does not undo a sign-in phone number changed with the new passkey",
+   "file": "accounts/new_methods.py",
+   "line": 475,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "medium",
+   "title": "A vendor's first bill can still be approved with no board member other than its enterer",
+   "file": "operations/services.py",
+   "line": 444,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "medium",
+   "title": "The announcement's price is shown for a mail service that is switched off or not set up",
+   "file": "comms/owner_comms.py",
+   "line": 468,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "medium",
+   "title": "A rule the board set for announcements is dropped on upgrade",
+   "file": "comms/owner_comms.py",
+   "line": 407,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "low",
+   "title": "A rejected bill with one earlier approval ends the first-bill rule",
+   "file": "operations/services.py",
+   "line": 366,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-008",
+   "severity": "low",
+   "title": "The message after drafting an announcement names the wrong rule",
+   "file": "comms/views.py",
+   "line": 255,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-009",
+   "severity": "low",
+   "title": "The writer's own \"Send ...\" item says it waits for another board member",
+   "file": "core/item_guide.py",
+   "line": 103,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-010",
+   "severity": "low",
+   "title": "Asking to reopen a month still says another board member decides",
+   "file": "ledger/books/views.py",
+   "line": 330,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-011",
+   "severity": "low",
+   "title": "The rule's note promises a board confirmation the service refuses for a role that ended in the last 30 days",
+   "file": "core/approval_rules.py",
+   "line": 343,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-012",
+   "severity": "low",
+   "title": "Board and staff are offered a passkey after a text code although the manual and docstring say not",
+   "file": "accounts/passkey_nudge.py",
+   "line": 54,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-013",
+   "severity": "low",
+   "title": "Pages and reference still describe the old rules",
+   "file": "core/security_level.py",
+   "line": 92,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "At the High level six rules were loosened too, though D-SIMPLER and the release notes say High keeps what applied before",
+   "file": "core/approval_rules.py",
+   "line": 1214,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "medium",
+   "title": "The \"This wasn't me\" link stops working once the new passkey is replaced, and what was added after it stays",
+   "file": "accounts/new_methods.py",
+   "line": 466,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "After \"This wasn't me\" a changed sign-in phone, changed email addresses and older recovery codes viewed with the new method remain",
+   "file": "accounts/new_methods.py",
+   "line": 475,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "low",
+   "title": "A vendor's first bill can be approved by the one who entered it once the invoice rule's waiting days pass",
+   "file": "operations/services.py",
+   "line": 1103,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-005",
+   "severity": "low",
+   "title": "The one-person vendor approval also covers update rounds of existing vendors",
+   "file": "operations/vendor_onboarding.py",
+   "line": 2067,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-006",
+   "severity": "low",
+   "title": "The new public link is missing from the half-set-up and reset page lists",
+   "file": "accounts/middleware.py",
+   "line": 53,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-007",
+   "severity": "low",
+   "title": "Claims and rule documents still state the old waits and approvers",
+   "file": "docs/claude/security.md",
+   "line": 48,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-008",
+   "severity": "info",
+   "title": "A text-code session can e-sign and pass every fresh check within a minute by adding a passkey",
+   "file": "accounts/new_methods.py",
+   "line": 150,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "\"This wasn't me\" link leaves a sign-in phone the intruder set after adding the passkey",
+   "file": "accounts/new_methods.py",
+   "line": 498,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "medium",
+   "title": "The High security level is loosened too, against the decision that High keeps what applied before",
+   "file": "core/approval_rules.py",
+   "line": 1214,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A vendor's rejected bill with one approval ends the first-bill protection",
+   "file": "operations/services.py",
+   "line": 366,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "The after-N-days fallback still lets one person approve their own vendor's first bill",
+   "file": "operations/services.py",
+   "line": 1103,
+   "outcome": "open"
+  }
+ ]
+}

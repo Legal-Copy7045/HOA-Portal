@@ -538,9 +538,8 @@ def test_setup_mode_does_not_wait_for_a_notice(request):
 @pytest.mark.django_db
 def test_after_the_rules_waiting_days_the_check_is_asked(request, two_people):
     """ "The starter may finish it after N days": the same (stand-in review)."""
-    from operations.models import Invoice
-
     from operations import services
+    from operations.models import Invoice
     from operations.tests.test_invoices import invoice
 
     # Not the vendor's first bill, which the days never finish (D-SIMPLER).
