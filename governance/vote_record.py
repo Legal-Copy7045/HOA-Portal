@@ -236,7 +236,7 @@ def facts(result: BoardDecisionResult, *, made_at=None) -> Facts:
     ``questioned``: the page never names what the file does not say."""
     from community.models import Person
     from documents.models import Document
-    from governance import agenda, live_chair
+    from governance import agenda, live_chair, live_meeting
     from governance.models import LiveBallot, PhoneVoteAnswer
 
     decision = result.decision

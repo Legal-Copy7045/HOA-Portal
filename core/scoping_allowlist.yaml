@@ -1159,6 +1159,8 @@
   "save": {uses: 1, reason: "welcome letter save"}
   "values": {uses: 1, reason: "welcome letter owners"}
 "compliance/models.py":
+  "Violation._decided_matters": {uses: 1, reason: "which decided matters of the viewer's own homes were the seller's: only their ids are used, to hide them"}
+  "Violation.sellers_matters": {uses: 1, reason: "which decided matters of one home were the seller's: only their ids are used, to hide them from the buyer"}
   "before_sale": {uses: 1, reason: "the moment one home's sale that day was recorded, to tell the seller's violation decision from the buyer's; no owner data returned"}
 "compliance/services.py":
   "_tell_owners.after.tell": {uses: 1, reason: "the one notice just changed, read again after the save to email that home's own owners"}

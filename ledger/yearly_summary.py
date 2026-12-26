@@ -534,13 +534,15 @@ def _current_owner_q(model, lot, since, owners):
     if label == "arc.ArcRequest":
         return era | Q(lot_id=lot.pk, applicant_id__in=owners)
     if label == "compliance.Violation":
-        from compliance.models import ViolationState
+        from compliance.models import Violation, ViolationState
 
         unresolved = Q(
             lot_id=lot.pk,
             state__in=[ViolationState.NOTICED, ViolationState.RESPONDED, ViolationState.HEARING],
         )
-        return Q(noticed_at__isnull=False) & (era | unresolved)
+        # Decided before the sale was recorded: the seller's, as on their pages (#765).
+        sellers = Q(pk__in=Violation.sellers_matters([lot.pk]))
+        return Q(noticed_at__isnull=False) & ~sellers & (era | unresolved)
     if label == "documents.Document":
         return Q(current_version__isnull=False) & (era | Q(lot_id=lot.pk, transfers_with_lot=True))
     return Q(pk__in=[])

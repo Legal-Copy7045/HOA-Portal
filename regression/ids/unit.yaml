@@ -28960,3 +28960,7 @@ UNIT-56060: "accounts/tests/test_phone_not_stuck.py::test_signing_out_the_other_
 UNIT-56061: "payments/tests/test_refund_requests.py::test_a_pending_refund_from_before_the_request_is_not_this_one"
 UNIT-56081: "operations/tests/test_standing.py::test_the_page_says_who_can_approve_what_was_just_proposed[True]"
 UNIT-56082: "operations/tests/test_standing.py::test_the_page_says_who_can_approve_what_was_just_proposed[False]"
+UNIT-56085: "compliance/tests/test_hearings_1225.py::test_a_sale_recorded_after_the_notice_and_the_decision_shows_the_buyer_neither"
+UNIT-56086: "compliance/tests/test_hearings_1225.py::test_a_co_owner_recorded_late_still_reads_what_was_decided"
+UNIT-56087: "governance/tests/test_adoption_dates_1225.py::test_every_record_of_a_late_started_meeting_gives_the_day_it_was_held"
+UNIT-56088: "governance/tests/test_owner_votes_1225.py::test_only_the_homes_owners_take_a_proxy_back"

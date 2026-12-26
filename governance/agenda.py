@@ -2692,7 +2692,9 @@ def closed_email(decision, item, outcome, how, resolution=None, executive_number
     if decision.path == DecisionPath.CONSENT:
         happened = f"The written consent on {name} closed: {word}."
     else:
-        when = timezone.localtime(decision.meeting.starts_at) if decision.meeting_id else None
+        from governance.live_meeting import held_at
+
+        when = timezone.localtime(held_at(decision.meeting)) if decision.meeting_id else None
         at = f" at the meeting on {_day(when)}" if when else " at a meeting"
         happened = f"The board voted on {name}{at}: {word}."
     count = (
@@ -2742,7 +2744,9 @@ def _citation(decision) -> str:
         if note:
             return f"{word} written consent of the board {note} ({decision.rule_citation})"[:200]
         return f"{word} written consent of the board ({decision.rule_citation})"[:200]
-    when = timezone.localtime(decision.meeting.starts_at)
+    from governance.live_meeting import held_at
+
+    when = timezone.localtime(held_at(decision.meeting))
     return f"Board meeting of {when:%B} {when.day}, {when.year}"
 
 
