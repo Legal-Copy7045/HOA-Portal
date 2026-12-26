@@ -567,7 +567,7 @@ portalButtonConfirm();
           });
         }
         if (doc.title) document.title = doc.title;
-        if (push) { at += 1; history.pushState({ swap: true, at: at }, "", plain(url)); }
+        if (push) { at += 1; history.pushState({ swap: true, at: at }, "", plain(url)); last = window.location.href; }
         markCurrent(url);
         var target = null;
         if (focusHref) {
@@ -583,6 +583,7 @@ portalButtonConfirm();
   var at = (history.state && history.state.at) || 0;
   var returning = false;
   history.replaceState({ swap: true, at: at }, "", window.location.href);
+  var last = window.location.href;
   document.addEventListener("click", function (e) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var a = e.target.closest && e.target.closest("nav[data-swap] a[href]");
@@ -592,8 +593,17 @@ portalButtonConfirm();
     if (mayReplace()) swap(a.href, true, a.href);
   });
   window.addEventListener("popstate", function (e) {
+    var before = last;
+    last = window.location.href;
     if (returning) { returning = false; return; }
-    if (!e.state || !e.state.swap) return;
+    if (!e.state) {
+      // A link inside the page ("Skip to content") adds an entry of its own: count it too.
+      // The same link again adds none.
+      if (last !== before) at += 1;
+      history.replaceState({ swap: true, at: at }, "", last);
+      return;
+    }
+    if (!e.state.swap) return;
     var there = e.state.at || 0;
     if (mayReplace()) { at = there; swap(window.location.href, false, null); }
     else if (there !== at) { returning = true; history.go(at - there); }

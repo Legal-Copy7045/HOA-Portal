@@ -2451,13 +2451,15 @@ def end_board_seat(
             )
             for holding in holdings:
                 _end_office(holding, end_date=ended_on, actor=actor, request=request)
-            # An office due to start after the seat ends never starts (#683),
+            # One that would begin after the seat's new end never begins (#590, #683),
             # unless another seat covers its first day.
-            later = OfficeHolding.objects.select_for_update().filter(
-                person_id=seat.person_id, start_date__gt=ended_on, end_date__isnull=True
+            later = (
+                OfficeHolding.objects.select_for_update()
+                .filter(person_id=seat.person_id, start_date__gt=ended_on)
+                .filter(Q(end_date__isnull=True) | Q(end_date__gt=F("start_date")))
             )
+            seats = BoardSeat.objects.filter(person_id=seat.person_id)
             for holding in later:
-                seats = BoardSeat.objects.filter(person_id=seat.person_id)
                 if not seats.active(holding.start_date).exists():
                     _end_office(holding, end_date=holding.start_date, actor=actor, request=request)
     return seat

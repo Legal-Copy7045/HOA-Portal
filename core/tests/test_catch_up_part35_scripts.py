@@ -280,7 +280,7 @@ def test_only_paths_that_exist_are_watched(tmp_path):
     (tmp_path / "app" / ".env").write_text("")
     folder = _bin(tmp_path, augenrules="exit 1")
     script = (
-        f"set -euo pipefail\nAPP_DIR={tmp_path}/app\nKEY_FILE={tmp_path}/missing.key\n"
+        f"set -euo pipefail\nAPP_DIR='{tmp_path}/app'\nKEY_FILE='{tmp_path}/missing.key'\n"
         f"APP_HOME=\n{block}\n"
     )
     ran = _run(["bash", "-c", script], PATH=f"{folder}:{os.environ['PATH']}")
@@ -299,7 +299,7 @@ def test_the_backup_key_is_watched_once_it_is_made(tmp_path):
     rules.write_text("# rules\n")
     folder = _bin(tmp_path, augenrules="exit 0", openssl="echo TESTONLY")
     env = {"PATH": f"{folder}:{os.environ['PATH']}", "HOA_AUDIT_RULES": str(rules)}
-    script = f"set -euo pipefail\nKEY_FILE={tmp_path}/backup.key\n{block}"
+    script = f"set -euo pipefail\nKEY_FILE='{tmp_path}/backup.key'\n{block}"
     for _ in range(2):
         ran = _run(["bash", "-c", script], **env)
         assert ran.returncode == 0, ran.stderr
@@ -323,7 +323,7 @@ def test_a_second_make_env_never_replaces_the_first_ones_secrets(tmp_path):
     start = text.index("umask 077")
     block = text[start : text.index('cat > "$OUTPUT"', start)]
     out = tmp_path / ".env"
-    script = f'set -euo pipefail\nOUTPUT={out}\n{block}\necho second >"$OUTPUT"'
+    script = f'set -euo pipefail\nOUTPUT="{out}"\n{block}\necho second >"$OUTPUT"'
     assert _run(["bash", "-c", script]).returncode == 0
     assert (out.stat().st_mode & 0o777) == 0o600
     out.write_text("first")
@@ -338,10 +338,11 @@ def _reboot(tmp_path, busy_checks: int, tries: int = 5, lock=None):
     marker, log = tmp_path / "marker", tmp_path / "log"
     marker.write_text("21 1700000000\n")
     (tmp_path / "left").write_text(str(busy_checks))
-    systemctl = f"""if [ "$1" = reboot ]; then echo reboot >>{log}; exit 0; fi
+    systemctl = f"""if [ "$1" = reboot ]; then echo reboot >>"{log}"; exit 0; fi
 [ "$3" = hoa-backup.service ] || exit 1
-n=$(cat {tmp_path}/left); [ "$n" -gt 0 ] || exit 1
-echo $((n - 1)) >{tmp_path}/left"""
+n=$(cat "{tmp_path}/left"); [ "$n" -gt 0 ] || exit 1
+echo $((n - 1)) >"{tmp_path}/left"
+"""
     folder = _bin(tmp_path, systemctl=systemctl, id="echo 0", pgrep="exit 1", sync="exit 0")
     ran = _run(
         ["bash", str(script), "--now"],

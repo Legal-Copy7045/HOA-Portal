@@ -1988,7 +1988,8 @@ def _enough_others(
         logins = {p.user_id: (p.pk, p.user.is_active) for p in rows.select_related("user")}
     off = suspension.states_for([uid for uid, (_pk, on) in logins.items() if not on])
     # One that ``user`` alone suspended still counts, or they could shut the others out and
-    # approve alone (#560); once a second member confirmed it, it doesn't.
+    # approve alone (#560); once a second member confirmed it, or agreed to remove the
+    # login for good, it doesn't (#590).
     able = {
         pk
         for uid, (pk, on) in logins.items()
@@ -1999,6 +2000,7 @@ def _enough_others(
                 off[uid].suspension
                 and off[uid].suspension.by_id == user.pk
                 and not off[uid].confirmation
+                and not off[uid].removed
             )
         )
     }

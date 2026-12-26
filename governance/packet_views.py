@@ -54,6 +54,7 @@ class PacketForm(forms.Form):
         )
         if variant == PacketVariant.BOARD:
             self.fields["minutes"].queryset = packets.minutes_choices(user)
+            self.fields["minutes"].label_from_instance = packets.minutes_label(user)
             self.fields["minutes"].initial = packets.default_draft_minutes(user, meeting)
             if meeting.kind == MeetingKind.EXECUTIVE:
                 del self.fields["owner_copy"]

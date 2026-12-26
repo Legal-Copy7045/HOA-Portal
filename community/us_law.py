@@ -301,9 +301,9 @@ STEP_LAW: dict[str, list[LawNote]] = {
         LawNote(
             "41 P.S. § 101 et seq.",
             "Pennsylvania Loan Interest and Protection Law (usury)",
-            "Sets a 6% legal rate and limits interest on loans; whether it reaches interest on "
-            "unpaid assessments is not settled for every case.",
-            "Stay at or below the Declaration's rate and never compound.",
+            "Sets a 6% legal rate and limits interest on loans. Interest on unpaid assessments has "
+            "its own limit: at most 15% a year (68 Pa.C.S. § 5314(b)).",
+            "Stay at or below 15% a year, and any lower limit in the Declaration; never compound.",
         ),
         LawNote(
             "15 U.S.C. § 1692 et seq.; 73 P.S. § 2270.1 et seq.",

@@ -532,6 +532,9 @@ class BoardDecisionRecord(AppendOnlyModel):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     made_at = models.DateTimeField(default=timezone.now)
+    # When the decision's meeting was held, as the file states it (SIR-508); blank
+    # for a written consent and in the records made before it was kept.
+    meeting_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return f"board decision record #{self.pk}"

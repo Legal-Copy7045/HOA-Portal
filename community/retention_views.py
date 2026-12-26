@@ -25,6 +25,7 @@ def retention(request):
             "citation": citation,
             # Dry run: who the next run would clear, and what.
             "due": rules.candidates(),
+            "cell_days": rules.STAFF_CELL_DAYS,
             "runs": RetentionRun.objects.select_related("ran_by")[:10],
         },
     )

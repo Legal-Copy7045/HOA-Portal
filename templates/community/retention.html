@@ -9,6 +9,7 @@
 
   <section class="card"><h2>Due at the next run ({{ due|length }})</h2>
     <p class="small muted">A preview: nothing has been cleared yet. People who still own a home, are still on an account, or hold a board seat, office or role are never included.</p>
+    <p class="small muted">A former manager or board member who never had a home here is not on this list: only their cell number for texts is cleared, {{ cell_days }} days after their last role ends.</p>
     {% if due %}<div class="table-wrap"><table class="stack-sm">
       <thead><tr><th>Person</th><th>Left on</th><th>Will clear</th></tr></thead>
       <tbody>{% for c in due %}<tr><td class="cell-title"><a href="{% url 'person_detail' c.person.pk %}">{{ c.person.display_name }}</a></td><td class="nowrap" data-label="Left on">{{ c.left_on|date:"M j, Y" }}</td>

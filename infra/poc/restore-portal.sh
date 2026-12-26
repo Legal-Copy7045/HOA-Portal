@@ -74,6 +74,7 @@ chmod 700 "$WORK"
 SRC="$WORK/backup"
 mkdir -m 700 "$SRC"
 STOPPED=0
+MARKED=0  # this run writes the marker, and nothing is stopped yet
 SAFETY=""
 # An earlier restore that did not finish, or a portal that is down: what needs web or the
 # worker runs in a container of its own.
@@ -164,7 +165,9 @@ finish() {
     # A start that failed may have left either one running.
     "${COMPOSE[@]}" stop web worker >/dev/null 2>&1 || true
     # Never in the way of the way back itself.
-    [ -z "$SAFETY" ] || half_restored || mark_half_restored "$SAFETY" \
+    # The marker set aside once the backup was loaded goes back without any new disk space.
+    [ -z "$SAFETY" ] || half_restored || mv -f "$RESTORE_MARKER.loaded" "$RESTORE_MARKER" 2>/dev/null \
+      || mark_half_restored "$SAFETY" \
       || echo "The marker $RESTORE_MARKER could not be written."
     # Twice at most: the signal may have ended the first one's docker command.
     if [ -n "$SAFETY" ] && { load_backup "$BACKUP_ROOT/$SAFETY" || load_backup "$BACKUP_ROOT/$SAFETY"; }; then
@@ -181,7 +184,10 @@ finish() {
       # Sign-ins from the backup's time would work again, and its waiting email would go out.
       echo "The portal stays stopped until then: its database is only half restored."
     fi
+  elif [ "$MARKED" -eq 1 ]; then
+    rm -f "$RESTORE_MARKER"  # stopped before the portal was: the database is whole (#606)
   fi
+  rm -f "$RESTORE_MARKER.loaded"
   remove_work
 }
 trap finish EXIT
@@ -266,6 +272,7 @@ fi
 
 echo "==> Stopping the portal"
 if [ "$AGAIN" -eq 0 ]; then
+  MARKED=1
   mark_half_restored "$SAFETY" || {
     rm -f "$RESTORE_MARKER.new"
     echo "Refusing: $RESTORE_MARKER could not be written (is the disk full?): nothing was changed." >&2
@@ -283,7 +290,8 @@ echo "==> Holding automatic payments and reminders until payments made since the
 manage_owner mark_restored --backup "$STAMP" >/dev/null \
   || { echo "ERROR: the restored portal could not be marked as restored." >&2; exit 1; }
 # Whole again, before anyone works in it: a later restore must take a safety backup first.
-rm -f "$RESTORE_MARKER"
+# Set aside, not removed: when the portal does not start, the way back needs it (#622).
+mv -f "$RESTORE_MARKER" "$RESTORE_MARKER.loaded" 2>/dev/null || rm -f "$RESTORE_MARKER"
 
 echo "==> Starting the portal"
 # STOPPED stays 1 until the portal answers: a restore that does not start is

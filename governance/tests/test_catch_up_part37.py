@@ -174,8 +174,6 @@ def test_a_certified_copy_still_being_checked_is_not_called_ready(officers, monk
 
 
 def test_a_corrected_copy_disposed_of_since_is_not_called_unready(officers, monkeypatch):
-    from types import SimpleNamespace
-
     from documents import services as documents
     from governance.models import CertifiedMinutes
 
@@ -183,8 +181,10 @@ def test_a_corrected_copy_disposed_of_since_is_not_called_unready(officers, monk
     _approve_all(m, clients)
     clients[1].post(_page(m), _answers(officers, m))
     copy = CertifiedMinutes.objects.get()
-    later = SimpleNamespace(pk=0, version=copy.version)
-    monkeypatch.setattr(copies, "latest", lambda approval: later)
+    same = {f.attname: getattr(copy, f.attname) for f in copy._meta.concrete_fields}
+    CertifiedMinutes.objects.create(
+        **{**same, "id": None, "ref": "M-LATERCOPY2", "sha256": "f" * 64}
+    )
     monkeypatch.setattr(copies, "ready", lambda c: False)
     assert "is not ready yet" in copies.status_words(copy)
     monkeypatch.setattr(documents, "disposed", lambda version: True)

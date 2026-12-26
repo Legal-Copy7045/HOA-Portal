@@ -10,6 +10,7 @@ store's error code only, never messages, keys or URLs.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import datetime
 import hashlib
 import re
@@ -36,7 +37,42 @@ class OffsiteError(Exception):
 LOCK_RESULT_KEY = "offsite:lock-result"
 
 
+# The settings a clean-up started with: storage changed while it runs is never given
+# the rest of the other one's list (#590).
+_HELD: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
+    "offsite_held", default=None
+)
+_SETTINGS = tuple(
+    f"BACKUP_S3_{name}"
+    for name in (
+        "BUCKET",
+        "ENDPOINT_URL",
+        "REGION",
+        "ACCESS_KEY_ID",
+        "SECRET_ACCESS_KEY",
+        "READ_BUCKET",
+        "READ_ENDPOINT_URL",
+        "READ_REGION",
+        "READ_ACCESS_KEY_ID",
+        "READ_SECRET_ACCESS_KEY",
+    )
+)
+
+
+@contextlib.contextmanager
+def same_storage():
+    """Read the settings once, for all that runs inside (the worker only: it opens keys)."""
+    token = _HELD.set({name: _setting(name) for name in _SETTINGS})
+    try:
+        yield
+    finally:
+        _HELD.reset(token)
+
+
 def _setting(name: str) -> str:
+    held = _HELD.get()
+    if held is not None:
+        return held[name]
     # Keys and connections (D136), else the server's .env (setup-offsite-backups.sh).
     from django.conf import settings
 
@@ -448,12 +484,14 @@ def remove_backup(stamp: str) -> tuple[int, int]:
     """Delete one backup's objects (retention, D118). Returns (removed, refused
     by the bucket's lock) as 0 or 1 each: a backup still stored behind a
     delete marker counts as refused. A well-formed stamp only; a refusal is
-    left alone."""
+    left alone, and so is the rest of that backup. The files sent last go first
+    (infra/poc/backup.sh): a lock that counts days holds those longest, so it
+    refuses before anything is gone (#590)."""
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{4}Z", stamp or ""):
         raise OffsiteError("Bad backup stamp.")
     client = _client()
     removed = refused = 0
-    for name in (*BACKUP_FILES, *EXTRA_FILES):
+    for name in (*reversed(BACKUP_FILES), *reversed(EXTRA_FILES)):
         key = f"{PREFIX}{stamp}-{name}"
         try:
             gone = _delete(client, key)
@@ -461,9 +499,11 @@ def remove_backup(stamp: str) -> tuple[int, int]:
                 removed += 1
             elif gone is False:
                 refused += 1
+                break
         except Exception as exc:
             if _refused_by_lock(_code(exc)):
                 refused += 1
+                break
             else:
                 raise OffsiteError(f"Off-site removal failed: {_code(exc)}") from exc
     return (1 if removed and not refused else 0), (1 if refused else 0)

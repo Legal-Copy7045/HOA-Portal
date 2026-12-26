@@ -1,0 +1,82 @@
+{
+ "branch": "part-41",
+ "reviewed_commit": "9fa2ddba15cc8ea0f14cdcdb93f4ca236d4ad59c",
+ "reviewed_at": "2026-12-25 04:54 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-4787",
+   "severity": "medium",
+   "title": "An item made private stays in an owner packet that was published by hand",
+   "file": "governance/packets.py",
+   "line": 1008,
+   "outcome": "fixed",
+   "note": "Making an item private also builds the owners' packet again, however it was published (tested)."
+  },
+  {
+   "id": "SIR-4788",
+   "severity": "low",
+   "title": "A retry stops for good once the board packet is saved, though the owner packet then failed",
+   "file": "governance/packets.py",
+   "line": 989,
+   "outcome": "fixed",
+   "note": "The two builds are looked at separately, so a retry goes on until both are new (tested)."
+  },
+  {
+   "id": "SIR-4789",
+   "severity": "low",
+   "title": "A saved rate above 15% stops interest altogether, while the fee schedule says 15% is charged",
+   "file": "ledger/fee_schedule.py",
+   "line": 163,
+   "outcome": "fixed",
+   "note": "Fees and fines now says nothing is charged at such a rate, and why; the decision says the same (tested)."
+  },
+  {
+   "id": "SIR-4790",
+   "severity": "low",
+   "title": "A certified copy gives two approval days, and Verify can differ from a copy already signed, when the approving meeting was postponed",
+   "file": "governance/vote_record.py",
+   "line": 280,
+   "outcome": "fixed",
+   "note": "New approvals name the day the meeting was held; one that names the planned day keeps it, with its copies and Verify."
+  },
+  {
+   "id": "SIR-4791",
+   "severity": "medium",
+   "title": "A rate saved above 15% charges no interest at all, while Fees and fines and the resale certificate say 15% is charged",
+   "file": "ledger/fee_schedule.py",
+   "line": 163,
+   "outcome": "fixed",
+   "note": "As SIR-4789, also for a rate above the Declaration's own ceiling."
+  },
+  {
+   "id": "SIR-4792",
+   "severity": "medium",
+   "title": "The nightly task withholds ordinary board meetings' board-only minutes from a member recused from a public item, for good",
+   "file": "governance/minutes_withheld.py",
+   "line": 47,
+   "outcome": "fixed",
+   "note": "Attached minutes are looked at only for executive sessions, as when they are attached."
+  },
+  {
+   "id": "SIR-4793",
+   "severity": "low",
+   "title": "The retry after an item was made private gives up once the board packet is built, even if the owners' packet still failed",
+   "file": "governance/packets.py",
+   "line": 989,
+   "outcome": "fixed",
+   "note": "As SIR-4788."
+  },
+  {
+   "id": "SIR-4794",
+   "severity": "low",
+   "title": "A capital improvement under the limit is refused when a bracket or later words say 'not under the limit' about other projects",
+   "file": "governance/vote_types.py",
+   "line": 171,
+   "outcome": "fixed",
+   "note": "A bracket about other projects is passed over in this wording too (tested)."
+  }
+ ]
+}

@@ -109,6 +109,12 @@ class PlanForm(forms.Form):
         "in this plan's costs.",
     )
 
+    def clean_starts_on(self):
+        day = self.cleaned_data["starts_on"]
+        if day and (day - timezone.localdate()).days > svc.LATEST_START:
+            raise forms.ValidationError("Choose a date within the next ten years.")
+        return day
+
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
         from governance.models import Committee, CommitteeKind

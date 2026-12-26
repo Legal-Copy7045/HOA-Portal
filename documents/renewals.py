@@ -43,6 +43,7 @@ from audit.services import record_event
 from community.rules import rule
 from core.policy import SYSTEM, require
 from core.scoping import system_access
+from documents import services
 from documents.models import (
     Category,
     ContractTerms,
@@ -626,8 +627,6 @@ def _attach(*, existing_document, file, title, category, dated_on, note, actor, 
     """The library document holding this file: a new version of the earlier
     document when there is one (so the older file is "superseded"), else a
     new board-only document."""
-    from documents import services
-
     if file is None:
         return existing_document
     if existing_document is not None:
@@ -718,7 +717,7 @@ def record_policy(
     if renews is not None:
         fields["kind"] = renews.kind
     _check_policy(fields)
-    with transaction.atomic():
+    with services.keeps_infected(actor, request), transaction.atomic():
         if renews is not None:
             renews = InsurancePolicy.objects.select_for_update().get(pk=renews.pk)
             if InsurancePolicy.objects.filter(renews=renews).exists():
@@ -777,7 +776,7 @@ def update_policy(
     details = _details(fields)
     coverage = _coverage(parts, lines)
     fields = {k: fields[k] for k in POLICY_FIELDS if k in fields}
-    with transaction.atomic():
+    with services.keeps_infected(actor, request), transaction.atomic():
         policy = InsurancePolicy.objects.select_for_update().get(pk=policy.pk)
         merged = {k: fields.get(k, getattr(policy, k)) for k in POLICY_FIELDS}
         merged["carrier"] = (merged["carrier"] or "").strip()[:200]
@@ -832,7 +831,7 @@ def record_vendor_certificate(
     require(actor, "renewals.record")
     if expires_on is None:
         raise RenewalError("Enter the date the certificate expires.")
-    with transaction.atomic():
+    with services.keeps_infected(actor, request), transaction.atomic():
         earlier = (
             VendorCertificate.objects.filter(vendor=vendor, document__isnull=False)
             .order_by("-recorded_at", "-id")
@@ -895,7 +894,7 @@ def save_contract_terms(
         renews_for_months = None
     elif renews_for_months is not None and not 1 <= renews_for_months <= 120:
         raise RenewalError("Each new term is 1 to 120 months.")
-    with transaction.atomic():
+    with services.keeps_infected(actor, request), transaction.atomic():
         terms = ContractTerms.objects.select_for_update().filter(contract=contract).first()
         document = _attach(
             existing_document=terms.document if terms else None,

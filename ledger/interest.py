@@ -115,6 +115,12 @@ class Policy:
             return "Record the yearly interest rate from the Declaration in Community settings."
         if not self.citation.strip():
             return "The interest rate needs its citation (the Declaration section)."
+        from community.rules import INTEREST_MAX_BP
+
+        if self.rate_bp > INTEREST_MAX_BP:  # saved before the portal knew the limit
+            return (
+                "The interest rate is above the 15% a year the law allows (68 Pa.C.S. § 5314(b))."
+            )
         if self.max_bp is not None and self.rate_bp > self.max_bp:
             return "The interest rate is above the highest rate the Declaration allows."
         return ""

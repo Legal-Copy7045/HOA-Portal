@@ -61,7 +61,7 @@ class Answer:
 # --- Never a password ---------------------------------------------------------------------
 
 # "password: ...", "PIN 4471", "combination to the safe: 12-34-56", "password Hunter2",
-# "the code for the safe is 4471"; not
+# "the code for the safe is 4471", "combination of the safe 12-34-56"; not
 # "the password is in the safe", "Password manager: Bitwarden" or "zip code 17055".
 _NAMED = re.compile(
     r"(?<!zip )(?<!area )(?<!postal )"

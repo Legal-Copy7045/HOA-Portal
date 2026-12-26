@@ -96,8 +96,8 @@ Type RESEED, then **Reseed with this dataset**. With "After reseeding, make me a
 
 ## Records retention and legal holds
 
-**Where:** Settings → **Records retention** (board, feature on). Each type of document is kept for its period (wizard: Renewals and records retention), then listed for disposal; a disposal is proposed by one board member and confirmed by another (at Medium, one board member and a 7-day notice). A board member from whom a record is withheld because it is about their own matter can only decline its disposal: another member proposes it and another confirms it. A **legal hold** on a document or category stops every step, backup clean-up included. **Keep every record forever** switches disposal off.
+**Where:** Settings → **Records retention** (board, feature on). Each type of document is kept for its period (wizard: Renewals and records retention), then listed for disposal; a disposal is proposed by one board member and confirmed by another (at Medium, one board member and a 7-day notice). A board member from whom a record is withheld because it is about their own matter can only decline its disposal: another member proposes it and another confirms it. Two exceptions: when too few other board members may see the record for that, and a sole board member, who decides alone. A **legal hold** on a document or category stops every step, backup clean-up included. **Keep every record forever** switches disposal off.
 
 ## Contact retention
 
-**Where:** Settings → **Contact retention** (board). Contact details of former owners and contacts are cleared after `retention.former_owner_contact_days` (730); a preview shows who is due.
+**Where:** Settings → **Contact retention** (board). Contact details of former owners and contacts are cleared after `retention.former_owner_contact_days` (730); a preview shows who is due. The cell number for texts of a former manager or board member who never had a home here is cleared every night too, 90 days after their last role ends, whatever the rule says.

@@ -1,3 +1,4 @@
+from procrastinate import RetryStrategy
 from procrastinate.contrib.django import app
 
 from core import schedule
@@ -42,11 +43,24 @@ def withhold_vote_records(timestamp: int) -> int:
     """A private decision's PDF record leaves the library of a member whose own matter it
     became since it was made (#576), and a coming meeting's packet no longer names a paper
     withheld from one of its readers since it was built (#615)."""
-    from governance import packets, vote_record
+    from governance import minutes_withheld, packets, vote_record
 
     vote_record.withhold_private()
+    minutes_withheld.withhold_filed()
     packets.rebuild_coming()
     return 0
+
+
+@app.task(queue="maintenance", retry=RetryStrategy(max_attempts=6, exponential_wait=6))
+def rebuild_private_packet(meeting_id: int, since: str) -> bool:
+    """A packet that could not be built again when one of its items was made private (#615)."""
+    from django.utils.dateparse import parse_datetime
+
+    from governance import packets
+
+    return packets.rebuild_for_new_recusals(
+        int(meeting_id), made_private=True, since=parse_datetime(since)
+    )
 
 
 @app.periodic(cron="19 * * * *")  # hourly

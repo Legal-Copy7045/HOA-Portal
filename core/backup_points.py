@@ -166,8 +166,10 @@ def _stored() -> dict:
 
 def inventory() -> dict:
     """What the restore page shows: both lists (newest first) and when each
-    was last read."""
+    was last read, all of one moment."""
     data = _stored()
+    older = data.get("offsite_older")
+    older = older if isinstance(older, list) else []
     local_at = parse_datetime(str(data.get("at") or "")) if data.get("at") else None
     offsite_at = (
         parse_datetime(str(data.get("offsite_at") or "")) if data.get("offsite_at") else None
@@ -179,6 +181,8 @@ def inventory() -> dict:
         "local_stale": local_at is None or local_at < timezone.now() - LOCAL_STALE,
         "offsite_at": offsite_at,
         "offsite_error": str(data.get("offsite_error") or "")[:120],
+        # The stamps of the off-site copies too old to be listed one by one.
+        "offsite_older": [s for s in older if stamp_time(str(s))],
     }
 
 
@@ -204,12 +208,6 @@ def label(ident: str) -> str:
     at = stamp_time(stamp)
     when = at.strftime("%b %-d, %Y %H:%M UTC") if at else stamp
     return f"{when}, {'on the server' if where == 'local' else 'off-site copy'}"
-
-
-def older_offsite() -> list[str]:
-    """The stamps of the off-site copies too old to be listed one by one."""
-    found = _stored().get("offsite_older")
-    return [s for s in found if stamp_time(str(s))] if isinstance(found, list) else []
 
 
 def save_offsite(rows: list[dict] | None, error: str = "", older=()) -> None:

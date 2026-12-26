@@ -32,7 +32,7 @@ page: arc_list
 words: neighbor acknowledgment paper form signed upload remind neighbors
 1. Open [[ARC review queue]] (under Association) and open the request.
 2. Under [[Neighbor acknowledgments]], send a reminder by email, or [[Print a paper form]].
-3. The form you print has the plans and photos after it. Only the form's own pages come back signed.
+3. The form you print has the plans and photos after it, and lists any file it could not print. Only the form's own pages come back signed.
 4. For a form signed on paper, choose [[Upload a signed paper form]].
 
 ### Mail an ARC decision letter

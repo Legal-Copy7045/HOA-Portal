@@ -124,9 +124,11 @@ _NOT_OVER = (
 # nothing about this one (#574). "(this project is over the limit)" does.
 _OTHERS = re.compile(
     r"\(\s*(?:(?:any|all|other|larger|bigger|only)\s+)*"
-    r"(?:projects|improvements|items|costs|amounts|anything|those|ones)\s+(?:that\s+(?:are|go)\s+)?"
+    r"(?:projects|improvements|items|costs|amounts|anything|those|ones)\s+(?:that\s+(?:are|go)\s+)?(?:"
     + _OVER
-    + r"\s+(?:would\s+|must\s+|will\s+|always\s+)?(?:need|require|go\s+to|have\s+to)s?\b"
+    + "|"
+    + _NOT_UNDER
+    + r")\s+(?:would\s+|must\s+|will\s+|always\s+)?(?:need|require|go\s+to|have\s+to)s?\b"
     # Then the vote they need and nothing more: a bracket that goes on may speak of this one
     # ("..., as the pool does").
     # Possessive ("*+", "++"): a word is never tried a second way, so a long title that never
@@ -184,6 +186,8 @@ WORDING: tuple[tuple[str, re.Pattern], ...] = (
             rf"(?:(?={_IN_SENTENCE}*?{_NOT_WITHOUT})"
             # A phase said not to be over is passed by whole; what follows it still counts.
             rf"|(?=(?:{_NOT_OVER}|(?!{_NOT_OVER}){_IN_SENTENCE})*?{_OVER})"
+            # "each phase is under the limit but the total is not under the limit": over it (#622).
+            rf"|(?={_IN_SENTENCE}*?{_NOT_UNDER})"
             rf"|(?!(?:(?!{_NOT_UNDER}){_IN_SENTENCE})*{_LIMIT}))",
             re.I,
         ),
