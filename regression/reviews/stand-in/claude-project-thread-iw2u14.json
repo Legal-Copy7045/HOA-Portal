@@ -1,0 +1,226 @@
+{
+ "branch": "claude/project-thread-iw2u14",
+ "reviewed_commit": "d90aeda96f11f7bded0e8a8bac9a5012525f9d2a",
+ "reviewed_at": "2026-12-26 08:57 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Upgrading can charge every home for the current month, a month the board left to itself",
+   "file": "ledger/autopost.py",
+   "line": 193,
+   "outcome": "fixed",
+   "note": "The default stays off; recording the first charge date turns posting on, as before"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "Saving the shown default turns automatic posting on without a first charge date",
+   "file": "ledger/autopost.py",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "Same as BUG-001"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "medium",
+   "title": "Small-item automations start even where the board itself recorded that two people must approve",
+   "file": "operations/standing_start.py",
+   "line": 37,
+   "outcome": "fixed",
+   "note": "They don't start, and end, where the board recorded a rule that wants another board member (tested)"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "medium",
+   "title": "Raising the security level to High leaves the self-started one-approver automations on",
+   "file": "operations/standing_start.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "They count no more at once and end with one email (tested)"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "Transfer says the welcome letter is emailed to an added owner, but none is sent",
+   "file": "community/transfer_flow.py",
+   "line": 799,
+   "outcome": "fixed",
+   "note": "The page says what was emailed, also when an owner stays (tested)"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "A board member with a PostGrid interest is offered Approve all, which always fails",
+   "file": "operations/standing_together.py",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "People tied to the mail service aren't offered its automations (tested)"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "low",
+   "title": "Routine bills are suggested for contract vendors, whose bills the automation never approves",
+   "file": "operations/standing_together.py",
+   "line": 97,
+   "outcome": "fixed",
+   "note": "Vendors under a contract aren't suggested (tested)"
+  },
+  {
+   "id": "BUG-008",
+   "severity": "low",
+   "title": "Permanent records say the board approved terms that nobody approved",
+   "file": "ledger/payment_plans.py",
+   "line": 356,
+   "outcome": "fixed",
+   "note": "The record says on from the start"
+  },
+  {
+   "id": "FIX-001",
+   "severity": "low",
+   "title": "A rule loosened to one board member also turned the automations off",
+   "file": "operations/standing_start.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "Second look; fixed and tested"
+  },
+  {
+   "id": "FIX-002",
+   "severity": "low",
+   "title": "Raising the level to High sent four emails instead of one",
+   "file": "operations/standing_start.py",
+   "line": 89,
+   "outcome": "fixed",
+   "note": "Second look; fixed and tested"
+  },
+  {
+   "id": "FIX-003",
+   "severity": "low",
+   "title": "Emails and pages said the board approved limits that were on from the start",
+   "file": "core/approval_rules.py",
+   "line": 1791,
+   "outcome": "fixed",
+   "note": "Second look; fixed and tested"
+  },
+  {
+   "id": "FIX-004",
+   "severity": "low",
+   "title": "No button for the board to approve one that started by itself as it is",
+   "file": "templates/operations/automations.html",
+   "line": 37,
+   "outcome": "fixed",
+   "note": "Second look; fixed and tested"
+  },
+  {
+   "id": "FIX-005",
+   "severity": "low",
+   "title": "The transfer page said the welcome letter was emailed when sending it failed",
+   "file": "community/transfer_flow.py",
+   "line": 795,
+   "outcome": "fixed",
+   "note": "Second look; fixed and tested"
+  },
+  {
+   "id": "FIX-006",
+   "severity": "info",
+   "title": "After raising the level, Automations showed the four as on until the next run",
+   "file": "operations/standing_views.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "Second look; fixed and tested"
+  },
+  {
+   "id": "FIX-007",
+   "severity": "info",
+   "title": "Tests checked the helper functions, not the steps",
+   "file": "operations/tests/test_standing_start.py",
+   "line": 202,
+   "outcome": "fixed",
+   "note": "Second look; fixed and tested"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "Using a newer \"This wasn't me\" link disables the older ones and leaves the older added passkey working",
+   "file": "accounts/new_methods.py",
+   "line": 501,
+   "outcome": "fixed",
+   "note": "In 0.199.0: an earlier link works after a later one (tested)"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "Raising the security level to High leaves the one-approver automations on that nobody approved",
+   "file": "operations/standing_start.py",
+   "line": 31,
+   "outcome": "fixed",
+   "note": "Same as BUG-004"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "Automations on from the start are recorded as approved by the board, and a manager's payment plan starts on that basis alone",
+   "file": "ledger/payment_plans.py",
+   "line": 357,
+   "outcome": "fixed",
+   "note": "Same as EXP-001 and BUG-008"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "The manager alone can put a payment plan in force under terms no board member approved",
+   "file": "ledger/payment_plans.py",
+   "line": 352,
+   "outcome": "fixed",
+   "note": "A manager's plan waits until the board approved the terms (tested)"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "medium",
+   "title": "Raising the security level to High leaves the four one-approver automations on",
+   "file": "operations/standing_start.py",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "Same as BUG-004"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "medium",
+   "title": "After the update a default can charge every home in the middle of the month",
+   "file": "ledger/autopost.py",
+   "line": 193,
+   "outcome": "fixed",
+   "note": "Same as BUG-001"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "A stricter approval rule the board recorded itself does not stop the small-item shortcut from starting",
+   "file": "core/approval_rules.py",
+   "line": 1592,
+   "outcome": "fixed",
+   "note": "Same as BUG-003"
+  },
+  {
+   "id": "EXP-005",
+   "severity": "low",
+   "title": "Small charge-backs by one person have no limit across the whole association",
+   "file": "operations/one_approver.py",
+   "line": 80,
+   "outcome": "catch-up",
+   "issue": "#783"
+  },
+  {
+   "id": "EXP-006",
+   "severity": "low",
+   "title": "Adding one resolution to all also covers automations the page never showed",
+   "file": "operations/standing_together.py",
+   "line": 212,
+   "outcome": "fixed",
+   "note": "The page sends what it showed; a changed list is refused (tested)"
+  }
+ ]
+}
