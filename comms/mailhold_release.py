@@ -463,6 +463,12 @@ def _source_changed(source: str, held_at) -> str:
             if papermail.closing_event(mailing) is not None:
                 return "Its mailing was marked as mailed or not sent since."
             return ""
+        if area == "announcement":
+            from comms.models import Announcement
+
+            if Announcement.objects.current().filter(pk=pk).exists():
+                return ""
+            return "The announcement was taken down or corrected since."
         from django.apps import apps
 
         from comms.testmail import ABOUT_ITEMS

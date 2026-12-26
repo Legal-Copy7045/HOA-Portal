@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62197
+# highest issued: UNIT-62304
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -28635,3 +28635,7 @@ UNIT-54150: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_
 UNIT-54151: "community/tests/test_clarity.py::test_every_sensitive_address_is_excluded[howto]"
 UNIT-54152: "community/tests/test_clarity.py::test_every_sensitive_address_is_excluded[announcement_correct]"
 UNIT-54153: "community/tests/test_clarity.py::test_every_sensitive_address_is_excluded[announcement_take_down]"
+UNIT-62301: "arc/tests/test_vote_matching.py::test_a_vote_changed_to_a_denial_never_starts_on_the_review_periods_section"
+UNIT-62302: "comms/tests/test_announcement_change.py::test_a_correction_taken_down_after_its_own_correction_never_brings_the_first_back"
+UNIT-62303: "comms/tests/test_announcement_change.py::test_the_board_is_told_when_the_first_one_shows_again"
+UNIT-62304: "comms/tests/test_announcement_change.py::test_an_email_kept_by_the_message_hold_says_the_announcement_changed"

@@ -318,7 +318,9 @@ def _vote_initial(vote, *, agree=None) -> dict:
             "outcome": vote.outcome,
             "conditions": vote.conditions,
             "reasons": vote.reasons,
-            "citation": vote.citation,
+            # Only a denial's own: other votes keep the review period's section, which a
+            # vote changed to a denial must never cite by itself (#684).
+            "citation": vote.citation if vote.outcome == ArcState.DENIED else "",
             "affects_neighbors": vote.affects_neighbors,
             "at_meeting": vote.at_board_meeting,
         }
@@ -335,12 +337,13 @@ def _split_votes(votes, mine) -> str:
         return ""
     if len(votes) == 2 and mine is not None:
         return (
-            "You two chose different outcomes. Change your vote, or talk it over in Messages "
-            "(committee only)."
+            "You two chose different outcomes. Change your vote, or talk it over in Messages with "
+            "an internal note, which the owner doesn't see."
         )
     return (
         "The votes so far chose different outcomes. They count together only when they are the "
-        "same: a reviewer can change their vote, or talk it over in Messages (committee only)."
+        "same: a reviewer can change their vote, or talk it over in Messages with an internal "
+        "note, which the owner doesn't see."
     )
 
 
@@ -971,7 +974,8 @@ def arc_decide(request, pk, kind):
             + (
                 ". You chose the same decision with different conditions, and votes match only "
                 "when the conditions are the same: press Agree with these conditions on the "
-                "other vote, or talk it over in Messages (committee only)."
+                "other vote, or talk it over in Messages with an internal note, which the owner "
+                "doesn't see."
                 if result.conditions_differ
                 else "."
             ),

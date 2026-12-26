@@ -134,3 +134,46 @@ def test_a_correction_taken_down_leaves_the_first_open_to_a_new_one(client, w):
     services.correct_announcement(w["news"], title="May 8", body="x", actor=w["board"])
     page = _page(client, w["owner"], "announcement_detail", w["news"].pk).content.decode()
     assert "This has been corrected" in page
+
+
+def test_a_correction_taken_down_after_its_own_correction_never_brings_the_first_back(client, w):
+    second = services.correct_announcement(w["news"], title="May 9", body="x", actor=w["board"])
+    third = services.correct_announcement(second, title="May 8", body="x", actor=w["board"])
+    client.force_login(w["board"])
+    said = client.post(
+        reverse("announcement_take_down", args=[second.pk]), {"action": "take_down"}, follow=True
+    ).content.decode()
+    assert "is shown again" not in said
+    assert [a.pk for a, _read in services.dashboard_news(w["owner"])] == [third.pk]
+    page = _page(client, w["owner"], "announcement_detail", w["news"].pk).content.decode()
+    assert "This has been corrected." in page and f"/announcements/{third.pk}/" in page
+    # With the last one down too, nothing corrects the first: the board is told it shows again.
+    client.force_login(w["board"])
+    said = client.post(
+        reverse("announcement_take_down", args=[third.pk]), {"action": "take_down"}, follow=True
+    ).content.decode()
+    assert "The announcement it corrected is shown again" in said
+    assert (
+        "This has been corrected."
+        not in _page(client, w["owner"], "announcement_detail", w["news"].pk).content.decode()
+    )
+
+
+def test_the_board_is_told_when_the_first_one_shows_again(client, w):
+    wrong = services.correct_announcement(w["news"], title="May 9", body="x", actor=w["board"])
+    client.force_login(w["board"])
+    said = client.post(
+        reverse("announcement_take_down", args=[wrong.pk]), {"action": "take_down"}, follow=True
+    ).content.decode()
+    assert "The announcement it corrected is shown again" in said
+
+
+def test_an_email_kept_by_the_message_hold_says_the_announcement_changed(w):
+    from django.utils import timezone
+
+    from comms.mailhold_release import _source_changed
+
+    source = f"{tasks.ANNOUNCEMENT_ABOUT}:{w['news'].pk}"
+    assert _source_changed(source, timezone.now()) == ""
+    services.set_taken_down(w["news"], down=True, actor=w["board"])
+    assert "taken down or corrected" in _source_changed(source, timezone.now())

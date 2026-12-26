@@ -34,31 +34,40 @@ class AnnouncementQuerySet(AudienceQuerySet):
 
     def _noted(self):
         rows = AnnouncementChange.objects.filter(announcement=models.OuterRef("pk"))
-        # Whether the correction itself was taken down: then the old one stands uncorrected.
-        gone = (
-            AnnouncementChange.objects.filter(
-                announcement=models.OuterRef("correction"), correction__isnull=True
+
+        def down(of: str):
+            newest = AnnouncementChange.objects.filter(
+                announcement=models.OuterRef(of), correction__isnull=True
+            ).order_by("-at", "-id")
+            return models.functions.Coalesce(
+                models.Subquery(newest.values("taken_down")[:1]), False
             )
-            .order_by("-at", "-id")
-            .values("taken_down")[:1]
+
+        # A correction that was taken down no longer counts, and the old one stands
+        # uncorrected, unless that correction has a standing correction of its own.
+        replaced = (
+            AnnouncementChange.objects.filter(announcement=models.OuterRef("correction"))
+            .filter(correction__isnull=False)
+            .annotate(down=down("correction"))
+            .filter(down=False)
         )
         return self.annotate(
-            taken_down=models.functions.Coalesce(
-                models.Subquery(
-                    rows.filter(correction__isnull=True)
-                    .order_by("-at", "-id")
-                    .values("taken_down")[:1]
-                ),
-                False,
-            ),
+            taken_down=down("pk"),
             corrected_by=models.Subquery(
                 rows.filter(correction__isnull=False)
-                .annotate(gone=models.functions.Coalesce(models.Subquery(gone), False))
-                .filter(gone=False)
+                .annotate(down=down("correction"), replaced=models.Exists(replaced))
+                .filter(models.Q(down=False) | models.Q(replaced=True))
                 .order_by("-at", "-id")
                 .values("correction_id")[:1]
             ),
         )
+
+    def standing_correction(self, pk):
+        """The correction to read instead: the first after ``pk`` that was not taken down."""
+        found = self.filter(pk=pk).first()
+        while found is not None and found.taken_down:
+            found = self.filter(pk=found.corrected_by).first()
+        return found
 
     def for_user(self, user):
         from core import policy

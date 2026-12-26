@@ -325,7 +325,7 @@ form.inline, form.inline-block { display: inline-flex; align-items: center; gap:
 .passkey-ask-title, .passkey-ask-sub { display: block; }
 .passkey-ask .narrow-only { display: none; }
 .passkey-ask-actions { display: flex; align-items: center; gap: .75rem; }
-@container passkey-ask (max-width: 33rem) { .alert.passkey-ask { grid-template-columns: auto 1fr; } .passkey-ask-actions { grid-column: 2; justify-content: flex-end; } .passkey-ask .wide-only { display: none; } .passkey-ask .narrow-only { display: inline; } .alert.passkey-ask.one-line { grid-template-columns: auto 1fr auto; } .one-line .passkey-ask-actions { grid-column: 3; } }
+@container passkey-ask (max-width: 33rem) { .alert.passkey-ask { grid-template-columns: auto 1fr; } .passkey-ask-actions { grid-column: 2; justify-content: flex-end; } .passkey-ask .wide-only { display: none; } .passkey-ask .narrow-only { display: inline; } .alert.passkey-ask[data-one-line] { grid-template-columns: auto 1fr auto; } [data-one-line] .passkey-ask-actions { grid-column: 3; } }
 
 /* ---------- Tables ---------- */
 .table-wrap, .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }

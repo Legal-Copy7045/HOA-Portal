@@ -128,6 +128,22 @@ def set_taken_down(announcement: Announcement, *, down: bool, actor, request=Non
     return True
 
 
+def shown_again(announcement: Announcement) -> bool:
+    """Whether taking this correction down brought an earlier announcement back to owners'
+    dashboards: the one it corrected, or the first of a chain of corrections."""
+    from comms.models import AnnouncementChange
+
+    pk = announcement.pk
+    while pk := (
+        AnnouncementChange.objects.filter(correction_id=pk)
+        .values_list("announcement_id", flat=True)
+        .first()
+    ):
+        if Announcement.objects.current().filter(pk=pk).exists():
+            return True
+    return False
+
+
 STATEMENT_KIND = "statement"  # comms CommunicationKind
 
 

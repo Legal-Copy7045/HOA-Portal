@@ -180,6 +180,21 @@ def test_changing_a_vote_starts_on_the_vote_already_cast(client, w):  # noqa: F8
     assert form.initial["conditions"] == "Fence no taller than 4 ft"
 
 
+def test_a_vote_changed_to_a_denial_never_starts_on_the_review_periods_section(client, w):  # noqa: F811
+    req = in_review(w)
+    _conditional(req, w["r1"], "Fence no taller than 4 ft")
+    assert DecisionVote.objects.get(request=req).citation
+    client.force_login(w["r1"])
+    page = client.get(reverse("arc_detail", args=[req.pk]))
+    for name in ("decision_form", "appeal_form"):
+        assert page.context[name].initial["citation"] == ""
+    services.decide(
+        req, outcome=ArcState.DENIED, reasons="Too tall.", citation="Decl. § 9.5", actor=w["r1"]
+    )
+    page = client.get(reverse("arc_detail", args=[req.pk]))
+    assert page.context["decision_form"].initial["citation"] == "Decl. § 9.5"
+
+
 def test_one_press_agrees_with_another_reviewers_conditions(client, w):  # noqa: F811
     req = in_review(w)
     _conditional(req, w["r1"], "Fence no taller than 4 ft")

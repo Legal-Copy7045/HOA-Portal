@@ -366,7 +366,12 @@ def _announcement_page(request, announcement, form=None):
 
     readable = Announcement.objects.for_user(request.user)
     can_change = policy.can(request.user, "announcement.publish")
-    corrected = announcement.corrected_by
+    # Read past a correction that was itself taken down and corrected.
+    corrected = (
+        Announcement.objects.all()._noted().standing_correction(announcement.corrected_by)
+        if announcement.corrected_by
+        else None
+    )
     can_correct = can_change and corrected is None and announcement.from_committee_id is None
     if can_correct and form is None:
         title = announcement.title
@@ -381,7 +386,7 @@ def _announcement_page(request, announcement, form=None):
             "volunteer_on": features.enabled("volunteering", request),
             "can_change": can_change,
             "form": form if can_correct else None,
-            "correction": readable.filter(pk=corrected).first() if corrected else None,
+            "correction": corrected,
             "corrects": readable.filter(corrected_by=announcement.pk).first(),
         },
     )
@@ -422,6 +427,9 @@ def announcement_take_down(request, pk):
         words += " Emails already sent can't be taken back."
         if announcement.communication_id:
             words += " Letters waiting on Paper mail still go out unless you cancel them there."
+        if services.shown_again(announcement):
+            words += " The announcement it corrected is shown again: take that one down too if it "
+            words += "is wrong."
     else:
         words = "Put back. Owners see it again."
     messages.success(request, words)
