@@ -3,8 +3,12 @@ neighbor answer, and an approval already acknowledged."""
 
 # ruff: noqa: F811 - pytest fixtures imported by name
 
+from contextlib import suppress
+
 import pytest
 from django.core import mail
+from django.db import connection, transaction
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -298,3 +302,26 @@ def test_an_answer_on_a_page_from_before_the_change_is_not_taken(
     assert client.post(link, {**answer, "round": "2"}).status_code == 302
     signoff.refresh_from_db()
     assert signoff.state == SignoffState.APPROVED
+
+
+def test_the_answers_lock_comes_before_the_requests_row(nw):
+    """Never the other way around: an upload, or a home added, at the moment a neighbor
+    answers would each wait for the other."""
+    req, owner = nw["req"], nw["req"].applicant.user
+    manager, lots = make_member(roles=[Role.MANAGER]), [nw["portal_lot"]]
+    for step in (
+        lambda: services.add_owner_files(req, [], actor=owner, request=None),
+        lambda: services.add_permit_files(req, [], actor=owner, request=None),
+        lambda: services.set_affected_lots(req, lots, actor=manager),
+        lambda: signoffs.add_signoff_lot(req, nw["portal_lot"], actor=owner),
+    ):
+        with CaptureQueriesContext(connection) as ran, suppress(Exception), transaction.atomic():
+            step()
+        table = f'FROM "{ArcRequest._meta.db_table}"'
+        locks = [
+            "answers" if "pg_advisory_xact_lock" in q["sql"] else "row"
+            for q in ran.captured_queries
+            if "pg_advisory_xact_lock" in q["sql"]
+            or ("FOR UPDATE" in q["sql"] and table in q["sql"])
+        ]
+        assert locks[:2] == ["answers", "row"]
