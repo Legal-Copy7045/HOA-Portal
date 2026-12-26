@@ -70,7 +70,7 @@ def _answer(signed: SignedDocument, by: str) -> Answer:
         title=envelope.title,
         completed_on=signed.created_at,
         signers=signers,
-        replaced=esign.replaced_words(envelope),
+        replaced=esign.replaced_words(envelope, unfinished=False),
         code="" if _executive(envelope) else envelope.ref,
     )
 

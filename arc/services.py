@@ -2596,6 +2596,16 @@ def _counting_votes(req: ArcRequest, stage: str) -> list:
     return out
 
 
+def _enough_votes(req: ArcRequest, stage: str, need: int) -> list[list]:
+    """The groups of matching votes that reach ``need``."""
+    votes = _counting_votes(req, stage)
+    groups = []
+    for v in votes:
+        if not any(votes_match(g[0], v) for g in groups):
+            groups.append([o for o in votes if votes_match(o, v)])
+    return [g for g in groups if len(g) >= need]
+
+
 def settle_after_referral(req: ArcRequest, stage: str, *, request=None):
     """0.88.0 review (B5): a referral can lower the votes required (at the
     meeting: everyone not recused, up to the rule). Votes already cast that
@@ -2606,12 +2616,7 @@ def settle_after_referral(req: ArcRequest, stage: str, *, request=None):
     if vote_stage(req) != stage:
         return None
     need = required_votes(req, stage)
-    votes = _counting_votes(req, stage)
-    groups = []
-    for v in votes:
-        if not any(votes_match(g[0], v) for g in groups):
-            groups.append([o for o in votes if votes_match(o, v)])
-    enough = [g for g in groups if len(g) >= need]
+    enough = _enough_votes(req, stage, need)
     if len(enough) != 1:
         return None
     # A permit the board requires since the votes: the approval waits for it (D172). It stops
@@ -2719,6 +2724,7 @@ def settle_decisions() -> int:
             )
         )
     count = 0
+    first_error = None
     for pk in pks:
         try:
             with transaction.atomic():
@@ -2733,6 +2739,13 @@ def settle_decisions() -> int:
                     count += 1
         except WorkflowError:
             continue  # a required permit is missing again, or a person decided meanwhile
+        except Exception as exc:  # one bad record never holds up the others
+            logger.error(
+                "arc.decision_sweep_failed", extra={"request_id": pk, "error": type(exc).__name__}
+            )
+            first_error = first_error or exc
+    if first_error is not None:
+        raise first_error
     return count
 
 
@@ -3140,6 +3153,10 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
                 # a sale recorded late or step by step is closed here instead.
                 _close_sold(req, _left_on(req))
                 continue
+            need = required_votes(req, VoteStage.REVIEW)
+            agreed = _enough_votes(req, VoteStage.REVIEW, need)
+            if any(g[0].outcome == ArcState.DENIED for g in agreed):
+                continue  # denied by its votes: applying them failed, the next run tries again
             with transaction.atomic():
                 # D172: a required permit cannot be bypassed by the clock. The
                 # deemed approval then stands pending the permit; a person

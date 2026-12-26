@@ -205,3 +205,34 @@ def test_a_director_whose_record_is_merged_can_still_sign(five):
         agenda.sign(d, approve=True, actor=u)
     agenda.sign(d, approve=True, actor=keeper)
     assert outcome(d) == "adopted"
+
+
+def test_ending_the_others_seats_never_adopts_a_consent_on_one_approval(five):
+    _, d = consent(five)
+    agenda.sign(d, approve=True, actor=five[0])
+    for u in five[1:]:
+        end_seat(u)
+    assert agenda.close_due() == 0 and outcome(d) is None
+    assert agenda.approvals_needed(d, 1) == 2  # three of the five first asked
+    assert agenda.consent_unreachable(d)  # so it may go to a meeting now
+    agenda.consent_to_meeting(d.item, actor=five[0])
+    assert outcome(d) == "lapsed"
+
+
+def test_a_director_whose_seat_starts_later_is_asked_that_morning(
+    five, clock, django_capture_on_commit_callbacks
+):
+    from governance import tasks
+
+    consent(five)
+    new = make_member()
+    start = timezone.localdate() + datetime.timedelta(days=2)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        community.record_board_seat(person=person(new), term_start=start, actor=SYSTEM)
+    asked = "your answer is needed"
+    assert not [m for m in mail.outbox if asked in m.subject]
+    clock.shift(datetime.timedelta(days=2))
+    with django_capture_on_commit_callbacks(execute=True):
+        tasks.prepare_meetings(timestamp=0)
+    assert [m.to for m in mail.outbox if asked in m.subject] == [[new.email]]

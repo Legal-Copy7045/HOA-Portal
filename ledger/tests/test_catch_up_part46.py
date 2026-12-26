@@ -196,3 +196,41 @@ def test_a_standing_charge_offers_nothing(w):
     (entry,) = _charges(w["home"])
     assert entry.kind == EntryKind.ASSESSMENT
     assert not services.charge_again_choices(w["home"], [entry])
+
+
+def test_a_charge_moved_by_a_late_sale_is_charged_again_to_the_buyer(w, client):
+    _post()
+    seller = _charges(w["home"])[0].account_id
+    community.transfer_lot(
+        w["home"], new_owners=[PersonFactory()], transfer_date=D(2026, 9, 20), actor=SYSTEM
+    )
+    copy = _charges(w["home"])[-1]
+    assert copy.moved_from_id and copy.account_id != seller
+    services.reverse_entry(copy, reason="Wrong amount", actor=w["board"])
+    assert services.charge_again_choices(w["home"], _charges(w["home"])) == {copy.pk: 4000}
+    again = services.charge_month_again(copy, actor=w["board"])
+    assert again.account_id == copy.account_id
+
+
+def test_a_sale_recorded_later_leaves_the_sellers_month_with_the_seller(w):
+    entry = _reversed(w)
+    seller = entry.account_id
+    services.charge_month_again(entry, actor=w["board"])
+    community.transfer_lot(
+        w["home"], new_owners=[PersonFactory()], transfer_date=D(2026, 11, 15), actor=SYSTEM
+    )
+    with system_access("t"):
+        standing = LedgerEntry.objects.get(
+            lot=w["home"], kind="assessment", reversed_by__isnull=True
+        )
+    assert standing.account_id == seller
+
+
+def test_a_month_before_the_portals_first_charge_is_never_charged_again(w, monkeypatch):
+    from ledger import go_live
+
+    entry = _reversed(w)
+    monkeypatch.setattr(go_live, "first_charge_on", lambda: D(2026, 11, 1))
+    assert services.charge_again_choices(w["home"], [entry]) == {}
+    with pytest.raises(services.LedgerError):
+        services.charge_month_again(entry, actor=w["board"])

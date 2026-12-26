@@ -197,7 +197,7 @@ def _adopted(previous, resolution, actor, request) -> str:
     from governance import live_minutes, services
     from governance.models import LiveMinutes
 
-    when = _full_day(previous.starts_at)
+    when = _full_day(_held(previous))
     if approved(previous):
         return f"The minutes of the {when} meeting were already approved"
     decision = _decision_for(previous)

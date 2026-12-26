@@ -20,13 +20,13 @@ A unanimous written consent asks the directors in office now, a reversed monthly
 ### Added
 
 - A monthly charge that was reversed has "Charge again" beside it on the home's account. It posts the month at the amount in effect now, dated that day, on the account of whoever owned the home for that month. It never happens by itself.
-- Verify says when a signed document was replaced by a newer version, with the day.
+- Verify says when a signed document was replaced by a newer signed version, with the day.
 - A person who sent a document for signatures sees on My items when someone asked to sign no longer can, and can replace them or cancel.
 - The privacy policy also says how long the list of sent email, email people send in and a former owner's address are kept.
 
 ### Changed
 
-- A unanimous written consent needs every director in office. Someone who joins the board while it is open is emailed and asked too, and someone who left without signing no longer holds it up. When the last missing signer leaves, the decision is recorded under the last person who approved it.
+- A unanimous written consent needs every director in office. Someone who joins the board while it is open is emailed and asked too, and someone who left without signing no longer holds it up. When the last missing signer leaves and most of the directors first asked have approved, the decision is recorded under the last person who approved it.
 - A denial of an architectural request names the section of the governing documents it rests on. The section for the review period is no longer filled in for it. A denial voted at a board meeting names the meeting instead.
 - Votes on an architectural request that already agree decide it, also when the board lowers the number needed after they were cast.
 - The committee and staff can mark a project approved with conditions as complete only after the last day to appeal the conditions. The owner can do so at any time and is told that it ends the right to appeal.
@@ -46,7 +46,7 @@ A unanimous written consent asks the directors in office now, a reversed monthly
 
 ### Security
 
-- After a sale, the buyer no longer sees the photos of a fix the seller added to a violation notice or finds the seller's messages in Search, and the seller doesn't see the buyer's.
+- After a sale, the buyer no longer finds the seller's messages on a violation notice in Search. The buyer's own photos of the fix no longer share a limit with the seller's.
 - A request for changes to an architectural project never goes to an owner who has sold the home.
 - Someone who enters the code of a paper from an executive session on Verify learns nothing about it unless they may open it.
 

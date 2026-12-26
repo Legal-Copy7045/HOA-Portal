@@ -91,6 +91,8 @@ def test_the_privacy_policy_lists_how_long_email_is_kept():
     from community import privacy_policy
 
     kept = dict(privacy_policy.periods())
-    assert kept["The list of email the portal sent"] == "2 years."
-    assert "removes it" in kept["Email you send to the association"]
+    assert kept["The list of email the portal sent"].startswith(
+        "Subjects and shortened addresses for 2 years."
+    )
+    assert "The original for 24 months." in kept["Email you send to the association"]
     assert "who owned each home" in kept["The email address of a former owner"]

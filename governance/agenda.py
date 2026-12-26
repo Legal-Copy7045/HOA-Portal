@@ -2051,7 +2051,22 @@ def tally(decision) -> dict:
 def approvals_needed(decision, approvals: int) -> int:
     """How many more approvals a written consent needs to pass."""
     n = len(asked(decision))
-    return max((n // 2 + 1 if decision.rule == MAJORITY else n) - approvals, 0)
+    if decision.rule == MAJORITY:
+        return max(n // 2 + 1 - approvals, 0)
+    return max(n - approvals, _short_of_first_asked(decision), 0)
+
+
+def _short_of_first_asked(decision) -> int:
+    """How many approvals a unanimous written consent lacks from a majority of the directors
+    it was sent to. Whoever left is no longer asked, so without this one member could end the
+    others' seats and have it adopted on their own approval (0.196.0 review EXP-001)."""
+    first = set(_kept(decision.eligible).values())
+    approved = _kept(
+        BoardVote.objects.unscoped("written consent: who approved it")
+        .filter(decision=decision, choice=VoteChoice.APPROVE)
+        .values_list("person_id", flat=True)
+    )
+    return len(first) // 2 + 1 - len(first & set(approved.values()))
 
 
 def consent_signers(decision, votes, me=None, gone=None) -> list[dict]:
@@ -2134,7 +2149,7 @@ def _evaluate_consent(decision, actor, request) -> None:
     else:
         if t["objections"]:
             _close(decision, DecisionOutcome.LAPSED, "objection", actor, request)
-        elif t["approvals"] and t["approvals"] >= n:
+        elif t["approvals"] >= n and _short_of_first_asked(decision) <= 0:
             _close(decision, DecisionOutcome.ADOPTED, "signature", actor, request)
 
 
@@ -2212,6 +2227,23 @@ def ask_new_director(person) -> int:
     return sent
 
 
+def ask_new_directors() -> int:
+    """Each morning: whoever's seat, recorded ahead, starts today (one recorded today was
+    asked then)."""
+    from community.models import BoardSeat
+
+    today = timezone.localdate()
+    midnight = timezone.make_aware(datetime.datetime.combine(today, datetime.time()))
+    with system_access("written consents: seats that start today"):
+        people = [
+            s.person
+            for s in BoardSeat.objects.active(today)
+            .filter(term_start=today, created_at__lt=midnight)
+            .select_related("person")
+        ]
+    return sum(ask_new_director(p) for p in people)
+
+
 def unreachable_signers(decision) -> list:
     """The board members asked to sign who have not and no longer can: they became a party
     to the item since it opened (D65: recusal is a test of today) or no longer serve (a
@@ -2241,7 +2273,10 @@ def consent_unreachable(decision) -> bool:
         return False
     stuck = unreachable_signers(decision)
     if not stuck:
-        return False
+        # Everyone still in office may sign, yet too few of those first asked are left.
+        first = set(_kept(decision.eligible).values())
+        can_count = first & set(asked(decision))
+        return decision.rule != MAJORITY and len(can_count) < len(first) // 2 + 1
     t = tally(decision)
     could = t["approvals"] + (t["eligible"] - len(t["votes"]) - len(stuck))
     if decision.rule == MAJORITY:
@@ -2294,7 +2329,10 @@ def close_due(now=None) -> int:
                 _evaluate_consent(decision, SYSTEM, None)
                 closed += BoardDecisionResult.objects.filter(decision=decision).exists()
         except (ValueError, PermissionDenied) as exc:  # never stops the other consents
-            log.warning("written consent %s stays open: %s", decision.pk, exc)
+            log.warning(
+                "agenda.consent_stays_open",
+                extra={"decision_id": decision.pk, "exc_type": type(exc).__name__},
+            )
         except Exception:
             log.exception("written consent %s stays open", decision.pk)
     for decision in BoardDecision.objects.filter(
@@ -3339,7 +3377,7 @@ def publication_content(meeting) -> dict:
         r for r in numbered(meeting, board=False, items=items) if r["item"] is not None
     ]
     notes = MeetingMinutesNotes.objects.filter(meeting=meeting).first()
-    when = timezone.localtime(meeting.starts_at)
+    when = timezone.localtime(_held_at(meeting))
     rows, resolutions = [], []
     for row in numbered_rows:
         position, item = row["n"], row["item"]

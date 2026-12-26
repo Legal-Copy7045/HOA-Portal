@@ -801,6 +801,7 @@ def _months_to_charge_again(lot, periods) -> dict[str, tuple[int, str, datetime.
     what it is charged for the month today, the words for it and the first day it covers:
     a whole month, or the first owner's days."""
     from community import owned_homes
+    from ledger import go_live
 
     out: dict[str, tuple[int, str, datetime.date]] = {}
     with system_access("months whose charge was reversed"):
@@ -810,6 +811,8 @@ def _months_to_charge_again(lot, periods) -> dict[str, tuple[int, str, datetime.
         standing = {period for period, undone in rows if undone is None}
         for period in {period for period, _undone in rows} - standing:
             year, month = (int(x) for x in period.split("-"))
+            if go_live.period_before_first_charge(year, month):
+                continue  # paid outside the portal, as the monthly posting has it
             first = datetime.date(year, month, 1)
             amount, extra, start = dues_amount_for(year, month) or 0, "", first
             if lot.pk not in owned_homes.owned_lot_ids(first):
@@ -830,7 +833,7 @@ def charge_again_choices(lot, entries) -> dict[int, int]:
     last = {
         e.period: e.pk
         for e in sorted(entries, key=lambda e: e.pk)
-        if e.kind == EntryKind.ASSESSMENT and e.period and not e.moved_from_id
+        if e.kind == EntryKind.ASSESSMENT and e.period
     }
     months = _months_to_charge_again(lot, last) if last else {}
     return {last[period]: cents for period, (cents, _words, _start) in months.items()}
@@ -859,12 +862,18 @@ def charge_month_again(
             raise LedgerError("The amount for this month has changed. Check it and try again.")
         due = start.replace(day=max(start.day, min(rule("dues.due_day") or 1, 28)))
         with system_access("months whose charge was reversed"):
-            before = LedgerEntry.objects.filter(
+            charges = LedgerEntry.objects.filter(
                 kind=EntryKind.ASSESSMENT, lot_id=entry.lot_id, period=entry.period
-            ).count()
+            )
+            before = charges.count()
+            # Whose month it was by the sales on record now: a charge moved to the buyer by
+            # a sale recorded late never goes back to the seller.
+            account_id = (
+                accounts.account_on(entry.lot_id, due) or charges.order_by("-pk")[0].account_id
+            )
             new = LedgerEntry.objects.create(
                 lot=entry.lot,
-                account_id=entry.account_id or accounts.account_on(entry.lot_id, due),
+                account_id=account_id,
                 posted_on=max(due, entry.posted_on, timezone.localdate()),
                 kind=EntryKind.ASSESSMENT,
                 amount_cents=cents,

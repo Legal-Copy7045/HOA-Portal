@@ -338,3 +338,26 @@ def test_an_item_the_board_voted_on_but_never_applied_is_not_reused_for_the_appe
         title="ARC appeal #1: Fence", kind="other", source=("arc_referral", 1), actor=SYSTEM
     )
     assert again.pk != item.pk and again.title.startswith("ARC appeal")
+
+
+def test_one_that_cannot_be_settled_stops_no_other_and_is_not_deemed_approved(w, monkeypatch):
+    """0.196.0 review EXP-005: the votes deny both; settling the first raises."""
+    first, second = base.in_review(w), base.in_review(w)
+    for req in (first, second):
+        _deny(req, w["r1"])
+        _overdue(req)
+    _set(w, "arc.approvals_required", "1")
+    real = services._apply_agreed
+
+    def failing(req, *a, **kw):
+        if req.pk == first.pk:
+            raise RuntimeError("made up")
+        return real(req, *a, **kw)
+
+    monkeypatch.setattr(services, "_apply_agreed", failing)
+    with pytest.raises(RuntimeError):
+        services.settle_decisions()
+    services.apply_deemed_approvals()
+    first.refresh_from_db()
+    second.refresh_from_db()
+    assert (first.state, second.state) == (ArcState.IN_REVIEW, ArcState.DENIED)

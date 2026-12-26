@@ -683,7 +683,7 @@ def _previous_minutes(item, ctx):
     previous = _source_obj(item)
     if previous is None:
         return OPEN_IN_PORTAL, [("normal", OPEN_IN_PORTAL + ".")]
-    out = [_row("Meeting", minutes_item._full_day(previous.starts_at))]
+    out = [_row("Meeting", minutes_item._full_day(minutes_item._held(previous)))]
     if ctx.owner:
         # Owner packets carry approved minutes only (0.133 review BUG-003).
         out.append(

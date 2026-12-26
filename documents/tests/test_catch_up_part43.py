@@ -113,7 +113,8 @@ def test_verify_says_a_replaced_signing_was_replaced(
     client.logout()
     page = client.post(reverse("public_verify"), {"code": envelope.ref}).content.decode()
     assert 'data-testid="verify-genuine"' in page
-    assert "eplaced" in page or new.ref in page
+    # Outside, nobody learns of a signing that isn't finished (D-VERIFY-PUBLIC).
+    assert "verify-replaced" not in page and new.ref not in page
     # The correction had a mistake too: it was corrected before anyone signed it (SIR-504).
     esign.new_version(new, actor=board, file=real_pdf(text="Again"), reason="Typo")
     assert esign.state(new).status == esign.CANCELLED
@@ -199,3 +200,15 @@ def test_the_replaced_signer_cannot_sign_the_new_one_can(
     assert not SignedDocument.objects.filter(envelope=envelope).exists()
     sign_via_page(client, signer2, envelope)
     assert SignedDocument.objects.filter(envelope=envelope).exists()
+
+
+def test_the_public_page_says_when_the_newer_version_was_signed(
+    client, board, signer1, library_doc
+):
+    envelope = send(board, library_doc, [signer1])
+    sign_via_page(client, signer1, envelope)
+    new = esign.new_version(envelope, actor=board, file=real_pdf(text="Changed"), reason="Fixed")
+    sign_via_page(client, signer1, new)
+    client.logout()
+    page = client.post(reverse("public_verify"), {"code": envelope.ref}).content.decode()
+    assert "Replaced by a newer version, signed by" in page and new.ref not in page

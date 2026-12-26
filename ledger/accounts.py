@@ -227,6 +227,7 @@ def moves_after_change(lot_id: int, before: list) -> list[tuple]:
     (D-CLAIM-CREDIT) stay with the person whose money it is; a late
     fee moves with the month's dues it penalises."""
     from community.models import Account
+    from community.rules import rule
     from ledger.models import LedgerEntry, SpecialAssessmentCharge
     from operations.claim_credit import claims_on
     from payments.services import online_entry_ids
@@ -249,6 +250,14 @@ def moves_after_change(lot_id: int, before: list) -> list[tuple]:
         SpecialAssessmentCharge.objects.filter(lot_id=lot_id).values_list(
             "entry_id", "installment__due_on"
         )
+    )
+    # A month charged again after its reversal is whose the month was, not the day's it was
+    # posted (``services.charge_month_again``).
+    due_day = min(rule("dues.due_day") or 1, 28)
+    dated.update(
+        (e.pk, datetime.date(*(int(x) for x in e.period.split("-")), due_day))
+        for e in entries
+        if e.kind == "assessment" and e.again and e.period
     )
     copied_from = {e.pk: e.moved_from_id for e in entries if e.moved_from_id}
 

@@ -1321,6 +1321,7 @@
   "_lock_item": {uses: 1, reason: "keeps a signature and the nightly run from closing one consent at the same moment; reads nothing out and no actor waits on it"}
   "_locked": {uses: 1, reason: "Locks and re-reads the agenda item being changed or sent, after the caller's permission and own-matter checks (Aikido #22)"}
   "_person.read": {uses: 1, reason: "agenda: person of actor"}
+  "_short_of_first_asked": {uses: 1, reason: "counts the approvals of one written consent by the directors it was sent to, ids only (0.196.0 review)"}
   "_signed": {uses: 1, reason: "who answered a written consent, ids only, to count it and refuse a second answer (#680)"}
   "_subject": {uses: 1, reason: "agenda: topic request of item"}
   "_topic_adopted": {uses: 1, reason: "closes the owner topic request linked to the agenda item the board just adopted (system step after the board decision; the owner is not the actor)"}
@@ -1328,6 +1329,7 @@
   "_vote_rows": {uses: 4, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); agenda: names of voters"}
   "accept_topic": {uses: 1, reason: "accept"}
   "agree_reply": {uses: 1, reason: "The owner topic being answered, after the caller's decide permission and own-matter checks"}
+  "ask_new_directors": {uses: 1, reason: "daily system job: directors whose seat starts today, to email them about an open written consent"}
   "consent_signers": {uses: 1, reason: "names of the members asked to sign one consent, for the item page the viewer already passed agenda.view for"}
   "consent_to_meeting": {uses: 1, reason: "Locks the agenda item to close its written consent, after agenda.send and the own-matter refusal (catch-up #304)"}
   "decline_topic": {uses: 1, reason: "decline"}

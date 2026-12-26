@@ -2139,8 +2139,10 @@ def _compare(data: bytes, seen) -> Verification:
     return Verification("unknown", pages=seen.pages)
 
 
-def replaced_words(envelope: SignatureEnvelope) -> str:
-    """What Verify says of a signing whose document was changed and sent again (#685), or ""."""
+def replaced_words(envelope: SignatureEnvelope, *, unfinished: bool = True) -> str:
+    """What Verify says of a signing whose document was changed and sent again (#685), or "".
+    ``unfinished``: also while the changed one waits for signatures, which the public page
+    never tells (D-VERIFY-PUBLIC)."""
     newer, following = None, envelope
     while following is not None:  # a correction may itself have been corrected (SIR-504)
         following = SignatureEnvelope.objects.filter(supersedes=following).order_by("-pk").first()
@@ -2150,6 +2152,8 @@ def replaced_words(envelope: SignatureEnvelope) -> str:
         return ""
     signed = SignedDocument.objects.filter(envelope=newer).first()
     if signed is None:
+        if not unfinished:
+            return ""
         day = timezone.localtime(newer.created_at)
         return f"A changed version was sent for signatures on {day:%B} {day.day}, {day.year}."
     day = timezone.localtime(signed.created_at)

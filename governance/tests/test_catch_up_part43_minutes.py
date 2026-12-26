@@ -107,6 +107,9 @@ def test_minutes_are_dated_the_day_the_meeting_was_held(w):
     m.refresh_from_db()
     for words in (minutes_item.title(m), minutes_item.motion(m)):
         assert minutes_item._day(held) in words and minutes_item._day(planned) not in words
+    # And the owners' archive (0.196.0 review BUG-003).
+    day = timezone.localdate(held).isoformat()
+    assert agenda.publication_content(m)["meeting"]["date"] == day
 
 
 def _adopted_consent(w, title, private=False):

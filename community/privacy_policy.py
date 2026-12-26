@@ -241,6 +241,7 @@ def periods() -> list[tuple[str, str]]:
     from analytics.services import KEEP_MONTHS, WORD_KEEP_DAYS
     from comms import sent_detail
     from community import assistant, retention
+    from community.models import CommunityProfile
     from community.rules import rule
     from core import features
 
@@ -263,11 +264,13 @@ def periods() -> list[tuple[str, str]]:
         ),
         (
             "The list of email the portal sent",
-            f"{sent_detail.KEEP_DAYS // 365} years.",
+            f"Subjects and shortened addresses for {sent_detail.KEEP_DAYS // 365} years. That an "
+            "email was sent to you, and when, stays in the association's records.",
         ),
         (
             "Email you send to the association",
-            "Until someone on the board or the manager removes it.",
+            f"The original for {CommunityProfile.get().inbox_keep_originals_months} months. "
+            "What it says stays with the association's records, unless it is junk.",
         ),
         (
             "Network addresses in the security log",

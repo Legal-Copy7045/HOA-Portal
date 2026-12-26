@@ -102,10 +102,12 @@ def vote_deadline_reminders(timestamp: int) -> int:
 @app.task(queue="maintenance", queueing_lock="prepare_meetings")
 def prepare_meetings(timestamp: int) -> int:
     """Fill the next board meeting's agenda, draft its notice and build its packet, once
-    the board turned it on (D-MEETING-PREP). Sends nothing to owners."""
-    from governance import meeting_prep
+    the board turned it on (D-MEETING-PREP). Sends nothing to owners. Then ask a director
+    whose seat starts today for their answer to an open written consent."""
+    from governance import agenda, meeting_prep
 
-    return sum(meeting_prep.run().values())
+    done = sum(meeting_prep.run().values())
+    return done + agenda.ask_new_directors()
 
 
 @app.periodic(cron="*/15 * * * *")  # every fifteen minutes
