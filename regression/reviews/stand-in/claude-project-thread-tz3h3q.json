@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-tz3h3q",
- "reviewed_commit": "5750179fb44d07be5aed1af0cb4da703f428a722",
- "reviewed_at": "2026-12-26 12:34 UTC",
+ "reviewed_commit": "01e06357d5551ddb6d806c15819bb1e907d5e547",
+ "reviewed_at": "2026-12-26 13:33 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -193,6 +193,25 @@
    "file": "comms/owner_comms.py",
    "line": 786,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "No test covers the My items fix for a sole board member's (or setup mode's) letter to their own home",
+   "file": "documents/tests/test_board_letters.py",
+   "line": 138,
+   "outcome": "fixed",
+   "note": "Test extended: in setup mode the letter is listed and can be agreed; fails without the fix."
+  },
+  {
+   "id": "SIR-702",
+   "severity": "info",
+   "title": "Where the rule asks for another board member, a sole board member's letter is still in nobody's My items",
+   "file": "documents/board_letters.py",
+   "line": 1300,
+   "outcome": "catch-up",
+   "note": "Low: same as point 10, a sole board member where the rule asks for another person.",
+   "issue": "#788"
   }
  ]
 }
