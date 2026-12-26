@@ -11,6 +11,40 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.194.0 — 2026-12-26
+
+Private matters stay closed in meeting packets and minutes built or filed earlier, interest on overdue balances keeps to the limit Pennsylvania law sets, and a restore or restart that is interrupted recovers cleanly.
+
+- Action needed: After installing, open Community settings and check the yearly interest rate. A rate above 15% now charges no interest until the board sets a lower one.
+
+### Changed
+
+- Interest on overdue balances is at most 15% a year, the limit in 68 Pa.C.S. § 5314(b). Community settings takes no higher rate, and Fees and fines says when a rate saved earlier is too high.
+- The cell number for texts of a former manager or board member who never had a home in the community is cleared 90 days after their last role ends. Contact retention and the privacy policy say so.
+- A vote record gives the day the meeting was held. Records and certified copies made earlier keep the day they print.
+- A reserve purchase that the board member who recorded it may finish alone is in that person's My items.
+- The minutes page says when an earlier meeting was never marked as held, since a written consent can then be listed twice.
+- When the portal can't tell who else is using it, it says so, and a restart or an update can still be asked for.
+
+### Fixed
+
+- A packet that could not be rebuilt after an agenda item was made private is tried again, and listed under Failed work if it still fails.
+- "Everyone in person except" one member who joined by phone counts that member as present in certified minutes, and an officer without a board seat no longer counts toward the quorum.
+- Approved minutes put back in the library never cover a correction uploaded at the same moment.
+- Undoing a merge of two people keeps a seat's end reason that was changed since, and an office that would begin after a seat's new end never begins.
+- Photos printed behind the Architectural Review Committee form keep their colors, and exchanged pages in a signed PDF are named.
+- A restore that stops before the portal does, or whose portal does not start, leaves the server in a known state, and a second restart no longer disturbs one that is waiting.
+- The off-site clean-up removes a backup whole or not at all, and stays with the storage it began with.
+- A test email to the administrators alone is counted, and an inspection plan starts within ten years.
+
+### Security
+
+- Making an agenda item private rebuilds the packets of its meeting, the owners' packet included, and a packet drawn just before that is never saved over them. Only the newest build of a member's own copy or the auditor's copy can be downloaded.
+- Each night, private minutes filed earlier are closed to members who were kept from a part of them.
+- Changing the first lines of the emergency sheet asks for a fresh sign-in check, and a safe's combination is refused in more wordings.
+- A file flagged by the malware scan is in the audit log whoever files it.
+- Server logs hide a quoted secret in full.
+
 ## 0.193.0 — 2026-12-26
 
 Emails, bills and work orders that arrive or go out through the portal are handled once and say truthfully where they stand. An email about a person's own private matter is closed to that person, with the bills it brought.

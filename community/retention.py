@@ -14,6 +14,10 @@ every record (ledger, ARC, violations, votes, audit) are kept: those are the
 association's records and are never edited here. Each run writes an
 append-only ``RetentionRun`` with counts only, and an audit event.
 
+A former manager or board member who never had a home here is outside that rule. Their
+cell number for texts is cleared ``STAFF_CELL_DAYS`` after their last seat, office, role
+and committee place ended (owner 2026-12-25, D-STAFF-CELL); nothing else of theirs is.
+
 Limit: the change history of the contact profile (django-simple-history) is
 insert-only for the runtime database role by design (D8), so earlier
 versions of a cleared profile stay in that history table.
@@ -25,6 +29,7 @@ import datetime
 from dataclasses import dataclass, field
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from audit.services import record_event
@@ -38,6 +43,7 @@ from community.models import (
     Ownership,
     Person,
     RetentionRun,
+    Role,
     RoleAssignment,
 )
 from community.rules import rule
@@ -45,6 +51,7 @@ from core.policy import SYSTEM, require
 from core.scoping import system_access
 
 RULE_KEY = "retention.former_owner_contact_days"
+STAFF_CELL_DAYS = 90
 
 
 @dataclass
@@ -203,3 +210,62 @@ def run(*, actor, request=None, on: datetime.date | None = None) -> RetentionRun
             },
         )
     return result
+
+
+def staff_cells(on: datetime.date | None = None) -> list[int]:
+    """The people whose cell number for texts is due to be cleared: once a manager or on
+    the board, never with a home here, and nothing held (or due to start) since
+    ``STAFF_CELL_DAYS`` ago."""
+    from governance.models import CommitteeMembership
+
+    on = on or timezone.localdate()
+    cutoff = on - datetime.timedelta(days=STAFF_CELL_DAYS)
+    texts = Q(sms_opt_in=True) | Q(sms_dues=True) | Q(sms_payments=True)
+    with system_access("retention: find former staff's cell numbers"):
+        staff = (
+            Q(person__in=BoardSeat.objects.values("person_id"))
+            | Q(person__in=OfficeHolding.objects.values("person_id"))
+            | Q(person__in=RoleAssignment.objects.filter(role=Role.MANAGER).values("person_id"))
+        )
+        due = ContactProfile.objects.filter(~Q(sms_number="") | texts).filter(staff)
+        for kept in (Ownership, AccountContact):
+            due = due.exclude(person__in=kept.objects.values("person_id"))
+        for held, end in (
+            (BoardSeat, "ended_on"),
+            (OfficeHolding, "end_date"),
+            (RoleAssignment, "end_date"),
+            (CommitteeMembership, "end_date"),
+        ):
+            still = Q(**{f"{end}__isnull": True}) | Q(**{f"{end}__gt": cutoff})
+            due = due.exclude(person__in=held.objects.filter(still).values("person_id"))
+        return sorted(due.values_list("person_id", flat=True))
+
+
+def clear_staff_cells(*, actor, on: datetime.date | None = None) -> int:
+    """Clear those cell numbers, and only them. The daily task's; how many were cleared."""
+    require(actor, "retention.manage")
+    with transaction.atomic():
+        # As in ``run``: hold each person, then look again, so a new role or home counts.
+        ids = staff_cells(on)
+        with system_access("retention: hold former staff"):
+            held = set(
+                Person.objects.select_for_update()
+                .filter(pk__in=ids)
+                .order_by("pk")
+                .values_list("pk", flat=True)
+            )
+        due = [pk for pk in staff_cells(on) if pk in held] if held else []
+        if not due:
+            return 0
+        with system_access("retention: clear former staff's cell numbers"):
+            for profile in ContactProfile.objects.select_for_update().filter(person_id__in=due):
+                profile.sms_number = ""
+                profile.sms_verified_at = None
+                profile.sms_opt_in = profile.sms_dues = profile.sms_payments = False
+                profile.save()
+        record_event(
+            "retention.staff_cells",
+            actor=None if actor is SYSTEM else actor,
+            metadata={"days": STAFF_CELL_DAYS, "people": len(due)},
+        )
+    return len(due)

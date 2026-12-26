@@ -135,6 +135,7 @@ WORDS = {
     "poll_email_activity": "Reading which emails arrived",
     "poll_inbox": "Reading the association's inbox",
     "poll_print_mail": "Reading what happened to mailed letters",
+    "rebuild_private_packet": "Building a packet again after an item was made private",
     "prepare_meetings": "Preparing the next board meeting's papers",
     "provider_checks": "Testing the outside services",
     "read_inbox_documents": "Reading papers that arrived by email",

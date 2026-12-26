@@ -295,16 +295,16 @@ STEP_LAW: dict[str, list[LawNote]] = {
             "Uniform Planned Community Act: the association's lien",
             "Assessments, late charges, fines and interest are a lien on the home from the day "
             "they are due; no filing is needed. Costs and reasonable attorney fees are part of "
-            "it when the Declaration says so. Proceedings must start within three years.",
+            "it when the Declaration says so. Proceedings must start within four years.",
             "Charge interest and collection costs only as the Declaration allows, and record "
             "what counsel filed (a statement of lien, a judgment) and when it was released.",
         ),
         LawNote(
             "41 P.S. § 101 et seq.",
             "Pennsylvania Loan Interest and Protection Law (usury)",
-            "Sets a 6% legal rate and limits interest on loans; whether it reaches interest on "
-            "unpaid assessments is not settled for every case.",
-            "Stay at or below the Declaration's rate and never compound.",
+            "Sets a 6% legal rate and limits interest on loans. Interest on unpaid assessments has "
+            "its own limit: at most 15% a year (68 Pa.C.S. § 5314(b)).",
+            "Stay at or below 15% a year, and any lower limit in the Declaration; never compound.",
         ),
         LawNote(
             "15 U.S.C. § 1692 et seq.; 73 P.S. § 2270.1 et seq.",

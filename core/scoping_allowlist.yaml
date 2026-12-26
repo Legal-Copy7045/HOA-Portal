@@ -961,7 +961,9 @@
   "schedule": {uses: 1, reason: "reservations: busy times"}
 "community/retention.py":
   "candidates": {uses: 1, reason: "retention: find former owners"}
+  "clear_staff_cells": {uses: 2, reason: "the nightly task (retention.manage checked): locks the former managers and board members due, then clears their cell number for texts (D-STAFF-CELL)"}
   "run": {uses: 2, reason: "the retention run, daily or by a board member's Run now (retention.manage checked): locks the former owners due, then clears their contact details"}
+  "staff_cells": {uses: 1, reason: "who once had a staff role or seat, never a home, and holds nothing since 90 days (D-STAFF-CELL); returns ids to the nightly task only"}
 "community/scantext.py":
   "_file_searchable_copy": {uses: 1, reason: "the worker locks the listed governing document to file its searchable copy (no actor)"}
 "community/services.py":
@@ -1307,6 +1309,7 @@
 "governance/agenda.py":
   "_board_named": {uses: 2, reason: "Names of the board members at a meeting, for its published minutes: public votes and the attendance only, after agenda.publish or agenda.view"}
   "_doc_hashes": {uses: 1, reason: "agenda: document hashes"}
+  "_held_document": {uses: 1, reason: "locks and re-reads the approved minutes' document while its file is filed again; called after the caller's permission check, returns it to that service only"}
   "_items": {uses: 1, reason: "board agenda service"}
   "_locked": {uses: 1, reason: "Locks and re-reads the agenda item being changed or sent, after the caller's permission and own-matter checks (Aikido #22)"}
   "_person.read": {uses: 1, reason: "agenda: person of actor"}
@@ -1413,6 +1416,7 @@
   "deliver": {uses: 2, reason: "The vote a send record names and who already has a link for it; run by the worker, nothing shown"}
   "resolve": {uses: 1, reason: "ballot link"}
 "governance/certified_minutes.py":
+  "_decided_on": {uses: 1, reason: "certified minutes: only whether the vote that approved these minutes was taken live, for the day printed on the copy"}
   "_hold_minutes": {uses: 1, reason: "keeps the approved minutes' own document from moving while its copy is signed; reads only its id"}
   "_holders": {uses: 1, reason: "certified minutes: login ids of whoever holds the Secretary's or President's office now, to say who signs"}
   "_known_names": {uses: 1, reason: "certified minutes: current names of the board members already on the attendance table, to compare it with the approved text"}
@@ -1531,6 +1535,7 @@
   "refresh_later_items.make_room": {uses: 1, reason: "shifts a meeting's items down one place to put the minutes item at 2; under meeting.manage"}
 "governance/minutes_withheld.py":
   "own_item_document_ids.find": {uses: 1, reason: "lists the private items a member's own papers belong to, to close them in the library (#606); called by for_user, returns only ids to leave out"}
+  "withhold_filed": {uses: 1, reason: "adds a recused member to the withheld list of minutes filed already; no actor, writes only who, and shows nothing"}
   "withhold_from_recused": {uses: 1, reason: "Lists the members recused from this meeting's items when its board-only minutes are filed, to withhold them (0.118 review BUG-003); no actor, called by the filing services"}
   "withhold_vote_record": {uses: 1, reason: "which serving members a private decision's record is kept from; writes only who, and shows nothing"}
 "governance/opcal.py":
@@ -1546,9 +1551,11 @@
   "_topic": {uses: 1, reason: "packet: the owner's topic of an agenda item, in the packet build (owner packet: public items only)"}
   "library": {uses: 1, reason: "packet: the papers of a board packet the portal builds itself, without the copies made for one reader; who may read the packet is judged when it is opened"}
 "governance/packets.py":
+  "_refuse_made_private_since": {uses: 1, reason: "packet: before a build is saved, whether an item it shows as public was made private meanwhile; only yes or no, shows nothing"}
   "agenda_document_ids": {uses: 1, reason: "packet: the agenda's documents"}
   "approved_minutes": {uses: 1, reason: "packet: approved minutes"}
   "financial_summary": {uses: 1, reason: "packet: receivables totals"}
+  "minutes_label.label": {uses: 1, reason: "packet: the date and kind of the meeting whose minutes a document holds, for its title in a packet the caller may build"}
   "open_items": {uses: 1, reason: "packet: open-item counts"}
   "rebuild_coming": {uses: 1, reason: "nightly, no actor: the coming meetings whose board packet names a paper withheld since; rebuilds with the first builder's choices, shows nothing"}
 "governance/paper_voting.py":

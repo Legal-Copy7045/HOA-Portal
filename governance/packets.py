@@ -27,14 +27,15 @@ download rules at that moment (others are listed as not included).
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import logging
 import zipfile
 from dataclasses import replace
 
-from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from audit.services import record_event
@@ -130,6 +131,31 @@ def minutes_choices(user):
         .exclude(pk__in=record_document_ids())
         .exclude(pk__in=document_ids())
     )
+
+
+def minutes_label(user):
+    """How the form names each of ``minutes_choices``: minutes withheld from the builder by
+    their meeting only, never by the title someone gave them (#615)."""
+    from governance.minutes_withheld import own_item_document_ids, withheld_document_ids
+    from governance.models import LiveMinutes
+
+    closed = set(
+        withheld_document_ids(user).values_list("document_id", flat=True)
+    ) | own_item_document_ids(user)
+
+    def label(document) -> str:
+        if document.pk not in closed:
+            return str(document)
+        with system_access("packets: which meeting's minutes these are"):
+            live = LiveMinutes.objects.filter(
+                Q(document=document) | Q(private_document=document)
+            ).values("meeting_id")
+            meeting = Meeting.objects.filter(Q(minutes_document=document) | Q(pk__in=live)).first()
+        when = timezone.localdate(meeting.starts_at) if meeting else None
+        of = f" of the {_day(when)} meeting" if when else ""
+        return f"Draft minutes{of}, withheld from you"
+
+    return label
 
 
 def previous_meeting(meeting: Meeting) -> Meeting | None:
@@ -744,13 +770,15 @@ def build_packet(
     actor,
     request=None,
     rebuild: bool = False,
+    with_owners: bool = True,
 ) -> MeetingPacket:
     """Build the PDF, save it as a new document version and record the build.
     ``meeting`` must have been fetched through ``Meeting.objects.for_user``.
     ``owner_copy`` (board packet, open meetings): publish an owner-safe copy
     with it now and with every rebuild (saved on the meeting, D197); None
     keeps the meeting's choice. ``rebuild``: the portal repeats an earlier build with its
-    choices, which its builder may not all open any more."""
+    choices, which its builder may not all open any more. ``with_owners`` False: the
+    owners' packet is not published with it, its caller builds that one itself."""
 
     require(actor, "meeting.packet_build")
     if variant not in BUILT_BY_HAND:
@@ -798,6 +826,7 @@ def build_packet(
     )
     with transaction.atomic():
         Meeting.objects.select_for_update().filter(pk=meeting.pk).exists()
+        _refuse_made_private_since(sections)
         packet = _save(
             meeting,
             variant,
@@ -843,7 +872,15 @@ def build_packet(
                 sections=(sections[0], []),
             )
             _save(meeting, PacketVariant.AUDITOR, copy, kept, actor=actor, request=request)
-    if board and meeting.owner_packet_with_board and meeting.kind != MeetingKind.EXECUTIVE:
+        # And after the save: a change that commits later is later than ``built_at`` too, so
+        # a build saved since a change (``_rebuild_owners``) never shows what it closed.
+        _refuse_made_private_since(sections)
+    if (
+        board
+        and with_owners
+        and meeting.owner_packet_with_board
+        and meeting.kind != MeetingKind.EXECUTIVE
+    ):
         # D197: the board chose to publish the owner packet with each board
         # packet for this meeting: owner-wide documents only, public items.
         owner_ids = set(
@@ -859,6 +896,19 @@ def build_packet(
             request=request,
         )
     return packet
+
+
+def _refuse_made_private_since(sections) -> None:
+    """Under the meeting's lock, before and after a build is saved: an item it shows as public may
+    have been made private while it was drawn. That build would replace the one made for
+    the change (CodeRabbit, 0.194.0)."""
+    from governance.models import AgendaItem
+
+    shown = [x.item.pk for x in sections[0]]
+    if AgendaItem.objects.unscoped("packet check").filter(pk__in=shown, private=True).exists():
+        raise PacketError(
+            "An item was made private while this packet was being built. Build it again."
+        )
 
 
 OWN_MINUTES = "The draft minutes for approval are withheld from you: they cover your own matter."
@@ -956,22 +1006,78 @@ def _closed_to(ids: set[int], *, also=None) -> dict:
     return {user: shut for user, shut in found.items() if shut}
 
 
-def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
+def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False, since=None) -> bool:
+    """``_rebuild_board``, and for an item ``made_private`` also the owners' packet, however
+    it was published: owners may have the item in it. Neither waits for the other: one that
+    fails leaves the other built. A build that fails then is tried again (``since``: when the
+    item was made private). Whether all that was needed was rebuilt."""
+    start = since or timezone.now()
+    done, failed = False, None
+    builds = [lambda: _rebuild_board(meeting_id, made_private=made_private, since=since)]
+    if made_private:
+        builds.append(lambda: _rebuild_owners(meeting_id, since))
+    for build in builds:
+        try:
+            done = build() or done
+        except Exception as exc:  # also the file store being away: the change itself is saved
+            logging.getLogger(__name__).warning(
+                "packet rebuild for a new recusal failed: meeting %s",
+                meeting_id,
+                extra={"exc_type": type(exc).__name__},
+            )
+            failed = failed or exc
+    if failed is not None:
+        if since is not None:  # one of the later tries: its task counts it
+            raise failed
+        if made_private:
+            _try_again(meeting_id, start)
+        return False
+    return done
+
+
+def _latest(meeting_id, variant) -> MeetingPacket | None:
+    """The newest build, one being saved now included: that waits for its lock."""
+    with transaction.atomic():
+        Meeting.objects.select_for_update().filter(pk=meeting_id).exists()
+        return MeetingPacket.objects.filter(meeting_id=meeting_id, variant=variant).first()
+
+
+def _rebuild_owners(meeting_id, since) -> bool:
+    """The owners' packet again with its own choices. A later try leaves one built
+    ``since`` the change; the first never does: one saved just after the change may have
+    been drawn just before it."""
+    latest = _latest(meeting_id, PacketVariant.OWNER)
+    if latest is None or (since is not None and latest.built_at >= since):
+        return False
+    meeting = Meeting.objects.get(pk=meeting_id)
+    if meeting.status == MeetingStatus.CANCELLED or meeting.kind == MeetingKind.EXECUTIVE:
+        return False
+    build_packet(
+        meeting,
+        variant=PacketVariant.OWNER,
+        attachment_ids=[r.document_id for r in latest.items.all() if r.role == "attachment"],
+        actor=_rebuilder(latest.built_by),
+        rebuild=True,
+    )
+    return True
+
+
+def _rebuild_board(meeting_id, *, made_private: bool, since) -> bool:
     """0.90.0 review C-9: a member recused (D65) from an item after the board
     packet was built has no copy of their own yet, so the full packet would
     still reach them: rebuild it now with the earlier build's choices (its
     builder, attachments and minutes), which makes their copy and hides the
     full packet from them. ``made_private``: an item was just made private, so a copy
-    someone already has can still hold it. Whether it rebuilt."""
+    someone already has can still hold it, a member's or the auditor's (#615)."""
     from core import sole_board
     from governance import packet_sections
 
-    latest = MeetingPacket.objects.filter(
-        meeting_id=meeting_id, variant=PacketVariant.BOARD
-    ).first()
+    latest = _latest(meeting_id, PacketVariant.BOARD)
     if latest is None:
         return False
     builder = latest.built_by or SYSTEM  # the portal built it (governance.meeting_prep)
+    if since is not None and latest.built_at >= since:
+        return False  # built again meanwhile
     meeting = Meeting.objects.get(pk=meeting_id)
     if meeting.status == MeetingStatus.CANCELLED:
         return False
@@ -995,39 +1101,56 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False) -> bool:
     closed = _closed_to({r.document_id for r in rows}, also=builder)
     # A copy that still lists a paper withheld since is made again too.
     stale = any((user.pk, doc) in held for user, docs in closed.items() for doc in docs)
-    stale = stale or bool(made_private and recused)
+    stale = stale or made_private
     if not stale and all(user.pk in have for user in [*recused, *closed]):
         return False
     minutes = next((r.document_id for r in rows if r.role == "minutes"), None)
-    try:
-        made = build_packet(
-            meeting,
-            variant=PacketVariant.BOARD,
-            attachment_ids=[r.document_id for r in rows if r.role == "attachment"],
-            minutes_id=minutes,
-            actor=SYSTEM if latest.built_by is None else _rebuilder(latest.built_by),
-            rebuild=True,
-        )
-        # Its builds are recorded in a board member's name: say that the portal did it.
-        record_event(
-            "meeting.packet_rebuilt",
-            actor=None,
-            target=meeting,
-            metadata={"in_the_name_of": made.built_by_id},
-        )
-    except (PacketError, PermissionDenied):
-        logging.getLogger(__name__).warning(
-            "packet rebuild for a new recusal failed: meeting %s", meeting_id
-        )
-        return False
+    made = build_packet(
+        meeting,
+        variant=PacketVariant.BOARD,
+        attachment_ids=[r.document_id for r in rows if r.role == "attachment"],
+        minutes_id=minutes,
+        actor=_rebuilder(latest.built_by),
+        rebuild=True,
+        with_owners=not made_private,  # ``_rebuild_owners`` keeps that packet's own choices
+    )
+    # Its builds are recorded in a board member's name: say that the portal did it.
+    record_event(
+        "meeting.packet_rebuilt",
+        actor=None,
+        target=meeting,
+        metadata={"in_the_name_of": made.built_by_id},
+    )
     return True
 
 
+def _try_again(meeting_id, since) -> None:
+    from governance.tasks import rebuild_private_packet
+
+    # A queue that can't be reached must not turn a saved change into an error page.
+    with contextlib.suppress(Exception):
+        rebuild_private_packet.configure(schedule_in={"minutes": 5}).defer(
+            meeting_id=int(meeting_id), since=since.isoformat()
+        )
+
+
+def newest_only(document) -> bool:
+    """Whether only the newest build of this packet is ever handed out: a recused member's
+    copy and the auditor's. An older build keeps what was in it before a paper or an item
+    was withheld from its reader (#615). The board's own packet keeps its earlier builds."""
+    return MeetingPacket.objects.filter(
+        document=document, variant__in=[PacketVariant.RECUSED, PacketVariant.AUDITOR]
+    ).exists()
+
+
 def _rebuilder(first):
-    """Who built it, or, once they may not any more, a serving board member who may (#615)."""
+    """Who built it, or, once they may not any more, a serving board member who may (#615).
+    The portal, when it built it itself (``governance.meeting_prep``)."""
     from core import policy
     from governance import agenda
 
+    if first is None:
+        return SYSTEM
     serving = (p.user for p in agenda.serving_people() if p.user_id is not None)
     able = (u for u in (first, *serving) if policy.can(u, "meeting.packet_build"))
     return next(able, first)
@@ -1234,6 +1357,8 @@ def packet_for(user, meeting: Meeting, packet_id) -> MeetingPacket | None:
         latest = MeetingPacket.objects.filter(meeting=meeting, variant=packet.variant).first()
         if latest.pk != packet.pk or packet.document.current_version_id != packet.version_id:
             return None
+    if packet.document.current_version_id != packet.version_id and newest_only(packet.document):
+        return None
     return packet
 
 

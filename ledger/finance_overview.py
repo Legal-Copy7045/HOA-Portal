@@ -323,6 +323,8 @@ def _interest(ctx) -> str:
     policy = interest.current_policy()
     if not policy.rate_bp:
         return "No rate recorded: nothing is charged."
+    if policy.problem:
+        return f"Nothing is charged. {policy.problem}"
     return f"{interest.monthly_rate_text(policy.rate_bp)}% a month on balances past due."
 
 

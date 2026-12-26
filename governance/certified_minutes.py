@@ -99,6 +99,7 @@ class Row:
     optional: bool = False  # no seat on record for that day: on today's board, or an officer
     left_out: bool = False  # filled in for them while the register has others for that day
     suggested: str = ""
+    seat: bool = True  # False: an officer who is no board member doesn't count for the quorum
 
 
 @dataclass
@@ -330,6 +331,7 @@ def rows_for(meeting) -> list[Row]:
                     suggested=office or now,
                     optional=p.pk in later or p.pk in no_seat,
                     left_out=left_out,
+                    seat=p.pk not in no_seat,
                 )
             )
     return rows
@@ -372,12 +374,14 @@ def confirmed(meeting, answers: dict) -> list[dict]:
                 "office": office,
                 "present": present,
                 "joined": r.joined if present else "",
+                # Only where officers need no board seat (#622).
+                **({} if r.seat else {"seat": False}),
             }
         )
     twice = next((o for o in held if held.count(o) > 1), None)
     if chose and twice:
         raise CopyError(f"Two people can't both be {twice} on the day of the meeting.")
-    if not any(a["present"] for a in out):
+    if not any(a["present"] and a.get("seat", True) for a in out):
         raise CopyError("At least one board member was present.")
     return out
 
@@ -489,11 +493,38 @@ _WHOLE_BOARD = re.compile(
 )
 
 
+_WAY = r"in[ -]person|in the room|online|remotely|by (?:phone|telephone|video|zoom)"
+
+
+# The bracket after a name that says how they were there: "(by phone)", "(joined by phone,
+# 7:01 PM)", "(not in person, but online)"; not "(could not join by phone)" or "(excused by phone)".
+_THERE_BY = re.compile(
+    r"\(\s*(?:(?:who|he|she|they)\s+)?(?:(?:joined|attended|participated|took part|present)\s+)?"
+    rf"(?:not in[ -]person,?\s+but\s+)?({_WAY})\b"
+    r"(?![^()]*\b(?:absent|excused|regrets|unable|failed|could not)\b)[^()]*\)\s*$",
+    re.I,
+)
+
+
+def _another_way(match) -> bool:
+    """ "Everyone in person except Pat Lee (by phone)": Pat Lee was there too (#590)."""
+    way = re.search(rf"\b(?:{_WAY})\b", match["all"], re.I)
+    if way is None:
+        return False
+    # Each of them has another way in brackets after the name.
+    said = re.sub(r",?\s+and\s+|,\s*(?![^()]*\))", "|", match["named"].strip().rstrip("."))
+    parts = [p for p in said.split("|") if p.strip()]
+    others = [_THERE_BY.search(p) for p in parts]
+    return bool(parts) and all(o and o[1].lower() != way[0].lower() for o in others)
+
+
 def _said_of(line: str, there: bool) -> list[tuple[str, bool]]:
     """The parts of an attendance line, each with whether it says present (True) or absent."""
     said = line[len(_PRESENT if there else _ABSENT) :].strip()
     match = _EVERYONE_BUT.match(said)
     if match is None:
+        return [(line, there)]
+    if _another_way(match):  # they were there, only not in the same way
         return [(line, there)]
     # What stands in brackets is about how or why: "(Sam Roe joined by phone)" excepts nobody.
     aside = " ".join(_IN_BRACKETS.findall(match["named"]))
@@ -507,6 +538,11 @@ def _left_out(line: str, there: bool, attendance: list[dict], names, text: str) 
     match = _EVERYONE_BUT.match(line[len(_PRESENT if there else _ABSENT) :].strip())
     if match is None or not _WHOLE_BOARD.match(match["all"]):
         return False
+    if _another_way(match):  # it says the whole board was there
+        other = _ABSENT if there else _PRESENT
+        said = [x for x in text.splitlines() if x.startswith(other)]
+        named = {pk for x in said for n in _names_in(x, names) for pk in names[n]}
+        return any(a["present"] is not there and a["person_id"] not in named for a in attendance)
     excepted = _said_of(line, there)[0][0]
     if not _names_in(excepted, names):  # "all but one member": it doesn't say who
         return False
@@ -566,9 +602,26 @@ def _decision(meeting, approval):
     from governance import live_minutes, minutes_item
 
     decision = minutes_item._decision_for(meeting)
-    if decision is not None and approval.note == live_minutes._at_meeting_words(decision):
+    if decision is not None and approval.note in (
+        live_minutes._at_meeting_words(decision),
+        live_minutes._at_meeting_words(decision, planned=True),
+    ):
         return decision
     return None
+
+
+def _decided_on(decision, approval) -> datetime.date:
+    """The day of ``decision`` as the approval's own words have it: one that names the
+    planned day, from before the held day was used, keeps it, and so do the copies signed
+    from it and Verify. A vote taken live always counted for the day it was taken."""
+    from governance import live_minutes
+    from governance.models import LiveBallot
+
+    live = LiveBallot.objects.unscoped("certified minutes: a live vote").filter(decision=decision)
+    if approval.note != live_minutes._at_meeting_words(decision) and not live.exists():
+        planned = timezone.localdate(decision.meeting.starts_at)
+        return min(timezone.localdate(decision.result.decided_at), planned)
+    return vote_record.facts(decision.result).decided_on
 
 
 def approved_on(meeting, approval) -> datetime.date:
@@ -577,7 +630,7 @@ def approved_on(meeting, approval) -> datetime.date:
     decision = _decision(meeting, approval)
     if decision is None:
         return approval.approved_on
-    return vote_record.facts(decision.result).decided_on
+    return _decided_on(decision, approval)
 
 
 def approval_facts(meeting, approval) -> Approval:
@@ -588,11 +641,12 @@ def approval_facts(meeting, approval) -> Approval:
     if decision is not None:
         f = vote_record.facts(decision.result)
         words = f"{approval.note} {f.disputes}".strip()
+        on = _decided_on(decision, approval)
         return Approval(
             words,
             (
                 "Name",
-                f"Office on {f.decided_on:%b} {f.decided_on.day}, {f.decided_on.year}",
+                f"Office on {on:%b} {on.day}, {on.year}",
                 "Vote",
             ),
             [(v.name, v.office, v.vote) for v in f.votes],
@@ -756,7 +810,8 @@ def render(
     if minutes is not None:
         p += [("gap", ""), *_body(text.strip())]
     elif meeting.kind == MeetingKind.BOARD:
-        present, of = sum(a["present"] for a in attendance), len(attendance)
+        members = [a for a in attendance if a.get("seat", True)]
+        present, of = sum(a["present"] for a in members), len(members)
         need = of // 2 + 1
         p += [
             ("gap", ""),
@@ -1044,11 +1099,16 @@ def status_words(copy) -> str:
         f"{copy.signer_name}, {copy.signer_office}, on "
         f"{_day(timezone.localdate(copy.signed_at))}."
     )
-    later = latest(copy.approval)
-    if later is not None and later.pk != copy.pk:
+    later = list(
+        CertifiedMinutes.objects.filter(approval=copy.approval, pk__gt=copy.pk).select_related(
+            "version"
+        )
+    )
+    if later:
         words += (
             " Replaced since by a corrected copy: ask the board for it."
-            if ready(later) or documents.disposed(later.version)
+            # Also while a second correction waits for its scan (#622).
+            if any(ready(c) or documents.disposed(c.version) for c in later)
             else " A corrected copy was signed since and is not ready yet: ask the board."
         )
     now = approval_of(copy.approval.meeting)

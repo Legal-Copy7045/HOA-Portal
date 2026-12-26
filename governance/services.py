@@ -787,7 +787,7 @@ def upload_minutes(meeting, *, file, title="", actor, request=None):
         )
     when = timezone.localtime(meeting.starts_at).strftime("%B %-d, %Y")
     try:
-        with transaction.atomic():
+        with document_services.keeps_infected(actor, request), transaction.atomic():
             document = document_services.create_document(
                 title=single_line(title)[:200] or f"Minutes: {meeting.title} ({when})"[:200],
                 category=Category.MINUTES,

@@ -1151,10 +1151,13 @@ def _publish(meeting, *, actor, request=None, at_meeting=None) -> LiveMinutes:
     return minutes
 
 
-def _at_meeting_words(decision) -> str:
-    """ "Approved by the board at its meeting on December 16, 2026 (4-0)."
-    (the vote's count from its result)."""
-    when = _day(decision.meeting.starts_at) if decision.meeting_id else "a later date"
+def _at_meeting_words(decision, *, planned: bool = False) -> str:
+    """ "Approved by the board at its meeting on December 16, 2026 (4-0)." (the vote's count
+    from its result): the day it was held. ``planned``: as approvals before 0.194 say it."""
+    when = "a later date"
+    if decision.meeting_id:
+        m = decision.meeting
+        when = _day(m.starts_at if planned else live.held_at(m))
     result = BoardDecisionResult.objects.filter(decision=decision).first()
     score = f" ({result.approvals}-{result.objections})" if result is not None else ""
     return f"Approved by the board at its meeting on {when}{score}."
@@ -1489,6 +1492,8 @@ def _correction_authors(minutes, text: str, actor) -> list[int | None]:
     known = minutes.correction_by or []
     if len(known) != len(before):  # from before the authors were kept
         known = [None] * len(before)
+        if before and not minutes.correction_by:
+            known[-1] = minutes.edited_by_id  # as ``_corrections`` reads it (#622)
     out = []
     for n, block in enumerate(after):
         if n < len(before):

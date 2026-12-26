@@ -1,0 +1,123 @@
+{
+ "branch": "claude/project-thread-3lmdn0",
+ "reviewed_commit": "35f76ea352ea510e40f3b39a91c915dec951db90",
+ "reviewed_at": "2026-12-26 03:34 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "The 'earlier meeting not marked held' note never shows when the only written consents are private ones",
+   "file": "governance/agenda.py",
+   "line": 3138,
+   "outcome": "fixed",
+   "note": "The note shows once, also when the only written consents are private (tested)."
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The setup wizard's finance law note still says three years for the lien, against four years everywhere else",
+   "file": "community/us_law.py",
+   "line": 297,
+   "outcome": "fixed",
+   "note": "The finance options note says four years, as everywhere else."
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "When the board packet can't be rebuilt, the owners' packet with the item just made private is not attempted",
+   "file": "governance/packets.py",
+   "line": 991,
+   "outcome": "fixed",
+   "note": "Each packet is built on its own, so one that fails leaves the other built (tested)."
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "'Everyone in person except Pat Lee (could not join by phone)' now counts Pat Lee as present",
+   "file": "governance/certified_minutes.py",
+   "line": 500,
+   "outcome": "fixed",
+   "history": [
+    "fixed: A bracket that says someone was not there, or only tried, no longer counts as attending another way (tested)."
+   ],
+   "note": "Only a bracket that begins with the way of joining counts, never one with excused or regrets (tested; SIR-002 of the second read)."
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The owners' packet is not rebuilt without a private item while the board packet's rebuild fails",
+   "file": "governance/packets.py",
+   "line": 991,
+   "outcome": "fixed",
+   "note": "As BUG-003."
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "An item taken off a coming meeting and then made private stays in the published owners' packet",
+   "file": "governance/agenda.py",
+   "line": 617,
+   "outcome": "catch-up",
+   "note": "The first fix was too broad (SIR-003); rare, and a new build puts it right.",
+   "issue": "771"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "If the board packet can't be rebuilt, the owners' packet with the now private item is not rebuilt either",
+   "file": "governance/packets.py",
+   "line": 991,
+   "outcome": "fixed",
+   "note": "As BUG-003."
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "'Everyone in person except Pat Lee (not in person, but by phone)' now reads Pat Lee as absent",
+   "file": "governance/certified_minutes.py",
+   "line": 514,
+   "outcome": "fixed",
+   "note": "The bracket is read from its start: the way of joining, with 'not in person, but' before it (tested)."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Making any item private republishes the owners' packet of every open meeting, also ones the item was never on",
+   "file": "governance/agenda.py",
+   "line": 630,
+   "outcome": "fixed",
+   "note": "Taken back: only the item's own meeting is rebuilt."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "info",
+   "title": "A meeting's first board packet, being saved at the moment an item is made private, is not built again",
+   "file": "governance/packets.py",
+   "line": 1070,
+   "outcome": "fixed",
+   "note": "The newest board packet is looked up under the meeting's lock too, so one being saved is seen."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A certified copy gives two approval days, and Verify can differ from a copy already signed, when the approving meeting was postponed",
+   "file": "governance/certified_minutes.py",
+   "line": 621,
+   "outcome": "fixed",
+   "note": "Minutes approved by a live vote keep the day it was taken (tested)."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "info",
+   "title": "The made-private check covers only the items with a section, but the agenda's lines are read later, on their own",
+   "file": "governance/packets.py",
+   "line": 907,
+   "outcome": "catch-up",
+   "note": "Only the title, and only with three acts within seconds.",
+   "issue": "#771"
+  }
+ ]
+}

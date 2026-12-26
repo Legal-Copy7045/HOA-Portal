@@ -2,5 +2,6 @@
 {% if busy_now.active %}<div class="alert warning" role="alert" data-testid="busy-now">{% icon "alert" %}<div><strong>{{ busy_now.headline }}</strong>
   <p>They will be interrupted, and anything half typed may be lost.{% if busy_now.people %} Last activity {{ busy_now.last }}.{% endif %} Check the box to go ahead, {{ quieter }}.</p>
   <label class="choice"><input type="checkbox" name="busy_ok" value="{{ busy_now.token }}"> {{ go }}</label></div></div>
+{% elif busy_now.unknown %}<p class="small" data-testid="busy-unknown">The portal can't tell right now whether someone else is using it.</p>
 {% else %}<p class="small muted" data-testid="busy-quiet">{% if busy_now.you_elsewhere %}Only you: nobody else{% else %}Only you, in this browser: nobody else{% endif %} has used the portal in the last {{ busy_now.minutes }} minutes.</p>{% endif %}
-{% if busy_now.active or busy_now.you_elsewhere %}<p class="small muted" data-testid="busy-you">You are not counted{% if busy_now.you_elsewhere %}. You also used the portal in another browser ({{ busy_now.you_elsewhere|join:", " }}) in the last {{ busy_now.minutes }} minutes{% else %}: you are using it in this browser{% endif %}.</p>{% endif %}
+{% if busy_now.unknown %}{% elif busy_now.active or busy_now.you_elsewhere %}<p class="small muted" data-testid="busy-you">You are not counted{% if busy_now.you_elsewhere %}. You also used the portal in another browser ({{ busy_now.you_elsewhere|join:", " }}) in the last {{ busy_now.minutes }} minutes{% else %}: you are using it in this browser{% endif %}.</p>{% endif %}

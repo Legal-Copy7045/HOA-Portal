@@ -1276,7 +1276,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "ledger.DisbursementCheckEvent": {"kind": K, "reason": TEXT},
     "ledger.BankAccountSetup": {"fund": K, "gl_account": K},
     "ledger.GLCategory": {"key": K, "name": K, "account": K, "kind": K, "fund": K},
-    "ledger.CodingRule": {"name": K, "contains": TEXT, "sign": K},
+    "ledger.CodingRule": {"name": K, "contains": REF, "sign": K},
     "ledger.GLEntry": {
         "fund": K,
         "cash_fund": K,

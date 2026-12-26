@@ -5668,3 +5668,22 @@ Issues #678, #679, #682 and #683, found by a read-only check against the Act and
 **Trade-off**: the statement sent again shows the balance of that day, not of the first try.
 
 **Not changed**: a former owner's statement keeps its own rules.
+
+## D-STAFF-CELL. A former manager's or board member's cell number is cleared after 90 days (owner, 2026-12-25)
+
+**Asked**: "Clear a former manager's or board member's cell number after how long?" The owner chose 90 days after the role ends (#623). The contact retention rule looks only at people who once had a home, so this number was kept for good.
+
+**Decision**: the nightly retention task clears the cell number for texts, and its text choices, of a person who was a manager or on the board, never had a home here (as an owner or on an account), and whose last seat, office, role and committee place ended 90 days ago. It stays while any of them stands or is due to start. Only that number is cleared, no other contact detail. People who had a home keep the board's rule (`retention.former_owner_contact_days`). A fixed number of days, not a setting; it also runs while that rule is off. The audit records how many, never who.
+
+**Limit**: as for the rule, an earlier number stays in the insert-only change history (D8).
+
+## D-SWEEP-PART-41. Private records, interest and recovery (catch-up builder, 2026-12-25; #590, #595, #606, #615, #618, #622, #635, #643)
+
+1. **Interest is never above 15% a year.** 68 Pa.C.S. § 5314(b) caps it, and Declaration § 8.12 names the same limit. The setting takes no higher rate, and at one saved before that is higher nothing is charged until the board sets another: Fees and fines and the interest page say so. Before, the portal allowed 24%.
+2. **Board packets** (#615): only the newest build of a member's or the auditor's own copy is handed out, because an older one may hold what was withheld since. Making an agenda item private rebuilds its meeting's packets, each on its own, also when nobody is recused, the owners' packet included, however it was published, and a rebuild that fails is tried again.
+3. **Filed minutes** (#615): each night, minutes of a private session filed before are closed to the members who were kept from a part of them. It only hides more. The form that offers minutes for approval names withheld ones by their meeting alone.
+4. **Certified copies** (#590, #622): "everyone in person except Pat Lee (by phone)" counts Pat Lee as there. An officer without a seat never counts toward the quorum. An older copy stays replaced while a second correction waits.
+5. **A vote record gives the day the meeting was held** (#622), which can differ from the day the result was entered. Records and certified copies made before keep the day they print.
+6. **The emergency sheet** (#643): changing its first lines asks for a fresh sign-in check, as its answers do.
+7. **A flagged file** is in the audit log whoever files it, the portal included (#635).
+8. **The lien time limit** is four years (§ 5315(e)), put right in the money part (D-SWEEP-MONEY).

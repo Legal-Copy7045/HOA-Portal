@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from contextlib import contextmanager
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -33,11 +34,31 @@ class InfectedUpload(DocumentError):
 def record_infected(document, *, actor, request=None) -> None:
     record_event(
         "document.upload_blocked",
-        actor=actor,
+        actor=None if _is_system(actor) else actor,
         request=request,
         target=document,
         metadata={"reason": "malware"},
     )
+
+
+def note_infected(exc: BaseException | None, *, actor, request=None) -> None:
+    """Record a file flagged by the malware scan, also when the caller said so in its own
+    words (``raise ... from``)."""
+    while exc is not None and not isinstance(exc, InfectedUpload):
+        exc = exc.__cause__
+    if exc is not None:
+        record_infected(None, actor=actor, request=request)
+
+
+@contextmanager
+def keeps_infected(actor, request=None):
+    """Around a caller's own ``transaction.atomic()`` that files a person's upload: the
+    record of a flagged file is undone with the rest, so it is made again after (#635)."""
+    try:
+        yield
+    except Exception as exc:
+        note_infected(exc, actor=actor, request=request)
+        raise
 
 
 def _safe_name(name: str, ext: str) -> str:
@@ -70,6 +91,8 @@ def _store_version(
         record_infected(document, actor=actor, request=request)
         raise InfectedUpload("The file was flagged by the malware scanner and was not stored.")
     with transaction.atomic(), system_access("store document version"):
+        # One version at a time: whoever holds the document has seen its newest one.
+        Document.objects.select_for_update(of=("self",)).filter(pk=document.pk).first()
         number = (
             DocumentVersion.objects.filter(document=document).aggregate(n=Max("number"))["n"] or 0
         ) + 1

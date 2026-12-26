@@ -1121,12 +1121,11 @@ GUIDES["requests.household_staff_see_private"] = Guide(
 
 GROUP_NOTES["Interest on overdue balances"] = (
     f"Unpaid assessments, late charges, fines and interest are a lien on the lot ({ACT} § 5315), "
-    f"and the association may impose charges for late payment ({ACT} § 5302(a)(11)). The Act sets "
-    "no interest rate: interest may be charged only if the Declaration (or Bylaws) provides for "
-    "it, at the rate it states. Pennsylvania's usury law (Loan Interest and Protection Law, 41 "
-    "P.S. § 101 et seq., 6% legal rate) is written for loans; whether it reaches assessment "
-    "interest is not settled, so many associations stay at or below the Declaration's rate "
-    "and never compound."
+    f"and the association may impose charges for late payment ({ACT} § 5302(a)(11)). A past "
+    "due assessment or installment bears interest at the rate the association sets, at most 15% "
+    "a year (§ 5314(b)); a lower limit in the Declaration applies as well. The Act speaks of "
+    "assessments, not of interest on fees or on earlier interest, so the portal charges simple "
+    "interest and never compounds it."
 )
 GROUP_NOTES["Collections legal"] = (
     f"The association's lien for assessments arises automatically when an assessment is due "
@@ -1163,15 +1162,15 @@ GROUP_NOTES["Insurance claims"] = (
 
 GUIDES["interest.annual_rate_bp"] = Guide(
     DECLARATION,
-    "The Act sets no rate; interest forms part of the lien (§ 5315) only where the Declaration "
-    "provides for it. Pennsylvania's usury law (41 P.S. § 101 et seq.) is aimed at loans; "
-    "whether it limits assessment interest above 6% is not settled.",
+    f"The association sets the rate, at most 15% a year ({ACT} § 5314(b)); the portal takes no "
+    "higher one. A lower limit in the Declaration applies as well. Interest is part of the lien "
+    "(§ 5315).",
     "10% a year: Declaration §6.6 (interest on unpaid assessments).",
 )
 GUIDES["interest.max_annual_rate_bp"] = Guide(
     DECLARATION,
-    "Not set by the Act. A ceiling from the Declaration, or one the board chooses, "
-    "stops a typing mistake from charging more than allowed.",
+    f"The Act's ceiling is 15% a year ({ACT} § 5314(b)), which the portal always keeps to. Record "
+    "a lower one here when the Declaration sets it, or when the board chooses one.",
     "15% a year: Declaration §6.6 (the highest rate permitted by law).",
 )
 GUIDES["interest.grace_days"] = Guide(

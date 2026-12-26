@@ -3,21 +3,27 @@
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
+from django.utils import timezone
 
 from audit.models import AuditEvent
 from community import retention, services
 from community.models import (
     Account,
+    BoardSeat,
     ContactMethod,
     ContactProfile,
     Ownership,
     RetentionRun,
     Role,
+    RoleAssignment,
+    SeatEndReason,
+    SeatType,
 )
 from community.tests.factories import LotFactory, PersonFactory, days_ago, make_member
 from core.append_only import AppendOnlyError
 from core.policy import SYSTEM
 from core.scoping import system_access
+from governance.models import Committee, CommitteeKind, CommitteeMembership
 
 pytestmark = pytest.mark.django_db
 
@@ -248,3 +254,87 @@ def test_the_preview_names_a_text_number_left_on_its_own(client):
     html = client.get(reverse("retention")).content.decode()
     row = html.split('data-label="Will clear"', 1)[1].split("</td>", 1)[0]
     assert "text-message number" in row and "phone;" not in row
+
+
+# --- A former manager or board member who never had a home (#623, D-STAFF-CELL) ---
+
+
+def _seat(person, ended_on):
+    BoardSeat.objects.create(
+        person=person,
+        seat_type=SeatType.OWNER_ELECTED,
+        term_start=days_ago(900),
+        ended_on=ended_on,
+        end_reason=SeatEndReason.RESIGNED if ended_on else "",
+    )
+
+
+def _staff(ended: int | None, *, seat=False):
+    person = PersonFactory()
+    end = None if ended is None else days_ago(ended)
+    with system_access("test"):
+        if seat:
+            _seat(person, end)
+        else:
+            RoleAssignment.objects.create(
+                person=person, role=Role.MANAGER, start_date=days_ago(900), end_date=end
+            )
+        ContactProfile.objects.create(
+            person=person,
+            phone="555-0101",
+            sms_number="+16105550123",
+            sms_verified_at=timezone.now(),
+            sms_opt_in=True,
+        )
+    return person
+
+
+@pytest.mark.parametrize("seat", [False, True])
+def test_a_former_staff_members_cell_number_goes_after_90_days(seat):
+    due, recent, current = _staff(90, seat=seat), _staff(89), _staff(None)
+    assert retention.staff_cells() == [due.pk]
+    assert retention.clear_staff_cells(actor=SYSTEM) == 1
+    after = _profile(due)
+    assert (after.sms_number, after.sms_verified_at, after.sms_opt_in) == ("", None, False)
+    assert after.phone == "555-0101"  # only the cell number for texts
+    assert _profile(recent).sms_number and _profile(current).sms_number
+    event = AuditEvent.objects.get(action="retention.staff_cells")
+    assert event.metadata == {"days": 90, "people": 1}
+    # Nothing left to do: no second event.
+    assert retention.clear_staff_cells(actor=SYSTEM) == 0
+    assert AuditEvent.objects.filter(action="retention.staff_cells").count() == 1
+
+
+def test_a_cell_number_stays_while_anything_is_held_or_due_to_start():
+    seat, later, committee = _staff(200), _staff(200), _staff(200)
+    with system_access("test"):
+        _seat(seat, None)
+        RoleAssignment.objects.create(person=later, role=Role.MANAGER, start_date=days_ago(-10))
+        CommitteeMembership.objects.create(
+            committee=Committee.objects.create(
+                name="Lights", kind=CommitteeKind.SOCIAL, created_by=make_member()
+            ),
+            person=committee,
+            start_date=days_ago(300),
+        )
+    assert retention.staff_cells() == []
+
+
+def test_people_who_had_a_home_keep_the_boards_rule():
+    person = _staff(200)
+    services.record_ownership(
+        person=person, lot=LotFactory(), start_date=days_ago(3000), actor=SYSTEM
+    )
+    services.end_ownership(
+        Ownership.objects.unscoped("t").get(person=person), end_date=days_ago(200), actor=SYSTEM
+    )
+    assert retention.staff_cells() == []
+
+
+def test_the_nightly_task_clears_cell_numbers_also_with_the_rule_off(monkeypatch):
+    from community import tasks
+
+    person = _staff(120)
+    monkeypatch.setattr(retention, "retention_days", lambda: 0)
+    assert tasks.contact_retention(0) == 1
+    assert _profile(person).sms_number == ""

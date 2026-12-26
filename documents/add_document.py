@@ -48,8 +48,7 @@ from documents.models import AddedDocument, ScanResult
 from documents.pdf_cut import first_pages
 from documents.services import (
     DocumentError,
-    InfectedUpload,
-    record_infected,
+    note_infected,
     scan_allows_download,
 )
 from documents.validation import UploadInfected, UploadRejected, safe_filename, take_upload
@@ -604,17 +603,8 @@ def filing(added: AddedDocument | None, *, actor, request=None):
             if step.record is not None:
                 _filed(locked, step.record, actor=actor, request=request)
     except Exception as exc:
-        _note_infected(exc, actor, request)  # undone with the rest (#617)
+        note_infected(exc, actor=actor, request=request)  # undone with the rest (#617)
         raise
-
-
-def _note_infected(exc, actor, request) -> None:
-    """Keep the record of a file flagged by the malware scan, also when the form's own
-    service said so in its own words (a quote, a bank statement)."""
-    while exc is not None and not isinstance(exc, InfectedUpload):
-        exc = exc.__cause__
-    if exc is not None:
-        record_infected(None, actor=actor, request=request)
 
 
 def _maker(pk, handed_at):
@@ -650,7 +640,7 @@ def hand_over(added: AddedDocument, start, *, actor, request=None):
     try:
         return start(file, _maker(added.pk, now))
     except Exception as exc:
-        _note_infected(exc, actor, request)
+        note_infected(exc, actor=actor, request=request)
         raise
     finally:  # also after a failure: what was made by then is kept
         _end_hand_over(added.pk, handed_at=now, actor=actor, request=request)
@@ -682,7 +672,7 @@ def take_from_email(email, attachment, *, place: str, start):
     try:
         return start(file, _maker(added.pk, added.handed_at))
     except Exception as exc:
-        _note_infected(exc, None, None)
+        note_infected(exc, actor=None)
         raise
     finally:
         _end_hand_over(added.pk, handed_at=added.handed_at)

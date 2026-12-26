@@ -390,6 +390,9 @@ def _listed_answers(sheets):
     return [line.answer for _title, lines in sheets.lines_to_fill()[0] for line in lines]
 
 
+LINES_OPENED = "emergency_lines_opened"
+
+
 @sensitive_post_parameters()
 @login_required
 def emergency_sheet_lines(request):
@@ -404,8 +407,15 @@ def emergency_sheet_lines(request):
         return fresh_mfa.ask(request)
     groups, seen = sheets.lines_to_fill()
     error, problems = "", {}
-    if request.method != "POST" and seen:
-        sheets.record_seen(request.user, request=request)
+    # Saved lines carry a mark only the opened page knows (``seen``). Before the first ones
+    # there is none, so the session says that the page was opened after a check (#643).
+    if request.method != "POST":
+        request.session[LINES_OPENED] = True
+        if seen:
+            sheets.record_seen(request.user, request=request)
+    elif not (seen or request.session.get(LINES_OPENED) or fresh_mfa.is_fresh(request)):
+        messages.error(request, "Nothing was saved. Confirm it's you, then type the lines.")
+        return redirect("emergency_sheet_lines")
     if request.method == "POST":
         typed = {
             line.slot: emergency_answers.Answer(
@@ -430,6 +440,7 @@ def emergency_sheet_lines(request):
                 for title, lines in groups
             ]
         else:
+            request.session.pop(LINES_OPENED, None)
             if any(not a.readable for a in _listed_answers(sheets)):
                 messages.warning(
                     request,

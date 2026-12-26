@@ -27,7 +27,7 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
-from community.rules import rule, rule_with_citation
+from community.rules import INTEREST_MAX_BP, rule, rule_with_citation
 from community.terms import term_text
 from core import features
 from core.money import format_cents
@@ -163,14 +163,17 @@ def _interest(gl, include_fees: bool, request=None) -> Fee:
     cap = rule("interest.max_annual_rate_bp")
     grace = rule("interest.grace_days")
     feature = features.enabled("overdue_interest", request)
-    if cap is not None and bp:
-        bp = min(int(bp), int(cap))
-    on = bool(bp) and feature
+    too_high = bool(bp) and int(bp) > min(
+        INTEREST_MAX_BP, INTEREST_MAX_BP if cap is None else int(cap)
+    )
+    on = bool(bp) and feature and not too_high
     why = ""
     if not feature:
         why = "Interest on overdue balances is switched off (Features)."
     elif not bp:
         why = "The board has set no interest rate."
+    elif too_high:  # as ``interest.Policy.problem``: nothing is posted at such a rate
+        why = "The rate on record is above the highest one allowed, so nothing is charged."
     what = "past-due balances, late fees and earlier interest" if include_fees else "{terms}"
     applies = term_text(
         f"Simple interest on past-due {what} "

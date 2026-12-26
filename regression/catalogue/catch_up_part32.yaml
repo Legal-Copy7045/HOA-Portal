@@ -30,7 +30,7 @@
   match: ["^unit:community/tests/test_acorn_guidance\\.py::(test_the_two_kinds|test_one_that_shares|test_guidance_that_a_similar)"]
 - feature: "The weather page's next hour names the kind that keeps coming, and says the chance when it is under half"
   since: "0.179.1"
-  match: ["^unit:community/tests/test_weather_page\\.py::(test_a_minute_without)"]
+  match: ["^unit:community/tests/test_weather_page\\.py::(test_a_minute_without|test_the_next_hour_says_in_words)"]
 - feature: "Scanned documents are read in a container of their own, without the portal's keys or a network"
   since: "0.179.1"
   match: ["^unit:core/tests/test_pdf_reader\\.py"]

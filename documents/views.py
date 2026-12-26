@@ -17,6 +17,7 @@ from core import features, policy
 from documents import add_document, add_places, services
 from documents.models import Category, Document, DocumentVersion, Folder, Visibility
 from documents.validation import download_filename
+from governance.packets import newest_only
 
 
 class NewDocumentForm(forms.Form):
@@ -240,6 +241,8 @@ def detail(request, pk):
     see_history = policy.can(request.user, "document.view_board")
     record_event("document.viewed", request=request, actor=request.user, target=document)
     versions = list(document.versions.select_related("uploaded_by")) if see_history else []
+    if len(versions) > 1 and newest_only(document):
+        versions = [v for v in versions if v.pk == document.current_version_id]
     from documents import retention
     from documents.models import DocumentDisposal
 
@@ -585,6 +588,8 @@ def download_version(request, pk, version):
     policy.require(request.user, "document.view_board")
     document = get_object_or_404(Document.objects.for_user(request.user), pk=pk)
     v = get_object_or_404(DocumentVersion, document=document, number=version)
+    if v.pk != document.current_version_id and newest_only(document):
+        raise Http404  # an earlier build can hold what was withheld since (#615)
     return _send(request, document, v)
 
 

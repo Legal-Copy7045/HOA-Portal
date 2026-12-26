@@ -334,6 +334,11 @@ JOBS: dict[str, Work] = {
         urgent=True,
     ),
     "prepare_meetings": _again("The next board meeting's papers are not prepared.", "board_agenda"),
+    "rebuild_private_packet": _again(
+        "A meeting packet may still show an item that was made private since.",
+        "board_agenda",
+        urgent=True,
+    ),
     "board_agenda": _next(
         "Written consents past their deadline are still open, and the agenda is not up to date.",
         "board_agenda",

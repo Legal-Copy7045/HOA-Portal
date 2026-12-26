@@ -273,6 +273,9 @@ def answered_rounds(plan: InspectionPlan) -> set[_dt.date]:
     )
 
 
+LATEST_START = 10 * 366  # days ahead; far beyond any real plan, far before the last date
+
+
 def next_round(plan: InspectionPlan, today: _dt.date | None = None) -> _dt.date | None:
     """The earliest scheduled date not yet answered by a filed inspection:
     in the past when overdue. Looks back one year, or one whole turn of a

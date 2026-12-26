@@ -364,7 +364,8 @@ services:
       # that signs each copy. Made by start-portal.sh; never leave the server.
       TEST_COPY_SEED: ${TEST_COPY_SEED:-}
       MASKCOPY_SIGNING_SEED: ${MASKCOPY_SIGNING_SEED:-}
-      # D-SCAN-READER: people's PDF files are opened over there, not here.
+      # D-SCAN-READER: OCRmyPDF, Tesseract and Ghostscript open people's PDF files over
+      # there, not here.
       SCAN_READER_SOCKET: &scan-reader-socket /run/scan-reader/reader.sock
     volumes:
       - scan-reader:/run/scan-reader:ro

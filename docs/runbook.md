@@ -696,6 +696,11 @@ board and the sysadmins are emailed, then the agent, within a minute:
    finished (`/var/lib/hoa-portal/restore-unfinished` marks it). To load an
    off-site copy then, put the bucket's `BACKUP_S3_*` values in the server's
    `.env` first: the keys saved in the portal are in the emptied database.
+   When the bucket still can't be read, the half-restored database may hold older
+   keys, and keys saved in the portal win over `.env`: remove them with
+   `sudo docker compose run --rm -T --no-deps worker python manage.py clear_portal_keys offsite_backup`
+   and the same command with `offsite_readonly` (the read-only key is used first),
+   both in `/opt/hoa-portal`, then run the restore again.
 
 Afterwards everyone signs in again with the logins, passkeys and
 authenticator apps of the backup; service keys are the backup's too, so

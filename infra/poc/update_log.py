@@ -39,7 +39,7 @@ _SECRET_NAME = r"(?:key|token|passw(?:or)?d|pass|pwd?|secret|credential|auth|pas
 # it), quoted inside escaped JSON (to the quote with as many backslashes as the
 # opening one), or the next word; a quote that never closes hides the rest of the line.
 # Pieces written together are one value, as a shell reads them (ab"c d"e, 'it'\''s', #520),
-# also after a closing quote unless a list or an object goes on there.
+# also after a closing quote unless a list or an object goes on right there (#615).
 # Two backslashes are one written backslash: what follows them isn't escaped (#597).
 _PIECE = (
     r"(?:(?P<esc2>\\+)\"(?:(?!(?<!\\)(?P=esc2)\").)*(?P=esc2)\""
@@ -48,7 +48,8 @@ _PIECE = (
 _VALUE = (
     r"((?:(?P<esc>\\+)\"(?:(?!(?<!\\)(?P=esc)\").)*(?:(?P=esc)\"|$)"
     r"|\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$))"
-    r"(?:(?![,}\]])" + _PIECE + r")*|" + _PIECE.replace("esc2", "esc3") + r"+)"
+    r"(?:(?![,}\]])" + _PIECE + _PIECE.replace("esc2", "esc4") + r"*)?"
+    r"|" + _PIECE.replace("esc2", "esc3") + r"+)"
 )
 # NAME=value / NAME: value where the name says key, token, password, pass,
 # pw, secret, credential, auth, access or passphrase (DJANGO_SECRET_KEY=...,
@@ -120,6 +121,20 @@ def _b64(match: re.Match) -> str:
     return HIDDEN
 
 
+_WHOLE_ESCAPED = re.compile(r"(\\+)\".*\1\"")
+_CUT = "\0"  # never in a line here: _NOT_PRINTABLE took it out
+
+
+def _hide_value(match: re.Match) -> str:
+    """A name with its value hidden. Backslashes and quotes read in more than one way
+    (a shell's, a program's): when the value had one and a quote after it has no
+    partner, the value went on, so the rest of the line goes too (#615)."""
+    value, rest = match.group(0)[len(match.group(1)) :], match.string[match.end() :]
+    odd = any(rest.count(q) % 2 for q in "\"'")
+    more = odd and "\\" in value and not _WHOLE_ESCAPED.fullmatch(value)
+    return f"{match.group(1)}{HIDDEN}{_CUT if more else ''}"
+
+
 def clean_line(line: str) -> str:
     """One line as it may leave the server."""
     if len(line) > LINE_READ:
@@ -133,8 +148,8 @@ def clean_line(line: str) -> str:
     line = _EMAIL.sub(HIDDEN, line)
     line = _AUTH_HEADER.sub(lambda m: f"{m.group(1)} {HIDDEN}", line)
     line = _KNOWN_KEY.sub(HIDDEN, line)
-    line = _NAMED_SECRET.sub(lambda m: f"{m.group(1)}{HIDDEN}", line)
-    line = _NAMED_SECRET_SPACED.sub(lambda m: f"{m.group(1)}{HIDDEN}", line)
+    line = _NAMED_SECRET.sub(_hide_value, line).split(_CUT)[0]
+    line = _NAMED_SECRET_SPACED.sub(_hide_value, line).split(_CUT)[0]
     line = _SECRET_WORD.sub(lambda m: f"{m.group(1)} {HIDDEN}", line)
     line = _IPV6.sub(HIDDEN, line)
     line = _IPV4.sub(HIDDEN, line)

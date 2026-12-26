@@ -59,7 +59,8 @@ class ReaderError(Exception):
 
 
 class ReaderAway(ReaderError):
-    """Nobody listens, or every place is taken: nothing to do with the file."""
+    """Nobody listens, every place is taken, or the reader stopped before it answered:
+    nothing to do with the file (the programs that read it run apart from the reader)."""
 
 
 class Unreadable(Exception):
@@ -330,15 +331,21 @@ class _Answer:
 
     def __init__(self, conn: socket.socket, until: float):
         self.conn, self.until, self.kept = conn, until, bytearray()
+        self.begun = False  # something of the answer came
 
     def _more(self) -> None:
         left = self.until - time.monotonic()
         if left <= 0:
             raise ReaderError("out of time")
         self.conn.settimeout(left)
-        chunk = self.conn.recv(CHUNK)
+        try:
+            chunk = self.conn.recv(CHUNK)
+        except ConnectionError:
+            chunk = b""
         if not chunk:
-            raise ReaderError("the answer was cut off")
+            # A reader that is there always answers, if only with why not (#618).
+            raise ReaderError("the answer was cut off") if self.begun else ReaderAway("stopped")
+        self.begun = True
         self.kept += chunk
 
     def line(self) -> bytes:

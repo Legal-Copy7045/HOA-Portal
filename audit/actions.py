@@ -2848,6 +2848,12 @@ _SPECS = [
         "methods_removed",
         "mode",
     ),
+    _spec(
+        "retention.staff_cells",
+        "Cell numbers of former managers or board members cleared",
+        "days",
+        "people",
+    ),
     # --- Homeowner ARC, requests and notices (UX review) ---
     _spec("arc.edited", "ARC draft edited by the owner", "fields"),
     # --- Regression fixes: operations, ledger, notifications (fix_ops) ---

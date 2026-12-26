@@ -2998,6 +2998,24 @@ def previous_board_meeting(meeting, *, kinds=(MeetingKind.BOARD, MeetingKind.EXE
     )
 
 
+def unmarked_before(meeting):
+    """An earlier board meeting nobody marked held or cancelled yet: a written consent since
+    it can be listed in both meetings' minutes (SIR-951), so the minutes page says so."""
+    from governance import live_meeting
+
+    return (
+        Meeting.objects.filter(
+            kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE],
+            status=MeetingStatus.SCHEDULED,
+            live__isnull=True,
+            starts_at__lt=min(live_meeting.held_at(meeting), timezone.now()),
+        )
+        .exclude(pk=meeting.pk)
+        .order_by("-starts_at")
+        .first()
+    )
+
+
 def actions_without_meeting(meeting) -> list[AgendaItem]:
     """Items adopted by written consent since the previous board meeting, up
     to this one's start: listed in this meeting's minutes. Both are when the
@@ -3099,7 +3117,8 @@ def minutes_draft(meeting, *, viewer=None) -> dict:
         }
         (private if item.private else public).append(row)
     consents = []
-    for item in actions_without_meeting(meeting):
+    without = actions_without_meeting(meeting)
+    for item in without:
         if item.private and not reads(item):
             private.append({"item": item, **withheld})
             continue
@@ -3120,6 +3139,7 @@ def minutes_draft(meeting, *, viewer=None) -> dict:
         "notes": notes,
         "private_notes_withheld": viewer is not None and private_notes_withheld(meeting, viewer),
         "without_meeting": consents,
+        "unmarked": unmarked_before(meeting) if viewer is not None and without else None,
         # Guided meeting (D-LIVE): who was present and how, with the office
         # each held on the day of the meeting (D-MINUTES-OFFICES).
         "attendance": [{**a, "office": offices[a["person_id"]]} for a in attendance],
@@ -3451,6 +3471,20 @@ def _approved_live_text(meeting) -> str | None:
     return None if text is None else undraft(text)
 
 
+def _held_document(document):
+    """``document`` as it stands now, held until the transaction ends: a correction uploaded
+    in the same moment (``documents.services._store_version`` takes the same lock) is seen
+    or waits (#615)."""
+    from documents.models import Document
+
+    return (
+        Document.objects.unscoped("approved minutes: the current file")
+        .select_for_update(of=("self",))
+        .select_related("current_version")
+        .get(pk=document.pk)
+    )
+
+
 def _approved_file_back(meeting, document, actor, request):
     """The document of the approved minutes. Before 0.179.2, publishing the agenda again
     put a file made from the agenda in their place: the approved file is filed again as the
@@ -3470,6 +3504,8 @@ def _approved_file_back(meeting, document, actor, request):
         .order_by("-pk")
         .first()
     )
+    if approval is not None:
+        document = _held_document(document)
     current = document.current_version
     if (
         approval is None
@@ -3690,6 +3726,10 @@ def _latest_publications():
     return sorted(latest.values(), key=lambda p: p.content["meeting"]["date"], reverse=True)
 
 
+ARCHIVE_HITS = 50  # the board's own matches shown
+ARCHIVE_SEARCHED = 500  # how many are looked at for them
+
+
 def archive(user, *, q: str = "", year: str = "", tag: str = "") -> dict:
     """Published meetings (newest first) for everyone who may open the
     archive; owners search only published text. The board's search also
@@ -3709,8 +3749,7 @@ def archive(user, *, q: str = "", year: str = "", tag: str = "") -> dict:
     years = sorted({p.content["meeting"]["date"][:4] for p in _latest_publications()}, reverse=True)
     board_hits = []
     if q and can(user, "agenda.view"):
-        board_hits = mark_withheld(
-            user,
+        found = (
             AgendaItem.objects.for_user(user)
             .filter(
                 Q(title__icontains=q)
@@ -3718,10 +3757,18 @@ def archive(user, *, q: str = "", year: str = "", tag: str = "") -> dict:
                 | Q(motion_text__icontains=q)
                 | Q(public_outcome_text__icontains=q)
             )
-            .order_by("-created_at")[:50],
+            .order_by("-created_at", "-pk")
         )
-        # Nor do words found only inside one of their own matter say that it has them.
-        board_hits = [i for i in board_hits if not i.withheld_here or q.lower() in i.title.lower()]
+        # Nor do words found only inside one of their own matter say that it has them; such
+        # ones take no place on the list from what they may read (#622).
+        for start in range(0, ARCHIVE_SEARCHED, ARCHIVE_HITS):
+            rows_here = mark_withheld(user, found[start : start + ARCHIVE_HITS])
+            board_hits += [
+                i for i in rows_here if not i.withheld_here or q.lower() in i.title.lower()
+            ]
+            if len(rows_here) < ARCHIVE_HITS or len(board_hits) >= ARCHIVE_HITS:
+                break
+        board_hits = board_hits[:ARCHIVE_HITS]
     return {"publications": rows, "years": years, "tags": TOPIC_TAGS, "board_hits": board_hits}
 
 

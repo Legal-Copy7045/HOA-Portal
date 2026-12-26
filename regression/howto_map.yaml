@@ -121,3 +121,4 @@ features:
   failed_work_1225.yaml@0.192.0: ["Run something again that did not finish"]
   statement_again_1225.yaml@0.192.0: nothing_to_do
   catch_up_part40.yaml@0.193.0: nothing_to_do
+  catch_up_part41.yaml@0.194.0: nothing_to_do

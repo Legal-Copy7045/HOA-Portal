@@ -2030,6 +2030,8 @@ REGISTRY: dict[str, RuleSpec] = {
 # claims" step (community/setup.py). Interest is simple interest only: the
 # portal never compounds it.
 INTEREST_GROUP = "Interest on overdue balances"
+# 68 Pa.C.S. § 5314(b): "not more than 15% per year" (docs/reference/pa-68-5314.txt).
+INTEREST_MAX_BP = 1500
 LEGAL_GROUP = "Collections legal"
 FORECAST_GROUP = "Cash-flow forecast"
 PROJECTS_GROUP = "Capital projects"
@@ -2046,8 +2048,8 @@ REGISTRY.update(
                 INTEREST_GROUP,
                 "Only if the Declaration allows interest. Simple interest, posted monthly at "
                 "one twelfth of this rate on what is past due; never compounded. Blank: no "
-                "interest is charged even with the feature on.",
-                maximum=2400,
+                "interest is charged even with the feature on. The law allows at most 15% a year.",
+                maximum=INTEREST_MAX_BP,
             ),
             RuleSpec(
                 "interest.max_annual_rate_bp",
@@ -2055,8 +2057,8 @@ REGISTRY.update(
                 BASIS_POINTS,
                 None,
                 INTEREST_GROUP,
-                "Interest is never posted at a rate above this. Blank: only the rate above.",
-                maximum=2400,
+                "Interest is never posted at a rate above this. Blank: the law's 15% a year.",
+                maximum=INTEREST_MAX_BP,
             ),
             RuleSpec(
                 "interest.grace_days",

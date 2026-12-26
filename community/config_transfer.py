@@ -1073,7 +1073,7 @@ def _test_key(service_key: str, values: dict, *, actor, request):
     if credential_checks.needs_worker(service_key, values):
         result = credential_checks.failed("not_tested", "It can't be tested here.")
     else:
-        result = credential_checks.run(service_key, values)
+        result = credential_checks.run_for_person(service_key, values)
     record_event(
         "system.credential_tested",
         actor=actor,

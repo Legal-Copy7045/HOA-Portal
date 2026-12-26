@@ -309,9 +309,10 @@ def _spell(rows: list[dict], first: int, end: int) -> list[tuple]:
     out = []
     for n, (kind, _) in enumerate(types):
         mine = [i for i in wet if starts[n] <= i < starts[n + 1]]
-        # One scale for all of it: a minute that names no type, or strays, changes nothing.
-        # A mix has no scale of its own: each minute keeps the one its bar is drawn on.
-        scales = [rows[i]["kind"] if kind == "mixed" else kind for i in mine]
+        # Each minute on the scale its bar is drawn on: its own type's, or this one's when it
+        # names none (#618). A mix has no scale of its own.
+        own = [rows[i]["kind"] for i in mine]
+        scales = [k if k in TYPES or kind == "mixed" else kind for k in own]
         levels = [_level(rows[i]["in_hr"], own) for i, own in zip(mine, scales, strict=True)]
         out.append((kind, *_strength(levels, starts[n + 1] == len(rows)), starts[n]))
     return out

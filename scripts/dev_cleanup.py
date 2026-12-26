@@ -168,6 +168,9 @@ def _heads(here: str) -> dict[str, str]:
 def _psql(url: str, sql: str) -> str:
     # These variables would name another server behind the checked address.
     redirects = ("PGHOST", "PGHOSTADDR", "PGSERVICE", "PGSERVICEFILE")
+    if not urlparse(url).hostname and any(os.environ.get(name) for name in redirects):
+        # Without them it would mean another server here than the one they name (#622).
+        raise SystemExit("Refusing: name the database server in CLEANUP_DATABASE_URL.")
     env = {k: v for k, v in os.environ.items() if k not in redirects}
     return _run(["psql", url, "-Atc", sql], env=env)
 

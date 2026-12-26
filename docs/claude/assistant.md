@@ -372,7 +372,8 @@ sure the about Acorn page states that no personal details are sent." The header 
 Acorn page) shows one of `acorn_lines.SUBTITLES` at random; a day's own subtitle wins. Every
 subtitle, the days' included, is at most 25 characters and fits one line at 320 px (browser
 check; `.assistant-subtitle` also never wraps). About Acorn says he is an AI helper and, under
-"No personal details are sent", what `assistant.scrub` takes out.
+"No personal details are sent", what `assistant.scrub` takes out and the limit for names not on
+the register (#622).
 
 ### American English
 

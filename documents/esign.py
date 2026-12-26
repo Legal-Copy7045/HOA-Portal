@@ -2102,7 +2102,7 @@ def _compare(data: bytes, seen) -> Verification:
                 f"{signed.pages}, this copy {seen.pages}"
                 + (f" ({extra} without the signing footer)." if extra else ".")
             )
-        elif sorted(numbers) != list(range(1, looked + 1)):
+        elif numbers != list(range(1, looked + 1)):
             out.differences.append("The pages are out of order or some were swapped.")
         if not out.differences or (len(out.differences) == 1 and not matches):
             out.differences.append(

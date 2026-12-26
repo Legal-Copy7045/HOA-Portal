@@ -258,7 +258,7 @@ def upload(kind: str, file, *, title: str = "", board_only: bool = False, actor,
     _check_kind(kind)
     current = sources().single.get(kind) if kind in SINGLE_KINDS else None
     try:
-        with transaction.atomic():
+        with documents.keeps_infected(actor, request), transaction.atomic():
             if current is not None:
                 if board_only and current.visibility != Visibility.BOARD:
                     # A new version keeps the document's visibility: owners

@@ -26,6 +26,8 @@ from dataclasses import dataclass
 SECONDS = 15
 MEMORY = 384 * 1024 * 1024
 MAX_OUT = 30 * 1024 * 1024  # the child gives nothing back above this
+JOIN_ROOM = 4 * 1024 * 1024  # more for the form and its labels, in front of all the sheets
+MAX_PROFILE = 1024 * 1024  # of a photo's color profile; a camera's is under 10 KB
 LOCKED, TOO_LARGE = 11, 12  # the child's exit codes
 
 # What a drawing may use (PDF 32000-1, table 33); anything else is not taken along.
@@ -335,6 +337,7 @@ def _upright(data: bytes):
         if not is_png:
             img.draft("RGB", (PHOTO_SIDE, PHOTO_SIDE))
         img.load()
+        profile = img.info.get("icc_profile") if img.mode in ("RGB", "RGBA") else None
         if img.mode in ("RGB", "RGBA", "L", "CMYK"):  # small first: a copy of it all is large
             img.thumbnail((PHOTO_SIDE, PHOTO_SIDE), Image.Resampling.LANCZOS)
         with contextlib.suppress(Exception):  # odd camera data: printed as it lies
@@ -347,7 +350,22 @@ def _upright(data: bytes):
         img.thumbnail((PHOTO_SIDE, PHOTO_SIDE), Image.Resampling.LANCZOS)
         bare = Image.new("RGB", img.size, "white")  # the pixels alone
         bare.paste(img, mask=img.getchannel("A") if clear else None)
-        return bare
+        return _standard_colors(bare, profile)
+
+
+def _standard_colors(img, profile):
+    """``img`` in the colors a page without a profile is printed in (sRGB): a phone's wider
+    ones would come out duller (#635). As it is when its profile can't be used."""
+    if not profile or len(profile) > MAX_PROFILE:
+        return img
+    with contextlib.suppress(Exception):  # an odd profile
+        from PIL import ImageCms
+
+        img = ImageCms.profileToProfile(
+            img, ImageCms.ImageCmsProfile(io.BytesIO(profile)), ImageCms.createProfile("sRGB")
+        )
+        img.info.pop("icc_profile", None)
+    return img
 
 
 def _photo_child(data: bytes) -> tuple[object, int] | int:
@@ -428,7 +446,8 @@ def _child(kind: str, pages: int, seconds: int) -> int:
         writer, total = made
         out = io.BytesIO()
         writer.write(out)
-        if out.tell() > MAX_OUT:
+        # The sheets of all files may come to MAX_OUT by themselves (arc.form_files).
+        if out.tell() > MAX_OUT + (JOIN_ROOM if kind == "join" else 0):
             return TOO_LARGE
     except MemoryError:
         return TOO_LARGE
