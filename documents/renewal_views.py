@@ -370,7 +370,7 @@ def _declarations_context(request, reading, got, **hidden):
     return {
         # Owner 2026-12-13: what the AI read, in short lines, above the form.
         "reading_summary": insurance.summary_for_reading(got) if read else None,
-        "declarations_form": DeclarationsForm(initial=hidden),
+        "declarations_form": DeclarationsForm(initial=hidden, auto_id="declarations-%s"),
         "ai_ready": declarations.ai_ready(),
         "reading": reading,
         "reading_got": got,

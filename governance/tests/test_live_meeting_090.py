@@ -193,14 +193,16 @@ def test_while_a_vote_is_open_the_members_vote_card_comes_first_in_the_page(w):
     item = _item(m, b[0])
     _post(c[0], m, "item", item=item.pk)
     page = c[1].get(reverse("meeting_live", args=[m.pk]) + "?part=1").content.decode()
-    assert page.index('data-testid="live-agenda"') < page.index('data-testid="live-current"')
+    # What is happening now comes before the agenda, so a phone shows it first (0.206.0); a
+    # computer keeps the agenda in its own column.
+    assert page.index('data-testid="live-current"') < page.index('data-testid="live-agenda"')
     _post(c[0], m, "open_vote")
     page = c[1].get(reverse("meeting_live", args=[m.pk]) + "?part=1").content.decode()
-    # The one thing the member must act on comes first in the HTML (no CSS reordering).
+    # The one thing the member must act on comes first in the HTML.
     assert page.index('data-testid="live-vote-card"') < page.index('data-testid="live-agenda"')
     assert page.count('data-testid="live-vote-card"') == 1
     chair = c[0].get(reverse("meeting_live", args=[m.pk]) + "?part=1").content.decode()
-    assert chair.index('data-testid="live-agenda"') < chair.index('data-testid="live-vote-card"')
+    assert chair.index('data-testid="live-vote-card"') < chair.index('data-testid="live-agenda"')
 
 
 def test_a_recused_member_sees_youre_recused_and_no_buttons(w):

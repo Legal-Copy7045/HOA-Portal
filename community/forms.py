@@ -251,7 +251,11 @@ class SeatForm(forms.Form):
 
 
 class EndSeatForm(forms.Form):
-    reason = forms.ChoiceField(choices=SeatEndReason.choices)
+    # Shown without a visible label beside the seat, so it names itself.
+    reason = forms.ChoiceField(
+        choices=SeatEndReason.choices,
+        widget=forms.Select(attrs={"aria-label": "Why the seat ends"}),
+    )
     ended_on = forms.DateField(widget=DateInput, initial=today)
 
 

@@ -236,7 +236,7 @@ a.stat:hover { border-color: var(--accent-line); }
 /* Meeting form: how people attend (owner 2026-12-16), as three cards. */
 .mode-choice { border: 0; padding: 0; margin: 0; min-width: 0; }
 .mode-choice legend { font-weight: 600; margin-bottom: .4rem; padding: 0; }
-.mode-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .6rem; }
+.mode-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: .6rem; }
 .mode-card { display: flex; gap: .6rem; align-items: flex-start; border: 1px solid var(--line); border-radius: var(--radius); padding: .75rem .9rem; cursor: pointer; background: var(--surface); }
 .mode-card input { margin-top: .2rem; flex: none; }
 .mode-card > span { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
@@ -1108,6 +1108,22 @@ dialog.ask::backdrop { background: rgba(10, 20, 15, .55); }
 @media (prefers-reduced-motion: no-preference) { dialog.ask[open] { animation: ask-in .14s ease-out; } }
 @keyframes ask-in { from { opacity: 0; transform: translateY(8px); } }
 
+/* Phones (0.206.0). A list row with a button of its own puts the button under the text, which keeps the full
+   width. With very large text the links that never wrap (tabs, home addresses, the switch in the Board Mode
+   line) may take two lines instead of widening the page. */
+@media (max-width: 640px) {
+  .list > li.todo:has(> .todo-action) { flex-wrap: wrap; }
+  .list > li.todo:not(.cal-row) > .todo-action { margin: 0 0 .7rem calc(34px + .75rem); }
+  .list > li.todo:not(.cal-row):has(> .todo-action) > .todo-link { padding-bottom: .5rem; }
+  .filters a, .subnav a, table.stack-sm td a[href*="/lots/"], table.stack-sm td .lot-link { white-space: normal; max-width: 100%; }
+}
+
+/* The live meeting on a computer (on a phone the page's order is used): the agenda at the left, what is happening now over the notes in the middle, who's here at the right. */
+@media (min-width: 1101px) {
+  .live-grid { grid-template-areas: "agenda now here" "agenda rest here"; grid-template-rows: auto 1fr; }
+  .live-now { grid-area: now; } .live-agenda-card { grid-area: agenda; } .live-rest { grid-area: rest; } .live-grid > aside { grid-area: here; }
+}
+
 /* ========== Page-specific styles ==========
    Everything above is the shared design system: page frame, cards, grids, lists, buttons and
    button rows (.form-actions, .actions), forms (.field, .form-grid, .stack), panels, tables.
@@ -1490,7 +1506,7 @@ tr.below-zero th, tr.below-zero td { background: var(--danger-bg); }
 .card-foot .form-actions { margin-top: .25rem; }
 .facts { display: grid; grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr); gap: .4rem .75rem; margin: 0; }
 .facts dt { color: var(--muted); }
-.facts dd { margin: 0; min-width: 0; }
+.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .facts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .45rem; }
 .facts-list > li { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; }
 .facts-list > li > span:first-child { min-width: 0; }
@@ -1695,7 +1711,7 @@ li:target, section:target, details:target, form:target { outline: 2px solid var(
 
 /* List filters behind a disclosure on phones (WT-047). */
 details.list-filter { margin: 0 0 .75rem; }
-details.list-filter > summary { width: max-content; }
+details.list-filter > summary { width: fit-content; }
 /* On wider screens static/js/app.js opens it on load and hides the summary. */
 @media (min-width: 821px) { details.list-filter.js-open > summary { display: none; } }
 
@@ -2180,7 +2196,7 @@ body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-on
 .case-history .timeline li { display: block; }
 .case-history .timeline .what { font-weight: 600; }
 .case-history .timeline .what .muted { display: block; font-weight: 400; }
-.case-history .timeline .when { font-weight: 400; white-space: nowrap; }
+.case-history .timeline .when { font-weight: 400; }
 .case-letters > li { flex-wrap: wrap; align-items: flex-start; }
 .case-letters > li > .grow { flex: 1 1 100%; }
 .case-letters > li > form.inline { flex: 1 1 100%; }
@@ -3112,9 +3128,9 @@ details.rm-area:not([open]) { padding-top: .3rem; padding-bottom: .3rem; margin-
 
 /* 0.69.0 (owner 2026-12-03): the banner on every board page is one line, a chip with the mode's name and the switch. */
 .board-chip { flex-wrap: nowrap; justify-content: space-between; padding: .2rem .7rem; margin-bottom: .6rem; }
-.board-chip .board-strip-text { flex: 1 1 auto; font-weight: 600; min-width: 0; }
-.board-chip form { margin: 0; flex: none; }
-.board-chip button.link { min-height: 36px; font-size: inherit; white-space: nowrap; }
+.board-chip .board-strip-text { flex: 1 0 auto; max-width: 50%; font-weight: 600; min-width: 0; }
+.board-chip form { margin: 0; flex: 0 1 auto; min-width: 0; }
+.board-chip button.link { min-height: 36px; font-size: inherit; white-space: normal; text-align: right; }
 /* Owner 2026-12-04: the switch link takes the strip's ink (light and dark), never the page's green link colour. */
 .board-strip > form button.link, .board-strip > a { color: var(--board-ink); font-weight: 600; }
 @media (max-width: 40rem) { .board-chip button.link { min-height: 44px; } }

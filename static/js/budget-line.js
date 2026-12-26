@@ -40,7 +40,7 @@
       text = "Check the amounts: numbers like 500 or 416.66.";
       tone = "warning";
     } else if (filled === 0) {
-      text = "No months entered: the year is spread evenly.";
+      text = "Spread evenly over the year";
       tone = "neutral";
     } else if (year === null) {
       text = "Months add up to " + money(placed);

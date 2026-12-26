@@ -251,6 +251,9 @@ def test_next_button_after_each_outcome_then_end(w):
     _post(clients[0], m, "no_action")
     page = _page(clients[0], m).content.decode()
     assert "Next: 2. Snow contract" in page
+    # On a phone the page's order is what shows: Next comes before the agenda (0.206.0).
+    assert page.index('data-testid="live-next-button"') < page.index('id="live-agenda"')
+    assert '<a href="#live-agenda">agenda</a>' in page
     _vote(m, clients, first)
     page = _page(clients[0], m).content.decode()
     assert 'data-testid="live-next-end"' in page
