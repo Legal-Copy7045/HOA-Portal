@@ -13,6 +13,7 @@ from django.utils import timezone
 from audit.models import AuditEvent
 from comms import papermail, print_mail, service_send
 from comms import postgrid_trueup as trueup
+from comms.mail_prices import KEYS
 from comms.models import PaperMailSettings
 from comms.tests.test_postgrid_trueup import _sent, _this_month
 from comms.tests.test_print_mail import _case_copy, _live, w  # noqa: F401
@@ -98,6 +99,49 @@ def test_a_send_authorizes_only_about_what_it_showed(w, settings, monkeypatch):
     monkeypatch.setattr(print_mail.Plan, "total_cents", property(lambda self: 50))
     invoice = _sent(w, settings).invoice  # $1.06 came out, $0.50 was on the page
     assert invoice.state == "pending_approval" and not SpendAuthorization.objects.exists()
+
+
+def test_a_price_that_rises_after_send_was_pressed_is_not_what_was_shown(w, settings, monkeypatch):
+    _live(w, settings)
+    mailing = _mailing(w)
+    send, _made = service_send.queue(
+        mailing, actor=w["board"], category=w["postage"], background=False
+    )
+    assert send.shown_cents == 106
+    monkeypatch.setattr(authorize, "OVER_CENTS", 0)
+    monkeypatch.setattr(print_mail.mail_prices, "current", lambda: dict.fromkeys(KEYS, 50_00))
+    service_send.run(send.pk)
+    invoice = print_mail.provider_mailing(mailing).invoice
+    assert invoice.amount_cents > 159 and invoice.state == "pending_approval"
+
+
+def test_an_automation_turned_off_while_it_sends_approves_nothing(w, charged):
+    result, _charge = charged
+    st = use_charges.in_force(result.invoice.vendor_id)
+    invoice = services.create_invoice(
+        vendor=result.invoice.vendor,
+        number="PG-LATE",
+        invoice_date=timezone.localdate(),
+        amount_cents=106,
+        category=w["postage"],
+        actor=SYSTEM,
+    )
+    standing.stop(st.approval.pk, actor=w["board"])
+    authorize.after_send(
+        invoice, actor=SYSTEM, standing=st.approval, shown_cents=106, what="Paper mail"
+    )
+    invoice.refresh_from_db()
+    assert invoice.state == "pending_approval"
+
+
+def test_nobody_changes_an_invoice_the_send_approved(w, settings):
+    Vendor.objects.create(name="PostGrid", active=False)
+    invoice = _sent(w, settings).invoice
+    assert invoice.state == "pending_approval"
+    with pytest.raises(services.OperationsError, match="already approved"):
+        services.set_books_details(invoice, fund=Fund.RESERVE, actor=w["manager"])
+    with pytest.raises(services.OperationsError, match="already approved"):
+        services.change_expense_line(invoice, w["postage"].pk, actor=w["board2"])
 
 
 def test_approving_the_vendor_approves_what_waited(w, settings, django_capture_on_commit_callbacks):
@@ -264,6 +308,8 @@ def test_a_bill_of_two_mailings_charged_one_by_one_isnt_counted_twice(w, charged
     assert charge(116) == 0
     (waiting,) = use_charges.waiting()
     assert f"{row.invoice.number} already holds a difference" in waiting.why
+    with pytest.raises(use_charges.ChargeError, match="already holds a difference"):
+        use_charges.accept(waiting.line, [result.invoice.pk], actor=w["board"])
     services.INVOICE.apply(row.invoice, "void_approved", actor=w["board2"], note="Charged singly")
     assert use_charges.settle_waiting() == 1
 

@@ -154,6 +154,7 @@ def queue(
             receipt=receipt,
             double_sided=double_sided,
             quoted_cents=quoted_cents,
+            shown_cents=the_plan.total_cents,
             letters_total=len({p.group for p in the_plan.pieces}),
             pieces_total=len(the_plan.pieces),
             requested_by=None if standing else actor,
@@ -399,6 +400,7 @@ class Progress:
                     mailing_class=classes[r.copy],
                     pages=r.pages or 1,
                     cost_cents=r.cost_cents,
+                    tenths=r.result.get("tenths", 0),
                 )
                 for r in rows
             )
@@ -411,7 +413,7 @@ class Progress:
         if row is not None:
             if row.pages:
                 piece.pages = row.pages
-            piece.cost_cents, piece.tenths = row.cost_cents, 0
+            piece.cost_cents, piece.tenths = row.cost_cents, row.result.get("tenths", 0)
             return piece, row.idempotency_key, row.order_id
         caught = (piece.group, piece.copy) in self._started
         if caught and self.send.provider == print_mail.CLICK2MAIL:
@@ -467,6 +469,7 @@ class Progress:
             order_id=order_id,
             pages=piece.pages or 0,
             cost_cents=piece.cost_cents or 0,
+            result={"tenths": piece.tenths} if piece.tenths else {},
         )
         if row is not None:
             self._accepted[(piece.group, piece.copy)] = row
@@ -760,7 +763,7 @@ def _result_from(row, send: ServiceSend) -> dict:
             row.invoice,
             row,
             standing=send.standing,
-            shown_cents=print_mail.shown_cents(row, send.receipt),
+            shown_cents=print_mail.shown_cents(row, send),
         )
         row.invoice.refresh_from_db()
     try:

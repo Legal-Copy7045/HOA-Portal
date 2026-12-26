@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-j1dhtr",
- "reviewed_commit": "fd542803681ee6e2203e27f73bee26787d0d525a",
- "reviewed_at": "2026-12-26 09:52 UTC",
+ "reviewed_commit": "31b15cda800b2bf23897f7d8d6a6d7d9ba845ed7",
+ "reviewed_at": "2026-12-26 10:30 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -362,6 +362,16 @@
    "line": 440,
    "outcome": "catch-up",
    "note": "Unlikely; the board can remove the method, and 0.202.0 adds a confirmation before each send.",
+   "issue": "#780"
+  },
+  {
+   "id": "SIR-301",
+   "severity": "low",
+   "title": "The stale sign-in check does not cover saving a sign-in phone number",
+   "file": "accounts/phone_signin.py",
+   "line": 923,
+   "outcome": "catch-up",
+   "note": "A window of about one second; the new number waits 24 hours and the owner is told.",
    "issue": "#780"
   }
  ]

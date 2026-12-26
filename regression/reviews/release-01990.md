@@ -19,4 +19,6 @@ A third look, at the last fixes, found 3 low points and 1 info; the review of 0.
 
 ## Left
 
-- Eight small points: #780.
+A last look at the version joined with 0.198.0 found 1 low point.
+
+- Nine small points: #780.

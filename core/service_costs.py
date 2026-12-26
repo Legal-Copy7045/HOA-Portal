@@ -272,12 +272,13 @@ def _postgrid(listed, bills, connected) -> Row | None:
         if covered.has(key, at):
             continue
         # One without an invoice that stands is never listed on a bill: the bill of its day has it.
-        if owed.get(invoice) is None and covered.dated(at):
+        now = owed.get(invoice)
+        if now is None and covered.dated(at):
             continue
         month = first_of(timezone.localtime(at).date())
         had = figures.get(month)
         figures[month] = Figure(
-            (owed.get(invoice) or estimate or 0) * MICROS_PER_CENT + (had.micros if had else 0),
+            (estimate or 0 if now is None else now) * MICROS_PER_CENT + (had.micros if had else 0),
             ESTIMATED,
             "PostGrid's bills and what isn't on one yet" if month in billed else "",
         )

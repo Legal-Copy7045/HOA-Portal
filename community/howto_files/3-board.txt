@@ -18,7 +18,7 @@ page: announcements?manage=1
 feature: announcements
 words: correct fix edit change wrong mistake delete remove announcement take down put back
 1. Open [[Announcements]] (under Publish & decide) and open the announcement.
-2. For a mistake, choose [[Post a correction]], change the text and choose [[Post the correction]]. Owners get it as a new announcement, and the old one links to it.
+2. For a mistake, choose [[Post a correction]], change the text and choose [[Post the correction]]. Owners get it as a new announcement, and the old one links to it. A correction isn't mailed on paper: to mail it too, publish a new announcement with [[Also mail this to paper homes]].
 3. To hide it from owners, choose [[Take down]]. The board still sees it, and [[Put it back]] shows it again.
 Emails that already went out can't be taken back.
 
@@ -126,7 +126,7 @@ words: postgrid print and mail service send letters automatically postage certif
 1. Open [[Paper mail]] from the Association overview and open the prepared mailing.
 2. Check the letters, the estimated cost, the expense line and whether to print on both sides.
 3. Choose Send through PostGrid and confirm the estimated cost.
-The mailing is marked mailed, and the estimated cost is entered as PostGrid's invoice, unless Outside service costs says PostGrid isn't billed to the association afterward. When a board member sends it, that approves the cost, and nobody approves the invoice again. When the manager sends it, a board member approves the invoice. With a test key, nothing is really mailed.
+The mailing is marked mailed, and the estimated cost is entered as PostGrid's invoice, unless Outside service costs says PostGrid isn't billed to the association afterward. The page says before you send whether sending it approves this cost. If it doesn't, the invoice waits for approval under My items. With a test key, nothing is really mailed.
 
 ### Enter PostGrid's monthly bill
 for: mail.print
@@ -137,7 +137,7 @@ words: postgrid invoice bill monthly estimate difference postage cost
 2. Choose [[Enter PostGrid's monthly bill]]. Upload the PDF to have it filled in, or type the first and last day on the bill and press [[Show its mailings]].
 3. Check which mailings are on it, type the bill's number and total, and press [[Enter the bill]].
 PostGrid may send several bills a month: enter each one. A mailing is only ever on one of them.
-A higher bill becomes one more invoice to approve. A lower one prepares an adjusting entry for another board member to approve.
+The page says what the difference becomes and whether somebody has to approve it.
 
 ### Combine mailings into one envelope
 for: mail.print

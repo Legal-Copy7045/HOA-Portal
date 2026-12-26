@@ -68,8 +68,14 @@ def loosens(old: dict, new: dict) -> bool:
     if new["charge_cents"] > old["charge_cents"]:
         return True
     was, now = tolerance(old), tolerance(new)
-    # Both rise with the amount, then stay level: they can only cross where one bends.
-    bends = {1, new["charge_cents"]}
+    # Both rise with the invoices' amount, then stay level: they can only cross where one
+    # bends. ``most``: the largest amount a charge at the limit can still settle.
+    most = 10**12
+    if now.cents is not None:
+        most = new["charge_cents"] + now.cents
+    if now.percent is not None and now.percent < 100:
+        most = min(most, new["charge_cents"] * 100 // (100 - now.percent) + 1)
+    bends = {1, new["charge_cents"], most}
     for t in (was, now):
         if t.percent and t.cents:
             bend = t.cents * 100 // t.percent
@@ -78,7 +84,7 @@ def loosens(old: dict, new: dict) -> bool:
         bends.add((was.cents + 1) * 100 // now.percent + 1)
     if was.percent and now.cents is not None:
         bends.add(max(1, now.cents * 100 // was.percent))
-    return any(now.room(x) > was.room(x) for x in bends if 0 < x <= new["charge_cents"])
+    return any(now.room(x) > was.room(x) for x in bends if 0 < x <= most)
 
 
 def _on(states=None) -> dict[int, standing.State]:
@@ -272,7 +278,7 @@ def _look(line, st, names, bills: list[Bill], undone: set[int]) -> Waiting:
     if row.ready and part and row.cents < total:
         row.why = f"{part[0]} is part paid, so the portal can't lower it to what was charged."
     if row.ready and total != row.cents and (other := _twice(found.bills, bills)):
-        row.why = (
+        row.why = row.blocked = (
             f"{other.number} already holds a difference for these invoices. Once a board member "
             "voids it, this charge settles with its own."
         )
@@ -523,7 +529,7 @@ def _settle(line, bills: list[Bill], *, basis: dict, actor, request=None) -> Ven
     return charge
 
 
-def _lock() -> None:
+def lock_settlements() -> None:
     """The lock every bank settlement takes: one at a time."""
     from ledger.models import AccountingSetup
 
@@ -534,6 +540,14 @@ def _still_open(bills: list[Bill]) -> bool:
     """Each is still to pay, for as much as was looked at."""
     now = {b.invoice.pk: b.remaining for b in settle.open_bills()}
     return all(now.get(b.invoice.pk) == b.remaining for b in bills)
+
+
+def _held_already(line, bills: list[Bill]) -> Invoice | None:
+    """Under the lock: the invoice that already holds a difference ``line`` would book."""
+    if _total(bills) == -line.amount_cents:
+        return None
+    vendor_id = bills[0].invoice.vendor_id
+    return _twice(bills, _open([vendor_id])[vendor_id])
 
 
 def settle_waiting() -> int:
@@ -549,8 +563,12 @@ def settle_waiting() -> int:
             continue
         try:
             with transaction.atomic():
-                _lock()
-                if not standing.hold(st) or not _still_open(row.together):
+                lock_settlements()
+                if (
+                    not standing.hold(st)
+                    or not _still_open(row.together)
+                    or _held_already(row.line, row.together)
+                ):
                     raise ChargeError("Changed meanwhile.")
                 _settle(row.line, row.together, basis={"standing": st.approval}, actor=SYSTEM)
         except (ChargeError, WorkflowError):
@@ -597,9 +615,13 @@ def accept(line, invoice_ids, *, actor, request=None) -> VendorCharge:
     approval_rules.require_fresh(services.INVOICE_RULE, request, error=ChargeError)
     try:
         with transaction.atomic():
-            _lock()
+            lock_settlements()
             if not _still_open(bills):
                 raise ChargeError("One of these invoices was paid or changed meanwhile.")
+            if other := _held_already(line, bills):
+                raise ChargeError(
+                    f"{other.number} already holds a difference for these invoices. Void it first."
+                )
             return _settle(line, bills, basis={"person": actor}, actor=actor, request=request)
     except WorkflowError as exc:
         raise ChargeError(str(exc)) from exc

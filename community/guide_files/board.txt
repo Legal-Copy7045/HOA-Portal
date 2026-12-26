@@ -18,7 +18,7 @@ The board dashboard starts with what needs you, then what is waiting on someone 
 ![My items, grouped by kind](board-my-items)
 
 ### Decide several things at once
-[[Decisions waiting for you]] lists invoices, disbursements, reimbursements, vendor activations and second approvals. Choose approve, decline or skip for each, then [[Check my decisions]]. Nothing is saved until you read the summary, choose [[Record my decisions for the board]] and confirm it's you. Things that need a closer look show [[Open it]].
+[[Decisions waiting for you]] lists invoices, disbursements, reimbursements, vendor activations and second approvals. Choose approve, decline or skip for each, then [[Check my decisions]]. Nothing is saved until you read the summary on the next page, record your decisions there. Some decisions also ask you to confirm it's you. Things that need a closer look show [[Open it]].
 
 ![Decisions waiting for you, ready to decide in one go](board-decisions)
 
@@ -47,7 +47,7 @@ The board dashboard starts with what needs you, then what is waiting on someone 
 - A **motion** is a proposal put to the board for a vote.
 - A **resolution** is a motion the board adopted, written down and numbered in the record.
 - A **quorum** is how many board members must be there before the board can vote. The live meeting's page counts it.
-- A **written consent** decides something without a meeting: every board member signs.
+- A **written consent** decides something without a meeting: board members sign it in the portal, and its page says how many have to.
 
 ### When you answer an owner
 Your reply goes to the owner from the board. Your name is kept with it and only the board side sees it.

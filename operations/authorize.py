@@ -135,9 +135,15 @@ def after_send(
 ):
     """The invoice of something just sent. ``shown_cents``: the estimate on the page
     the sender saw; ``what``: the pieces, for the board's page. Never raises."""
+    from operations.standing import still
+
     try:
         with transaction.atomic():
-            if standing is not None and approval_carries(standing, invoice):
+            if (
+                standing is not None
+                and still(standing.pk)  # not turned off while the letters went
+                and approval_carries(standing, invoice)
+            ):
                 authorize(invoice, standing=standing, estimated_cents=shown_cents, request=request)
             elif (
                 standing is None
