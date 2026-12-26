@@ -1,0 +1,147 @@
+{
+ "branch": "claude/project-thread-thdjce",
+ "reviewed_commit": "2636244b4e51e045608fd5012fb2b2dbfa5a94a5",
+ "reviewed_at": "2026-12-26 13:24 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A reply draft can become unreachable: when its writer can no longer post on the thread, the draft is neither shown nor deletable",
+   "file": "templates/partials/thread.html",
+   "line": 41,
+   "outcome": "fixed",
+   "note": "b74f6bf94"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Preview as owner shows the board member's own reply draft, including an internal note, on the previewed owner's page",
+   "file": "comms/templatetags/saved_replies.py",
+   "line": 32,
+   "outcome": "fixed",
+   "note": "b74f6bf94"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Saving or sending from an older page silently replaces or deletes newer draft words",
+   "file": "comms/drafts.py",
+   "line": 78,
+   "outcome": "catch-up",
+   "note": "only the writer's own words, saved from two open pages",
+   "issue": "#789"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "info",
+   "title": "docs/claude/comms.md, edited in this change, still says a notice's drafter can't approve it",
+   "file": "docs/claude/comms.md",
+   "line": 60,
+   "outcome": "fixed",
+   "note": "b74f6bf94"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Drafts never expire, and a writer who lost access can neither see nor delete them",
+   "file": "comms/models_drafts.py",
+   "line": 14,
+   "outcome": "fixed",
+   "note": "b74f6bf94"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "info",
+   "title": "Drafts have no end date, and a writer who loses the right to write can't reach theirs any more",
+   "file": "comms/drafts.py",
+   "line": 88,
+   "outcome": "fixed",
+   "note": "b74f6bf94"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A stale page overwrites or deletes newer draft words without a word",
+   "file": "comms/drafts.py",
+   "line": 78,
+   "outcome": "catch-up",
+   "note": "only the writer's own words, saved from two open pages",
+   "issue": "#789"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A reply draft can't be seen or deleted once its writer may no longer post on the thread",
+   "file": "templates/partials/thread.html",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "b74f6bf94"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "After a refused Publish or Send the page no longer knows its words are unsaved",
+   "file": "comms/views.py",
+   "line": 286,
+   "outcome": "fixed",
+   "note": "b74f6bf94"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Posting a correction somebody else posted first loses the typed words and never shows why",
+   "file": "comms/views.py",
+   "line": 501,
+   "outcome": "fixed",
+   "note": "b74f6bf94"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "An announcement draft's urgent text words are dropped unseen when the text box isn't offered any more",
+   "file": "comms/drafts.py",
+   "line": 103,
+   "outcome": "fixed",
+   "note": "b74f6bf94"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The manual says announcement drafts are listed at the top of the page; they are under the whole news list",
+   "file": "templates/comms/announcements.html",
+   "line": 17,
+   "outcome": "fixed",
+   "note": "b74f6bf94"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "comms.md still says the drafter never approves an owner notice, in the line this branch rewrote",
+   "file": "docs/claude/comms.md",
+   "line": 60,
+   "outcome": "fixed",
+   "note": "b74f6bf94"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "info",
+   "title": "After a refused save the correction page says the boxes hold the saved draft",
+   "file": "templates/comms/announcement_detail.html",
+   "line": 16,
+   "outcome": "fixed",
+   "note": "b74f6bf94"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "info",
+   "title": "howto_map says 'Post an announcement' covers drafts, but that how-to never mentions them",
+   "file": "regression/howto_map.yaml",
+   "line": 135,
+   "outcome": "fixed",
+   "note": "b74f6bf94"
+  }
+ ]
+}

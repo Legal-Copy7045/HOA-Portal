@@ -449,6 +449,13 @@ def _announcement_page(request, announcement, form=None, *, unsaved=False):
         form = CorrectionForm(
             initial=draft.data if draft else {"title": title, "body": announcement.body}
         )
+    refused = ""
+    if unsaved and not can_correct:  # somebody else's went first: no box to give the words back in
+        refused = request.POST.get("body", "")
+        if corrected is not None and refused.split() == corrected.body.split():
+            refused = ""  # their own, pressed twice: it was posted
+        for error in form.non_field_errors():
+            messages.error(request, error)
     return render(
         request,
         "comms/announcement_detail.html",
@@ -460,6 +467,7 @@ def _announcement_page(request, announcement, form=None, *, unsaved=False):
             "correction": corrected,
             "draft": draft,
             "unsaved": unsaved,
+            "refused": refused,
             "corrects": readable.filter(corrected_by=announcement.pk).first(),
         },
     )
@@ -492,12 +500,6 @@ def announcement_correct(request, pk):
             )
         except services.CommsError as exc:
             form.add_error(None, str(exc))
-            if announcement.corrected_by:  # somebody else's went first: no box to give back
-                messages.error(request, str(exc))
-                try:
-                    drafts.save(request.user, drafts.CORRECTION, request.POST, key=key)
-                except drafts.DraftError as why:
-                    messages.error(request, str(why))
         else:
             drafts.done(request.user, drafts.CORRECTION, key, request.POST.get("draft"))
             words = "Correction posted. Members are being emailed a link; the old one says so."

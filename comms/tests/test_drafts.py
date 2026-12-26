@@ -281,10 +281,15 @@ def test_a_correction_posted_second_keeps_its_words_and_says_why(client, board):
     client.force_login(make_member(board=True))
     client.post(url, {"title": "Correction: Pool", "body": "May 2"})
     client.force_login(board)
-    page = client.post(url, {"title": "Correction: Pool", "body": "It is May 9"}).content.decode()
+    for title in ("Correction: Pool", ""):  # an incomplete one too
+        page = client.post(url, {"title": title, "body": "It is May 9"}).content.decode()
+        assert "It is May 9" in page and "What you wrote was not posted" in page
+    page = client.post(url, {"title": "Correction: Pool", "body": "May 9"}).content.decode()
+    assert "already has a correction" in page
+    # Their own correction pressed twice was posted: nothing says otherwise.
+    page = client.post(url, {"title": "Correction: Pool", "body": "May 2"}).content.decode()
+    assert "What you wrote was not posted" not in page
     assert Announcement.objects.count() == 2
-    assert SavedDraft.objects.get().data["body"] == "It is May 9"
-    assert "It is May 9" in page and "was never posted" in page and "corrected" in page.lower()
 
 
 def test_words_with_no_box_any_more_are_shown(client, board):

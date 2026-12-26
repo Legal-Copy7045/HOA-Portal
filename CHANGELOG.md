@@ -17,7 +17,7 @@ What you write can be saved as a draft and finished later.
 
 ### Added
 
-- Announcements, corrections, urgent texts and replies to messages have a Save as draft button. Nothing is sent, only the writer sees the draft, and it goes away once it is sent or deleted. Leaving an announcement or an urgent text with unsaved words offers it too. The Inbox is not included.
+- Announcements, corrections, urgent texts and replies to messages have a Save as draft button. Nothing is sent, only the writer sees the draft, and it goes away once it is sent or deleted, or 60 days after it was last saved. Leaving an announcement or an urgent text with unsaved words offers it too. The Inbox is not included.
 
 ### Changed
 
