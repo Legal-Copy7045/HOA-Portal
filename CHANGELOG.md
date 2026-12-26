@@ -13,7 +13,7 @@ is described in `docs/claude/development.md` (Release notes).
 
 ## 0.205.0 — 2026-12-26
 
-One page lists every scheduled job and when it runs, and a sysadmin can change the times. Restarts and updates have a window of their own that no scheduled job falls in, and every restart lets running jobs finish first.
+One page lists every scheduled job and when it runs, and a sysadmin can change the times. Restarts and updates have a window of their own that no scheduled job falls in, and every restart lets running jobs finish first, for up to 20 minutes.
 
 - Action needed: After installing, open System administration, Scheduled jobs and restarts, and check the restart window (1:00 AM to 2:00 AM to start with). Try Restart the portal on a test portal before relying on it: the changed server scripts have not been tried on a real server yet.
 

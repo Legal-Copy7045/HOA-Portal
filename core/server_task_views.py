@@ -579,7 +579,7 @@ def _system_restart(request):
                 return redirect("system_restart")
             if when == "now" and (why := busy.refusal(request, "The portal was not restarted")):
                 raise host_tasks.HostTaskRefused(why)
-            host_tasks.request_task(
+            task = host_tasks.request_task(
                 request.user,
                 HostTask.Kind.RESTART_APP,
                 request=request,
@@ -591,8 +591,8 @@ def _system_restart(request):
         else:
             messages.success(
                 request,
-                f"Restart set for {timezone.localtime(run_after):%b %-d at %-I:%M %p}."
-                if run_after
+                f"Restart set for {timezone.localtime(task.run_after):%b %-d at %-I:%M %p}."
+                if task.run_after
                 else "Restart requested. The server starts it within a minute; the portal is "
                 "unavailable for up to a minute, then this page shows the result.",
             )

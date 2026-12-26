@@ -31,6 +31,7 @@ class Migration(migrations.Migration):
                 ("run_at", models.TimeField()),
                 ("before_at", models.TimeField()),
                 ("starts_on", models.DateField()),
+                ("earlier", models.JSONField(blank=True, default=list)),
                 ("updated_at", models.DateTimeField(default=django.utils.timezone.now)),
                 (
                     "updated_by",

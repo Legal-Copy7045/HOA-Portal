@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-63572
+# highest issued: UNIT-63575
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -28908,7 +28908,7 @@ UNIT-63515: "core/tests/test_scheduled_jobs.py::test_a_new_time_counts_from_tomo
 UNIT-63516: "core/tests/test_scheduled_jobs.py::test_a_time_that_breaks_a_rule_is_refused_with_the_reason[monthly_assessments-at0-Pick a time from 12:15 AM to 8:00 AM]"
 UNIT-63517: "core/tests/test_scheduled_jobs.py::test_a_time_that_breaks_a_rule_is_refused_with_the_reason[weekly_digest-at1-it stays in the daytime]"
 UNIT-63518: "core/tests/test_scheduled_jobs.py::test_a_time_that_breaks_a_rule_is_refused_with_the_reason[monthly_assessments-at2-has to run after this]"
-UNIT-63519: "core/tests/test_scheduled_jobs.py::test_a_time_that_breaks_a_rule_is_refused_with_the_reason[late_fees-at3-\u201cThe bank feed\u201d has to run first]"
+UNIT-63519: "core/tests/test_scheduled_jobs.py::test_a_time_that_breaks_a_rule_is_refused_with_the_reason[late_fees-at3-\\u201cThe bank feed\\u201d has to run first]"
 UNIT-63520: "core/tests/test_scheduled_jobs.py::test_a_time_that_breaks_a_rule_is_refused_with_the_reason[record_chain_nightly-at4-that hour comes twice]"
 UNIT-63521: "core/tests/test_scheduled_jobs.py::test_a_time_that_breaks_a_rule_is_refused_with_the_reason[autopay-at6-has no time to change]"
 UNIT-63522: "core/tests/test_scheduled_jobs.py::test_the_page_says_why_a_time_is_refused"
@@ -28962,3 +28962,6 @@ UNIT-63569: "core/tests/test_scheduled_jobs.py::test_an_update_set_for_the_windo
 UNIT-63570: "core/tests/test_scheduled_jobs.py::test_the_agent_starts_a_waiting_restart_only_while_its_window_is_open"
 UNIT-63571: "core/tests/test_scheduled_jobs.py::test_a_key_change_holds_saving_longer_than_a_restart_waits"
 UNIT-63572: "core/tests/test_scheduled_jobs.py::test_a_window_over_midnight_names_its_night"
+UNIT-63573: "core/tests/test_scheduled_jobs.py::test_an_update_whose_window_went_by_waits_for_the_next"
+UNIT-63574: "core/tests/test_scheduled_jobs.py::test_earlier_times_are_kept_for_the_months_they_counted"
+UNIT-63575: "core/tests/test_scheduled_jobs.py::test_an_automatic_restart_turned_off_meanwhile_is_not_asked_for"

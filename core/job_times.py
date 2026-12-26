@@ -184,8 +184,17 @@ def in_force(rows=None, on: datetime.date | None = None) -> dict[str, datetime.t
     out = {name: usual_time(name) for name in _usual()}
     for row in JobTime.objects.all() if rows is None else rows:
         if row.name in out:
-            out[row.name] = row.run_at if on >= row.starts_on else row.before_at
+            out[row.name] = _on(row, on)
     return out
+
+
+def _on(row: JobTime, on: datetime.date) -> datetime.time:
+    if on >= row.starts_on:
+        return row.run_at
+    for until, at in row.earlier:
+        if on < datetime.date.fromisoformat(until):
+            return datetime.time.fromisoformat(at)
+    return row.before_at
 
 
 def time_of(name: str, on: datetime.date | None = None) -> datetime.time:
@@ -331,12 +340,17 @@ def save(actor, name: str, run_at: datetime.time, *, request=None) -> JobTime:
             )
         today = timezone.localdate()
         before = in_force(on=today)[name]
+        old = JobTime.objects.filter(name=name).first()
+        earlier = list(old.earlier) if old else []
+        if old and old.starts_on <= today:  # a change that never counted leaves no trace
+            earlier.append([old.starts_on.isoformat(), f"{old.before_at:%H:%M}"])
         row, _made = JobTime.objects.update_or_create(
             name=name,
             defaults={
                 "run_at": run_at,
                 "before_at": before,
                 "starts_on": today + datetime.timedelta(days=1),
+                "earlier": earlier,
                 "updated_by": actor,
                 "updated_at": timezone.now(),
             },

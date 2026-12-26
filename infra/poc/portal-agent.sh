@@ -555,12 +555,16 @@ SQL
 
 UPDATED=0
 # "Install tonight" (D38): at the scheduled time a scheduled update becomes a
-# request, installed below. Tolerant of a database not yet migrated (the
+# request, installed below, while the restart window is open (D-JOB-TIMES; the portal
+# moves one whose window has closed to the next). Tolerant of a database not yet migrated (the
 # column arrives with the release that brings this line).
 psql_run >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus
    SET state = 'requested', state_changed_at = now(), scheduled_for = NULL
- WHERE id = 1 AND state = 'scheduled' AND scheduled_for <= now();
+ WHERE id = 1 AND state = 'scheduled' AND scheduled_for <= now()
+   AND COALESCE((SELECT (floor(extract(epoch FROM (now() AT TIME ZONE zone)::time - start_at) / 60)::int + 1440) % 1440
+                      < ((extract(epoch FROM end_at - start_at) / 60)::int + 1440) % 1440
+                      FROM core_restartwindow WHERE id = 1 AND zone <> ''), scheduled_for > now() - interval '1 hour');
 SQL
 
 read -r STATE DUE <<<"$(psql_run <<'SQL' | tr '|' ' '

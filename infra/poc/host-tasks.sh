@@ -656,10 +656,11 @@ SQL
   psql_run >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_hosttask SET state = 'requested'
  WHERE id = (SELECT id FROM core_hosttask WHERE state = 'scheduled' AND run_after <= now()
-                AND run_after > now() - COALESCE((SELECT make_interval(mins =>
-                      ((extract(epoch FROM end_at - start_at) / 60)::int + 1440) % 1440)
-                      FROM core_restartwindow WHERE id = 1), interval '1 hour')
+                AND COALESCE((SELECT (floor(extract(epoch FROM (now() AT TIME ZONE zone)::time - start_at) / 60)::int + 1440) % 1440
+                      < ((extract(epoch FROM end_at - start_at) / 60)::int + 1440) % 1440
+                      FROM core_restartwindow WHERE id = 1 AND zone <> ''), run_after > now() - interval '1 hour')
               ORDER BY run_after, id LIMIT 1)
+   AND state = 'scheduled'
    AND NOT EXISTS (SELECT 1 FROM core_hosttask WHERE state IN ('requested', 'running'));
 SQL
   # The agent holds its lock, so a task still marked running was cut off

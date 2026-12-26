@@ -235,6 +235,8 @@ def request(
         _check_reboot()
     try:
         with transaction.atomic():
+            if state == State.SCHEDULED:
+                run_after = host_tasks.window_start(kind)
             task = HostTask.objects.create(
                 kind=kind,
                 requested_by=actor,

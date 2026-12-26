@@ -349,6 +349,8 @@ def _update_action(request, action, review=None):
             "notes_confirmed": True,
         }
     with transaction.atomic():
+        if action == "schedule_update":
+            restart_window.locked()  # before the update's row, as when the window is saved
         UpdateStatus.get()
         status = UpdateStatus.objects.select_for_update().get(pk=1)
         if action == "check_updates":

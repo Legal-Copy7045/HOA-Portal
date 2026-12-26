@@ -481,10 +481,23 @@ def test_an_update_set_for_the_window_moves_with_it(admin, monkeypatch):
     assert moved == datetime.datetime(2027, 3, 10, 23, 0, tzinfo=NY)
 
 
+def _agent_sql(script: str, first: str) -> str:
+    """A statement the server's agent runs, as it is in its script."""
+    text = (POC / f"{script}.sh").read_text()
+    return text[text.index(first) :].split("\nSQL", 1)[0]
+
+
+def _open_window(starts: int, ends: int, zone="America/New_York") -> None:
+    """The window from ``starts`` to ``ends`` minutes from now, on the zone's clock."""
+    now = timezone.now().astimezone(zoneinfo.ZoneInfo(zone))
+    start, end = ((now + timedelta(minutes=m)).time().replace(second=0) for m in (starts, ends))
+    RestartWindow.objects.update_or_create(
+        pk=1, defaults={"start_at": start, "end_at": end, "zone": zone}
+    )
+
+
 def test_the_agent_starts_a_waiting_restart_only_while_its_window_is_open():
-    """The statement the server's agent runs, as it is in its script (SIR-503)."""
-    text = (POC / "host-tasks.sh").read_text()
-    sql = text[text.index("UPDATE core_hosttask SET state = 'requested'") :].split("\nSQL", 1)[0]
+    sql = _agent_sql("host-tasks", "UPDATE core_hosttask SET state = 'requested'")
 
     def state(minutes):
         HostTask.objects.all().delete()
@@ -495,9 +508,62 @@ def test_the_agent_starts_a_waiting_restart_only_while_its_window_is_open():
         task.refresh_from_db()
         return task.state
 
+    # Nothing saved yet, so no zone: an hour from its start.
     assert (state(-5), state(50), state(70)) == ("scheduled", "requested", "scheduled")
-    RestartWindow.objects.create(pk=1, start_at=T(23, 30), end_at=T(1, 30))
-    assert (state(110), state(130)) == ("requested", "scheduled")
+    _open_window(-50, 10)
+    assert (state(-5), state(50)) == ("scheduled", "requested")
+    assert state(110) == "requested"  # the night the clocks go back: an hour more has passed
+    _open_window(-70, -10)
+    assert state(70) == "scheduled"
+    assert sql.rstrip().endswith("IN ('requested', 'running'));")
+    assert "\n   AND state = 'scheduled'\n" in sql  # one canceled meanwhile stays canceled
+
+
+def test_an_update_whose_window_went_by_waits_for_the_next(monkeypatch):
+    text = (POC / "portal-agent.sh").read_text()
+    end = text.index("AND state = 'scheduled' AND scheduled_for <= now()")
+    sql = text[text.rindex("UPDATE core_updatestatus", 0, end) :].split("\nSQL", 1)[0]
+    late = timezone.now() - timedelta(minutes=70)
+
+    def state():
+        UpdateStatus.objects.update_or_create(
+            pk=1, defaults={"state": "scheduled", "scheduled_for": late}
+        )
+        with connection.cursor() as cur:
+            cur.execute(sql)
+        return UpdateStatus.objects.get(pk=1).state
+
+    _open_window(-70, -10)
+    assert state() == "scheduled"
+    restart_window.run_if_needed()
+    assert UpdateStatus.objects.get(pk=1).scheduled_for == restart_window.next_start()
+    _open_window(-70, 10)
+    assert state() == "requested"
+
+
+def test_earlier_times_are_kept_for_the_months_they_counted(admin, monkeypatch):
+    """A past month's charge is worked out from its time then (ledger.go_live.monthly_run)."""
+    for month, day, at in ((3, 10, T(6, 0)), (3, 20, T(6, 30)), (3, 20, T(6, 45)), (4, 5, T(7, 0))):
+        _at(monkeypatch, 2027, month, day)
+        job_times.save(admin, "monthly_assessments_check", T(7, 45))
+        job_times.save(admin, "monthly_assessments", at)
+
+    def on(month, day):
+        return job_times.time_of("monthly_assessments", datetime.date(2027, month, day))
+
+    assert [on(3, 1), on(3, 10), on(3, 11), on(3, 20)] == [T(5, 23), T(5, 23), T(6, 0), T(6, 0)]
+    assert [on(3, 21), on(4, 5), on(4, 6)] == [T(6, 45), T(6, 45), T(7, 0)]
+
+
+def test_an_automatic_restart_turned_off_meanwhile_is_not_asked_for(admin, monkeypatch):
+    _at(monkeypatch, 2027, 3, 10, 1, 10)
+    need = restart_window.Need("restart_app", "A job has hung.")
+    restart_window.save(admin, **_window(when_needed=False))
+    assert restart_window._ask(need, timezone.now()) == ""
+    restart_window.save(admin, **_window(when_needed=True))
+    _at(monkeypatch, 2027, 3, 10, 2, 10)
+    assert restart_window._ask(need, timezone.now()) == ""
+    assert not HostTask.objects.exists()
 
 
 def test_a_key_change_holds_saving_longer_than_a_restart_waits():
@@ -552,7 +618,7 @@ def test_the_server_is_told_how_long_to_wait(capsys):
         call_command("worker_drain_seconds")
         return capsys.readouterr().out.strip()
 
-    assert seconds() == "30"
+    assert seconds() == "1200"  # an idle one stops at once; a job may begin just now
     _job(60)  # hung: not waited for
     assert seconds() == "30" and restart_window.running_words() == []
     _job(5)
@@ -685,7 +751,10 @@ def _timer(tmp_path, *args) -> str:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     for name in ("systemctl", "systemd-analyze", "docker"):
-        (bin_dir / name).write_text(f'#!/usr/bin/env bash\necho "{name} $*" >>"{tmp_path}/log"\n')
+        fails = f'[ ! -e "{tmp_path}/{name}-fails" ]\n'
+        (bin_dir / name).write_text(
+            f'#!/usr/bin/env bash\necho "{name} $*" >>"{tmp_path}/log"\n{fails}'
+        )
         (bin_dir / name).chmod(0o755)
     (tmp_path / "t.timer").touch()
     result = subprocess.run(  # noqa: S603  # nosec B603
@@ -703,7 +772,7 @@ def _timer(tmp_path, *args) -> str:
         text=True,
         timeout=60,
     )
-    assert result.returncode == 0, result.stderr
+    assert (result.returncode == 0) != (tmp_path / "systemctl-fails").exists(), result.stderr
     log = tmp_path / "log"
     text = log.read_text() if log.exists() else ""
     log.unlink(missing_ok=True)
@@ -720,6 +789,10 @@ def test_the_weekly_server_update_moves_to_the_window_once(tmp_path):
     for bad in (("Sun; id", "01:00", "UTC"), ("Sun", "1:00", "UTC"), ("Sun", "01:00", "../x y")):
         assert "systemctl" not in _timer(tmp_path, *bad)
     assert "01:00:00" in (tmp_path / "t.timer.d" / "window.conf").read_text()
+    (tmp_path / "systemctl-fails").touch()  # tried again a minute later
+    _timer(tmp_path, "Sun", "02:00", "America/New_York")
+    (tmp_path / "systemctl-fails").unlink()
+    assert "restart hoa-host" in _timer(tmp_path, "Sun", "02:00", "America/New_York")
 
 
 @pytest.mark.parametrize(
