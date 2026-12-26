@@ -13,7 +13,8 @@ every hour stay on ``app.periodic`` (the zone does not change when they run).
 
 Daylight saving time follows the zone: a time that does not exist on the
 spring-forward night (02:30 in New York) runs at the next existing time, as
-croniter does, and an hour that happens twice in the autumn runs once.
+croniter does. An hour that happens twice in the autumn (1:00 to 1:59 AM) would run twice, so
+no daily job has a time in it (``core.job_times``).
 """
 
 from __future__ import annotations

@@ -9,7 +9,15 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import redirect, render
 
-from core import backup_schedule, environment, host_tasks, job_times, policy, restart_window
+from core import (
+    backup_schedule,
+    dr_test,
+    environment,
+    host_tasks,
+    job_times,
+    policy,
+    restart_window,
+)
 
 TIME = {"widget": forms.TimeInput(attrs={"type": "time"}, format="%H:%M")}
 
@@ -36,6 +44,7 @@ def scheduled_jobs(request):
             or backup_schedule.BackupSchedule(),
             "backup_next": backup_schedule.next_run(),
             "backup_last": backup_schedule.last_backup_task(),
+            "recovery_next": dr_test.next_slot() if dr_test.enabled() else None,
             "is_test": environment.is_test(),
             "agent_warning": not host_tasks.agent_ok(),
         },
@@ -97,7 +106,7 @@ class WindowForm(forms.Form):
         label="Night for the server's own software",
         coerce=int,
         choices=list(enumerate(restart_window.DAY_NAMES)),
-        help_text="Once a week the server updates its own software at the start of the window. "
+        help_text="Once a week the server updates its own software halfway through the window. "
         "The portal can be away for about a minute.",
     )
     when_needed = forms.BooleanField(

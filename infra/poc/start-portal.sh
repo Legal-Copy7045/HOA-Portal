@@ -132,6 +132,7 @@ write_credentials_public_key .env \
 install -d -m 755 /var/lib/hoa-portal/agent-pub
 if [ "$FULL_RESTART" -eq 1 ]; then
   echo "==> Stopping the old containers (data volumes are kept)"
+  drain_worker
   "${COMPOSE[@]}" down --remove-orphans
 fi
 # New networks (a first start, or after --full-restart's down) get the outbound

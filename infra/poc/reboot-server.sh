@@ -79,6 +79,12 @@ if [ "${1:-}" = "--now" ]; then
     image_holds_apply
     drain_worker
   ) || true
+  # A backup, restore or update started meanwhile (they don't take the lock) ends first.
+  tries="${HOA_REBOOT_TRIES:-180}"
+  while [ -n "$(busy)" ] && [ "$tries" -gt 0 ]; do
+    tries=$((tries - 1))
+    sleep "${HOA_REBOOT_WAIT:-60}"
+  done
   sync
   exec systemctl reboot
 fi
@@ -104,4 +110,4 @@ mkdir -p "$(dirname "$MARKER")"
 printf '%s %s\n' "$TASK" "$(date +%s)" >"$MARKER"
 chmod 600 "$MARKER"
 systemd-run --quiet --unit "hoa-reboot-$TASK" --on-active=60 /usr/bin/bash "$SCRIPT_PATH" --now
-echo "The server restarts in about a minute; the portal is back a few minutes later."
+echo "The server restarts in about a minute, or once the jobs that are running are done; the portal is back a few minutes later."

@@ -424,7 +424,7 @@ UNIT
     || echo "WARNING: the check after a server restart could not be set up." >&2
 }
 
-# window <Mon..Sun> <HH:MM> <zone>: the weekly run at the start of the restart window set on
+# window <Mon..Sun> <HH:MM> <zone>: the weekly run in the restart window set on
 # Scheduled jobs and restarts (D-JOB-TIMES); the agent calls it every minute. Never
 # Persistent here: a new time already past this week would start a run at once, in daytime.
 TIMER="${HOST_UPDATES_TIMER:-/etc/systemd/system/hoa-host-updates.timer}"

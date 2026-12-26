@@ -5,13 +5,15 @@ from __future__ import annotations
 
 import datetime
 import html
+import os
 import shutil
 import subprocess  # nosec B404
 import zoneinfo
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from django.db import connection
+from django.db import IntegrityError, connection
 from django.urls import reverse
 from django.utils import timezone
 from procrastinate.contrib.django import app
@@ -21,7 +23,7 @@ from audit.models import AuditEvent
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import backup_schedule, failed_work, host_tasks, job_times, restart_window, schedule
-from core.models import HostTask, JobTime, PortalPresence, RestartWindow, UpdateStatus
+from core.models import Heartbeat, HostTask, JobTime, PortalPresence, RestartWindow, UpdateStatus
 
 pytestmark = pytest.mark.django_db
 NY = zoneinfo.ZoneInfo("America/New_York")
@@ -154,7 +156,8 @@ def test_a_new_time_counts_from_tomorrow_and_is_audited(client, admin, monkeypat
         ("weekly_digest", T(3, 0), "it stays in the daytime"),
         ("monthly_assessments", T(7, 30), "has to run after this"),
         ("late_fees", T(10, 0), "“The bank feed” has to run first"),
-        ("record_chain_nightly", T(1, 30), "The restart window is 1:00 AM to 2:00 AM"),
+        ("record_chain_nightly", T(1, 30), "that hour comes twice"),
+        ("monthly_assessments", T(6, 50), "by 30 minutes or more"),
         ("autopay", T(3, 0), "has no time to change"),
     ],
 )
@@ -162,6 +165,12 @@ def test_a_time_that_breaks_a_rule_is_refused_with_the_reason(admin, name, at, w
     with pytest.raises(job_times.TimeRefused, match=words):
         job_times.save(admin, name, at)
     assert not JobTime.objects.exists()
+
+
+def test_a_job_can_not_move_into_a_moved_window(admin):
+    restart_window.save(admin, **_window(start=T(23, 0), end=T(23, 40)))
+    with pytest.raises(job_times.TimeRefused, match="The restart window is 11:00 PM to 11:40 PM"):
+        job_times.save(admin, "record_chain_nightly", T(23, 10))
 
 
 def test_the_page_says_why_a_time_is_refused(client, admin):
@@ -422,6 +431,66 @@ def test_a_hung_job_needs_a_restart_of_the_portal(client, admin, monkeypatch):
 # --- A restart lets the running jobs finish ----------
 
 
+def test_an_automatic_restart_gives_way_and_names_the_portal(client, admin, monkeypatch):
+    _at(monkeypatch, 2027, 3, 10, 1, 5)
+    _automatic()
+    UpdateStatus.objects.create(pk=1, agent_seen_at=timezone.now())
+    _job(60)
+
+    def taken(need, now):
+        raise IntegrityError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(restart_window, "_ask", taken)
+        assert restart_window.run_if_needed() == ""
+    assert restart_window.run_if_needed() == "restart_app"
+    client.force_login(admin)
+    assert "asked by the portal itself" in client.get(reverse("system_restart")).content.decode()
+
+
+def test_a_waiting_restart_never_starts_after_its_window(admin, monkeypatch):
+    _at(monkeypatch, 2027, 3, 10, 1, 30)
+    task = HostTask.objects.create(
+        kind="reboot_server", state="scheduled", run_after=timezone.now() - timedelta(minutes=30)
+    )
+    restart_window.run_if_needed()
+    task.refresh_from_db()
+    assert timezone.localtime(task.run_after).day == 10  # its window is still open
+    _at(monkeypatch, 2027, 3, 10, 9, 0)  # the server was off that night
+    restart_window.run_if_needed()
+    task.refresh_from_db()
+    assert task.run_after == datetime.datetime(2027, 3, 11, 1, 0, tzinfo=NY)
+    restart_window.save(admin, **_window(start=T(23, 0), end=T(23, 40)))
+    task.refresh_from_db()
+    assert task.run_after == datetime.datetime(2027, 3, 10, 23, 0, tzinfo=NY)
+
+
+def test_the_recovery_test_keeps_out_of_the_window(client, admin):
+    with pytest.raises(restart_window.WindowRefused, match="quarterly recovery test \\(5:00 AM\\)"):
+        restart_window.save(admin, **_window(start=T(4, 50), end=T(5, 20)))
+    client.force_login(admin)
+    assert 'data-testid="job-recovery"' in client.get(reverse("scheduled_jobs")).content.decode()
+
+
+def test_the_last_run_stays_after_the_job_itself_is_removed():
+    from audit.models import WorkerDay
+
+    at = timezone.now() - datetime.timedelta(days=20)
+    WorkerDay.objects.create(day=at.date(), task="monthly_assessments", runs=1, first_at=at)
+    assert job_times.rows()["monthly_assessments"].last == at
+
+
+def test_the_worker_is_not_called_silent_while_a_restart_waits():
+    from core import health
+
+    Heartbeat.objects.create(name="worker", at=timezone.now() - timedelta(minutes=26))
+    assert health._worker()[0] is False
+    restart_window.note_drain()
+    assert health._worker()[0] is True
+    Heartbeat.objects.filter(name="worker").update(at=timezone.now() - timedelta(minutes=45))
+    assert health._worker()[0] is False
+
+
 def test_the_server_is_told_how_long_to_wait(capsys):
     from django.core.management import call_command
 
@@ -512,6 +581,17 @@ def test_a_worker_that_does_not_run_or_start_is_handled(tmp_path):
     assert _lib(tmp_path, "resume_worker", "true") == ""  # never on a half-restored database
 
 
+def test_the_agent_leaves_a_worker_alone_while_its_script_is_at_it(tmp_path):
+    marker = tmp_path / "drained"
+    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    marker.write_text(f"{os.getpid()} {boot}\n")
+    assert _lib(tmp_path, "resume_left_worker", "true") == "" and marker.exists()
+    marker.write_text(f"{os.getpid()} 0-0\n")  # the server restarted since
+    assert "start worker" in _lib(tmp_path, "resume_left_worker", "true")
+    marker.touch()  # one left empty
+    assert "start worker" in _lib(tmp_path, "resume_left_worker", "true")
+
+
 def test_every_restart_of_the_server_side_waits_for_the_jobs():
     restart, start, reboot, updates, agent = (
         (POC / f"{name}.sh").read_text()
@@ -524,10 +604,15 @@ def test_every_restart_of_the_server_side_waits_for_the_jobs():
         )
     )
     assert restart.index("\ndrain_worker\n") < restart.index("restart web worker")
+    assert start.index("  drain_worker\n") < start.index('"${COMPOSE[@]}" down')
+    for name in ("server-secrets", "make-production", "set-portal-address", "set-smtp2go"):
+        text = (POC / f"{name}.sh").read_text()
+        assert text.index("  drain_worker") < text.index("web worker") < text.index("resume_worker")
     assert start.index("\ndrain_worker\n") < start.index('"${COMPOSE[@]}" up -d --remove-orphans')
+    assert reboot.index("    drain_worker\n") < reboot.rindex('while [ -n "$(busy)" ]')
     assert reboot.index("    drain_worker\n") < reboot.index("exec systemctl reboot")
     assert updates.index("|| drain_worker") < updates.index("--only-upgrade")
-    assert agent.index("flock -n 9") < agent.index("\nresume_worker || true\n")
+    assert agent.index("flock -n 9") < agent.index("\nresume_left_worker || true\n")
     assert "stop_grace_period: 2m" in Path("docker-compose.yml").read_text()
 
 
@@ -575,10 +660,18 @@ def test_the_weekly_server_update_moves_to_the_window_once(tmp_path):
     assert "01:00:00" in (tmp_path / "t.timer.d" / "window.conf").read_text()
 
 
-def test_the_agent_reads_the_window_as_the_portal_saved_it(admin):
-    restart_window.save(admin, **_window(start=T(23, 15), end=T(0, 15), software_day=2))
-    agent = (POC / "portal-agent.sh").read_text()
-    sql = agent[agent.index("SELECT (ARRAY['Mon'") : agent.index("AND zone <> '';") + 15]
+@pytest.mark.parametrize(
+    ("start", "end", "said"),
+    [(T(1, 0), T(2, 0), "Sun 01:30"), (T(23, 45), T(0, 45), "Mon 00:15")],
+    ids=["same night", "over midnight"],
+)
+def test_the_agent_reads_the_middle_of_the_window(start, end, said):
+    RestartWindow.objects.create(
+        pk=1, start_at=start, end_at=end, software_day=6, zone="America/New_York"
+    )
+    assert restart_window.current().middle == T(int(said[4:6]), int(said[7:]))
+    script = (POC / "portal-agent.sh").read_text()
+    query = script.split('WINDOW="$(', 1)[1].split("\n", 1)[1].split("\nSQL", 1)[0]
     with connection.cursor() as cur:
-        cur.execute(sql.replace("%", "%%"))
-        assert cur.fetchone()[0] == "Wed 23:15 America/New_York"
+        cur.execute(query.replace("%", "%%"), [])
+        assert cur.fetchone()[0] == f"{said} America/New_York"

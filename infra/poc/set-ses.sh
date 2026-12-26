@@ -36,7 +36,9 @@ KEYS=(EMAIL_PROVIDER SES_REGION SES_ACCESS_KEY_ID SES_SECRET_ACCESS_KEY SES_CONF
 
 restart() {
   keep_running_version
+  drain_worker  # the jobs that are running finish first (D-JOB-TIMES)
   "${COMPOSE[@]}" up -d --wait --wait-timeout 180 web worker >/dev/null
+  resume_worker || true
 }
 
 if [ "${1:-}" = "--off" ]; then

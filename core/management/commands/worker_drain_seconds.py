@@ -12,4 +12,5 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         from core import restart_window
 
+        restart_window.note_drain()
         self.stdout.write(str(restart_window.drain_seconds()))

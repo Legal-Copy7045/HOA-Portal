@@ -5805,8 +5805,8 @@ Owner: "Can we have a feature that allows the sysadmin to set the restart window
 - *A new time counts from the next day*. A change during the day could otherwise give a day two runs or none.
 - *The restart window* (1:00 to 2:00 AM to start with; no job had a time in that hour) replaces the fixed 4:00 AM of Install tonight, which had jobs all around it. The portal refuses a job, the backup or a window that would put one in the other.
 - *A restart when it is needed* is off until a sysadmin turns it on: before, the server never restarted itself. On, it happens once a night at most, only when nobody is using the portal.
-- *Any restart waits for running jobs*, up to 20 minutes. Before, the worker had ten seconds, so a restart at the wrong moment cut a job off, and Failed work had to repair it.
-- *The weekly update of the server's own software* moves from Sunday 04:30 on the server's clock (Saturday night here) to the start of the window. A week in which the server was off then is skipped, not made up for in the daytime.
+- *Any restart waits for running jobs*, up to 20 minutes, key changes and address changes on the server included. Before, the worker had ten seconds, so a restart at the wrong moment cut a job off, and Failed work had to repair it.
+- *The weekly update of the server's own software* moves from Sunday 04:30 on the server's clock (Saturday night here) to the middle of the window: restarts begin with the window, and one would cut it off. A week in which the server was off then is skipped, not made up for in the daytime.
 
 **Trade-offs, accepted**: a restart asked for now can take up to 20 minutes longer when a long job runs; one that runs longer than that is cut, and Failed work runs it again. Jobs that run every few minutes have no time to set. Times on the test portal and the live portal are separate settings (Compare portals shows them).
 

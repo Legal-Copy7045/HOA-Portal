@@ -20,11 +20,11 @@ import datetime
 import logging
 from dataclasses import dataclass
 
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
 from core import job_health, policy
-from core.models import HostTask, RestartWindow
+from core.models import Heartbeat, HostTask, RestartWindow
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +35,7 @@ DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
 # How long a restart waits for running jobs. One that has hung is not waited for.
 DRAIN_MOST = 1200
 DRAIN_IDLE = 30
+DRAIN_BEAT = "worker_drain"
 
 Kind, State = HostTask.Kind, HostTask.State
 
@@ -54,6 +55,13 @@ class Window:
 
     def covers(self, at: datetime.time) -> bool:
         return (_minute(at) - _minute(self.start)) % 1440 < self.minutes
+
+    @property
+    def middle(self) -> datetime.time:
+        """When the server's own weekly update starts: after the restarts, which begin with
+        the window, so neither cuts the other off."""
+        at = (_minute(self.start) + self.minutes // 2) % 1440
+        return datetime.time(at // 60, at % 60)
 
     @property
     def words(self) -> str:
@@ -114,7 +122,7 @@ def start_label() -> str:
 
 def _in_the_way(window: Window) -> list[str]:
     """The jobs that run inside ``window``, with their times."""
-    from core import job_times
+    from core import dr_test, job_times
     from core.models import BackupSchedule
 
     # Today's times and the ones that count from tomorrow.
@@ -127,7 +135,18 @@ def _in_the_way(window: Window) -> list[str]:
     backup = BackupSchedule.objects.filter(pk=1).first() or BackupSchedule()
     if backup.mode == BackupSchedule.Mode.DAILY and window.covers(backup.run_at):
         found[(_minute(backup.run_at), "")] = f"The backup ({job_times.clock(backup.run_at)})"
+    if dr_test.enabled() and window.covers(datetime.time(dr_test.START_HOUR)):
+        at = datetime.time(dr_test.START_HOUR)
+        found[(_minute(at), "")] = f"The quarterly recovery test ({job_times.clock(at)})"
     return [found[key] for key in sorted(found)]
+
+
+def _move_waiting(now=None) -> int:
+    """Restarts that wait for a window start in the next one: after the window was changed,
+    and when one went by while the server or its agent was off (never in the daytime)."""
+    return HostTask.objects.filter(pk__in=[task.pk for task in scheduled()]).update(
+        run_after=next_start(now)
+    )
 
 
 def save(
@@ -163,6 +182,7 @@ def save(
         saved.zone = site_time.name()
         saved.updated_by, saved.updated_at = actor, timezone.now()
         saved.save()
+        _move_waiting()
         record_event(
             "system.restart_window_saved",
             actor=actor,
@@ -218,6 +238,12 @@ def drain_seconds(now=None) -> int:
     return DRAIN_MOST if running_words(now) else DRAIN_IDLE
 
 
+def note_drain() -> None:
+    """The worker is about to be stopped after its jobs: until it is back, its silence is no
+    fault (core.health)."""
+    Heartbeat.objects.update_or_create(name=DRAIN_BEAT, defaults={"at": timezone.now()})
+
+
 # --- When a restart is needed ---------------------------------------------------------------
 
 
@@ -267,8 +293,7 @@ def _someone_active(now) -> bool:
 
 def run_if_needed(now=None) -> str:
     """Worker, every five minutes: ask for the restart that is needed, in the window. Returns
-    the kind asked for, or ""."""
-    from audit.services import record_event
+    the kind asked for, or "". A restart whose window went by moves to the next one."""
     from core import host_tasks
     from core.models import UpdateStatus
 
@@ -276,6 +301,8 @@ def run_if_needed(now=None) -> str:
     saved = row()
     local = timezone.localtime(now)
     window = Window(saved.start_at, saved.end_at)
+    if not window.covers(local.time()) and any(t.run_after <= now for t in scheduled()):
+        _move_waiting(now)
     if not saved.when_needed or not window.covers(local.time()):
         return ""
     left = window.minutes - (_minute(local.time()) - _minute(window.start)) % 1440
@@ -292,6 +319,15 @@ def run_if_needed(now=None) -> str:
     need = needed(now)
     if need is None or _someone_active(now):
         return ""
+    try:
+        return _ask(need, now)
+    except IntegrityError:  # another server task was asked for in the same moment
+        return ""
+
+
+def _ask(need: Need, now) -> str:
+    from audit.services import record_event
+
     with transaction.atomic():
         saved = _locked_row()
         if saved.last_auto_at and now - saved.last_auto_at < datetime.timedelta(hours=20):

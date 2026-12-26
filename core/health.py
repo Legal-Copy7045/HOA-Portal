@@ -62,6 +62,11 @@ def _worker():
         return False, "The background worker has not reported yet"
     age = timezone.now() - beat.at
     minutes = int(age.total_seconds() // 60)
+    draining = Heartbeat.objects.filter(
+        name="worker_drain", at__gte=timezone.now() - datetime.timedelta(minutes=30)
+    ).exists()
+    if draining and minutes <= 2 * WORKER_STALE_MINUTES:
+        return True, f"Last report {minutes} min ago: a restart lets its jobs finish"
     if age > datetime.timedelta(minutes=WORKER_STALE_MINUTES):
         return False, f"No report from the background worker for {minutes} minutes"
     return True, f"Last report {minutes} min ago"

@@ -90,7 +90,9 @@ env_update .env DJANGO_ALLOWED_HOSTS "$ALLOWED" DJANGO_CSRF_TRUSTED_ORIGINS "$OR
 recreate() {
   echo "==> Recreating the web server and the worker so they read the new settings"
   keep_running_version
+  drain_worker  # the jobs that are running finish first (D-JOB-TIMES)
   "${COMPOSE[@]}" up -d --no-deps --force-recreate web worker || return 1
+  resume_worker || true
   cloudflared_edge_only
   egress_firewall_refresh   # web was recreated (D101)
 }

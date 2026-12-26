@@ -447,6 +447,8 @@ def request_task(
         metadata["attach_requester"] = attach_requester
     if backup:
         metadata["backup"] = backup
+    if run_after is not None:
+        metadata["when"] = "restart window"
     record_event("system.task_requested", actor=actor, request=request, metadata=metadata)
     if kind == Kind.RESTORE_BACKUP:
         from core import task_mail

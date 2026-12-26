@@ -1,0 +1,219 @@
+{
+ "branch": "claude/project-thread-prs538",
+ "reviewed_commit": "742c70a574f8b8f2160677c0b38bcd5af9818aa9",
+ "reviewed_at": "2026-12-26 19:37 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "The same-morning check does not post a missed charge when it runs within 30 minutes of the posting time",
+   "file": "ledger/services.py",
+   "line": 568,
+   "outcome": "fixed",
+   "note": "fixed in this release, with a test where it can have one"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A job set between 1:00 and 1:59 AM runs twice on the night clocks go back",
+   "file": "core/job_times.py",
+   "line": 49,
+   "outcome": "fixed",
+   "note": "fixed in this release, with a test where it can have one"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "Moving the bank feed more than about 4 hours earlier skips the next day's sync",
+   "file": "ledger/bankfeeds/feed.py",
+   "line": 602,
+   "outcome": "fixed",
+   "note": "fixed in this release, with a test where it can have one"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "The Owners told line still uses the written-out 7:17 AM",
+   "file": "governance/resolution_summary.py",
+   "line": 51,
+   "outcome": "fixed",
+   "note": "fixed in this release, with a test where it can have one"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "A second change of the posting time rewrites when this month's run was",
+   "file": "ledger/go_live.py",
+   "line": 369,
+   "outcome": "catch-up",
+   "note": "needs two changes of the posting time and turning automatic posting on, all in one month",
+   "issue": "#793"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "The monthly charge shows Not run yet from two weeks after each run",
+   "file": "core/job_times.py",
+   "line": 361,
+   "outcome": "fixed",
+   "note": "fixed in this release, with a test where it can have one"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "low",
+   "title": "Install a preview can hit its 28-minute limit because of the new wait",
+   "file": "infra/poc/start-portal.sh",
+   "line": 140,
+   "outcome": "fixed",
+   "note": "fixed in this release, with a test where it can have one"
+  },
+  {
+   "id": "BUG-008",
+   "severity": "low",
+   "title": "The server agent clears the drain marker during a restart run by hand",
+   "file": "infra/poc/portal-agent.sh",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "fixed in this release, with a test where it can have one"
+  },
+  {
+   "id": "BUG-009",
+   "severity": "low",
+   "title": "Several restarts still cut a running job, against the rule that any restart waits",
+   "file": "infra/poc/start-portal.sh",
+   "line": 133,
+   "outcome": "fixed",
+   "note": "fixed in this release, with a test where it can have one"
+  },
+  {
+   "id": "BUG-010",
+   "severity": "low",
+   "title": "A portal restart set for the window can run in the daytime",
+   "file": "core/host_tasks.py",
+   "line": 436,
+   "outcome": "fixed",
+   "note": "fixed in this release, with a test where it can have one"
+  },
+  {
+   "id": "BUG-011",
+   "severity": "low",
+   "title": "The weekly software update and restarts now start at the same minute",
+   "file": "infra/poc/host-updates.sh",
+   "line": 437,
+   "outcome": "fixed",
+   "note": "fixed in this release, with a test where it can have one"
+  },
+  {
+   "id": "BUG-012",
+   "severity": "low",
+   "title": "A long drain raises false alarms and outdated words",
+   "file": "core/restart_window.py",
+   "line": 38,
+   "outcome": "catch-up",
+   "note": "worker check and wording fixed; the outside ping and the agent's state during a long wait are left",
+   "issue": "#793"
+  },
+  {
+   "id": "BUG-013",
+   "severity": "low",
+   "title": "An automatic restart is shown as asked by a login not in this data",
+   "file": "templates/core/system_restart.html",
+   "line": 16,
+   "outcome": "fixed",
+   "note": "fixed in this release, with a test where it can have one"
+  },
+  {
+   "id": "BUG-014",
+   "severity": "low",
+   "title": "An automatic restart that meets another request ends as a failed job",
+   "file": "core/restart_window.py",
+   "line": 299,
+   "outcome": "fixed",
+   "note": "fixed in this release, with a test where it can have one"
+  },
+  {
+   "id": "BUG-015",
+   "severity": "low",
+   "title": "The quarterly recovery test is left out of the page and of the window's check",
+   "file": "core/restart_window.py",
+   "line": 115,
+   "outcome": "fixed",
+   "note": "fixed in this release, with a test where it can have one"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Moving the file store can run out of its time limit while the restart waits for running jobs",
+   "file": "infra/poc/file-store-move.sh",
+   "line": 57,
+   "outcome": "fixed",
+   "note": "fixed in this release"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "The web-to-server boundary claim does not name the new row the agent acts on",
+   "file": "infra/poc/portal-agent.sh",
+   "line": 174,
+   "outcome": "fixed",
+   "note": "fixed in this release"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "A start run by hand can lose the marker that brings the background worker back",
+   "file": "infra/poc/lib.sh",
+   "line": 1531,
+   "outcome": "fixed",
+   "note": "fixed in this release"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Restart of the server can cut off a backup, restore or update that began while the worker drained",
+   "file": "infra/poc/reboot-server.sh",
+   "line": 80,
+   "outcome": "fixed",
+   "note": "fixed in this release"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The agent can use up the worker-drained marker while a hand-run start is still draining, so a failed start leaves the worker stopped",
+   "file": "infra/poc/portal-agent.sh",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "fixed in this release"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "Moving the file store can now run out of time while its restart waits for jobs",
+   "file": "infra/poc/host-tasks.sh",
+   "line": 133,
+   "outcome": "fixed",
+   "note": "fixed in this release"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "A restart set for the window has no end time: it runs whenever the agent next can",
+   "file": "infra/poc/host-tasks.sh",
+   "line": 656,
+   "outcome": "fixed",
+   "note": "fixed in this release"
+  },
+  {
+   "id": "EXP-005",
+   "severity": "info",
+   "title": "The audit log does not say that a restart was set for the window",
+   "file": "core/host_tasks.py",
+   "line": 444,
+   "outcome": "fixed",
+   "note": "fixed in this release"
+  }
+ ]
+}

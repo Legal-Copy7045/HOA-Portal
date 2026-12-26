@@ -55,6 +55,7 @@ class Job:
     earliest: datetime.time = FIRST
     latest: datetime.time = LAST
     after: tuple[str, ...] = ()  # jobs that must run earlier the same day
+    gap: int = 1  # by at least this many minutes
     why: str = ""  # why the limits, when they are not the day's own
 
 
@@ -85,8 +86,11 @@ JOBS: dict[str, Job] = {
     ),
     "monthly_assessments_check": Job(
         "money",
+        # ledger.services.auto_post_deadline: before it the check calls nothing missed.
+        earliest=_t("6:00"),
         latest=_t("12:00"),
         after=("monthly_assessments",),
+        gap=30,
         why="A charge that did not post is posted by this check the same morning.",
     ),
     "special_assessments": _early(
@@ -272,17 +276,25 @@ def daily_minutes(times: dict[str, datetime.time]) -> list[tuple[int, str]]:
 # --- Changing a time ------------------------------------------------------------------------
 
 
+def _between(first: datetime.time, then: datetime.time) -> int:
+    return (then.hour - first.hour) * 60 + then.minute - first.minute
+
+
+def _by(job: Job) -> str:
+    return f" by {job.gap} minutes or more" if job.gap > 1 else ""
+
+
 def _order_problem(name: str, at: datetime.time, times: dict[str, datetime.time]) -> str:
     for first in JOBS[name].after:
-        if times[first] >= at:
+        if _between(times[first], at) < JOBS[name].gap:
             return (
-                f"“{job_health.what(first)}” has to run first, and it runs at "
+                f"“{job_health.what(first)}” has to run first{_by(JOBS[name])}, and it runs at "
                 f"{clock(times[first])}. Pick a later time, or move that one first."
             )
     for later, job in JOBS.items():
-        if name in job.after and times[later] <= at:
+        if name in job.after and _between(at, times[later]) < job.gap:
             return (
-                f"“{job_health.what(later)}” has to run after this, and it runs at "
+                f"“{job_health.what(later)}” has to run after this{_by(job)}, and it runs at "
                 f"{clock(times[later])}. Pick an earlier time, or move that one first."
             )
     return ""
@@ -301,6 +313,11 @@ def save(actor, name: str, run_at: datetime.time, *, request=None) -> JobTime:
     if not job.earliest <= run_at <= job.latest:
         raise TimeRefused(
             f"Pick a time from {clock(job.earliest)} to {clock(job.latest)}. {job.why}".strip()
+        )
+    if run_at.hour == 1:
+        raise TimeRefused(
+            "Pick a time before 1:00 AM or from 2:00 AM on. When the clocks go back in the "
+            "fall, that hour comes twice, and the job would run twice."
         )
     with transaction.atomic():
         window = restart_window.locked()  # one change of times or window at a time
@@ -354,17 +371,27 @@ class Row:
 
 
 def _last_runs() -> dict[str, datetime.datetime]:
+    """The scheduler's own list while it keeps the job (two weeks; a time schedule.apply only
+    marked has no job), then the days written down for good (audit.WorkerDay)."""
     from django.db import connection
+    from django.db.models import Max
 
+    from audit.models import WorkerDay
+
+    days = WorkerDay.objects.filter(first_at__isnull=False).values_list("task")
+    out = {job_health.short_name(task): at for task, at in days.annotate(Max("first_at"))}
     with connection.cursor() as cur:
         cur.execute(
             "SELECT task_name, max(defer_timestamp) FROM procrastinate_periodic_defers "
             "WHERE job_id IS NOT NULL GROUP BY task_name"
         )
-        return {
-            job_health.short_name(task): datetime.datetime.fromtimestamp(stamp, datetime.UTC)
-            for task, stamp in cur.fetchall()
-        }
+        for task, stamp in cur.fetchall():
+            name, at = (
+                job_health.short_name(task),
+                datetime.datetime.fromtimestamp(stamp, datetime.UTC),
+            )
+            out[name] = max(at, out.get(name, at))
+    return out
 
 
 def _next_run(cron: str, now: datetime.datetime) -> datetime.datetime:

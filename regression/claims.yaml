@@ -126,7 +126,7 @@
   where: [CLAUDE.md, docs/claude/authorization.md]
   code: ["core/policy.py", "core/urls.py", "*/management/commands/breakglass_*.py", "core/settings/production.py"]
 - id: CLM-032
-  claim: The web app never gets access to the VM - it only inserts a server-task or update-request row; the agent maps it to a fixed command and writes back through psql variables; updates install only release tags (or the one ALLOW_BRANCH).
+  claim: The web app never gets access to the VM - it only inserts a server-task or update-request row, or saves the restart window, whose day, time and zone the agent checks before it sets the weekly update timer; the agent maps a task to a fixed command and writes back through psql variables; updates install only release tags (or the one ALLOW_BRANCH).
   where: [docs/claude/deployment.md, docs/decisions.md D25 D36 D90]
   code: ["core/host_tasks.py", "infra/poc/portal-agent.sh", "infra/poc/host-tasks.sh", "infra/poc/update-portal.sh", "infra/poc/lib.sh"]
 - id: CLM-033

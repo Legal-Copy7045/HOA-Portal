@@ -424,8 +424,8 @@ Ubuntu installs its security updates every day (unattended-upgrades,
 `harden-host.sh`) and never reboots on its own; System administration says
 when a restart is waiting. Docker Engine, Compose, containerd, Buildx and
 Falco come from their own package sources, which those updates do not cover:
-`infra/poc/host-updates.sh run` updates them once a week at the start of the
-restart window set on Scheduled jobs and restarts (Sunday 1:00 AM community time unless
+`infra/poc/host-updates.sh run` updates them once a week halfway through the
+restart window set on Scheduled jobs and restarts (Sunday 1:30 AM community time unless
 changed; timer `hoa-host-updates.timer`, installed by `start-portal.sh`, its time kept by
 the agent). It
 waits for the server agent's lock, does nothing while the portal is

@@ -47,7 +47,9 @@ trap 'finish_env' EXIT
 # hidden by the next lines' success and the rollback never ran.
 recreate_app() {
   keep_running_version
+  drain_worker  # the jobs that are running finish first (D-JOB-TIMES)
   "${COMPOSE[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 240 web worker || return 1
+  resume_worker || true
   cloudflared_edge_only
   egress_firewall_refresh
 }

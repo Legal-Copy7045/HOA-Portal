@@ -3619,6 +3619,7 @@ _SPECS = [
         "dataset",
         "attach_requester",
         "backup",
+        "when",
         "waits_for_board",
         "reason_chars",  # 0.88.0: a typed reason's length only, never its text
     ),

@@ -32,8 +32,8 @@ exec 9>/run/hoa-portal-agent.lock
 flock -n 9 || exit 0  # a previous run (e.g. an update) is still going
 
 # D-JOB-TIMES: a worker stopped for a restart that did not get to start it again (the server's
-# own restart, a failure). No restart is under way now: each holds this lock.
-resume_worker || true
+# own restart, a failure). A script still at it, started by hand, is left alone.
+resume_left_worker || true
 
 # D-TUNNEL-GUARD, D-UPDATES: watch the pinned service images (the tunnel
 # connector first) before anything that needs the database, so a stuck or
@@ -166,12 +166,16 @@ if [ -n "$(dpkg-query -W -f='${Version}' docker-ce 2>/dev/null || true)" ] \
    && ! systemctl is-enabled --quiet hoa-host-updates.timer 2>/dev/null; then
   bash "$APP_DIR/infra/poc/host-updates.sh" install-timer >>"$LOG" 2>&1 || true
 fi
-# At the start of the restart window (D-JOB-TIMES). Tolerant of a database without the table;
+# Halfway through the restart window (D-JOB-TIMES): restarts begin with it, and one would cut
+# the update off. A window over midnight can put that on the next day. Tolerant of a database without the table;
 # host-updates.sh checks each value again.
 WINDOW="$(psql_run 2>/dev/null <<'SQL' || true
-SELECT (ARRAY['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])[software_day + 1]
-       || ' ' || to_char(start_at, 'HH24:MI') || ' ' || zone
-  FROM core_restartwindow WHERE id = 1 AND zone <> '';
+SELECT (ARRAY['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])
+         [(software_day + CASE WHEN middle < start_at THEN 1 ELSE 0 END) % 7 + 1]
+       || ' ' || to_char(middle, 'HH24:MI') || ' ' || zone
+  FROM (SELECT *, start_at + make_interval(mins =>
+                 (((extract(epoch FROM end_at - start_at) / 60)::int + 1440) % 1440) / 2) AS middle
+          FROM core_restartwindow WHERE id = 1 AND zone <> '') w;
 SQL
 )"
 if [ -n "$WINDOW" ]; then

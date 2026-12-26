@@ -28,8 +28,8 @@ One page lists every scheduled job and when it runs, and a sysadmin can change t
 ### Changed
 
 - Install tonight and Restart the server start at the beginning of the restart window instead of 4:00 AM.
-- The weekly update of the server's own software runs at the start of the restart window, on the night chosen there, instead of early on Sunday by the server's clock.
-- Every restart first waits up to 20 minutes for the background jobs that are running.
+- The weekly update of the server's own software runs halfway through the restart window, on the night chosen there, instead of early on Sunday by the server's clock.
+- Every restart, update and key change first waits up to 20 minutes for the background jobs that are running.
 
 ### Removed
 
