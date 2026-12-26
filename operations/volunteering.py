@@ -685,6 +685,14 @@ def my_turns(user) -> list[VolunteerTurn]:
     )
 
 
+def answer_until(swap) -> datetime.datetime:
+    """Until when a swap can be accepted: the request's own end, or earlier when
+    the turn of the person asked comes first."""
+    if swap.target_turn_id is None:
+        return swap.ends_at
+    return min(swap.ends_at, swap_until(swap.target_turn, swap.turn.activity))
+
+
 def swaps_waiting_for(user) -> list[VolunteerSwap]:
     """Trade requests waiting for ``user``'s answer."""
     pid = person_id(user)
@@ -696,8 +704,7 @@ def swaps_waiting_for(user) -> list[VolunteerSwap]:
         .select_related("turn", "target_turn", "asker", "turn__activity")
     )
     for s in swaps:
-        # Accepting also closes when this person's own turn is near.
-        s.answer_by = min(s.ends_at, swap_until(s.target_turn, s.turn.activity))
+        s.answer_by = answer_until(s)
     return swaps
 
 
@@ -1583,6 +1590,11 @@ def _when(turn) -> str:
     return f"{a:%b} {a.day} to {b:%b} {b.day}"
 
 
+def _moment(at) -> str:
+    at = timezone.localtime(at)
+    return f"{at:%a} {at:%b} {at.day}, {at:%-I:%M %p}"
+
+
 def _send(emails, subject, body, url, buttons=None, *, time_bound=False):
     from comms.notify import send_update
     from core.site_name import short_name as site
@@ -1649,7 +1661,7 @@ def _tell_swap_asked(swap) -> None:
         _emails_of([swap.target_person_id]),
         "A neighbor asks to swap turns",
         f"A neighbor asks to swap their {_when(swap.turn)} for your {_when(swap.target_turn)}. "
-        "Nothing changes unless you accept.",
+        f"Accept by {_moment(answer_until(swap))}. Nothing changes unless you do.",
         url,
         {url: "Answer the request"},
     )

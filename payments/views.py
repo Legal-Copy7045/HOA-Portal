@@ -181,6 +181,7 @@ def pay_saved_bank(request, lot_id):
                     "unticked": request.POST.get("confirm") == "1",
                     "test_mode": not config().livemode,
                     "back_url": hub.option_url(lot.pk, hub.PAY),
+                    "anchor": hub.anchor(lot.pk),
                 },
             )
         checkout = saved_bank.start(

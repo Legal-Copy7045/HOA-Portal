@@ -1815,7 +1815,7 @@ def _clock_words(req: ArcRequest, stage: str) -> str:
     day = req.review_due_on
     return (
         f" Decide it by {day:%B} {day.day}, {day.year}: with no decision by then the request "
-        "is approved automatically."
+        "is approved automatically (pending any township permit)."
     )
 
 

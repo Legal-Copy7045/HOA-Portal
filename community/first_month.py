@@ -19,6 +19,7 @@ from django.utils import timezone
 from community import checklist
 from community.models import Office
 from core import features, policy
+from core.scoping import system_access
 
 BOARD, ARC = "board", "arc"
 DASHBOARD_DAYS = 45  # the dashboard's line, counted from the day the office began
@@ -342,6 +343,33 @@ def lists(user, request=None) -> list[FirstMonth]:
     return out
 
 
+def _carried_on(user, began: datetime.date) -> bool:
+    """Whether everything they began on ``began`` they had held until then: another
+    term, or the same office again, is no first month. A new office is one."""
+    from community.models import BoardSeat, OfficeHolding
+
+    person_id = policy.roles_for(user).person_id
+    until = began - datetime.timedelta(days=1)
+    with system_access("first month: did they serve until this term"):
+        seats = list(
+            BoardSeat.objects.filter(person_id=person_id).values_list("term_start", "ended_on")
+        )
+        held = list(
+            OfficeHolding.objects.filter(person_id=person_id).values_list(
+                "office", "start_date", "end_date"
+            )
+        )
+    begun = [("seat", *row) for row in seats] + held
+    new = [what for what, start, _end in begun if start == began]
+    return bool(new) and all(
+        any(
+            other == what and start < began and end is not None and end >= until
+            for other, start, end in begun
+        )
+        for what in new
+    )
+
+
 def dashboard_line(user, request=None) -> dict | None:
     """One line on the dashboard while the office is new: its title, how far along, the page."""
     from community.models import HelpMark
@@ -354,7 +382,7 @@ def dashboard_line(user, request=None) -> dict | None:
     if began is None or timezone.localdate() - began > datetime.timedelta(days=DASHBOARD_DAYS):
         return None
     found = lists(user, request)
-    if not found:
+    if not found or _carried_on(user, began):
         return None
     return {
         "title": found[0].title if len(found) == 1 else "Your first month in your new roles",

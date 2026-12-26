@@ -497,7 +497,8 @@ def volunteer_swap(request, pk):
     activity = swap.turn.activity
     pid = svc.person_id(user)
     board_side = svc.sees_board_side(user, activity)
-    live = swap.state == SwapState.WAITING and timezone.now() < swap.ends_at
+    now, until = timezone.now(), svc.answer_until(swap)
+    live = swap.state == SwapState.WAITING and now < swap.ends_at
     return render(
         request,
         "operations/volunteering/swap.html",
@@ -518,6 +519,8 @@ def volunteer_swap(request, pk):
             "is_asker": swap.asker_id == pid,
             "is_asked": swap.target_person_id is not None and swap.target_person_id == pid,
             "live": live,
+            "until": until,
+            "too_late": live and now >= until,
             "sign_up_open": activity.state == ActivityState.OPEN,
             "can_take_offer": live
             and activity.state == ActivityState.OPEN
