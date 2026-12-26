@@ -23,7 +23,7 @@ from django.templatetags.static import static
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from comms import push, sms
+from comms import drafts, push, sms
 from comms.models import UrgentNotice
 from core import features, policy
 
@@ -323,8 +323,25 @@ class UrgentNoticeForm(forms.Form):
 def urgent_notice(request):
     if not policy.can(request.user, "sms.send_urgent"):
         raise PermissionDenied
-    form = UrgentNoticeForm(request.POST or None, asks_again="again" in request.POST)
-    if request.method == "POST" and form.is_valid():
+    draft = drafts.find(
+        request.user, drafts.URGENT_TEXT, (request.POST or request.GET).get("draft")
+    )
+    form = UrgentNoticeForm(
+        request.POST or None,
+        asks_again="again" in request.POST,
+        initial=draft.data if draft else None,
+    )
+    if request.method == "GET" and draft is not None:
+        from comms.views import _say_what_is_gone
+
+        _say_what_is_gone(request, form, draft)
+    if drafts.asked(request):
+        from comms.views import _save_draft
+
+        saved = _save_draft(request, drafts.URGENT_TEXT, "urgent_notice")
+        if saved is not None:
+            return saved
+    elif request.method == "POST" and form.is_valid():
         try:
             notice = sms.send_urgent_notice(
                 actor=request.user,
@@ -342,6 +359,7 @@ def urgent_notice(request):
         except sms.SmsError as exc:
             messages.error(request, str(exc))
         else:
+            drafts.done(request.user, drafts.URGENT_TEXT, named=request.POST.get("draft"))
             messages.success(
                 request,
                 f"Sending to {notice.recipients} "
@@ -356,6 +374,9 @@ def urgent_notice(request):
         "comms/urgent_notice.html",
         {
             "form": form,
+            "draft": draft,
+            "unsaved": request.method == "POST",  # refused: the words are only on this page
+            "drafts": drafts.mine(request.user, drafts.URGENT_TEXT),
             "opted_in": len(sms_recipients()),
             "can_send": sms.can_send(),
             "text_need": sms.setup_need(),

@@ -38,18 +38,22 @@
     </div>
   {% endif %}
   {% include "partials/thread_people.html" %}
-  {% if acc.post and reply_hint and not acc.post_internal %}<p class="small muted">{{ reply_hint }}</p>
+  {% load saved_replies %}
+  {% if acc.post and reply_hint and not acc.post_internal %}<p class="small muted">{{ reply_hint }}</p>{% include "comms/partials/draft_unposted.html" %}
   {% elif acc.post %}
-    {% load saved_replies %}{% saved_reply_box kind obj as sr %}{# 0.74.0: the board's saved replies, filled in and edited before Send; never sent by themselves. #}
+    {% saved_reply_box kind obj as sr %}{% draft_reply kind obj acc sr.body as dr %}{# 0.74.0: the board's saved replies, filled in and edited before Send; never sent by themselves. #}
     {% if sr.replies %}<details class="panel" data-testid="saved-replies"{% if sr.chosen %} open{% endif %}><summary>Use a saved reply</summary><div class="panel-body"><p class="tags-line">{% for r in sr.replies %}<a class="tag-badge" href="?saved_reply={{ r.pk }}&amp;for={{ kind }}-{{ obj.pk }}#thread-body-{{ obj.pk }}"{% if sr.chosen == r %} aria-current="true"{% endif %}>{{ r.title }}</a>{% endfor %}</p><p class="small muted">Its text goes into the message box below with the name and home filled in. Edit it, then press Send: nothing is sent until you do.</p></div></details>{% endif %}
-    <form method="post" action="{% url 'thread_post' kind obj.pk %}">{% csrf_token %}
+    {% if dr.fills %}{% include "comms/partials/draft_kept.html" with draft=dr.draft kind="reply" note="Your draft is in the box below." words=False %}
+    {% elif dr.note_only %}{% include "comms/partials/draft_kept.html" with draft=dr.draft kind="reply" note="Your draft of an internal note. You can't post internal notes here now." words=True %}
+    {% elif dr.draft %}{% include "comms/partials/draft_kept.html" with draft=dr.draft kind="reply" note="You also have a draft here. It stays when you send the saved reply." words=True %}{% endif %}
+    <form method="post" action="{% url 'thread_post' kind obj.pk %}">{% csrf_token %}{% if dr.fills %}<input type="hidden" name="draft" value="{% draft_ref dr.draft %}">{% endif %}
       {% if replying_to %}<p class="small" data-testid="replying-to">Replying to <strong>{{ replying_to }}</strong></p>{% endif %}
       <label for="thread-body-{{ obj.pk }}">Write a message</label>
-      <textarea id="thread-body-{{ obj.pk }}" name="body" rows="4" maxlength="5000" required>{{ sr.body }}</textarea>
-      {% if acc.post_internal %}<p><label><input type="checkbox" name="internal"> Internal note (board, manager and reviewers only; never sent to the owner)</label></p>{% endif %}
+      <textarea id="thread-body-{{ obj.pk }}" name="body" rows="4" maxlength="5000" required>{% if dr.fills %}{{ dr.draft.data.body }}{% else %}{{ sr.body }}{% endif %}</textarea>
+      {% if acc.post_internal %}<p><label><input type="checkbox" name="internal"{% if dr.fills and dr.draft.data.internal %} checked{% endif %}> Internal note (board, manager and reviewers only; never sent to the owner)</label></p>{% endif %}
       {% if acc.post_internal and board_voice %}<p class="small muted thread-voice">Your reply goes to the owner as <strong>{{ board_voice }}</strong>. Your name is kept with it and shown to the board side only.</p>{% endif %}
-      <div class="form-actions"><button type="submit">Send</button></div>
+      <div class="form-actions"><button type="submit">Send</button>{% if dr.fills or not dr.draft %}{% include "comms/partials/save_draft.html" %}{% endif %}</div>
     </form>
     {% if not acc.post_internal %}<p class="small muted">We'll email you a link when there's a reply.</p>{% endif %}
-  {% endif %}
+  {% else %}{% include "comms/partials/draft_unposted.html" %}{% endif %}
 </section>

@@ -3223,3 +3223,6 @@ class AfterCommitSendAttempt(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Attempt #{self.pk} ({'done' if self.done else 'failed'})"
+
+
+from comms.models_drafts import *  # noqa: E402,F403

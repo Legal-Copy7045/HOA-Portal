@@ -1,0 +1,4 @@
+{# D-DRAFTS: the reader's own drafts of one kind. Expects: drafts, kind, page (URL name), anchor. #}
+{% if drafts %}<section class="card" data-testid="drafts"><h2>Your drafts</h2><p class="small muted">Not sent, and seen only by you. Kept 60 days after you last save it.</p>
+  <ul class="list">{% for d in drafts %}<li><div class="grow"><a class="title" href="{% url page %}?draft={{ d.pk }}{% if anchor %}#{{ anchor }}{% endif %}">{{ d.label }}</a><div class="small muted">Saved {{ d.saved_at|date:"M j, g:i A" }}{% if draft.pk == d.pk %} · open below{% endif %}</div></div>
+    <form method="post" action="{% url 'draft_delete' kind d.pk %}" class="inline" data-confirm="Delete this draft? It can't be brought back.">{% csrf_token %}<button type="submit" class="secondary small">Delete</button></form></li>{% endfor %}</ul></section>{% endif %}
