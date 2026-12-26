@@ -1165,7 +1165,7 @@ def _tasks():
 
 def _job_changes():
     return (
-        (reverse("job_time", args=["late_fees"]), {"run_at": "12:30"}),
+        (reverse("job_time", args=["late_fees"]), {"run_at": "11:40"}),
         (reverse("restart_window"), {"start": "01:15", "end": "02:00", "software_day": "0"}),
     )
 
@@ -1186,7 +1186,7 @@ def test_the_sysadmin_moves_a_job_and_the_window_and_the_board_reads(world, as_,
         return
     assert codes == [302, 302]
     [moved] = effects.audit("system.job_time_saved")
-    assert (moved.metadata["job"], moved.metadata["to"]) == ("late_fees", "12:30")
+    assert (moved.metadata["job"], moved.metadata["to"]) == ("late_fees", "11:40")
     assert len(effects.audit("system.restart_window_saved")) == 1
     assert RestartWindow.objects.get().software_day == 0
 
