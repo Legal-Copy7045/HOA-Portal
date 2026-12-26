@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8wqof0",
- "reviewed_commit": "45bb961316d99ef07b0c352c44d2b75cb03eeb33",
- "reviewed_at": "2026-12-26 04:03 UTC",
+ "reviewed_commit": "428c80287470f12b539d54af25baee41d13ecf08",
+ "reviewed_at": "2026-12-26 10:25 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -62,6 +62,15 @@
    "line": 753,
    "outcome": "fixed",
    "note": "Only the days looked at are worked out."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "medium",
+   "title": "An upload or a change of affected homes takes the request's row before the lock an answer takes first, so two people saving at once can deadlock",
+   "file": "arc/services.py",
+   "line": 1363,
+   "outcome": "fixed",
+   "note": "They take the answers' lock first too (tested)."
   }
  ]
 }
