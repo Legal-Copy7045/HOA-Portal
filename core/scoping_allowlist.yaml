@@ -521,6 +521,8 @@
   "_current": {uses: 1, reason: "held mail: still current"}
   "_elsewhere": {uses: 1, reason: "the worker checks whether the same held notice reached the person at another address of theirs"}
   "_for_owners_now": {uses: 1, reason: "A held paper mailing being released by the worker: reads the homes' owners and accounts now to re-address a notice or leave out a sold home's letter (Aikido #18); writes only a new mailing"}
+  "_mailing": {uses: 1, reason: "held mail review (board only): the mailing a kept message is about, to say whether it is gone or closed; none of its words are shown"}
+  "_notice_ended": {uses: 1, reason: "held mail review (board only): whether the notice a kept message carries was withdrawn or canceled since (yes or no only)"}
   "_on_paper_instead": {uses: 1, reason: "the worker reads the released notice to queue its own paper copy, on the board's approval of it"}
   "_paper_for_the_others": {uses: 1, reason: "the worker reads the released notice to queue its own paper copy, on the board's approval of it"}
   "_person": {uses: 1, reason: "held mail: recipient"}
@@ -530,7 +532,7 @@
   "_role_words": {uses: 1, reason: "held mail review: roles"}
   "_settle": {uses: 1, reason: "SEC-002: clears the kept copy of a held message the board's release has settled"}
   "_sharing": {uses: 1, reason: "the worker finds who else uses a held message's address, to re-check whom it was for"}
-  "_source_changed": {uses: 3, reason: "held mail review: source"}
+  "_source_changed": {uses: 1, reason: "held mail review: source"}
   "_store": {uses: 2, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
   "decide": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
   "expire_old": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
