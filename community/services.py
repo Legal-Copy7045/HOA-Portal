@@ -441,21 +441,22 @@ def _welcome_after_sale(ownership: Ownership) -> None:
     from community import welcome_letter
 
     ownership.letter_failed = False
+    if not welcome_letter.after_sale_enabled():
+        return
+    with system_access("welcome after sale"):
+        person = Person.objects.select_related("user").get(pk=ownership.person_id)
+        lot = Lot.objects.get(pk=ownership.lot_id)
 
     def send():
         if not letter_after_sale(ownership):
             return
-        with system_access("welcome after sale"):
-            person = Person.objects.select_related("user").get(pk=ownership.person_id)
-            lot = Lot.objects.get(pk=ownership.lot_id)
         try:
             ownership.letter_failed = not welcome_letter.send_after_sale(person, lot)
         except Exception as exc:  # mail trouble never undoes the sale
             ownership.letter_failed = True
             logger.warning("welcome.after_sale_failed", extra={"exc_type": type(exc).__name__})
 
-    if welcome_letter.after_sale_enabled():
-        transaction.on_commit(send)
+    transaction.on_commit(send)
 
 
 def _open_turns_of_leavers() -> None:

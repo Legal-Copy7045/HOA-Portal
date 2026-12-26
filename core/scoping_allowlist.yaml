@@ -1003,7 +1003,7 @@
   "_sync_account_closing": {uses: 1, reason: "sets one account's closing date from its own ownerships, inside a change the board was authorized to make"}
   "_tell_change_requester": {uses: 1, reason: "account change: who asked"}
   "_transfer": {uses: 1, reason: "transfer_lot"}
-  "_welcome_after_sale.send": {uses: 1, reason: "system, after the transfer commits: the new owner and the home, for the welcome letter"}
+  "_welcome_after_sale": {uses: 1, reason: "welcome after sale"}
   "add_account_contact": {uses: 2, reason: "add account contact: lot; add account contact"}
   "add_contact_method": {uses: 1, reason: "add contact method"}
   "address_has_login": {uses: 1, reason: "yes or no: the address an email goes to has a login, for its footer"}
