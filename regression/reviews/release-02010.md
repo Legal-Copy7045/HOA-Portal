@@ -15,3 +15,9 @@ Diff-scoped security review (bugs, the line-level logic pass, claims, exposure) 
 - Lower charges keep the invoice's contract and due date; undoing one later still finds its invoice; part-paid invoices show their whole cost; a lowered tolerance counts at once.
 - A price a person set isn't undone by a charge for letters sent before it, and a lower tolerance doesn't ask about a learned price again.
 - The audit log says when the usual expense lines change.
+
+Two more looks at these fixes found 2 medium and 11 smaller points in them. The mediums (a bill of several mailings charged one by one, also when it is entered later than its charges, counted its difference twice) are fixed: such a charge waits for a board member and says which invoice to void.
+
+## Left
+
+- Low points: #786.

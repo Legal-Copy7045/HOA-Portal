@@ -264,7 +264,7 @@ def test_a_bill_of_two_mailings_charged_one_by_one_isnt_counted_twice(w, charged
     assert charge(116) == 0
     (waiting,) = use_charges.waiting()
     assert f"{row.invoice.number} already holds a difference" in waiting.why
-    services.INVOICE.apply(row.invoice, "void_approved", actor=w["board"], note="Charged singly")
+    services.INVOICE.apply(row.invoice, "void_approved", actor=w["board2"], note="Charged singly")
     assert use_charges.settle_waiting() == 1
 
 

@@ -178,12 +178,12 @@ def _corrects(bills) -> dict[int, list[int]]:
     return out
 
 
-def _twice(found: list[Bill], near: list[Bill]) -> Invoice | None:
+def _twice(found: list[Bill], bills: list[Bill]) -> Invoice | None:
     """An open invoice that already holds the difference of some of ``found``."""
     held = {b.invoice.pk for b in found}
-    for pk, ids in _corrects(near).items():
+    for pk, ids in _corrects(bills).items():
         if pk not in held and held & set(ids):
-            return next(b.invoice for b in near if b.invoice.pk == pk)
+            return next(b.invoice for b in bills if b.invoice.pk == pk)
     return None
 
 
@@ -271,10 +271,10 @@ def _look(line, st, names, bills: list[Bill], undone: set[int]) -> Waiting:
     part = [b.invoice.number for b in found.bills if b.remaining != b.invoice.amount_cents]
     if row.ready and part and row.cents < total:
         row.why = f"{part[0]} is part paid, so the portal can't lower it to what was charged."
-    if row.ready and total != row.cents and (other := _twice(found.bills, near)):
+    if row.ready and total != row.cents and (other := _twice(found.bills, bills)):
         row.why = (
-            f"{other.number} already holds a difference for these invoices. Void it, and this "
-            "charge settles with its own."
+            f"{other.number} already holds a difference for these invoices. Once a board member "
+            "voids it, this charge settles with its own."
         )
     if row.ready and not _carried(st, found.bills, abs(total - row.cents)):
         row.why = "The difference needs a board member's approval."
@@ -451,17 +451,9 @@ def _less(bills, cents, *, basis, request) -> dict[int, Invoice | None]:
             if old.amount_cents > off
             else None
         )
-        if out[old.pk] and old.contract:
-            _keep_period(old, out[old.pk])
+        if out[old.pk] and old.contract_period:  # its month under the contract stays used
+            Invoice.objects.filter(pk=out[old.pk].pk).update(contract_period=old.contract_period)
     return out
-
-
-def _keep_period(old: Invoice, new: Invoice) -> None:
-    """The invoice entered again uses the contract's month of the first one, not today's."""
-    period = old.contract_period or old.contract.period_for(old.invoice_date)
-    others = Invoice.objects.filter(contract=old.contract, contract_period=period)
-    if not others.exclude(pk=new.pk).exclude(state__in=["void", "rejected"]).exists():
-        Invoice.objects.filter(pk=new.pk).update(contract_period=period)
 
 
 def _settle(line, bills: list[Bill], *, basis: dict, actor, request=None) -> VendorCharge:

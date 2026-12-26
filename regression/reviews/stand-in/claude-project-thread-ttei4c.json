@@ -1,0 +1,419 @@
+{
+ "branch": "claude/project-thread-ttei4c",
+ "reviewed_commit": "fce688515105f35d0c58928ec555ac92769394dd",
+ "reviewed_at": "2026-12-26 09:50 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A charge settles under an approval that no longer carries it (conflict of interest, two-approval amounts)",
+   "file": "operations/use_charges.py",
+   "line": 491,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "A lower charge drops the invoice's contract, so contract spend is understated and its period can be pre-approved again",
+   "file": "operations/use_charges.py",
+   "line": 377,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A later charge takes the invoices of an earlier charge that waits for a person",
+   "file": "operations/use_charges.py",
+   "line": 273,
+   "outcome": "catch-up",
+   "issue": "#786"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "medium",
+   "title": "A send approves whatever the mailing came to, however far above the estimate shown",
+   "file": "operations/authorize.py",
+   "line": 117,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "medium",
+   "title": "A PostGrid bill's difference can be entered twice after a lower charge replaced its invoice",
+   "file": "comms/postgrid_trueup.py",
+   "line": 519,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "A resumed send miscounts pages, so PostGrid's letter price can be learned wrong",
+   "file": "comms/service_send.py",
+   "line": 414,
+   "outcome": "catch-up",
+   "issue": "#786"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "low",
+   "title": "A tolerance lowered while charges settle is ignored",
+   "file": "operations/use_charges.py",
+   "line": 494,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-008",
+   "severity": "low",
+   "title": "A send into an over-budget line is approved without the warning, reason or fresh check an approval needs",
+   "file": "operations/authorize.py",
+   "line": 33,
+   "outcome": "catch-up",
+   "issue": "#786"
+  },
+  {
+   "id": "BUG-009",
+   "severity": "low",
+   "title": "An authorized invoice whose vendor is approved later stays waiting when bank feeds or books are not used",
+   "file": "operations/use_charges.py",
+   "line": 485,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-010",
+   "severity": "info",
+   "title": "Registers signed before the update that contain top-ups show as changed since signing",
+   "file": "operations/register.py",
+   "line": 90,
+   "outcome": "fixed",
+   "note": "Said in the release notes"
+  },
+  {
+   "id": "BUG-011",
+   "severity": "info",
+   "title": "loosens can miss a one-cent widening of the tolerance",
+   "file": "operations/use_charges.py",
+   "line": 67,
+   "outcome": "catch-up",
+   "issue": "#786"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "An automatically settled charge's difference skips the two-approval amount and the interest check",
+   "file": "operations/use_charges.py",
+   "line": 327,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "A send approves a vendor's first bill without the second person the rule promises",
+   "file": "operations/authorize.py",
+   "line": 33,
+   "outcome": "not-real",
+   "note": "Kept on purpose: the owner decided that a board member's send authorizes its cost, and the portal works out the amount (D-SEND-AUTHORIZES)"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "A manager's typed PostGrid bill becomes an approved invoice with no board member",
+   "file": "comms/postgrid_trueup.py",
+   "line": 351,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "A send approves the actual cost with no limit against the estimate the sender saw",
+   "file": "operations/authorize.py",
+   "line": 125,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "Sending skips the fresh sign-in check and the first-bill rule that approving an invoice enforces",
+   "file": "operations/authorize.py",
+   "line": 33,
+   "outcome": "not-real",
+   "note": "Kept on purpose: the owner decided that a board member's send authorizes its cost, and the portal works out the amount (D-SEND-AUTHORIZES)"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "Whoever entered the invoices can accept the bank difference on them alone, and the voids tell nobody",
+   "file": "operations/use_charges.py",
+   "line": 504,
+   "outcome": "catch-up",
+   "issue": "#786"
+  },
+  {
+   "id": "EXP-005",
+   "severity": "low",
+   "title": "Automatic settlement and late vendor approval don't re-check who stands behind the approval",
+   "file": "operations/use_charges.py",
+   "line": 496,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-006",
+   "severity": "low",
+   "title": "New required column 'priced' has no database default, so the old worker fails to record a mailing while an update runs",
+   "file": "comms/migrations/0075_mail_prices.py",
+   "line": 22,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-007",
+   "severity": "info",
+   "title": "The audit log doesn't say that the usual expense lines changed",
+   "file": "comms/papermail.py",
+   "line": 190,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A sender's own step approves a vendor's first bill, which always needs a second person",
+   "file": "operations/authorize.py",
+   "line": 33,
+   "outcome": "not-real",
+   "note": "Kept on purpose: the owner decided that a board member's send authorizes its cost, and the portal works out the amount (D-SEND-AUTHORIZES)"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A PostGrid bill entered before its charge can have its difference booked twice",
+   "file": "operations/use_charges.py",
+   "line": 146,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The send authorizes whatever the mailing turns out to cost, not the estimate that was shown",
+   "file": "operations/authorize.py",
+   "line": 126,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "settle_waiting checks only that the approval stands, so a tolerance lowered meanwhile is ignored",
+   "file": "operations/use_charges.py",
+   "line": 494,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "After undoing a lower charge, its re-entered invoice is dated too late to be matched with that charge again",
+   "file": "operations/use_charges.py",
+   "line": 205,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A part-paid invoice settled by a charge is reported as costing only the last payment",
+   "file": "operations/use_charges.py",
+   "line": 574,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The correcting invoices lose the contract, so its cap and period are miscounted",
+   "file": "operations/use_charges.py",
+   "line": 386,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A charge for letters sent before a price change undoes the price a person just set",
+   "file": "comms/mail_prices.py",
+   "line": 267,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Lowering the tolerance asks again about a price already learned",
+   "file": "comms/mail_prices.py",
+   "line": 281,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Saving a price rule unchanged, or only its note, throws away the learned price",
+   "file": "comms/mail_prices.py",
+   "line": 73,
+   "outcome": "catch-up",
+   "issue": "#786"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A resumed send miscounts the pages PostGrid charges for",
+   "file": "comms/print_mail.py",
+   "line": 1303,
+   "outcome": "catch-up",
+   "issue": "#786"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The page says a bill's difference waits for approval when it was just approved",
+   "file": "comms/papermail_views.py",
+   "line": 1108,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "An invoice held for its vendor is not approved when the board approves the vendor",
+   "file": "operations/authorize.py",
+   "line": 108,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Months already signed show as changed because their top-ups are now counted",
+   "file": "operations/register.py",
+   "line": 103,
+   "outcome": "fixed",
+   "note": "Said in the release notes"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "info",
+   "title": "loosens can miss a one-cent loosening at very small limits",
+   "file": "operations/use_charges.py",
+   "line": 62,
+   "outcome": "catch-up",
+   "issue": "#786"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "New price test posts a charge outside its own tolerance, so it fails",
+   "file": "comms/tests/test_mail_prices.py",
+   "line": 237,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "New lower-tolerance test approves an approval that is already in force, so it fails",
+   "file": "comms/tests/test_mail_prices.py",
+   "line": 244,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A charge's difference now takes the contract's period, so the period's real bill loses its pre-approval",
+   "file": "operations/use_charges.py",
+   "line": 387,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A price already learned is asked about again once the charge that confirmed the others leaves the 90-day window",
+   "file": "comms/mail_prices.py",
+   "line": 286,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "info",
+   "title": "The DocuPost send page does not say the send also covers up to half again or $25 more",
+   "file": "templates/comms/_paper_service.html",
+   "line": 30,
+   "outcome": "not-real",
+   "note": "DocuPost quotes the exact price first"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "A PostGrid bill for several mailings entered before their charges still has its difference booked twice",
+   "file": "operations/use_charges.py",
+   "line": 165,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "The invoice of a charge's difference can use up the contract's next month",
+   "file": "operations/use_charges.py",
+   "line": 387,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "One difference for several invoices is put wholly under the first invoice's contract",
+   "file": "operations/use_charges.py",
+   "line": 387,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "A price already learned from a mixed charge is asked about again once the charge that confirmed the others ages out",
+   "file": "comms/mail_prices.py",
+   "line": 286,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "A bill entered two or more days after the charge posted is still booked twice",
+   "file": "operations/use_charges.py",
+   "line": 274,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "An extra's replacement still uses up the contract's next month",
+   "file": "operations/use_charges.py",
+   "line": 463,
+   "outcome": "catch-up",
+   "issue": "#786"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "The replacement of an extra is recorded as the contract's whole month",
+   "file": "operations/use_charges.py",
+   "line": 461,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "What a charge took above a contract's invoice no longer counts toward the contract's total",
+   "file": "operations/use_charges.py",
+   "line": 398,
+   "outcome": "catch-up",
+   "issue": "#786"
+  },
+  {
+   "id": "SIR-705",
+   "severity": "low",
+   "title": "goes_with does not follow an invoice that was entered again for less",
+   "file": "comms/postgrid_trueup.py",
+   "line": 435,
+   "outcome": "catch-up",
+   "issue": "#786"
+  }
+ ]
+}
