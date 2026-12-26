@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-jwfrvn",
- "reviewed_commit": "e59a49651ff31a47ed5a50f5b1748ae34d0f62cc",
- "reviewed_at": "2026-12-26 05:01 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "8629ad56099333c7019e4d33dbff8715d9bdcea6",
+ "reviewed_at": "2026-12-26 05:12 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -20,9 +20,11 @@
    "severity": "low",
    "title": "Taking down a corrected correction puts the first, wrong announcement back on owners' dashboards",
    "file": "comms/models.py",
-   "line": 35,
-   "outcome": "fixed",
-   "note": "A correction that was taken down still counts while its own correction stands (tested)."
+   "line": 49,
+   "outcome": "open",
+   "history": [
+    "fixed: A correction that was taken down still counts while its own correction stands (tested)."
+   ]
   },
   {
    "id": "BUG-003",
@@ -47,9 +49,11 @@
    "severity": "low",
    "title": "Announcement emails kept by the pre-launch message hold can still be released after the announcement is taken down or corrected, with no warning",
    "file": "comms/mailhold_release.py",
-   "line": 437,
-   "outcome": "fixed",
-   "note": "The review of kept messages says the announcement was taken down or corrected (tested)."
+   "line": 443,
+   "outcome": "open",
+   "history": [
+    "fixed: The review of kept messages says the announcement was taken down or corrected (tested)."
+   ]
   },
   {
    "id": "EXP-003",
@@ -59,6 +63,15 @@
    "line": 35,
    "outcome": "fixed",
    "note": "The board is told when the earlier announcement shows again (tested)."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Changing a denial to an approval starts on the denial's section, so the approval letter can cite it",
+   "file": "arc/views.py",
+   "line": 323,
+   "outcome": "fixed",
+   "note": "A denial's section never goes with another outcome (tested)."
   }
  ]
 }

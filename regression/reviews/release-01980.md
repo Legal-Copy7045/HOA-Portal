@@ -11,3 +11,5 @@ Diff-scoped security review (bugs with the line-level logic pass, claims, exposu
 - **Reviewers who disagree** are told to use an internal note, which the owner doesn't see, not "Messages (committee only)" (EXP-001).
 - **Emails kept by the message hold** are marked when their announcement was taken down or corrected since (EXP-002).
 - **The one-line reminder** to add a second way to sign in is one line on a phone too (BUG-003).
+
+A second look at these fixes found 3 low points, all fixed too: longer chains of corrections, kept emails of announcements that were also mailed, and a denial's section on a vote changed to an approval.
