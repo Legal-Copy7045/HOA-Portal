@@ -9,11 +9,13 @@ from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from audit.models import AuditEvent
 from community import services as community
-from community.models import Person, Role
+from community.models import BoardSeat, Person, Role
 from community.tests.factories import LotFactory, make_member
+from core import approval_rules as ar
 from core import my_items
 from core.append_only import AppendOnlyError
 from core.policy import SYSTEM
@@ -604,3 +606,156 @@ def test_a_quote_entered_for_the_vendor_shown_is_not_put_on_another(w, client):
     assert not WorkOrderEstimate.objects.filter(work_order=wo).exists()
     client.post(url, {**sent, "quote": sample_pdf(), "vendor_id": other.pk})
     assert WorkOrderEstimate.objects.get(work_order=wo).vendor_id == other.pk
+
+
+# A vendor's first bill needs a second person (D-SIMPLER, owner 2026-12-25). One board member
+# may add a vendor and approve a work-order estimate alone since then, so the first bill is
+# where somebody else always looks: whatever its amount, whatever Approval rules says, and
+# also through a contract.
+
+
+@pytest.fixture
+def one_approves():
+    ar._record("invoice.approve", ar.APPROVERS, ar.ONE, actor=None, how="test")
+
+
+def _first(w, number, *, by="b1", vendor=None, cents=4000, **kw):
+    inv = services.create_invoice(
+        vendor=vendor or w["vendor"],
+        number=number,
+        invoice_date=DAY,
+        amount_cents=cents,
+        category=w["cat"],
+        actor=w[by],
+        **kw,
+    )
+    attach_sample_invoice(inv, w[by])
+    inv = services.INVOICE.apply(inv, "submit", actor=w[by])
+    inv.refresh_from_db()
+    return inv
+
+
+@pytest.mark.usefixtures("one_approves")
+def test_the_first_bill_needs_somebody_else_and_the_next_does_not(w):
+    first = _first(w, "A-1")
+    assert services.first_bill(first)
+    with pytest.raises(services.OperationsError, match="first bill from this vendor"):
+        services.approve(first, actor=w["b1"])
+    first.refresh_from_db()
+    assert first.state == "pending_approval"
+    # A second bill waiting beside it changes nothing.
+    second = _first(w, "A-2")
+    assert services.first_bill(second) and services.first_bill(first)
+    assert services.approve(first, actor=w["b2"]).state == "approved"
+    assert not services.first_bill(second)
+    assert services.approve(second, actor=w["b1"]).state == "approved"
+    # Another vendor starts again.
+    other = Vendor.objects.create(name="Pond Pros (demo)")
+    assert services.first_bill(_first(w, "P-1", vendor=other))
+
+
+@pytest.mark.usefixtures("one_approves")
+def test_a_rejected_first_bill_does_not_count(w):
+    first = _first(w, "A-1")
+    services.reject(first, note="Wrong amount", actor=w["b2"])
+    again = _first(w, "A-1b")
+    assert services.first_bill(again)
+    with pytest.raises(services.OperationsError, match="first bill"):
+        services.approve(again, actor=w["b1"])
+
+
+@pytest.mark.usefixtures("one_approves")
+def test_a_first_bill_one_member_approved_and_another_rejected_does_not_count(w):
+    ar._record("invoice.approve", ar.APPROVERS_OVER, ar.TWO, actor=None, how="test")
+    first = _first(w, "A-1", by="manager", cents=300_000)
+    services.approve(first, actor=w["b2"])
+    services.reject(first, note="Never came", actor=w["b1"])
+    assert services.first_bill(_first(w, "A-2"))
+
+
+@pytest.mark.usefixtures("one_approves")
+def test_waiting_days_never_finish_a_first_bill(w):
+    from core.tests.test_approval_rules import fresh
+
+    ar._record("invoice.approve", ar.APPROVERS, ar.OTHER, actor=None, how="test")
+    ar._record("invoice.approve", ar.ESCALATE, 3, actor=None, how="test")
+    long_ago = timezone.now() - datetime.timedelta(days=10)
+    first = _first(w, "A-1")
+    type(first).objects.filter(pk=first.pk).update(created_at=long_ago)
+    first.refresh_from_db()
+    assert not services.may_approve_own(w["b1"], first)
+    with pytest.raises(services.OperationsError):
+        services.approve(first, actor=w["b1"], request=fresh(w["b1"]))
+    services.approve(first, actor=w["b2"])
+    second = _first(w, "A-2")  # not the first: the days apply as before
+    type(second).objects.filter(pk=second.pk).update(created_at=long_ago)
+    second.refresh_from_db()
+    assert services.approve(second, actor=w["b1"], request=fresh(w["b1"])).state == "approved"
+
+
+@pytest.mark.usefixtures("one_approves")
+def test_a_contract_its_only_approver_bills_under_does_not_stand_in(w):
+    contract = services.create_contract(
+        vendor=w["vendor"],
+        title="Mowing",
+        category=w["cat"],
+        schedule="monthly",
+        amount_cap_cents=40000,
+        total_cap_cents=100000,
+        starts_on=datetime.date(2026, 1, 1),
+        citation="Board resolution 2026-02",
+        actor=w["b1"],
+    )
+    contract = services.approve_contract(contract, note="Minutes", actor=w["b2"])
+    assert _first(w, "C-1", by="b2", contract=contract).state == "pending_approval"
+
+
+@pytest.mark.usefixtures("one_approves")
+@pytest.mark.parametrize("approver", ["b1", "b2"])
+def test_a_contract_one_person_made_does_not_stand_in_for_the_second(w, approver):
+    ar._record("contract.approve", ar.APPROVERS, ar.ONE, actor=None, how="test")
+    contract = services.create_contract(
+        vendor=w["vendor"],
+        title="Mowing",
+        category=w["cat"],
+        schedule="monthly",
+        amount_cap_cents=40000,
+        total_cap_cents=100000,
+        starts_on=datetime.date(2026, 1, 1),
+        citation="Board resolution 2026-02",
+        actor=w["b1"],
+    )
+    contract = services.approve_contract(contract, note="Minutes", actor=w[approver])
+    bill = _first(w, "C-1", contract=contract)
+    # Entered and approved by one person: the bill waits. Approved by another: as before.
+    assert bill.state == ("pending_approval" if approver == "b1" else "approved")
+
+
+@pytest.mark.usefixtures("one_approves")
+def test_the_page_says_why_and_offers_no_dead_end(client, w):
+    bill = _first(w, "A-1")
+    url = reverse("invoice_detail", args=[bill.pk])
+    client.force_login(w["b1"])
+    page = client.get(url).content.decode()
+    assert 'data-testid="first-bill"' in page and "first bill from this vendor" in page
+    assert reverse("invoice_action", args=[bill.pk, "approve"]) not in page
+    client.force_login(w["b2"])
+    page = client.get(url).content.decode()
+    assert reverse("invoice_action", args=[bill.pk, "approve"]) in page
+
+
+@pytest.mark.usefixtures("one_approves")
+def test_the_only_board_member_is_not_stuck(w):
+    """A board of one still finishes it; setup mode alone does not (D-OWN-BILL)."""
+    from core import setup_mode
+    from core.tests.test_approval_rules import fresh
+
+    setup_mode.start()
+    bill = _first(w, "A-1")
+    with pytest.raises(services.OperationsError, match="first bill from this vendor"):
+        services.approve(bill, actor=w["b1"], request=fresh(w["b1"]))
+    with system_access("test"):
+        BoardSeat.objects.exclude(person__user=w["b1"]).update(
+            ended_on=timezone.localdate() - datetime.timedelta(days=1), end_reason="resigned"
+        )
+    assert services.approve(bill, actor=w["b1"], request=fresh(w["b1"])).state == "approved"

@@ -62,6 +62,7 @@
   "tell_subject": {uses: 1, reason: "mfa reset: tell the person"}
 "accounts/new_methods.py":
   "_holds": {uses: 1, reason: "new sign-in method holds"}
+  "_undo_phone": {uses: 1, reason: "this wasn't me, by the link in the email: puts back the sign-in phone changed after that method, for that login only"}
   "cancel": {uses: 2, reason: "cancel new sign-in method"}
   "confirm": {uses: 2, reason: "confirm new sign-in method"}
   "hold": {uses: 2, reason: "new sign-in method; new method"}

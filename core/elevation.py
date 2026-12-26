@@ -337,7 +337,7 @@ def waiting(user) -> str:
         return "use"
     from accounts.new_methods import guard_excluded_ids
 
-    # BUG-001: a second board member confirms a new one (which ends its 24-hour wait).
+    # BUG-001: a new one waits 24 hours, then a second board member confirms it.
     return "confirm" if guard_excluded_ids(user) else "setup"
 
 

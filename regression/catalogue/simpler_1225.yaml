@@ -4,7 +4,7 @@
   match: ["^unit:comms/tests/test_announcement_alone.py::", "^scenarios:.*test_a_board_member_sends_their_own_announcement", "^manual:an announcement sent by its writer"]
 - feature: "A vendor and a work-order estimate need one board member, who may be the one who entered them (another at High); a vendor's first bill always needs a second person, whatever its amount, the approval rule or a contract one person made, and its page says so; a board of one or initial setup mode is not stuck"
   since: "0.199.0"
-  match: ["^unit:operations/tests/test_first_bill.py::", "^unit:core/tests/test_approval_rules.py::test_one_lets_the_entrant", "^scenarios:.*test_a_vendors_first_bill_needs"]
+  match: ["^unit:operations/tests/test_invoice_spending.py::test_(the_first_bill|a_rejected_first|a_first_bill|waiting_days|a_contract_(its_only|one_person)|the_page_says_why|the_only_board)", "^unit:core/tests/test_approval_rules.py::test_one_lets_the_entrant", "^scenarios:.*test_a_vendors_first_bill_needs"]
 - feature: "Waits: removing a login, lowering the security level, lengthening the check, changing the reporting basis and loosening an approval rule wait 24 hours, reopening a month none; the board is emailed and any member can cancel; disposing of records and keeping fewer backups keep 7 days; at High what applied before"
   since: "0.199.0"
   match: ["^unit:core/tests/test_approval_rules_start.py::test_(each_row_starts|login_removal|the_starting_values|the_high_preset)", "^unit:core/tests/test_approval_rules.py::test_(defaults_equal|loosening_waits)"]
@@ -19,4 +19,4 @@
   match: ["^unit:accounts/tests/test_recovery.py::test_(defaults_are|the_lock_ends|minimums_and)", "^unit:accounts/tests/test_signin_easy.py::test_(owner_days|the_cookie_is_set|an_old_or)"]
 - feature: "Confirm it's you lasts 30 minutes at Medium and Low (5 at High) and is not asked for an agenda reply, an owner's email or mail choice or an emailed address while signed in, unless the board switches that rule's check on"
   since: "0.199.0"
-  match: ["^unit:core/tests/test_security_level.py::test_the_(window_setting|other_presets)", "^unit:core/tests/test_no_check_steps.py::"]
+  match: ["^unit:core/tests/test_security_level.py::test_the_(window_setting|other_presets)", "^unit:core/tests/test_approval_rules.py::test_(an_emailed_address|an_owners_email|closing_an_agenda)"]
