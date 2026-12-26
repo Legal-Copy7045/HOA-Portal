@@ -14,7 +14,7 @@
   {% elif letter.state == "drafting" and letter.body %}
     <form method="post" action="{% url 'presidents_letter_action' letter.pk 'send' %}">{% csrf_token %}<input type="hidden" name="seen" value="{{ letter.updated_at.isoformat }}">
       <button type="submit">Send for board approval</button></form>
-    <p class="help">Until the board agenda is in use here, one board member other than you approves it on this page.</p>
+    <p class="help">{% if sender_may_approve %}You can approve it yourself on this page next, or another board member can.{% else %}Until the board agenda is in use here, one board member other than you approves it on this page.{% endif %}</p>
   {% elif letter.state == "board_review" %}
     <p>Sent by {{ letter.sent_for_approval_by.person.display_name|default:"a board member" }} on {{ letter.sent_for_approval_at|short_date }}: waiting for a board member's approval.</p>
     {% if can_approve %}

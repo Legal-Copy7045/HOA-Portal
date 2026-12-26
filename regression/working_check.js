@@ -22,6 +22,7 @@ const { chromium } = require("playwright");
 
 const ROOT = path.resolve(__dirname, "..");
 const APP = fs.readFileSync(path.join(ROOT, "static/js/app.js"));
+const ASK = fs.readFileSync(path.join(ROOT, "static/js/ask.js"));
 const CSS = fs.readFileSync(path.join(ROOT, "static/css/site.css"));
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:";
 
@@ -29,7 +30,7 @@ function page(main, title) {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
 <link rel="stylesheet" href="/static/css/site.css"></head><body>
 <main id="main">${main}</main>
-<script src="/static/js/app.js"></script></body></html>`;
+<script src="/static/js/ask.js"></script><script src="/static/js/app.js"></script></body></html>`;
 }
 
 const FORMS = `<h1>Actions</h1>
@@ -50,6 +51,7 @@ async function main() {
       res.writeHead(code, { "Content-Type": type, "Content-Security-Policy": CSP, ...extra });
       res.end(body);
     };
+    if (req.url === "/static/js/ask.js") return send(200, ASK, "text/javascript");
     if (req.url === "/static/js/app.js") return send(200, APP, "text/javascript");
     if (req.url === "/static/css/site.css") return send(200, CSS, "text/css");
     if (req.url === "/form") return send(200, page(FORMS, "Actions"));
@@ -77,8 +79,8 @@ async function main() {
     await tab.goto(`${base}/form`);
 
     // 1. A dismissed confirm leaves the form as it was.
-    tab.once("dialog", (d) => d.dismiss());
     await tab.click("#confirm-btn");
+    await tab.click("[data-testid=ask-no]");
     await tab.waitForTimeout(100);
     if (await tab.isDisabled("#confirm-btn")) throw new Error("a dismissed confirm greyed out its button");
 

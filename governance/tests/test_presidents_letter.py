@@ -20,6 +20,7 @@ from audit.models import AuditEvent
 from community import services as community
 from community.models import Office
 from community.tests.factories import LotFactory, PersonFactory, days_ago, make_member
+from core import approval_rules as ar
 from core.append_only import AppendOnlyError
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -87,7 +88,15 @@ def w(letter_world, db):
         for attr in ("_roles_cache", "_preview_roles_cache", "_board_matrix_cache"):
             obj.__dict__.pop(attr, None)
         obj.refresh_from_db()
+    _asks(ar.OTHER)
     return dict(letter_world)
+
+
+def _asks(approvers):
+    """Whom the board asks to approve the letter: here another member (as High does), at
+    first the one who wrote it may (D-ASK, test_its_writer_may_approve_it_at_first)."""
+    ar._record(service.APPROVE_RULE, ar.APPROVERS, approvers, actor=None, how="t")
+    ar.forget()
 
 
 def _build() -> dict:
@@ -670,6 +679,27 @@ def test_board_pages_load_and_say_what_is_sent(client, w):
     assert "Every number is in the facts sheet" in page
     pdf = client.get(reverse("presidents_letter_pdf", args=[letter.pk]))
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+
+
+def test_its_writer_may_approve_it_at_first(w, client):
+    """D-ASK: no communication needs a second approval; High asks for one as before."""
+    assert ar.preset(service.APPROVE_RULE, ar.APPROVERS, ar.MEDIUM) == ar.ONE
+    assert ar.preset(service.APPROVE_RULE, ar.APPROVERS, ar.HIGH) != ar.ONE
+    _asks(ar.ONE)
+    _president(w["pres"])
+    letter = _ready(w)
+    service.draft(letter, tone="warm", length_words=600, notes="", use_ai=False, actor=w["pres"])
+    service.send_for_approval(letter, actor=w["pres"])
+    url = reverse("presidents_letter_action", args=[letter.pk, "decide"])
+    said = {"decision": "approve"}
+    client.force_login(w["pres"])
+    client.post(url, said)  # never without the check that it's them
+    letter.refresh_from_db()
+    assert letter.state == LetterState.BOARD_REVIEW
+    _fresh(client, w["pres"])
+    client.post(url, said)
+    letter.refresh_from_db()
+    assert letter.state == LetterState.APPROVED
 
 
 def test_my_items_ask_the_board_to_write_approve_and_sign(w):

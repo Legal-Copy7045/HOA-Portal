@@ -5833,6 +5833,18 @@ Owner: "I want to err more on automation and simplicity, ease of use, over absol
 
 **Trade-off**: nobody approves the helper automations first. They spend nothing, send no bill, fee or notice, and what they do is listed on the page. A small journal entry or charge-back can be entered and finished by one person; the board is emailed each time and the total in 30 days is limited.
 
+## D-ASK. One "are you sure" before a formal communication, and no second approval for it (owner, 2026-12-25)
+
+**Asked**: "Anything that is a communication doesn't need an second approval (you've building this already) but I do want an 'are you sure, clicking yes will send this XYZ via ABC methods' type of message, and I'd like these to become stylised like the site, not what appears to be system warning boxes in edge." Then: "I'm trying to avoid the accidental sending of things. Maybe it should have a type SEND type of confirmation to stop fat fingers", and "I'm thinking about formal comms. This doesn't apply to the inbox function."
+
+**No second approval** (starting values at Medium and Low; High keeps what applied before; a value the board recorded itself stays): notices about meetings, budgets and special assessments; the announcement sent before the portal opens; the Annual Board Letter; the wording of a board letter. The one who wrote it finishes it. This replaces the second reader D-SIMPLER kept for notices and the two approvals of D-PRELAUNCH. Still in place: the fresh check that it's them, the name on record, the email to the board each time one person does it, nobody sending a notice about their own home, and the manager never sending.
+
+**One question first**: the portal's own box says what goes out, to whom, how and the postage where known, and its button works only once SEND is typed. It covers formal communications, and anything that goes to several homes or is printed and mailed. The Inbox, message replies and automations never ask. The word is one setting in the code (`core.send_confirm.TYPE_THE_WORD`).
+
+**Every other browser box** (delete, withdraw, unsaved changes, files too large) uses the same box without the word. The browser's own box remains only for closing the tab, Back or a typed address with unsaved changes: browsers don't allow a site to draw that one. Without the portal's script the server asks on a page, so a formal send never goes unasked.
+
+**Trade-off, accepted**: one person's mistake in a legal notice (a wrong date, a missing item) is no longer caught by a second reader, and a notice with a wrong date can mean sending it again or moving the meeting. The typed word stops slips, not mistakes in the wording or bad faith; the board is emailed at once and can ask for a second reader again on Approval rules.
+
 ## D-JOB-TIMES. Scheduled jobs on one page, and a restart window (owner, 2026-12-26)
 
 Owner: "Can we have a feature that allows the sysadmin to set the restart window and the application restart if there's a need for it to. It would be good to see on one page all the scheduled jobs and be able to adjust them (so a restart doesn't affect the assessment posting)". The assessment "was just an example": no scheduled job may be cut by a restart.

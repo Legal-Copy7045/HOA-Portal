@@ -7,7 +7,7 @@
     <p class="subtitle">Published at once on Announcements and emailed to everyone, from the {{ committee.name }} committee. No board sign-off is needed.</p></div></div>
   <section class="card social-form">
     <p class="small" data-testid="announce-sender">Emails show as from: <strong>{% if sender %}{{ sender }}{% else %}the association's own sender{% endif %}</strong>. Replies go to the committee's inbox, not the board's.</p>
-    <form method="post" class="form-grid">{% csrf_token %}
+    <form method="post" class="form-grid">{% csrf_token %}{% confirm_send title="Publish this announcement?" to="Everyone in the community" how="On the portal and by email" yes="Publish and email" %}
       {% include "partials/form_errors.html" with form=form %}
       {% if form.non_field_errors %}<div class="alert danger field wide" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|join:" " }}</span></div>{% endif %}
       {{ form }}

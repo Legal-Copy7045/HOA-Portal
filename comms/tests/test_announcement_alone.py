@@ -1,5 +1,5 @@
-"""An announcement by mail: its writer sends it, the cost shown first; legal
-notices keep a second reader (D-SIMPLER, owner 2026-12-25)."""
+"""An announcement by mail and every other notice: its writer sends it, the cost
+shown first (D-SIMPLER, D-ASK, owner 2026-12-25)."""
 
 from __future__ import annotations
 
@@ -58,11 +58,11 @@ def test_without_a_mail_service_the_letters_are_counted_without_a_price(client, 
     client.force_login(w["board"])
     _post(client, FORM)
     with mock.patch.object(print_mail, "provider", return_value=print_mail.SELF):
-        cost = owner_comms.announcement_cost(_comm())
+        cost = owner_comms.sending_cost(_comm())
     assert (cost["letters"], cost["cents"]) == (4, None) and cost["pages"] >= 1
     # One chosen but not switched on or connected yet: no price either.
     with mock.patch.object(print_mail, "provider", return_value="postgrid"):
-        assert owner_comms.announcement_cost(_comm())["cents"] is None
+        assert owner_comms.sending_cost(_comm())["cents"] is None
 
 
 def test_the_managers_announcement_waits_for_a_board_member(client, w):  # noqa: F811
@@ -93,13 +93,16 @@ def test_the_board_can_ask_for_a_second_reader_and_high_does(client, w):  # noqa
     assert ar.preset(owner_comms.ANNOUNCEMENT_RULE, ar.APPROVERS, ar.HIGH) == ar.TWO
 
 
-def test_only_announcements_have_the_lighter_rule():
-    """A legal notice's writer never approves it: test_owner_comms_083.py."""
+def test_no_communication_needs_a_second_approval():
     for kind in CommunicationKind.values:
         rule = owner_comms.rule_of(OwnerCommunication(kind=kind))
         light = kind == CommunicationKind.ANNOUNCEMENT
         assert rule == (owner_comms.ANNOUNCEMENT_RULE if light else owner_comms.RULE)
-        assert ar.starter_may_approve(rule) is light
+        assert ar.starter_may_approve(rule)
+    for rule in (owner_comms.PRELAUNCH_RULE, "board_letter.approve", "board_letters.agree"):
+        assert ar.starter_may_approve(rule), rule
+    # Who may open sign-ups past the message hold is no communication: two people still.
+    assert ar.needs_second("mail_hold.signups_open")
 
 
 def test_what_the_board_set_for_notices_still_holds_for_announcements():
@@ -115,20 +118,20 @@ def test_what_the_board_set_for_notices_still_holds_for_announcements():
 
 
 def test_a_preset_gives_announcements_their_own_value(w):  # noqa: F811
-    """Also when they already had it, borrowed from the notices' rule the preset changes."""
+    """Kept when the board changes the notices' rule, which they borrowed until then."""
     make_member(board=True)
     ar._record(owner_comms.RULE, ar.APPROVERS, ar.ONE, actor=None, how="test")
     ar.forget()
-    ar.apply_preset(ar.MEDIUM, actor=w["board"], request=fresh(w["board"]))
+    ar.apply_preset(ar.HIGH, actor=w["board"], request=fresh(w["board"]))
+    ar._record(owner_comms.RULE, ar.APPROVERS, ar.ONE, actor=None, how="test")
     ar.forget()
-    assert ar.value(owner_comms.RULE, ar.APPROVERS) == ar.OTHER
-    assert ar.value(owner_comms.ANNOUNCEMENT_RULE, ar.APPROVERS) == ar.ONE
+    assert ar.value(owner_comms.RULE, ar.APPROVERS) == ar.ONE
+    assert ar.value(owner_comms.ANNOUNCEMENT_RULE, ar.APPROVERS) == ar.TWO
 
 
-def test_a_pre_launch_send_keeps_two_others(client, production, w):  # noqa: F811
+def test_a_pre_launch_send_is_its_writers_too(client, production, w):  # noqa: F811
     client.force_login(w["board"])
     data = {k: v for k, v in FORM.items() if k != "also_mail"} | {"prelaunch": "on"}
     page = client.post(reverse("announcements"), data, follow=True).content.decode()
-    assert "Two board members other than you" in page
-    comm = _comm()
-    assert owner_comms.approval_refusal(comm, w["board"], fresh(w["board"]))
+    assert "press Send it" in page and 'data-send-word="SEND"' in page
+    assert owner_comms.approval_refusal(_comm(), w["board"], fresh(w["board"])) is None

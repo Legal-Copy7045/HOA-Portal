@@ -1,0 +1,217 @@
+{
+ "branch": "claude/project-thread-tz3h3q",
+ "reviewed_commit": "01e06357d5551ddb6d806c15819bb1e907d5e547",
+ "reviewed_at": "2026-12-26 13:33 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "A board member can agree the wording of a board letter to themself or their own home, alone",
+   "file": "documents/board_letters.py",
+   "line": 495,
+   "outcome": "fixed",
+   "note": "agree() lets nobody agree a letter to themselves, their home or their vendor alone"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "The security claims and rule files still promise two approvals for a pre-launch send",
+   "file": "regression/claims.yaml",
+   "line": 25,
+   "outcome": "catch-up",
+   "issue": "#788"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "The page says 'Approve and send' and takes the typed SEND, but only one approval is recorded and nothing goes out",
+   "file": "comms/owner_comms.py",
+   "line": 635,
+   "outcome": "catch-up",
+   "issue": "#788"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A notice with an approval from before the rule was loosened drops out of My items for the writer and that approver, who may now send it",
+   "file": "comms/owner_comms.py",
+   "line": 1641,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The send question counts letters the mail service will not take",
+   "file": "templates/comms/_paper_service.html",
+   "line": 46,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "info",
+   "title": "'Approve and publish' promises publication while a disputed phone vote stops it",
+   "file": "governance/live_minutes.py",
+   "line": 1707,
+   "outcome": "catch-up",
+   "issue": "#788"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "An approval pressed on a page opened earlier can send a notice to every owner though the box said it still waits for another board member",
+   "file": "comms/owner_comms_views.py",
+   "line": 143,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The Security level page does not say that three more second-person rules now fall away at Medium and Low",
+   "file": "core/security_level.py",
+   "line": 76,
+   "outcome": "catch-up",
+   "issue": "#788"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "The binding rule files still say a pre-launch send and an owner notice need other board members",
+   "file": "docs/claude/comms.md",
+   "line": 53,
+   "outcome": "catch-up",
+   "issue": "#788"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "info",
+   "title": "The server asks before a formal send only when the form carries the question, so 'never goes unasked' overstates it",
+   "file": "core/send_confirm.py",
+   "line": 124,
+   "outcome": "catch-up",
+   "issue": "#788"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "The board's email about a pre-launch send still says two board members approved it",
+   "file": "community/tasks.py",
+   "line": 56,
+   "outcome": "catch-up",
+   "issue": "#788"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "'Who can do what' still says a notice, the Annual Board Letter and a board letter's wording need someone other than the writer",
+   "file": "core/role_map.py",
+   "line": 643,
+   "outcome": "catch-up",
+   "issue": "#788"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The Help guide for board letters still says the writer can't agree the wording alone",
+   "file": "community/howto_files/3-board.txt",
+   "line": 40,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A notice that already has one approval drops off My items for its writer and its approver when the rule now needs only one",
+   "file": "comms/owner_comms.py",
+   "line": 1638,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The question before a mailing goes to the mail service counts letters the service will not take",
+   "file": "templates/comms/_paper_service.html",
+   "line": 46,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "info",
+   "title": "The reference pages and one catalogue entry still state the two-person rules this release removed",
+   "file": "docs/claude/comms.md",
+   "line": 53,
+   "outcome": "catch-up",
+   "issue": "#788"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "The waiting-days setting still lets a writer agree the wording of a letter to themselves alone",
+   "file": "documents/board_letters.py",
+   "line": 530,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A letter to a board member can be agreed by that board member, or by the writer's housemate on the board, when they did not write it",
+   "file": "documents/board_letters.py",
+   "line": 525,
+   "outcome": "catch-up",
+   "issue": "#788"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "A sole board member's (or setup mode's) letter to their own home is in nobody's My items",
+   "file": "documents/board_letters.py",
+   "line": 1298,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "info",
+   "title": "The letter page does not say why the writer can't agree a letter to themselves",
+   "file": "templates/documents/letters/detail.html",
+   "line": 14,
+   "outcome": "catch-up",
+   "issue": "#788"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "info",
+   "title": "The page after a passkey check lists a change called \"Waits\"",
+   "file": "core/fresh_resume.py",
+   "line": 51,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "info",
+   "title": "The 'approved meanwhile' message is wrong when the rule, not a colleague, changed",
+   "file": "comms/owner_comms.py",
+   "line": 786,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "No test covers the My items fix for a sole board member's (or setup mode's) letter to their own home",
+   "file": "documents/tests/test_board_letters.py",
+   "line": 138,
+   "outcome": "fixed",
+   "note": "Test extended: in setup mode the letter is listed and can be agreed; fails without the fix."
+  },
+  {
+   "id": "SIR-702",
+   "severity": "info",
+   "title": "Where the rule asks for another board member, a sole board member's letter is still in nobody's My items",
+   "file": "documents/board_letters.py",
+   "line": 1300,
+   "outcome": "catch-up",
+   "note": "Low: same as point 10, a sole board member where the rule asks for another person.",
+   "issue": "#788"
+  }
+ ]
+}

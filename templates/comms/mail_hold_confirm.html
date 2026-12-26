@@ -10,7 +10,7 @@
       <li data-testid="confirm-discard"><strong>{{ discard }} will not be sent</strong>, now or later{% if review.signin %} ({{ review.signin }} of them sign-in messages){% endif %}.</li>
       <li>The message hold goes off: from now on owners get email, texts, phone notifications and paper mail. The board is emailed, and again with what was sent.</li>
     </ul>
-    <form method="post">{% csrf_token %}
+    <form method="post">{% csrf_token %}{% confirm_send title="Open mail to the community?" homes=send unit="held message" how="Each by its own email, text or notification" note="From now on owners get email, texts, phone notifications and paper mail." yes="Open mail" %}
       <input type="hidden" name="step" value="confirm"><input type="hidden" name="choice" value="{{ choice }}"><input type="hidden" name="shown" value="{{ review.shown }}">
       {% for id in picked %}<input type="hidden" name="held" value="{{ id }}">{% endfor %}
       <div class="form-actions"><button type="submit" data-testid="mail-hold-open-confirm">Open mail to the community</button><a class="btn secondary" href="{% url 'mail_hold_open' %}">Back</a></div>

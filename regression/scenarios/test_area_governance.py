@@ -2976,7 +2976,11 @@ def test_b_people_without_a_login_get_the_approved_meeting_notice_by_post_if_on_
 @pytest.mark.parametrize("who", P.BOARD)
 def test_b_board_member_cannot_approve_the_notice_they_drafted(world, as_, effects, who):
     from comms import owner_comms
+    from core import approval_rules as ar
 
+    # Where the board asks for another member (at first the writer may: D-ASK).
+    ar._record(owner_comms.RULE, ar.APPROVERS, ar.OTHER, actor=None, how="persona")
+    ar.forget()
     m = _b_meeting(world, days=20)
     comm = _b_draft_notice(as_, who, m)
     effects.mark()
@@ -5475,8 +5479,12 @@ def test_c_another_board_member_approves_the_letter_and_the_president_is_asked_t
 
 @pytest.mark.scenario("board.annual_letter_flow", persona="president")
 def test_c_the_president_who_sent_the_letter_cannot_approve_it(world, as_, effects, c_for_approval):
+    from core import approval_rules as ar
     from governance.models_letter import LetterState
 
+    # Where the board asks for another member (at first the writer may: D-ASK).
+    ar._record("board_letter.approve", ar.APPROVERS, ar.OTHER, actor=None, how="persona")
+    ar.forget()
     effects.mark()
     response = as_("president").post(
         _c_letter_url(c_for_approval, "decide"), {"decision": "approve"}

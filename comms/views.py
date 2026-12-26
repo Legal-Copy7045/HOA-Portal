@@ -36,15 +36,14 @@ class AnnouncementForm(forms.Form):
         "text.",
     )
     # D-PRELAUNCH (owner 2026-12-18): while the pre-launch message hold is
-    # on, the board may send this one announcement past it; two board members
-    # other than the writer approve it first, each with a fresh check.
+    # on, the board may send this one announcement past it, with a fresh check
+    # (D-ASK: its writer may; the Approval rules can ask for another).
     prelaunch = forms.BooleanField(
         label="Send now, before launch (pre-launch send)",
         required=False,
-        help_text="The pre-launch message hold is on. Checked, this goes past it once two board "
-        "members other than you approve it, each with a fresh passkey or app check: by email "
-        "to every owner with an email address on file, by paper letter to the rest. "
-        "Everything else stays held.",
+        help_text="The pre-launch message hold is on. Checked, this goes past it: by email to "
+        "every owner with an email address on file, by paper letter to the rest. You see who "
+        "gets it and confirm on the next page. Everything else stays held.",
     )
     # Urgent texts (streamlining): only when the "sms" feature is on and the
     # person may send them (sms.send_urgent); otherwise the fields are removed.
@@ -91,8 +90,11 @@ class AnnouncementForm(forms.Form):
             del self.fields["prelaunch"]
         self.can_text = can_text
         self.opted_in = opted_in
+        self.fields["audience"].widget.attrs["data-send-who"] = "1"  # named in the question
         if can_text:
             self.fields["send_text"].label = f"Also send as an urgent text ({opted_in} opted in)"
+            # Said in the question before it goes (D-ASK).
+            self.fields["send_text"].widget.attrs["data-send-how"] = f"by text to {opted_in}"
         else:
             del self.fields["send_text"]
             del self.fields["text_message"]
@@ -243,15 +245,14 @@ def announcements(request):
 
                     rule = owner_comms.rule_of(comm)
                     # D-SIMPLER: the writer who may send it reads it and its price next.
-                    mine = not prelaunch and not owner_comms.approval_refusal(
-                        comm, request.user, request, shown=True
-                    )
+                    mine = not owner_comms.approval_refusal(comm, request.user, request, shown=True)
                     messages.success(
                         request,
                         "Ready to send. Check the letters and the cost, then press Send it."
                         if mine
-                        else "Drafted as a pre-launch send. Two board members other than you "
-                        "approve it, each with a fresh check; nothing goes out before that."
+                        else "Drafted as a pre-launch send. "
+                        f"{owner_comms.approvers_line(owner_comms.PRELAUNCH_RULE)}, with a fresh "
+                        "check; nothing goes out before that."
                         if prelaunch
                         else f"Drafted. {owner_comms.approvers_line(rule)}; then it is "
                         "published and mailed to the homes that get paper.",

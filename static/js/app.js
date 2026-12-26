@@ -1,6 +1,16 @@
 // Portal behavior: mobile navigation, menu groups, confirmations and ballot
 // limits. No inline scripts (CSP).
 
+// The portal's question box (ask.js); the browser's own only if that script did not load.
+function portalQuestion(q, answered) {
+  "use strict";
+  if (window.portalAsk) { window.portalAsk(q, answered); return; }
+  var words = [q.title, q.text].filter(Boolean).join("\n");
+  if (q.simple) window.alert(words); else answered(window.confirm(words));
+}
+// A script that would replace part of the page waits while a question is open.
+function portalAsking() { "use strict"; return Boolean(window.portalAsk && window.portalAsk.open()); }
+
 // Content set-up (0.90.0): every initializer that binds elements of the page's
 // content registers here. It runs on the whole page at load and again on new
 // content swapped into the page (the "hoa:content-replaced" event, sent by
@@ -130,12 +140,35 @@ var portalContent = (function () {
     group.addEventListener("toggle", function () { store(key, group.open ? "1" : "0"); });
   });
 
-  // <form data-confirm="Are you sure?"> asks before submitting. A form with
-  // data-confirm-ballot builds the question from the boxes ticked.
-  document.addEventListener("submit", function (e) {
-    var form = e.target;
-    if (!form.getAttribute) return;
-    var message = form.getAttribute("data-confirm");
+  // Every question before a form goes (D-ASK, static/js/ask.js draws the box):
+  // <form data-confirm="Question? What happens."> and the same on a button;
+  // data-confirm-ballot builds it from the boxes ticked; data-confirm-extra (on
+  // the form, or on the chosen home's option) adds a sentence, e.g. that a ballot
+  // counts for the whole home (0.60.0); data-confirm-yes names the button. A
+  // formal communication carries {% confirm_send %} instead (core/send_confirm.py).
+  // Uploads too large together, and unsaved changes in another section, are said
+  // in the same place, so one press asks one question. It runs on window, before
+  // every other submit handler, and none of them sees a submit that was not agreed.
+  function tellLimit(form) {
+    var meta = document.querySelector('meta[name="max-upload-bytes"]');
+    var limit = meta ? parseInt(meta.getAttribute("content"), 10) : 0;
+    if (!limit) return false;
+    var total = 0;
+    Array.prototype.forEach.call(form.querySelectorAll("input[type=file]"), function (input) {
+      Array.prototype.forEach.call(input.files || [], function (f) { total += f.size; });
+    });
+    if (total <= limit) return false;
+    portalQuestion({ simple: true, title: "These files are too large to send together",
+      text: "The limit is " + Math.round(limit / 1048576) + " MB in all. Please choose fewer, or add them in smaller groups." });
+    return true;
+  }
+  function chosenHomeWords(form) {
+    var home = form.querySelector("select[name=lot]");
+    if (home && home.selectedIndex >= 0) return home.options[home.selectedIndex].getAttribute("data-confirm-extra") || "";
+    return form.getAttribute("data-confirm-extra") || "";
+  }
+  function askedOf(form, button) {
+    var message = (button && button.getAttribute("data-confirm")) || form.getAttribute("data-confirm") || "";
     if (form.hasAttribute("data-confirm-ballot")) {
       var names = [];
       Array.prototype.forEach.call(form.querySelectorAll("input[type=checkbox]:checked"), function (box) {
@@ -145,13 +178,93 @@ var portalContent = (function () {
       var forLot = lot && lot.options.length > 1 ? " for " + lot.options[lot.selectedIndex].text : "";
       message = "Cast your ballot" + forLot + " for " + (names.join(" and ") || "nobody") + "? It can't be changed afterwards.";
     }
-    // data-confirm-extra (on the form, or on the chosen home's option) adds
-    // a sentence, e.g. that a ballot counts for the whole home (0.60.0).
-    var extra = form.getAttribute("data-confirm-extra") || "";
-    var home = form.querySelector("select[name=lot]");
-    if (home && home.selectedIndex >= 0) extra = home.options[home.selectedIndex].getAttribute("data-confirm-extra") || "";
-    if (message && extra) message += " " + extra;
-    if (message && !window.confirm(message)) e.preventDefault();
+    var extra = message ? chosenHomeWords(form) : "";
+    return extra ? message + " " + extra : message;
+  }
+  // The question is the box's heading, the other sentences its text.
+  function splitQuestion(message) {
+    var words = message.replace(/\s+/g, " ").trim();
+    var end = words.search(/\?(\s|$)/);
+    if (end < 0) return { title: "Are you sure?", text: words };
+    var start = 0, stop = -1;
+    // A name's initial or a short form ("Casey Q. Morgan", "Lake Co.") doesn't end a sentence.
+    while ((stop = words.indexOf(". ", stop + 1)) >= 0 && stop < end) {
+      if (!/(^|\s)([A-Z]|Jr|Sr|Dr|Mr|Mrs|Ms|St|No|Co|Corp|Inc|Ltd)$/.test(words.slice(0, stop))) start = stop + 2;
+    }
+    return { title: words.slice(start, end + 1), text: (words.slice(0, start) + words.slice(end + 1)).trim() };
+  }
+  function buttonWords(form, button) {
+    var set = (button && button.getAttribute("data-confirm-yes")) || form.getAttribute("data-confirm-yes");
+    if (set) return set;
+    var words = button ? (button.value && button.tagName === "INPUT" ? button.value : button.textContent) : "";
+    words = words.replace(/\s+/g, " ").trim();
+    return words && words.length <= 40 ? words : "Yes";
+  }
+  var TAKES_AWAY = /^(delete|remove|discard|void|purge|dispose|suspend|withdraw|revoke|cancel|reverse|undo|clear|drop)\b/i;
+  // "name=value|name": does the form go with one of these (the pressed button, a
+  // field's value, or a ticked box)? The same reading as send_confirm._sent_with.
+  function sentWith(form, button, pairs) {
+    return pairs.split("|").some(function (pair) {
+      var name = pair.split("=")[0], value = pair.length > name.length ? pair.slice(name.length + 1) : null;
+      if (button && button.name === name) return value === null || button.value === value;
+      return Array.prototype.some.call(form.elements, function (el) {
+        if (el.name !== name || el.disabled || el.type === "submit" || el.type === "button") return false;
+        if ((el.type === "checkbox" || el.type === "radio") && !el.checked) return false;
+        return value === null ? Boolean(el.value) : el.value === value;
+      });
+    });
+  }
+  function sendAsked(form, button) {
+    return Array.prototype.filter.call(form.querySelectorAll("input[data-send-check]"), function (el) {
+      var on = el.getAttribute("data-send-on"), unless = el.getAttribute("data-send-unless");
+      return (!on || sentWith(form, button, on)) && !(unless && sentWith(form, button, unless));
+    })[0] || null;
+  }
+  function sendQuestion(form, el) {
+    // A box ticked on the form ("Also mail this to paper homes") adds its way.
+    var how = [el.getAttribute("data-send-how")];
+    Array.prototype.forEach.call(form.querySelectorAll("[data-send-how]:checked"), function (box) { how.push(box.getAttribute("data-send-how")); });
+    // Who it goes to where a list on the form decides it (an announcement's Audience).
+    var who = form.querySelector("select[data-send-who]");
+    var to = who && who.selectedIndex >= 0 ? who.options[who.selectedIndex].text : el.getAttribute("data-send-to");
+    var facts = [["To", to], ["How", how.filter(Boolean).join(", ")], ["Postage", el.getAttribute("data-send-cost")]];
+    return { title: el.getAttribute("data-send-title"), facts: facts.filter(function (f) { return f[1]; }),
+      text: el.getAttribute("data-send-note") || "", yes: el.getAttribute("data-send-yes"), word: el.getAttribute("data-send-word") || "" };
+  }
+  window.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (!form || !form.getAttribute || form.portalAgreed || form.workingTimers) return;
+    var button = e.submitter && e.submitter.getAttribute ? e.submitter : null;
+    function stop() { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (tellLimit(form)) { stop(); return; }
+    var send = sendAsked(form, button);
+    // Without the box's own script the server asks (core/send_confirm.py).
+    if (send && !window.portalAsk) send = null;
+    var message = send ? "" : askedOf(form, button);
+    var others = portalWarnUnsaved.others ? portalWarnUnsaved.others(form, button) : [];
+    if (!send && !message && !others.length) return;
+    stop();
+    var q = send ? sendQuestion(form, send) : splitQuestion(message || "Go on without saving?");
+    if (others.length) q.text = ("You have unsaved changes in " + others.join(", ") + ". Going on loses them. " + q.text).trim();
+    if (!send) {
+      q.yes = buttonWords(form, button || workingButtons(form)[0]);
+      q.danger = TAKES_AWAY.test(q.yes) || Boolean(others.length) || Boolean(button && button.classList.contains("danger"));
+      if (/^cancel\b/i.test(q.yes)) q.no = "Go back";
+      if (others.length && !message) q.no = "Keep editing";
+    }
+    portalQuestion(q, function (yes) {
+      if (!yes) return;
+      if (!form.isConnected) {
+        portalQuestion({ simple: true, title: "Nothing was sent", text: "This page changed while the question was open. Please press the button again." });
+        return;
+      }
+      if (send) send.value = "yes";
+      if (others.length) portalWarnUnsaved.leave();
+      form.portalAgreed = true;
+      try {
+        if (form.requestSubmit) form.requestSubmit(button || undefined); else if (button) button.click(); else form.submit();
+      } finally { form.portalAgreed = false; }
+    });
   }, true);
 
   // D-WORKING (owner 2026-12-17: "anything that would make the user think
@@ -366,18 +479,40 @@ function portalWarnUnsaved() {
     return live().filter(function (f) { return box.contains(f); })
       .map(function (f) { return f.getAttribute("data-warn-unsaved"); });
   };
+  // The other changed sections, for the question before ``form`` is sent.
+  portalWarnUnsaved.others = function (form, button) {
+    // One that stays on the page (a download, a new tab, saved in the background) loses nothing.
+    if (["data-download", "data-autosave", "data-swap"].some(function (a) { return form.hasAttribute(a); })) return [];
+    // The helper's own forms are answered inside its panel.
+    if (Array.prototype.some.call(form.attributes, function (a) { return /^data-(assistant|helper)-/.test(a.name); })) return [];
+    if (button && (button.getAttribute("formtarget") || button.hasAttribute("data-download"))) return [];
+    if (form.target && form.target !== "_self") return [];
+    return live().filter(function (f) { return f !== form; })
+      .map(function (f) { return f.getAttribute("data-warn-unsaved"); });
+  };
+  // Agreed: the browser needn't ask again. Only for this going: one that turns out to be a
+  // download stays on the page, and the next one asks.
+  function leave() { submitting = true; window.setTimeout(function () { submitting = false; }, 1000); }
+  portalWarnUnsaved.leave = leave;
+  // A link to another page asks in the portal's own box. Closing the tab, Back and a
+  // typed address can only be asked by the browser itself (beforeunload, below).
+  window.addEventListener("click", function (e) {
+    if (e.defaultPrevented || submitting || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest && e.target.closest("a[href]");
+    if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download") || !/^https?:$/.test(a.protocol)) return;
+    if (a.href.split("#")[0] === window.location.href.split("#")[0] || !live().length) return;
+    e.preventDefault();
+    var names = live().map(function (f) { return f.getAttribute("data-warn-unsaved"); });
+    portalQuestion({ title: "Leave without saving?", text: "You have unsaved changes in " + names.join(", ") + ". Leaving loses them.",
+      yes: "Leave without saving", no: "Keep editing", danger: true }, function (yes) {
+      if (yes) { leave(); window.location.href = a.href; }
+    });
+  });
   portalContent.on(function (root) { portalContent.each(root, "form[data-warn-unsaved]", "warnUnsaved", function (form) {
     form.addEventListener("input", function () { markDirty(form); });
     form.addEventListener("change", function () { markDirty(form); });
     form.addEventListener("submit", function (e) {
-      var others = live().filter(function (f) { return f !== form; });
-      if (others.length) {
-        var names = others.map(function (f) { return f.getAttribute("data-warn-unsaved"); });
-        var ok = window.confirm("Unsaved changes in: " + names.join(", ") +
-          ". Saving this section will lose them. Save this section anyway?");
-        if (!ok) { e.preventDefault(); return; }
-      }
-      if (!e.defaultPrevented) submitting = true;
+      if (!e.defaultPrevented) leave();
     });
     if (listening) return;
     listening = true;
@@ -412,49 +547,8 @@ function portalMoneyPreview() {
   });
 }
 
-// <button data-confirm="..."> in a form with several step buttons (one shared
-// note field, e.g. a collection case) asks before that button submits.
-function portalButtonConfirm() {
-  "use strict";
-  document.addEventListener("submit", function (e) {
-    var form = e.target;
-    var button = e.submitter;
-    var message = button && button.getAttribute && button.getAttribute("data-confirm");
-    if (!form.getAttribute) return;
-    // data-confirm-extra (on the form, or on the chosen home's option) adds
-    // a sentence, e.g. that a ballot counts for the whole home (0.60.0).
-    var extra = form.getAttribute("data-confirm-extra") || "";
-    var home = form.querySelector("select[name=lot]");
-    if (home && home.selectedIndex >= 0) extra = home.options[home.selectedIndex].getAttribute("data-confirm-extra") || "";
-    if (message && extra) message += " " + extra;
-    if (message && !window.confirm(message)) e.preventDefault();
-  }, true);
-}
-
 portalWarnUnsaved();
 portalMoneyPreview();
-portalButtonConfirm();
-
-// Uploads: all the files in one submission share a size limit. Warn before
-// sending, so nothing typed is lost (review R2-004).
-(function () {
-  var meta = document.querySelector('meta[name="max-upload-bytes"]');
-  var limit = meta ? parseInt(meta.getAttribute("content"), 10) : 0;
-  if (!limit) return;
-  document.addEventListener("submit", function (e) {
-    var form = e.target;
-    if (!form.querySelectorAll) return;
-    var total = 0;
-    Array.prototype.forEach.call(form.querySelectorAll("input[type=file]"), function (input) {
-      Array.prototype.forEach.call(input.files || [], function (f) { total += f.size; });
-    });
-    if (total > limit) {
-      e.preventDefault();
-      window.alert("These files are too large to send together (" + Math.round(limit / 1048576) +
-        " MB in all). Please choose fewer, or add them in smaller groups.");
-    }
-  }, true);
-})();
 
 // Record payments (WT-033): "Add another row" copies an empty row in place, so
 // nothing typed is lost; without JavaScript the button re-posts the form and
@@ -537,9 +631,11 @@ portalButtonConfirm();
     });
   }
   // The list is replaced without leaving the page, so ask here as leaving would.
-  function mayReplace() {
+  function mayReplace(go, stay) {
     var names = portalWarnUnsaved.inside && region() ? portalWarnUnsaved.inside(region()) : [];
-    return !names.length || window.confirm("Unsaved changes in: " + names.join(", ") + ". Continue and lose them?");
+    if (!names.length) { go(); return; }
+    portalQuestion({ title: "Continue without saving?", text: "You have unsaved changes in " + names.join(", ") + ". Continuing loses them.",
+      yes: "Continue without saving", no: "Keep editing", danger: true }, function (yes) { if (yes) go(); else if (stay) stay(); });
   }
   function swap(url, push, focusHref) {
     var current = region();
@@ -590,7 +686,7 @@ portalButtonConfirm();
     if (!a || a.target || a.hasAttribute("download")) return;
     if (new URL(a.href, window.location.href).origin !== window.location.origin) return;
     e.preventDefault();
-    if (mayReplace()) swap(a.href, true, a.href);
+    mayReplace(function () { swap(a.href, true, a.href); });
   });
   window.addEventListener("popstate", function (e) {
     var before = last;
@@ -605,8 +701,8 @@ portalButtonConfirm();
     }
     if (!e.state.swap) return;
     var there = e.state.at || 0;
-    if (mayReplace()) { at = there; swap(window.location.href, false, null); }
-    else if (there !== at) { returning = true; history.go(at - there); }
+    mayReplace(function () { at = there; swap(window.location.href, false, null); },
+      function () { if (there !== at) { returning = true; history.go(at - there); } });
   });
 })();
 
@@ -1054,6 +1150,7 @@ portalButtonConfirm();
     if (!url || url.charAt(0) !== "/") return;
     window.setTimeout(function () {
       if (!document.contains(el)) return;
+      if (portalAsking()) { follow(el, 1000, misses); return; }
       fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
         .then(function (r) {
           if (!r.ok || r.redirected) return null; // signed out or gone: stop following
@@ -1061,6 +1158,7 @@ portalButtonConfirm();
         })
         .then(function (html) {
           if (html === null) return;
+          if (portalAsking()) { follow(el, 1000, misses); return; }
           var doc = new DOMParser().parseFromString(html.trim(), "text/html");
           var run = doc.querySelector("[data-testid=background-run]");
           var next = run || doc.body.firstElementChild;

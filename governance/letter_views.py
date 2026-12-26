@@ -158,6 +158,7 @@ def _context(request, letter: PresidentsLetter, **extra) -> dict:
                 service.APPROVE_RULE, request.user, started_at=letter.sent_for_approval_at
             )
         ),
+        "sender_may_approve": approval_rules.starter_may_approve(service.APPROVE_RULE),
         "is_signer": person is not None and person.user_id == request.user.pk,
         "year_closed": service.year_closed(letter.fiscal_year),
         "skip": skip,

@@ -122,7 +122,7 @@ variants:
     variant: "Approve a refund of an online payment: set Who approves to 'one board member'; the one who asked completes it alone, recorded, and gets the Stripe steps."
   owner_comms.prelaunch:
     persona: "board member"
-    variant: "Send an announcement past the pre-launch message hold: nothing can be changed (fixed at two board members, each with a fresh check); the page shows the row with no other choice, the writer is refused, and one approval sends nothing."
+    variant: "Send an announcement past the pre-launch message hold: set Who approves to 'two board members, neither the one who started it'; the writer is refused, one approval sends nothing, and each approval asks a fresh check."
   mail_hold.signups_open:
     persona: "board member"
     variant: "Open owner sign-ups while the pre-launch message hold is on: set Who approves to 'one board member'; the one who asks opens sign-ups alone, recorded, and an owner's sign-in code arrives while a statement stays held."
@@ -134,7 +134,7 @@ variants:
     variant: "Resume automatic payments after the board paused them all: set Who approves to 'one board member'; the one who asks resumes them alone, recorded."
   board_letters.agree:
     persona: "board member"
-    variant: "Agree the wording of a board letter: set Who approves to 'one board member'; the writer agrees their own version alone, recorded."
+    variant: "Agree the wording of a board letter: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the writer is refused and another board member agrees it."
   vendor.activate:
     persona: "board member"
     variant: "Activate a vendor (onboarding): set Who approves to 'one board member'; the one who started it completes it alone, recorded."
@@ -188,7 +188,7 @@ variants:
     variant: "Count the petty cash box: set Who approves to 'one person'; the one who started it completes it alone, recorded."
   owner_comms.approve:
     persona: "board member"
-    variant: "Approve a notice to owners (meetings, budget, special assessments): set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Send a notice to owners (meetings, budget, special assessments): set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the writer is refused and another board member sends it."
   owner_comms.announcement:
     persona: "board member"
     variant: "Send an announcement by mail and email: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the writer is refused and another board member sends it."
@@ -209,7 +209,7 @@ variants:
     variant: "Close an owner's agenda topic with a reply: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   board_letter.approve:
     persona: "board member"
-    variant: "Approve the Annual Board Letter: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Approve the Annual Board Letter: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who sent it is refused and another board member approves it."
   live.dispute:
     persona: "board member"
     variant: "Settle a disputed phone vote: switch the fresh check off; the step no longer asks for a passkey or app check."

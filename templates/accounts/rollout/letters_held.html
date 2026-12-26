@@ -6,7 +6,7 @@
     <p class="subtitle">No letter was made yet.</p></div></div>
   <section class="card" data-testid="letters-held">
     <p>A tenant lives at {{ held|length|pluralize:"this home,these homes" }}, and the owner has no mailing address of their own on record. The letter carries a code that activates the owner's account, and it would arrive where the tenant opens the mail.</p>
-    <form method="post" action="{% if mail %}{% url 'rollout_letters_mail' %}{% else %}{% url 'rollout_letters' %}{% endif %}"{% if not mail %} data-download{% endif %}>{% csrf_token %}
+    <form method="post" action="{% if mail %}{% url 'rollout_letters_mail' %}{% else %}{% url 'rollout_letters' %}{% endif %}"{% if not mail %} data-download{% endif %}>{% csrf_token %}{% if mail %}{% confirm_send title="Send the letters by mail?" to="The owners you chose" how=mail_service.how yes="Send by paper mail" %}{% endif %}
       {% for pk in person_ids %}<input type="hidden" name="person" value="{{ pk }}">{% endfor %}
       {% for pk in held_ids %}<input type="hidden" name="seen" value="{{ pk }}">{% endfor %}
       <ul class="list">

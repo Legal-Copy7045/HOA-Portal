@@ -35,6 +35,19 @@ One page lists every scheduled job and when it runs, and a sysadmin can change t
 
 - The `UPDATE_NIGHTLY_HOUR` setting. A value left in the server's settings file has no effect.
 
+## 0.202.0 — 2026-12-26
+
+The portal asks once, in its own style, before anything formal goes out, and a communication no longer waits for a second person.
+
+### Added
+
+- Before a formal communication goes out, a box says what is being sent, to whom, how, and the postage where it is known. Its button works once SEND is typed. The Inbox, replies to messages and automatic messages never ask.
+
+### Changed
+
+- Meeting, budget and special assessment notices, the announcement sent before the portal opens, the Annual Board Letter and the wording of a board letter can be sent by the board member who wrote them. The board is emailed each time a notice goes out this way. At the High security level, or where the board set its own approval rule, a second person still approves. Approvals of money and decisions are unchanged.
+- The portal's warning boxes are its own instead of the browser's, on computers and phones. The browser still draws the one for closing a tab with unsaved changes.
+
 ## 0.201.0 — 2026-12-26
 
 A board member who sends a mailing approves its cost by sending it. Bank charges of a vendor that bills as it is used, such as PostGrid, can settle themselves, and the prices letters are estimated with follow what PostGrid really charges.
