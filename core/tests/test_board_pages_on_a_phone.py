@@ -7,6 +7,7 @@ light and dark, and with text at twice the size. What was wrong, and stays fixed
   figure belongs to; a phone shows a card per row, each figure with its column's name.
 * Live meeting: the item being discussed and the chair's Next button come before the agenda.
 * A sentence in a label that never wraps made the page wider than the phone.
+* Two forms (a new person, a new committee) came back empty after a mistake.
 * Two forms on one page used the same box ids, so a screen reader read out no name for the
   second form's boxes.
 """
@@ -146,3 +147,16 @@ def test_the_mode_line_never_lies_over_its_switch():
     assert ".board-chip form { margin: 0; flex: 0 1 auto; min-width: 0; }" in CSS
     button = CSS.split(".board-chip button.link {", 1)[1].split("}", 1)[0]
     assert "white-space: normal" in button
+
+
+@pytest.mark.parametrize(
+    ("page", "typed"),
+    [
+        ("people", {"display_name": "Casey Example", "email": "not an address"}),
+        ("committees_manage", {"name": "", "purpose": "Plan the summer picnic"}),
+    ],
+)
+def test_a_form_that_is_not_saved_keeps_what_was_typed(client, board, page, typed):
+    html = client.post(reverse(page), typed).content.decode()
+    for value in filter(None, typed.values()):
+        assert value in html.split("<main", 1)[1]

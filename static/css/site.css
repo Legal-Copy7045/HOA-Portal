@@ -1115,8 +1115,14 @@ dialog.ask::backdrop { background: rgba(10, 20, 15, .55); }
   .list > li.todo:has(> .todo-action) { flex-wrap: wrap; }
   .list > li.todo:not(.cal-row) > .todo-action { margin: 0 0 .7rem calc(34px + .75rem); }
   .list > li.todo:not(.cal-row):has(> .todo-action) > .todo-link { padding-bottom: .5rem; }
+  .inline-form > * { min-width: 0; max-width: 100%; }
   .filters a, .subnav a, table.stack-sm td a[href*="/lots/"], table.stack-sm td .lot-link { white-space: normal; max-width: 100%; }
 }
+
+/* A long outcome ("Owner vote open until ...") goes under the item's title when both don't fit. */
+.live-item { flex-wrap: wrap; }
+.live-item > span:first-child { flex: 1 1 8rem; min-width: 0; }
+.live-item > .badge { overflow: hidden; text-overflow: ellipsis; }
 
 /* The live meeting on a computer (on a phone the page's order is used): the agenda at the left, what is happening now over the notes in the middle, who's here at the right. */
 @media (min-width: 1101px) {
