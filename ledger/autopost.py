@@ -172,7 +172,7 @@ def catch_up(now=None) -> int:
     scheduler only makes up a run missed by a few minutes), or it failed and
     the cause is gone (the amount is set now). A month already on some homes
     is left to the board's Post button, as before. Returns the homes charged."""
-    if not rule("dues.auto_post"):
+    if not on():
         return 0
     from community.rules import rule_at
     from core.policy import SYSTEM

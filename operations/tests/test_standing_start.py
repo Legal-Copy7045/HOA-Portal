@@ -10,6 +10,7 @@ from django.urls import reverse
 
 from audit.models import AuditEvent
 from community.tests.factories import make_member
+from core import security_level
 from operations import standing, standing_start
 from operations.standing_models import StandingApproval, StandingHow
 
@@ -151,3 +152,11 @@ def test_the_hourly_job_turns_them_on(ready):
 
     make_member(board=True)
     assert automations_start(timestamp=0) == len(START)
+
+
+def test_at_high_a_second_approver_is_never_spared_unasked(ready):
+    make_member(board=True)
+    security_level.set_initial(security_level.HIGH)
+    small = {k for k in START if standing.SPECS[k].rule == standing.ONE_APPROVER_RULE}
+    assert len(small) == 4 and set(standing_start.run()) == START - small
+    assert not standing_start.waits(standing.SPECS["one_journal"])

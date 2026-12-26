@@ -116,6 +116,14 @@ def test_on_from_the_start_but_only_once_the_first_charge_date_is_recorded(clien
     assert monthly_assessments(timestamp=0) == 2
 
 
+@pytest.mark.usefixtures("after_the_run")
+def test_the_daily_check_charges_nobody_before_there_is_a_first_charge_date(client, w):
+    """The morning check makes up a lost run. A default alone lost none."""
+    assert autopost.catch_up() == 0
+    assert not LedgerEntry.objects.unscoped("t").filter(kind="assessment").exists()
+    assert not _missed_items(w["board"])
+
+
 def test_on_shows_status_instead_of_the_button(client, w):
     _auto(w)
     _post_this_month()

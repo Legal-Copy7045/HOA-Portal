@@ -4,7 +4,9 @@ automation and simplicity"; "keep arcs with the human").
 An entry marked ``start`` (``operations.standing_specs``) turns itself on as soon as it
 can work, with its starting limits. A board member who turned one off, declined one or
 set one is never overruled: one that ever had an approval of its own is left alone. The
-board gets one email that lists what was turned on.
+board gets one email that lists what was turned on. At the High security level those that
+spare a second approver (``standing.ONE_APPROVER_RULE``) don't start: High keeps the
+approvals it had, and a board member can still propose them.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ from django.db import transaction
 from django.utils.module_loading import import_string
 
 from accounts.models import User
-from core import policy
+from core import policy, security_level
 from core.scoping import system_access
 from operations import standing
 from operations.standing_models import StandingApproval, StandingHow
@@ -22,6 +24,11 @@ from operations.standing_models import StandingApproval, StandingHow
 def _board() -> bool:
     """Somebody is there to hear of it and to turn it off."""
     return any(policy.roles_for(u).has(policy.BOARD) for u in User.objects.filter(is_active=True))
+
+
+def _starts(spec: standing.Spec) -> bool:
+    """On from the start at the current security level."""
+    return spec.start and not (spec.rule == standing.ONE_APPROVER_RULE and security_level.is_high())
 
 
 def _starting(spec: standing.Spec) -> dict | None:
@@ -36,13 +43,13 @@ def _starting(spec: standing.Spec) -> dict | None:
 
 def waits(spec: standing.Spec) -> bool:
     """For the page: it will turn itself on once it can work."""
-    return spec.start and not StandingApproval.objects.filter(kind=spec.kind).exists()
+    return _starts(spec) and not StandingApproval.objects.filter(kind=spec.kind).exists()
 
 
 def run() -> list[str]:
     """Turn on what can work now and was never set by the board; which ones."""
     had = set(StandingApproval.objects.values_list("kind", flat=True))
-    new = [s for s in standing.SPECS.values() if s.start and s.kind not in had]
+    new = [s for s in standing.SPECS.values() if _starts(s) and s.kind not in had]
     if not new:
         return []
     done = []
