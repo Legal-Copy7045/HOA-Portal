@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62199
+# highest issued: UNIT-62204
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -28505,3 +28505,8 @@ UNIT-62196: "documents/tests/test_catch_up_part43.py::test_the_public_page_says_
 UNIT-62197: "arc/tests/test_catch_up_part43.py::test_one_that_cannot_be_settled_stops_no_other_and_is_not_deemed_approved"
 UNIT-62198: "governance/tests/test_catch_up_part43.py::test_a_failed_meeting_preparation_leaves_no_director_unasked"
 UNIT-62199: "arc/tests/test_catch_up_part43.py::test_votes_that_reach_both_answers_do_not_stop_the_clock"
+UNIT-62200: "governance/tests/test_catch_up_part43.py::test_a_new_director_who_approved_and_left_never_stands_in_for_one_still_missing"
+UNIT-62201: "governance/tests/test_catch_up_part43.py::test_two_records_merged_after_both_signed_are_one_approval"
+UNIT-62202: "arc/tests/test_catch_up_part43.py::test_an_owner_is_asked_for_the_permit_when_the_daily_job_settles_the_votes"
+UNIT-62203: "ledger/tests/test_catch_up_part46.py::test_a_recovery_counts_on_a_charge_a_late_sale_moved"
+UNIT-62204: "ledger/tests/test_catch_up_part46.py::test_a_month_no_account_covers_is_never_charged_to_todays_owner"

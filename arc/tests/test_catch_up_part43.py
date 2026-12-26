@@ -377,3 +377,22 @@ def test_votes_that_reach_both_answers_do_not_stop_the_clock(w):
     services.apply_deemed_approvals()
     req.refresh_from_db()
     assert req.state != ArcState.IN_REVIEW
+
+
+def test_an_owner_is_asked_for_the_permit_when_the_daily_job_settles_the_votes(w, monkeypatch):
+    req = base.in_review(w)
+    told = []
+    monkeypatch.setattr(notify, "notify_permit_requested", lambda r: told.append(r.pk))
+    _set(w, "arc.return_votes_required", "3")
+    services.decide(
+        req,
+        outcome=ArcState.APPROVED_PENDING_PERMIT,
+        conditions="Upload the township permit.",
+        actor=w["r1"],
+    )
+    req.refresh_from_db()
+    assert req.state == ArcState.IN_REVIEW and not told
+    _set(w, "arc.approvals_required", "1")
+    assert services.settle_decisions() == 1
+    req.refresh_from_db()
+    assert req.state == ArcState.APPROVED_PENDING_PERMIT and told == [req.pk]

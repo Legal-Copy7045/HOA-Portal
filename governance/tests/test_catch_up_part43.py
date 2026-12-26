@@ -207,6 +207,36 @@ def test_a_director_whose_record_is_merged_can_still_sign(five):
     assert outcome(d) == "adopted"
 
 
+def test_a_new_director_who_approved_and_left_never_stands_in_for_one_still_missing(five):
+    item, d = consent(five)
+    new = make_member(board=True)
+    agenda.sign(d, approve=True, actor=new)
+    end_seat(new)
+    for u in five[:4]:
+        agenda.sign(d, approve=True, actor=u)
+    assert outcome(d) is None and agenda.approvals_needed(d, agenda.tally(d)["approvals"]) == 1
+    counts = agenda.open_consent_counts([item])[item.pk]
+    assert (counts["approvals"], counts["eligible"]) == (5, 6)
+    agenda.sign(d, approve=True, actor=five[4])
+    assert outcome(d) == "adopted"
+
+
+def test_two_records_merged_after_both_signed_are_one_approval(five):
+    item, d = consent(five)
+    for u in five[:3]:
+        agenda.sign(d, approve=True, actor=u)
+    with system_access("t"):  # the login of the first is locked, as a merge asks
+        Person.objects.filter(pk=person(five[0]).pk).update(merged_into=person(five[1]))
+    agenda.sign(d, approve=True, actor=five[3])
+    assert outcome(d) is None, "one director has not signed"
+    t = agenda.tally(d)
+    counts = agenda.open_consent_counts([item])[item.pk]
+    assert (t["approvals"], t["eligible"]) == (3, 4)
+    assert (counts["approvals"], counts["eligible"]) == (3, 4)
+    agenda.sign(d, approve=True, actor=five[4])
+    assert outcome(d) == "adopted"
+
+
 def test_ending_the_others_seats_never_adopts_a_consent_on_one_approval(five, client):
     _, d = consent(five)
     agenda.sign(d, approve=True, actor=five[0])

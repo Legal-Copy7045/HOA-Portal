@@ -173,9 +173,18 @@ def recovered_cents(posting: WriteOffPosting) -> int:
 
 @internal("write-off: recovered per charge")
 def recovered_on() -> dict[int, int]:
-    """Charge id -> what an owner paid later of the part written off on it."""
+    """Charge id -> what an owner paid later of the part written off on it, also under the
+    id of the copy a sale recorded late moved the charge to."""
     rows = WriteOffRecovery.objects.values_list("posting__charge").annotate(s=Sum("amount_cents"))
-    return dict(rows)
+    out = dict(rows)
+    new = dict(out)
+    for _move in range(20):  # a charge may have moved more than once
+        copies = LedgerEntry.objects.filter(moved_from__in=new).values_list("pk", "moved_from")
+        new = {copy: new[charge] for copy, charge in copies if copy not in out}
+        if not new:
+            break
+        out.update(new)
+    return out
 
 
 @internal("write-off: unrecovered")
