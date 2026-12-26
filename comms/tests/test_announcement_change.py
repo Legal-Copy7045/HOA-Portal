@@ -252,3 +252,27 @@ def test_a_kept_message_says_its_notice_was_withdrawn_or_its_mailing_closed(w):
         )
     assert "withdrawn or canceled" in _source_changed(f"owner_comm:{comm.pk}", held_at)
     assert "marked as mailed or not sent" in _source_changed(f"mailing:{mailing.pk}", held_at)
+
+
+def test_an_urgent_text_linking_to_a_taken_down_announcement_is_not_sent(w, monkeypatch):
+    from comms import sms
+    from comms.models import UrgentNotice
+
+    sent = []
+    provider = type(
+        "P", (), {"send": lambda self, to, body: sent.append(to) or sms.SendResult(ok=True)}
+    )
+    monkeypatch.setattr(sms, "provider", provider)
+    monkeypatch.setattr("community.services.sms_recipients", lambda: ["+12155550123"])
+
+    def notice(link):
+        return UrgentNotice.objects.create(
+            message="Pool closed", link_path=sms.link_path(link), sent_by=w["board"], recipients=1
+        )
+
+    linked, plain = notice(f"announcement:{w['news'].pk}"), notice("home")
+    services.set_taken_down(w["news"], down=True, actor=w["board"])
+    assert sms.deliver_urgent_notice(linked.pk)["sent"] == 0 and sent == []
+    linked.refresh_from_db()
+    assert linked.finished_at is not None
+    assert sms.deliver_urgent_notice(plain.pk)["sent"] == 1  # an ordinary page still goes

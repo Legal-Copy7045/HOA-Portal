@@ -8,7 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 
 from arc import services
-from arc.models import ArcState, Decision, DecisionVote
+from arc.models import ArcRequest, ArcState, Decision, DecisionVote
 from arc.tests.test_two_votes_send_back import _send_back, in_review, w  # noqa: F401
 from community import services as community
 from core.my_items import items_for
@@ -221,6 +221,17 @@ def test_a_vote_changed_since_cannot_be_agreed_with(client, w):  # noqa: F811
     _conditional(req, w["r1"], "Fence no taller than 6 ft")
     assert "That vote has changed" in _post(client, req, w["r2"], agree_with=old.pk)
     assert not DecisionVote.objects.filter(request=req, voter=w["r2"]).exists()
+
+
+def test_a_vote_from_before_the_request_came_back_cannot_be_agreed_with(w):  # noqa: F811
+    req = in_review(w)
+    _conditional(req, w["r1"], "Fence no taller than 4 ft")
+    vote = DecisionVote.objects.get(request=req)
+    # Sent back and handed in again after this reviewer's request was read.
+    ArcRequest.objects.unscoped("t").filter(pk=req.pk).update(review_round=req.review_round + 1)
+    with pytest.raises(services.ArcError, match="That vote has changed"):
+        services.agree_with_vote(req, vote.pk, actor=w["r2"])
+    assert not DecisionVote.objects.filter(voter=w["r2"]).exists()
 
 
 def test_only_a_reviewer_who_may_decide_can_agree(client, w):  # noqa: F811
