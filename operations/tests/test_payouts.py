@@ -701,8 +701,11 @@ def test_a_line_that_cleared_a_check_is_only_ever_that_checks_line(w):
 def test_the_line_of_a_check_ticked_on_a_statement_gets_no_category(w):
     """0.204.0 review: ticked by hand, the check left the lists and its line looked open."""
     from ledger.books import coding, journal
-    from ledger.models import BankReconciliation, ReconciledItem
+    from ledger.models import AccountingSetup, BankReconciliation, ReconciledItem
 
+    AccountingSetup.objects.update_or_create(
+        pk=1, defaults={"opening_cash_on": TODAY - datetime.timedelta(days=30)}
+    )
     (check,) = vc.issue(
         [_approved_invoice(w, number="INV-C9").pk],
         first_number="4409",

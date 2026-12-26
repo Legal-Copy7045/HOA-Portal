@@ -17,6 +17,7 @@ Audit metadata carries ids, counts and kinds only, never a bank description.
 
 from __future__ import annotations
 
+import datetime
 import re
 from collections import Counter
 
@@ -62,9 +63,7 @@ def reconciled_check_lines() -> dict[tuple[str, int], int]:
     from operations.models import VendorCheckEvent
 
     ticked = ReconciledItem.objects.order_by().values("object_id")
-    start = funds.books_start()
-    if start is None:
-        return {}
+    start = funds.books_start() or datetime.date.min
     with system_access("bank lines that cleared a check"):
         owners = DisbursementCheckEvent.objects.filter(
             bank_transaction__isnull=False,
