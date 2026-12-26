@@ -294,7 +294,7 @@ STEP_LAW: dict[str, list[LawNote]] = {
             "Uniform Planned Community Act: the association's lien",
             "Assessments, late charges, fines and interest are a lien on the home from the day "
             "they are due; no filing is needed. Costs and reasonable attorney fees are part of "
-            "it when the Declaration says so. Proceedings must start within three years.",
+            "it when the Declaration says so. Proceedings must start within four years.",
             "Charge interest and collection costs only as the Declaration allows, and record "
             "what counsel filed (a statement of lien, a judgment) and when it was released.",
         ),

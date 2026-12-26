@@ -496,6 +496,12 @@ _WHOLE_BOARD = re.compile(
 _WAY = r"in[ -]person|in the room|online|remotely|by (?:phone|telephone|video|zoom)"
 
 
+# "(could not join by phone)", "(absent, tried by phone)": not there after all.
+_NOT_THERE = re.compile(
+    r"\b(?:not|cannot|unable|never|no|absent|failed|tried|missed)\b|n['\u2019]t\b", re.I
+)
+
+
 def _another_way(match) -> bool:
     """ "Everyone in person except Pat Lee (by phone)": Pat Lee was there too (#590)."""
     way = re.search(rf"\b(?:{_WAY})\b", match["all"], re.I)
@@ -505,6 +511,8 @@ def _another_way(match) -> bool:
     said = re.sub(r",?\s+and\s+|,\s*(?![^()]*\))", "|", match["named"].strip().rstrip("."))
     parts = [p for p in said.split("|") if p.strip()]
     others = [re.search(rf"\((?:[^()]*\b)?({_WAY})\b[^()]*\)\s*$", p, re.I) for p in parts]
+    if any(o and _NOT_THERE.search(o[0]) for o in others):
+        return False
     return bool(parts) and all(o and o[1].lower() != way[0].lower() for o in others)
 
 

@@ -1153,7 +1153,7 @@ def _publish(meeting, *, actor, request=None, at_meeting=None) -> LiveMinutes:
 
 def _at_meeting_words(decision, *, planned: bool = False) -> str:
     """ "Approved by the board at its meeting on December 16, 2026 (4-0)." (the vote's count
-    from its result): the day it was held. ``planned``: as approvals before 0.190 say it."""
+    from its result): the day it was held. ``planned``: as approvals before 0.194 say it."""
     when = "a later date"
     if decision.meeting_id:
         m = decision.meeting

@@ -984,23 +984,31 @@ def _closed_to(ids: set[int], *, also=None) -> dict:
 
 def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False, since=None) -> bool:
     """``_rebuild_board``, and for an item ``made_private`` also the owners' packet, however
-    it was published: owners may have the item in it. A build that fails then is tried again
-    (``since``: when the item was made private). Whether anything was rebuilt."""
+    it was published: owners may have the item in it. Neither waits for the other: one that
+    fails leaves the other built. A build that fails then is tried again (``since``: when the
+    item was made private). Whether all that was needed was rebuilt."""
     start = since or timezone.now()
-    try:
-        done = _rebuild_board(meeting_id, made_private=made_private, since=since)
-        return (_rebuild_owners(meeting_id, start) or done) if made_private else done
-    except Exception as exc:  # also the file store being away: the change itself is saved
-        logging.getLogger(__name__).warning(
-            "packet rebuild for a new recusal failed: meeting %s",
-            meeting_id,
-            extra={"exc_type": type(exc).__name__},
-        )
+    done, failed = False, None
+    builds = [lambda: _rebuild_board(meeting_id, made_private=made_private, since=since)]
+    if made_private:
+        builds.append(lambda: _rebuild_owners(meeting_id, start))
+    for build in builds:
+        try:
+            done = build() or done
+        except Exception as exc:  # also the file store being away: the change itself is saved
+            logging.getLogger(__name__).warning(
+                "packet rebuild for a new recusal failed: meeting %s",
+                meeting_id,
+                extra={"exc_type": type(exc).__name__},
+            )
+            failed = failed or exc
+    if failed is not None:
         if since is not None:  # one of the later tries: its task counts it
-            raise
+            raise failed
         if made_private:
             _try_again(meeting_id)
         return False
+    return done
 
 
 def _rebuild_owners(meeting_id, start) -> bool:

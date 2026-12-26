@@ -89,6 +89,50 @@ def test_an_item_made_private_leaves_the_owners_packet_too(seats, monkeypatch):
     assert owners.count() == 2
 
 
+def test_the_owners_packet_does_not_wait_for_the_boards(seats, monkeypatch):
+    """0.194.0 review: a board packet that can't be built keeps nothing open to owners."""
+    meeting, item = _public_item(seats)
+    owners = MeetingPacket.objects.filter(meeting=meeting, variant="owner")
+    real, asked = packets.build_packet, []
+
+    def away(*args, **kwargs):
+        if kwargs["variant"] == "board":
+            raise OSError("its folder can't be used")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(packets, "_try_again", asked.append)
+    with system_access("t"):
+        packets.build_packet(meeting, variant="owner", actor=seats[0])
+        AgendaItem.objects.filter(pk=item.pk).update(private=True)
+        monkeypatch.setattr(packets, "build_packet", away)
+        assert not packets.rebuild_for_new_recusals(meeting.pk, made_private=True)
+    assert owners.count() == 2 and asked == [meeting.pk]
+
+
+def test_an_item_taken_off_first_and_then_made_private_leaves_the_owners_packet(
+    seats, django_capture_on_commit_callbacks
+):
+    """0.194.0 review: the packet built while it was on the agenda still had it."""
+    meeting, item = _public_item(seats)
+    with system_access("t"):
+        packets.build_packet(meeting, variant="owner", actor=seats[0])
+    agenda.remove_from_meeting(item, actor=seats[0])
+    item.refresh_from_db()
+    with django_capture_on_commit_callbacks(execute=True):
+        agenda.update_item(
+            item,
+            title=item.title,
+            private=True,
+            private_topic=next(iter(agenda.TOPIC_LABELS)),
+            private_reason="Fictional reason",
+            description="",
+            motion_text="",
+            needs_decision=False,
+            actor=seats[0],
+        )
+    assert MeetingPacket.objects.filter(meeting=meeting, variant="owner").count() == 2
+
+
 def test_a_rebuild_that_fails_after_that_is_tried_again(seats, monkeypatch):
     """SIR-902."""
     meeting, item = _public_item(seats)
@@ -228,6 +272,7 @@ def test_someone_who_joined_another_way_was_there(words):
     [
         "Everyone in person except Pat Lee",
         "Everyone in person except Pat Lee (sick)",
+        "Everyone in person except Pat Lee (could not join by phone)",
         "Everyone except Pat Lee (by phone)",
     ],
 )
@@ -365,6 +410,28 @@ def test_the_minutes_say_that_an_earlier_meeting_is_not_marked_held(board):
     assert agenda.unmarked_before(earlier) is None
     type(earlier).objects.filter(pk=earlier.pk).update(status="held")
     assert agenda.unmarked_before(later) is None
+
+
+@pytest.mark.parametrize("private", [False, True])
+def test_the_note_about_that_meeting_shows_once_also_for_a_private_consent(
+    board, monkeypatch, private
+):
+    """0.194.0 review."""
+    from django.template.loader import render_to_string
+
+    _meeting(board[0], title="Fictional earlier meeting", ago=60 * 24 * 9)
+    later = _meeting(board[0], title="Fictional later meeting", ago=5)
+    with system_access("t"):
+        consent = AgendaItem.objects.create(
+            title="Fictional consent", created_by=board[0], private=private
+        )
+        AgendaItem.objects.create(
+            title="Fictional private topic", created_by=board[0], meeting=later, private=True
+        )
+    monkeypatch.setattr(agenda, "actions_without_meeting", lambda _meeting: [consent])
+    draft = agenda.minutes_draft(later, viewer=board[0])
+    page = render_to_string("governance/meeting/_minutes_draft.html", {"draft": draft, "m": later})
+    assert page.count('data-testid="unmarked-before"') == 1
 
 
 @pytest.mark.parametrize(
