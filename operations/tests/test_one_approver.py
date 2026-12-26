@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from comms.models import BoardNotice
-from core import approval_rules
+from core import approval_rules, security_level
 from core.models import ApprovalRuleUse
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -30,6 +30,7 @@ from ledger.tests.test_chargebacks import _propose, fresh
 from ledger.tests.test_finance_gaps import _arrears
 from ledger.tests.test_journal_entries import NOV10, _enter, _lines
 from operations import one_approver, standing
+from operations.standing_models import StandingApproval, StandingHow
 from operations.standing_specs import ONE_CHARGEBACK, ONE_JOURNAL, ONE_LETTER, PLANS
 from operations.tests.standing_helpers import turn_on
 
@@ -64,7 +65,7 @@ def test_a_small_charge_back_needs_one_board_member_once_it_is_on(
     use = ApprovalRuleUse.objects.get(target_id=str(cb.pk))
     assert use.basis == approval_rules.BASIS_STANDING and use.by == w.board
     told = [m for m in mail.outbox if "Done by one person" in m.subject]
-    assert told and "within the limit the board approved" in told[0].body
+    assert told and "within the limit on Automations" in told[0].body
 
 
 def test_a_charge_back_over_the_limit_or_the_homes_total_waits(homes):
@@ -226,7 +227,30 @@ def test_the_writer_agrees_a_letter_once_it_is_on(homes, client):
     assert bl.state(letter).status == bl.AGREED
     client.force_login(w.board2)
     page = client.get(reverse("board_letter", args=[letter.pk])).content.decode()
-    assert "the board lets one board member agree" in page
+    assert "Automations lets one board member agree" in page
+
+
+def test_what_the_portal_started_spares_nobody_at_high(books_day, books):
+    """Also before the hourly run turns it off."""
+    from ledger.books import adjustments
+
+    for kind, limits in ((ONE_JOURNAL, SMALL), (ONE_CHARGEBACK, SMALL), (ONE_LETTER, {})):
+        row = StandingApproval.objects.create(kind=kind, limits=limits)
+        standing.record_approval(row, None, None, how=StandingHow.START)
+        assert standing.in_force(kind) is not None
+    w = books
+    entry = _enter(w.board, lines=_lines(50_00), typed=True, request=fresh(w.board))
+    assert adjustments.status(entry) == "waiting"
+    letter = write(w.board, [w.board])
+    with pytest.raises(bl.LetterError, match="Another board member"):
+        bl.agree(letter, actor=w.board, version_number=1, request=fresh(w.board))
+
+
+def test_a_small_charge_back_waits_at_high_under_what_the_portal_started(homes):
+    row = StandingApproval.objects.create(kind=ONE_CHARGEBACK, limits=SMALL)
+    standing.record_approval(row, None, None, how=StandingHow.START)
+    cb = _propose(homes, cents=50_00, request=fresh(homes.board))
+    assert chargebacks.status(cb) == "waiting"
 
 
 # --- Payment plans --------------------------------------------------------------------------
@@ -264,6 +288,31 @@ def test_a_standard_plan_takes_effect_when_it_is_prepared(
     assert event.by is None and "standard terms" in event.note
     assert case.state == "payment_plan"
     assert "payment plan of $300.00" in one_approver.recent_plans()[0][1]
+
+
+def test_the_managers_plan_waits_under_what_the_portal_started(plans):
+    """The manager decides nothing: theirs waits until the board approved the terms."""
+    security_level.set_initial(security_level.MEDIUM)
+    row = StandingApproval.objects.create(kind=PLANS, limits=TERMS)
+    standing.record_approval(row, None, None, how=StandingHow.START)
+    case = _arrears(plans)
+    waits = prepare(plans, case, monthly(300_00, 3))
+    assert payment_plans.status(waits) == "proposed"
+
+
+@pytest.mark.parametrize("level, stands", [("medium", "active"), ("high", "proposed")])
+def test_a_board_members_plan_under_the_starting_terms(plans, level, stands):
+    security_level.set_initial(level)
+    row = StandingApproval.objects.create(kind=PLANS, limits=TERMS)
+    standing.record_approval(row, None, None, how=StandingHow.START)
+    plan = payment_plans.prepare(
+        _arrears(plans), installments=monthly(300_00, 3), actor=plans["board"]
+    )
+    assert payment_plans.status(plan) == stands
+    if stands == "active":
+        with system_access("t"):
+            note = PaymentPlanEvent.objects.get(plan=plan, kind="approved").note
+        assert "on from the start" in note and "board approved" not in note
 
 
 @pytest.mark.parametrize("what", ["too_many", "starts_late", "gap", "weekly", "balloon", "note"])

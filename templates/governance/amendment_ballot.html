@@ -101,7 +101,7 @@
         {% include "governance/_amendment_text.html" %}
         {% if row.mine %}<ul class="list">{% for b in row.mine %}<li class="voted">{% icon "check-circle" %}<span class="grow">{{ b.lot.label }}: {% if b.by_proxy %}your proxy holder{% else %}you{% endif %} voted {{ b.option.label }} on {{ b.cast_at|date:"M j, Y" }}.</span></li>{% endfor %}</ul>{% endif %}
         {% if page.can_vote and row.can_vote %}<fieldset class="amend-vote" data-testid="question"><legend>Your vote on amendment {{ row.a.position }}</legend><label class="amend-vote-for"><input type="radio" name="q{{ row.a.pk }}" value="for"><span>{% icon "check" %} For</span></label><label class="amend-vote-against"><input type="radio" name="q{{ row.a.pk }}" value="against"><span>Against</span></label></fieldset>{% endif %}
-        {% if manage and state == "draft" %}<div class="actions"><a class="btn secondary" href="{% url 'amendment_edit' ballot.pk row.a.pk %}">Edit</a><form method="post" action="{% url 'amendment_remove' ballot.pk row.a.pk %}" data-confirm="Take this amendment off the ballot?">{% csrf_token %}<button type="submit" class="danger">Remove</button></form></div>{% endif %}
+        {% if manage and state == "draft" %}<div class="actions"><a class="btn secondary" href="{% url 'amendment_edit' ballot.pk row.a.pk %}">Edit</a><form method="post" action="{% url 'amendment_remove' ballot.pk row.a.pk %}">{% csrf_token %}<button type="submit" class="danger">Remove</button></form></div>{% endif %}
       </article>
     {% endfor %}
     {% if page.can_vote %}<p class="help">You may leave an amendment blank and vote on it later, until voting closes. A home that does not vote on an amendment counts against it. Ballots can't be changed once cast.</p>

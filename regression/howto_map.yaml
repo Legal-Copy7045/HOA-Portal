@@ -86,6 +86,7 @@ features:
   outside_changes_1225.yaml@0.190.0: ["Prepare the tax return figures", "Bring in a new board member after an election or a resignation"]
   service_topups.yaml@0.184.0: ["Match a service's top-ups on the bank statement", "Enter PostGrid's monthly bill"]
   emergency_lines_1224.yaml@0.184.0: ["Keep the emergency sheet right"]
+  simpler_auto_1225.yaml@0.200.0: ["Turn on the automations that spend money or write to owners", "Let one board member finish small things"]
   automations_1224.yaml@0.185.0: ["Let the portal handle routine bills by itself", "Check a bank payment the portal couldn't match", "Approve an invoice"]
   statement_autosend_1224.yaml@0.186.0: ["Have the paper statements mailed by themselves"]
   vendor_chase_1224.yaml@0.186.0: ["Let the portal ask vendors for certificates and W-9s"]

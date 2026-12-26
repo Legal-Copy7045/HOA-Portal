@@ -71,5 +71,5 @@ for: community.manage_rules
 page: automations
 words: restore drill recovery test quarterly automatic backup count 90 days
 1. Wait until one quarterly recovery test has passed.
-2. Open [[Automations]] and find Count the quarterly recovery test as the restore drill. Propose it. Another board member approves it.
+2. Open [[Automations]] and find Count the quarterly recovery test as the restore drill. It turns itself on once a test has passed.
 3. Nobody has to run the drill by hand while the tests pass. A failed or late test still shows on System status.

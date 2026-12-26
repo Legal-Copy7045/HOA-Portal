@@ -29,7 +29,7 @@ ALONE_WORDS = {
     approval_rules.BASIS_SETUP: "allowed while setting up",
     approval_rules.BASIS_SOLE: "the sole board member",
     approval_rules.BASIS_ESCALATED: "no other board member answered in time",
-    approval_rules.BASIS_STANDING: "the board lets one board member agree",
+    approval_rules.BASIS_STANDING: "Automations lets one board member agree",
 }
 
 

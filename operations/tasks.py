@@ -134,6 +134,16 @@ def vendor_disposals(timestamp: int) -> int:
     return finish_disposals()
 
 
+@schedule.local("5 7-19 * * *")  # in the day (community time), so the email comes then too
+@app.task(queue="maintenance", queueing_lock="automations_start")
+def automations_start(timestamp: int) -> int:
+    """Turn on the automations that are on from the start and can work by now
+    (D-SIMPLER, ``operations.standing_start``)."""
+    from operations import standing_start
+
+    return len(standing_start.run())
+
+
 @schedule.local("40 8 * * 1-5")  # working mornings (community time)
 @app.task(queue="email", queueing_lock="vendor_reminders")
 def vendor_reminders(timestamp: int) -> int:

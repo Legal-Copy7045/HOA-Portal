@@ -29,6 +29,7 @@ register(
     Spec(
         BILLS_ENTER,
         title="Enter and submit clear bills",
+        start=True,
         does="A bill from a vendor whose bills the board has approved before, uploaded or "
         "emailed, is entered on the vendor's usual expense line, linked to its contract and "
         "submitted for approval.",
@@ -91,6 +92,7 @@ register(
     Spec(
         BILLS_PAY,
         title="Record bill payments from the bank statement",
+        start=True,
         does="A bank line that names one vendor and is exactly one of its approved bills, or all "
         "of them together, is recorded as the payment. No money moves.",
         exceptions="Another amount, two bills that fit, other words beside the vendor's name the "
@@ -127,6 +129,7 @@ register(
         ),
         not_ready="comms.statement_autosend.not_ready",
         refuse="comms.auto_mail.refuse_own",
+        mails=True,
         recent="comms.statement_autosend.recent",
     )
 )
@@ -134,6 +137,7 @@ register(
     Spec(
         REMINDERS,
         title="Ask vendors for insurance certificates and W-9s",
+        start=True,
         does="The portal emails a vendor its secure form before its insurance certificate runs "
         "out, or when a W-9 is missing, and reminds it twice. Vendors whose type of work needs "
         "no such document are never asked.",
@@ -179,6 +183,7 @@ register(
     Spec(
         MEETINGS,
         title="Prepare board meetings",
+        start=True,
         does="Ahead of each scheduled board meeting the portal puts what waits for the board on "
         "the agenda, drafts the notice to owners and builds the packet with the last minutes. "
         "It builds the packet again when something changes.",
@@ -199,6 +204,7 @@ register(
     Spec(
         CODING,
         title="Learn how to book bank lines",
+        start=True,
         does="Once the board or the manager booked the same bank line the same way several "
         "times, the portal starts the rule for it, for that bank account and amounts near those "
         "seen. The board gets a list of new rules each month.",
@@ -246,6 +252,7 @@ register(
     Spec(
         ANSWERS,
         title="Answer routine owner requests at once",
+        start=True,
         does="The portal tells an owner at once that a request or records request arrived, and "
         "offers documents about it that the owner may already open.",
         exceptions="Every request still gets its answer from a person, by the same date as "
@@ -260,6 +267,7 @@ register(
     Spec(
         BUDGET,
         title="Draft next year's budget",
+        start=True,
         does="Before the new fiscal year the portal drafts its budget: each line the higher of "
         "this year's budget and spending, at least what the contracts in force cost, and the "
         "reserve plan's contribution.",
@@ -280,6 +288,7 @@ register(
     Spec(
         RESTORE_TEST,
         title="Count the quarterly recovery test as the restore drill",
+        start=True,
         does="Each quarter the portal restores the newest off-site backup into a throwaway copy "
         "and checks it. Once one passes, nobody has to run the restore drill by hand.",
         exceptions="A test that failed, or none that passed in 100 days.",
@@ -297,6 +306,7 @@ register(
     Spec(
         ONE_JOURNAL,
         title="One board member for a small journal entry",
+        start=True,
         does="The board member who enters a small journal entry in the operating fund may "
         f"approve it too. {_FRESH}",
         exceptions="A larger one, one over the total, and any entry in the reserve fund or "
@@ -317,6 +327,7 @@ register(
     Spec(
         ONE_CHARGEBACK,
         title="One board member for a small charge-back",
+        start=True,
         does="The board member who enters a small charge to a home may approve it too. The "
         f"owners are told as before. {_FRESH}",
         exceptions="A larger one, or one over the home's total. A board member never charges "
@@ -337,6 +348,7 @@ register(
     Spec(
         ONE_LETTER,
         title="One board member for a board letter",
+        start=True,
         does="The board member who writes a letter to one person or company may agree its "
         f"wording too. It is still signed as before. {_FRESH}",
         exceptions="The Annual Board Letter, and a letter to the writer, their home or a vendor "
@@ -352,11 +364,12 @@ register(
     Spec(
         PLANS,
         title="Start a standard payment plan without another approval",
+        start=True,
         does="A payment plan within these terms takes effect as soon as a board member or "
         "the manager prepares it: monthly payments from about a month on, none larger than the "
         "first. The board is emailed each time.",
         exceptions="A larger or longer plan, one with a note, and an account whose earlier plan "
-        "was missed.",
+        "was missed. Also one the manager prepares, until the board has approved these terms.",
         asks="starting standard payment plans without another approval",
         anchor_page="payment_plans",
         anchor="plans",
@@ -407,6 +420,7 @@ register(
         ),
         not_ready="ledger.collection_auto.not_ready",
         refuse="comms.auto_mail.refuse_own",
+        mails=True,
         recent="ledger.collection_auto.recent",
     )
 )
@@ -466,6 +480,7 @@ register(
         ),
         not_ready="comms.notice_auto.not_ready",
         refuse="comms.auto_mail.refuse_own",
+        mails=True,
         recent="comms.notice_auto.recent",
         check="comms.notice_auto.check_limits",
     )

@@ -32,7 +32,7 @@
           <div class="actions">
             {% if not forloop.first %}<form method="post" action="{% url 'survey_question_action' q.pk 'up' %}">{% csrf_token %}<button type="submit" class="secondary small" aria-label="Move up: {{ q.prompt }}">Up</button></form>{% endif %}
             {% if not forloop.last %}<form method="post" action="{% url 'survey_question_action' q.pk 'down' %}">{% csrf_token %}<button type="submit" class="secondary small" aria-label="Move down: {{ q.prompt }}">Down</button></form>{% endif %}
-            <form method="post" action="{% url 'survey_question_action' q.pk 'remove' %}" data-confirm="Remove this question from the draft?">{% csrf_token %}<button type="submit" class="danger small" aria-label="Remove: {{ q.prompt }}">Remove</button></form>
+            <form method="post" action="{% url 'survey_question_action' q.pk 'remove' %}">{% csrf_token %}<button type="submit" class="danger small" aria-label="Remove: {{ q.prompt }}">Remove</button></form>
           </div>
           <details class="panel"{% if qform.errors %} open{% endif %}><summary>Edit this question</summary><div class="panel-body">
             <form method="post" action="{% url 'survey_question_action' q.pk 'edit' %}" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=qform %}{{ qform }}<div class="form-actions"><button type="submit">Save question</button></div></form>

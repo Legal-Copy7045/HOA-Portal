@@ -426,6 +426,9 @@ JOBS: dict[str, Work] = {
     "send_vendor_onboarding_link": _again(
         "A vendor did not get the link to the form.", "vendors", people=True
     ),
+    "automations_start": _next(
+        "Automations that are on from the start wait to be turned on.", "automations"
+    ),
     "vendor_reminders": _again(
         "Vendors were not asked for missing papers.", "vendors", people=True
     ),

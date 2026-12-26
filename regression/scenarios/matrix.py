@@ -2567,7 +2567,7 @@ FUNCTIONS += (
         "Automations: the board turns on what the portal does by itself with bills, a second "
         "member approving; a routine bill is then approved and its bank line pays it; everyone "
         "else is refused",
-        ("automations_1224.yaml", "leftovers_0188.yaml"),
+        ("automations_1224.yaml", "leftovers_0188.yaml", "simpler_auto_1225.yaml"),
         ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )

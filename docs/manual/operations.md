@@ -57,7 +57,7 @@ The full procedure, roles, severities and the Pennsylvania breach notification d
 | A backup now | System administration → Backups → Back up now (fresh check, type BACKUP) | Before a planned change or a move |
 | Restore drill (local) | System administration → Restore drill | Monthly is a good habit; production needs one every 90 days |
 | Restore drill from the off-site copy | System administration | Quarterly |
-| Neither, by hand | Automations, **Count the quarterly recovery test as the restore drill** (board) | Once a recovery test has passed and the board turned it on, each quarterly pass counts for 100 days |
+| Neither, by hand | Automations, **Count the quarterly recovery test as the restore drill** (board) | On by itself once a recovery test has passed; each quarterly pass counts for 100 days |
 | Off-site lock check | System administration → Check the off-site lock | After setting up the bucket, then yearly |
 | Disaster recovery test | System administration → Backups → Disaster recovery test… | Automatic, quarterly |
 | Recovery kit | System administration → Make a recovery kit | After set-up and every rotation |

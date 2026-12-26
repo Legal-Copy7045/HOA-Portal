@@ -19,7 +19,7 @@
       <div class="small muted">Proposed by {% actor_label p.action.proposed_by %} on {{ p.action.proposed_at|date:"M j, Y g:i A" }} · {{ p.state.words }}{% if p.state.effective_at %} · {{ p.state.effective_at|date:"M j, Y g:i A" }}{% endif %}</div></div>
       {% if can_agree %}<div class="actions">
         {% could_agree p.action as agree_ok %}{% if p.state.state == "waiting_agreement" and agree_ok %}<form method="post" action="{% url 'delayed_action' p.action.pk 'agree' %}" class="inline">{% csrf_token %}<button type="submit" class="small" data-testid="approval-rules-agree">Agree</button></form>{% endif %}
-        <form method="post" action="{% url 'delayed_action' p.action.pk 'cancel' %}" class="inline" data-confirm="Cancel this? Nothing is changed.">{% csrf_token %}<button type="submit" class="small secondary">Cancel it</button></form>
+        <form method="post" action="{% url 'delayed_action' p.action.pk 'cancel' %}" class="inline">{% csrf_token %}<button type="submit" class="small secondary">Cancel it</button></form>
       </div>{% endif %}</li>{% endfor %}</ul>
   </section>{% endif %}
 

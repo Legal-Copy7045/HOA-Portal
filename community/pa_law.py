@@ -1936,7 +1936,7 @@ GUIDES["welcome.after_sale"] = Guide(
     BOARD,
     "Not covered by the Act. A courtesy to a new owner; the resale certificate (§ 5407) is "
     "the seller's statutory duty, not this letter.",
-    "Off: the board turns it on by resolution if it wants every new owner welcomed by email.",
+    "On: no resolution is needed. The board turns it off if it doesn't want new owners emailed.",
 )
 
 # G-02 (owner 2026-12-12): the share needed to pass, per type of vote. Defaults follow

@@ -312,7 +312,7 @@ def test_a_buyer_with_a_login_gets_the_welcome_letter_email(
     sent = [m for m in mail.outbox if m.to == [buyer.email]]
     assert len(sent) == 1 and sent[0].attachments[0][0] == "welcome-letter.pdf"
     event = AuditEvent.objects.get(action="welcome.letter_sent")
-    assert event.metadata == {"person_id": person.pk, "lot_id": w["lot"].pk, "how": "transfer"}
+    assert event.metadata == {"person_id": person.pk, "lot_id": w["lot"].pk, "how": "after_sale"}
     with system_access("test"):
         assert not Invitation.objects.filter(person=person).exists()
 
@@ -327,6 +327,96 @@ def test_with_welcome_after_sale_on_the_letter_is_sent_once(
     mail.outbox = []
     _walk(client, w, owners=[person], capture=django_capture_on_commit_callbacks)
     assert len([m for m in mail.outbox if m.to == [buyer.email]]) == 1
+
+
+@pytest.mark.parametrize("invite", [True, False])
+@pytest.mark.parametrize("stays", [True, False])
+def test_the_last_page_says_what_happened_to_the_welcome_letter(
+    client, w, django_capture_on_commit_callbacks, stays, invite
+):
+    """An owner who stays: recording it sends no letter, so Invite does. Everyone
+    else gets it with the sale, invited or not."""
+    _rule("welcome.after_sale", "true")
+    buyer = make_member()
+    with system_access("test"):
+        person = Person.objects.get(user=buyer)
+    owners = [person, w["seller_person"]] if stays else [person]
+    mail.outbox = []
+    _walk(client, w, owners=owners, invite=invite, capture=django_capture_on_commit_callbacks)
+    unsent = stays and not invite
+    assert len([m for m in mail.outbox if m.to == [buyer.email]]) == (0 if unsent else 1)
+    done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
+    assert ("Not invited now" in done) is unsent
+
+
+def test_when_a_co_owner_leaves_the_last_page_opens_and_they_are_told(
+    client, w, django_capture_on_commit_callbacks
+):
+    """The one who stays is recorded again: nobody is welcomed, the rest still happens."""
+    _rule("welcome.after_sale", "true")
+    with system_access("test"):
+        old = Ownership.objects.get(lot=w["lot"], person=w["seller_person"])
+        stays = Person.objects.get(user=make_member())
+        Ownership.objects.create(
+            lot=w["lot"],
+            person=stays,
+            account=old.account,
+            start_date=old.start_date,
+            ownership_type=old.ownership_type,
+        )
+    _consent(w["seller_person"])
+    mail.outbox = []
+    _walk(client, w, owners=[stays], capture=django_capture_on_commit_callbacks)
+    assert not [m for m in mail.outbox if m.to == [stays.user.email] and m.attachments]
+    assert [m for m in mail.outbox if m.to == [w["seller"].email]]
+    page = client.get(reverse("lot_transfer_done", args=[w["lot"].pk]))
+    assert page.status_code == 200 and w["seller_person"].display_name in page.content.decode()
+
+
+def test_an_owner_who_stays_gets_no_welcome_letter(client, w, django_capture_on_commit_callbacks):
+    """Also when someone else owned the home before them."""
+    _rule("welcome.after_sale", "true")
+    with system_access("test"):
+        old = Ownership.objects.get(lot=w["lot"], person=w["seller_person"])
+        Ownership.objects.create(
+            lot=w["lot"],
+            person=make_member().person,
+            account=old.account,
+            start_date=old.start_date - datetime.timedelta(days=300),
+            end_date=old.start_date,
+            ownership_type=old.ownership_type,
+        )
+        spouse = Person.objects.get(user=make_member())
+    mail.outbox = []
+    _walk(
+        client,
+        w,
+        owners=[spouse, w["seller_person"]],
+        invite=False,
+        capture=django_capture_on_commit_callbacks,
+    )
+    assert not [m for m in mail.outbox if m.attachments]
+
+
+@pytest.mark.parametrize("fault", ["raises", "nothing"])
+def test_a_welcome_letter_that_didnt_go_is_said_on_the_last_page(
+    client, w, monkeypatch, django_capture_on_commit_callbacks, fault
+):
+    _rule("welcome.after_sale", "true")
+    with system_access("test"):
+        person = Person.objects.get(user=make_member())
+
+    def send(*args, **kwargs):
+        if fault == "raises":
+            raise OSError("pretend mail trouble")
+        return False
+
+    monkeypatch.setattr("community.welcome_letter.send_after_sale", send)
+    # As outside a test, where the sale has been committed by then.
+    monkeypatch.setattr("community.services.transaction.on_commit", lambda run, **kw: run())
+    _walk(client, w, owners=[person], invite=False, capture=django_capture_on_commit_callbacks)
+    done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
+    assert "The welcome letter email could not be sent" in done
 
 
 def test_the_daily_cap_queues_the_rest_and_says_so(client, w, django_capture_on_commit_callbacks):

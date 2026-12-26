@@ -28,7 +28,7 @@
     <ul class="list">{% for s in skipped %}
       <li data-testid="skipped-year"><div class="grow"><span class="title">{% if s.fiscal_year in started %}The letter for {{ s.fiscal_year }} is on hold{% else %}No letter for {{ s.fiscal_year }}{% endif %}</span>
         <div class="small muted">Not sending this year · {{ s.reason }} · {{ s.decided_by|person_name }}, {{ s.decided_at|short_date }}</div></div>
-        <form method="post" data-confirm="Send the {{ s.fiscal_year }} letter after all? {% if s.fiscal_year in started %}It carries on where it was.{% else %}My items asks the board to write it again.{% endif %}">{% csrf_token %}<button type="submit" name="unskip" value="{{ s.fiscal_year }}" class="secondary">Send it after all</button></form></li>
+        <form method="post">{% csrf_token %}<button type="submit" name="unskip" value="{{ s.fiscal_year }}" class="secondary">Send it after all</button></form></li>
     {% endfor %}</ul>
   </section>{% endif %}
   {# D-LETTER-SKIP (owner 2026-12-15): no law or governing document requires the letter. #}
