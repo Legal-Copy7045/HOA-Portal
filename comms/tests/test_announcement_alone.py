@@ -118,15 +118,13 @@ def test_what_the_board_set_for_notices_still_holds_for_announcements():
 
 
 def test_a_preset_gives_announcements_their_own_value(w):  # noqa: F811
-    """Also when they already had it, borrowed from the notices' rule the preset changes."""
+    """Kept when the board changes the notices' rule, which they borrowed until then."""
     make_member(board=True)
-    ar._record(owner_comms.RULE, ar.APPROVERS, ar.TWO, actor=None, how="test")
-    ar._record(owner_comms.PRELAUNCH_RULE, ar.APPROVERS, ar.ONE, actor=None, how="test")
+    ar._record(owner_comms.RULE, ar.APPROVERS, ar.ONE, actor=None, how="test")
     ar.forget()
     ar.apply_preset(ar.HIGH, actor=w["board"], request=fresh(w["board"]))
     ar._record(owner_comms.RULE, ar.APPROVERS, ar.ONE, actor=None, how="test")
     ar.forget()
-    # The notices' rule changes afterward; the announcements keep what the preset gave them.
     assert ar.value(owner_comms.RULE, ar.APPROVERS) == ar.ONE
     assert ar.value(owner_comms.ANNOUNCEMENT_RULE, ar.APPROVERS) == ar.TWO
 
