@@ -1596,21 +1596,21 @@ REGISTRY: dict[str, RuleSpec] = {
             "recovery.wait_hours",
             "Hours an account recovery waits before the person can finish it",
             INT,
-            "48",
+            "24",
             "Account recovery",
             "Owners and residents who lost their phone and recovery codes can recover their "
             "sign-in themselves after this wait; they, the board and every address on file "
-            "are told at once and anyone can cancel. At least 48, at most 336 (14 days). A "
+            "are told at once and anyone can cancel. At least 24, at most 336 (14 days). A "
             "change applies to recoveries started afterwards.",
             maximum=336,
-            minimum=48,
+            minimum=24,
         ),
         RuleSpec(
             "recovery.lock_hours",
             "Hours after a recovery before votes, proxies, contact details and automatic "
             "payments can be changed",
             INT,
-            "48",
+            "24",
             "Account recovery",
             "For this long after a self-service recovery the account cannot vote, give a "
             "proxy, change email, phone, mailing address, notice or text choices, set up, "
@@ -2135,13 +2135,13 @@ REGISTRY.update(
                 PROJECTS_GROUP,
             ),
             # D111: the fresh passkey or app check window, preset by the
-            # security level (High 5, Medium 15, Low 15); one clock for every
+            # security level (High 5, Medium 30, Low 30); one clock for every
             # fresh-checked action (D168, core.fresh_mfa).
             RuleSpec(
                 "security.confirm_window_minutes",
                 "Minutes a passkey or app check stays valid for approvals",
                 INT,
-                "15",
+                "30",
                 "Security",
                 "How long after confirming it's you a person may take the destructive and "
                 "security steps without being asked again (keys and connections, server "
@@ -2172,7 +2172,7 @@ REGISTRY.update(
                 "security.owner_device_days",
                 "Days an owner's device skips the second sign-in step",
                 INT,
-                "90",
+                "365",
                 "Security",
                 "After an owner signs in with an emailed code and their app or text code, that "
                 "browser is remembered, so next time the emailed code is enough. It is "

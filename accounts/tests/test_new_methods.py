@@ -7,6 +7,7 @@ No test touches the network: Twilio is the fake of test_phone_signin."""
 from __future__ import annotations
 
 import datetime
+import re
 import time
 from unittest import mock
 
@@ -51,6 +52,13 @@ def feature_on():
     return FeatureSetting.objects.create(key="phone_signin", enabled=True)
 
 
+@pytest.fixture
+def waits(monkeypatch):
+    """The wait of a board or staff login, for the tests of what waiting means
+    (an owner's own new method works at once, D-SIMPLER)."""
+    monkeypatch.setattr(new_methods, "wait_for", lambda user: new_methods.wait())
+
+
 def _activate_totp(client):
     page = client.get(reverse("mfa_activate_totp"))
     if page.status_code == 302 and "reauthenticate" in page["Location"]:
@@ -85,7 +93,7 @@ def _end_wait(owner):
 # --- BUG-001/002: the 24-hour wait and the notices ------------------------------------------
 
 
-def test_an_app_added_from_a_phone_code_session_waits_24_hours(client, fake, feature_on):
+def test_an_app_added_from_a_phone_code_session_waits_24_hours(client, fake, feature_on, waits):
     owner = _phone_owner_signed_in(client)
     mail.outbox.clear()
     response, _secret = _activate_totp(client)
@@ -130,7 +138,7 @@ def test_the_sign_in_phone_is_texted_when_texts_are_set_up(client, fake, feature
 
 @pytest.mark.parametrize("hours,words", [(48, "48 hours"), (0, "")])
 def test_the_email_and_page_say_the_wait_the_board_set(
-    client, fake, feature_on, monkeypatch, hours, words
+    client, fake, feature_on, waits, monkeypatch, hours, words
 ):
     """Catch-up #416 SIR-901, SIR-911, SIR-912: never a fixed 24 hours, and with no wait
     nothing about waiting or canceling."""
@@ -152,11 +160,11 @@ def test_the_email_and_page_say_the_wait_the_board_set(
         assert "It can be used from" in body and reverse("mfa_new_method") in body
         assert f"it works after {words}" in texts[0] and f"works only after {words}" in page
     else:
-        assert "It works from now on" in body and reverse("mfa_new_method") not in body
+        assert "It works from now on" in body and f"{reverse('mfa_new_method')}\n" not in body
         assert "works after" not in texts[0] and "0 hours" not in body + page
 
 
-def test_a_waiting_app_cannot_be_used_to_sign_in(client, fake, feature_on):
+def test_a_waiting_app_cannot_be_used_to_sign_in(client, fake, feature_on, waits):
     owner = _phone_owner_signed_in(client)
     _response, secret = _activate_totp(client)
     client.logout()
@@ -173,7 +181,9 @@ def test_a_waiting_app_cannot_be_used_to_sign_in(client, fake, feature_on):
     assert totp_code(secret)
 
 
-def test_a_waiting_method_used_in_a_session_is_refused_at_the_phone_step(fake, feature_on, rf):
+def test_a_waiting_method_used_in_a_session_is_refused_at_the_phone_step(
+    fake, feature_on, rf, waits
+):
     """A passwordless passkey or any record of a waiting method never
     completes a sign-in."""
     from accounts.phone_stage import _used_a_waiting_method
@@ -196,7 +206,7 @@ def test_a_waiting_method_used_in_a_session_is_refused_at_the_phone_step(fake, f
     assert _used_a_waiting_method(request, owner) is False
 
 
-def test_a_waiting_app_never_makes_a_check_fresh(client, fake, feature_on):
+def test_a_waiting_app_never_makes_a_check_fresh(client, fake, feature_on, waits):
     owner = _phone_owner_signed_in(client)
     _activate_totp(client)
     totp = Authenticator.objects.get(user=owner, type="totp")
@@ -210,7 +220,7 @@ def test_a_waiting_app_never_makes_a_check_fresh(client, fake, feature_on):
     assert fresh_mfa.is_fresh(response.wsgi_request) is False
 
 
-def test_my_items_gives_the_first_start_of_several_waiting_methods(client, fake, feature_on):
+def test_my_items_gives_the_first_start_of_several_waiting_methods(client, fake, feature_on, waits):
     """Stand-in SIR-6054: it gave the newest one's start, after the other already works."""
     from core import my_items
 
@@ -225,7 +235,7 @@ def test_my_items_gives_the_first_start_of_several_waiting_methods(client, fake,
     assert new_methods.when_words(later.active_from) not in str(item)
 
 
-def test_the_owner_cancels_a_waiting_app_from_a_phone_code_session(client, fake, feature_on):
+def test_the_owner_cancels_a_waiting_app_from_a_phone_code_session(client, fake, feature_on, waits):
     owner = _phone_owner_signed_in(client)
     _activate_totp(client)
     hold = _held(owner).get()
@@ -241,7 +251,7 @@ def test_the_owner_cancels_a_waiting_app_from_a_phone_code_session(client, fake,
     ).exists()
 
 
-def test_one_owner_cannot_cancel_anothers_waiting_method(client, fake, feature_on):
+def test_one_owner_cannot_cancel_anothers_waiting_method(client, fake, feature_on, waits):
     other = _owner()
     _plant(other, "+12155550143")
     passkey = Authenticator.objects.create(user=other, type="webauthn", data={})
@@ -288,6 +298,210 @@ def test_after_the_wait_the_app_replaces_the_phone_for_a_homeowner(client, fake,
     request_cache.forget_all()
     assert has_strong_authenticator(owner) is True
     assert phone_signin.signin_refusal(owner) == "has_strong"
+
+
+# --- D-SIMPLER (owner 2026-12-25): an owner's new method works at once ----------------------
+
+
+def _not_me_link(message):
+    return re.search(r"https?://[^/\s]+(/account/new-sign-in-method/not-me/\S+)", message.body)[1]
+
+
+def test_an_owners_new_app_works_at_once_and_the_email_can_undo_it(
+    client, fake, feature_on
+):  # UNIT-54401
+    from django.test import Client
+
+    from accounts.auth import has_strong_authenticator
+
+    board = make_member(board=True)
+    owner = _phone_owner_signed_in(client)
+    mail.outbox.clear()
+    _activate_totp(client)
+    assert has_strong_authenticator(owner) is True
+    assert new_methods.pending_for(owner) == []
+    told = [m for m in mail.outbox if owner.email in m.to][-1]
+    assert "It works from now on" in told.body
+    link = _not_me_link(told)
+    # Opening it (a mail scanner does too) changes nothing; the button does.
+    stranger = Client()
+    page = stranger.get(link)
+    assert page.status_code == 200 and b"authenticator app" in page.content
+    assert owner.email.encode() not in page.content
+    assert Authenticator.objects.filter(user=owner, type="totp").exists()
+    # A second way in added after it goes too, one from before it stays.
+    passkey = Authenticator.objects.create(user=owner, type="webauthn", data={})
+    new_methods.hold(owner, passkey)
+    generation = owner.session_generation
+    mail.outbox.clear()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr("django.db.transaction.on_commit", lambda fn, *a, **k: fn())
+        assert b"removed" in stranger.post(link).content
+    assert not Authenticator.objects.filter(user=owner).exists()
+    owner.refresh_from_db()
+    assert owner.session_generation == generation + 1
+    assert client.get(reverse("mfa_new_method")).status_code == 302  # signed out everywhere
+    assert any(board.email in m.to and "wasn't theirs" in m.subject for m in mail.outbox)
+    event = AuditEvent.objects.get(action="mfa.new_method_not_me")
+    assert event.metadata["type"] == "totp" and event.metadata["removed"] >= 2
+    # Spent: a second click removes nothing more.
+    assert stranger.post(link).status_code == 404
+    assert AuditEvent.objects.filter(action="mfa.new_method_not_me").count() == 1
+
+
+def test_the_not_me_link_is_refused_when_changed_or_old(client, fake, feature_on):  # UNIT-54402
+    import time_machine
+
+    owner = _phone_owner_signed_in(client)
+    _activate_totp(client)
+    link = _not_me_link([m for m in mail.outbox if owner.email in m.to][-1])
+    assert client.get(link[:-3] + "zz/").status_code == 404
+    assert client.post(link[:-3] + "zz/").status_code == 404
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=8)):
+        assert client.post(link).status_code == 404
+    # One the board confirmed for its holder is not removed by an email.
+    _held(owner).update(confirmed_at=timezone.now())
+    assert client.post(link).status_code == 404
+    assert Authenticator.objects.filter(user=owner, type="totp").exists()
+
+
+def test_a_board_login_or_one_without_email_still_waits(client, fake, feature_on):  # UNIT-54403
+    owner = _phone_owner_signed_in(client)
+    _appoint_board(owner)
+    mail.outbox.clear()
+    _activate_totp(client)
+    hold = _held(owner).get()
+    assert hold.active_from > timezone.now() + datetime.timedelta(hours=23)
+    assert "not-me" not in "".join(m.body for m in mail.outbox)
+    assert new_methods.privileged(owner) and new_methods.unconfirmed_ids(owner)
+    quiet = make_member(lots=[LotFactory()], mfa=False)
+    with mock.patch("community.services.recovery_contacts", return_value=([], "")):
+        assert new_methods.wait_for(quiet) == datetime.timedelta(hours=24)
+    assert new_methods.wait_for(quiet) == datetime.timedelta(0)
+
+
+def test_the_not_me_link_works_after_its_own_method_is_removed(client, fake, feature_on):
+    """Whoever added a passkey can add another and take the first away again: the
+    first email's link still undoes it all."""
+    owner = _phone_owner_signed_in(client)
+    _activate_totp(client)
+    link = _not_me_link([m for m in mail.outbox if owner.email in m.to][-1])
+    second = Authenticator.objects.create(user=owner, type="webauthn", data={})
+    new_methods.hold(owner, second)
+    Authenticator.objects.filter(user=owner).exclude(pk=second.pk).delete()
+    assert client.get(link).status_code == 200
+    assert client.post(link).status_code == 200
+    assert not Authenticator.objects.filter(user=owner).exists()
+    # Nothing left: spent. One removed on its own still signs everyone out, once.
+    assert client.post(link).status_code == 404
+    # Also when the owner adds one of their own afterwards: it stays.
+    third = Authenticator.objects.create(user=owner, type="webauthn", data={})
+    owner.refresh_from_db()
+    new_methods.hold(owner, third)
+    assert client.post(link).status_code == 404
+
+
+def test_the_not_me_link_of_a_removed_method_signs_everyone_out(client, fake, feature_on):
+    owner = _phone_owner_signed_in(client)
+    third = Authenticator.objects.create(user=owner, type="webauthn", data={})
+    new_methods.hold(owner, third)
+    alone = new_methods.not_me_url(_held(owner).get()).split("://", 1)[1]
+    alone = alone[alone.index("/") :]
+    third.delete()
+    before = owner.session_generation
+    assert client.post(alone).status_code == 200
+    owner.refresh_from_db()
+    assert owner.session_generation == before + 1
+    assert client.post(alone).status_code == 404
+
+
+def test_the_earlier_not_me_link_works_after_the_later_one(client, fake, feature_on):
+    """Two new methods, the newer email answered first: the older one's link still removes it."""
+    owner = _phone_owner_signed_in(client)
+    links = []
+    for kind in ("totp", "webauthn"):
+        new_methods.hold(owner, Authenticator.objects.create(user=owner, type=kind, data={}))
+        row = _held(owner).order_by("-pk").first()
+        if kind == "totp":  # five minutes before the passkey
+            earlier = timezone.now() - datetime.timedelta(minutes=5)
+            _held(owner).filter(pk=row.pk).update(created_at=earlier)
+            Authenticator.objects.filter(pk=row.authenticator_id).update(created_at=earlier)
+            row.refresh_from_db()
+        link = new_methods.not_me_url(row).split("://", 1)[1]
+        links.append(link[link.index("/") :])
+    assert client.post(links[1]).status_code == 200
+    assert [a.type for a in Authenticator.objects.filter(user=owner)] == ["totp"]
+    assert client.post(links[0]).status_code == 200
+    assert not Authenticator.objects.filter(user=owner).exists()
+    assert client.post(links[0]).status_code == 404
+
+
+def test_an_add_that_waited_while_everyone_was_signed_out_adds_nothing(rf):
+    """A request already past its sign-in check when "This wasn't me" was used."""
+    from accounts import mfa_views
+
+    owner = make_member(lots=[LotFactory()], mfa=False)
+    calls = []
+    guarded = mfa_views._guarded(lambda request: calls.append(1), adding=False)
+    request = rf.post("/")
+    request.user = owner
+    guarded(request)
+    assert calls == [1]
+    type(owner).objects.filter(pk=owner.pk).update(session_generation=owner.session_generation + 1)
+    assert guarded(request)["Location"] == reverse("mfa_index")
+    assert calls == [1]
+
+
+def test_a_removed_method_vouches_for_nothing(client, fake, feature_on, rf):
+    """SIR-101: use a new passkey, remove it, add another: that one is held (and
+    told) too, and the first link takes one without a hold as well."""
+    from core import request_cache
+
+    owner = _phone_owner_signed_in(client)
+    _activate_totp(client)
+    link = _not_me_link([m for m in mail.outbox if owner.email in m.to][-1])
+    first = Authenticator.objects.get(user=owner, type="totp")
+    _strong_with(client, first)
+    request = rf.get("/")
+    request.session, request.user = client.session, owner
+    assert not new_methods.needs_hold(request, owner)
+    first.delete()
+    request_cache.forget_all()
+    assert new_methods.needs_hold(request, owner)
+    Authenticator.objects.create(user=owner, type="webauthn", data={})  # no hold
+    assert client.post(link).status_code == 200
+    assert not Authenticator.objects.filter(user=owner).exists()
+
+
+@pytest.mark.parametrize("changes", [0, 1, 2])
+def test_the_not_me_link_undoes_a_changed_sign_in_phone(client, fake, feature_on, changes):
+    from audit.services import record_event
+
+    owner = _phone_owner_signed_in(client)
+    row = PhoneSignIn.objects.unscoped("t").get(user=owner)
+    old = row.number
+    long_ago = timezone.now() - datetime.timedelta(days=30)
+    PhoneSignIn.objects.unscoped("t").filter(pk=row.pk).update(
+        created_at=long_ago, updated_at=long_ago, usable_from=long_ago
+    )
+    _activate_totp(client)
+    link = _not_me_link([m for m in mail.outbox if owner.email in m.to][-1])
+    for n in range(changes):
+        row.refresh_from_db()
+        row.previous_number, row.number = row.number, f"+1484555019{n}"
+        row.updated_at = timezone.now() + datetime.timedelta(seconds=1)
+        row.usable_from = timezone.now() + datetime.timedelta(hours=24)
+        row.save()
+        record_event("phone_signin.number_set", actor=owner, target=owner, metadata={})
+    assert client.post(link).status_code == 200
+    left = PhoneSignIn.objects.unscoped("t").filter(user=owner).first()
+    if changes == 2:  # which number is theirs can't be told: codes by phone are off
+        assert left is None
+    else:
+        assert left.number == old and left.previous_number == ""
+        assert left.usable_number() == old
+    event = AuditEvent.objects.get(action="mfa.new_method_not_me")
+    assert event.metadata["phone_undone"] is bool(changes)
 
 
 # --- BUG-001: the elevation guard needs the wait and a second board member ---------------
@@ -355,6 +569,34 @@ def test_a_second_board_member_confirms_then_the_guard_lifts(client, fake, featu
     assert event.metadata == {"type": "totp", "hold_id": hold.pk}
     policy.invalidate_roles()
     _strong_with(client, totp)
+    assert client.get(reverse("rollout")).status_code == 200
+
+
+def test_a_confirmation_ends_the_wait(client, fake, feature_on):  # UNIT-54404
+    """Steve, 2026-12-25: once another board member has confirmed it, the
+    24-hour wait adds nothing; without the confirmation it still runs."""
+    from django.test import Client
+
+    from accounts.auth import has_strong_authenticator
+    from core import request_cache
+
+    owner = _phone_owner_signed_in(client)
+    _appoint_board(owner)
+    mail.outbox.clear()
+    _activate_totp(client)
+    hold = _held(owner).get()
+    told = [m for m in mail.outbox if owner.email in m.to][-1]
+    assert "or as soon as another board member confirms it" in told.body
+    assert has_strong_authenticator(owner) is False
+    board = Client()
+    _fresh_board(board, make_member(board=True))
+    board.post(reverse("new_method_confirmations"), {"hold": hold.pk})
+    hold.refresh_from_db()
+    assert hold.active_from <= timezone.now() and new_methods.pending_for(owner) == []
+    request_cache.forget_all()
+    policy.invalidate_roles()
+    assert has_strong_authenticator(owner) is True
+    _strong_with(client, Authenticator.objects.get(user=owner, type="totp"))
     assert client.get(reverse("rollout")).status_code == 200
 
 

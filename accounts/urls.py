@@ -81,8 +81,14 @@ urlpatterns = [
     path("account/phone/remove/", phone_views.phone_remove, name="mfa_phone_remove"),
     # EXP-003: a new code to the current number before sign-in details change.
     path("account/phone/check/", phone_views.phone_reconfirm, name="mfa_phone_reconfirm"),
-    # BUG-001/002: a passkey or app added from a phone-code session waits 24 hours.
+    # BUG-001/002: a passkey or app added from a phone-code session (board and staff wait).
     path("account/new-sign-in-method/", phone_views.new_method, name="mfa_new_method"),
+    # D-SIMPLER: "This wasn't me" from the email about one (a signed link).
+    path(
+        "account/new-sign-in-method/not-me/<str:token>/",
+        phone_views.new_method_not_me,
+        name="mfa_new_method_not_me",
+    ),
     # 0.60.0: the signed-in login's own reminders (homeowner side only to turn off).
     path(
         "account/reminders/<slug:key>/off/",

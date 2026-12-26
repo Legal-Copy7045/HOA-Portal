@@ -116,14 +116,12 @@ def test_changes_are_append_only(w):
         (1, False, "A board member approves it"),
     ],
 )
-def test_who_approves_a_notice_follows_the_rule(client, w, monkeypatch, need, second, words):
+def test_who_approves_a_notice_follows_the_rule(monkeypatch, need, second, words):
     from core import approval_rules
 
     monkeypatch.setattr(approval_rules, "approvals_needed", lambda rule: need)
     monkeypatch.setattr(approval_rules, "needs_second", lambda rule: second)
     assert owner_comms.approvers_line() == words
-    page = _page(client, w["board"], "announcements").content.decode()
-    assert f"{words[0].lower()}{words[1:]} first." in page
 
 
 def test_a_correction_taken_down_leaves_the_first_open_to_a_new_one(client, w):

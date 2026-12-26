@@ -24,7 +24,8 @@ def last_one(request) -> str:
     new one added from this session would have one (#503)."""
     from accounts import new_methods
 
-    wait = new_methods.wait() if new_methods.needs_hold(request, request.user) else None
+    user = request.user
+    wait = new_methods.wait_for(user) if new_methods.needs_hold(request, user) else None
     waits = f" (a new one works after {new_methods.hours_words(wait)})" if wait else ""
     return (
         f"This is the only passkey or authenticator app you can sign in with now{waits}, so it "
@@ -144,7 +145,10 @@ def _guarded(view, *, adding: bool):
         from accounts.models import User
 
         with transaction.atomic():
-            User.objects.select_for_update().filter(pk=request.user.pk).first()
+            now = User.objects.select_for_update().filter(pk=request.user.pk).first()
+            if now is None or now.session_generation != request.user.session_generation:
+                # Signed out everywhere while this waited ("This wasn't me"): add nothing.
+                return redirect("mfa_index")
             return view(request, *args, **kwargs)
 
     return wrapper

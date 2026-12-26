@@ -297,13 +297,13 @@ CASES = (
         frozenset(BOARD),
         frozenset(BOARD),
     ),
-    # Board members approve a vendor; the one who sent the link is not asked.
+    # Any board member approves a vendor, the one who sent the link too (D-SIMPLER).
     Case(
         "vendor_onboarding_form",
         "vendors.onboarding_submit",
         _vendor_onboarding,
-        frozenset(BOARD - {"president"}),
-        frozenset(BOARD - {"president"}),
+        frozenset(BOARD),
+        frozenset(BOARD),
     ),
     Case(
         "expense_claim",

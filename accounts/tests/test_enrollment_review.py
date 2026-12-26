@@ -66,6 +66,10 @@ REVIEWED_SETUP_PAGES |= PUBLIC_WORDS
 # everyone; the browser fetches them by itself, and blocking them queued stray messages.
 APP_FILES = {"pwa_service_worker", "pwa_manifest"}
 REVIEWED_SETUP_PAGES |= APP_FILES
+# Reviewed 2026-12-26 (D-SIMPLER, release 0.199.0): "This wasn't me" from the email about a new
+# passkey or app, for a browser signed in to a login whose window closed. It only takes ways in
+# away from the login its signed token names. ("mfa_" pages are open during setup anyway.)
+NEW_METHOD_NOT_ME = {"mfa_new_method_not_me"}
 # Reachable once the window has closed (the login is signed out first).
 REVIEWED_EXPIRED_PAGES = (
     {
@@ -75,6 +79,7 @@ REVIEWED_EXPIRED_PAGES = (
     }
     | BRANDING_PAGES
     | NOT_ME
+    | NEW_METHOD_NOT_ME
     | PUBLIC_WORDS
     | APP_FILES
 )

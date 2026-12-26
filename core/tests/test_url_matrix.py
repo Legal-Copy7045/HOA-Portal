@@ -52,6 +52,9 @@ PUBLIC = {
     # wasn't me" from the set-up email (a signed link; GET only explains).
     "invite_who",
     "signup_not_me",
+    # D-SIMPLER (owner 2026-12-25): the same for a new passkey or app, from the email
+    # about it (signed, 7 days; GET explains, POST only takes access away).
+    "mfa_new_method_not_me",
     # Owner 2026-12-21: the break-glass sign-in link printed on the server console
     # (a signed, one-hour, single-use token; GET only explains; accounts.console_link).
     "console_signin",

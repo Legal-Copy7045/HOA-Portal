@@ -327,7 +327,19 @@ def books_action(request):
             periods.request_reopen(
                 close, reason=request.POST.get("reason", ""), actor=user, request=request
             )
-            messages.success(request, "Reopen requested; another board member decides.")
+            from core import approval_rules
+
+            own = approval_rules.could_fall_back(periods.RULE, user) or (
+                policy.can(user, "books.reopen_approve")
+                and approval_rules.starter_may_approve(periods.RULE)
+                and not approval_rules.wait_hours(periods.RULE)
+            )
+            messages.success(
+                request,
+                "Reopening asked for. Finish it below, or another board member does."
+                if own
+                else "Reopen requested; another board member decides.",
+            )
         elif action in ("reopen_approve", "reopen_decline"):
             req = get_object_or_404(PeriodReopenRequest, pk=request.POST.get("request_id") or 0)
             periods.decide_reopen(

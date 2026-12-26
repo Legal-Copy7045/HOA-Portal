@@ -133,8 +133,6 @@ FRESH_ACTIONS = {
     "inbox.save_address_approve",
     # D-LIVE (owner 2026-12-04): I'm here at a live board meeting.
     "meeting.check_in",
-    # D-INBOX-ADDRESS (owner 2026-12-04): saving it alone, with a fresh check.
-    "inbox.save_address_propose",
     # D178 (owner 2026-12-08): opening mail with the held messages reviewed.
     "mail_hold.open",
 }
@@ -147,7 +145,7 @@ def test_who_can_do_what_lists_exactly_the_fresh_checked_actions():
     assert set(policy.PERMISSIONS) >= FRESH_ACTIONS
     rules = role_map.extra_rules({})
     assert len(rules["fresh"]) == len(FRESH_ACTIONS) + len(role_map.FRESH_MFA_SELF)
-    assert rules["fresh_window"] == "15 minutes"  # Medium, the default level
+    assert rules["fresh_window"] == "30 minutes"  # Medium, the default level
     # Ordinary approvals carry no fresh note.
     for action in ("invoice.approve", "disbursement.approve", "agenda.decide", "payments.pay"):
         assert not [n for n in role_map.notes_for(action, policy.BOARD, {}) if n.kind == "fresh"]

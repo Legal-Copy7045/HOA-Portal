@@ -64,14 +64,16 @@ def set_now(key, setting, value):
 
 
 # The owner's table, row by row: (number, the row's key, its starting
-# approvers or None for "Keep as today", the notice in hours or None).
+# approvers or None for "Keep as today", the notice in hours or None), with
+# the owner's later answer of 2026-12-25 (D-SIMPLER): rows 6, 18, 19, 25, 35,
+# 36, 38, 53 and 55.
 OWNER = [
     (1, "accounts.mfa_reset", ONE, None),
     (2, "accounts.recovery_shorten", ONE, None),
     (3, "accounts.new_method_confirm", OTHER, None),
     (4, "accounts.suspension_confirm", None, None),
     (5, "accounts.suspension_lift", None, None),
-    (6, "accounts.login_remove", ONE, 168),
+    (6, "accounts.login_remove", ONE, 24),
     (7, "community.sysadmin_grant", None, None),
     (8, "community.board_seat", None, None),
     (9, "community.person_merge", ONE, None),
@@ -83,14 +85,14 @@ OWNER = [
     (15, "keys.service_change", ONE, None),
     (16, "server.guarded_task", ONE, None),
     (17, "server.backups_fewer", ONE, 168),
-    (18, "security.lower", ONE, 168),
-    (19, "security.window_longer", ONE, None),
+    (18, "security.lower", ONE, 24),
+    (19, "security.window_longer", ONE, 24),
     (20, "rules.loosen", None, None),
     (21, "records.dispose", None, None),
     (22, "vendor.w9_dispose", None, None),
     (23, "invoice.approve", None, None),
     (24, "contract.approve", None, None),
-    (25, "workorder.estimate", None, None),
+    (25, "workorder.estimate", ONE, None),
     (26, "disbursement.approve", None, None),
     (27, None, None, None),  # write, void or clear a check: own matters only (D66)
     (28, "reimbursement.approve", None, None),
@@ -100,10 +102,10 @@ OWNER = [
     (32, "checks.two_signatures", None, None),
     (33, "autopay.review", None, None),
     (34, "stripe.difference_close", None, None),
-    (35, "vendor.activate", None, None),
-    (36, "books.reopen", ONE, 24),
+    (35, "vendor.activate", ONE, None),
+    (36, "books.reopen", ONE, 0),
     (37, "books.close_note", None, None),
-    (38, "books.basis", ONE, 168),
+    (38, "books.basis", ONE, 24),
     (39, "books.start_history", ONE, None),
     (40, "books.opening_correction", ONE, 24),
     (41, "books.adjustment", None, None),
@@ -156,6 +158,7 @@ def test_the_owners_table_has_57_rows_each_mapped():
         "automation.turn_on",  # D-AUTOMATIONS, owner 2026-12-24
         "automation.one_approver",  # D-ONE-APPROVER, owner 2026-12-24
         "service.topup",  # D-SERVICE-TOPUPS (0.184.0): a second board member approves a rule
+        "owner_comms.announcement",  # D-SIMPLER, owner 2026-12-25
     }
     assert set(keys) | extra == set(ar.REGISTRY)
 
@@ -177,7 +180,23 @@ HIGH_BEFORE = {
     "books.start_history",  # 39
     "books.opening_correction",  # 40
     "ledger.interfund",  # 43
+    "workorder.estimate",  # 25, D-SIMPLER
+    "vendor.activate",  # 35, D-SIMPLER
+    "owner_comms.announcement",  # D-SIMPLER
+    "community.delivery_request",  # D-SIMPLER: only its fresh check changed
 }
+
+
+# The small steps one person finishes with the signed-in session alone, until the
+# board switches the row's own check on (D-SIMPLER).
+# D-SIMPLER cut these waits to 24 hours at Medium and Low; High keeps 7 days.
+HIGH_WAITS = {
+    "accounts.login_remove",
+    "security.lower",
+    "security.window_longer",
+    "approval_rules.loosen",
+}
+NO_CHECK = {"community.delivery_request", "inbox.address", "agenda.reply"}
 
 
 def test_the_high_preset_restores_two_people_on_money_keys_and_server_rows():
@@ -186,6 +205,8 @@ def test_the_high_preset_restores_two_people_on_money_keys_and_server_rows():
     for key in HIGH_BEFORE:
         assert ar.preset(key, ar.APPROVERS, ar.HIGH) in (OTHER, TWO), key
         assert ar.preset(key, ar.APPROVERS, ar.MEDIUM) == ONE, key
+    # D-SIMPLER: the steps that ask for no check while signed in, and only these.
+    assert {k for k, e in ar.REGISTRY.items() if e.no_check} == NO_CHECK
 
 
 def test_a_recorded_value_survives_a_level_change(w):
@@ -209,6 +230,7 @@ def test_each_row_starts_at_the_owners_value_at_every_level(level):
     if security_level.current() != level:
         security_level.set_initial(level)
     ar.forget()
+    signed_in = stale(make_member(board=True))
     for n, key, approvers, notice in OWNER:
         if key is None:
             continue
@@ -224,11 +246,15 @@ def test_each_row_starts_at_the_owners_value_at_every_level(level):
             assert ar.value(key, ar.APPROVERS) != ONE, (n, key)
             continue
         assert ar.value(key, ar.APPROVERS) == approvers, (n, key, level)
-        if notice is not None:
-            assert ar.wait_hours(key) == notice, (n, key)
+        kept = level == ar.HIGH and key in HIGH_WAITS
+        if notice is not None or kept:
+            assert ar.wait_hours(key) == (168 if kept else notice), (n, key)
         if approvers == ONE and ar.FRESH in e.settings:
-            # Every "one board member" row needs a fresh second factor.
-            assert ar.fresh_on(key), (n, key)
+            # Every "one board member" row needs a fresh second factor (asked by
+            # ``alone`` also where the row's own check is off), but the small
+            # steps the owner freed of it (D-SIMPLER).
+            free = key in NO_CHECK and level != ar.HIGH
+            assert ar._rule_fresh_missing(key, signed_in) is not free, (n, key)
     # The rows the owner set to "one board member + notice" that are
     # decided after they start: the notice runs from the start.
     starts = {k for k, e in ar.REGISTRY.items() if e.notice_from_start}
@@ -241,7 +267,8 @@ def test_each_row_starts_at_the_owners_value_at_every_level(level):
     }
     # Loosening an approval rule is guarded like lowering the security level.
     assert ar.value(ar.LOOSEN_KEY, ar.APPROVERS) == ar.value("security.lower", ar.APPROVERS)
-    assert ar.wait_hours(ar.LOOSEN_KEY) == ar.wait_hours("security.lower") == 168
+    wait = 168 if level == ar.HIGH else 24
+    assert ar.wait_hours(ar.LOOSEN_KEY) == ar.wait_hours("security.lower") == wait
 
 
 def test_former_floors_now_looser_carry_a_warning_not_a_refusal():
@@ -293,7 +320,9 @@ def w():
     }
 
 
-def test_login_removal_one_board_member_after_a_7_day_notice(w, django_capture_on_commit_callbacks):
+def test_login_removal_one_board_member_after_a_day_of_notice(
+    w, django_capture_on_commit_callbacks
+):
     with django_capture_on_commit_callbacks(execute=True):
         proposal = suspension.propose_removal(
             w["owner"], actor=w["a"], reason="left", request=fresh(w["a"])
@@ -305,9 +334,9 @@ def test_login_removal_one_board_member_after_a_7_day_notice(w, django_capture_o
         suspension.decide_removal(proposal, decision="approve", actor=w["a"], request=fresh(w["a"]))
     assert not suspension.proposer_may_approve(proposal, w["a"])
     # The proposal does not lapse while the notice runs (7 days after it ends).
-    assert suspension.lapse_after() == datetime.timedelta(days=14)
+    assert suspension.lapse_after() == datetime.timedelta(days=8)
     # The notice ends: the proposer finishes it, with a fresh check.
-    with time_machine.travel(timezone.now() + datetime.timedelta(hours=169)):
+    with time_machine.travel(timezone.now() + datetime.timedelta(hours=25)):
         assert suspension.proposer_may_approve(proposal, w["a"])
         with pytest.raises(suspension.SuspensionError, match="confirm it's you"):
             suspension.decide_removal(
@@ -333,7 +362,7 @@ def test_login_removal_with_another_board_member_first(w):
 
 
 def test_alone_by_rule_needs_the_notice_and_the_fresh_check(w):
-    key = "books.reopen"
+    key = "books.opening_correction"  # one board member + 24 h
     start = timezone.now()
     assert ar.alone(key, w["a"], fresh(w["a"]), started_at=start) == ""
     assert ar.alone(key, w["a"], fresh(w["a"])) == ""  # no start: the notice has not run
@@ -384,7 +413,7 @@ def test_a_step_done_alone_is_recorded_by_name_and_emailed_to_the_board(
 
 def test_the_starting_values_stay_adjustable_on_the_page(w):
     """Tightening is one person's, at once; loosening is proposed like
-    lowering the security level (one board member and a 7-day notice)."""
+    lowering the security level (one board member and a 24-hour notice)."""
     applied, proposal = ar.change(
         changes=[("accounts.mfa_reset", ar.APPROVERS, OTHER)], actor=w["a"], request=fresh(w["a"])
     )
@@ -394,7 +423,7 @@ def test_the_starting_values_stay_adjustable_on_the_page(w):
         changes=[("accounts.mfa_reset", ar.APPROVERS, ONE)], actor=w["a"], request=fresh(w["a"])
     )
     assert proposal is not None and proposal.approvals_needed == 0
-    assert proposal.delay_hours == 168
+    assert proposal.delay_hours == 24
     assert ar.value("accounts.mfa_reset", ar.APPROVERS) == OTHER  # not yet
     delayed.cancel(proposal, actor=w["b"], request=fresh(w["b"]))
     assert ar.value("accounts.mfa_reset", ar.APPROVERS) == OTHER

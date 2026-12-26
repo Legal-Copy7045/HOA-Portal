@@ -263,7 +263,7 @@ def test_it_says_which_number_gets_the_code_and_what_to_do_without_it(client, ow
     page = _ask(client).content.decode()
     assert "ending in 0142, not the new one" in page and "0143" not in page
     assert NUMBER not in page
-    assert 'data-testid="lost-number"' in page and "48 hours" in page
+    assert 'data-testid="lost-number"' in page and "24 hours" in page
     # The way out works: signed out, straight to the recovery form.
     response = client.post(
         reverse("account_logout"), {"next": reverse("recovery_request")}, follow=True

@@ -16,7 +16,7 @@ vendor activation (never the link's sender)    2 board   1 other    1 other
 W-9 and records disposal                       2 board   1 + 7-day notice
 month-end close exception (money)              2nd agrees  the closer's note
 service key changes (email, AI, seal, mail...) 2nd within 48 h  24 h notice
-fresh second factor (one clock, D168)       5 min     15 min     15 min
+fresh second factor (one clock, D168)       5 min     30 min     30 min
 =============================================  ========  =========  =========
 
 The money thresholds are governing rules: the preset is what applies until
@@ -62,7 +62,7 @@ WINDOW_KIND = "security.window_longer"
 # Governing rules whose default is the level's preset (cents, except the
 # confirmation window, in minutes).
 RULE_PRESETS: dict[str, dict[str, int]] = {
-    "security.confirm_window_minutes": {HIGH: 5, MEDIUM: 15, LOW: 15},
+    "security.confirm_window_minutes": {HIGH: 5, MEDIUM: 30, LOW: 30},
     "invoice.dual_approval_cents": {HIGH: 50_000, MEDIUM: 250_000, LOW: 500_000},
     "disbursement.second_approval_cents": {HIGH: 50_000, MEDIUM: 100_000, LOW: 250_000},
     "reimbursement.second_approval_cents": {HIGH: 50_000, MEDIUM: 100_000, LOW: 250_000},
@@ -70,7 +70,7 @@ RULE_PRESETS: dict[str, dict[str, int]] = {
     "insurance.second_approval_cents": {HIGH: 500_000, MEDIUM: 1_000_000, LOW: 2_500_000},
     "payments.autopay_review_cents": {HIGH: 50_000, MEDIUM: 100_000, LOW: 250_000},
 }
-FRESH_MFA_SECONDS = {HIGH: 5 * 60, MEDIUM: 15 * 60, LOW: 15 * 60}
+FRESH_MFA_SECONDS = {HIGH: 5 * 60, MEDIUM: 30 * 60, LOW: 30 * 60}
 
 # What each level means, in words for the settings page.
 PRESET_WORDS: tuple[tuple[str, dict[str, str]], ...] = (
@@ -89,16 +89,24 @@ PRESET_WORDS: tuple[tuple[str, dict[str, str]], ...] = (
         {HIGH: "$500", MEDIUM: "$1,000", LOW: "$2,500"},
     ),
     (
-        "Activating a vendor (never the board member who sent the onboarding link, nor anyone "
-        "in the conflict disclosure)",
+        "Activating a vendor (never anyone in the conflict disclosure; its first bill always "
+        "needs a second person)",
         {
             HIGH: "two other board members",
-            MEDIUM: "one other board member",
+            MEDIUM: "one board member",
             LOW: "as Medium",
         },
     ),
     (
-        "Approving an owner notice (email and paper go out together)",
+        "Sending a mailed announcement (after its cost is shown)",
+        {
+            HIGH: "two board members (never the one who wrote it)",
+            MEDIUM: "one board member, the writer too",
+            LOW: "as Medium",
+        },
+    ),
+    (
+        "Approving a meeting, budget or special assessment notice",
         {
             HIGH: "two board members (never the one who drafted it)",
             MEDIUM: "one board member (never the one who drafted it)",
@@ -133,7 +141,7 @@ PRESET_WORDS: tuple[tuple[str, dict[str, str]], ...] = (
     ),
     (
         "A fresh passkey or app check lasts",
-        {HIGH: "5 minutes", MEDIUM: "15 minutes", LOW: "15 minutes"},
+        {HIGH: "5 minutes", MEDIUM: "30 minutes", LOW: "30 minutes"},
     ),
 )
 

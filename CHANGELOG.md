@@ -11,6 +11,26 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.199.0 — 2026-12-26
+
+Fewer approvals and shorter waits: one board member sends a mailed announcement or approves a vendor, most seven-day waits are 24 hours, and an owner's new passkey works at once. These are starting values at the Medium and Low security levels. At High the approval rules stay as they were, and so does any rule the board set itself. The changes to how owners sign in apply at every level.
+
+### Added
+
+- A mailed announcement's page shows how many emails and letters go out and what the letters cost before anyone sends it.
+- The email about an owner's new passkey or authenticator app has a "This wasn't me" link. It removes the new method, anything added after it and a changed sign-in phone, and signs everyone out of the account. It works for 7 days without signing in.
+
+### Changed
+
+- The board member who wrote a mailed announcement sends it alone after confirming it's them, and the board is emailed. Meeting, budget and special assessment notices still need another board member, and a pre-launch send still needs two others.
+- One board member approves a new vendor or a work order estimate, including one they entered themselves.
+- A vendor's first bill always needs a board member other than the one who entered it, whatever its amount.
+- Loosening an approval rule, lowering the security level, a longer sign-in check, removing a login and changing the reporting basis wait 24 hours instead of 7 days. Reopening a closed month has no wait. Destroying records and keeping fewer backups still wait 7 days.
+- An owner who recovers a lost sign-in waits 24 hours instead of 48, and sensitive steps stay locked for 24 hours afterwards instead of 48.
+- An owner's new passkey or authenticator app works at once, and an owner's device is remembered for a year instead of 90 days.
+- When another board member confirms a board or staff member's new passkey, it works right away instead of after 24 hours.
+- Confirming it's you lasts 30 minutes instead of 15. It is no longer asked for when closing an agenda topic with a reply, recording an owner's email or mail choice, or saving an address from the inbox.
+
 ## 0.198.0 — 2026-12-26
 
 A new board member or reviewer gets a short list for the first month, decisions about to lapse come first, and a published announcement can be corrected or taken down.

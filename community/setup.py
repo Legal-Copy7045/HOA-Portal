@@ -282,13 +282,13 @@ STEPS: list[Step] = [
         "How strict the portal's two-person rules are: High, Medium (the default) or Low. "
         "Every action that needs more than one person has its own rule on Approval rules: "
         "who must approve, any waiting period, the fallbacks and the fresh check. Each starts "
-        "at the owner's starting value (2026-12-08) or, where none was chosen, the level's "
+        "at the owner's starting value or, where none was chosen, the level's "
         "preset. The board can change any one rule there (stricter at once; looser after a "
-        "7-day notice), and record its own amounts. Nobody ever approves their own matter. "
+        "24-hour notice), and record its own amounts. Nobody ever approves their own matter. "
         "Small journal entries, charge-backs and letters can need one board member instead of "
         "two, and standard payment plans none, once the board turns that on. "
         "Raising the level takes effect at once; lowering it follows its approval rule "
-        "(starting value: one board member and 7 days' notice). Initial setup mode, shown here, "
+        "(starting value: one board member and 24 hours' notice). Initial setup mode, shown here, "
         "ends when every step of this setup (all but the optional last one) is complete.",
         kind=SECURITY,
         groups=("Security",),
@@ -532,7 +532,8 @@ STEPS: list[Step] = [
         "Vendors",
         "How vendors are onboarded: the emailed form's link life, the insurance the "
         "board expects, how long W-9s are kept, which documents each type of vendor provides "
-        "and the association's vendor terms. Two board members approve every new vendor. "
+        "and the association's vendor terms. The board approves every new vendor, and a "
+        "vendor's first bill always needs a second person. "
         "Vendor tax forms: the W-9 comes with the form (or the board records one received by "
         "mail), with only the last 4 digits of the vendor's number; a vendor without one gets "
         'a "Request W-9" item, and in January the 1099 list (card payments and corporations '

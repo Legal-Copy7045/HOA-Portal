@@ -426,6 +426,34 @@ def test_the_portal_offers_the_mailed_announcement_as_a_pdf(world, as_, backgrou
     assert client.get(reverse("announcement_pdf", args=[plain.pk])).status_code == 404
 
 
+@pytest.mark.scenario("comms.approval")
+@pytest.mark.parametrize("who", P.BOARD)
+def test_a_board_member_sends_their_own_announcement_after_seeing_the_letters(
+    world, as_, effects, background_worker, who
+):
+    """D-SIMPLER (owner 2026-12-25): the writer sends it; the page counts the letters first."""
+    from comms.models import OwnerCommunication
+    from core.scoping import system_access
+
+    client = as_(who)
+    form = {
+        "title": "Trail closed (persona)",
+        "body": "The trail is closed on Monday.",
+        "audience": "members",
+        "also_mail": "on",
+    }
+    page = client.post(reverse("announcements"), form, follow=True).content
+    assert b'data-testid="announcement-cost"' in page and b"Send it" in page
+    assert not effects.mailings
+    with system_access("persona announcement"):
+        comm = OwnerCommunication.objects.get(subject=form["title"])
+    with background_worker():
+        client.post(reverse("owner_communication_approve", args=[comm.pk]))
+    approved = effects.audit("owner_comm.approved")
+    assert approved and approved[-1].actor_id == world.user(who).pk
+    assert effects.letters_for("paper_no_login")
+
+
 # --- One owner by email is enough (D174) -------------------------------------------------------
 
 

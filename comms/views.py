@@ -24,14 +24,16 @@ class AnnouncementForm(forms.Form):
         help_text="It stays on Announcements, marked expired. Leave blank to keep it until "
         "newer news replaces it.",
     )
-    # Owner 2026-12-07: ticked, the announcement becomes an owner notice: a
-    # board member other than the writer approves it, then it is published
-    # and the same text is mailed to the homes that get paper.
+    # Owner 2026-12-07: ticked, the announcement becomes an owner notice. Who
+    # sends it is its approval rule's (D-SIMPLER: one board member, the writer
+    # too, after seeing the cost); then it is published and the same text is
+    # mailed to the homes that get paper.
     also_mail = forms.BooleanField(
         label="Also mail this to paper homes",
         required=False,
-        help_text="The board approves it first; then it is published and "
-        "owners who get paper letters are mailed the same text.",
+        help_text="The next page shows how many letters go out and what they cost. Once it is "
+        "sent from there, it is published and owners who get paper letters are mailed the same "
+        "text.",
     )
     # D-PRELAUNCH (owner 2026-12-18): while the pre-launch message hold is
     # on, the board may send this one announcement past it; two board members
@@ -239,12 +241,19 @@ def announcements(request):
                 else:
                     from comms import owner_comms
 
+                    rule = owner_comms.rule_of(comm)
+                    # D-SIMPLER: the writer who may send it reads it and its price next.
+                    mine = not prelaunch and not owner_comms.approval_refusal(
+                        comm, request.user, request, shown=True
+                    )
                     messages.success(
                         request,
-                        "Drafted as a pre-launch send. Two board members other than you approve "
-                        "it, each with a fresh check; nothing goes out before that."
+                        "Ready to send. Check the letters and the cost, then press Send it."
+                        if mine
+                        else "Drafted as a pre-launch send. Two board members other than you "
+                        "approve it, each with a fresh check; nothing goes out before that."
                         if prelaunch
-                        else f"Drafted. {owner_comms.approvers_line()}; then it is "
+                        else f"Drafted. {owner_comms.approvers_line(rule)}; then it is "
                         "published and mailed to the homes that get paper.",
                     )
                     return redirect("owner_communication", pk=comm.pk)

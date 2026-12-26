@@ -84,6 +84,7 @@ SURFACED = {
     "ledger.capital_contribution": "ledger.capital_contribution.board_items",
     "ledger.petty_cash_count": "ledger.petty_cash.board_items",
     "owner_comms.approve": "comms.owner_comms.my_items",
+    "owner_comms.announcement": "comms.owner_comms.my_items",  # D-SIMPLER
     "owner_comms.prelaunch": "comms.owner_comms.my_items",
     "board_letters.agree": "documents.board_letters.my_items",  # D-LETTERS
     "inbox.purge": "core.delayed.board_items",

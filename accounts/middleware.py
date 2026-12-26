@@ -56,6 +56,7 @@ EXPIRED_ALLOWED_URL_NAMES = (
         "healthz",
         "account_setup_expired",
         "signup_not_me",
+        "mfa_new_method_not_me",
     }
     | BRANDING_URL_NAMES
     | PUBLIC_URL_NAMES
@@ -68,6 +69,7 @@ RESET_ALLOWED_URL_NAMES = (
         "account_logout",
         "healthz",
         "signup_not_me",
+        "mfa_new_method_not_me",
     }
     | BRANDING_URL_NAMES
     | PUBLIC_URL_NAMES

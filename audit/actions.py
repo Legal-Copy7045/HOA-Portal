@@ -120,7 +120,7 @@ _SPECS = [
     # BUG-001/002: a passkey or app added from a phone-code session.
     _spec(
         "mfa.new_method_held",
-        "New passkey or app waits 24 hours (added from a phone-code session)",
+        "New passkey or app added from a phone-code session or a remembered device",
         "type",
         "hold_id",
         "wait_hours",
@@ -135,6 +135,15 @@ _SPECS = [
         "hold_id",
     ),
     _spec("mfa.new_method_cancelled", "New passkey or app canceled", "type", "hold_id"),
+    # D-SIMPLER (owner 2026-12-25): the "This wasn't me" link in the email about it.
+    _spec(
+        "mfa.new_method_not_me",
+        'New passkey or app removed: "This wasn\'t me"',
+        "type",
+        "hold_id",
+        "removed",
+        "phone_undone",
+    ),
     _spec(
         "mfa.new_method_confirmed",
         "New passkey or app confirmed by a second board member",

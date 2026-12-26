@@ -229,13 +229,25 @@ def _submitted_round(ctx, by):
     return rnd
 
 
-@scenario("a board member approves a vendor whose onboarding link they sent", role="board member")
-def _approve_own_vendor(ctx):
+@scenario(
+    "a board member approves a vendor they invited, then its first bill, entered by them",
+    role="board member",
+)
+def _own_vendor_first_bill(ctx):
+    """One board member may approve the vendor (D-SIMPLER, owner 2026-12-25);
+    its first bill always needs somebody else."""
+    from operations import services as ops
     from operations import vendor_onboarding as vo
 
     me = ctx.board[0]
     rnd = _submitted_round(ctx, me)
-    return refused("approve own vendor", lambda: vo.approve(rnd, note="ok", actor=me))
+    with contextlib.suppress(vo.OnboardingError):  # High: another board member approves it
+        vo.approve(rnd, note="ok", actor=me)
+    rnd.vendor.refresh_from_db()
+    if not rnd.vendor.active:
+        return "refused: approving their own vendor"
+    inv = ctx.invoice(by=me, cents=4_000, vendor=rnd.vendor)
+    return refused("approve own vendor's first bill", lambda: ops.approve(inv, actor=me))
 
 
 @scenario("the manager approves a new vendor's onboarding", role="manager")

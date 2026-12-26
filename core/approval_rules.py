@@ -143,6 +143,12 @@ class Entry:
     decision: str = ""
     role: str = "board member"  # who the approvers are
     note: str = ""  # a sentence shown under the row
+    # One person finishes it with the signed-in session alone, unless the board
+    # switches the row's fresh check on (D-SIMPLER: small steps that can be undone).
+    no_check: bool = False
+    # The row this one was split from: what the board recorded there applies here
+    # too, until it records a value of its own here.
+    follows: str = ""
 
     @property
     def settings(self) -> tuple[str, ...]:
@@ -213,8 +219,10 @@ def _entry(
         old = per.get(setting)
         # A fresh check switched on is never dropped at High (stricter there).
         keep = setting == FRESH and v is True
+        by_level = _vals(v)  # one value, or High's own where only High keeps its old one
         per[setting] = {
-            lvl: (v if lvl in start_levels or old is None or keep else old[lvl]) for lvl in LEVELS
+            lvl: (by_level[lvl] if lvl in start_levels or old is None or keep else old[lvl])
+            for lvl in LEVELS
         }
         if high_before and old is None:
             # A setting the row did not have before (a notice): none at High.
@@ -337,8 +345,11 @@ _ENTRIES: tuple[Entry, ...] = (
         allowed=(OTHER,),
         wait_words="wait",
         decision="D164",
-        note="The wait applies to every passkey or app added from a phone-code session; the "
-        "confirmation to board and staff logins (never the person themselves).",
+        note="The wait applies to logins with a board or staff role now or in the last 30 days. "
+        "While they hold one, another board member's confirmation is needed too and ends the "
+        "wait. "
+        "An owner's new passkey or "
+        "app works at once; every email on file is told, with a link that removes it.",
     ),
     _entry(
         "accounts.suspension_confirm",
@@ -373,7 +384,7 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=True,
         escalate=False,
         was_always_two=True,
-        start={APPROVERS: ONE, WAIT: 168},
+        start={APPROVERS: ONE, WAIT: (168, 24, 24)},
         notice_from_start=True,
         decision="D-SUSPEND",
     ),
@@ -423,7 +434,10 @@ _ENTRIES: tuple[Entry, ...] = (
         setup=True,
         fresh=True,
         escalate=False,
-        decision="D-NOLOGIN",
+        high_before=True,
+        start={FRESH: False},
+        no_check=True,
+        decision="D-NOLOGIN, D-SIMPLER",
         note="The board records when and how the owner asked; the owner is emailed a "
         "confirmation. An owner with a login chooses on My profile.",
     ),
@@ -681,7 +695,9 @@ _ENTRIES: tuple[Entry, ...] = (
         "Approve a work-order estimate",
         "Authorizing work one entered oneself.",
         approvers=OTHER,
-        decision="D150",
+        high_before=True,
+        start={APPROVERS: ONE},
+        decision="D150, D-SIMPLER",
     ),
     _entry(
         "disbursement.approve",
@@ -811,10 +827,12 @@ _ENTRIES: tuple[Entry, ...] = (
         "A fake vendor set up and paid by one person.",
         approvers=(TWO, OTHER, OTHER),
         allowed=(ONE, OTHER, TWO),
-        decision="D79, D111",
-        note="Never the board member who sent the vendor its form or on to the board, so 'one "
-        "board member' at Medium and Low is someone else. Nor the one who added the vendor, as "
-        "long as enough other board members can approve it.",
+        high_before=True,
+        start={APPROVERS: ONE},
+        decision="D79, D111, D-SIMPLER",
+        note="With 'one board member', the one who added the vendor or sent its form may "
+        "approve it alone, after confirming it's them; the board is emailed. Every vendor's "
+        "first bill still needs a second person, whatever is chosen here.",
     ),
     # --- Books -----------------------------------------------------------------------------
     _entry(
@@ -825,7 +843,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         was_always_two=True,
         high_before=True,
-        start={APPROVERS: ONE, WAIT: 24, FRESH: True},
+        start={APPROVERS: ONE, WAIT: 0, FRESH: True},
         notice_from_start=True,
         decision="D70, D111",
     ),
@@ -848,7 +866,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         was_always_two=True,
         high_before=True,
-        start={APPROVERS: ONE, WAIT: 168, FRESH: True},
+        start={APPROVERS: ONE, WAIT: 24, FRESH: True},
         notice_from_start=True,
         decision="D138",
     ),
@@ -999,11 +1017,30 @@ _ENTRIES: tuple[Entry, ...] = (
     _entry(
         "owner_comms.approve",
         A_COMMS,
-        "Approve an owner communication (notices, announcements)",
+        "Approve a notice to owners (meetings, budget, special assessments)",
         "A legally binding notice going out with one person's wording.",
         approvers=(TWO, OTHER, OTHER),
         allowed=(ONE, OTHER, TWO),
         decision="owner 2026-12-07, D111",
+        note="Announcements have their own rule below.",
+    ),
+    # D-SIMPLER (owner 2026-12-25): an announcement binds nobody, so its writer
+    # sends it, with the number of letters and their price shown first.
+    _entry(
+        "owner_comms.announcement",
+        A_COMMS,
+        "Send an announcement by mail and email",
+        "One person's wording, and the postage, going out to every owner.",
+        approvers=(TWO, OTHER, OTHER),
+        allowed=(ONE, OTHER, TWO),
+        high_before=True,
+        start={APPROVERS: ONE},
+        decision="D-SIMPLER",
+        follows="owner_comms.approve",
+        note="What the board set for notices above applies here too, until it sets this rule. "
+        "With 'one board member', the writer sends it after seeing how many letters go "
+        "out and what they cost, and confirming it's them. The manager still needs a board "
+        "member. Before the portal opens, the pre-launch rule below applies instead.",
     ),
     _entry(
         "owner_comms.prelaunch",
@@ -1059,15 +1096,17 @@ _ENTRIES: tuple[Entry, ...] = (
     _entry(
         "inbox.address",
         A_COMMS,
-        "Save an emailed address for a person (proposals from before 0.71.0)",
+        "Save an emailed address for a person",
         "Linking an attacker's address to a person.",
         approvers=OTHER,
         fresh=True,
         escalate=False,
-        start={APPROVERS: ONE},
-        decision="D-INBOX-ADDRESS",
-        note="Today one board member or the manager saves an address with a fresh check; "
-        "this row governs the older waiting proposals.",
+        start={APPROVERS: ONE, FRESH: (True, False, False)},
+        no_check=True,
+        decision="D-INBOX-ADDRESS, D-SIMPLER",
+        note="One board member or the manager saves an address at once; the person is emailed "
+        "at the addresses already on file and the board is told. The fresh check here applies to "
+        "saving one, and the whole row to the older waiting proposals.",
     ),
     _entry(
         "requests.household_private",
@@ -1101,8 +1140,9 @@ _ENTRIES: tuple[Entry, ...] = (
         "One board member brushing off an owner.",
         approvers=OTHER,
         setup=False,
-        start={APPROVERS: ONE, FRESH: True},
-        decision="D124",
+        start={APPROVERS: ONE, FRESH: (True, False, False)},
+        no_check=True,
+        decision="D124, D-SIMPLER",
     ),
     _entry(
         "board_letter.approve",
@@ -1179,7 +1219,7 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=True,
         escalate=False,
         was_always_two=True,
-        start={APPROVERS: ONE},
+        start={APPROVERS: ONE, WAIT: (168, 24, 24)},
         decision="D111",
     ),
     _entry(
@@ -1191,7 +1231,7 @@ _ENTRIES: tuple[Entry, ...] = (
         wait=168,
         fresh=True,
         escalate=False,
-        start={APPROVERS: ONE},
+        start={APPROVERS: ONE, WAIT: (168, 24, 24)},
         decision="D168",
     ),
     _entry(
@@ -1229,7 +1269,7 @@ _ENTRIES: tuple[Entry, ...] = (
         wait=168,
         fresh=True,
         escalate=False,
-        start={APPROVERS: ONE},
+        start={APPROVERS: ONE, WAIT: (168, 24, 24)},
         decision="D181",
         note="A sysadmin who is not on the board may propose a loosening; a board member "
         "must agree. Tightening is one person's, at once.",
@@ -1296,6 +1336,23 @@ def preset(key: str, setting: str, level: str | None = None):
     return e.default(setting, level)
 
 
+def _row(key: str, setting: str):
+    """What the board recorded for the row, or for the one it was split from."""
+    rows = _rows()
+    return rows.get((key, setting)) or rows.get((REGISTRY[key].follows, setting))
+
+
+def _moves_along(key: str, setting: str, level: str | None) -> bool:
+    """Applying the level would change this row only because the row it was split from
+    changes: its own value has to be recorded, also when it is the one in force."""
+    parent = REGISTRY[key].follows
+    if level is None or not parent or (key, setting) in _rows():
+        return False
+    return (parent, setting) in _rows() and not same(
+        parent, setting, preset(parent, setting, level)
+    )
+
+
 def value(key: str, setting: str):
     """The value in force: the newest recorded change, else the level's
     default. A threshold is the governing rule's value (recorded or preset)."""
@@ -1307,7 +1364,7 @@ def value(key: str, setting: str):
 
         found = rule(e.threshold_rule)
         return None if found in (None, "") else int(found)
-    row = _rows().get((key, setting))
+    row = _row(key, setting)
     if row is not None:
         return decode(row.value)
     return e.default(setting, _level())
@@ -1318,7 +1375,7 @@ def recorded(key: str, setting: str) -> bool:
         from community.rules import rule_origin
 
         return rule_origin(REGISTRY[key].threshold_rule) == "recorded"
-    return (key, setting) in _rows()
+    return _row(key, setting) is not None
 
 
 def threshold(key: str) -> int | None:
@@ -1518,7 +1575,10 @@ def _rule_fresh_missing(key: str, request) -> bool:
     """Completing alone by the row's own value always asks a fresh second factor,
     also with the row's own check off (owner 2026-12-08: every "one board member"
     row needs one; #556), and also at once when it is proposed: without it the
-    step waits. ``request`` None is trusted server code."""
+    step waits. A ``no_check`` row asks only while its own check is on (D-SIMPLER).
+    ``request`` None is trusted server code."""
+    if REGISTRY[key].no_check and not fresh_on(key):
+        return False
     return request is not None and not is_fresh(key, request)
 
 
@@ -1637,7 +1697,7 @@ def starter_alone(
         return ""
     if not starter_may_approve(key, amount_cents):
         return ""
-    if request is not None:
+    if request is not None and not (REGISTRY[key].no_check and not fresh_on(key)):
         from core import fresh_mfa, fresh_resume
 
         seconds = fresh_seconds(key, request)
@@ -2141,7 +2201,7 @@ def change(
     cleaned = []
     for key, setting, raw in changes:
         new = clean(key, setting, raw)
-        if same(key, setting, new):
+        if same(key, setting, new) and not _moves_along(key, setting, _preset_level):
             continue
         cleaned.append((key, setting, new))
     if not cleaned:
@@ -2282,7 +2342,7 @@ def apply_preset(level: str, *, actor, request=None):
             target = preset(e.key, setting, level)
             if setting == THRESHOLD and target is None:
                 continue
-            if not same(e.key, setting, target):
+            if not same(e.key, setting, target) or _moves_along(e.key, setting, level):
                 changes.append((e.key, setting, target))
     if not changes:
         raise ApprovalRuleError("Every rule already has these values.")

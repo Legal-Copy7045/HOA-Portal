@@ -33,7 +33,7 @@ from comms import (
 )
 from comms.inbox_ui import InboxUIError
 from comms.models import InboxAction, InboxActionKind, InboxBlockedSender, InboxTopicAddress
-from core import bulk, fresh_mfa, policy
+from core import approval_rules, bulk, fresh_mfa, policy
 
 REFUSALS = (InboxUIError, ValueError)  # comms.inbox.InboxError is a ValueError
 
@@ -810,10 +810,11 @@ def inbox_link(request, pk):
     )
     save = request.POST.get("save_address") == "1"
     if save:
-        # Saving an address needs a fresh passkey or authenticator check
-        # (D-INBOX-ADDRESS): asked before anything is done, the POST finished after it.
+        # The fresh check, while its approval rule asks for one (D-INBOX-ADDRESS,
+        # D-SIMPLER): before anything is done, the POST finished after it.
         policy.require(request.user, "inbox.save_address_propose")
-        if not fresh_mfa.is_fresh(request):
+        rule = inbox_ui.SAVE_ADDRESS_RULE
+        if approval_rules.fresh_on(rule) and not approval_rules.is_fresh(rule, request):
             return fresh_mfa.ask(request, _back(email))
     try:
         if request.POST.get("link", "1") == "1" and person not in inbox_ui.people_of(email):

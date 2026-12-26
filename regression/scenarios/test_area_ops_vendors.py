@@ -44,6 +44,7 @@ from django.core.management import call_command
 from django.urls import reverse
 from django.utils import timezone
 
+from core.tests.approval_before import before_0870
 from core.tests.ops_pages import ops_page
 from regression.scenarios import matrix, variants
 from regression.scenarios import personas as P
@@ -591,8 +592,9 @@ def _approve_on_the_page(as_, rnd, *, skip: str) -> list[str]:
 @pytest.mark.scenario("vendors.w9_record")
 @pytest.mark.parametrize("who", allowed("vendors.w9_record"))
 def test_board_member_or_manager_records_a_w9_that_other_board_members_approve(
-    world, as_, effects, older_vendor, who
+    world, as_, effects, older_vendor, who, monkeypatch
 ):
+    before_0870(monkeypatch, "vendor.activate")
     from operations import vendor_onboarding as vo
     from operations.models import OnboardingRound, RoundMode, RoundStatus, VendorProfile
 
@@ -2171,8 +2173,9 @@ def test_the_security_level_decides_how_many_board_members_approve_a_w9(
 @pytest.mark.scenario("vendors.w9_record", persona="president")
 @variants.cases("vendors.w9_record", group=2)
 def test_in_setup_mode_the_board_member_who_recorded_a_w9_may_approve_it_alone(
-    world, as_, effects, older_vendor, variant
+    world, as_, effects, older_vendor, variant, monkeypatch
 ):
+    before_0870(monkeypatch, "vendor.activate")
     from operations import vendor_onboarding as vo
     from operations.models import OnboardingRound, RoundStatus
 

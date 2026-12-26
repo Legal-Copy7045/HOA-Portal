@@ -2,8 +2,8 @@
 computer next time? Add a passkey").
 
 After any sign-in that did not use a passkey (an emailed code with an app or text
-code, a password; never right after a remembered-device sign-in, where a new
-passkey would wait 24 hours), the signed-in pages show one line with
+code, a password, a remembered device; never where a new passkey would wait), the
+signed-in pages show one line with
 **Add a passkey** and **Not now**. "Not now" is remembered on this browser for a
 year (a cookie, ``COOKIE``), so it never nags; adding a passkey ends it too.
 It never shows on Sign-in and security (/accounts/2fa/, which has its own Add a
@@ -48,10 +48,10 @@ def on_login(request, user) -> None:
         return
     if not _records(request, user):
         return  # not a sign-in by a person (a test's force_login, a script)
-    from accounts.owner_session import TRUSTED_KEY
+    from accounts.new_methods import needs_hold, wait_for
 
-    if session.get(TRUSTED_KEY):
-        return  # a passkey added now would wait 24 hours (stand-in SIR-853)
+    if needs_hold(request, user) and wait_for(user):
+        return  # a passkey added now would wait (stand-in SIR-853)
     if _used_passkey(request, user):
         session.pop(OFFER_KEY, None)
         return

@@ -497,8 +497,8 @@ FUNCTIONS: tuple[Function, ...] = (
     F(
         "invoice.approve",
         "Finance",
-        "Invoice: board/manager enter, board approves (two above the rule), entrant never",
-        ("invoice_spending_055.yaml", "operations.yaml"),
+        "Invoice: board/manager enter, board approves (two above the rule), entrant never by default, nor a vendor's first bill under any rule",
+        ("invoice_spending_055.yaml", "operations.yaml", "simpler_1225.yaml"),
         (*_BOARD, "manager", "auditor", "sysadmin", "sole_owner", "tenant", "committee_chair"),
     ),
     F(
@@ -594,8 +594,8 @@ FUNCTIONS: tuple[Function, ...] = (
     F(
         "comms.approval",
         "Notices",
-        "0.83.0: one record, one approval by a board member who did not write it; each person by email or paper from the same record; a bounce queues the letter",
-        ("owner_comms_083.yaml", "paper_mail.yaml"),
+        "0.83.0: one record, one approval by a board member who did not write it (an announcement: also by its writer, D-SIMPLER); each person by email or paper from the same record; a bounce queues the letter",
+        ("owner_comms_083.yaml", "paper_mail.yaml", "simpler_1225.yaml"),
         (
             *_BOARD,
             "manager",

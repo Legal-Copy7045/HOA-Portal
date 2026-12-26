@@ -2075,8 +2075,8 @@ def test_a_loosening_waits_on_its_row_and_only_at_high_another_member_may_agree(
     """(Name kept for its stable ID.) An approval amount raised on Community
     settings is a loosening of its approval rule (D181): it waits on the row
     "Loosen an approval rule"
-    (starting value, owner 2026-12-08: one board member and a 7-day notice
-    any board member may cancel, at every level), shown on the setting's row."""
+    (starting value, owner 2026-12-25: one board member and a 24-hour notice, 7 days
+    at High, any board member may cancel), shown on the setting's row."""
     from community.rules import rule
     from core import approval_rules, delayed
 
@@ -2090,7 +2090,7 @@ def test_a_loosening_waits_on_its_row_and_only_at_high_another_member_may_agree(
     assert response.status_code == 302 and response["Location"].endswith(f"#rule-{LIMIT}")
     assert rule(LIMIT) == before, "a loosening waits"
     (action,) = delayed.open_actions(approval_rules.LOOSEN_KIND)
-    assert action.delay_hours == 168 and action.approvals_needed == 0
+    assert action.delay_hours == (168 if level == "high" else 24) and action.approvals_needed == 0
     agree = reverse("delayed_action", args=[action.pk, "agree"])
     assert agree not in _row(
         as_("treasurer").get(reverse("community_settings")).content.decode(), LIMIT

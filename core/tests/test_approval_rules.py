@@ -33,13 +33,18 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.models import AuditEvent
+from comms.models import InboundEmailPerson
+from comms.tests.test_inbox_ui import inbox_on, world  # noqa: F401 - shared fixtures
+from comms.tests.test_inbox_ui import mail as inbox_mail
 from community import services as community
-from community.models import Role
+from community.models import ContactMethod, Role
 from community.rules import rule
+from community.tests import test_delivery_no_login as delivery
 from community.tests.factories import LotFactory, PersonFactory, make_member
 from core import approval_rules as ar
 from core import credentials, delayed, fresh_mfa, security_level, setup_mode
 from core.models import ApprovalRuleChange, ApprovalRuleUse, DelayedAction
+from core.scoping import system_access
 from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
@@ -206,6 +211,8 @@ def test_the_registry_covers_every_inventory_action():
         "payments.autopay_resume",
         # D-LETTERS (owner 2026-12-21): another board member agrees a letter's wording.
         "board_letters.agree",
+        # D-SIMPLER (owner 2026-12-25): announcements apart from the legal notices.
+        "owner_comms.announcement",
     }
 
 
@@ -437,6 +444,9 @@ OLD = {
     "ledger.petty_cash_count": [(OTHER, None, None, False, None)] * 3,
     "owner_comms.approve": [(TWO, None, None, True, False)]
     + [(OTHER, None, None, True, False)] * 2,
+    # D-SIMPLER (owner 2026-12-25): was one row with owner_comms.approve.
+    "owner_comms.announcement": [(TWO, None, None, True, False)]
+    + [(OTHER, None, None, True, False)] * 2,
     "inbox.purge": [(OTHER, None, None, True, True)] + [(ONE, None, None, True, True)] * 2,
     "thread.anonymity_off": [(OTHER, None, None, True, False)]  # fresh: fixed by D181
     + [(ONE, None, None, True, False)] * 2,
@@ -497,8 +507,8 @@ START = {
     ("accounts.mfa_reset", ar.APPROVERS): ONE,  # 1
     ("accounts.mfa_reset_contact", ar.APPROVERS): ONE,  # D193 addendum, owner 2026-12-09
     ("accounts.recovery_shorten", ar.APPROVERS): ONE,  # 2
-    ("accounts.login_remove", ar.APPROVERS): ONE,  # 6: + 7-day notice
-    ("accounts.login_remove", ar.WAIT): 168,
+    ("accounts.login_remove", ar.APPROVERS): ONE,  # 6: + 24 h notice (D-SIMPLER)
+    ("accounts.login_remove", ar.WAIT): 24,
     ("community.person_merge", ar.APPROVERS): ONE,  # 9
     ("keys.bank_connection", ar.APPROVERS): ONE,  # 12
     ("keys.stripe_change", ar.APPROVERS): ONE,  # 13
@@ -508,13 +518,20 @@ START = {
     ("server.guarded_task", ar.APPROVERS): ONE,  # 16
     ("server.backups_fewer", ar.APPROVERS): ONE,  # 17: + 7-day notice
     ("server.backups_fewer", ar.WAIT): 168,
-    ("security.lower", ar.APPROVERS): ONE,  # 18: + 7-day notice (kept)
-    ("security.window_longer", ar.APPROVERS): ONE,  # 19 (its 7-day notice kept)
-    ("books.reopen", ar.APPROVERS): ONE,  # 36: + 24 h notice
-    ("books.reopen", ar.WAIT): 24,
+    ("security.lower", ar.APPROVERS): ONE,  # 18: + 24 h notice (D-SIMPLER)
+    ("security.lower", ar.WAIT): 24,
+    ("security.window_longer", ar.APPROVERS): ONE,  # 19: + 24 h notice (D-SIMPLER)
+    ("security.window_longer", ar.WAIT): 24,
+    # D-SIMPLER (owner 2026-12-25): one board member, small steps without a check.
+    ("workorder.estimate", ar.APPROVERS): ONE,  # 25
+    ("vendor.activate", ar.APPROVERS): ONE,  # 35
+    ("owner_comms.announcement", ar.APPROVERS): ONE,
+    ("community.delivery_request", ar.FRESH): False,
+    ("books.reopen", ar.APPROVERS): ONE,  # 36: no notice (D-SIMPLER)
+    ("books.reopen", ar.WAIT): 0,
     ("books.reopen", ar.FRESH): True,
-    ("books.basis", ar.APPROVERS): ONE,  # 38: + 7-day notice
-    ("books.basis", ar.WAIT): 168,
+    ("books.basis", ar.APPROVERS): ONE,  # 38: + 24 h notice (D-SIMPLER)
+    ("books.basis", ar.WAIT): 24,
     ("books.basis", ar.FRESH): True,
     ("books.start_history", ar.APPROVERS): ONE,  # 39
     ("books.opening_correction", ar.APPROVERS): ONE,  # 40: + 24 h notice
@@ -524,9 +541,11 @@ START = {
     ("ledger.interfund", ar.WAIT): 24,
     ("ledger.interfund", ar.FRESH): True,
     ("inbox.address", ar.APPROVERS): ONE,  # 53
+    ("inbox.address", ar.FRESH): False,  # D-SIMPLER
     ("agenda.reply", ar.APPROVERS): ONE,  # 55
-    ("agenda.reply", ar.FRESH): True,
+    ("agenda.reply", ar.FRESH): False,
     (ar.LOOSEN_KEY, ar.APPROVERS): ONE,  # loosening guarded like row 18
+    (ar.LOOSEN_KEY, ar.WAIT): 24,
 }
 # Owner 2026-12-08 (second answer): at High the rows that touch money, keys or
 # server secrets keep what applied before (two people); the starting values
@@ -546,6 +565,23 @@ HIGH_BEFORE = {
     "books.start_history",
     "books.opening_correction",
     "ledger.interfund",
+    # D-SIMPLER (owner 2026-12-25)
+    "workorder.estimate",
+    "vendor.activate",
+    "community.delivery_request",
+    "owner_comms.announcement",
+}
+
+
+# D-SIMPLER cut these at Medium and Low only; everything else about the row is the
+# same at every level.
+HIGH_KEEPS = {
+    ("accounts.login_remove", ar.WAIT): 168,
+    ("security.lower", ar.WAIT): 168,
+    ("security.window_longer", ar.WAIT): 168,
+    (ar.LOOSEN_KEY, ar.WAIT): 168,
+    ("inbox.address", ar.FRESH): True,
+    ("agenda.reply", ar.FRESH): True,
 }
 
 
@@ -577,13 +613,16 @@ def test_defaults_equal_the_old_behaviour(level):
                 level == H
                 and key in HIGH_BEFORE
                 and (key, setting) in START
-                and setting != ar.FRESH  # a fresh check stays on at High
+                # A fresh check the starting value adds stays on at High.
+                and (setting != ar.FRESH or START[(key, setting)] is False)
             ):
                 # The High preset keeps what applied before (no notice, no
                 # fresh check where there was none).
                 want = FIXES.get((key, setting), old)
                 if old is None:
                     want = 0 if setting == ar.WAIT else False
+            if level == H and (key, setting) in HIGH_KEEPS:
+                want = HIGH_KEEPS[(key, setting)]
             assert ar.value(key, setting) == want, (key, setting, level)
         assert set(e.started) == {s for k, s in START if k == key}, key
         assert (key in HIGH_BEFORE) is (H not in e.start_levels), key
@@ -756,11 +795,16 @@ def test_two_and_the_amount_money(b1, b2, b3):
     assert ops.approvals_required(_invoice(60_000, "A-3", manager)) == 2
 
 
-def test_one_lets_the_entrant_approve_an_invoice(b1):
+def test_one_lets_the_entrant_approve_an_invoice(b1, b2):
     from operations import services as ops
 
     set_now("invoice.approve", ar.APPROVERS, ONE)
-    inv = _invoice(10_000, "B-1", b1)
+    first = _invoice(10_000, "B-1", b1)
+    # A vendor's first bill always needs a second person (D-SIMPLER).
+    with pytest.raises(ops.OperationsError, match="first bill from this vendor"):
+        ops.approve(first, actor=b1)
+    assert ops.approve(first, actor=b2).state == "approved"
+    inv = _invoice(10_000, "B-2", b1)
     assert ops.approve(inv, actor=b1).state == "approved"
 
 
@@ -923,8 +967,8 @@ def test_the_recovery_lock_can_be_switched_off_with_a_warning(
     ar.change(changes=[("accounts.recovery_lock", ar.WAIT, 0)], actor=b1, request=fresh(b1))
     action = ar.pending()[0]
     # A loosening: the owner's starting value is one board member and a
-    # 7-day notice (like lowering the security level).
-    assert action.approvals_needed == 0 and action.delay_hours == 168
+    # 24-hour notice (like lowering the security level).
+    assert action.approvals_needed == 0 and action.delay_hours == 24
     set_now("accounts.recovery_lock", ar.WAIT, 0)
     assert recovery.lock_hours() == 0
     row = next(r for r in ar.rows() if r.entry.key == "accounts.recovery_lock")
@@ -986,7 +1030,7 @@ def test_loosening_waits_for_a_second_board_member_and_the_notice(
         _, proposal = ar.change(
             changes=[("books.adjustment", ar.APPROVERS, ONE)], actor=b1, request=fresh(b1)
         )
-    assert proposal.kind == ar.LOOSEN_KIND and proposal.delay_hours == 168
+    assert proposal.kind == ar.LOOSEN_KIND and proposal.delay_hours == 24
     assert ar.value("books.adjustment", ar.APPROVERS) == OTHER  # nothing yet
     assert mail.outbox  # the board is told
     with pytest.raises(delayed.DelayedError):
@@ -1264,3 +1308,68 @@ def test_the_features_address_asks_for_the_fresh_check_instead_of_failing(client
     )
     assert response.status_code == 302
     assert not features.enabled("help_assistant")
+
+
+# Three small steps ask for no passkey check while signed in, until the board switches the
+# check on for that rule (D-SIMPLER, owner 2026-12-25): closing an agenda topic with a reply,
+# an owner's email or mail choice, an emailed address.
+
+
+@pytest.fixture
+def delivery_world(rf):
+    return delivery.w.__wrapped__(rf)
+
+
+def _switch_on(key):
+    ar._record(key, ar.FRESH, True, actor=None, how="test")
+
+
+@pytest.mark.parametrize("asked", [False, True])
+def test_an_emailed_address(client, inbox_on, world, asked):  # noqa: F811
+    if asked:
+        _switch_on("inbox.address")
+    email = inbox_mail(sender="pat.work@else.example")
+    client.force_login(world["board"])
+    response = client.post(
+        reverse("inbox_link", args=[email.pk]),
+        {"person": world["person_a"].pk, "save_address": "1"},
+    )
+    with system_access("t"):
+        saved = ContactMethod.objects.filter(value="pat.work@else.example").exists()
+    linked = InboundEmailPerson.objects.unscoped("t").filter(email=email).exists()
+    assert saved is linked is not asked
+    assert ("reauthenticate" in response["Location"]) is asked
+
+
+@pytest.mark.parametrize("asked", [False, True])
+def test_an_owners_email_or_mail_choice(delivery_world, asked):
+    w = delivery_world
+    if asked:
+        _switch_on("community.delivery_request")
+        with pytest.raises(community.StaffFreshCheckNeeded):  # the page goes to the check
+            delivery._record(w, request=stale(w["board"]))
+        delivery._record(w, request=fresh(w["board"]))
+    else:
+        delivery._record(w, request=stale(w["board"]))
+    assert delivery._profile(w["casey"]).electronic_notice_consent
+
+
+@pytest.mark.parametrize("asked", [False, True])
+def test_closing_an_agenda_topic_with_a_reply(asked):
+    from governance import agenda
+
+    board, _other = make_member(board=True), make_member(board=True)
+    owner = make_member(lots=[LotFactory()])
+    req = agenda.request_topic(lot=agenda.topic_lots(owner)[0], title="Dog park", actor=owner)
+    reply = agenda.propose_reply(req.agenda_item, text="Next year.", actor=board)
+    if asked:
+        _switch_on("agenda.reply")
+        with pytest.raises(agenda.AgendaError):
+            agenda.agree_reply(reply, actor=board, request=stale(board))
+        agenda.agree_reply(reply, actor=board, request=fresh(board))
+    else:
+        agenda.agree_reply(reply, actor=board, request=stale(board))
+    req.refresh_from_db()
+    assert req.state == "answered"
+    # Still recorded by name (and emailed to the board).
+    assert ApprovalRuleUse.objects.filter(key="agenda.reply", by=board).exists()
