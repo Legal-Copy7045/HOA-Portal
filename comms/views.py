@@ -289,11 +289,14 @@ def announcements(request):
 def _save_draft(request, kind, page, *args, key=""):
     """Keep the form as a draft and go back to its page; None when there is nothing to keep."""
     try:
-        drafts.save(request.user, kind, request.POST, key=key)
+        draft = drafts.save(request.user, kind, request.POST, key=key)
     except drafts.DraftError as exc:
         messages.error(request, str(exc))
         return None
-    messages.success(request, "Saved as a draft. Nothing was sent; only you see it.")
+    words = "Saved as a draft. Nothing was sent; only you see it."
+    if draft.below:
+        words += " You had saved another one here since, so these words are below it."
+    messages.success(request, words)
     return redirect(page, *args)
 
 

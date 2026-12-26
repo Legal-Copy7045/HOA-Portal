@@ -84,6 +84,11 @@ def test_a_correction_keeps_one_draft(client, board):
     news = Announcement.objects.create(title="Pool", body="May 1", published_by=board)
     client.force_login(board)
     url = reverse("announcement_correct", args=[news.pk])
+    drafts.save(board, drafts.CORRECTION, {"title": "Newer", "body": "A"}, key=str(news.pk))
+    page = client.post(url, {"title": "Older", "body": "B"} | SAVE, follow=True).content.decode()
+    assert SavedDraft.objects.get().data == {"title": "Newer", "body": "A\n\nOlder\nB"}
+    assert "these words are below it" in page
+    SavedDraft.objects.all().delete()
     client.post(url, {"title": "Correction: Pool", "body": "May 2"} | SAVE)
     opened = drafts.ref(SavedDraft.objects.get())
     client.post(url, {"title": "Correction: Pool", "body": "May 3", "draft": opened} | SAVE)
@@ -342,6 +347,8 @@ def test_an_older_reply_goes_below_the_newer_one_and_stays_internal(board):
     assert SavedDraft.objects.exists()
     keep(body="Hello")  # pressed twice: once is enough
     assert SavedDraft.objects.get().data["body"] == "Between us\n\nHello"
+    keep(body="Hell")  # words found inside the others are still words of their own
+    assert SavedDraft.objects.get().data["body"].endswith("Hello\n\nHell")
     with pytest.raises(drafts.DraftError, match="Nothing was changed"):
         keep(body="x" * drafts.MAX_CHARS)
     drafts.done(board, drafts.REPLY, "request-7", drafts.ref(SavedDraft.objects.get()))

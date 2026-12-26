@@ -82,6 +82,7 @@ def save(user, kind: str, post, *, key: str = "") -> SavedDraft:
         )
     if not any(data.get(name, "").strip() for name in WRITTEN):
         raise DraftError("Write something first, then save it as a draft.")
+    below = False
     with transaction.atomic():
         # One save at a time for each person: the limits hold for a double press too.
         get_user_model().objects.select_for_update().filter(pk=user.pk).first()
@@ -91,24 +92,28 @@ def save(user, kind: str, post, *, key: str = "") -> SavedDraft:
         if draft is None and kind in ONE_EACH:
             draft = mine(user, kind, key).first()
             if draft is not None:
-                data = _below(draft.data, data)
+                data, below = _below(draft.data, data), True
         if draft is None and mine(user, kind, key).count() >= MOST:
             raise DraftError(f"You have {MOST} drafts here. Delete one first.")
         draft = draft or SavedDraft(user=user, kind=kind, key=key)
         draft.data, draft.saved_at = data, timezone.now()
         draft.save()
+    draft.below = below  # for the page's words
     return draft
 
 
 def _below(kept: dict, new: dict) -> dict:
     """``new`` below what is ``kept``. An internal note among them keeps it all internal."""
-    was, now = kept.get("body", ""), new.get("body", "")
-    if now.strip() and now.strip() not in was:
+    was, now = kept.get("body", ""), new.get("body", "").strip()
+    title, other = kept.get("title", ""), new.get("title", "").strip()
+    pressed_twice = was.strip() == now or was.rstrip().endswith(f"\n\n{now}")
+    if now and not pressed_twice:
+        if title and other and other != title.strip():
+            now = f"{other}\n{now}"  # a correction's title, which has one box
         was = f"{was}\n\n{now}" if was.strip() else now
     if len(was) > MAX_CHARS:
         raise DraftError("You saved a longer draft here on another page. Nothing was changed.")
-    joined = {**kept, **new, "body": was}
-    return joined
+    return {**new, **kept, "body": was}
 
 
 def done(user, kind: str, key: str = "", named=None) -> None:
