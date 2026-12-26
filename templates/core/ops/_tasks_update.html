@@ -14,6 +14,6 @@
       {% if can_run %}<div class="row-actions" data-testid="update-actions">
         <form method="post">{% csrf_token %}<input type="hidden" name="action" value="check_updates"><button type="submit" class="secondary small" data-testid="update-check-now">Check now</button></form>
         {% if update.behind and not update.busy %}<a class="btn small" href="{% url 'system_update_review' %}?next=updates" data-testid="update-install-now">Install now</a>
-        {% if not update.scheduled %}<a class="btn secondary small" href="{% url 'system_update_review' %}?next=updates" data-testid="update-install-tonight">Install tonight at {{ update.nightly }}</a>{% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="cancel_schedule"><button type="submit" class="secondary small" data-testid="update-cancel-tonight">Cancel tonight's update</button></form>{% endif %}{% endif %}</div>{% endif %}
+        {% if not update.scheduled %}<a class="btn secondary small" href="{% url 'system_update_review' %}?next=updates" data-testid="update-install-tonight">Install tonight at {{ update.nightly }}</a>{% else %}<form method="post" data-confirm="Cancel tonight's update? Nothing is installed until someone asks again.">{% csrf_token %}<input type="hidden" name="action" value="cancel_schedule"><button type="submit" class="secondary small" data-testid="update-cancel-tonight">Cancel tonight's update</button></form>{% endif %}{% endif %}</div>{% endif %}
       {% endif %}
     </section>

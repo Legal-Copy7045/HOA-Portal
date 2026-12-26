@@ -17,4 +17,4 @@ A second look at these fixes found 5 low points and 2 remarks. Fixed too.
 
 ## Left
 
-- One low point: #783.
+- Two low points: #783.
