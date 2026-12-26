@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-prs538",
- "reviewed_commit": "d11bc2446ed9cfddc96530ffd0149ccde9fe86cc",
- "reviewed_at": "2026-12-26 21:41 UTC",
+ "reviewed_commit": "3af9dafc1a83213898c24ec03028c6eed03bd997",
+ "reviewed_at": "2026-12-26 22:15 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -48,8 +48,8 @@
    "title": "A second change of the posting time rewrites when this month's run was",
    "file": "ledger/go_live.py",
    "line": 369,
-   "outcome": "catch-up",
-   "note": "needs two changes of the posting time and turning automatic posting on, all in one month",
+   "outcome": "fixed",
+   "note": "every earlier time is kept with the day it ended; test",
    "issue": "#793"
   },
   {
@@ -332,6 +332,43 @@
    "line": 640,
    "outcome": "fixed",
    "note": "says it waits for running jobs"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "medium",
+   "title": "The new JobTime.earlier field is not classified, so the masked test copy is refused",
+   "file": "core/maskcopy_fields.py",
+   "line": 1480,
+   "outcome": "fixed",
+   "note": "classified"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "medium",
+   "title": "The new field JobTime.earlier is not classified for the masked copy, so making a test copy is refused and CI fails",
+   "file": "core/maskcopy_fields.py",
+   "line": 1480,
+   "outcome": "fixed",
+   "note": "classified"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "On the night the clocks go forward, a restart or update set for a window inside 2:00 to 3:00 AM never starts and moves a day",
+   "file": "infra/poc/host-tasks.sh",
+   "line": 659,
+   "outcome": "catch-up",
+   "note": "one night a year; it runs the night after",
+   "issue": "#793"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The reference and the script comment still say an idle worker gets 30 seconds; it now gets 20 minutes",
+   "file": "infra/poc/lib.sh",
+   "line": 1514,
+   "outcome": "fixed",
+   "note": "both say it now"
   }
  ]
 }
