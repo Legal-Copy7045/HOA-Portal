@@ -64,6 +64,7 @@ urlpatterns = [
         name="person_email_bounce_clear",
     ),
     path("paper-mail/settings/", papermail_views.paper_mail_settings, name="paper_mail_settings"),
+    path("paper-mail/service/prices/", papermail_views.mail_prices_set, name="mail_prices_set"),
     path("paper-mail/service/", papermail_views.print_mail_choice, name="print_mail_choice"),
     path("paper-mail/postgrid-bill/", papermail_views.postgrid_bill, name="postgrid_bill"),
     path("paper-mail/settings/test.pdf", papermail_views.paper_mail_test, name="paper_mail_test"),

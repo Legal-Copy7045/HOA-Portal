@@ -564,8 +564,16 @@ def _invoice_files(start, end, who) -> tuple[dict[str, bytes], list, list]:
 
 def _standing_approval(invoice, who) -> str:
     """What approved an invoice no board member approved by itself: the board's
-    list of routine bills (D-ROUTINE-BILLS) or its contract."""
+    list of routine bills (D-ROUTINE-BILLS), its contract, or the send or the charge
+    that authorized its cost (D-SEND-AUTHORIZES)."""
     from operations import standing
+
+    given = getattr(invoice, "authorization", None)
+    if given is not None and given.person_id:
+        return f"{who(given.person_id)} {_d(given.at)}, when its cost was authorized"
+    if given is not None:
+        people = ", ".join(sorted(who(p.pk) for p in standing.state(given.standing).people))
+        return f"Automation approval #{given.standing_id} by {people} {_d(given.at)}"
 
     used = getattr(invoice, "routine_approval", None)
     if used is not None:

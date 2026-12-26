@@ -886,6 +886,18 @@ def _payment_warnings(bill: BillRead, vendor) -> list[Caution]:
 STRIPE = ("Stripe", "Stripe Payments", "Stripe Payments Company")
 
 
+def goes_on_postgrids_page(*names: str) -> bool:
+    """One of ``names`` is PostGrid's, whose mailings the portal invoices as they are
+    sent: its bill is entered on PostGrid's own page, never as a second invoice."""
+    from comms.print_mail import POSTGRID, PROVIDER_NAMES, enters_invoice, feature_on
+
+    return (
+        any(same_name(n, PROVIDER_NAMES[POSTGRID]) for n in names if n)
+        and feature_on()
+        and enters_invoice(POSTGRID)
+    )
+
+
 def _service_warning(vendor, printed_name: str = "", user=None) -> list[Caution]:
     """Costs the portal books by itself: the print-and-mail services'
     mailings and the card processor's fees."""
@@ -1139,6 +1151,11 @@ def confirm(
         reading = BillReading.objects.select_for_update().get(pk=reading.pk)
         if reading.invoice_id or reading.set_aside_at:
             raise BillError("This bill is already dealt with.")
+        if goes_on_postgrids_page(bill_of(reading).vendor_name, fields["vendor"].name):
+            raise BillError(
+                "The portal already entered an invoice for each PostGrid mailing. Enter this "
+                "bill on Paper mail, PostGrid's monthly bill: it adds only the difference."
+            )
         found = warnings(
             reading,
             vendor=fields["vendor"],

@@ -201,7 +201,7 @@ def _checked(mailing: Mailing, limits: dict) -> dict:
     waits = set(unusual(mailing, limits["rise_cents"])) | {x["index"] for x in the_plan.skipped}
     if len(waits) * 2 > mailing.letters_count:
         raise Stopped(f"{len(waits)} of {mailing.letters_count} statements are out of the ordinary")
-    cents = sum(p.cost_cents for p in the_plan.pieces if p.group not in waits)
+    cents = print_mail.total_cents(p for p in the_plan.pieces if p.group not in waits)
     most = limits["batch_cents"]
     if cents > most:
         raise Stopped(f"it would cost {format_cents(cents)}, over the {format_cents(most)} limit")

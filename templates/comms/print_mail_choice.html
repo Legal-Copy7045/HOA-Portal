@@ -6,6 +6,15 @@
   <div class="page-head"><div><h1>Print and mail service</h1><p class="subtitle">How the association's paper letters go out. Now: <strong data-testid="print-mail-current">{{ current_name }}</strong>.</p></div></div>
   {% if not feature_on %}<p class="alert info" role="note" data-testid="print-mail-feature-off">{% icon "info" %}<span>The print-and-mail service is switched off (Settings, Features), so letters are printed here whatever is chosen.</span></p>{% endif %}
   {% if recommendation %}<p class="alert info" role="note" data-testid="print-mail-recommendation">{% icon "info" %}<span>{{ recommendation }}</span></p>{% endif %}
+{% if mail_prices %}
+  <section class="card" id="prices" data-testid="mail-prices"><h2>What PostGrid charges</h2>
+    {% if mail_prices.question %}<p class="alert warning" role="status" data-testid="mail-price-question">{% icon "alert" %}<span>PostGrid's bank charge of {{ mail_prices.question.charge.charged_cents|cents }} on {{ mail_prices.question.charge.at|date:"M j, Y" }} doesn't fit these prices.{% if mail_prices.question.key %} {{ mail_prices.question.label }} looks like {{ mail_prices.question.now_words }} now, not {{ mail_prices.question.was_words }}.{% else %} More than one of them could have changed.{% endif %}{% if can_choose %} Enter the prices from one of PostGrid's invoices.{% endif %}</span></p>{% endif %}
+    <p class="small">Mailings are estimated with these. {% if mail_prices.learns %}The portal updates them from PostGrid's bank charges when it is clear which price changed, and asks here when it isn't or when one moves a lot.{% else %}To have the portal update them from the bank charges, turn on Settle charges of a vendor that bills as you use it for PostGrid, on Automations.{% endif %} Later collection notices use the new price. Letters already sent don't change.</p>
+    {% if can_choose %}<form method="post" action="{% url 'mail_prices_set' %}">{% csrf_token %}
+      <div class="grid grid-2">{% for row in mail_prices.rows %}<div class="field"><label for="id_price_{{ row.key }}">{{ row.label }} ($)</label><input id="id_price_{{ row.key }}" name="{{ row.key }}" inputmode="decimal" value="{{ row.value }}" required><p class="hint small muted">Now {{ row.now }}{% if row.approved %}, last set by a person at {{ row.approved }}{% endif %}</p></div>{% endfor %}</div>
+      <div class="form-actions"><button type="submit" class="{% if not mail_prices.question %}secondary{% endif %}">Save these prices</button></div></form>
+    {% else %}<ul class="list">{% for row in mail_prices.rows %}<li><span class="grow">{{ row.label }}</span><strong>{{ row.now }}</strong></li>{% endfor %}</ul>{% endif %}
+  </section>{% endif %}
 
   <form method="post" data-testid="print-mail-choice-form">{% csrf_token %}
   <section class="card pm-wide" data-testid="print-mail-matrix">
@@ -36,5 +45,5 @@
   </div>
   {% if not can_choose %}<p class="small muted" data-testid="print-mail-read-only">Only the board chooses the service.</p>{% endif %}
   </form>
-  <p class="small muted">Letters already sent keep being followed with the service that sent them. Prices come from the price table in Community settings; <a href="{% url 'postgrid_bill' %}" data-testid="postgrid-bill-link">enter PostGrid's monthly bill</a> to correct PostGrid's estimates. Last reviewed {{ last_reviewed }}.</p>
+  <p class="small muted">Letters already sent keep being followed with the service that sent them. Click2Mail's prices come from Community settings; <a href="{% url 'postgrid_bill' %}" data-testid="postgrid-bill-link">enter PostGrid's monthly bill</a> to correct PostGrid's estimates. Last reviewed {{ last_reviewed }}.</p>
 {% endblock %}

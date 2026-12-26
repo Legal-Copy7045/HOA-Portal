@@ -131,3 +131,4 @@ features:
   catch_up_part44.yaml@0.197.0: nothing_to_do
   board_first_month_1225.yaml@0.198.0: ["Start in a new board office or as an ARC reviewer", "Correct or take down an announcement", "Change your ARC vote, or settle a disagreement", "Waive a late fee", "Decide what is waiting for you"]
   simpler_1225.yaml@0.199.0: ["Post an announcement", "Approve a vendor", "Approve an invoice"]
+  use_charges_1225.yaml@0.201.0: ["Send letters through PostGrid", "Let the portal settle a vendor that charges as you use it", "Check what PostGrid charges for letters"]

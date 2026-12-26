@@ -1,0 +1,17 @@
+# Outside services: a send authorizes its cost, and charges settle themselves (owner 2026-12-24).
+- feature: "A board member's send of a mailing or letter, with its estimated cost shown, approves the invoice it makes, recorded with who and the estimate; the manager's send, an own interest and an amount needing two approvals still go to the board"
+  since: "0.201.0"
+  docs: docs/manual/board.md
+  match: ["^unit:comms/tests/test_send_authorizes\\.py::", "^manual:a board member's send approves its cost"]
+- feature: "A vendor that charges as it is used: the bank charge settles its oldest invoices within the board's tolerance, the difference on their own expense lines; anything else waits in Bank payments to check, and undoing takes it all back"
+  since: "0.201.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_use_charges\\.py::", "^scenarios:scenarios: use_charges", "^manual:a real charge settles a mailing"]
+- feature: "Each type of mailing has its usual expense line, chosen on the send page"
+  since: "0.201.0"
+  docs: docs/manual/board.md
+  match: ["^unit:comms/tests/test_send_authorizes\\.py::test_each_type"]
+- feature: "Mailing estimates follow what PostGrid charges, to a tenth of a cent: a price changes by itself only when a charge leaves one explanation and stays within the tolerance of the price a person last approved; otherwise the board enters the prices from an invoice"
+  since: "0.201.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:comms/tests/test_mail_prices\\.py::"]

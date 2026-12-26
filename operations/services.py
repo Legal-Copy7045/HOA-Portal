@@ -66,6 +66,7 @@ from operations.models import (  # noqa: E402
     InvoiceApproval,
     InvoicePayment,
     PaymentMethod,
+    SpendAuthorization,
     Vendor,
     WorkOrder,
 )
@@ -390,6 +391,9 @@ def _fix_required_approvals(obj, actor) -> None:
     """On submit: fix the approvals the invoice needs. An invoice under an
     active contract, within its cap and the first for its period, needs none:
     the board approved it in advance (recorded, and audited as such)."""
+    if SpendAuthorization.objects.filter(invoice=obj).exists():  # D-SEND-AUTHORIZES
+        Invoice.objects.filter(pk=obj.pk).update(required_approvals=0)
+        return  # ``authorize`` approves it, once its vendor is approved
     period = _contract_period(obj, sender=actor)
     if period:
         Invoice.objects.filter(pk=obj.pk).update(required_approvals=0, contract_period=period)
@@ -938,6 +942,11 @@ def _books_details(fund, covers_from, covers_months):
     return fund, covers_from.replace(day=1), covers_months
 
 
+def approval_given(invoice: Invoice) -> bool:
+    """A board member approved it as it is: here, or by the send that made it."""
+    return invoice.approvals.exists() or SpendAuthorization.objects.filter(invoice=invoice).exists()
+
+
 def set_books_details(
     invoice: Invoice,
     *,
@@ -959,7 +968,7 @@ def set_books_details(
                 "The fund and period are fixed once the invoice is approved: void it and enter "
                 "it again to change them."
             )
-        if invoice.approvals.exists():
+        if approval_given(invoice):
             # BUG-002: an approval is given for the fund and period it saw.
             raise OperationsError(
                 "A board member has already approved this invoice, so its fund and period can "
@@ -1045,7 +1054,7 @@ def change_expense_line(invoice: Invoice, category_id, *, actor, request=None) -
         invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
         if invoice.state != "pending_approval":
             raise OperationsError("Only the line of an invoice awaiting approval can be changed.")
-        if invoice.approvals.exists():
+        if approval_given(invoice):
             raise OperationsError(
                 "A board member has already approved this invoice on its expense line. To change "
                 "the line, reject it and enter it again with a changed number, for example "

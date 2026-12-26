@@ -5383,6 +5383,44 @@ For 60 days after an office starts, the officer's page lists what to change outs
 
 **Undo** takes back the match and the payment together, as reversing records; the portal then leaves that line to people. Not in a closed month or on a reconciled statement. Reversing a wrong statement import takes its payments back too.
 
+## D-SEND-AUTHORIZES. A board member's send authorizes its cost (owner, 2026-12-24)
+
+**Asked**: "if letters are sent, then show an estimated cost, by a board member approving the send, that should be sufficient to consider it authorized. Auto-match the invoices and only show exceptions - this should be the rule for all of these services."
+
+**Decision**: the send page shows the estimated cost. A board member's send approves the invoice it makes, and nobody approves it again. An append-only record keeps who, the estimate and when. A mailing the portal sends under an automation the board approved is authorized by that approval. The manager's send still goes to a board member, with a page saying what was sent, since only the board spends money.
+
+**How far a send reaches**: the estimate counts the pages the portal expects, so a send covers its estimate and up to half again, or $25 more if that is larger. A mailing that costs more goes to the board like the manager's. The send also stands in for the second person a vendor's first bill needs (D-SIMPLER): the portal works that amount out from the letters it handed over and nobody types it.
+
+**Kept**: an amount that needs two approvals gets both, a sender with an interest in the vendor doesn't approve it, and a vendor the board hasn't approved holds the invoice until it is. Trouble with the invoice never undoes a send. No new approvals.
+
+**Where no price is shown first**: a single letter sent as part of another step (an address change, an ownership transfer) is authorized at the estimate then.
+
+**Emailed bills**: PostGrid's own bill goes to its page and can't become a second invoice for the same letters.
+
+## D-USE-CHARGES. A vendor that charges as it is used (owner, 2026-12-24)
+
+**Asked**: "The postgrid charges needs to be for any vendor that does that." and "if your mailing estimate is $44 and it comes up as $44.64 and the tolerance is $1, it'll auto match? What happens to the $0.64"
+
+**Decision**: one automation per vendor, off until two board members turn it on, with the most one charge may be and a tolerance (percent, dollars or both; the smaller counts). A charge takes the vendor's oldest open invoices that add up to it, exactly or within the tolerance. The $0.64 goes on the mailing's own expense line, split in proportion to the cent when there are several, and the payment then adds up exactly. The books show what the bank took. A lower charge is booked by voiding the largest invoice of the line and entering it again at what was charged; nothing is edited in place.
+
+**A person decides** when the difference is larger, two sets of invoices fit about equally well or none does, an invoice isn't approved, the charge is over the limit or may be a second one, and when money comes back. Accepting it there is one press by one board member. Charges inside the tolerance make no task; they are in the automation's recent actions and on the monthly Disbursement register, which now lists top-ups and refunds too.
+
+**An owner's collection charge doesn't change** with the actual postage: the notice already said the amount.
+
+**The difference is money too**: it settles by itself only while the board members behind the automation could approve that amount and none has an interest in the vendor. A PostGrid bill within the tolerance is approved the same way only when it lists a mailing the portal sent; a bill with none waits for the board.
+
+**Undo** takes back the payment and the difference together, and the portal then leaves that line to people. A PostGrid bill whose invoice a lower charge entered again is corrected only after that payment is undone.
+
+## D-MAIL-PRICES. Mailing prices follow what PostGrid charges (owner, 2026-12-24)
+
+**Asked**: "Can the estimates be automatically updated, or pricing refreshed to account for cost increases on things like mailing letters?"
+
+**Decision**: PostGrid reports no prices, so the portal works them out from its bank charges once those settle by themselves (D-USE-CHARGES). It changes a price only when the charge leaves one explanation: letters of one kind, or a mix whose other prices a charge confirmed in the last 14 days. Prices are kept to a tenth of a cent, since PostGrid's letter is $1.059.
+
+**A person is asked** when more than one price could have moved, or when a price moves further than the tolerance (never more than a tenth) from the one a person last approved, so small steps can't add up unseen. The board enters the four prices from one PostGrid invoice on Print and mail service. A price a person sets later always wins, also over a charge that arrives afterwards for letters sent before it.
+
+**Owners**: later collection notices are charged at the new price where the board's rule allows. A notice already sent doesn't change.
+
 ## D-EXPENSE-LINE. The approver changes the expense line; nobody approves their own bill (owner, 2026-12-24)
 
 **Asked**: "The approver needs to be able to recategorise as needed." and "segregation of duties needs to play - a submitter can't approve their own".

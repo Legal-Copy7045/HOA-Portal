@@ -998,6 +998,7 @@ PROTECTED = {
     "invoice_bill": ("GET", None),
     "invoice_bill_file": ("GET", None),
     "invoice_bill_action": ("POST", None),
+    "charge_accept": ("POST", None),  # D-USE-CHARGES: a vendor's bank charge
     "my_statement_pdf": ("GET", "lot_id_b"),
     # D202: the yearly summary, the reader's own eras only (another home: 404).
     "my_yearly_summary": ("GET", "lot_id_b"),
@@ -1213,6 +1214,7 @@ PROTECTED = {
     "paper_mail_statements": ("POST", None),
     "paper_mail_settings": ("POST", None),
     "print_mail_choice": ("POST", None),
+    "mail_prices_set": ("POST", None),  # D-MAIL-PRICES: the board's
     "postgrid_bill": ("POST", None),
     "paper_mail_test": ("GET", None),
     # D-COMBINE: board and manager combine prepared mailings (preview and prepare).

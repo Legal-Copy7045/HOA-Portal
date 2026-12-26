@@ -613,6 +613,25 @@ words: bank payment check match invoice paid statement line unmatched wrong amou
 4. If it wasn't for a bill, choose [[Code it to an expense line]].
 To take back a wrong one, open the invoice and undo the payment there.
 
+### Let the portal settle a vendor that charges as you use it
+for: community.manage_rules
+page: automations
+words: postgrid charge card debit usage use tolerance difference cents estimate mailing postage settle match automatic
+1. Open [[Automations]] (under Settings) and find [[Settle charges of a vendor that bills as you use it]].
+2. Choose the vendor, the most one charge may be, and the tolerance: how far a charge may be from the invoices it covers, in percent, dollars or both. Propose it.
+3. Another board member opens the same page and chooses [[Approve]].
+4. From then on a charge within the tolerance settles by itself, and the difference goes on the same expense line. A larger one waits under [[Bank payments to check]] on [[Invoices]], where you accept it or choose the invoices it paid.
+The President or the Treasurer can change the tolerance up to what the board approved.
+
+### Check what PostGrid charges for letters
+for: community.manage_rules
+page: print_mail_choice
+words: postgrid price prices postage increase letter page certified estimate cost update changed
+1. Open [[Paper mail]] from the Association overview, then [[Print and mail service]].
+2. [[What PostGrid charges]] shows the four prices mailings are estimated with, and says when a bank charge doesn't fit them.
+3. Enter the prices from one of PostGrid's invoices and choose [[Save these prices]].
+Letters already sent don't change. Later collection notices use the new price.
+
 ### Let the portal book bank lines it has seen before
 for: community.manage_rules
 page: automations

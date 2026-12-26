@@ -239,20 +239,22 @@ def _postgrid(listed, bills, connected) -> Row | None:
     from comms import postgrid_trueup
     from comms.models import PostGridTrueUp, ProviderMailing
     from documents.models import BoardLetterEvent, BoardLetterEventKind
+    from operations.models import Invoice
+    from operations.use_charges import now_owed
 
     start, end = _bounds(listed)
     with system_access("service costs"):
         sent = [
-            (f"m{pk}", at, cents, state)
-            for pk, at, cents, state in ProviderMailing.objects.filter(
+            (f"m{pk}", at, cents, invoice)
+            for pk, at, cents, invoice in ProviderMailing.objects.filter(
                 provider="postgrid", live=True, sent_at__gte=start, sent_at__lt=end
-            ).values_list("pk", "sent_at", "estimated_cents", "invoice__state")
+            ).values_list("pk", "sent_at", "estimated_cents", "invoice_id")
         ]
         sent += [
-            (f"l{pk}", at, cents, state)
-            for pk, at, cents, state in BoardLetterEvent.objects.filter(
+            (f"l{pk}", at, cents, invoice)
+            for pk, at, cents, invoice in BoardLetterEvent.objects.filter(
                 kind=BoardLetterEventKind.MAILED_SERVICE, live=True, at__gte=start, at__lt=end
-            ).values_list("pk", "at", "estimated_cents", "invoice__state")
+            ).values_list("pk", "at", "estimated_cents", "invoice_id")
         ]
         billed: dict = {}
         for month, cents in PostGridTrueUp.objects.filter(
@@ -260,21 +262,23 @@ def _postgrid(listed, bills, connected) -> Row | None:
         ).values_list("month", "bill_cents"):
             billed[month] = billed.get(month, 0) + cents
         covered = postgrid_trueup.Covered()
+        owed = now_owed(Invoice.objects.filter(pk__in={x[3] for x in sent} - {None}))
     figures = {
         month: Figure(cents * MICROS_PER_CENT, TYPED, "from PostGrid's bills")
         for month, cents in billed.items()
     }
-    # What no bill covers yet counts at its estimate.
-    for key, at, estimate, state in sent:
+    # What no bill covers yet counts at its estimate, or at what the bank charged since.
+    for key, at, estimate, invoice in sent:
         if covered.has(key, at):
             continue
         # One without an invoice that stands is never listed on a bill: the bill of its day has it.
-        if state in (None, *postgrid_trueup.NOT_OWED) and covered.dated(at):
+        now = owed.get(invoice)
+        if now is None and covered.dated(at):
             continue
         month = first_of(timezone.localtime(at).date())
         had = figures.get(month)
         figures[month] = Figure(
-            (estimate or 0) * MICROS_PER_CENT + (had.micros if had else 0),
+            (estimate or 0 if now is None else now) * MICROS_PER_CENT + (had.micros if had else 0),
             ESTIMATED,
             "PostGrid's bills and what isn't on one yet" if month in billed else "",
         )
