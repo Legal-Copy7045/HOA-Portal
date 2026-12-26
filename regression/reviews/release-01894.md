@@ -1,6 +1,6 @@
 # Review of 0.189.4 (2026-12-25)
 
-Full-scope security review (bugs, claims, exposure) and the line-level logic pass of the owner's first day (PR 717), on 0.189.3's branch. Two last reviewers read the fixes.
+Full-scope security review (bugs, claims, exposure) and the line-level logic pass of the owner's first day (PR 717), on 0.189.3's branch. Three last reviewers read the fixes; the final one, on the finished branch, found nothing.
 
 **Counts, with the reads of the fixes:** critical 0, high 0, medium 3, low 19, info 7. Two claims didn't hold, both known from 0.189.3: CLM-017 (matching a bank line, SEC-002) and CLM-003 (one history read the guard test doesn't see, SEC-003). bandit found nothing; pip-audit nothing but the one accepted advisory.
 

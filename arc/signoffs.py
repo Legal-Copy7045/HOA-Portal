@@ -294,6 +294,7 @@ def add_signoff_lot(
     try:
         with transaction.atomic(), system_access("add signoff lot"):
             # One at a time per request, so the applicant's cap holds.
+            hold_answers(req)  # first, as where an answer is recorded
             ArcRequest.objects.select_for_update().get(pk=req.pk)
             existing = SignoffRequest.objects.filter(arc_request=req, lot=lot).first()
             if existing and existing.state != SignoffState.WITHDRAWN:

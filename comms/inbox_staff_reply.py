@@ -51,6 +51,10 @@ REASON_WORDS = {
         "It came from an address that is shared with someone else, or that someone "
         "else added for you, so the portal cannot be sure it was you."
     ),
+    "appeal_notice": (
+        "It answers the notice of an appeal, which only the board got: check that the owner "
+        "may read it before it goes on the request."
+    ),
     "several_senders": "It names more than one sender, so the portal cannot be sure it was you.",
 }
 

@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-k2xvph",
- "reviewed_commit": "e95e9fe21d4c487f4e0d878ddcc1a09e079431bd",
- "reviewed_at": "2026-12-26 04:08 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "358dbe36711de81745e900866f511fd72d485699",
+ "reviewed_at": "2026-12-26 04:14 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -159,6 +159,42 @@
    "line": 615,
    "outcome": "fixed",
    "note": "The replacement shows only to those who may see the details."
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A consent stuck because too few of the first-asked directors remain shows no way to a meeting",
+   "file": "governance/agenda_views.py",
+   "line": 572,
+   "outcome": "fixed",
+   "note": "The page has its own flag, its own words and the button (tested)."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Votes tied at the needed number are neither settled nor deemed approved, and nobody is told",
+   "file": "arc/services.py",
+   "line": 3158,
+   "outcome": "fixed",
+   "note": "Only a single denial holds the clock (tested)."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Public Verify hides a signed replacement once that replacement is itself being corrected",
+   "file": "documents/esign.py",
+   "line": 2155,
+   "outcome": "fixed",
+   "note": "The newest signed replacement is told (tested)."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A new director is never emailed when that one morning's job fails or is missed",
+   "file": "governance/tasks.py",
+   "line": 109,
+   "outcome": "fixed",
+   "note": "Both steps run on their own (tested); a whole missed morning still has the reminder before the deadline."
   }
  ]
 }

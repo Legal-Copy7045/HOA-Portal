@@ -23,7 +23,7 @@
 - feature: "The setup steps: texts without a second code to the number just confirmed, one count through activating and setting up, More to set up afterwards, nothing about checks before the first charge"
   since: "0.189.6"
   docs: docs/manual/owners.md
-  match: ["^unit:community/tests/test_first_day_setup\\.py::test_(the_number|a_number|the_shortcut|while_a|another_or|continue_takes|a_code_left|picking|checks_are|a_practice|the_steps|after_all|my_items)"]
+  match: ["^unit:community/tests/test_first_day_setup\\.py::test_(the_number|a_number|the_shortcut|while_a|another_or|continue_takes|a_code_left|picking|checks_are|a_practice|the_steps|after_all|my_items)", "^unit:payments/tests/test_make_payment\\.py::test_the_first_automatic_payment_is_not"]
 - feature: "A photo chosen but not added to a home change request: sending stops once and asks"
   since: "0.189.6"
   docs: docs/manual/arc.md

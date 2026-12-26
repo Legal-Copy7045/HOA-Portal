@@ -415,10 +415,11 @@ def owners_may_reject_until(project: CapitalProject) -> datetime.date | None:
 
     if project.state not in (*OPEN_FOR_CHANGES, ProjectState.COMPLETED):
         return None
-    last = current_approvals(project).order_by("-created_at").first()
-    if last is None:
+    # Not the last approval's day: an earlier one may complete it later (a fallback).
+    approved = project.events.filter(action="approved").order_by("-at", "-id").first()
+    if approved is None:
         return None
-    until = timezone.localdate(last.created_at) + datetime.timedelta(days=REJECTION_DAYS)
+    until = timezone.localdate(approved.at) + datetime.timedelta(days=REJECTION_DAYS)
     return until if until >= timezone.localdate() else None
 
 

@@ -49,6 +49,9 @@ def test_an_approved_project_reminds_the_board_to_tell_owners(client, w):  # noq
     project.refresh_from_db()
     until = timezone.localdate() + datetime.timedelta(days=30)
     assert project.state == ProjectState.APPROVED and cp.owners_may_reject_until(project) == until
+    with pytest.MonkeyPatch.context() as m:  # the vote before it was approved is not the start
+        m.setattr(cp, "current_approvals", lambda p: CapitalProjectApproval.objects.none())
+        assert cp.owners_may_reject_until(project) == until
     page = client.get(url).content.decode()
     assert "Tell every owner about it" in page and reverse("announcements") in page
     later = timezone.now() + datetime.timedelta(days=32)

@@ -920,13 +920,17 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         holders[fill_in["email"].lower()].append(
             (fill_in["person_id"], names_of.get(fill_in["person_id"], []))
         )
-    # An owner whose email on record differs from the file's: whichever the board
-    # keeps, their row on another home is still them. The address isn't theirs yet,
-    # so another name with it keeps it.
+    # The file's email of an owner already on record at a home in the file, whether
+    # it differs from theirs, waits for another board member or stands on a home with
+    # other owners: their row on another home is still them. The address isn't theirs
+    # yet, so another name with it keeps it. By the whole name only: "John" may be the
+    # son of the "John A." on record.
     differs: dict[str, list[tuple[int, list[str]]]] = defaultdict(list)
-    for c in result.conflicts:
-        if c.field == "email" and c.person_id and c.file:
-            differs[c.file.lower()].append((c.person_id, names_of.get(c.person_id, [])))
+    for number, people in sorted(recorded.items()):
+        for o in lots[number]["owners"]:
+            named = [pk for pk in people if services.name_key(o["name"]) in people[pk]["names"]]
+            if o["email"] and len(named) == 1:
+                differs[o["email"].lower()].append((named[0], names_of[named[0]]))
 
     def person_of(owner: dict) -> int | None:
         email = owner["email"].lower()

@@ -872,6 +872,9 @@ def build_packet(
                 sections=(sections[0], []),
             )
             _save(meeting, PacketVariant.AUDITOR, copy, kept, actor=actor, request=request)
+        # And after the save: a change that commits later is later than ``built_at`` too, so
+        # a build saved since a change (``_rebuild_owners``) never shows what it closed.
+        _refuse_made_private_since(sections)
     if (
         board
         and with_owners
@@ -896,7 +899,7 @@ def build_packet(
 
 
 def _refuse_made_private_since(sections) -> None:
-    """Under the meeting's lock, before a build is saved: an item it shows as public may
+    """Under the meeting's lock, before and after a build is saved: an item it shows as public may
     have been made private while it was drawn. That build would replace the one made for
     the change (CodeRabbit, 0.194.0)."""
     from governance.models import AgendaItem

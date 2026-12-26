@@ -238,7 +238,7 @@ Emails, bills and work orders that arrive or go out through the portal are handl
 - An email that brought a paper of someone's own private matter is closed to that person, Architectural Review Committee reviewers included, and so is every bill made from the same email until it is entered as an invoice.
 - A neighbor's email about a board member's own home is closed to that member in the Inbox, with its sender, its files and any bill opened from it. The rest of the board reads it as before.
 
-## 0.192.0 — 2026-12-25
+## 0.192.0 — 2026-12-26
 
 When something the portal does by itself fails, it now tries again where that is safe, and tells the board only what it could not fix. A monthly statement email that was refused is sent again, and one that bounced goes on paper.
 
@@ -263,7 +263,7 @@ When something the portal does by itself fails, it now tries again where that is
 - A job that a restart cut off no longer stays "running" and holds up the later ones.
 - An announcement email that did not reach everyone continues with only those who missed it.
 
-## 0.191.0 — 2026-12-25
+## 0.191.0 — 2026-12-26
 
 Meeting notices say what will be decided, and votes that belong at an owners' meeting are held only there. An election without a quorum elects nobody. Owners hear when a violation hearing is set and what the board decided, and decisions typed in later carry the day they were made.
 

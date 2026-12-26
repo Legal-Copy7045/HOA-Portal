@@ -361,3 +361,19 @@ def test_one_that_cannot_be_settled_stops_no_other_and_is_not_deemed_approved(w,
     first.refresh_from_db()
     second.refresh_from_db()
     assert (first.state, second.state) == (ArcState.IN_REVIEW, ArcState.DENIED)
+
+
+def test_votes_that_reach_both_answers_do_not_stop_the_clock(w):
+    """Both answers reach the lowered number, so the votes decide nothing and the review
+    period does."""
+    req = base.in_review(w)
+    _deny(req, w["r1"])
+    services.decide(req, outcome=ArcState.APPROVED, reasons="Fits", actor=w["r2"])
+    _set(w, "arc.approvals_required", "1")
+    _overdue(req)
+    services.settle_decisions()
+    req.refresh_from_db()
+    assert req.state == ArcState.IN_REVIEW
+    services.apply_deemed_approvals()
+    req.refresh_from_db()
+    assert req.state != ArcState.IN_REVIEW

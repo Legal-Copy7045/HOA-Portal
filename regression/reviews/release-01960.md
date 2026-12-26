@@ -13,6 +13,10 @@ Diff-scoped security review (bugs with the line-level logic pass, claims, exposu
 - **One architectural request that can't be settled** stops no other, and one its votes deny is never approved by the clock (EXP-005).
 - **Verify** tells the public only of a replacement that was signed (SEC-005, EXP-006), and the privacy policy says which parts of an email are kept (SEC-004).
 
+## Second read of the fixes
+
+Four low points, all fixed: the agenda page offers the way to a meeting also when too few of the directors first asked are left (SIR-001), votes that reach both answers don't stop the review clock (SIR-002), the public Verify page keeps telling of a signed replacement while a further one is being signed (SIR-003), and a failed meeting preparation leaves no director unasked (SIR-004).
+
 ## Left for later (#775)
 
 A recused director could read a private consent's title in later live minutes when an earlier meeting is marked held afterward (EXP-004), and an older log line in `comms/paper_fee.py`.

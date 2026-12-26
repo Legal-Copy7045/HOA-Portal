@@ -879,11 +879,12 @@ ONBOARDING_LABELS = {
 
 def invite_everyone(*, actor, request=None) -> int:
     """Invite every owner with an email who has no login and no live invitation
-    (expired ones get a fresh invitation)."""
+    (expired ones get a fresh one, and so does an owner whose printed letter was never
+    mailed): those the page counts."""
     require(actor, "invite.send")
     from accounts import rollout
 
-    people = [r["person"] for r in onboarding_rows() if r["status"] in ("not_invited", "expired")]
+    people = [e["person"] for e in rollout.overview().owners if e["can_email"]]
     return rollout.send_capped(people, actor=actor, request=request, reminder=False).sent
 
 

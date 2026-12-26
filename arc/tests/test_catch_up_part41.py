@@ -288,6 +288,8 @@ def test_an_answer_on_a_page_from_before_the_change_is_not_taken(
     # Another mistake on the old page first: it stays the old page.
     page = client.post(link, {**answer, "signer_name": " "}).content.decode()
     assert "Type your name" in page and 'name="round" value="1"' in page
+    bare = {k: v for k, v in answer.items() if k != "round"}  # a page from before 0.195.0
+    assert "The project was changed" in client.post(link, bare).content.decode()
     page = client.post(link, answer).content.decode()
     assert "The project was changed after you opened this page" in page
     assert 'name="round" value="2"' in page and " checked>" not in page

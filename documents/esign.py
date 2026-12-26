@@ -2146,14 +2146,14 @@ def replaced_words(envelope: SignatureEnvelope, *, unfinished: bool = True) -> s
     newer, following = None, envelope
     while following is not None:  # a correction may itself have been corrected (SIR-504)
         following = SignatureEnvelope.objects.filter(supersedes=following).order_by("-pk").first()
-        if following is not None and state(following).status != CANCELLED:
-            newer = following
+        if following is None or state(following).status == CANCELLED:
+            continue
+        if unfinished or SignedDocument.objects.filter(envelope=following).exists():
+            newer = following  # publicly, the newest one that is signed
     if newer is None:
         return ""
     signed = SignedDocument.objects.filter(envelope=newer).first()
     if signed is None:
-        if not unfinished:
-            return ""
         day = timezone.localtime(newer.created_at)
         return f"A changed version was sent for signatures on {day:%B} {day.day}, {day.year}."
     day = timezone.localtime(signed.created_at)

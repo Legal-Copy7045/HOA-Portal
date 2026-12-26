@@ -785,8 +785,13 @@ def autopay_return(request, pk):
                 term_text(
                     "Automatic payments are set up. Each monthly {term} is paid on its due day."
                 )
-                # The first date again, while it is still ahead (#671).
-                + (f" {first}" if (first := go_live.autopay_words()) else ""),
+                # The first date again, while it is still ahead (#671); not for a home with a
+                # sale on record, which may close before it.
+                + (
+                    f" {first}"
+                    if setup.account.closed_on is None and (first := go_live.autopay_words())
+                    else ""
+                ),
             )
     elif state == SetupState.WAITING:
         messages.info(

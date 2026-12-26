@@ -3206,7 +3206,7 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
                 continue
             need = required_votes(req, VoteStage.REVIEW)
             agreed = _enough_votes(req, VoteStage.REVIEW, need)
-            if any(g[0].outcome == ArcState.DENIED for g in agreed):
+            if len(agreed) == 1 and agreed[0][0].outcome == ArcState.DENIED:
                 continue  # denied by its votes: applying them failed, the next run tries again
             with transaction.atomic():
                 # D172: a required permit cannot be bypassed by the clock. The

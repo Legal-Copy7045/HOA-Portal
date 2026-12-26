@@ -2,7 +2,7 @@
 
 Diff-scoped review of the follow-ups for collection notices, late fees, automations and expense claims, on 0.189.7's branch: bugs, security claims, and the line-level logic pass, each by a fresh reader. The late-fee change that counts the grace days from the day a month was posted had not been read independently before; this review read it whole.
 
-**Counts, all rounds:** critical 0, high 0, medium 3 (one found twice), low 13, info 1. Three more rounds read the whole branch again and each set of fixes. The security claims held. bandit found nothing; pip-audit nothing but the one accepted advisory.
+**Counts, all rounds:** critical 0, high 0, medium 3 (one found twice), low 16, info 1. Four more rounds read the whole branch again and each set of fixes. The security claims held. bandit found nothing; pip-audit nothing but the one accepted advisory.
 
 **Exposure pass:** the first try was cut short, a second one read all of the release's changes, with operations, payments and the templates first. One low point (EXP-001), nothing else.
 
@@ -32,6 +32,8 @@ Diff-scoped review of the follow-ups for collection notices, late fees, automati
 - **SIR-902 (low):** a fee typed for a month's dues also spares the home's late special assessment installments. Filed as catch-up #759.
 
 - **EXP-001 (low):** a hold the manager places also keeps the month's late fee off for good, although only the board waives a fee on Month close. The hold is audited and the board sees it. Written down in docs/decisions.md; the owner can choose otherwise.
+
+- **SIR-951, SIR-952, SIR-953 (low), last round on the code joined with 0.189.7:** a decision with one declined item is judged as a decline as a whole; the pages show no decline form to a co-owner who may only decline; a hold placed after a statement email failed doesn't stop the letter prepared in its place, which waits in Paper mail for a person. Filed as catch-up #759.
 
 ## Not tried
 

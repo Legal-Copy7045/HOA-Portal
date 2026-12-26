@@ -215,6 +215,18 @@ def test_a_buyers_invitation_waits_for_sign_ups(production, board):
     with mock.patch("community.transfer_flow._queue") as queue:
         transfer_flow.send_queued(lot_id, [owner.pk], board.pk, attempt=1)
     assert queue.call_args[0][1] == [owner.pk]
+    # Not tried again after the last day: My items asks the board, once sign-ups are open.
+    with mock.patch("community.transfer_flow._queue") as queue:
+        transfer_flow.send_queued(lot_id, [owner.pk], board.pk, attempt=transfer_flow.QUEUE_DAYS)
+    assert not queue.called and transfer_flow._invitation_items(board) == []
+    _open_signups()
+    (item,) = transfer_flow._invitation_items(board)
+    assert "Pat Imaginary" in item.title and item.url == reverse("rollout") + "?status=needs"
+    services.create_invitation(person=owner, actor=board)
+    assert transfer_flow._invitation_items(board) == []
+    with system_access("t"):  # run out: invited all the same
+        Invitation.objects.update(expires_at=timezone.now() - datetime.timedelta(days=1))
+    assert transfer_flow._invitation_items(board) == []
 
 
 def test_a_letter_nobody_mailed_is_not_a_slow_sign_up(board):
@@ -260,5 +272,6 @@ def test_someone_with_an_email_by_now_is_invited_by_email_instead(client, board)
     page = client.get(reverse("rollout")).content.decode()
     assert "They have an email now" in page
     assert f'name="person" value="{person.pk}"' in page
-    rollout.send_batch([person.pk], actor=board)
+    # "Invite everyone not yet invited (1)" invites the one it counts.
+    assert services.invite_everyone(actor=board) == 1
     assert _status(person)["status"] == "invited"

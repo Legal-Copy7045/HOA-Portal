@@ -183,3 +183,14 @@ def test_a_board_members_reply_to_the_appeal_notice_waits_for_them(monkeypatch):
         got = inbox_match._staff_match(parsed, None, (SimpleNamespace(state=""), "user"), out)
         assert (got.hold == InboxHold.STAFF_CONFIRM) is held
         assert bool(got.staff_reply) is not held
+    # And the page says so, not that too many came.
+    from comms import inbox_receive
+    from comms.inbox_staff_reply import REASON_WORDS
+
+    monkeypatch.setattr(inbox_receive.inbox, "known_addresses", lambda p: {"a@example.com"})
+    for about, why in (("arc_appeal:12", "appeal_notice"), ("arc_decision:3", "rate_limit")):
+        email = SimpleNamespace(
+            auth="checked", sender_address="a@example.com", outgoing=SimpleNamespace(about=about)
+        )
+        assert inbox_receive.staff_hold_reason(email, object()) == why
+        assert why in REASON_WORDS

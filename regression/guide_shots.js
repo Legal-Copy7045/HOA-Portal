@@ -33,8 +33,17 @@ async function byText(page, text, scope = 'main') {
     const found = root.getByRole(role, { name: exact });
     if (await found.count()) return found.first();
   }
-  const summary = root.locator('summary', { hasText: text });
-  if (await summary.count()) return summary.first();
+  // Only words a person sees: "Add to calendar" names its event for screen readers (sr-only),
+  // and clicking it instead of the event would stay on the calendar.
+  const summaries = root.locator('summary', { hasText: text });
+  for (const summary of await summaries.all()) {
+    const seen = await summary.evaluate((el) => {
+      const copy = el.cloneNode(true);
+      copy.querySelectorAll('.sr-only').forEach((hidden) => hidden.remove());
+      return copy.textContent.replace(/\s+/g, ' ');
+    });
+    if (seen.toLowerCase().includes(text.toLowerCase())) return summary;
+  }
   const any = root.getByText(text, { exact: false });
   if (await any.count()) return any.first();
   throw new Error(`nothing reads "${text}" on ${new URL(page.url()).pathname}`);

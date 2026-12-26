@@ -408,13 +408,15 @@ def test_a_permit_that_does_not_match_goes_back_after_the_time_ran_out(client, w
     assert "before it can decide." in ask and services.PERMIT_TO_CHECK not in ask
     assert "Do not start the work yet" in page and "you may start the work" not in page
     # Sent back, so the owner is asked for the permit, not told to wait for a check (SIR-504).
-    from arc import approval_notice
+    from arc import approval_notice, notify
 
     with system_access("test"):
         decision = Decision.objects.get(request=req, outcome=ArcState.APPROVED_PENDING_PERMIT)
         notice = approval_notice.notice_for(decision)
         _s, reminder = approval_notice._reminder_email(req, decision, notice, attached=True)
+        _subject, late_email = notify.decision_email(decision, req)
     assert "press Submit all Permits" in reminder and "press Submit all Permits" in page
+    assert "You don't need to upload it again" not in late_email
 
 
 def test_the_owner_is_told_to_wait_for_the_check_not_to_upload_again(w, kinds):

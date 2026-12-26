@@ -207,7 +207,7 @@ def test_a_director_whose_record_is_merged_can_still_sign(five):
     assert outcome(d) == "adopted"
 
 
-def test_ending_the_others_seats_never_adopts_a_consent_on_one_approval(five):
+def test_ending_the_others_seats_never_adopts_a_consent_on_one_approval(five, client):
     _, d = consent(five)
     agenda.sign(d, approve=True, actor=five[0])
     for u in five[1:]:
@@ -215,8 +215,14 @@ def test_ending_the_others_seats_never_adopts_a_consent_on_one_approval(five):
     assert agenda.close_due() == 0 and outcome(d) is None
     assert agenda.approvals_needed(d, 1) == 2  # three of the five first asked
     assert agenda.consent_unreachable(d)  # so it may go to a meeting now
+    client.force_login(five[0])
+    page = client.get(f"/board/agenda/{d.item_id}/").content.decode()
+    assert "too few of the directors first asked are left" in page
+    assert 'value="consent_to_meeting"' in page
     agenda.consent_to_meeting(d.item, actor=five[0])
     assert outcome(d) == "lapsed"
+    d.item.refresh_from_db()
+    assert "too few of the directors first asked are left" in d.item.outcome_note
 
 
 def test_a_director_whose_seat_starts_later_is_asked_that_morning(
@@ -236,3 +242,18 @@ def test_a_director_whose_seat_starts_later_is_asked_that_morning(
     with django_capture_on_commit_callbacks(execute=True):
         tasks.prepare_meetings(timestamp=0)
     assert [m.to for m in mail.outbox if asked in m.subject] == [[new.email]]
+
+
+def test_a_failed_meeting_preparation_leaves_no_director_unasked(monkeypatch):
+    from governance import meeting_prep, tasks
+
+    asked = []
+
+    def failing():
+        raise RuntimeError("made up")
+
+    monkeypatch.setattr(meeting_prep, "run", failing)
+    monkeypatch.setattr(agenda, "ask_new_directors", lambda: asked.append(1) or 1)
+    with pytest.raises(RuntimeError):  # the job still shows as failed
+        tasks.prepare_meetings(timestamp=0)
+    assert asked == [1]

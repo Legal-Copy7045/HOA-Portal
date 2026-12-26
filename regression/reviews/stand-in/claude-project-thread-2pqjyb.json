@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-2pqjyb",
- "reviewed_commit": "9fd7c37079ba75dcd34b0c0ff68c228f4ffa213a",
- "reviewed_at": "2026-12-25 20:18 UTC",
+ "reviewed_commit": "339412f2de47aac7b9133d100d460ba2a1fb6342",
+ "reviewed_at": "2026-12-26 00:03 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -159,6 +159,33 @@
    "title": "A late fee typed for a month's dues also cancels the fee of every late special assessment installment",
    "file": "ledger/late_fee_auto.py",
    "line": 209,
+   "outcome": "catch-up",
+   "issue": "#759"
+  },
+  {
+   "id": "SIR-951",
+   "severity": "low",
+   "title": "Declining one item lets a co-owner approve the others that another board member could approve",
+   "file": "operations/claim_requests.py",
+   "line": 228,
+   "outcome": "catch-up",
+   "issue": "#759"
+  },
+  {
+   "id": "SIR-952",
+   "severity": "low",
+   "title": "The only person who may decline is told another board member decides, and gets no form",
+   "file": "operations/payout_views.py",
+   "line": 395,
+   "outcome": "catch-up",
+   "issue": "#759"
+  },
+  {
+   "id": "SIR-953",
+   "severity": "low",
+   "title": "A bankruptcy hold placed after a failed statement email doesn't stop the letter in its place",
+   "file": "ledger/statement_email.py",
+   "line": 589,
    "outcome": "catch-up",
    "issue": "#759"
   }

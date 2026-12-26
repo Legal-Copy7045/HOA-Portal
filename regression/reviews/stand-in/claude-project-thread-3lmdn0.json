@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-3lmdn0",
- "reviewed_commit": "9f00877c3fedb6dcb4dd0c5b46b4de83497be06c",
- "reviewed_at": "2026-12-26 03:11 UTC",
+ "reviewed_commit": "35f76ea352ea510e40f3b39a91c915dec951db90",
+ "reviewed_at": "2026-12-26 03:34 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -108,6 +108,16 @@
    "line": 621,
    "outcome": "fixed",
    "note": "Minutes approved by a live vote keep the day it was taken (tested)."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "info",
+   "title": "The made-private check covers only the items with a section, but the agenda's lines are read later, on their own",
+   "file": "governance/packets.py",
+   "line": 907,
+   "outcome": "catch-up",
+   "note": "Only the title, and only with three acts within seconds.",
+   "issue": "#771"
   }
  ]
 }

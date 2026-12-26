@@ -17,6 +17,9 @@
 - feature: "Inspected places are told apart by more than their name, and volunteers' missed-turn and taken-over emails are each kept and tried again"
   since: "0.195.0"
   match: ["^unit:operations/tests/test_catch_up_part41\\.py::"]
-- feature: "Server scripts take locks no other local account can hold, and a way back never reorders or drops what changed since"
+- feature: "Server scripts take their own lock first, and a way back never reorders or drops what changed since"
   since: "0.195.0"
-  match: ["^unit:core/tests/test_catch_up_part42_scripts\\.py::"]
+  match: ["^unit:core/tests/test_catch_up_part42_scripts\\.py::(?!test_the_locks_are_in|test_a_lock_folder)"]
+- feature: "The scripts' lock folder opens for root alone, and one that is a link is refused (checked as root)"
+  since: "0.195.0"
+  match: ["^unit:core/tests/test_catch_up_part42_scripts\\.py::(test_the_locks_are_in|test_a_lock_folder)"]

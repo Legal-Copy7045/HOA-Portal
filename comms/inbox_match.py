@@ -328,6 +328,10 @@ def own_staff_address(address: str, person) -> bool:
     return [p.pk for p in inbox.people_for_address(address)] == [person.pk]
 
 
+def to_the_board_alone(outgoing) -> bool:
+    return (getattr(outgoing, "about", "") or "").startswith("arc_appeal:")
+
+
 def _staff_match(parsed: Parsed, person, staff, out: Match, *, now=None) -> Match:
     """A reply to a thread email sent to a staff member (D185). It posts as
     their public reply only when the receiving server confirmed the sender
@@ -343,7 +347,7 @@ def _staff_match(parsed: Parsed, person, staff, out: Match, *, now=None) -> Matc
     too_many = recent_landed(inbox.address_hash(parsed.sender_address), now) >= inbox.RATE_PER_HOUR
     # The appeal notice goes to the board alone and says nothing of the owner reading a
     # reply: whoever wrote one decides in the portal whether it goes on the thread.
-    to_board = (getattr(out.outgoing, "about", "") or "").startswith("arc_appeal:")
+    to_board = to_the_board_alone(out.outgoing)
     if not own or not parsed.auth.checked or too_many or to_board:
         out.hold = InboxHold.STAFF_CONFIRM
         return out

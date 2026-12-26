@@ -135,10 +135,19 @@ def test_on_paper_a_line_about_a_button_is_left_out():
 def test_the_board_is_sent_to_the_letter_most_owners_get(board):
     assert welcome_letter.editor_anchor() == "#welcome-letter"
     # No first charge ahead: what most owners still without a login get (SIR-501).
-    _new_owner(LotFactory(), 400)
+    here = _new_owner(LotFactory(), 400)
     assert welcome_letter.editor_anchor() == "#welcome-letter-launch"
     _new_owner(LotFactory(), 10)
     assert welcome_letter.editor_anchor() == "#welcome-letter"
+    # Counted by person: an owner of two homes gets one letter.
+    community.record_ownership(
+        person=here, lot=LotFactory(), start_date=days_ago(400), actor=SYSTEM
+    )
+    assert welcome_letter.editor_anchor() == "#welcome-letter"
+    # A home on each side of the 90 days: the older one decides, as in the email.
+    also = _new_owner(LotFactory(), 400)
+    community.record_ownership(person=also, lot=LotFactory(), start_date=days_ago(10), actor=SYSTEM)
+    assert welcome_letter.editor_anchor() == "#welcome-letter-launch"
     _ahead()
     assert welcome_letter.editor_anchor() == "#welcome-letter-launch"
 
@@ -247,6 +256,9 @@ def test_while_a_code_waits_the_page_keeps_its_number_and_no_try_is_lost(client,
     box = page.split('id="id_text_number"', 1)[1].split(">", 1)[0]
     assert "555-0199" in box and page.index('value="next"') < page.index('value="verify_text"')
     assert "Type the code" in _said(_reach(client, action="verify_text", code=""))
+    # Another number typed beside the code: the code never turns texts on for the first one.
+    said = _said(_reach(client, action="next", code="123456", number=NUMBER))
+    assert "That code is for your number ending in 0199" in said
     waiting.refresh_from_db()
     assert waiting.attempts == 0
 
