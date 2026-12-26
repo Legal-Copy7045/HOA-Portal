@@ -6,7 +6,7 @@
   <div class="crumbs"><a href="{% url 'reserve_plan' %}">Reserve plan</a> / {{ component.name }}</div>
   <div class="page-head"><div><h1>{{ component.name }}</h1>
     <p class="subtitle">{{ component.get_category_display }}{% if component.quantity %} · {{ component.quantity }}{% endif %} · {{ component.replacement_cost_cents|cents }} today · lasts {{ component.useful_life_years }} years · {% if remaining == 0 %}due in {{ start_year }}{% else %}{{ remaining }} year{{ remaining|pluralize }} left from {{ start_year }}{% endif %}{% if not component.active %} · not in the plan{% endif %}</p></div></div>
-  {% if component.archived_at %}<div class="alert info" data-testid="component-archived">{% icon "info" %}<span>Archived {{ component.archived_at|short_date }}{% if component.archived_by %} by {{ component.archived_by|person_name }}{% endif %}. It is out of the plan and its figures; adopted plans that included it keep it as adopted.</span>{% if can_manage %}<form method="post" action="{% url 'reserve_component_action' component.pk 'restore' %}" data-confirm="Restore this component? It comes back to the Components table out of the plan; the board decides whether to include it again.">{% csrf_token %}<button type="submit" class="secondary">Restore</button></form>{% endif %}</div>{% endif %}
+  {% if component.archived_at %}<div class="alert info" data-testid="component-archived">{% icon "info" %}<span>Archived {{ component.archived_at|short_date }}{% if component.archived_by %} by {{ component.archived_by|person_name }}{% endif %}. It is out of the plan and its figures; adopted plans that included it keep it as adopted.</span>{% if can_manage %}<form method="post" action="{% url 'reserve_component_action' component.pk 'restore' %}">{% csrf_token %}<button type="submit" class="secondary">Restore</button></form>{% endif %}</div>{% endif %}
   {% if can_manage and not component.archived_at %}
     <section class="card">
       <h2>Change this component</h2>
@@ -18,7 +18,7 @@
       <h2>Archive or remove</h2>
       <p class="muted small">Archiving takes it out of the plan and off the Components table; it stays under Archived components with its history and can be restored.</p>
       <div class="form-actions">
-        <form method="post" action="{% url 'reserve_component_action' component.pk 'archive' %}" data-confirm="Archive {{ component.name }}? It leaves the plan and its figures; adopted plans that included it keep it. You can restore it later.">{% csrf_token %}<button type="submit" class="secondary">Archive this component</button></form>
+        <form method="post" action="{% url 'reserve_component_action' component.pk 'archive' %}">{% csrf_token %}<button type="submit" class="secondary">Archive this component</button></form>
         {% if not removal_block %}<form method="post" action="{% url 'reserve_component_action' component.pk 'remove' %}" data-confirm="Remove {{ component.name }}? Use this only for a component entered by mistake: it was never in an adopted plan and has no spending. Its history and an audit record are kept.">{% csrf_token %}<button type="submit" class="danger">Remove</button></form>{% endif %}
       </div>
       {% if removal_block %}<p class="small" data-testid="removal-block">{{ removal_block }}</p>{% else %}<p class="small muted">Remove is for a component entered by mistake: it was never in an adopted plan and has no spending recorded against it.</p>{% endif %}

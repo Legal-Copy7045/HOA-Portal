@@ -166,7 +166,7 @@ def test_plan_page_lists_archived_apart_and_restore(client, w):
     assert reverse("reserve_component", args=[keep.pk]) in table
     assert reverse("reserve_component", args=[gone.pk]) not in table
     assert "Archived components (1)" in rest and "Pond Maintenance" in rest
-    assert _action(gone.pk, "restore") in rest and "data-confirm" in rest
+    assert _action(gone.pk, "restore") in rest
     response = client.post(_action(gone.pk, "restore"))
     assert response.status_code == 302
     gone.refresh_from_db()

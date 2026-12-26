@@ -5779,6 +5779,22 @@ Owner: "I want to err more on automation and simplicity, ease of use, over absol
 
 **The link that removes a new passkey** is public, signed, lasts 7 days and is asked for by button, since mail scanners open links. It can only take access away, never give it: the new method, everything added after it and a sign-in phone changed since go, also when the method itself was removed meanwhile. A login with no email on file can't be told, so its new passkey still waits.
 
+## D-SIMPLER-AUTO. Automations on from the start, and the rest set up together (owner, 2026-12-25)
+
+**Asked**: "I want to err more on automation and simplicity, ease of use, over absolute security", and from the list of changes: "yes but keep arcs with the human" (helper automations on from the start), yes to one page and one approval for the ones that spend or write to owners, and yes to one board member for small things from the start. Changes D-AUTOMATIONS ("everything starts off") and D-ONE-APPROVER ("off until the board turns it on").
+
+**On from the start**: clear bills entered, bill payments recorded from the bank, bank rules learned, vendors asked for papers, meetings prepared, owners' requests acknowledged, the budget drafted, the recovery test counted as the drill, and one board member for a journal entry or charge-back up to $100, a letter to one person, and a payment plan up to $1,000 over six months. Each turns on when it can work. One that the board ever proposed, declined, set or turned off is left alone. At the High level the four that spare a second approver don't start: High keeps the approvals it had. One the portal had started goes off again, with an email, when the board raises the level to High or records a rule that wants another board member for that step. A payment plan the manager prepares still waits for the board until the board has approved the terms itself: the manager decides nothing. Also on by default: the welcome letter to a new owner with a login.
+
+**Stay with people**: everything of the ARC (requests checked in, neighbors' scanned answers), and the lighter access review.
+
+**Set up together**: paper statements, the first two collection notices, late fees, standard notices, vendors' certificates and routine bills. One page with the limits filled in, one approval by a second board member, one resolution. Each is still its own approval with its own limits, and any one can be turned off.
+
+**The board hears** of every switch on or off by email, in one email when several change together.
+
+**Posting the monthly assessment stays as it was**: recording the date of the first charge turns it on (D-GOLIVE-FIXES). A default of "on" would add nothing to that, and on a portal without that date it would have charged every home on the morning after the update.
+
+**Trade-off**: nobody approves the helper automations first. They spend nothing, send no bill, fee or notice, and what they do is listed on the page. A small journal entry or charge-back can be entered and finished by one person; the board is emailed each time and the total in 30 days is limited.
+
 ## D-JOB-TIMES. Scheduled jobs on one page, and a restart window (owner, 2026-12-26)
 
 Owner: "Can we have a feature that allows the sysadmin to set the restart window and the application restart if there's a need for it to. It would be good to see on one page all the scheduled jobs and be able to adjust them (so a restart doesn't affect the assessment posting)". The assessment "was just an example": no scheduled job may be cut by a restart.

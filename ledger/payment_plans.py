@@ -341,19 +341,20 @@ def prepare(
 
 
 def _approve_standard(plan: PaymentPlan, items: list[tuple[datetime.date, int]]) -> None:
-    """A plan within the terms the board approved needs no other approval
+    """A plan within the standard terms on Automations needs no other approval
     (D-ONE-APPROVER)."""
     from django.urls import reverse
 
     from core import delayed
     from core.people import display_name
-    from operations import one_approver, standing, standing_acts
+    from operations import one_approver, standing_acts
 
-    st = standing.in_force(one_approver.PLANS)
+    st = one_approver.on(one_approver.PLANS)
     if one_approver.standard_plan(plan, items, st) and standing_acts.record(
         st, f"plan:{plan.pk}", cents=plan.total_cents
     ):
-        approve(plan, note="Within the standard terms the board approved", actor=SYSTEM)
+        whose = "on from the start" if st.from_start else "the board approved"
+        approve(plan, note=f"Within the standard terms {whose}", actor=SYSTEM)
         delayed.tell_board(
             "A standard payment plan started",
             f"A plan of {format_cents(plan.total_cents)} in {len(items)} "

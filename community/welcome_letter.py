@@ -10,7 +10,7 @@ The board writes it once (Letters and certificates), with a few fixed
 * as the emailed invitation itself, for an owner of record (owner
   2026-12-08, D157 amended, B084): the letter with the sign-up button where
   {signup} is (accounts.invite_email);
-* optionally (rule ``welcome.after_sale``, off by default) emailed with a PDF
+* optionally (rule ``welcome.after_sale``, on by default) emailed with a PDF
   copy to a new owner who already has a login when an ownership is recorded.
 
 Every save is a new append-only ``WelcomeLetterVersion`` (audited

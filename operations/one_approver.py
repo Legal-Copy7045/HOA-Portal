@@ -1,10 +1,10 @@
 """One board member instead of two on small things (D-ONE-APPROVER, owner 2026-12-24).
-Off until the board turns each on (``operations.standing``, approval rule
-``automation.one_approver``).
+On from the start (``operations.standing_start``), except where the board wants two
+people; approval rule ``automation.one_approver``.
 
 * A small journal entry or charge-back may be finished by the board member who entered
   it, up to an amount each and a total in thirty days. So may a board letter's wording.
-* A payment plan within the standard terms needs no approval: the board gave it here.
+* A payment plan within the standard terms needs no other approval.
 
 ``core.approval_rules.alone`` asks ``within_limit``, always with a fresh passkey or app
 check; each step is recorded, audited and emailed to the board. Checked again as it is
@@ -28,6 +28,13 @@ from core.scoping import system_access
 from operations import standing
 from operations.standing_specs import ONE_CHARGEBACK, ONE_JOURNAL, ONE_LETTER, PLANS
 
+# The approval rule of the step each one shortens.
+STEP_RULES = {
+    ONE_JOURNAL: "books.adjustment",
+    ONE_CHARGEBACK: "ledger.chargeback",
+    ONE_LETTER: "board_letters.agree",
+    PLANS: "ledger.payment_plan",
+}
 DAYS = 30  # what the total is counted over
 MONTH_AT_LEAST = 28  # and its payments are no closer together than a month
 FIRST_DUE_DAYS = 31  # a standard plan starts within about a month
@@ -45,6 +52,25 @@ def check_plan(limits: dict) -> None:
         raise standing.StandingError(f"Enter {MOST_MONTHS} months or fewer.")
 
 
+def on(kind: str):
+    """``standing.in_force``, but one the portal started by itself never counts where the
+    board wants two people (``standing_start.held``)."""
+    from operations import standing_start
+
+    st = standing.in_force(kind)
+    if st is not None and st.from_start and standing_start.held(st.spec):
+        return None
+    return st
+
+
+def plans_start_for(user, st) -> bool:
+    """Whether a standard plan ``user`` prepares starts at once under ``st``. The manager
+    decides nothing: theirs does only within terms the board itself approved."""
+    from core import policy
+
+    return st is not None and (not st.from_start or policy.roles_for(user).has(policy.BOARD))
+
+
 # --- What one person finished ---------------------------------------------------------------
 
 
@@ -58,7 +84,7 @@ def _finished(rule_key: str) -> list[int]:
 
 
 def _fits(kind: str, cents: int, spent: int) -> bool:
-    st = standing.in_force(kind)
+    st = on(kind)
     return st is not None and (
         0 < cents <= st.limits["each_cents"] and spent + cents <= st.limits["total_cents"]
     )
@@ -92,7 +118,7 @@ def letter(version, actor) -> bool:
     """Whether the writer may agree this wording alone: never a letter to themself, to their
     household or a home of theirs, or to a vendor they disclosed an interest in, as far as
     the name and address say so, also written a little differently."""
-    return standing.in_force(ONE_LETTER) is not None and not _to_own(version, actor)
+    return on(ONE_LETTER) is not None and not _to_own(version, actor)
 
 
 def _plain(text: str) -> str:
@@ -142,7 +168,7 @@ def still_within(kind: str, fits, error) -> None:
     """In the transaction that saves it: ``fits()`` again, one at a time, so that two at
     once can't go over the total together, nor finish after it was turned off."""
     lock("operations_one_approver", kind)
-    st = standing.in_force(kind)
+    st = on(kind)
     if st is None or not standing.hold(st) or not fits():
         raise error("This now needs a second board member: the limit was reached or turned off.")
 
@@ -156,7 +182,7 @@ def standard_plan(plan, installments: list[tuple[datetime.date, int]], st) -> bo
     plan on this account that the board declined, was canceled or was given up."""
     from ledger.models import PaymentPlan, PaymentPlanEvent, PlanEventKind
 
-    if st is None or plan.note:
+    if plan.note or not plans_start_for(plan.prepared_by, st):
         return False
     days = [d for d, _c in installments]
     amounts = [c for _d, c in installments]

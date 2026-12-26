@@ -100,7 +100,7 @@
       <p class="small">{{ progress.approved }} approved · {{ progress.now }} in discussion · {{ progress.to_go }} to go</p>
       {% if m.kind != "executive" and board_votes %}<p class="small">Executive session: {% for a, b in exec_times %}{{ a|date:"g:i A" }}{% if b %} to {{ b|date:"g:i A" }}{% else %} (now){% endif %}{% if not forloop.last %}; {% endif %}{% empty %}not started{% endfor %}</p>
       {% if is_chair and running and not decision %}<form method="post" action="{% url 'meeting_live_action' m.pk 'phase' %}">{% csrf_token %}<input type="hidden" name="executive" value="{% if live.executive %}0{% else %}1{% endif %}"><button type="submit" class="secondary" data-testid="live-phase">{% if live.executive %}End the executive session{% else %}Start the executive session{% endif %}</button></form>{% endif %}{% endif %}
-      {% if running and can_decide and serving and not is_chair %}<form method="post" action="{% url 'meeting_live_action' m.pk 'take_chair' %}" data-confirm="Take the chair from {{ chair_name }}?">{% csrf_token %}<button type="submit" class="secondary">Take the chair</button></form><p class="help">For an item that is the chair's own matter, or when the chair leaves.</p>{% endif %}
+      {% if running and can_decide and serving and not is_chair %}<form method="post" action="{% url 'meeting_live_action' m.pk 'take_chair' %}">{% csrf_token %}<button type="submit" class="secondary">Take the chair</button></form><p class="help">For an item that is the chair's own matter, or when the chair leaves.</p>{% endif %}
     </section>
   </aside>
   </div>

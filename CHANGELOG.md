@@ -11,6 +11,50 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.205.0 — 2026-12-26
+
+One page lists every scheduled job and when it runs, and a sysadmin can change the times. Restarts and updates have a window of their own that no scheduled job falls in, and every restart lets running jobs finish first.
+
+- Action needed: After installing, open System administration, Scheduled jobs and restarts, and check the restart window (1:00 AM to 2:00 AM to start with). Try Restart the portal on a test portal before relying on it: the changed server scripts have not been tried on a real server yet.
+
+### Added
+
+- Scheduled jobs and restarts, under System administration, shows each job with its time, last run and next run. The board can read it. A sysadmin can change the time of day of any job that runs once on its day.
+- A new time counts from the next day. The page refuses a time that is too late for a charge, that would write to people at night, or that breaks the order of the jobs.
+- The restart window can be changed there. A window with a scheduled job or the backup in it is refused, and the page names the job.
+- The portal or the server can restart in the window by itself when a restart is needed and nobody is using the portal. This is off until a sysadmin turns it on.
+- Restart the portal can wait for the next restart window, and can be canceled until then.
+
+### Changed
+
+- Install tonight and Restart the server start at the beginning of the restart window instead of 4:00 AM.
+- The weekly update of the server's own software runs at the start of the restart window, on the night chosen there, instead of early on Sunday by the server's clock.
+- Every restart first waits up to 20 minutes for the background jobs that are running.
+
+### Removed
+
+- The `UPDATE_NIGHTLY_HOUR` setting. A value left in the server's settings file has no effect.
+
+## 0.200.0 — 2026-12-26
+
+The automations that only save work are on from the start. The ones that spend money or write to owners are set up on one page, with one approval by a second board member and one board resolution.
+
+- Action needed: After installing, read the email that lists the automations turned on, and turn off any the board does not want. Then open Settings, Automations, Set them up together, and propose the ones the board wants; another board member approves them there.
+
+### Added
+
+- Automations has a page, Set up automations together, with the limits filled in for paper statements, the first two collection notices, late fees, standard notices, vendors' insurance certificates and routine bills. Another board member approves them all with one button, and the page gives the wording of one resolution that covers them.
+- Routine bills are suggested for vendors with at least three similar approved bills in the last year.
+- The board gets an email whenever an automation is turned on or off.
+
+### Changed
+
+- These turn themselves on once they can work: entering clear bills, recording bill payments from the bank statement, learning how to book bank lines, asking vendors for missing papers, preparing board meetings, acknowledging owners' requests, drafting next year's budget and counting the quarterly recovery test as the restore drill. An automation the board has already set, declined or turned off is left as it is.
+- One board member can finish a journal entry or charge-back of up to $100 and a letter to one person, and a payment plan of up to $1,000 over six months needs no other approval. A plan the manager prepares still waits for a board member until the board has approved the terms. These are on from the start at the Medium and Low security levels, unless the board set a rule that wants another board member for that step. At High they are off until the board turns them on.
+- A new owner who already has a login gets the welcome letter by email after a sale.
+- Many "Are you sure?" questions are gone. They stay for money, mailings to many homes, server updates, deleting and taking access away.
+- Nothing in architectural review is turned on by itself.
+
 ## 0.199.0 — 2026-12-26
 
 Fewer approvals and shorter waits: one board member sends a mailed announcement or approves a vendor, most seven-day waits are 24 hours, and an owner's new passkey works at once. These are starting values at the Medium and Low security levels. At High the approval rules stay as they were, and so does any rule the board set itself. The changes to how owners sign in apply at every level.

@@ -294,20 +294,23 @@ def _finance(request):
 
 @login_required
 def payment_plans_page(request):
-    from operations import standing
-    from operations.standing_specs import PLANS
+    from operations import one_approver
 
     _finance(request)
     plans = list(PaymentPlan.objects.for_user(request.user).select_related("lot", "case"))
     rows = [payment_plans.overview(p) for p in plans]
-    ctx = {"rows": rows, "starts_at_once": standing.in_force(PLANS) is not None}
+    ctx = {
+        "rows": rows,
+        "starts_at_once": one_approver.plans_start_for(
+            request.user, one_approver.on(one_approver.PLANS)
+        ),
+    }
     return render(request, "ledger/payment_plans.html", ctx)
 
 
 @login_required
 def payment_plan_new(request, pk):
-    from operations import standing
-    from operations.standing_specs import PLANS
+    from operations import one_approver
 
     policy.require(request.user, "payment_plan.prepare")
     case = get_object_or_404(CollectionCase.objects.for_user(request.user), pk=pk)
@@ -329,7 +332,7 @@ def payment_plan_new(request, pk):
             form.add_error(None, str(exc))
         else:
             if payment_plans.status(plan) == "active":
-                said = "Prepared. It is within the board's standard terms, so it is in force."
+                said = "Prepared. It is within the standard terms, so it is in force."
             else:
                 said = "Prepared. Another board member is asked to approve it."
             messages.success(request, said)
@@ -342,7 +345,9 @@ def payment_plan_new(request, pk):
             "charges": charges,
             "total": total,
             "form": form,
-            "starts_at_once": standing.in_force(PLANS) is not None,
+            "starts_at_once": one_approver.plans_start_for(
+                request.user, one_approver.on(one_approver.PLANS)
+            ),
             **conflicts.page_context(request.user, case),
             "suspend": rule_with_citation(payment_plans.SUSPEND_RULE),
             "grace": rule_with_citation(payment_plans.GRACE_RULE),

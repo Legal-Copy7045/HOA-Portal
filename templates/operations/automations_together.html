@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Set up automations together · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}<a href="{% url 'automations' %}">Automations</a> / Set up together</nav>
+  <div class="page-head"><div><h1>Set up automations together</h1>
+    <p class="subtitle">The ones that spend money or write to owners. One board member proposes them, another approves them all at once, and one board resolution covers them.</p></div></div>
+
+  {% if mine %}<section class="card tone-warning" data-testid="together-approve"><h2>{% if mine|length == 1 %}One needs{% else %}{{ mine|length }} need{% endif %} your approval</h2>
+    <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="approve">
+      {% for s in mine %}<input type="hidden" name="approval" value="{{ s.approval.pk }}">{% include "operations/_together_line.html" %}{% endfor %}
+      <div class="field"><label for="ap-note">Board resolution that covers them <span class="muted">(optional, can be added later)</span></label><input id="ap-note" name="note" maxlength="300" placeholder="e.g. Resolution 2027-02, January 12, 2027"></div>
+      <div class="form-actions"><button type="submit">{% if mine|length == 1 %}Approve{% else %}Approve all {{ mine|length }}{% endif %}</button></div></form>
+    <p class="small">To leave one out, <a href="{% url 'automations' %}">decline it on Automations</a> first.</p>
+  </section>{% endif %}
+  {% if others %}<section class="card" data-testid="together-others"><h2>Waiting for another board member</h2>
+    {% for s in others %}{% include "operations/_together_line.html" %}{% endfor %}
+    <p class="small"><a href="{% url 'automations' %}">Withdraw one on Automations</a></p></section>{% endif %}
+
+  {% if ready %}<form method="post" data-testid="together-propose">{% csrf_token %}<input type="hidden" name="action" value="propose">
+    {% for o in ready %}{% with k=o.offer.key %}<section class="card" data-testid="together-{{ k }}"><h2><label><input type="checkbox" name="choose" value="{{ k }}" checked> {{ o.offer.title }}</label></h2>
+      <p>{{ o.offer.spec.does }}</p>
+      {% if o.offer.spec.exceptions %}<p class="small"><strong>Still comes to a person:</strong> {{ o.offer.spec.exceptions }}</p>{% endif %}
+      {% if o.fields or o.offer.spec.expense_line %}<div class="form-grid">{% if o.offer.spec.expense_line %}<div class="field"><label for="{{ k }}-category">Expense line</label><select id="{{ k }}-category" name="{{ k }}-category"><option value="">Choose one</option>{% for c in categories %}<option value="{{ c.pk }}"{% if c.pk == o.offer.category_id %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>{% endif %}
+        {% for f in o.fields %}<div class="field"><label for="{{ k }}-{{ f.limit.key }}">{{ f.limit.label }} ({{ f.unit }}){% if not f.limit.required %} <span class="muted">(optional)</span>{% endif %}</label><input id="{{ k }}-{{ f.limit.key }}" name="{{ k }}-{{ f.limit.key }}" inputmode="decimal" maxlength="12" value="{{ f.value }}"{% if f.limit.help %} aria-describedby="{{ k }}-{{ f.limit.key }}-h"{% endif %}>{% if f.limit.help %}<p class="hint small muted" id="{{ k }}-{{ f.limit.key }}-h">{{ f.limit.help }}</p>{% endif %}</div>{% endfor %}</div>{% endif %}
+    </section>{% endwith %}{% endfor %}
+    <div class="form-actions"><button type="submit">Propose the checked ones</button></div>
+  </form>
+  {% elif not mine and not others and not later %}<section class="card" data-testid="together-done"><p>{% icon "check" %} All of these are on. <a href="{% url 'automations' %}">See them on Automations</a>.</p></section>{% endif %}
+
+  {% if words %}<section class="card" data-testid="together-resolution"><h2>One board resolution</h2>
+    <p>Vote on this at a board meeting. It covers everything {% if uncovered and not mine and not others %}that is on without a resolution{% else %}proposed here{% endif %}.</p>
+    <div class="field"><label for="res-words">Wording to copy</label><textarea id="res-words" rows="10" readonly>{{ words }}</textarea></div>
+    {% if uncovered %}<form method="post" class="form-grid" data-testid="together-cite">{% csrf_token %}<input type="hidden" name="action" value="cite">{% for s in uncovered %}<input type="hidden" name="approval" value="{{ s.approval.pk }}">{% endfor %}
+      <div class="field"><label for="ci-note">Resolution's number or date</label><input id="ci-note" name="note" maxlength="300" required placeholder="e.g. Resolution 2027-02, January 12, 2027"></div>
+      <div class="form-actions"><button type="submit" class="secondary">Add it to {% if uncovered|length == 1 %}the one{% else %}all {{ uncovered|length }}{% endif %} without one</button></div></form>{% endif %}
+  </section>{% endif %}
+
+  {% if later %}<section class="card" data-testid="together-later"><h2>Not ready yet</h2>
+    <ul class="list">{% for o in later %}<li><div class="grow"><strong>{{ o.offer.title }}</strong><p class="small">{% if o.offer.not_ready %}{% need o.offer.not_ready %}{% else %}Add an expense line first.{% endif %}</p></div></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

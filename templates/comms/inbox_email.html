@@ -70,7 +70,7 @@
         {% include "comms/_tag_picker.html" with chosen=current_tag_ids %}
         <div class="form-actions"><button type="submit" class="secondary">Save the tags</button></div></form></div></details>{% endif %}
     {% if may_junk %}<details class="panel" data-testid="inbox-block"><summary>Block sender</summary><div class="panel-body">
-      <form method="post" action="{% url 'inbox_block' email.pk %}" class="form-grid inbox-junk" data-confirm="Block this sender? Their new mail stays in the mailbox and is not shown here again; email already kept is not deleted unless you chose Block and delete. Unblock it in Community settings.">{% csrf_token %}
+      <form method="post" action="{% url 'inbox_block' email.pk %}" class="form-grid inbox-junk">{% csrf_token %}
         <div class="field"><label class="choice"><input type="radio" name="scope" value="address" checked> This address only</label><label class="choice"><input type="radio" name="scope" value="domain"> The whole domain</label></div>
         {% if deletable %}<div class="field"><label class="choice"><input type="checkbox" name="and_delete" value="1" data-testid="inbox-block-and-delete"> Block and delete: also delete this email (moved to the mailbox's Trash)</label></div>{% endif %}
         <div class="form-actions"><button type="submit" class="danger">Block</button></div></form></div></details>{% endif %}

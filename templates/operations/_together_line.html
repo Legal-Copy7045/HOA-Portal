@@ -1,0 +1,5 @@
+{% load portal %}{# One proposed automation with its limits (operations.standing_together). #}
+<div class="field" data-testid="together-line-{{ s.approval.pk }}"><h3>{{ s.spec.title }}{% if s.approval.vendor %}: {{ s.approval.vendor.name }}{% endif %}</h3>
+  <p class="small">{{ s.spec.does }}</p>
+  {% if s.approval.category or s.limit_words %}<ul class="small">{% if s.approval.category %}<li>Expense line: {{ s.approval.category }}</li>{% endif %}{% for label, value in s.limit_words %}<li>{{ label }}: {{ value }}</li>{% endfor %}</ul>{% endif %}
+  <p class="small muted">Proposed by {{ s.approval.proposed_by|person_name }} on {{ s.approval.proposed_at|date:"M j, Y" }}.</p></div>

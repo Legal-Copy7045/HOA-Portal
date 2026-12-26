@@ -468,6 +468,7 @@ PROTECTED = {
     "roster": ("GET", None),
     "contracts": ("GET", None),
     "automations": ("GET", None),
+    "automations_together": ("GET", None),
     "contract_detail": ("GET", "contract"),
     "contract_action": ("POST", "contract"),
     "account_change_request": ("POST", "account_b"),
