@@ -141,9 +141,17 @@ def test_each_reports_download_says_which_report(client, board):
 def test_an_items_button_is_under_its_text_on_a_phone():
     phone = CSS.split("/* Phones (0.206.0).", 1)[1].split("\n}\n", 1)[0]
     assert ".list > li.todo:has(> .todo-action) { flex-wrap: wrap; }" in phone
-    # At about double text a label may take two lines, and the later "never wraps" rules don't win over it.
+    # At about double text a label may take two lines; the later "never wraps" rules lose.
     large = CSS.split("@media (max-width: 17rem) {", 1)[1].split("\n}\n", 1)[0]
-    assert ":root :is(.status, .badge, .btn, button, .value, .nowrap) { white-space: normal;" in large
+    labels = ":root :is(.status, .badge, .btn, button, .value, .nowrap)"
+    assert labels + " { white-space: normal;" in large
+
+
+def test_a_private_items_label_is_short_wherever_it_shows():
+    folder = Path(settings.BASE_DIR) / "templates/governance"
+    for name in ("agenda/item.html", "meeting/_workspace.html"):
+        text = (folder / name).read_text()
+        assert "Private: executive session</span>" in text and "session (" not in text
 
 
 def test_the_mode_line_never_lies_over_its_switch():

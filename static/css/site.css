@@ -1127,7 +1127,7 @@ dialog.ask::backdrop { background: rgba(10, 20, 15, .55); }
   :root main :is(h1, h2, h3, p, li, dd, td, span, div, label, button, summary) { overflow-wrap: anywhere; }
   .topbar .topbar-name { display: none; }
   :root .board-chip { flex-wrap: wrap; }
-  :root .board-chip > * { flex: 1 1 100%; max-width: 100%; }
+  :root .board-chip > :is(*, .board-strip-text) { flex: 1 1 100%; max-width: 100%; }
 }
 
 /* A long outcome ("Owner vote open until ...") goes under the item's title when both don't fit. */

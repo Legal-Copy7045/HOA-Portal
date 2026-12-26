@@ -1,0 +1,55 @@
+{
+ "branch": "claude/project-thread-u6xv5o",
+ "reviewed_commit": "ebc4dc08d0386432b8351918c4b21b4a46241c5d",
+ "reviewed_at": "2026-12-26 22:06 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The mail address for Pennsylvania's 1099 copy never reaches a deadline that already exists",
+   "file": "ledger/books/tax.py",
+   "line": 1121,
+   "outcome": "fixed",
+   "note": "The checklist, worked out on every view, says it; the release note now names the checklist; no address is given because the department's papers differ"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "The meeting workspace still puts a whole sentence in the private-item chip, so the page stays wider than a phone",
+   "file": "templates/governance/meeting/_workspace.html",
+   "line": 39,
+   "outcome": "fixed",
+   "note": "Short label, topic as text, with a test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The mailing address for Pennsylvania's 1099 copy never reaches a portal that already has the deadline",
+   "file": "ledger/books/tax.py",
+   "line": 1120,
+   "outcome": "fixed",
+   "note": "The checklist, worked out on every view, says it; the release note now names the checklist; no address is given because the department's papers differ"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "With very large text the Board Mode words stay capped at half the line: a later rule wins over the new one",
+   "file": "static/css/site.css",
+   "line": 1130,
+   "outcome": "fixed",
+   "note": "The rule names the text too"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "info",
+   "title": "Report cards on a phone are headed by the first column even when it is not what the row is about, and that value has no column name",
+   "file": "templates/reports/run.html",
+   "line": 16,
+   "outcome": "not-real",
+   "note": "Accepted: the heading column is the row's own first column on a computer too, and every other figure is named"
+  }
+ ]
+}

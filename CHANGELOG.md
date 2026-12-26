@@ -22,7 +22,7 @@ The board's pages are easier to use on a phone and with large text. The vendors'
 - Reports show each row as a card on a phone, with the name of every figure beside it.
 - The list of ARC requests says "Permit sometimes needed". The full advice is on the request.
 - The checklist for vendors' 1099s asks whether Pennsylvania income tax was withheld from individuals and single-member LLCs outside the state. It is optional below $5,000 a year, and the portal does not withhold it.
-- The deadline for Pennsylvania's copy of the 1099s gives the address for filing by mail.
+- The 1099 checklist says that an association that doesn't have to file electronically may mail Pennsylvania's copy.
 
 ### Fixed
 
