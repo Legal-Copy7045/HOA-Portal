@@ -328,6 +328,23 @@ def test_dead_proxies_cannot_vote(why):
         _pick(e, b, c, lot=lot.pk)
 
 
+def test_only_the_homes_owners_take_a_proxy_back():
+    """#765: a board member could end another home's proxy, and nobody was told."""
+    board, (a, b) = world(2)
+    m = annual(board)
+    with system_access("t"):
+        lot = Lot.objects.get(pk=_home(a))
+    p = elections.grant_proxy(m, lot=lot, holder=person(b), actor=a)
+    for user in (board, b):
+        with pytest.raises(PermissionDenied):
+            elections.revoke_proxy(p, actor=user)
+    p.refresh_from_db()
+    assert p.revoked_at is None
+    elections.revoke_proxy(p, actor=a)
+    p.refresh_from_db()
+    assert p.revoked_at is not None
+
+
 def test_board_meeting_cannot_send_a_declaration_amendment_to_an_online_vote(meeting_world):
     """§ 13.1: "at a meeting of all Lot Owners after written notice of the meeting"."""
     from governance import live_meeting

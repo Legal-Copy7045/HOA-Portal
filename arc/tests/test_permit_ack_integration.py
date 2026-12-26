@@ -234,3 +234,25 @@ def test_l1_a_stop_carries_over_to_the_full_approval_with_the_same_wording(w, ki
         assert an.run_reminders()["reminded"] == 0
     with _later(70):
         assert f"Approval not acknowledged: {req.lot.label}" not in _titles(w["board"])
+
+
+def test_the_owner_hears_also_when_the_portal_settles_the_vote(
+    w,
+    kinds,  # noqa: F811
+    monkeypatch,
+    django_capture_on_commit_callbacks,
+):
+    """#406: only a deemed approval has its own letter; a vote the portal counts has not."""
+    from core.policy import SYSTEM
+
+    sent = []
+    monkeypatch.setattr(notify, "notify_permit_requested", lambda obj: sent.append(obj.pk))
+    req = _req(w, ["Fence"])
+    with django_capture_on_commit_callbacks(execute=True):
+        services.ARC.apply(req, "approve_pending_permit", actor=SYSTEM)
+    assert len(sent) == 1
+    sent.clear()
+    _req(w, ["Fence"])
+    with django_capture_on_commit_callbacks(execute=True):
+        assert services.apply_deemed_approvals(timezone.localdate() + timedelta(days=60)) == 1
+    assert not sent

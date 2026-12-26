@@ -60,6 +60,7 @@ def _board_words(key: str, pk: int, resolution) -> str:
     from django.utils import timezone
 
     from governance.agenda import latest_decision
+    from governance.live_meeting import held_at
 
     item = _item_for(key, pk)
     decision = latest_decision(item) if item is not None else None
@@ -68,7 +69,7 @@ def _board_words(key: str, pk: int, resolution) -> str:
         result = getattr(decision, "result", None)
         number = getattr(result, "executive_number", "") or ""
     if decision is not None and decision.meeting_id:
-        when = timezone.localtime(decision.meeting.starts_at)
+        when = timezone.localtime(held_at(decision.meeting))
         words = f"Board meeting {when:%B} {when.day}, {when.year}"
     else:
         words = "Board decision"
@@ -81,11 +82,12 @@ def _adopted_words(key: str, pk: int, have: int, need: int, page: str) -> str:
     from django.utils import timezone
 
     from governance.agenda import latest_decision
+    from governance.live_meeting import held_at
 
     item = _item_for(key, pk)
     decision = latest_decision(item) if item is not None else None
     if decision is not None and decision.meeting_id:
-        when = timezone.localtime(decision.meeting.starts_at)
+        when = timezone.localtime(held_at(decision.meeting))
         at = f"at the {when:%B} {when.day}, {when.year} meeting"
     else:
         at = "by board decision"

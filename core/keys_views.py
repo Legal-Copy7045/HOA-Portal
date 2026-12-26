@@ -745,7 +745,13 @@ def _use_for_sending(request, svc):
             f"{credentials.APPROVAL_HOURS} hours). The board was told.",
         )
     else:
-        messages.success(request, f"Email is now sent through {svc.label}. The board was told.")
+        words = (
+            f"Email is now sent through {svc.label}."
+            if not change.wait_hours
+            else f"Email will be sent through {svc.label} after {change.wait_hours} hours, "
+            "unless a board member refuses it."
+        )
+        messages.success(request, f"{words} The board was told.")
     return redirect("keys_service", service=svc.key)
 
 

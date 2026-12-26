@@ -320,6 +320,10 @@ def _letters() -> dict:
     return {name: getattr(profile, name) or "" for name in LETTER_FIELDS}
 
 
+# Settings whose highest value was lowered (0.204.0): an older file's is brought down to it.
+LOWERED_LIMITS = {"dues.due_day": 28, "interest.posting_day": 27}
+
+
 def _rules() -> list[dict]:
     from community.models import GoverningRule
     from community.rules import REGISTRY
@@ -352,11 +356,25 @@ def _letter_templates() -> list[dict]:
     ]
 
 
+def _welcome_entries(value) -> list:
+    """One entry for each kind of letter; a file made before 0.190 holds only the new
+    owners' letter, without its kind."""
+    from community import welcome_letter
+
+    if isinstance(value, dict):
+        return [{"kind": welcome_letter.OWNER, **value}]
+    return _list(value, "the welcome letters", len(welcome_letter.KINDS))
+
+
 def _welcome_letter():
     from community import welcome_letter
 
-    subject, body, row = welcome_letter.current()
-    return None if row is None else {"subject": subject, "body": body}
+    out = []
+    for kind in welcome_letter.KINDS:
+        subject, body, row = welcome_letter.current(kind)
+        if row is not None:
+            out.append({"kind": kind, "subject": subject, "body": body})
+    return out or None
 
 
 def _help_texts() -> list[dict]:
@@ -709,6 +727,10 @@ def validate(data, *, keys_expected: bool = True, fmt: int = FORMAT) -> dict:
         _text(entry["value"], "a rule's value", 200)
         _text(entry["citation"], "a rule's citation", 200)
         _text(entry["notes"], "a rule's notes")
+        latest = LOWERED_LIMITS.get(key)
+        if latest and re.fullmatch(r"[0-9]{1,12}", entry["value"]):
+            # A day saved while a later one was allowed: the latest there is now.
+            entry["value"] = str(min(int(entry["value"]), latest))
         try:
             value = validate_value(key, entry["value"])
         except ValueError as exc:
@@ -738,12 +760,19 @@ def validate(data, *, keys_expected: bool = True, fmt: int = FORMAT) -> dict:
             raise _bad("a letter's text")
         if type(entry["certified"]) is not bool:
             raise _bad("a letter")
+    from community import welcome_letter
+
     welcome = data["welcome_letter"]
     if welcome is not None:
-        welcome = _object(welcome, ("subject", "body"), "the welcome letter")
-        _text(welcome["subject"], "the welcome letter", 200)
-        if not _text(welcome["body"], "the welcome letter").strip():
-            raise _bad("the welcome letter")
+        kinds = set()
+        for entry in _welcome_entries(welcome):
+            entry = _object(entry, ("kind", "subject", "body"), "the welcome letter")
+            if entry["kind"] not in welcome_letter.KINDS or entry["kind"] in kinds:
+                raise _bad("a welcome letter this portal does not know")
+            kinds.add(entry["kind"])
+            _text(entry["subject"], "the welcome letter", 200)
+            if not _text(entry["body"], "the welcome letter").strip():
+                raise _bad("the welcome letter")
     topics = set()
     # Each topic's longest text: a help page, or the public privacy policy.
     longest = dict.fromkeys(helpdocs.BY_SLUG, helpdocs.MAX_TEXT)
@@ -1133,7 +1162,8 @@ def _apply(payload: dict, *, actor, request) -> ImportResult:
             request=request,
         )
     if payload["welcome_letter"] is not None:
-        welcome_letter.save(**payload["welcome_letter"], actor=actor, request=request)
+        for entry in _welcome_entries(payload["welcome_letter"]):
+            welcome_letter.save(**entry, actor=actor, request=request)
     for entry in payload["help_texts"]:
         if entry["topic"] == privacy_policy.TOPIC:
             if entry["body"].strip() == privacy_policy.STANDARD.strip():

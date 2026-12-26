@@ -26,6 +26,7 @@ from django.utils import timezone
 from audit.services import record_event
 from community.rules import rule
 from core.policy import SYSTEM, require
+from core.scoping import system_access
 from ledger.books import funds, periods
 from ledger.books.funds import BooksError
 from ledger.books.models import CategoryKind, CodingRule, GLCategory, GLEntry, LineSign
@@ -53,11 +54,34 @@ def matched_line_ids() -> set[int]:
     return set(active_matches().values_list("transaction_id", flat=True))
 
 
+def _reconciled_check_lines():
+    """Lines that cleared a check which is ticked on a finished statement: the check has
+    their money, and nothing is left to match them to (#751)."""
+    from ledger.models import DisbursementCheckEvent, ReconciledItem
+    from operations.models import VendorCheckEvent
+
+    ticked = ReconciledItem.objects.order_by().values("object_id")
+    owners = DisbursementCheckEvent.objects.filter(
+        bank_transaction__isnull=False, check_record_id__in=ticked.filter(kind="check")
+    )
+    vendors = VendorCheckEvent.objects.filter(
+        bank_transaction__isnull=False, check_record__payment_id__in=ticked.filter(kind="payment")
+    )
+    return (
+        owners.order_by()
+        .values_list("bank_transaction_id")
+        .union(vendors.order_by().values_list("bank_transaction_id"))
+    )
+
+
 def handled_line_ids() -> set[int]:
-    """Matched, coded, or linked to an investment entry (0.54.0)."""
+    """Matched, coded, linked to an investment entry (0.54.0), or the line of a check that
+    a statement already has."""
     from ledger.investments import linked_line_ids
 
-    return coded_line_ids() | matched_line_ids() | linked_line_ids()
+    with system_access("bank lines that cleared a check"):
+        checks = {pk for (pk,) in _reconciled_check_lines()}
+    return coded_line_ids() | matched_line_ids() | linked_line_ids() | checks
 
 
 def books_connection_ids() -> set[int]:
@@ -174,12 +198,19 @@ def code_line(
 
         # One lock for matching, coding and closing.
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+        from ledger import check_numbers
+        from ledger.bankfeeds import matching
         from ledger.bankfeeds import services as bank_services
 
         if bank_services.is_voided(line.pk):
             raise BooksError(bank_services.VOIDED_LINE)  # BUG-004: voided lines count nowhere
         if line.pk in handled_line_ids():
             raise BooksError("This bank line is already matched or coded.")
+        if check_numbers.bank_line_used(line) and any(
+            row["candidates"] for row in matching.suggestions([line])
+        ):
+            # The check has its money (#751); one written before the books begin has not.
+            raise BooksError(matching.CLEARED_LINE)
         posted_on = periods.open_date(line.posted_on)
         reference = "" if posted_on == line.posted_on else _correction_reference(line.posted_on)
         entry = GLEntry.objects.create(

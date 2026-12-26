@@ -719,7 +719,8 @@ def _copy_contacts(dup: Person, keeper: Person) -> list[dict]:
     _sync_profile_phone(keeper.pk)
     dp = ContactProfile.objects.filter(person=dup).first()
     kp = ContactProfile.objects.filter(person=keeper).first()
-    if _mailing(dp) and not _mailing(kp):
+    # "Mail to my home" is a choice of the record kept, as much as a typed address.
+    if _mailing(dp) and not _mailing(kp) and not (kp and kp.mail_to_home):
         if kp is None:
             kp = ContactProfile.objects.create(person=keeper)
         before, before_lot = kp.mail_to_home, kp.mail_lot_id

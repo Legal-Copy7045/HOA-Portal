@@ -2137,6 +2137,19 @@ def has_board_seat(person: Person) -> bool:
         return BoardSeat.objects.filter(person=person).active().exists()
 
 
+def positions_held(person: Person) -> list[str]:
+    """The board seat, offices and roles a person holds today, in words: a sale of
+    their home ends none of them by itself (#706)."""
+    with system_access("positions held"):
+        seated = BoardSeat.objects.filter(person=person).active().exists()
+        out = ["a board seat"] if seated else []
+        out += [
+            h.get_office_display() for h in OfficeHolding.objects.filter(person=person).active()
+        ]
+        out += [r.get_role_display() for r in RoleAssignment.objects.filter(person=person).active()]
+    return out
+
+
 def lots_by_ids(ids) -> list[Lot]:
     """Lots by id, for another app's service that has already checked the
     caller's scope (e.g. the lots someone may raise a request for)."""
@@ -3409,6 +3422,10 @@ def save_common_area(
     _authorize(actor, "community.manage_rules")
     if kind not in CommonAreaKind.values or not name.strip():
         raise CommunityError("Give the area a name and a type.")
+    # As saved, whatever the form put on ``area``: one already put away can be edited.
+    saved = CommonArea.objects.filter(pk=area.pk, active=True) if area is not None else None
+    if saved is not None and not active and saved.exists():
+        _refuse_booked(area)
     with transaction.atomic():
         area = area or CommonArea()
         area.name, area.kind, area.notes, area.active = name.strip()[:120], kind, notes, active
@@ -3423,25 +3440,30 @@ def save_common_area(
     return area
 
 
+def _refuse_booked(area) -> None:
+    """An area with upcoming bookings stays in use until they are canceled."""
+    from community.models import OPEN_RESERVATION_STATES, Reservation
+
+    with system_access("common area bookings check"):
+        upcoming = Reservation.objects.filter(
+            area=area, state__in=OPEN_RESERVATION_STATES, ends_at__gt=timezone.now()
+        ).count()
+    if upcoming:
+        raise CommunityError(
+            f"{area.name} has {upcoming} upcoming booking{'s' if upcoming != 1 else ''} "
+            "waiting or confirmed. Cancel or decline them on Reservations first; the area "
+            "is kept until then."
+        )
+
+
 def set_common_area_in_use(*, area, in_use: bool, actor, request: HttpRequest | None = None):
     """Take a common area out of use (the setup wizard's "Remove") or put it
     back. Areas are never deleted (NeverDeleteMixin): their bookings and
     history stay. Refused while the area has upcoming bookings that are
     waiting or confirmed: those are cancelled first, on Reservations."""
-    from community.models import OPEN_RESERVATION_STATES, Reservation
-
     _authorize(actor, "community.manage_rules")
     if not in_use:
-        with system_access("common area bookings check"):
-            upcoming = Reservation.objects.filter(
-                area=area, state__in=OPEN_RESERVATION_STATES, ends_at__gt=timezone.now()
-            ).count()
-        if upcoming:
-            raise CommunityError(
-                f"{area.name} has {upcoming} upcoming booking{'s' if upcoming != 1 else ''} "
-                "waiting or confirmed. Cancel or decline them on Reservations first; the area "
-                "is kept until then."
-            )
+        _refuse_booked(area)
     if area.active == in_use:
         return area
     return save_common_area(

@@ -132,7 +132,8 @@ def test_my_items_reminds_the_board_when_due():
 def test_only_real_problems_are_flagged_each_with_an_action(client):
     """WD-BOARD-035 / WP-BOARD-014 (0.68.0): an owner who has not used their
     invitation is a note, not a problem; a board member who never signed in
-    and a former owner's login are problems, each with a link to the step;
+    is one, with a link to the step. A former owner keeps a read-only login by
+    design, so that is a note (#401);
     the confirm button comes after the list."""
     board = make_member(board=True)
     User.objects.filter(pk=board.pk).update(last_login=timezone.now())
@@ -146,15 +147,14 @@ def test_only_real_problems_are_flagged_each_with_an_action(client):
     assert _row(rows, new_owner).notes == ["Invitation not used yet"]
     (problem,) = _row(rows, idle_board).problems
     assert problem["flag"] == "unused_access" and problem["anchor"] == "person-homes"
-    assert [p["flag"] for p in _row(rows, seller).problems] == ["former_owner"]
-    assert _row(rows, seller).problems[0]["action"] == "Suspend the login"
-    assert access_review.needs_action(rows) == 2
+    assert _row(rows, seller).problems == []
+    assert "Former owner" in _row(rows, seller).notes
+    assert access_review.needs_action(rows) == 1
     # Problems sort first.
-    assert {rows[0].user.pk, rows[1].user.pk} == {idle_board.pk, seller.pk}
+    assert rows[0].user.pk == idle_board.pk
 
     client.force_login(board)
     page = client.get(reverse("access_review")).content.decode()
     assert page.index('data-testid="access-table"') < page.index("I have reviewed this list")
-    assert reverse("person_detail", args=[seller.person.pk]) + "#login" in page
-    assert 'data-testid="access-problem-former_owner"' in page
+    assert 'data-testid="access-problem-unused_access"' in page
     assert page.count('<th scope="col">') == 4  # the table fits: four columns

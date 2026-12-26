@@ -36,6 +36,7 @@ from django.utils import timezone
 from audit.services import record_event
 from core.policy import SYSTEM, require
 from ledger import accounting as acc
+from ledger import check_numbers
 from ledger.bankfeeds.base import BankFeedError
 from ledger.models import AccountingSetup, BankMatch, BankTransaction, DepositBatch, ReconciledItem
 
@@ -231,6 +232,20 @@ def carries_reference(line: BankTransaction, item: Candidate) -> bool:
     return reference_in(line, item.refs)
 
 
+def _is_item(item: Candidate, found: tuple[str, int]) -> bool:
+    return item.kind == found[0] and found[1] in (item.object_id, *item.others)
+
+
+def _gap(line: BankTransaction, item: Candidate, cleared: tuple[str, int] | None) -> int | None:
+    """``_fits``, but a line that already cleared a check is that check's line and no
+    other item's, however late the bank paid it (#751)."""
+    if cleared is None:
+        return _fits(line, item)
+    if not _is_item(item, cleared) or item.amount_cents != line.amount_cents:
+        return None
+    return abs((line.posted_on - item.on).days)
+
+
 def _fits(line: BankTransaction, item: Candidate) -> int | None:
     """Days apart when ``item`` could be ``line``; None when it cannot."""
     if item.amount_cents != line.amount_cents:
@@ -286,6 +301,10 @@ def named_by_reference(item: Candidate) -> bool:
     )
 
 
+CLEARED_LINE = (
+    "This bank line already cleared a check, so its money is in the books. Match it to that "
+    "check only."
+)
 INVESTMENT_LINE = "This bank line belongs to an investment entry, so its money is in the books."
 MATCHED_LINE = "This bank line is already matched."
 CODED_LINE = (
@@ -313,12 +332,14 @@ def suggestions(lines=None, *, limit: int | None = SUGGESTIONS_PER_LINE) -> list
     """Each unmatched line with its best candidates (closest date first);
     ``limit=None`` keeps every candidate (the automatic match, BUG-002)."""
     lines = unmatched_lines() if lines is None else lines
+    lines = list(lines)
     items = _open_items(timezone.localdate())
+    cleared = check_numbers.cleared_items(line.pk for line in lines)
     out = []
     for line in lines:
         found = []
         for item in items:
-            gap = _fits(line, item)
+            gap = _gap(line, item, cleared.get(line.pk))
             if gap is not None:
                 found.append(
                     Candidate(
@@ -411,7 +432,10 @@ def confirm(line: BankTransaction, *, kind: str, object_id: int, actor, request=
             ),
             None,
         )
-        if item is None or _fits(line, item) is None:
+        cleared = check_numbers.cleared_items([line.pk]).get(line.pk)
+        if cleared is not None and (item is None or not _is_item(item, cleared)):
+            raise BankFeedError(CLEARED_LINE)
+        if item is None or _gap(line, item, cleared) is None:
             raise BankFeedError("That item does not match this bank line's amount and date.")
         from ledger.books.close import refuse_match_into_closed
 

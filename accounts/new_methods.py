@@ -510,8 +510,11 @@ def for_not_me(token: str) -> NotMe | None:
         return None  # used: what the owner adds afterwards is their own (SIR-102)
     if _since(found).exists():
         return found
-    now = User.objects.filter(pk=found.user_id).values_list("session_generation", flat=True).first()
-    return found if now == int(generation) else None
+    from accounts.home_signup import not_me_good
+
+    user = User.objects.filter(pk=found.user_id).first()
+    good = user is not None and not_me_good(user, int(generation), since=found.since)
+    return found if good else None
 
 
 def _undo_phone(user, since) -> bool:

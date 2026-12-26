@@ -73,7 +73,8 @@ def slips(lot: Lot, year: int) -> list[Slip]:
             parts.append((term_text("Monthly {term}", term), dues))
         for title, due_on, cents in installments:
             if due_on.month == m:
-                parts.append((f"{title} installment", cents))
+                own = "" if due_on.day == day else f", due {due_on:%B %-d}"
+                parts.append((f"{title} installment{own}", cents))
         out.append(Slip(month, datetime.date(year, m, day), parts))
     return out
 

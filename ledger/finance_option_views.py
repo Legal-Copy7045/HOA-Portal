@@ -4,6 +4,8 @@ Each page's URL is in its feature (core.features): switched off, 404."""
 
 from __future__ import annotations
 
+import datetime
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -75,7 +77,8 @@ def interest_page(request):
             "policy": current,
             "monthly": interest.monthly_rate_text(current.rate_bp) if current.rate_bp else "",
             "posting_on": on,
-            "due": on <= today,
+            "due": on < today,  # payments made on the posting day still count
+            "posts_on": on + datetime.timedelta(days=1),
             "candidates": candidates,
             "page": page,
             "candidates_total": sum(c.interest_cents for c in candidates),

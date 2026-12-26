@@ -122,7 +122,7 @@ def notice_emails(person: Person) -> list[str]:
         consent = ContactProfile.objects.filter(
             person=person, electronic_notice_consent=True
         ).exists()
-    address = person.user.email if person.user_id else person.email
+        address = services.email_on_file(person)  # none while their login is switched off
     if not consent or not address:
         return []
     return [address, *[e for e in services.notice_emails(person) if e != address]]
@@ -366,10 +366,10 @@ def may_act(user, account: Account) -> bool:
 
 def _how_to_pay() -> str:
     from ledger.letters import balance_questions
-    from payments.services import checks_accepted
+    from payments.services import former_owner_checks
 
     q = balance_questions()
-    if checks_accepted():
+    if former_owner_checks():
         where = ", ".join(q["remit_lines"])
         return f"Please pay it by check payable to {q['payable_to']}" + (
             f", mailed to {where}." if where else "."
@@ -453,6 +453,7 @@ def _statement_args(account: Account, as_of: datetime.date, names: str) -> dict:
         "start": account.opened_on,
         "end": as_of,
         "statement": statement,
+        "former": True,
         "totals": True,
         "note": (
             f"The account from your time as owner of {account.lot.street_address}. It closed "

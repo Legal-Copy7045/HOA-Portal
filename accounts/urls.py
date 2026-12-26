@@ -89,6 +89,7 @@ urlpatterns = [
         phone_views.new_method_not_me,
         name="mfa_new_method_not_me",
     ),
+    path("account/sign-out-others/", views.sign_out_others, name="sign_out_others"),
     # 0.60.0: the signed-in login's own reminders (homeowner side only to turn off).
     path(
         "account/reminders/<slug:key>/off/",

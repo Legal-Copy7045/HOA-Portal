@@ -195,6 +195,32 @@ def test_a_meeting_started_live_late_decides_the_day_it_was_held(board, dec28):
     assert item.resolution.adopted_on == datetime.date(2028, 1, 4)
 
 
+def test_every_record_of_a_late_started_meeting_gives_the_day_it_was_held(board, dec28):
+    """#765: the vote record and the citation kept the planned day."""
+    from unittest.mock import patch
+
+    from governance import record_sources, vote_record
+    from governance.models_live import LiveMeeting
+
+    m = _meet(board[0], MEET)
+    item = agenda.add_item(title="Repave", meeting=m, needs_decision=True, actor=board[0])
+    LiveMeeting.objects.create(meeting=m, started_at=LATER, started_by=board[0], chair=board[0])
+    dec28.move_to(LATER + datetime.timedelta(days=2))
+    m.refresh_from_db()
+    agenda.record_meeting_votes(item, votes=_votes(item), actor=board[0])
+    decision = item.decisions.get()
+    facts = vote_record.facts(decision.result)
+    assert facts.decided_on == datetime.date(2028, 1, 4)
+    assert "January 4, 2028" in facts.how_words
+    assert agenda._citation(decision) == "Board meeting of January 4, 2028"
+    told = agenda.closed_email(decision, item, decision.result.outcome, "meeting")
+    assert "January 4, 2028" in str(told)
+    # The decided record's own note too.
+    with patch("governance.record_sources._item_for", return_value=item):
+        assert "January 4, 2028" in record_sources._board_words("x.y", 1, None)
+        assert "January 4, 2028" in record_sources._adopted_words("x.y", 1, 1, 2, "Bills")
+
+
 def test_a_budget_too_old_once_the_weekend_is_over_is_drafted(board, dec28):
     from types import SimpleNamespace
 

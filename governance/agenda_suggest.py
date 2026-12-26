@@ -204,7 +204,7 @@ def _tabled(meeting, user) -> list[Suggestion]:
     from governance import agenda
     from governance.models import AgendaItem, AgendaState
 
-    previous = agenda.previous_board_meeting(meeting)
+    previous = agenda.previous_board_meeting(meeting, held=True)
     if previous is None:
         return []
     out = []

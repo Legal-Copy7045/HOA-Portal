@@ -394,3 +394,40 @@ def test_every_board_member_stops_one_when_turning_one_on_is_narrowed(w, client)
     assert not standing.states()
     client.force_login(w["treasurer"])
     assert "Propose turning it on" in client.get(URL).content.decode()
+
+
+def test_the_whole_board_hears_when_one_is_turned_on_and_off(
+    w, mailoutbox, django_capture_on_commit_callbacks
+):
+    """#702: the third board member saw it only by opening Automations."""
+    row = routine(w)
+    with django_capture_on_commit_callbacks(execute=True):
+        standing.approve(row.pk, actor=w["president"])
+    on = [m for m in mailoutbox if "An automation was turned on" in m.subject]
+    assert {a for m in on for a in m.to} >= {w["treasurer"].email}
+    assert "Pretend Lawns LLC (test)" in on[0].body
+    mailoutbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        standing.stop(row.pk, actor=w["director"])
+    assert any("An automation was turned off" in m.subject for m in mailoutbox)
+
+
+def test_declining_one_that_waits_emails_nobody_twice(
+    w, mailoutbox, django_capture_on_commit_callbacks
+):
+    row = routine(w)
+    with django_capture_on_commit_callbacks(execute=True):
+        standing.stop(row.pk, actor=w["president"])
+    assert not [m for m in mailoutbox if "was turned" in m.subject]
+
+
+@pytest.mark.parametrize("could", [True, False])
+def test_the_page_says_who_can_approve_what_was_just_proposed(w, client, monkeypatch, could):
+    """In setup mode it named another board member, and the same person could approve."""
+    monkeypatch.setattr(approval_rules, "starter_could_finish", lambda *a, **k: could)
+    client.force_login(w["director"])
+    page = client.post(
+        URL, {"action": "propose", "kind": "bills_enter", "over_percent": "20"}, follow=True
+    ).content.decode()
+    assert ("you can press Approve here" in page) is could
+    assert ("once another board member approves it" in page) is not could

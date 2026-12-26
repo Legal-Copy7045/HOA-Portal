@@ -935,3 +935,62 @@ def test_a_decided_request_says_so_even_to_the_owner_it_is_about(r):
             step()
     with pytest.raises(RefundRequestError, match="Only an approved"):
         refund_requests.cancel(req, note="Not needed", actor=owner_board)
+
+
+def test_a_refund_on_its_way_is_never_asked_for_again(
+    client, r, django_capture_on_commit_callbacks
+):
+    """#744: Stripe can call a refund pending for days."""
+    req = _ask(r)
+    refund_requests.approve(req, actor=r["board2"])
+    charge = r["payment"].charge_id
+    r["fake"].refunds[charge] = [{"id": "re_test_way1", "amount": 5_000, "status": "pending"}]
+    sync.poll_recent_refunds()
+    sync.poll_recent_refunds()
+    kinds = [s.kind for s in refund_requests.steps(req)]
+    assert kinds.count("sent") == 1 and refund_requests.status(req) == "approved"
+    assert not refund_requests.board_items(r["board2"])
+    assert "Don't make it again" in refund_requests.stripe_steps(req)[0]
+    later = timezone.now() + datetime.timedelta(days=refund_requests.REMIND_DAYS, hours=1)
+    assert refund_requests.remind(now=later) == 0
+    client.force_login(r["board2"])
+    page = client.get(reverse("refund_request", args=[req.pk])).content.decode()
+    assert "Made, waiting for the bank" in page and "Make the refund in the Stripe" not in page
+    # Its credit is kept for the money going back: the request can't be canceled now.
+    assert 'data-testid="refund-cancel"' not in page
+    with pytest.raises(refund_requests.RefundRequestError, match="on its way"):
+        refund_requests.cancel(req, note="Paid another way", actor=r["board2"])
+    # It failed: it is to be made again, and the board is reminded.
+    r["fake"].refunds[charge] = [{"id": "re_test_way1", "amount": 5_000, "status": "failed"}]
+    sync.poll_recent_refunds()
+    assert [s.kind for s in refund_requests.steps(req)][-1] == "not_sent"
+    assert refund_requests.on_its_way(req) is None and refund_requests.board_items(r["board2"])
+    with django_capture_on_commit_callbacks(execute=True):
+        assert refund_requests.remind(now=later) == 1
+    r["fake"].refunds[charge].append({"id": "re_test_way2", "amount": 5_000, "status": "succeeded"})
+    sync.poll_recent_refunds()
+    assert refund_requests.status(req) == "recorded"
+
+
+def test_a_pending_refund_from_before_the_request_is_not_this_one(r):
+    req = _ask(r)
+    refund_requests.approve(req, actor=r["board2"])
+    old = int((req.proposed_at - datetime.timedelta(days=1)).timestamp())
+    r["fake"].refunds[r["payment"].charge_id] = [
+        {"id": "re_test_old", "amount": 5_000, "status": "pending", "created": old}
+    ]
+    sync.poll_recent_refunds()
+    assert refund_requests.on_its_way(req) is None and refund_requests.board_items(r["board2"])
+
+
+def test_one_of_another_amount_can_be_canceled_once_the_bank_confirms_it(r):
+    req = _ask(r)
+    refund_requests.approve(req, actor=r["board2"])
+    charge = r["payment"].charge_id
+    r["fake"].refunds[charge] = [{"id": "re_test_other", "amount": 4_000, "status": "pending"}]
+    sync.poll_recent_refunds()
+    assert refund_requests.waits_for_bank(req)
+    r["fake"].refunds[charge] = [{"id": "re_test_other", "amount": 4_000, "status": "succeeded"}]
+    sync.poll_recent_refunds()
+    refund_requests.cancel(req, note="Recorded by hand", actor=r["board2"])
+    assert refund_requests.status(req) == "canceled"

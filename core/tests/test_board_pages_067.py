@@ -215,3 +215,11 @@ def test_meeting_page_keeps_board_mode_for_a_board_member():
     assert navigation.side_of("meeting_packet", {}.get, "/meetings/3/packet/", None) is None
     # The owners' list of meetings is still the homeowner side.
     assert navigation.side_of("meetings", {}.get, "/meetings/", None) == navigation.HOME_MODE
+
+
+def test_the_base_calendar_is_a_board_page():
+    """It marks the Calendar entry current, which owners have too, and so switched a
+    board member to Homeowner Mode on every visit."""
+    page = navigation.side_of("base_calendar", {}.get, "/board/base-calendar/", None)
+    assert page == navigation.BOARD_MODE
+    assert navigation.side_of("calendar", {}.get, "/calendar/", None) == navigation.HOME_MODE

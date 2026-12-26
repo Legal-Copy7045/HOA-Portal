@@ -603,3 +603,32 @@ def test_board_invitations_are_counted_apart_from_homeowners(client, board):
         person=person, lot=LotFactory(), start_date=days_ago(30), actor=SYSTEM
     )
     assert "1 invitation waiting" in page().split('data-testid="rollout-others"')[1]
+
+
+def test_the_limit_on_emailed_codes_ends_after_an_hour(client, board, paper_on, monkeypatch):
+    """#401: a person with a slow mailbox could never ask again from that browser."""
+    from accounts import views
+
+    paperless = _owner("Letter Owner Three (demo)", "")
+    client.force_login(board)
+    code = _pdf_code(client.post(reverse("rollout_letters"), {"person": [paperless.pk]}).content)
+    client.logout()
+    client.post(reverse("invite_code"), {"code": code})
+    monkeypatch.setattr(views, "_limited", lambda *a, **k: False)
+    session = client.session  # begun before the update, when a number was kept
+    client.get(reverse("invite_accept"))
+    kept = session.get(views.SESSION_PAPER) or {}
+    session[views.SESSION_PAPER] = {**kept, "sends": 2}
+    session.save()
+
+    def ask():
+        before = len(mail.outbox)
+        client.post(
+            reverse("invite_accept"), {"step": "email", "email": "slow.mailbox@example.com"}
+        )
+        return len(mail.outbox) - before
+
+    assert [ask() for _ in range(views.EMAIL_CODE_SENDS + 1)][-1] == 0
+    later = timezone.now() + datetime.timedelta(seconds=3700)
+    monkeypatch.setattr(timezone, "now", lambda: later)
+    assert ask() == 1

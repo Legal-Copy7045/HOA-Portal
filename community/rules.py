@@ -242,7 +242,16 @@ REGISTRY: dict[str, RuleSpec] = {
             "Dues",
             "Charged on the 1st of each month to every home's account.",
         ),
-        RuleSpec("dues.due_day", "Day of the month the {term} is due", DAYS, "1", "Dues"),
+        RuleSpec(
+            "dues.due_day",
+            "Day of the month the {term} is due",
+            DAYS,
+            "1",
+            "Dues",
+            "From 1 to 28, so it is the same day in every month.",
+            minimum=1,
+            maximum=28,
+        ),
         RuleSpec(
             "dues.auto_post",
             "Post the monthly {term} automatically on the 1st",
@@ -2094,7 +2103,8 @@ REGISTRY.update(
                 DAYS,
                 "15",
                 INTEREST_GROUP,
-                maximum=28,
+                "It is posted the day after, so 27 is the latest that is still in the same month.",
+                maximum=27,
                 minimum=1,
             ),
             RuleSpec(

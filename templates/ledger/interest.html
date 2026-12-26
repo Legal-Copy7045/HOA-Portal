@@ -15,7 +15,7 @@
     <div class="stat"><div class="label">Posted on</div><div class="value">{{ posting_on|date:"M j" }}</div><div class="hint">{% if policy.include_fees %}Includes late fees and earlier interest{% else %}On the {% term "term" %} only, not fees or interest{% endif %}{% if policy.suspend_on_plan %}; none during a payment plan{% endif %}</div></div>
   </div>
   {% if notice %}<p class="small muted">Owners read on My account: “{{ notice }}”</p>{% endif %}
-  <h2 id="this-month">This month{% if not due %} (posts on {{ posting_on|date:"F j" }}){% endif %}</h2>
+  <h2 id="this-month">This month{% if not due %} (posts on {{ posts_on|date:"F j" }}){% endif %}</h2>
   {# D100 (WT-021): a page of homes at a time; the Post button charges all of them. #}
   {% if candidates %}<p class="small" data-testid="interest-summary">{{ candidates|length }} home{{ candidates|length|pluralize }}, {{ candidates_total|cents }} in all{% if page.has_other_pages %}; showing {{ page.start_index }}–{{ page.end_index }}{% endif %}.</p>{% endif %}
   <div class="table-card"><div class="table-wrap"><table class="stack-sm">
@@ -35,5 +35,5 @@
     {% endfor %}</tbody>
   </table></div></details>
   {% empty %}{% include "partials/empty.html" with icon="receipt" title="No interest posted yet" %}{% endfor %}
-  <p class="small muted">Rules: Settings, Setup guide, “Interest, forecast, legal, projects and claims”. The monthly task posts on the posting day; a board member's own home is posted by the task or another board member.</p>
+  <p class="small muted">Rules: Settings, Setup guide, “Interest, forecast, legal, projects and claims”. The monthly task posts the day after the posting day, so payments made that day still count; a board member's own home is posted by the task or another board member.</p>
 {% endblock %}

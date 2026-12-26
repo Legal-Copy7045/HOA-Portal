@@ -402,7 +402,8 @@ def test_a_row_holds_no_number_and_nobody_reads_anothers(w, fake, sms_on):
     _choose(w["owner"], NUMBER, fake, payments=True)
     _event(w["owner"])
     row = _rows().values().get()
-    assert not any("555" in str(v) for k, v in row.items() if k not in ("id", "user_id"))
+    digits = NUMBER.replace("-", "")[-7:]  # not "555", which a time of day can hold
+    assert not any(x in str(v) for v in row.values() for x in (digits, NUMBER))
     assert TextMessage.objects.for_user(w["other"]).count() == 0
     assert TextMessage.objects.for_user(w["board"]).count() == 0
 
