@@ -341,10 +341,18 @@ def approved_at(req, rows=None):
 
 def on_its_way(req, rows=None) -> RefundStep | None:
     """The refund somebody made at Stripe that the bank has not confirmed yet: it must
-    not be made again (#744). It is recorded on the account once it succeeds."""
+    not be made again (#744). It is recorded on the account once it succeeds. Once Stripe
+    says it went through it is no longer on its way, whatever it was for (a card surcharge
+    alone is not this refund)."""
     rows = steps(req) if rows is None else rows
     seen = [s for s in rows if s.kind in (RefundStepKind.ON_ITS_WAY, RefundStepKind.NOT_SENT)]
-    return seen[-1] if seen and seen[-1].kind == RefundStepKind.ON_ITS_WAY else None
+    if not seen or seen[-1].kind != RefundStepKind.ON_ITS_WAY:
+        return None
+    with system_access("refund request: on its way"):
+        arrived = StripeEvent.objects.filter(
+            kind=EventKind.REFUND_SEEN, stripe_id=seen[-1].stripe_id
+        ).exists()
+    return None if arrived else seen[-1]
 
 
 def waits_for_bank(req, rows=None) -> bool:

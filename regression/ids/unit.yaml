@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62502
+# highest issued: UNIT-62509
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -28966,3 +28966,10 @@ UNIT-56087: "governance/tests/test_adoption_dates_1225.py::test_every_record_of_
 UNIT-56088: "governance/tests/test_owner_votes_1225.py::test_only_the_homes_owners_take_a_proxy_back"
 UNIT-62501: "governance/tests/test_calendar_links_1226.py::test_a_calendar_link_shows_only_to_those_who_can_open_it[tax_worksheet]"
 UNIT-62502: "governance/tests/test_calendar_links_1226.py::test_a_calendar_link_shows_only_to_those_who_can_open_it[people]"
+UNIT-62503: "accounts/tests/test_new_methods.py::test_signing_out_the_other_devices_leaves_a_removed_methods_not_me_link"
+UNIT-62504: "operations/tests/test_payouts.py::test_the_line_of_a_check_ticked_on_a_statement_gets_no_category"
+UNIT-62505: "payments/tests/test_refund_requests.py::test_one_of_another_amount_can_be_canceled_once_the_bank_confirms_it"
+UNIT-62506: "payments/tests/test_refund_requests.py::test_a_card_surcharge_that_went_through_does_not_keep_the_request_waiting"
+UNIT-62507: "governance/tests/test_agenda_public_on_executive.py::test_a_topic_sent_for_a_written_consent_is_considered_again"
+UNIT-62508: "community/tests/test_catch_up_760.py::test_a_later_day_saved_before_the_limit_stays_until_it_is_changed"
+UNIT-62509: "ledger/tests/test_catch_up_760.py::test_a_former_owner_reads_one_way_to_pay"

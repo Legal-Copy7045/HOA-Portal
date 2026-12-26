@@ -992,5 +992,22 @@ def test_one_of_another_amount_can_be_canceled_once_the_bank_confirms_it(r):
     assert refund_requests.waits_for_bank(req)
     r["fake"].refunds[charge] = [{"id": "re_test_other", "amount": 4_000, "status": "succeeded"}]
     sync.poll_recent_refunds()
+    assert refund_requests.on_its_way(req) is None
     refund_requests.cancel(req, note="Recorded by hand", actor=r["board2"])
     assert refund_requests.status(req) == "canceled"
+
+
+def test_a_card_surcharge_that_went_through_does_not_keep_the_request_waiting(r):
+    """0.204.0 second look: it isn't this refund, and Cancel stayed closed for good."""
+    from payments.models import EventKind, RefundStep, RefundStepKind, StripeEvent
+
+    req = _ask(r)
+    refund_requests.approve(req, actor=r["board2"])
+    RefundStep.objects.create(
+        request=req, kind=RefundStepKind.ON_ITS_WAY, stripe_id="re_test_fee", amount_cents=150
+    )
+    assert refund_requests.waits_for_bank(req)
+    StripeEvent.objects.create(
+        payment=req.payment, kind=EventKind.REFUND_SEEN, stripe_id="re_test_fee", amount_cents=150
+    )
+    assert refund_requests.on_its_way(req) is None and not refund_requests.waits_for_bank(req)

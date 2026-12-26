@@ -700,7 +700,7 @@ def test_a_line_that_cleared_a_check_is_only_ever_that_checks_line(w):
 
 def test_the_line_of_a_check_ticked_on_a_statement_gets_no_category(w):
     """0.204.0 review: ticked by hand, the check left the lists and its line looked open."""
-    from ledger.books import coding
+    from ledger.books import coding, journal
     from ledger.models import BankReconciliation, ReconciledItem
 
     (check,) = vc.issue(
@@ -712,6 +712,14 @@ def test_the_line_of_a_check_ticked_on_a_statement_gets_no_category(w):
     line = _bank_line(w, -30000, "no number")
     vc.mark_cleared(check, bank_transaction=line, actor=w["manager"])
     assert line.pk not in coding.handled_line_ids()  # it can still be matched to its check
+
+    def bank_day():
+        items = journal.cash_items(TODAY)
+        return next(
+            i.bank_on for i in items if (i.kind, i.object_id) == ("payment", check.payment_id)
+        )
+
+    assert bank_day() is None
     rec = BankReconciliation.objects.create(
         statement_date=TODAY,
         statement_balance_cents=0,
@@ -725,3 +733,4 @@ def test_the_line_of_a_check_ticked_on_a_statement_gets_no_category(w):
         reconciliation=rec, kind="payment", object_id=check.payment_id, amount_cents=30000
     )
     assert line.pk in coding.handled_line_ids()
+    assert bank_day() == line.posted_on  # the books count it as cleared, not in transit

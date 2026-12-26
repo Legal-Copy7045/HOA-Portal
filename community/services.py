@@ -3143,7 +3143,9 @@ def set_rule(
     try:
         value = validate_value(key, value)
     except ValueError as exc:
-        raise CommunityError(str(exc)) from exc
+        # A value saved before its limit was lowered stays while its citation changes.
+        if not (value and GoverningRule.objects.filter(key=key, value=value).exists()):
+            raise CommunityError(str(exc)) from exc
     problem = citation_problem(key, value, citation)
     if problem:
         raise CommunityError(problem)

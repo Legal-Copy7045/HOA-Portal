@@ -13,6 +13,7 @@ from community.tests.test_reservations import (
     _book,
     world,  # noqa: F401 (fixture)
 )
+from core.policy import SYSTEM
 from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
@@ -76,6 +77,11 @@ def test_a_later_day_saved_before_the_limit_stays_until_it_is_changed():
     payload, _ = config_transfer.collect(include_keys=False)
     config_transfer.validate(payload, keys_expected=False)
     assert next(r for r in payload["rules"] if r["key"] == key)["value"] == "28"
+    # Another citation for the same day is saved; another day past the limit is not.
+    services.set_rule(key=key, value="30", citation="Declaration 9 (QA)", actor=SYSTEM)
+    assert GoverningRule.objects.get(key=key).citation == "Declaration 9 (QA)"
+    with pytest.raises(services.CommunityError):
+        services.set_rule(key=key, value="29", citation="Declaration 9 (QA)", actor=SYSTEM)
 
 
 def test_a_merge_keeps_mail_to_my_home():

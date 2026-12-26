@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-88z1f6",
- "reviewed_commit": "ae95b4ab1d38e190d50e40bd761912829f1fd8a1",
- "reviewed_at": "2026-12-26 14:47 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "248a447518085b640da5cf1f814fd9c2712a88ae",
+ "reviewed_at": "2026-12-26 15:03 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 4,
+ "passes": 2,
  "findings": [
   {
    "id": "BUG-001",
@@ -119,9 +119,11 @@
    "severity": "low",
    "title": "An owner's topic that leaves a meeting another way stays \"accepted\" and its owner hears nothing",
    "file": "governance/agenda.py",
-   "line": 1352,
-   "outcome": "fixed",
-   "note": "1e381dd50"
+   "line": 1354,
+   "outcome": "open",
+   "history": [
+    "fixed: 1e381dd50"
+   ]
   },
   {
    "id": "SIR-508",
@@ -149,6 +151,38 @@
    "line": 2836,
    "outcome": "fixed",
    "note": "1e381dd50"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "The bank line of a check ticked on a finished statement is now hidden, but the books still count the check as in transit",
+   "file": "ledger/books/coding.py",
+   "line": 77,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A refund on its way that turns out to be the card surcharge leaves its request open for ever: it can no longer be canceled",
+   "file": "payments/refund_requests.py",
+   "line": 352,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "A check ticked on an old statement now hides its bank line, but the books still count the check as outstanding",
+   "file": "ledger/books/coding.py",
+   "line": 57,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "Correcting only the citation of a due day saved before the limit still refuses the whole setup step",
+   "file": "community/setup_views.py",
+   "line": 246,
+   "outcome": "open"
   }
  ]
 }

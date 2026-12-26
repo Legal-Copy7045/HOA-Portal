@@ -177,6 +177,11 @@ def test_a_topic_sent_for_a_written_consent_is_considered_again(board, owner):
     agenda.send(req.agenda_item, path="consent", motion_text="Buy a bike rack.", actor=board[0])
     req.refresh_from_db()
     assert req.state == "considering"
+    # A consent that isn't adopted puts it on a meeting again, and the owner hears the date.
+    item = agenda._items().get(pk=req.agenda_item_id)
+    agenda._lapse_to_meeting(item, board[0], None)
+    req.refresh_from_db()
+    assert item.meeting is not None and req.state == "accepted"
 
 
 def test_the_meeting_before_is_one_that_was_held(board):

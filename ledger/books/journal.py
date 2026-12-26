@@ -401,7 +401,7 @@ def cash_items(through: datetime.date) -> list[CashItem]:
     """Every cash-book item after the books' start through ``through``."""
     from ledger import accounting as acc
     from ledger.bankfeeds.matching import active_matches
-    from ledger.books.coding import coded_entries
+    from ledger.books.coding import coded_entries, reconciled_check_lines
     from ledger.books.models import GLEntry
     from ledger.models import (
         BankTransaction,
@@ -416,15 +416,15 @@ def cash_items(through: datetime.date) -> list[CashItem]:
     if start is None or through <= start:
         return []
     locate = CashLocator()
-    line_dates = dict(
-        BankTransaction.objects.filter(
-            pk__in=list(active_matches().values_list("transaction_id", flat=True))
-        ).values_list("pk", "posted_on")
-    )
-    match_line = {
+    match_line = reconciled_check_lines() | {
         (kind, obj): line
         for kind, obj, line in active_matches().values_list("kind", "object_id", "transaction_id")
     }
+    line_dates = dict(
+        BankTransaction.objects.filter(pk__in=list(match_line.values())).values_list(
+            "pk", "posted_on"
+        )
+    )
 
     def bank_on(kind, obj):
         line = match_line.get((kind, obj))

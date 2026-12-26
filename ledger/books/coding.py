@@ -54,24 +54,31 @@ def matched_line_ids() -> set[int]:
     return set(active_matches().values_list("transaction_id", flat=True))
 
 
-def _reconciled_check_lines():
-    """Lines that cleared a check which is ticked on a finished statement: the check has
-    their money, and nothing is left to match them to (#751)."""
+def reconciled_check_lines() -> dict[tuple[str, int], int]:
+    """The line that cleared each check of the books which is ticked on a finished statement,
+    by the cash book's kind and id: the check has its money, and nothing is left to match it
+    to (#751). A check from before the books began isn't in them: its line needs a category."""
     from ledger.models import DisbursementCheckEvent, ReconciledItem
     from operations.models import VendorCheckEvent
 
     ticked = ReconciledItem.objects.order_by().values("object_id")
-    owners = DisbursementCheckEvent.objects.filter(
-        bank_transaction__isnull=False, check_record_id__in=ticked.filter(kind="check")
-    )
-    vendors = VendorCheckEvent.objects.filter(
-        bank_transaction__isnull=False, check_record__payment_id__in=ticked.filter(kind="payment")
-    )
-    return (
-        owners.order_by()
-        .values_list("bank_transaction_id")
-        .union(vendors.order_by().values_list("bank_transaction_id"))
-    )
+    start = funds.books_start()
+    if start is None:
+        return {}
+    with system_access("bank lines that cleared a check"):
+        owners = DisbursementCheckEvent.objects.filter(
+            bank_transaction__isnull=False,
+            check_record__issued_on__gt=start,
+            check_record_id__in=ticked.filter(kind="check"),
+        ).values_list("check_record_id", "bank_transaction_id")
+        vendors = VendorCheckEvent.objects.filter(
+            bank_transaction__isnull=False,
+            check_record__payment__paid_on__gt=start,
+            check_record__payment_id__in=ticked.filter(kind="payment"),
+        ).values_list("check_record__payment_id", "bank_transaction_id")
+        return {("check", pk): line for pk, line in owners} | {
+            ("payment", pk): line for pk, line in vendors
+        }
 
 
 def handled_line_ids() -> set[int]:
@@ -79,8 +86,7 @@ def handled_line_ids() -> set[int]:
     a statement already has."""
     from ledger.investments import linked_line_ids
 
-    with system_access("bank lines that cleared a check"):
-        checks = {pk for (pk,) in _reconciled_check_lines()}
+    checks = set(reconciled_check_lines().values())
     return coded_line_ids() | matched_line_ids() | linked_line_ids() | checks
 
 

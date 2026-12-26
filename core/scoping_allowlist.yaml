@@ -1793,7 +1793,7 @@
   "fund_positions": {uses: 1, reason: "books: fund_positions"}
   "run": {uses: 1, reason: "books: run"}
 "ledger/books/coding.py":
-  "handled_line_ids": {uses: 1, reason: "ids of bank lines whose check a finished statement already has; no person or home is read"}
+  "reconciled_check_lines": {uses: 1, reason: "ids of bank lines whose check a finished statement already has; no person or home is read"}
 "ledger/books/filing.py":
   "filed_document": {uses: 2, reason: "books: the filed statements document, looked up by folder and title for the system and the statements page (board readers only)"}
 "ledger/books/general_ledger.py":
@@ -2605,6 +2605,7 @@
   "_taken_back": {uses: 1, reason: "after payments.manage on the payment: whether its bank took it back"}
   "board_items": {uses: 1, reason: "My items for board members with payments.manage or refund_approve: open requests' home names and amounts only"}
   "limits": {uses: 1, reason: "after payments.manage on the payment: refunds already made and open requests, to show the most that can be refunded"}
+  "on_its_way": {uses: 1, reason: "whether Stripe reported this very refund, by its id, for a request the caller already holds"}
   "open_for_payment": {uses: 1, reason: "after payments.manage on the payment: whether that payment already has an open request"}
   "refundable_entry_ids": {uses: 1, reason: "Home account page after payments.manage and the scoped lot: which of its rows are online payments that can be refunded"}
   "refunded_so_far": {uses: 1, reason: "after payments.manage, or the system poll: refunds Stripe reported for one payment, to cap the next refund"}

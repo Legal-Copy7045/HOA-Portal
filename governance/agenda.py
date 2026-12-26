@@ -1359,8 +1359,9 @@ def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request
         result = _send_to_meeting(item, text, captured, meeting, actor, request)
         _end_offline(item)
         if before != result.pk:
-            _topic_waits_again(item)  # its owner hears the new date
-        _topic_follows(item, actor, meeting=result)
+            topic_moves(item, actor, result)  # its owner hears the new date
+        else:
+            _topic_follows(item, actor, meeting=result)
         return result
     raise AgendaError("Choose how the board decides.")
 
@@ -1379,6 +1380,13 @@ def _topic_waits_again(item) -> None:
         TopicRequest.objects.unscoped("off the meeting").filter(
             pk=req.pk, state=TopicRequestState.ACCEPTED
         ).update(state=TopicRequestState.CONSIDERING, decided_by=None, decided_at=None)
+
+
+def topic_moves(item, actor, meeting) -> None:
+    """The item went to another meeting, or to none yet: an owner's topic follows it."""
+    _topic_waits_again(item)
+    if meeting is not None:
+        _topic_follows(item, actor, meeting=meeting)
 
 
 def _topic_follows(item, actor, *, considering=False, meeting=None) -> None:
@@ -1901,7 +1909,7 @@ def bring_forward(item, meeting, *, actor, request=None) -> AgendaItem:
             note,
         )
         _end_offline(item)
-        _topic_follows(item, actor, meeting=meeting)
+        topic_moves(item, actor, meeting)
         record_event(
             "agenda.item_brought_forward",
             actor=_user(actor),
@@ -2795,6 +2803,7 @@ def _lapse_to_meeting(item, actor, request, *, reason="", outcome=DecisionOutcom
         AgendaState.SENT,
         f"{word} on {today}: {reason}; moved to the meeting on {when:%B} {when.day}, {when.year}",
     )
+    topic_moves(item, actor, meeting)
     record_event(
         "agenda.moved_to_meeting",
         actor=_user(actor),
