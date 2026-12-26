@@ -2387,10 +2387,13 @@ def _result(decision, outcome, how, actor, resolution=None, executive_number="")
 
 def adoption_day(decision, decided_at=None) -> datetime.date:
     """The day the board decided: a meeting's day when its votes are typed in
-    later (as the vote record says, #683), else the day of the last act."""
+    later (as the vote record says, #683), else the day of the last act. One
+    started live later than planned counts from its start."""
+    from governance.live_meeting import held_at
+
     moment = decided_at or timezone.now()
     if decision.path == DecisionPath.MEETING and decision.meeting_id:
-        moment = min(moment, decision.meeting.starts_at)
+        moment = min(moment, held_at(decision.meeting))
     return timezone.localdate(moment)
 
 

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-62053
+# highest issued: UNIT-62062
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -27966,9 +27966,9 @@ UNIT-55694: "compliance/tests/test_hearings_1225.py::test_a_buyer_told_of_the_he
 UNIT-55695: "compliance/tests/test_hearings_1225.py::test_the_board_sees_by_when_to_mail_the_hearing_letter"
 UNIT-56083: "operations/tests/test_volunteer_kinds.py::test_nobody_reads_still_short_once_the_time_has_come[7-True]"
 UNIT-56084: "operations/tests/test_volunteer_kinds.py::test_nobody_reads_still_short_once_the_time_has_come[18-False]"
-UNIT-62042: "compliance/tests/test_hearings_1225.py::test_a_buyer_never_gets_what_was_upheld_for_the_seller"
-UNIT-62043: "compliance/tests/test_hearings_1225.py::test_a_sale_recorded_late_keeps_the_decision_with_the_seller"
-UNIT-62044: "compliance/tests/test_hearings_1225.py::test_the_sellers_hearing_letter_never_reaches_the_buyer"
+UNIT-62054: "compliance/tests/test_hearings_1225.py::test_a_buyer_never_gets_what_was_upheld_for_the_seller"
+UNIT-62055: "compliance/tests/test_hearings_1225.py::test_a_sale_recorded_late_keeps_the_decision_with_the_seller"
+UNIT-62056: "compliance/tests/test_hearings_1225.py::test_the_sellers_hearing_letter_never_reaches_the_buyer"
 UNIT-62045: "compliance/tests/test_hearings_1225.py::test_a_notice_withdrawn_after_the_sale_has_no_decision_letter"
 UNIT-62046: "compliance/tests/test_hearings_1225.py::test_a_co_owner_added_later_keeps_the_decision_once_closed"
 UNIT-62047: "compliance/tests/test_hearings_1225.py::test_a_former_owner_has_no_to_do_for_the_home_they_sold"
@@ -28095,3 +28095,12 @@ UNIT-60223: "ledger/tests/test_statement_again.py::test_marked_as_spam_is_no_let
 UNIT-60224: "ledger/tests/test_statement_again.py::test_a_household_members_bounce_mails_nobody"
 UNIT-60225: "ledger/tests/test_statement_again.py::test_a_late_bounce_after_a_newer_statement_or_a_sale_mails_nobody"
 UNIT-60226: "ledger/tests/test_statement_again.py::test_an_owner_in_the_months_paper_batch_gets_no_second_letter"
+UNIT-62042: "ledger/tests/test_law_order.py::test_month_close_counts_a_full_payment_that_cleared_since"
+UNIT-62043: "ledger/tests/test_reminders_and_statements.py::test_what_a_newer_fee_took_of_an_installment_waits_for_the_plans_end"
+UNIT-62044: "ledger/tests/test_payoff_page.py::test_a_closing_check_stays_the_sellers_when_the_sale_was_recorded_meanwhile"
+UNIT-62057: "governance/tests/test_owner_votes_1225.py::test_those_who_attend_are_a_quorum_only_once_the_meeting_was_held"
+UNIT-62058: "governance/tests/test_owner_votes_1225.py::test_seven_days_from_the_repeated_hour_of_the_november_clock_change"
+UNIT-62059: "governance/tests/test_adoption_dates_1225.py::test_a_meeting_started_live_late_decides_the_day_it_was_held"
+UNIT-62060: "governance/tests/test_adoption_dates_1225.py::test_a_budget_too_old_once_the_weekend_is_over_is_drafted"
+UNIT-62061: "governance/tests/test_second_notice_1225.py::test_a_notice_drafted_before_the_list_was_kept_is_drafted_again"
+UNIT-62062: "governance/tests/test_second_notice_1225.py::test_the_second_notices_unmailed_letters_are_still_asked_for"

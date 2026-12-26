@@ -69,6 +69,8 @@ def test_a_further_term_in_the_same_office_brings_no_list():
     holding = OfficeHolding(person=person, office=office, start_date=days_ago(400), end_date=ended)
     again = OfficeHolding(person=person, office=office, start_date=ended)
     assert office_handover.lists_for([holding, again], board) == []
+    holding.end_date = days_ago(4)  # the last day is the day before: out of office for a day
+    assert len(office_handover.lists_for([holding, again], board)) == 1
     holding.end_date = days_ago(90)  # someone else held it in between
     assert len(office_handover.lists_for([holding, again], board)) == 1
 

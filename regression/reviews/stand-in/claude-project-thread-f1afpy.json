@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-f1afpy",
- "reviewed_commit": "f3499b85500d792877fe2446ab941f3230f1e91c",
- "reviewed_at": "2026-12-25 22:32 UTC",
+ "reviewed_commit": "2fa9022cef04f13f23654217016cf93d6d55ccf2",
+ "reviewed_at": "2026-12-25 23:46 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -278,6 +278,16 @@
    "line": 149,
    "outcome": "fixed",
    "note": "one rule for both, with a test"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "Vote record and citation still use the planned day after a late live start",
+   "file": "governance/vote_record.py",
+   "line": 266,
+   "outcome": "catch-up",
+   "note": "wording of the day only, low",
+   "issue": "#765"
   }
  ]
 }
