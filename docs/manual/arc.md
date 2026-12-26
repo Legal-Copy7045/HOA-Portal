@@ -102,7 +102,7 @@ Within `arc.appeal_days` the applicant may appeal a **denial** or an **approval 
 
 ### 8. Completed
 
-The owner marks the project complete once the work is done (**Mark my project complete**; the tracker reads "The owner: mark it complete once the work is done"). The committee may still **Mark project complete** (0.108); an approval with conditions first waits until the last day to appeal them. Until it is, the owner is reminded by email from the day after the planned completion date (or 3 months after the approval when none was given), then every 3 months; 18 months after the approval it is marked complete by itself.
+The owner marks the project complete once the work is done (**Mark my project complete**; the tracker reads "The owner: mark it complete once the work is done"). The committee may still **Mark project complete** (0.108); an approval with conditions first waits until the last day to appeal them, when there is one. Until it is, the owner is reminded by email from the day after the planned completion date (or 3 months after the approval when none was given), then every 3 months; 18 months after the approval it is marked complete by itself.
 
 ## Records
 

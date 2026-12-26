@@ -225,8 +225,10 @@ def test_two_records_merged_after_both_signed_are_one_approval(five):
     item, d = consent(five)
     for u in five[:3]:
         agenda.sign(d, approve=True, actor=u)
-    with system_access("t"):  # the login of the first is locked, as a merge asks
-        Person.objects.filter(pk=person(five[0]).pk).update(merged_into=person(five[1]))
+    one, other = person(five[0]), person(five[1])
+    five[0].is_active = False  # a merge asks for a locked login
+    five[0].save()
+    merges._do_merge(one.pk, other.pk, actor=five[2], request=None, how=merges.MergeHow.SECOND)
     agenda.sign(d, approve=True, actor=five[3])
     assert outcome(d) is None, "one director has not signed"
     t = agenda.tally(d)
