@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-ttei4c",
- "reviewed_commit": "fce688515105f35d0c58928ec555ac92769394dd",
- "reviewed_at": "2026-12-26 09:50 UTC",
+ "reviewed_commit": "7a77f261b27ed398955dd6aeea397837cbed98d9",
+ "reviewed_at": "2026-12-26 11:22 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -414,6 +414,47 @@
    "line": 435,
    "outcome": "catch-up",
    "issue": "#786"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "The \"Accept the difference\" button is offered for a charge that accept now always refuses",
+   "file": "operations/use_charges.py",
+   "line": 282,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "The invoice page still offers the fund, period and expense line of an invoice a send approved, and every change is refused",
+   "file": "operations/finance_views.py",
+   "line": 822,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "Entering a PostGrid bill holds the books' one lock while its file is virus-scanned and stored",
+   "file": "comms/postgrid_trueup.py",
+   "line": 296,
+   "outcome": "catch-up",
+   "issue": "#786"
+  },
+  {
+   "id": "SIR-804",
+   "severity": "low",
+   "title": "Automations still lists a price learned from a charge that was undone",
+   "file": "comms/mail_prices.py",
+   "line": 416,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-805",
+   "severity": "info",
+   "title": "The assistant's steps for PostGrid's monthly bill still say every difference needs an approval",
+   "file": "community/howto_files/3-board.txt",
+   "line": 139,
+   "outcome": "fixed"
   }
  ]
 }

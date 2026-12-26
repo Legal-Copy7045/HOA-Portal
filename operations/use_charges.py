@@ -278,7 +278,7 @@ def _look(line, st, names, bills: list[Bill], undone: set[int]) -> Waiting:
     if row.ready and part and row.cents < total:
         row.why = f"{part[0]} is part paid, so the portal can't lower it to what was charged."
     if row.ready and total != row.cents and (other := _twice(found.bills, bills)):
-        row.why = (
+        row.why = row.blocked = (
             f"{other.number} already holds a difference for these invoices. Once a board member "
             "voids it, this charge settles with its own."
         )
@@ -620,8 +620,7 @@ def accept(line, invoice_ids, *, actor, request=None) -> VendorCharge:
                 raise ChargeError("One of these invoices was paid or changed meanwhile.")
             if other := _held_already(line, bills):
                 raise ChargeError(
-                    f"{other.number} already holds a difference for these invoices. Choose it "
-                    "too, or void it first."
+                    f"{other.number} already holds a difference for these invoices. Void it first."
                 )
             return _settle(line, bills, basis={"person": actor}, actor=actor, request=request)
     except WorkflowError as exc:

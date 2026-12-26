@@ -136,7 +136,7 @@ words: postgrid invoice bill monthly estimate difference postage cost
 2. Choose [[Enter PostGrid's monthly bill]]. Upload the PDF to have it filled in, or type the first and last day on the bill and press [[Show its mailings]].
 3. Check which mailings are on it, type the bill's number and total, and press [[Enter the bill]].
 PostGrid may send several bills a month: enter each one. A mailing is only ever on one of them.
-A higher bill becomes one more invoice to approve. A lower one prepares an adjusting entry for another board member to approve.
+The page says what the difference becomes and whether somebody has to approve it.
 
 ### Combine mailings into one envelope
 for: mail.print

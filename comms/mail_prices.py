@@ -413,7 +413,9 @@ def recent() -> list[tuple]:
             f"PostGrid's price updated: {KEYS[r.key].lower()} {dollars(r.tenths)}",
             reverse("print_mail_choice"),
         )
-        for r in MailPrice.objects.filter(charge__isnull=False).order_by("-at", "-pk")[:3]
+        for r in MailPrice.objects.filter(
+            charge__isnull=False, charge__settlement__undone_by__isnull=True
+        ).order_by("-at", "-pk")[:3]
     ]
 
 

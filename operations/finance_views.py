@@ -819,7 +819,7 @@ def invoice_detail(request, pk):
             "fund_hint": _fund_hint(inv) if inv.state in ("draft", "pending_approval") else "",
             "can_books": policy.can(user, "invoice.enter")
             and inv.state in ("draft", "pending_approval")
-            and not inv.approvals.exists(),  # BUG-002
+            and not services.approval_given(inv),  # BUG-002
             "books_form": BooksDetailsForm(
                 initial={
                     "fund": inv.fund,
@@ -852,7 +852,7 @@ def invoice_detail(request, pk):
             "claim": claim,
             # D-EXPENSE-LINE: the approver may put it on another line first.
             "lines": expense_lines.choices()
-            if inv.state == "pending_approval" and not inv.approvals.exists()
+            if inv.state == "pending_approval" and not services.approval_given(inv)
             else [],
             "line_changes": expense_lines.changes(invoice=inv),
             "can_attach": policy.can(user, "invoice.enter") and inv.state not in ("paid", "void"),
