@@ -129,7 +129,7 @@ def hold_for_board_digest(
     with system_access("board digest hold"):
         for user, _mode in modes.values():
             line = {"user": user, "subject": title[:200], "link": link[:500]}
-            if not _said_before("digest", [user.pk], title, link, body):
+            if not _said_before("digest", user.pk, title, link, body):
                 BoardDigestItem.objects.create(area=(area or "Other")[:60], **line)
     return set(modes)
 
@@ -137,17 +137,20 @@ def hold_for_board_digest(
 SAME_NOTICE = datetime.timedelta(hours=36)  # a notice tried again, also the next morning
 
 
-def _said_before(how: str, who, subject: str, link: str, body: str) -> bool:
+def _said_before(
+    how: str, who: int | str, subject: str, link: str, body: str, about: str = ""
+) -> bool:
     """A notice tried again whose digest line ("digest") or phone notification ("push")
     went with an earlier try (#592); the first try is noted here, because a sent digest
     keeps no lines. By its words too: two turns of one activity are two notices."""
     from django.core.cache import cache
 
-    from core.email import may_be_again
+    from core.email import may_be_again, said_about
 
     if not may_be_again():
         return False
-    said = "\n".join([subject, link, body, *sorted(str(w) for w in who)])
+    # What it is about, too: the next round of one request can say the same words.
+    said = "\n".join([about or said_about(), subject, link, body, str(who)])
     key = f"notice-said:{how}:{hashlib.sha256(said.encode()).hexdigest()}"
     return not cache.add(key, 1, timeout=int(SAME_NOTICE.total_seconds()))
 
@@ -232,10 +235,11 @@ def send_update(
 
     # Board and staff mail has its own digest and urgency rules (D133), checked
     # above: a weekly summary of updates never delays it.
+    record = ":".join(str(x) for x in about) if about else ""
     digest = {} if board or time_bound else _wants_digest(emails)
     for user in digest.values():
         line = {"user": user, "subject": subject[:200], "link": link[:500]}
-        if not _said_before("digest", [user.pk], subject, link, body):
+        if not _said_before("digest", user.pk, subject, link, body, record):
             DigestItem.objects.create(**line)
     now = [e for e in sorted(emails) if e not in digest]
 
@@ -264,8 +268,10 @@ def send_update(
                     send_mail(subject, body, None, [email], fail_silently=True)
 
     transaction.on_commit(go)
-    if not _said_before("push", now, subject, link, body):
-        _push(now, subject=subject, link=link)
+    # Each person by themselves: who is told can differ between two tries.
+    new = [e for e in now if not _said_before("push", e, subject, link, body, record)]
+    if new:
+        _push(new, subject=subject, link=link)
 
 
 def wants_weekly_digest(user) -> bool:

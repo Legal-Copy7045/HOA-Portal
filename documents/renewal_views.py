@@ -539,7 +539,10 @@ def policy_new(request):
         # finds the policy it made (#616). Other values are another policy.
         pressed = f"policy-form:{request.user.pk}:{request.POST.get('run_key', '')[:64]}"
         said = sorted((k, v) for k, v in request.POST.lists() if k != "csrfmiddlewaretoken")
-        said += sorted((k, f.name, f.size) for k, f in request.FILES.items())
+        for name, sent in sorted(request.FILES.items()):
+            inside = hashlib.sha256(b"".join(sent.chunks())).hexdigest()
+            sent.seek(0)
+            said.append((name, sent.name, inside))
         values = hashlib.sha256(repr(said).encode()).hexdigest()
         try:
             with transaction.atomic(), add_document.saving(reading):

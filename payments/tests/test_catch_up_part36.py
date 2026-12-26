@@ -488,6 +488,11 @@ def test_the_same_difference_checked_again_that_day_opens_no_new_item(w, monkeyp
     monkeypatch.setattr(sync, "PAYMENT_TYPES", types)
     sync.reconcile(now=at[3])  # and back
     assert len(_alerts(AlertKind.RECONCILIATION)) == 2
+    # Another difference beside it: the open item is still the one to look at.
+    more = [{"code": "payout_does_not_add_up", "id": "po_another"}]
+    monkeypatch.setattr(sync, "check_payouts_against_bank", lambda payouts: more)
+    sync.reconcile(now=at[3] + datetime.timedelta(minutes=1))
+    assert len(_alerts(AlertKind.RECONCILIATION)) == 2
 
 
 def test_a_proposal_whose_difference_went_away_can_still_be_answered(client, w, monkeypatch):

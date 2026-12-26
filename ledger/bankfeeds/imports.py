@@ -527,7 +527,7 @@ def parse_pdf_reading(result: dict) -> dict:
 # --- Preview -----------------------------------------------------------------------------
 
 
-def _repeats(conn, lines) -> list[tuple[int | None, str]]:
+def _repeats(conn, lines, taken=()) -> list[tuple[int | None, str]]:
     """For each line, the line already in the account it repeats and how
     ("same", "possible" or "") (D123, owner 2026-11-29).
 
@@ -552,7 +552,7 @@ def _repeats(conn, lines) -> list[tuple[int | None, str]]:
         by_text[(day, cents, (text or "").casefold(), check or "")].append(pk)
         if source in (BankTransactionSource.SIMPLEFIN, BankTransactionSource.STRIPE_FA):
             by_feed[(day, cents)].append(pk)
-    taken: set[int] = set()
+    taken = set(taken)  # lines in the account already spoken for
 
     def take(pool):
         while pool:
@@ -671,7 +671,11 @@ def recheck_closed_months(imp: StatementImport) -> int:
             # they repeat (#592).
             back = {x.pk for x in reopened if not x.include and x.duplicate_of_id is None}
             every = sorted(imp.lines.all(), key=lambda x: x.pk not in back)
-            found = {x.pk: r for x, r in zip(every, _repeats(imp.connection, every), strict=True)}
+            # A line already marked keeps the one it repeats: no second line repeats it too.
+            marked = {x.duplicate_of_id for x in every if x.duplicate_of_id is not None}
+            every = [x for x in every if x.duplicate_of_id is None]
+            again = _repeats(imp.connection, every, taken=marked)
+            found = {x.pk: r for x, r in zip(every, again, strict=True)}
         for line in reopened:
             line.problem = ""
             if not line.include and line.duplicate_of_id is None:

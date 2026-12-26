@@ -81,6 +81,7 @@ _CHANGE_WORDS = re.compile(
     r"(?!(?: \w+){0,9} (?:offices?|business|company|headquarters|banks?|banking|accounts?"
     r"|credit union|lenders?|trust|deposits?|receipts?|receivables?"
     r"|payments?|pay|billing|bills?|invoices?|remittances?|remit|mail|mailing|checks?|ach|wires?"
+    r"|(?:direct )?debits?|standing orders?|auto ?pay"
     r"|address(?:es)?|processors?|shops?|stores?|firm|warehouse|studio|practice|premises"
     r"|location|lock ?box|p ?o box|suite)\b))"
 )

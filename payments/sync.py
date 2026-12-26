@@ -923,9 +923,10 @@ def reconcile(now=None) -> StripeReconciliation | None:
     )
     if problems:
         key = f"reconcile-{timezone.localdate(now).isoformat()}"
-        # Settled earlier today and back since: a new item (#619). The day's job run again over
-        # the same difference is not.
-        if not told and PaymentAlert.objects.filter(key=key, resolved_at__isnull=False).exists():
+        # Settled earlier today and back since: a new item (#619), unless one of today's is
+        # still open. The day's job run again over the same difference is not new either.
+        today = PaymentAlert.objects.filter(key__startswith=key)
+        if not told and today.exists() and not today.filter(resolved_at__isnull=True).exists():
             key += f"-{run.pk}"
         _alert(
             AlertKind.RECONCILIATION,
