@@ -149,9 +149,9 @@ def test_steps_by_role(client, w):
     assert {"board_role", "board_items", "board_decisions"} <= set(board)
     tenant = _keys(w["tenant"])
     assert "notifications" in tenant and "home" not in tenant and "statements" not in tenant
-    # Staff without a home: no flow.
+    # Staff without a home: no flow (Getting started shows their first-month list instead).
     client.force_login(w["board2"])
-    assert client.get(FLOW).status_code == 403
+    assert client.get(FLOW).status_code == 404
 
 
 def test_a_sysadmin_gets_the_sysadmin_setup_checklist(client, w):

@@ -434,6 +434,24 @@ def _label(area: str, kind: str) -> str:
     return f"{area_words} · {kind.replace('_', ' ')}" if kind else area_words
 
 
+def _notice_ended(pk: int, held_at) -> bool:
+    from comms.models import CommunicationDecision, CommunicationDecisionKind
+
+    with system_access("held mail review: source"):
+        return CommunicationDecision.objects.filter(
+            communication_id=pk,
+            kind__in=[CommunicationDecisionKind.WITHDRAW, CommunicationDecisionKind.CANCEL],
+            decided_at__gt=held_at,
+        ).exists()
+
+
+def _mailing(pk: int):
+    from comms.models import Mailing
+
+    with system_access("held mail review: source"):
+        return Mailing.objects.filter(pk=pk).first()
+
+
 def _source_changed(source: str, held_at) -> str:
     """Words when the record a message is about changed after it was held
     (a notice withdrawn or canceled, a record gone or edited), else ""."""
@@ -444,25 +462,29 @@ def _source_changed(source: str, held_at) -> str:
     pk = int(pk)
     try:
         if area == "owner_comm":
-            from comms.models import CommunicationDecision, CommunicationDecisionKind
-
-            if CommunicationDecision.objects.filter(
-                communication_id=pk,
-                kind__in=[CommunicationDecisionKind.WITHDRAW, CommunicationDecisionKind.CANCEL],
-                decided_at__gt=held_at,
-            ).exists():
+            if _notice_ended(pk, held_at):
                 return "The notice it carries was withdrawn or canceled since."
+            from comms.models import Announcement
+
+            posted = Announcement.objects.filter(communication_id=pk)
+            if posted.exists() and not posted.current().exists():
+                return "The announcement was taken down or corrected since."
             return ""
         if area == "mailing":
             from comms import papermail
-            from comms.models import Mailing
 
-            mailing = Mailing.objects.filter(pk=pk).first()
+            mailing = _mailing(pk)
             if mailing is None:
                 return "Its mailing is gone."
             if papermail.closing_event(mailing) is not None:
                 return "Its mailing was marked as mailed or not sent since."
             return ""
+        if area == "announcement":
+            from comms.models import Announcement
+
+            if Announcement.objects.current().filter(pk=pk).exists():
+                return ""
+            return "The announcement was taken down or corrected since."
         from django.apps import apps
 
         from comms.testmail import ABOUT_ITEMS

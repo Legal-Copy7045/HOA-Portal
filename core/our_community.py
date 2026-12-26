@@ -273,6 +273,7 @@ def _news(user, on) -> dict | None:
 
     rows = list(
         Announcement.objects.for_user(user)
+        .current()
         .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
         .exclude(pk__in=hidden_ids(user))  # what they hid on the dashboard (review R-5)
         .order_by("-published_at", "-id")[:SHORT_LIMIT]

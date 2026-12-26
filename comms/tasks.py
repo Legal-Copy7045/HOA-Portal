@@ -35,6 +35,8 @@ def email_announcement(announcement_id: int) -> int:
     from core.scoping import system_access
 
     announcement = Announcement.objects.get(pk=announcement_id)
+    if not Announcement.objects.current().filter(pk=announcement_id).exists():
+        return 0  # taken down or corrected before the email went out
     link = settings.PORTAL_BASE_URL + reverse("announcement_detail", args=[announcement.pk])
     prefix = "URGENT: " if announcement.urgent else ""
     volunteer = ""
@@ -99,6 +101,8 @@ def email_committee_announcement(announcement_id: int) -> int:
 
     announcement = Announcement.objects.get(pk=announcement_id)
     if announcement.from_committee_id is None or announcement.emailed_count:
+        return 0
+    if not Announcement.objects.current().filter(pk=announcement_id).exists():
         return 0
     sent = social.email_announcement(announcement)
     Announcement.objects.filter(pk=announcement.pk).update(emailed_count=sent)

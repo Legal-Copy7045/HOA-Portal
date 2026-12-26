@@ -320,10 +320,12 @@ form.inline, form.inline-block { display: inline-flex; align-items: center; gap:
 .alert.passkey-ask { display: grid; grid-template-columns: auto 1fr auto; align-items: center; }
 .alert.passkey-ask[hidden] { display: none; }
 .alert.passkey-ask > .icon { align-self: start; margin-top: 3px; }
+.alert.info.one-line { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .75rem; padding-block: .3rem; margin-bottom: .75rem; }
+.alert.passkey-ask[data-one-line] { padding-block: .3rem; margin-bottom: .75rem; }
 .passkey-ask-title, .passkey-ask-sub { display: block; }
 .passkey-ask .narrow-only { display: none; }
 .passkey-ask-actions { display: flex; align-items: center; gap: .75rem; }
-@container passkey-ask (max-width: 33rem) { .alert.passkey-ask { grid-template-columns: auto 1fr; } .passkey-ask-actions { grid-column: 2; justify-content: flex-end; } .passkey-ask .wide-only { display: none; } .passkey-ask .narrow-only { display: inline; } }
+@container passkey-ask (max-width: 33rem) { .alert.passkey-ask { grid-template-columns: auto 1fr; } .passkey-ask-actions { grid-column: 2; justify-content: flex-end; } .passkey-ask .wide-only { display: none; } .passkey-ask .narrow-only { display: inline; } .alert.passkey-ask[data-one-line] { grid-template-columns: auto 1fr auto; } [data-one-line] .passkey-ask-actions { grid-column: 3; } }
 
 /* ---------- Tables ---------- */
 .table-wrap, .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -3476,6 +3478,11 @@ td .status, td .badge { align-self: flex-start; }
 .period-summary { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 /* 0.96: on a phone every link in the strip is a 44 px tap target (0.91.0 walk: 32 px on the hubs, Finance, Voting, Resolutions). */
 @media (max-width: 820px) { .waiting-strip-list a, .waiting-strip-list a.tap { min-height: 44px; } }
+/* Issue 695: on a phone the strip is only the lines themselves, so the page's title stays in the first screen; the words after a line are on the page it opens. */
+@media (max-width: 820px) { .waiting-strip .waiting-detail { display: none; } }
+/* Finance overview: every page of the group in short columns. */
+.find-page ul { columns: 13rem; }
+.find-page li { break-inside: avoid; }
 
 /* The chair's and members' live meeting (0.90.0, D195): agenda | the item and
    the vote | who's here and progress; one column on a phone. */

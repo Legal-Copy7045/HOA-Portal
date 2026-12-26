@@ -6,10 +6,20 @@ for: announcement.publish
 page: announcements?manage=1
 feature: announcements
 words: announcement news email owners publish post tell everyone message
-1. Open [[Announcements]] (under Publish & decide) and write the title and the text.
+1. Open [[Announcements]] (under Publish & decide), open [[Publish an announcement]] and write the title and the text.
 2. Choose who it is for. Check [[Also mail this to paper homes]] if owners who chose mail need a letter.
 3. With that checked, [[Preview the letter (PDF)]] shows it as it will be mailed.
-4. Choose [[Publish]].
+4. Choose [[Publish]]. If it is also mailed, its page under Owner notices says whether it needs an approval first.
+
+### Correct or take down an announcement
+for: announcement.publish
+page: announcements?manage=1
+feature: announcements
+words: correct fix edit change wrong mistake delete remove announcement take down put back
+1. Open [[Announcements]] (under Publish & decide) and open the announcement.
+2. For a mistake, choose [[Post a correction]], change the text and choose [[Post the correction]]. Owners get it as a new announcement, and the old one links to it. A correction isn't mailed on paper: to mail it too, publish a new announcement with [[Also mail this to paper homes]].
+3. To hide it from owners, choose [[Take down]]. The board still sees it, and [[Put it back]] shows it again.
+Emails that already went out can't be taken back.
 
 ### Send an urgent text message
 for: sms.send_urgent
@@ -437,7 +447,7 @@ A few features, such as the AI helper, wait for a second board member. Some need
 ### Change who has to approve something
 for: approval_rules.view
 page: approval_rules
-words: approval rules two people second approval threshold waiting period one board member
+words: change approving rule approval rules two people second approval threshold waiting period one board member
 1. Open [[Approval rules]] from Settings. A sysadmin finds it under Server.
 2. Find the action and choose who approves it, any waiting time and any amount.
 3. Save it. A stricter rule applies at once. A looser one waits out a notice during which any board member can cancel it.
@@ -599,3 +609,29 @@ words: failed did not finish run again retry recover job error stopped statement
 4. If you took care of it another way, choose [[Dealt with]].
 After a restore from a backup, first check what was sent after that backup: the portal no longer knows of it and would send it again.
 The portal tries again by itself first, so most of the time you never see anything.
+
+### Start in a new board office or as an ARC reviewer
+for: agenda.decide, arc.decide
+page: getting_started
+words: new first steps month begin begins started office president treasurer secretary reviewer member what to do first duties role
+1. Open [[Getting started]] from Help.
+2. Work through the list for your office at the top. Each line opens its page. Choose Done when you have done it.
+If you hold two offices, you see both lists.
+
+### Undo something you approved by mistake
+for: agenda.decide
+page: decisions
+words: undo mistake approved wrong accident reverse take back decision vote
+1. Open the page of what you approved, from [[Decisions waiting for you]] or its own list.
+2. If it still waits for another board member, tell them, so they can decline it.
+3. If it is already decided, the record stays. Enter the correction as a new decision: cancel the invoice, reverse the entry or put a new motion on the board agenda.
+Nothing the board decided is ever deleted. The correction is kept beside it.
+
+### Leave the board, or have someone cover while you are away
+for: seat.manage
+page: people
+words: resign step down leave quit away vacation cover backup absent stand in substitute
+1. There is no away setting. Tell the board your dates, and decide what is waiting for you before you go.
+2. Any board member can take most tasks for you. Nobody can vote for you.
+3. To resign, tell the board in writing. Another board member opens [[People]] (under Association), opens you and chooses [[End seat]].
+Keep at least two board members who can sign in and two bank signers.

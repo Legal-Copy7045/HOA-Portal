@@ -1,0 +1,145 @@
+{
+ "branch": "claude/project-thread-2l9ow6",
+ "reviewed_commit": "3b3a720fab9d8cd77b550f023713b549bfb1757c",
+ "reviewed_at": "2026-12-25 05:52 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A committee member gets 403 pressing \"Agree with these conditions\" on a request referred to the board meeting",
+   "file": "arc/services.py",
+   "line": 2237,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "One press agrees \"word for word\" to conditions the page cuts at 160 characters",
+   "file": "templates/arc/_decision_panel.html",
+   "line": 13,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Taking down or correcting a mailed announcement leaves its paper letters waiting to be sent, and nothing says so",
+   "file": "comms/services.py",
+   "line": 104,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Hiding the first-month line once hides it for every later office",
+   "file": "community/first_month.py",
+   "line": 374,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The new catalogue file is not mapped for the persona guard, so the full suite fails",
+   "file": "regression/catalogue/board_first_month_1225.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Taking a correction down leaves the wrong original readable with no notice, and later corrections are never linked from it",
+   "file": "comms/views.py",
+   "line": 383,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A correction to a committee's announcement drops the committee and its event",
+   "file": "comms/services.py",
+   "line": 83,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Take down does not stop, or mention, the copies still waiting to go out",
+   "file": "comms/views.py",
+   "line": 421,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Post all in a month that has not ended says nobody owes a late fee \"any more\" and there is nothing more to do",
+   "file": "ledger/books/views.py",
+   "line": 323,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The \"paid since, or on a payment plan\" note is also shown for other causes",
+   "file": "ledger/books/close.py",
+   "line": 728,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The no-plans warning tells appeal voters to choose an outcome the appeal form does not have",
+   "file": "templates/arc/_vote_form.html",
+   "line": 3,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The ARC first-month list states two reviewers must agree, whatever the board's setting is",
+   "file": "community/first_month.py",
+   "line": 238,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Pages still say \"overdue first\" after decisions due within a week were put ahead of overdue items",
+   "file": "core/my_items.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The short backup prompt is timed from when the login was created, not from when the question first shows",
+   "file": "accounts/passkey_nudge.py",
+   "line": 101,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "info",
+   "title": "The permit decision form lost the \"Choose an outcome first\" message in its view",
+   "file": "arc/views.py",
+   "line": 1041,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  }
+ ]
+}

@@ -2,8 +2,8 @@
 {% load portal %}
 {% block title %}My items · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>My items</h1><p class="subtitle">Everything that needs you, overdue first. Each item opens the page where you take the step.</p></div>
-    {% quick_actions %}</div>
+  <div class="page-head"><div><h1>My items</h1><p class="subtitle">Everything that needs you: decisions due this week, then overdue items first. Each item opens the page where you take the step.</p></div>
+    {% if to_decide %}<div class="actions"><a class="btn" href="{% url 'decisions' %}" data-testid="my-items-decisions">{% icon "check" %} Decisions waiting for you ({{ to_decide }})</a></div>{% endif %}{% quick_actions %}</div>
   {# WD-BOARD-009 (0.68.0): "fewer than two people can act" is on the board dashboard's Association health card, not here. #}
   {# One line of jump links instead of a tile per group (WT-011). #}
   {# Ordered by part for someone with a home and board work (WT-003). #}

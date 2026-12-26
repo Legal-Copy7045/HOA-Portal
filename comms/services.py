@@ -64,6 +64,86 @@ def publish_announcement(
     return announcement
 
 
+def correct_announcement(
+    announcement: Announcement, *, title: str, body: str, actor, request=None
+) -> Announcement:
+    """Post a correction: a new announcement for the same people, which the old one links to.
+    The old one keeps its words, is marked corrected and leaves the dashboards."""
+    from comms.models import AnnouncementChange
+
+    require(actor, "announcement.publish")
+    if announcement.audience not in (Audience.MEMBERS, Audience.BOARD):
+        raise CommsError("Only announcements to all owners or to the board can be corrected here.")
+    if announcement.from_committee_id is not None:
+        # Its replies go to the committee, which a new one from the board would lose.
+        raise CommsError("The committee announces its own event again. You can take this one down.")
+    with transaction.atomic():
+        locked = Announcement.objects.select_for_update().get(pk=announcement.pk)
+        if not Announcement.objects.uncorrected().filter(pk=locked.pk).exists():
+            raise CommsError("This announcement already has a correction. Correct that one.")
+        correction = publish_announcement(
+            title=title,
+            body=body,
+            audience=locked.audience,
+            urgent=locked.urgent,
+            expires_at=locked.expires_at if not locked.expired() else None,
+            volunteer_activity=locked.volunteer_activity,
+            actor=actor,
+            request=request,
+        )
+        AnnouncementChange.objects.create(announcement=locked, correction=correction, by=actor)
+        record_event(
+            "announcement.corrected",
+            actor=actor,
+            request=request,
+            target=locked,
+            metadata={"correction_id": correction.pk},
+        )
+    return correction
+
+
+def set_taken_down(announcement: Announcement, *, down: bool, actor, request=None) -> bool:
+    """Take an announcement down, or put it back: owners stop or start seeing it, the board
+    always does. Returns False when it already is that way."""
+    from comms.models import AnnouncementChange
+
+    require(actor, "announcement.publish")
+    with transaction.atomic():
+        locked = Announcement.objects.select_for_update().get(pk=announcement.pk)
+        last = (
+            AnnouncementChange.objects.filter(announcement=locked, correction__isnull=True)
+            .order_by("-at", "-id")
+            .first()
+        )
+        if bool(last and last.taken_down) == down:
+            return False
+        AnnouncementChange.objects.create(announcement=locked, taken_down=down, by=actor)
+        record_event(
+            "announcement.taken_down" if down else "announcement.put_back",
+            actor=actor,
+            request=request,
+            target=locked,
+            metadata={"audience": locked.audience},
+        )
+    return True
+
+
+def shown_again(announcement: Announcement) -> bool:
+    """Whether taking this correction down brought an earlier announcement back to owners'
+    dashboards: the one it corrected, or the first of a chain of corrections."""
+    from comms.models import AnnouncementChange
+
+    pk = announcement.pk
+    while pk := (
+        AnnouncementChange.objects.filter(correction_id=pk)
+        .values_list("announcement_id", flat=True)
+        .first()
+    ):
+        if Announcement.objects.current().filter(pk=pk).exists():
+            return True
+    return False
+
+
 STATEMENT_KIND = "statement"  # comms CommunicationKind
 
 
@@ -371,8 +451,10 @@ def dashboard_news(user, *, limit: int = DASHBOARD_NEWS, members_only: bool = Fa
 
     from comms.models import Audience
 
-    news = Announcement.objects.for_user(user).filter(
-        Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
+    news = (
+        Announcement.objects.for_user(user)
+        .current()
+        .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
     )
     if members_only:
         news = news.filter(audience=Audience.MEMBERS)

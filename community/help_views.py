@@ -12,7 +12,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
-from community import checklist, clarity
+from community import checklist, clarity, first_month
 from community import help as helpdocs
 from community.terms import term_text
 from core import features, policy, weather
@@ -57,6 +57,7 @@ def help_index(request):
             "guides": _guides_for(request.user),
             "faq_on": features.enabled("faq", request),
             "checklist": checklist.for_user(request.user, request),
+            "first_month": first_month.lists(request.user, request),
             "clarity_on": bool(clarity.active_project_id()),
             "clarity_wording": clarity.masking() == clarity.WORDING,
             "assistant_ready": _assistant_ready(request),
@@ -218,7 +219,8 @@ def getting_started(request):
             raise PermissionDenied from exc
         return redirect(target or reverse("getting_started"))
     found = checklist.for_user(request.user, request)
-    if found is None:
+    first = first_month.lists(request.user, request)
+    if found is None and not first_month.offices(request.user):
         raise Http404
     from documents.models import Category, Document
 
@@ -232,6 +234,7 @@ def getting_started(request):
         "community/getting_started.html",
         {
             "checklist": found,
+            "first_month": first,
             "welcome_letter": _own_welcome_letter(request.user),
             "documents": docs,
             "on_dashboard": checklist.for_dashboard(request.user, request) is not None,
@@ -454,6 +457,36 @@ def getting_started_go(request, key):
     elif step.action == "open_board":
         checklist.act(request.user, "open_board", request)
     return redirect(checklist.with_next(target, back))
+
+
+@login_required
+def howto(request, key):
+    """One how-to's steps, word for word, with the button to its page: what Search opens. Only
+    for someone who may take the task; anything else is not found."""
+    from community import howtos
+
+    policy.require(request.user, "help.view")
+    found = howtos.get(key)
+    if found is None or key not in howtos.keys_for(request.user, request, board_view=True):
+        raise Http404
+    where = found.where
+    if found.side == "board":
+        where = howtos.board_side_name(request.user)
+    label, url = howtos.button(found)
+    return render(
+        request,
+        "community/howto.html",
+        {
+            "howto": found,
+            "where": where if howtos.has_two_sides(request.user) else "",
+            "blocks": [
+                (kind, [howtos.marked(line) for line in lines])
+                for kind, lines in howtos.split(found.body)
+            ],
+            "button_label": label,
+            "button_url": url,
+        },
+    )
 
 
 # --- Illustrated guides (owner 2026-12-12: "Portal Help, by role, printable") ---------------

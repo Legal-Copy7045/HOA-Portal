@@ -1332,7 +1332,7 @@ FUNCTIONS += (
         "help.getting_started",
         "Help",
         "Getting started steps per role; help switched off",
-        ("owner_help.yaml",),
+        ("owner_help.yaml", "board_first_month_1225.yaml"),
         ALL,
     ),
     F(

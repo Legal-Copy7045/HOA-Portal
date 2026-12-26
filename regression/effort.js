@@ -137,7 +137,7 @@ const TASKS = {
     const n = Math.min(2, await rows.count());
     if (!n) return SKIP + 'no invoice is waiting for this board member in the demo data';
     for (let i = 0; i < n; i += 1) await t.click(approve(rows.nth(i)), false);
-    await t.click(page.getByRole('button', { name: 'Submit my decisions' }));
+    await t.click(page.getByRole('button', { name: 'Check my decisions' }));
     // The review's one button (0.60.0 UI): "Record my decisions" when nothing chosen needs
     // a fresh check (or it is still fresh), else "Confirm with your ... and record", which
     // asks for the code and then records the kept submission by itself (D168,

@@ -30,7 +30,7 @@ class AnnouncementForm(forms.Form):
     also_mail = forms.BooleanField(
         label="Also mail this to paper homes",
         required=False,
-        help_text="A board member other than you approves it first; then it is published and "
+        help_text="The board approves it first; then it is published and "
         "owners who get paper letters are mailed the same text.",
     )
     # D-PRELAUNCH (owner 2026-12-18): while the pre-launch message hold is
@@ -237,12 +237,14 @@ def announcements(request):
                 except services.CommsError as exc:
                     form.add_error(None, str(exc))
                 else:
+                    from comms import owner_comms
+
                     messages.success(
                         request,
                         "Drafted as a pre-launch send. Two board members other than you approve "
                         "it, each with a fresh check; nothing goes out before that."
                         if prelaunch
-                        else "Drafted. A board member other than you approves it; then it is "
+                        else f"Drafted. {owner_comms.approvers_line()}; then it is "
                         "published and mailed to the homes that get paper.",
                     )
                     return redirect("owner_communication", pk=comm.pk)
@@ -351,13 +353,95 @@ def _send_text(request, announcement, text: str) -> None:
 def announcement_detail(request, pk):
     announcement = get_object_or_404(Announcement.objects.for_user(request.user), pk=pk)
     services.mark_read(announcement, request.user)
+    return _announcement_page(request, announcement)
+
+
+class CorrectionForm(forms.Form):
+    title = forms.CharField(max_length=200)
+    body = forms.CharField(label="Message", widget=forms.Textarea(attrs={"rows": 8}))
+
+
+def _announcement_page(request, announcement, form=None):
     from core import features
 
+    readable = Announcement.objects.for_user(request.user)
+    can_change = policy.can(request.user, "announcement.publish")
+    # Read past a correction that was itself taken down and corrected.
+    corrected = (
+        Announcement.objects.all()._noted().standing_correction(announcement.corrected_by)
+        if announcement.corrected_by
+        else None
+    )
+    can_correct = can_change and corrected is None and announcement.from_committee_id is None
+    if can_correct and form is None:
+        title = announcement.title
+        if not title.startswith("Correction: "):
+            title = f"Correction: {title}"[:200]
+        form = CorrectionForm(initial={"title": title, "body": announcement.body})
     return render(
         request,
         "comms/announcement_detail.html",
-        {"a": announcement, "volunteer_on": features.enabled("volunteering", request)},
+        {
+            "a": announcement,
+            "volunteer_on": features.enabled("volunteering", request),
+            "can_change": can_change,
+            "form": form if can_correct else None,
+            "correction": corrected,
+            "corrects": readable.filter(corrected_by=announcement.pk).first(),
+        },
     )
+
+
+# An announcement also mailed goes out as an owner notice, which has its own emails and letters.
+STILL_GOING = (
+    "Its emails not sent yet still go out, and so do its letters waiting on Paper mail unless you "
+    "cancel them there."
+)
+
+
+@login_required
+@require_POST
+def announcement_correct(request, pk):
+    """Post a correction to a published announcement (issue 698)."""
+    announcement = get_object_or_404(Announcement.objects.for_user(request.user), pk=pk)
+    policy.require(request.user, "announcement.publish")
+    form = CorrectionForm(request.POST)
+    if form.is_valid():
+        try:
+            correction = services.correct_announcement(
+                announcement, actor=request.user, request=request, **form.cleaned_data
+            )
+        except services.CommsError as exc:
+            form.add_error(None, str(exc))
+        else:
+            words = "Correction posted. Members are being emailed a link; the old one says so."
+            if announcement.communication_id:
+                words += f" {STILL_GOING}"
+            messages.success(request, words)
+            return redirect("announcement_detail", pk=correction.pk)
+    return _announcement_page(request, announcement, form)
+
+
+@login_required
+@require_POST
+def announcement_take_down(request, pk):
+    """Take an announcement down, or put it back (issue 698)."""
+    announcement = get_object_or_404(Announcement.objects.for_user(request.user), pk=pk)
+    policy.require(request.user, "announcement.publish")
+    down = request.POST.get("action") != "put_back"
+    services.set_taken_down(announcement, down=down, actor=request.user, request=request)
+    if down:
+        words = "Taken down. Owners no longer see it; the board still does."
+        words += " Emails already sent can't be taken back."
+        if announcement.communication_id:
+            words += f" {STILL_GOING}"
+        if services.shown_again(announcement):
+            words += " The announcement it corrected is shown again: take that one down too if it "
+            words += "is wrong."
+    else:
+        words = "Put back. Owners see it again."
+    messages.success(request, words)
+    return redirect("announcement_detail", pk=announcement.pk)
 
 
 @login_required

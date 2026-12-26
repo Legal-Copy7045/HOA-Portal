@@ -5750,3 +5750,13 @@ From the messages check and the rest review of 0.183.0. Points 1 to 3 of #689 ar
 11. **A request waiting for a board meeting** keeps its review clock. The agenda item now says the date it would be approved by itself. *Not chosen*: stopping the clock, which would change the Declaration's time limit.
 12. **After 0.184.0** (#725): a line typed into the emergency sheet while the server's keys are being replaced is no longer lost: the check after the restart finds it and the old keys go back, so the replacement runs again. The daily matcher leaves a top-up that waits for a person alone. The rest of #725 and #643 stay as they are: each needs several unlikely things at once, or changes a shown figure only.
 13. **Committee announcements** reach owners who chose email and have no sign-in, with the whole text, as the association's own do: email never needs a login (owner, 2026-12-17).
+
+## D-FIRST-MONTH. A new board member's or reviewer's first month (2026-12-25; #692, #693, #694, #695, #697, #698, #700)
+
+Tried on 0.183.0 as a new president, treasurer, secretary, board member and ARC reviewer.
+
+1. **First-month lists** (`community/first_month.py`): one per office held, on Getting started. The person ticks the steps off; a step whose page they can't open is left out. No permission follows from it.
+2. **Announcements** stay append-only. A correction is a new announcement the old one links to; taking one down is a record of its own (`AnnouncementChange`), and the board always sees it. A committee's announcement can be taken down, not corrected, because its replies go to the committee.
+3. **ARC votes**: the outcome starts empty, and one press votes the stored words of another reviewer's conditions. Reviewers see each other by name; the owner and the letters name nobody, as before.
+4. **Decisions due within a week** come before anything overdue: only this person's vote can settle them.
+5. **Decisions page**: choosing and recording are two pages with one button each. *Not chosen*: any new approval or confirmation.

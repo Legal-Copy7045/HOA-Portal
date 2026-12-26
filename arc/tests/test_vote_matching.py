@@ -4,10 +4,11 @@
 board, not the reviewers, for a vote (BUG-005)."""
 
 import pytest
+from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 
 from arc import services
-from arc.models import ArcState, Decision, DecisionVote
+from arc.models import ArcRequest, ArcState, Decision, DecisionVote
 from arc.tests.test_two_votes_send_back import _send_back, in_review, w  # noqa: F401
 from community import services as community
 from core.my_items import items_for
@@ -149,3 +150,111 @@ def test_a_referred_request_asks_the_board_and_keeps_the_reviewers(w):  # noqa: 
         actor=w["b1"],
     )
     assert not _vote_items(w["b1"], req) and _vote_items(w["b2"], req)
+
+
+# --- Nobody votes by accident, and matching conditions takes one press (issue 694) -----------
+
+
+def _post(client, req, who, **data):
+    client.force_login(who)
+    return client.post(
+        reverse("arc_decide", args=[req.pk, "decision"]), data, follow=True
+    ).content.decode()
+
+
+def test_the_vote_starts_on_nothing_and_an_empty_one_records_nothing(client, w):  # noqa: F811
+    req = in_review(w)
+    client.force_login(w["r1"])
+    page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert '<option value="" selected>Choose…</option>' in page
+    assert "Choose an outcome first. Nothing was recorded." in _post(client, req, w["r1"])
+    assert not DecisionVote.objects.filter(request=req).exists()
+
+
+def test_changing_a_vote_starts_on_the_vote_already_cast(client, w):  # noqa: F811
+    req = in_review(w)
+    _conditional(req, w["r1"], "Fence no taller than 4 ft")
+    client.force_login(w["r1"])
+    form = client.get(reverse("arc_detail", args=[req.pk])).context["decision_form"]
+    assert form.initial["outcome"] == ArcState.APPROVED_WITH_CONDITIONS
+    assert form.initial["conditions"] == "Fence no taller than 4 ft"
+
+
+def test_a_vote_changed_to_a_denial_never_starts_on_the_review_periods_section(client, w):  # noqa: F811
+    req = in_review(w)
+    _conditional(req, w["r1"], "Fence no taller than 4 ft")
+    assert DecisionVote.objects.get(request=req).citation
+    client.force_login(w["r1"])
+    page = client.get(reverse("arc_detail", args=[req.pk]))
+    for name in ("decision_form", "appeal_form"):
+        assert page.context[name].initial["citation"] == ""
+    services.decide(
+        req, outcome=ArcState.DENIED, reasons="Too tall.", citation="Decl. § 9.5", actor=w["r1"]
+    )
+    page = client.get(reverse("arc_detail", args=[req.pk]))
+    assert page.context["decision_form"].initial["citation"] == "Decl. § 9.5"
+    # Back to an approval: the denial's section doesn't go with it.
+    _post(client, req, w["r1"], outcome=ArcState.APPROVED, citation="Decl. § 9.5")
+    last = services.votes_now(req, REVIEW)[-1]
+    assert last.outcome == ArcState.APPROVED and last.citation != "Decl. § 9.5"
+
+
+def test_one_press_agrees_with_another_reviewers_conditions(client, w):  # noqa: F811
+    req = in_review(w)
+    _conditional(req, w["r1"], "Fence no taller than 4 ft")
+    client.force_login(w["r2"])
+    assert (
+        "Agree with these conditions"
+        in client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    )
+    vote = DecisionVote.objects.get(request=req)
+    _post(client, req, w["r2"], agree_with=vote.pk)
+    decision = req.decisions.get()
+    assert decision.conditions == "Fence no taller than 4 ft"
+    assert sorted(decision.agreed_by) == sorted([w["r1"].pk, w["r2"].pk])
+
+
+def test_a_vote_changed_since_cannot_be_agreed_with(client, w):  # noqa: F811
+    req = in_review(w)
+    _conditional(req, w["r1"], "Fence no taller than 4 ft")
+    old = DecisionVote.objects.get(request=req)
+    _conditional(req, w["r1"], "Fence no taller than 6 ft")
+    assert "That vote has changed" in _post(client, req, w["r2"], agree_with=old.pk)
+    assert not DecisionVote.objects.filter(request=req, voter=w["r2"]).exists()
+
+
+def test_a_vote_from_before_the_request_came_back_cannot_be_agreed_with(w):  # noqa: F811
+    req = in_review(w)
+    _conditional(req, w["r1"], "Fence no taller than 4 ft")
+    vote = DecisionVote.objects.get(request=req)
+    # Sent back and handed in again after this reviewer's request was read.
+    ArcRequest.objects.unscoped("t").filter(pk=req.pk).update(review_round=req.review_round + 1)
+    with pytest.raises(services.ArcError, match="That vote has changed"):
+        services.agree_with_vote(req, vote.pk, actor=w["r2"])
+    assert not DecisionVote.objects.filter(voter=w["r2"]).exists()
+
+
+def test_only_a_reviewer_who_may_decide_can_agree(client, w):  # noqa: F811
+    req = in_review(w)
+    _conditional(req, w["r1"], "Fence no taller than 4 ft")
+    vote = DecisionVote.objects.get(request=req)
+    owner = w["owner"]
+    with pytest.raises(PermissionDenied):
+        services.agree_with_vote(req, vote.pk, actor=owner)
+    with pytest.raises(services.ArcError):
+        services.agree_with_vote(req, vote.pk, actor=w["r1"])  # one's own vote
+    page = _post(client, req, owner, agree_with=vote.pk)
+    assert "Fence no taller" not in page and not req.decisions.exists()
+
+
+def test_different_outcomes_say_what_to_do(client, w):  # noqa: F811
+    req = in_review(w)
+    services.decide(req, outcome=ArcState.APPROVED, actor=w["r1"])
+    services.decide(req, outcome=ArcState.DENIED, reasons="No", citation="x", actor=w["r2"])
+    client.force_login(w["r1"])
+    page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert "You two chose different outcomes" in page
+    client.force_login(w["owner"])
+    assert (
+        "chose different" not in client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    )

@@ -423,7 +423,9 @@ MEMBER_READS = {
             # D173: the pre-launch message hold's page (read only).
             | {"mail_hold.view"}
             # D-GUIDES: the ARC reviewers' guide.
-            | {"guide.arc"},
+            | {"guide.arc"}
+            # The reviewer's first-month list on Getting started (issue 697).
+            | {"help.checklist"},
         ),
         (
             "sysadmin",

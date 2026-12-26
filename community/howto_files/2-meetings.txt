@@ -7,7 +7,8 @@ page: agenda_decisions
 words: approve approvals pending decisions second approval batch several at once waiting my items
 1. Open [[My items]] and choose [[Decisions waiting for you]].
 2. Choose approve, decline or skip for each item. Open any that need a closer look.
-3. Choose [[Submit my decisions]] and confirm it's you.
+3. Choose [[Check my decisions]]. Nothing is saved yet: read the summary.
+4. Choose [[Record my decisions for the board]] and confirm it's you.
 Your own matters never show here for you to decide. Another board member decides them.
 
 ### Put an item on the board agenda
@@ -26,7 +27,7 @@ feature: consents
 words: written consent unanimous without a meeting sign vote by email resolution between meetings approve
 1. Open [[Board agenda]] (under Publish & decide) and open the item, or add it with [[Add an item]].
 2. Check that it has a motion. [[Draft a motion]] or [[Draft a full resolution]] can word it for you when the AI is on.
-3. Choose [[Send for board approval]] and pick [[Written consent]].
+3. Choose [[Send for board approval]] and pick [[Decide by written consent (no meeting)]].
 4. Every serving board member opens the item and signs, or objects. The page counts how many have approved.
 It normally needs every board member. An objection, or a missing signature at the deadline, moves it to the next board meeting. Items that must be decided at an open meeting can't use written consent.
 
@@ -57,6 +58,22 @@ words: schedule meeting set date new board meeting executive session plan
 4. Check [[Draft the owners' notice now]] if owners must be told, and save.
 The page says who approves the notice before it goes out.
 
+### Cancel or move a board meeting
+for: meeting.manage
+page: calendar?manage=1
+words: cancel call off postpone reschedule move change date time meeting
+1. Open [[Calendar]] (under Publish & decide) and open the meeting.
+2. At its Meeting step, choose [[Cancel meeting]].
+3. To move it, cancel it and schedule it again on the new date, with its agenda items and a new notice.
+Owners who already had a notice aren't told by themselves. Post an announcement.
+
+### See how many days' notice a meeting needs
+for: meeting.manage
+page: calendar?manage=1
+words: days notice before meeting how many early owners deadline bylaws rule
+1. Open [[Calendar]] (under Publish & decide) and open the meeting. Its Notice step shows the last day to send the notice.
+2. The number of days is a setting: open [[Community settings]] and look under Meetings. It shows where the rule comes from.
+
 ### Hold the annual meeting from start to finish
 for: meeting.manage
 page: calendar?manage=1
@@ -65,7 +82,7 @@ covers: Schedule an owners' or committee meeting; Run a board election; Send the
 1. Open [[Calendar]] (under Publish & decide), open [[New meeting]] and save it with its type, date and how people attend.
 2. If board seats are up, start the election under [[Votes and surveys]], if the portal runs your elections.
 3. On the meeting's page, choose [[Draft the notice]] at its Notice step. The notice's page says who approves it, with [[Approve]].
-4. Add the items at its Agenda step, then choose [[Build packet]] at its Packet step.
+4. Add the items at its Agenda step, then choose [[Build board packet]] at its Packet step.
 5. After the meeting, choose [[Mark held]] at its Meeting step and upload the minutes at its Minutes step.
 6. Once the board has approved them, a board member chooses [[Mark minutes approved]].
 
@@ -100,8 +117,8 @@ for: meeting.packet_build
 page: calendar?manage=1
 words: packet board pack agenda documents pdf zip owner packet
 1. Open [[Calendar]] (under Publish & decide) and open the meeting.
-2. At its Packet step, choose [[Build packet]].
-3. Check the option to publish an owner packet too, if owners should see one. It leaves out private items.
+2. At its Packet step, choose [[Build board packet]].
+3. Check the option to publish an owner packet too, or choose [[Build owner packet]], if owners should see one. It leaves out private items.
 
 ### Run a live board meeting
 for: meeting.check_in
@@ -121,6 +138,15 @@ words: minutes approve publish draft minutes secretary previous meeting edit upl
 2. After a live meeting, choose [[Review and publish the minutes]] at its Meeting step. Read and edit the draft the portal wrote.
 3. Then choose [[Approve now]] so each member approves on their own device, or [[Approve at the next meeting]], and press [[Send to the board for approval]]. The person who ended the meeting does this. The approved minutes are filed in Documents and sent to owners.
 4. For any other meeting, choose [[Mark held]] at its Meeting step, then upload the minutes at its Minutes step. Once the board has approved them, a board member chooses [[Mark minutes approved]].
+
+### Correct minutes that are already published
+for: minutes.adopt
+page: calendar?manage=1&type=past
+words: correct fix mistake error wrong published approved minutes change new version
+1. Open the meeting from the [[Calendar]], under [[Past meetings]].
+2. At its Minutes step, open the minutes document and choose [[Publish a new version]] to add the corrected file.
+3. Go back to the meeting for the board to approve the corrected version. The earlier version is kept.
+If a bank had a certified copy, use [[Sign a corrected copy]] so that checking the old one says it was replaced.
 
 ### Get a certified copy of the minutes for a bank
 for: agenda.view

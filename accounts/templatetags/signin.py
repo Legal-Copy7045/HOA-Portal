@@ -201,6 +201,15 @@ def passkey_prompt(context) -> str:
 
 
 @register.simple_tag(takes_context=True)
+def backup_one_line(context) -> bool:
+    """Whether the backup question is down to its one line (after the first day)."""
+    from accounts import passkey_nudge
+
+    request = context.get("request")
+    return bool(request is not None and passkey_nudge.backup_reminded(request.user))
+
+
+@register.simple_tag(takes_context=True)
 def has_passkey(context) -> bool:
     """Whether the signed-in login already has a passkey (read only while the
     passkey question shows): it then says the passkey may be on another device."""

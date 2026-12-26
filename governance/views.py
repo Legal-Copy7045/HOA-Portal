@@ -578,9 +578,11 @@ def meeting_action(request, pk, action):
         except (services.GovernanceError, PermissionDenied) as exc:
             messages.error(request, str(exc) or "You cannot draft this notice.")
             return redirect(workspace_url(meeting, "notice"))
+        from comms import owner_comms
+
         messages.success(
             request,
-            "The notice is drafted. A board member other than you approves it; then the emails "
+            f"The notice is drafted. {owner_comms.approvers_line()}; then the emails "
             "go out and the paper letters are queued.",
         )
         return redirect("owner_communication", pk=comm.pk)

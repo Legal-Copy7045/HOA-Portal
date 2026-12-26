@@ -68,6 +68,7 @@ FEATURES: list[Feature] = [
             "help",
             "help_topic",
             "help_text_save",
+            "howto",
             "welcome",
             "getting_started",
             "getting_started_flow",

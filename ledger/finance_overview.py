@@ -908,7 +908,10 @@ def build(request) -> dict:
         sec["fig_cols"] = n if n <= 4 else (4 if n % 4 == 0 else 3)
     for sec in sections:
         sec["waiting"] = sum(c["count"] for c in sec["cards"])
+    # "Find a page" (issue 695): each page once, by name.
+    found = {c["label"]: c for sec in sections for c in sec["cards"]}
     return {
+        "find_pages": [found[label] for label in sorted(found, key=str.lower)],
         "decide": decide_this_month(request, cards),
         "we_owe_shown": any(sec["title"] == WE_OWE for sec in sections),
         **fund,
