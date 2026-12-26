@@ -224,7 +224,11 @@ def _today(invite: int, remind: int) -> dict:
     def note(count: int, words: str) -> str:
         if count <= left:
             return words
-        why = "today's limit is reached" if left == today else "press it again for them"
+        why = (
+            "today's limit is reached"
+            if left == today
+            else "press it again for them, up to today's limit"
+        )
         return f"{words} The other {count - left} wait: {why}."
 
     return {
