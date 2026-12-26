@@ -353,7 +353,7 @@ words: tax 1120-h irs return 1099 accountant worksheet pennsylvania copy iris ac
 1. Open [[Tax worksheet]] from the Finance overview and pick the year.
 2. Check the tests at the top. Each figure is labeled with its line on Form 1120-H.
 3. Copy the figures to the form or send the PDF to your accountant. The portal files nothing.
-4. For the vendors' 1099s, work through the checklist on the same page in January. Each form goes to the vendor and to the IRS by January 31, and for Pennsylvania income of an individual, a partnership or a single-member LLC also to the PA Department of Revenue. In November, check that the association's IRS online filing (IRIS) access code works, because a new one can take weeks.
+4. For the vendors' 1099s, work through the checklist on the same page in January. Each form goes to the vendor and to the IRS by January 31, and for Pennsylvania income of an individual, a partnership or a single-member LLC also to the PA Department of Revenue. In November, check that the association's IRS online filing (IRIS) access code works, because a new one can take weeks. Before you first pay an individual or a single-member LLC from outside Pennsylvania, ask your tax preparer whether to withhold Pennsylvania income tax: it is optional below $5,000 a year.
 
 ### Handle the sale of a home from start to finish
 for: ownership.manage

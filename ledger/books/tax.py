@@ -908,7 +908,15 @@ def checklist_1099(year: int, *, today: datetime.date | None = None) -> list[dic
             "detail": "Overdue"
             if today > due
             else "For Pennsylvania income of individuals, partnerships and single-member LLCs, "
-            "with the PA Department of Revenue in myPATH; the IRS filing does not replace it",
+            "with the PA Department of Revenue in myPATH or by mail; the IRS filing does not "
+            "replace it",
+        },
+        {
+            "label": "Pennsylvania tax withheld from vendors who live outside Pennsylvania",
+            "done": None,
+            "detail": "For an individual or a single-member LLC owned by one, paid for work in "
+            "Pennsylvania; optional for a vendor paid less than $5,000 in the year. Ask your tax "
+            "preparer before the first payment",
         },
         {
             "label": "The association's IRS online filing (IRIS) access code works",
@@ -1110,8 +1118,9 @@ DEADLINES = [
         (1, 31),
         "PA Department of Revenue, Personal Income Tax Bulletin 2023-01",
         "File in myPATH a copy of each federal Form 1099-NEC and 1099-MISC for Pennsylvania income "
-        "of an individual, a partnership or a single-member LLC. The IRS filing does not "
-        "replace it. Confirm with your tax preparer.",
+        "of an individual, a partnership or a single-member LLC, or mail it to PO Box 280412, "
+        "Harrisburg, PA 17128-0412. The IRS filing does not replace it. Confirm with your tax "
+        "preparer.",
     ),
     (
         "IRS online filing (IRIS) access code for the Forms 1099",
