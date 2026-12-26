@@ -381,7 +381,8 @@ def signoff_detail(request, pk):
             "signer_name": request.POST.get("signer_name", ""),
         }
         seen = request.POST.get("round", "")
-        seen_round = int(seen) if seen.isdecimal() and len(seen) < 6 else None
+        # A page from before it carried its round shows the project as first asked about.
+        seen_round = int(seen) if seen.isdecimal() and len(seen) < 6 else 1
         try:
             signoffs.respond(
                 signoff,
@@ -396,7 +397,7 @@ def signoff_detail(request, pk):
             error = str(exc)
             if isinstance(exc, signoffs.ProjectChanged):
                 posted["position"] = ""  # chosen for the project as it was
-            elif seen_round is not None:
+            else:
                 shown_round = seen_round  # still the page they looked at
         else:
             messages.success(

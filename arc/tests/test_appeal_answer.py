@@ -15,11 +15,14 @@ from core.policy import SYSTEM
 pytestmark = pytest.mark.django_db
 
 w = test_arc.w
+CITED = "Declaration Article VI"
 
 
 def _decided_appeal(w, outcome, **extra):
     req = test_arc.submitted(w)
-    services.decide(req, outcome=ArcState.DENIED, reasons="Too tall", actor=w["reviewer"])
+    services.decide(
+        req, outcome=ArcState.DENIED, reasons="Too tall", citation=CITED, actor=w["reviewer"]
+    )
     req.refresh_from_db()
     services.ARC.apply(req, "appeal", actor=w["owner"], note="We will move it back")
     req.refresh_from_db()
@@ -32,7 +35,7 @@ def _decided_appeal(w, outcome, **extra):
 @pytest.mark.parametrize(
     ("outcome", "extra", "label"),
     [
-        (ArcState.DENIED, {"reasons": "Still too tall"}, "Appeal denied"),
+        (ArcState.DENIED, {"reasons": "Still too tall", "citation": CITED}, "Appeal denied"),
         (ArcState.APPROVED, {"reasons": "Like others nearby"}, "Appeal approved"),
         (
             ArcState.APPROVED_WITH_CONDITIONS,
@@ -57,7 +60,9 @@ def test_a_due_date_shows_only_until_the_decision(client, w):
     client.force_login(w["owner"])
     page = reverse("arc_detail", args=[req.pk])
     assert req.review_due_on and "Decision due" in client.get(page).content.decode()
-    services.decide(req, outcome=ArcState.DENIED, reasons="Too tall", actor=w["reviewer"])
+    services.decide(
+        req, outcome=ArcState.DENIED, reasons="Too tall", citation=CITED, actor=w["reviewer"]
+    )
     assert "Decision due" not in client.get(page).content.decode()
 
 
@@ -71,7 +76,7 @@ def test_the_kinds_and_places_errors_are_read_out_with_their_group(client, w):
 
 
 def test_a_former_owner_reads_the_answer_and_the_file_has_no_past_due_date(client, w):
-    req = _decided_appeal(w, ArcState.DENIED, reasons="Still too tall")
+    req = _decided_appeal(w, ArcState.DENIED, reasons="Still too tall", citation=CITED)
     client.force_login(w["board"])
     rows = client.get(reverse("arc_list") + "?show=all&export=csv").content.decode()
     (row,) = [line for line in rows.splitlines() if f"ARC-{req.pk}," in line]

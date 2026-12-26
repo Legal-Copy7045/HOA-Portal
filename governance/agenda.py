@@ -2301,7 +2301,8 @@ def consent_to_meeting(item, *, actor, request=None) -> AgendaItem:
                 "Every signature this written consent needs can still come: wait for it or "
                 "its deadline."
             )
-        _close(decision, DecisionOutcome.LAPSED, "unreachable", actor, request)
+        how = "unreachable" if unreachable_signers(decision) else "too_few_left"
+        _close(decision, DecisionOutcome.LAPSED, how, actor, request)
     item.refresh_from_db()
     return item
 
@@ -2726,6 +2727,8 @@ def _why(decision, how) -> str:
             "a board member asked to sign can no longer sign "
             "(now their own matter, or off the board)"
         )
+    if how == "too_few_left":
+        return "too few of the directors first asked are left"
     if how == "objection" and decision.rule == MAJORITY:
         return "a majority of the board can no longer approve it"
     if how == "objection":

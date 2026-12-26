@@ -467,6 +467,14 @@ def _act_reach(request, action):
         messages.error(request, "Type the code we texted you.")
         return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#text-code")
     if action in ("next", "verify_text"):
+        if _another_number(request, now["text_pending"]):
+            messages.error(
+                request,
+                f"That code is for your number {sms.masked(now['text_pending'].number)}. For "
+                "another number, type it again, leave the code empty, check the box and press "
+                "Continue.",
+            )
+            return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#text-code")
         try:
             number = sms.confirm(
                 user=request.user,
@@ -487,6 +495,19 @@ def _act_reach(request, action):
         )
         return redirect("owner_setup_step", step=wiz.REACH)
     return None
+
+
+def _another_number(request, waiting) -> bool:
+    """Whether the number in the form was changed after the code went out."""
+    from comms import sms
+
+    typed = request.POST.get("number", "").strip()
+    if waiting is None or not typed:
+        return False
+    try:
+        return sms.normalize_number(typed) != waiting.number
+    except ValidationError:
+        return True
 
 
 def _say_later(request) -> None:

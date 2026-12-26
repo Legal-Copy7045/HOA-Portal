@@ -128,6 +128,22 @@ def test_a_packet_drawn_before_an_item_was_made_private_is_never_saved(seats, mo
     assert owners.count() == 1
 
 
+def test_a_change_while_the_file_is_stored_refuses_the_packet_too(seats, monkeypatch):
+    """CodeRabbit, 0.194.0: a later try would have taken it for one built since."""
+    meeting, item = _public_item(seats)
+    real = packets._save
+
+    def meanwhile(*args, **kwargs):
+        saved = real(*args, **kwargs)
+        AgendaItem.objects.filter(pk=item.pk).update(private=True)
+        return saved
+
+    monkeypatch.setattr(packets, "_save", meanwhile)
+    with system_access("t"), pytest.raises(packets.PacketError, match="made private while"):
+        packets.build_packet(meeting, variant="owner", actor=seats[0])
+    assert not MeetingPacket.objects.filter(meeting=meeting, variant="owner").exists()
+
+
 def test_an_owners_packet_saved_just_after_the_change_is_built_again(seats):
     """CodeRabbit, 0.194.0: when it was saved doesn't say when it was drawn."""
     meeting, item = _public_item(seats)

@@ -575,9 +575,12 @@ def keep_only(scan: ArcPaperScan, actor, *, note: str = "", request=None) -> Arc
     """The form is for this request but shows no neighbor signature to record
     (the owner's own application pages, an unsigned copy): kept on the request,
     nothing counted."""
+    from arc import signoffs
+
     req = _require_check(actor, scan, request)
     note = single_line(note or "")[:MAX_NOTE]
     with transaction.atomic():
+        signoffs.hold_answers(req)  # the request first, as in confirm
         _lock_unchecked(scan)
         evidence = _copy_evidence(scan, req, actor, request)
         with system_access("arc paper check"):
