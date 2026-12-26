@@ -28875,3 +28875,4 @@ UNIT-56120: "core/tests/test_send_confirm.py::test_no_formal_send_goes_to_a_view
 UNIT-56121: "governance/tests/test_presidents_letter.py::test_its_writer_may_approve_it_at_first"
 UNIT-56122: "documents/tests/test_board_letters.py::test_nobody_agrees_a_letter_to_themselves_alone"
 UNIT-56123: "comms/tests/test_owner_comms_083.py::test_a_page_opened_before_anothers_approval_never_sends_unasked"
+UNIT-56124: "core/tests/test_send_confirm.py::test_minutes_opened_before_anothers_approval_never_publish_unasked"

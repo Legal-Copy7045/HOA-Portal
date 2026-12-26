@@ -218,12 +218,14 @@ def rollout_letters(request):
 
 def _today(invite: int, remind: int) -> dict:
     """What today's limit lets out, for the questions before Invite and Remind (D-ASK)."""
-    left = rollout.remaining_today()
+    today = rollout.remaining_today()
+    left = min(today, rollout.MAX_BATCH)
 
     def note(count: int, words: str) -> str:
         if count <= left:
             return words
-        return f"{words} The other {count - left} wait: today's limit is reached."
+        why = "today's limit is reached" if left == today else "press it again for them"
+        return f"{words} The other {count - left} wait: {why}."
 
     return {
         "invite_now": min(invite, left),

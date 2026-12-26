@@ -180,3 +180,28 @@ def test_the_box_in_a_real_browser():
     )
     assert run.returncode == 0, run.stdout + run.stderr
     assert run.stdout.strip() == "ok"
+
+
+@pytest.mark.django_db
+def test_minutes_opened_before_anothers_approval_never_publish_unasked():
+    """The page said more approvals are needed; meanwhile this one became the last."""
+    from community.tests.factories import LotFactory
+    from governance.models import LiveMinutes
+    from governance.tests import test_live_meeting_090 as live
+
+    board = [make_member(board=True, lots=[LotFactory()]) for _ in range(3)]
+    m, c = live._running({"board": board})
+    live._post(c[0], m, "end_review")
+    review = reverse("live_minutes", args=[m.pk])
+    c[0].post(review, {"action": "send", "mode": "now"})
+    minutes = LiveMinutes.objects.get(meeting=m)
+    assert 'name="waits" value="1"' in c[2].get(review).content.decode()
+    approve = {"action": "approve", "sha": minutes.sha256, "waits": "1"}
+    c[1].post(review, approve)
+    page = c[2].post(review, approve, follow=True).content.decode()
+    assert "yours publishes the minutes" in page and "data-send-check" in page
+    minutes.refresh_from_db()
+    assert not minutes.published_at
+    c[2].post(review, {"action": "approve", "sha": minutes.sha256})
+    minutes.refresh_from_db()
+    assert minutes.published_at

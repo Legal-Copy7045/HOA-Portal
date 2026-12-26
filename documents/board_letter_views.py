@@ -255,7 +255,8 @@ def board_letter(request, pk):
             "wrote_it": st.version.created_by_id == request.user.pk,
             # The writer gets the button only when the rule lets them agree
             # alone now (setup mode, the sole board member, the row's value).
-            "agree_alone": bl.writer_could_agree(st.version, request.user),
+            "agree_alone": st.version.created_by_id == request.user.pk
+            and bl.writer_could_agree(st.version, request.user),
             "orders": SigningOrder.choices,
             "mail_classes": bl.MAIL_CLASSES,
             **_costs(st, request.user, ready),

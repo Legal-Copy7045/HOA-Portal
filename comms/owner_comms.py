@@ -111,6 +111,10 @@ class CommunicationError(ValueError):
     """A refusal whose words are safe to show."""
 
 
+class SendsNow(CommunicationError):
+    """The page said the notice still waits for somebody else; this approval would send it."""
+
+
 # --- Sources ------------------------------------------------------------------------------
 
 
@@ -713,10 +717,14 @@ def approval_refusal(
     return None
 
 
-def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) -> Status:
+def approve(
+    comm: OwnerCommunication, *, actor, note: str = "", waits: bool = False, request=None
+) -> Status:
     """A board member approves. Once the security level's number of board
     members approved (or one alone in setup mode), it goes out at once:
-    :func:`_release`, in the same transaction."""
+    :func:`_release`, in the same transaction. ``waits``: the page said another
+    approval is still needed, so nothing may go out on this one (D-ASK): when it
+    would, nothing is recorded and ``SendsNow`` asks them to read the page again."""
     from core import approval_rules, conflicts, locks
 
     before = status(comm)
@@ -773,6 +781,11 @@ def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) ->
         )
         after = status(comm)
         complete = after.decision is not None
+        if waits and complete:  # decided under the lock: undoes the approval above
+            raise SendsNow(
+                "Another board member approved it meanwhile, so yours sends it now. Read who "
+                "gets it, then approve and send it."
+            )
         record_event(
             "owner_comm.approved",
             actor=actor,

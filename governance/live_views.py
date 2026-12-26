@@ -748,7 +748,11 @@ def live_minutes(request, pk):
                 )
             elif what == "approve":
                 m = minutes_service.approve(
-                    meeting, sha=request.POST.get("sha", ""), actor=request.user, request=request
+                    meeting,
+                    sha=request.POST.get("sha", ""),
+                    actor=request.user,
+                    waits=bool(request.POST.get("waits")),
+                    request=request,
                 )
                 if m.published_at:
                     messages.success(
