@@ -99,6 +99,8 @@ class Document:
     # asked, and its deadline starts, only then; a held or unsent mailing
     # starts nothing).
     after_mailed: Callable[[set, object, object], None] | None = field(repr=False, default=None)
+    # When the mailing being recorded was prepared: what was added since is not in it.
+    prepared_at: object = field(repr=False, default=None)
     # Its own record says which person mailed it, through the service too (#499).
     names_sender: bool = False
     # Owner 2026-12-12: who may Send by paper mail. ``mail.print`` (board and
@@ -689,6 +691,7 @@ def mailing_mailed(mailing, when, by=None, sender=None) -> None:
         return
     if doc.after_mailed is None:
         return
+    doc.prepared_at = mailing.created_at
     lots = {int(g["lot"]) for g in (mailing.groups or []) if g.get("lot")}
     # A letter to several people, or to an owner of several homes, names one home: the
     # homes these people are written to about count too, also once that one has answered.

@@ -1952,12 +1952,15 @@ def without_yes_or_no(summary: str) -> str:
 _THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 _ALLOWS = re.compile(r"\b(may|can|could|allowed|permitted|okay|ok)\b", re.I)
 # A summary that keeps the rule's condition says no more than the rule does.
-_CONDITION = re.compile(
+_KEEPS = re.compile(
     r"\b(only|unless|until|except|need|needs|must|required?|requires|approv\w*)\b", re.I
 )
 # Nor one with a limit, unless the rule forbids just what is inside that limit.
 _LIMIT = re.compile(r"\b(up to|at most|maximum|no more|less than|under \d|if|within \d)", re.I)
 _EXCEPTION = re.compile(r"\b(unless|until|except|only)\b", re.I)
+_APPROVAL = re.compile(r"\bapprov\w*", re.I)
+# "Even with board approval, sheds may not ...": the rule shuts out just that way around it.
+_EVEN_WITH = re.compile(r"\b(?:even|regardless|irrespective|whether or not)\b[^,;]*", re.I)
 _WITHOUT = re.compile(r"\bwithout\b[^.,;]*", re.I)
 _NOT_NEEDED = re.compile(
     r"\b(?:not|never)\s+(?:be\s+)?(?:required|needed|necessary)\b|"
@@ -1980,11 +1983,12 @@ def _content(text: str) -> set[str]:
     )
 
 
-def _keeps_the_limit(said: str, rule: str) -> bool:
+def _keeps_the_limit(said: str, rule: str, source: str) -> bool:
     """Whether a sentence that allows something keeps the condition or limit of the rule
     closest to it. "Without approval" is no condition: it widens what is allowed."""
-    if _CONDITION.search(_WITHOUT.sub(" ", said)):
-        return True
+    if _KEEPS.search(_WITHOUT.sub(" ", said)):
+        # "... with approval" only where the documents speak of an approval that helps.
+        return not _APPROVAL.search(said) or bool(_APPROVAL.search(_EVEN_WITH.sub(" ", source)))
     if _WITHOUT.search(said):
         return bool(_NOT_NEEDED.search(rule))
     limit = _LIMIT.search(said)
@@ -2004,6 +2008,7 @@ def _keeps_the_limit(said: str, rule: str) -> bool:
 def _allows_what_is_forbidden(summary: str, passages: list) -> bool:
     """Whether a sentence of the summary says something is allowed, without a limit or a
     condition, while the sentence of the passages closest to it has a "not" (#711)."""
+    source = "\n".join(p.text for p in passages)
     lines = [
         ({_stem(w) for w in WORD.findall(s.lower()) if w not in STOP}, s)
         for p in passages
@@ -2016,7 +2021,7 @@ def _allows_what_is_forbidden(summary: str, passages: list) -> bool:
         nearest = max(lines, key=lambda line: len(words & line[0]), default=None)
         if not nearest or not words & nearest[0] or not NEGATION.search(nearest[1]):
             continue
-        if not _keeps_the_limit(said, nearest[1]):
+        if not _keeps_the_limit(said, nearest[1], source):
             return True
     return False
 

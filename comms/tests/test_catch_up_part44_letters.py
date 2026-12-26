@@ -1,6 +1,7 @@
 """Catch-up part 44, paper mail (#689) and the wording of letters and emails (#690)."""
 
 import datetime
+from unittest import mock
 
 import pytest
 from django.core import mail
@@ -17,6 +18,7 @@ from comms.models import Mailing, ProviderPiece, ProviderPieceEvent
 from comms.tests.test_combine import _letter as _letter_for
 from comms.tests.test_combine import _pair
 from comms.tests.test_combine import w as cw  # noqa: F401
+from comms.tests.test_cr_sweep_part8 import books_w, notice  # noqa: F401
 from comms.tests.test_document_send import service  # noqa: F401
 from comms.tests.test_document_send import w as dsw  # noqa: F401
 from comms.tests.test_print_mail import _case_copy, _live, _rule
@@ -204,6 +206,50 @@ def test_co_owners_with_one_address_get_one_notice():
     mail.outbox.clear()
     send_meeting_notice(meeting, actor=board)
     assert sum(m.to == ["reeds@example.com"] for m in mail.outbox) == 1
+
+
+def test_an_address_changed_during_a_stop_never_costs_the_next_owner_the_notice(notice):  # noqa: F811
+    """The first owner was written to at an old address, then took up the second one's."""
+    from comms import owner_comms
+
+    rows = [
+        {"person_id": pk, "emails": ["shared@example.com"], "lot_ids": [], "reason": ""}
+        for pk in (1, 2)
+    ]
+    mail.outbox.clear()
+    with (
+        mock.patch.object(owner_comms, "email_people", return_value=[1, 2]),
+        mock.patch.object(owner_comms, "is_prelaunch", return_value=False),
+        mock.patch("community.services.owner_notice_plan", return_value=rows),
+        mock.patch.object(owner_comms, "paper_instead"),
+    ):
+        assert owner_comms.deliver_emails(notice["comm"], skip=1) == 2
+        assert [m.to for m in mail.outbox] == [["shared@example.com"]]
+        mail.outbox.clear()
+        assert owner_comms.deliver_emails(notice["comm"]) == 2
+    assert len(mail.outbox) == 1  # one run writes to a shared address once
+
+
+@pytest.mark.parametrize("newer_first", [False, True], ids=["higher", "lower"])
+def test_a_home_added_after_the_letters_were_made_is_not_asked_by_them(nw, newer_first):  # noqa: F811
+    with system_access("t"):
+        pat = Person.objects.get(display_name="Pat Paper")
+    req = _neighbors_state(nw)
+    result = document_send.send("arc_signoff_form", str(req.pk), channel="mail", actor=nw["board"])
+    second = LotFactory()
+    community.record_ownership(person=pat, lot=second, start_date=days_ago(300), actor=SYSTEM)
+    with system_access("t"):
+        added = SignoffRequest.objects.create(arc_request=req, lot=second, created_by=nw["board"])
+        m = Mailing.objects.get(pk=result["mailing_id"])
+        old = SignoffRequest.objects.get(arc_request=req, lot=nw["paper_lot"])
+        if newer_first:  # the added home becomes the one a letter to Pat would name
+            SignoffRequest.objects.filter(pk=old.pk).update(state="approved")
+    papermail.record_mailed(m, actor=nw["board"], mailed_on=timezone.localdate())
+    with system_access("t"):
+        added.refresh_from_db()
+        old.refresh_from_db()
+    assert added.sent_at is None
+    assert newer_first or old.sent_at is not None
 
 
 # --- The words on letters --------------------------------------------------------------------
