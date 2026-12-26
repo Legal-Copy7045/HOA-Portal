@@ -377,18 +377,20 @@ def signoff_detail(request, pk):
     can_answer = signoffs.may_answer_in_portal(request.user, signoff)
     posted = {}
     error = ""
+    shown_round = signoff.ask_round
     if request.method == "POST":
         posted = {
             "position": request.POST.get("position", ""),
             "comment": request.POST.get("comment", ""),
             "signer_name": request.POST.get("signer_name", ""),
         }
+        seen = request.POST.get("round", "")
+        seen_round = int(seen) if seen.isdecimal() and len(seen) < 6 else None
         try:
-            seen = request.POST.get("round", "")
             signoffs.respond(
                 signoff,
                 **posted,
-                seen_round=int(seen) if seen.isdecimal() and len(seen) < 6 else None,
+                seen_round=seen_round,
                 channel=SignoffChannel.PORTAL,
                 actor=request.user,
                 request=request,
@@ -398,6 +400,8 @@ def signoff_detail(request, pk):
             error = str(exc)
             if isinstance(exc, signoffs.ProjectChanged):
                 posted["position"] = ""  # chosen for the project as it was
+            elif seen_round is not None:
+                shown_round = seen_round  # still the page they looked at
         else:
             messages.success(
                 request, "Thank you. Your acknowledgment has been sent to the committee."
@@ -410,6 +414,7 @@ def signoff_detail(request, pk):
         {
             "posted": posted,
             "error": error,
+            "shown_round": shown_round,
             # View as a person: the page as they see it, without the form.
             "previewing": current_for(request.user) is not None,
         }

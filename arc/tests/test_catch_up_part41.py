@@ -285,6 +285,9 @@ def test_an_answer_on_a_page_from_before_the_change_is_not_taken(
         services._ask_neighbors_again(nw["req"])
         SignoffRequest.objects.filter(pk=signoff.pk).update(sent_at=timezone.now())
     answer = {"position": "approved", "signer_name": "Nina Neighbor", "round": "1"}
+    # Another mistake on the old page first: it stays the old page.
+    page = client.post(link, {**answer, "signer_name": " "}).content.decode()
+    assert "Type your name" in page and 'name="round" value="1"' in page
     page = client.post(link, answer).content.decode()
     assert "The project was changed after you opened this page" in page
     assert 'name="round" value="2"' in page and " checked>" not in page

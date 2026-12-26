@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-8wqof0",
- "reviewed_commit": "d7278dd06f7e8c551a012e98bb4a205f73fe5ceb",
- "reviewed_at": "2026-12-26 01:34 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "475e8d5959441704393d7ff7a24cf245a270a147",
+ "reviewed_at": "2026-12-26 01:37 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -20,9 +20,11 @@
    "severity": "low",
    "title": "An answer given on a neighbor's old page or old paper form is recorded for the changed project",
    "file": "arc/signoffs.py",
-   "line": 814,
-   "outcome": "fixed",
-   "note": "The answer page carries its round and an old one is refused (tested); paper forms are in #773."
+   "line": 806,
+   "outcome": "open",
+   "history": [
+    "fixed: The answer page carries its round and an old one is refused (tested); paper forms are in #773."
+   ]
   },
   {
    "id": "EXP-002",
