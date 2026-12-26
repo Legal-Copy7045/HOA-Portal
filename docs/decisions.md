@@ -5165,6 +5165,8 @@ Owner: "Make the resale cert remain as is, and make a sub page which is the payo
 
 The portal said 1099s are federal only. Payors who must file a federal 1099-NEC or 1099-MISC for Pennsylvania income of an individual, a partnership or a single-member LLC also file a copy with the PA Department of Revenue by January 31 (Personal Income Tax Bulletin 2023-01). The checklist, the deadlines and the settings' help say so. An IRIS access code can take 45 days (IRS Publication 5718), so it is on the agenda in November. In the books' first calendar year the checklist asks for what the previous manager paid, because those payments count toward the same forms and are not in the portal.
 
+Checked against the bulletin itself on 2026-12-26: the January 31 date and who must file are confirmed, and a payer not required to file electronically may mail the copy. The bulletin also has payers withhold Pennsylvania income tax from nonresident individuals and single-member LLCs they own (optional below $5,000 a year), so the checklist, the how-to and the law notes say so. The portal only reminds: it does not work out or withhold the tax.
+
 ## D-HANDOVER. A short list when an office changes hands (owner, 2026-12-25)
 
 For 60 days after an office starts, the officer's page lists what to change outside the portal, each with its link: IRS Form 8822-B (due within 60 days), the bank's signers, the card processor's contact, the state's annual report, outside logins, the emergency sheet.
