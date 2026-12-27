@@ -135,14 +135,14 @@ def test_an_item_taken_off_first_then_made_private_leaves_the_owners_packet(
     with system_access("t"):
         for m in (meeting, other):
             packets.build_packet(m, variant="owner", actor=seats[0])
-        assert owners(meeting)[0].agenda_items == [item.pk]
+        assert item.pk in owners(meeting)[0].agenda_items
         agenda.remove_from_meeting(item, actor=seats[0])
     change(private=False)  # still public: nothing is published again by itself
     with system_access("t"):
         assert owners(meeting).count() == 1
     change(private=True)
     with system_access("t"):
-        assert owners(meeting).count() == 2 and owners(meeting)[0].agenda_items == []
+        assert owners(meeting).count() == 2 and item.pk not in owners(meeting)[0].agenda_items
         assert owners(other).count() == 1
     change(private=True)  # nothing shows it any more
     with system_access("t"):

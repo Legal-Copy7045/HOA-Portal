@@ -139,8 +139,8 @@ def test_a_yearly_payer_reads_that_the_yearly_payment_includes_it(w, monkeypatch
         assert gap is None
         return
     text = gap.text()
-    assert "$3.00 is left to pay. Your yearly automatic payment on April 1, 2028 includes" in text
-    assert "you don't need to pay it yourself" in text
+    assert "$3.00 is left to pay. You can pay it by March 1, 2028, or leave it: your yearly" in text
+    assert "automatic payment on April 1, 2028 includes whatever the change left open" in text
     monkeypatch.setattr(autopay, "next_annual_date", lambda account, st: D(2028, 3, 1))
     assert _gap(w) is None  # the yearly payment starts with that month
 
@@ -176,8 +176,22 @@ def test_a_yearly_payer_pays_the_part_a_raise_did_not_leave(w, monkeypatch):
     assert autopay._rise_to_come(w["account"], st, "2028-04") == 0
 
 
+def test_a_bank_payment_on_its_way_counts_for_the_yearly_amount(w, monkeypatch):
+    """SIR-703: $120.00 paid ahead and $41.00 on its way: April is $3.00 short."""
+    from payments import autopay, bank_status
+
+    _pay_ahead(w, 12000)
+    _amount(4100, D(2028, 1, 1))
+    monkeypatch.setattr(bank_status, "all_on_the_way", lambda lot_id: [(4100, [])])
+    monkeypatch.setattr(bank_status, "all_processing_cents", lambda lot_id: 4100)
+    st = _yearly(monkeypatch, D(2028, 5, 1))
+    gap = _gap(w)
+    assert (gap.due_on, gap.short_cents, gap.collected) == (D(2028, 4, 1), 300, True)
+    assert autopay._rise_to_come(w["account"], st, "2028-05") == 300
+
+
 def test_what_the_yearly_payment_takes_draws_no_reminder_step_or_interest(w, monkeypatch):
-    """The owner reads that there is no need to pay it (stand-in SIR-002)."""
+    """The owner reads that it may wait for that payment (stand-in SIR-002)."""
     from ledger import collection_policy, interest
 
     _pay_ahead(w, 12000)

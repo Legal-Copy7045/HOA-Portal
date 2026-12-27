@@ -131,7 +131,7 @@ def _past_due(lot_id: int, today: datetime.date) -> tuple[int, datetime.date | N
         for on, cents in charges
         if cents > 0 and on < today and (held_before is None or on >= held_before)
     ]
-    # What a raise left and the yearly automatic payment takes: its owner isn't to pay it.
+    # What a raise left and the yearly automatic payment takes: its owner may leave it for that.
     if late and (waiting := autopay.yearly_collects(lot_id)):
         late = [
             (on, cents)

@@ -41,6 +41,7 @@ from dataclasses import dataclass, field
 
 from django.core.exceptions import PermissionDenied
 from django.core.mail import EmailMessage, get_connection
+from django.db import transaction
 from django.http import Http404
 
 from audit.services import record_event
@@ -431,6 +432,22 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int, int]:
     if failed:
         logger.warning("comms.document_email_failed", extra={"failed": failed})
     return sent, failed, held
+
+
+def email_released(area: str, key: str) -> None:
+    """A document's email the pre-launch hold kept has gone out now: what its record does
+    after a send (a violation notice's days start) happens today. Never undoes the send."""
+    if not area.startswith(ABOUT_PREFIX):
+        return
+    try:
+        with transaction.atomic():
+            doc = load(area.removeprefix(ABOUT_PREFIX), key)
+            if doc.after_send is not None:
+                doc.after_send(EMAIL)
+    except Http404:
+        return  # gone since
+    except Exception as exc:
+        logger.error("comms.released_document_failed", extra={"exc_type": type(exc).__name__})
 
 
 def _mail(

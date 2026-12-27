@@ -22,7 +22,7 @@ The days to fix a violation count from the day the letter goes out, a raise no l
 ### Changed
 
 - The days to fix a violation start when its letter is emailed or mailed, not when the notice is recorded, and the letter names that date. A second copy keeps the first date. Notices already recorded keep theirs.
-- After a rise in the monthly amount, the next yearly automatic payment also collects what the rise left open of the months paid ahead. My account and the statement name the whole amount beforehand, and until then it draws no reminder, notice or interest.
+- After a rise in the monthly amount, the next yearly automatic payment also collects what the rise left open of the months paid ahead. My account and the statement name the whole amount beforehand, and until then the portal sends no reminder or notice for it by itself and charges no interest on it.
 - The helper says which address letters go to, and names the next meeting of the kind that was asked for.
 
 ### Fixed

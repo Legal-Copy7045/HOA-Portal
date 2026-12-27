@@ -83,7 +83,7 @@ def test_on_paper_they_start_when_it_is_mailed_not_when_it_is_prepared(w, v):  #
     sent = document_send.send("violation_notice", str(v.pk), channel="mail", actor=w["board"])
     mailing = _mailing(sent["mailing_id"])
     assert _fresh(v).sent_on is None
-    data, _pages = papermail.letters_pdf(mailing)
+    data, _pages = papermail.letters_pdf(mailing, duplex=False)
     assert "by March 19, 2027" in _words(data)
     papermail.record_mailed(mailing, mailed_on=SENT, actor=w["board"])
     assert (_fresh(v).sent_on, _fresh(v).cure_by) == (SENT, D(2027, 3, 19))
@@ -192,3 +192,12 @@ def test_an_email_the_portal_holds_back_starts_nothing(w, v, monkeypatch):  # no
     monkeypatch.setattr(mailhold, "held_on_purpose", lambda address: False)
     assert _email(v, w["board"])["email_failed"] == 1  # nothing took it: not sent either
     assert _fresh(v).sent_on is None
+
+
+def test_a_held_letter_starts_the_days_when_it_is_released(w, v, time_machine):  # noqa: F811
+    """SIR-701: the pre-launch hold lets it go later; that day counts."""
+    _go(time_machine, D(2027, 3, 9))
+    document_send.email_released("document.violation_notice", str(v.pk))
+    assert (_fresh(v).sent_on, _fresh(v).cure_by) == (D(2027, 3, 9), D(2027, 3, 23))
+    document_send.email_released("document.violation_notice", "999999")  # gone since
+    document_send.email_released("arc_decision", str(v.pk))  # no document

@@ -1073,10 +1073,18 @@ def preview(lot_id: int, cents: int, chosen, *, account, coming=()) -> tuple[lis
 
 
 @internal("allocation")
-def credit_pays(lot_id: int, unposted) -> list[tuple[int, datetime.date, int, str, int]]:
+def credit_pays(
+    lot_id: int, unposted, arriving=()
+) -> list[tuple[int, datetime.date, int, str, int]]:
     """What the credit there is today will pay of the monthly charges among ``unposted``
-    (unsaved entries), posted one after another: (payment, its day, charge, period, cents)."""
+    (unsaved entries), posted one after another: (payment, its day, charge, period, cents).
+    ``arriving``: bank payments on their way (``bank_status.all_on_the_way``), posted first."""
     book = load_book(lot_id, holding=True)
+    for n, (cents, chosen) in enumerate(arriving if unposted else ()):
+        if cents > 0:
+            day, account = timezone.localdate(), unposted[0].account_id
+            fake = _Entry(-(n + 1), "payment", -cents, day, None, account)
+            book.post(fake, [int(c) for c in (chosen or [])])
     months = {e.pk: e.period for e in unposted if e.kind == "assessment"}
     out = []
     for e in sorted(unposted, key=lambda e: (e.posted_on, e.kind != "assessment", -e.pk)):

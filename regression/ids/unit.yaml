@@ -29100,3 +29100,6 @@ UNIT-63725: "community/tests/test_assistant_mine.py::test_the_next_meeting_is_of
 UNIT-63726: "community/tests/test_assistant_mine.py::test_the_next_meeting_is_of_the_kind_asked_for[board]"
 UNIT-63727: "community/tests/test_assistant_mine.py::test_the_next_meeting_is_of_the_kind_asked_for[executive]"
 UNIT-63728: "community/tests/test_assistant_mine.py::test_the_next_meeting_is_of_the_kind_asked_for[any]"
+UNIT-63729: "ledger/tests/test_prepaid_gap.py::test_a_bank_payment_on_its_way_counts_for_the_yearly_amount"
+UNIT-63730: "compliance/tests/test_notice_goes_out_1226.py::test_a_held_letter_starts_the_days_when_it_is_released"
+UNIT-63731: "community/tests/test_assistant_mine.py::test_the_next_meeting_is_of_the_kind_asked_for[assessment]"

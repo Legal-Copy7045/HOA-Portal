@@ -502,7 +502,9 @@ def _next_meeting(user, request, *, board: bool, question: str = "") -> Mine | N
     out = Mine("next_meeting", "Next meeting")
     # "The next annual meeting", never "the annual budget at the next meeting".
     asked = re.search(
-        r"\b(annual|board|special|committee|executive) (?:[\w'\u2019]+ ){0,2}(?:meeting|session)",
+        r"\b(annual|board|special|committee|executive)(?:['\u2019]?s)? "
+        r"(?:(?:home|homeowners?|owners?|members?|general|next|hoa)(?:['\u2019]s?)? ){0,2}"
+        r"(?:meeting|session)",
         question.lower(),
     )
     kind = MeetingKind(asked.group(1)) if asked else None

@@ -982,6 +982,7 @@ def _send_email(content: dict) -> bool:
         message.attach(item["name"], base64.b64decode(item["data"]), item["mimetype"])
     about = content.get("about") or ""
     area, _, pk = about.partition(":")
+    sent = False
     with (
         core_email.mail_kind(content["kind"]),
         # One held before this was kept counts as private (D-SENT-LIST).
@@ -990,8 +991,14 @@ def _send_email(content: dict) -> bool:
     ):
         if area and pk:
             with core_email.mail_about(area, pk):
-                return bool(message.send())
-        return bool(message.send())
+                sent = bool(message.send())
+        else:
+            sent = bool(message.send())
+    if sent and area and pk:
+        from comms import document_send
+
+        document_send.email_released(area, pk)
+    return sent
 
 
 def _gets_urgent(number: str) -> bool:

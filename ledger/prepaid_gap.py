@@ -55,9 +55,10 @@ class Gap:
             )
         else:
             out += (
-                f". Your yearly automatic payment on {self.yearly_on:%B} {self.yearly_on.day}, "
-                f"{self.yearly_on.year} includes what the change left open until then, so you "
-                "don't need to pay it yourself."
+                f". You can pay it by {self.due_on:%B} {self.due_on.day}, {self.due_on.year}, or "
+                f"leave it: your yearly automatic payment on {self.yearly_on:%B} "
+                f"{self.yearly_on.day}, {self.yearly_on.year} includes whatever the change left "
+                "open until then."
             )
         return term_text(out)
 
@@ -78,13 +79,14 @@ def _rise(month: datetime.date) -> tuple[int, int, datetime.date] | None:
 
 
 @internal("late fee: money paid ahead of a rise")
-def only_the_rise_is_open(entry, on: datetime.date, unposted=()) -> bool:
+def only_the_rise_is_open(entry, on: datetime.date, unposted=(), arriving=()) -> bool:
     """Whether a payment made before this month's charge was posted would have paid it but
     for what the monthly amount rose by since. A payment covers as many months, from the
     first one it paid, as it holds of the amount in effect when it was made: $480.00 at
     $40.00 is twelve months, though a rise uses it up sooner. Whoever paid at the present
     amount, or never paid ahead, is as late as before. ``unposted``: charges still to come
-    (``allocation.month_paid``), ``entry`` among them: the credit pays them in turn first."""
+    (``allocation.month_paid``), ``entry`` among them: the credit pays them in turn first,
+    with the bank payments ``arriving``."""
     from ledger import allocation, dues
     from ledger.models import EntryKind, PaymentApplication
 
@@ -102,7 +104,9 @@ def only_the_rise_is_open(entry, on: datetime.date, unposted=()) -> bool:
         )
     )
     if unposted:
-        rows += allocation.credit_pays(entry.lot_id, [e for e in unposted if e.posted_on <= on])
+        rows += allocation.credit_pays(
+            entry.lot_id, [e for e in unposted if e.posted_on <= on], arriving
+        )
     for source, day, charge, period, cents in rows:
         if charge == entry.pk:
             open_cents -= cents
@@ -211,22 +215,20 @@ def left_to_come(account, first: str, st) -> dict[str, int]:
         return {}
     for c in services._upcoming_specials(account.lot_id, today):
         unposted.append(coming(EntryKind.SPECIAL_ASSESSMENT, c.amount_cents, c.due_on))
-    paid: dict[int, int] = {}
-    for _source, _day, charge, _period, cents in allocation.credit_pays(account.lot_id, unposted):
-        paid[charge] = paid.get(charge, 0) + cents
     # A bank payment on its way is credit too once it posts, as in ``gap_for``.
-    pending = max(bank_status.all_processing_cents(account.lot_id), 0)
+    arriving = bank_status.all_on_the_way(account.lot_id)
+    paid: dict[int, int] = {}
+    for _source, _day, charge, _period, cents in allocation.credit_pays(
+        account.lot_id, unposted, arriving
+    ):
+        paid[charge] = paid.get(charge, 0) + cents
     out = {}
     for e in months:
         short = e.amount_cents - paid.get(e.pk, 0)
         if short <= 0 or not autopay.covered_by_annual(account.pk, e.period, st):
             continue
-        if not only_the_rise_is_open(e, e.posted_on, unposted):
-            continue
-        used = min(pending, short)
-        pending -= used
-        if short > used:
-            out[e.period] = short - used
+        if only_the_rise_is_open(e, e.posted_on, unposted, arriving):
+            out[e.period] = short
     return out
 
 

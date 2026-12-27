@@ -229,6 +229,7 @@ def test_the_next_annual_meeting_is_an_annual_one(owner):
         ("the next committee meeting", "Garden"),
         ("the next board meeting", "June board"),
         ("the next executive session", "June board"),  # nobody tells an owner about those
+        ("the special assessment next meeting", "June board"),
         ("the next meeting", "June board"),
     ],
     ids=[
@@ -238,6 +239,7 @@ def test_the_next_annual_meeting_is_an_annual_one(owner):
         "committee",
         "board",
         "executive",
+        "assessment",
         "any",
     ],
 )

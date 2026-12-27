@@ -303,7 +303,7 @@ def test_the_next_yearly_payment_collects_what_a_raise_left_open(
     autopay.run()
     calls = _intent_posts(aw["fake"])
     assert len(calls) == 2 and calls[1]["body"]["amount"] == str(year)
-    attempt = _attempts()[-1]
+    attempt = _attempts()[0]
     assert attempt.charge_id == charge.pk  # its own first month stands for the attempt
     opened = [
         v.entry.period

@@ -1777,9 +1777,10 @@ def _rise_to_come(account, st, first: str) -> int:
 @internal("autopay: what a raise left that the yearly payment collects")
 def yearly_collects(lot_id: int, account_id: int | None = None) -> set[int]:
     """The charges still open only because the amount rose, which the home's next yearly
-    automatic payment takes with its own months: their owner is told not to pay them, so
-    no reminder, collection step or interest counts them. None of them while that payment
-    may not come: a failed one, automatic payments off or on hold, a sale ahead."""
+    automatic payment takes with its own months: their owner may leave them for it, so
+    nothing the portal does by itself (reminder, collection step, interest) counts them. None
+    of them while that payment may not come: a failed one, automatic payments off or on
+    hold, a sale ahead."""
     from ledger import allocation, prepaid_gap
 
     account = _current_account(lot_id) if autopay_enabled() else None
