@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-64101
+# highest issued: UNIT-64464
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -29310,3 +29310,18 @@ UNIT-64098: "comms/tests/test_rsvp.py::test_an_event_canceled_before_the_reminde
 UNIT-64099: "arc/tests/test_signoff_deadlines.py::test_nobody_is_recorded_as_silent_once_the_request_is_withdrawn"
 UNIT-64100: "comms/tests/test_mailhold_release.py::test_a_held_push_reminder_of_something_done_is_skipped"
 UNIT-64101: "comms/tests/test_rsvp.py::test_a_weekly_summary_never_delays_the_day_before_reminder"
+UNIT-64450: "core/tests/test_worker_watch.py::test_jobs_within_their_limit_are_left_alone"
+UNIT-64451: "core/tests/test_worker_watch.py::test_a_hung_job_ends_the_worker_once_the_others_are_done"
+UNIT-64452: "core/tests/test_worker_watch.py::test_the_wait_for_the_others_ends_too"
+UNIT-64453: "core/tests/test_worker_watch.py::test_the_worker_starts_with_the_watch"
+UNIT-64454: "core/tests/test_worker_watch.py::test_an_answer_is_read_whole_or_given_up_on"
+UNIT-64455: "core/tests/test_monitoring_d74.py::test_a_restart_under_a_job_is_no_alarm"
+UNIT-64456: "core/tests/test_monitoring_d74.py::test_a_hung_job_is_said_only_when_the_portal_could_not_free_it"
+UNIT-64457: "core/tests/test_monitoring_d74.py::test_a_long_scan_is_not_hung"
+UNIT-64458: "core/tests/test_worker_watch.py::test_the_ended_workers_job_does_not_end_the_new_one"
+UNIT-64459: "core/tests/test_monitoring_d74.py::test_an_old_cut_off_job_is_quiet_only_when_its_next_run_does_it"
+UNIT-64460: "core/tests/test_monitoring_d74.py::test_the_watch_sees_its_job_without_a_heartbeat"
+UNIT-64461: "core/tests/test_worker_watch.py::test_a_database_that_never_answers_does_not_keep_the_worker"
+UNIT-64462: "core/tests/test_worker_watch.py::test_a_chunked_answer_that_trickles_is_ended[0]"
+UNIT-64463: "core/tests/test_worker_watch.py::test_a_chunked_answer_that_trickles_is_ended[x]"
+UNIT-64464: "core/tests/test_worker_watch.py::test_an_answer_that_cannot_be_timed_is_not_read"

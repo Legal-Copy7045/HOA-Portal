@@ -11,6 +11,21 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.213.0 — 2026-12-27
+
+A background job that hangs, or that a restart cuts off, now recovers by itself and no longer raises a false health alert.
+
+### Changed
+
+- A background job that hangs is freed by the portal itself. Before, somebody had to restart the portal.
+- The Background jobs health check reports a job that hangs only when the portal could not free it.
+- Reading a long scanned document may take up to 8 hours before it counts as hanging, so a restart waits for it like for any other job.
+
+### Fixed
+
+- A job cut off by a restart is no longer reported as failed for a day. It runs again by itself where that is safe, and Failed work lists it.
+- A weather service that answers very slowly can no longer hold the weather job for ever.
+
 ## 0.212.0 — 2026-12-27
 
 A reminder is sent only while it is still needed. Neighbors are no longer reminded to answer a home change request that has already been decided.
