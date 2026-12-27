@@ -34,7 +34,7 @@ from __future__ import annotations
 import datetime
 from dataclasses import dataclass
 
-from django.db.models import Prefetch, Q
+from django.db.models import BooleanField, Case, Prefetch, Q, When
 from django.urls import reverse
 from django.utils import timezone
 
@@ -196,10 +196,11 @@ def _violations(v: View) -> list[HomeDocument]:
         ours = owner_era_q(roles, created_field="noticed_at") | Q(
             pk__in=Violation.noticed_in_former_time(roles)
         )
+        era = Case(When(ours, then=True), default=False, output_field=BooleanField())
+        items = list(items.filter(noticed_at__isnull=False).annotate(own_era=era))
         # Someone who became an owner after the notice: what came in their own time (#765).
-        joined_later = list(items.filter(noticed_at__isnull=False).exclude(ours))
-        items = items.filter(ours, noticed_at__isnull=False)
-    items = list(items)
+        joined_later = [x for x in items if not x.own_era]
+        items = [x for x in items if x.own_era]
     from compliance import services as compliance
 
     out = []

@@ -130,6 +130,7 @@ def test_the_sentence_on_a_vote_counts_the_homes_as_its_result_does(homes):  # n
     assert "(3 of 5)" in vote.rules_sentence
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_the_base_calendar_counts_from_the_day_the_budget_was_adopted(board):
     """#765 point 12: adopted before the meeting planned for it."""
     community.set_rule(

@@ -253,6 +253,7 @@
   "issue_application_reference": {uses: 1, reason: "arc paper application reference"}
   "keep_only": {uses: 1, reason: "arc paper check"}
   "objection_marked_ids": {uses: 1, reason: "arc paper objections"}
+  "old_form_words": {uses: 1, reason: "the answers recorded from the one paper form the reviewer has open, already checked for them"}
   "reference_for_request": {uses: 1, reason: "arc paper reference"}
   "resolve": {uses: 1, reason: "arc paper reference lookup"}
   "return_to_inbox": {uses: 1, reason: "arc paper check"}
@@ -332,6 +333,7 @@
   "neighbor_address": {uses: 1, reason: "neighbor address"}
   "neighbor_sides": {uses: 2, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); neighbor sides"}
   "neighbors_of": {uses: 2, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); neighbors of lot"}
+  "old_form_words": {uses: 1, reason: "the signer's own form on a project already opened through its scoped page"}
   "open_objections": {uses: 1, reason: "how many neighbors object per request, a count only, for requests the caller already read through its own scope"}
   "owner_names": {uses: 1, reason: "neighbor names"}
   "prepare_signoffs": {uses: 1, reason: "prepare signoffs"}
@@ -999,6 +1001,7 @@
   "_account_for": {uses: 1, reason: "community accounts"}
   "_address_change_notice": {uses: 1, reason: "address change letter"}
   "_board_directory_details": {uses: 1, reason: "board page: directory-shared fields only"}
+  "_close_sellers_requests": {uses: 2, reason: "a recorded sale ends the sellers' open requests, whoever recorded it; nothing is shown"}
   "_end_office": {uses: 1, reason: "end_office"}
   "_left_home": {uses: 1, reason: "postal address: former owner"}
   "_next_account_number": {uses: 1, reason: "community accounts"}
@@ -1049,6 +1052,7 @@
   "link_login": {uses: 1, reason: "link_login"}
   "lot_letter_recipient": {uses: 1, reason: "letter recipient"}
   "lots_by_ids": {uses: 1, reason: "lots by ids"}
+  "needs_sign_in_reset": {uses: 1, reason: "yes or no about the person being changed, asked by staff already allowed to change the account"}
   "nominate_sysadmin": {uses: 1, reason: "nominate_sysadmin"}
   "notice_choice_counts": {uses: 1, reason: "notice choice counts"}
   "notice_choice_due.read": {uses: 1, reason: "notice choice due"}
@@ -1172,6 +1176,7 @@
   "Violation.sellers_matters": {uses: 1, reason: "which decided matters of one home were the seller's: only their ids are used, to hide them from the buyer"}
   "before_sale": {uses: 1, reason: "the moment one home's sale that day was recorded, to tell the seller's violation decision from the buyer's; no owner data returned"}
 "compliance/services.py":
+  "_restart_for_buyer": {uses: 1, reason: "the sale moves the open notice to the buyer after compliance rules allowed it; nothing is shown"}
   "_tell_owners.after.tell": {uses: 1, reason: "the one notice just changed, read again after the save to email that home's own owners"}
   "email_owner_again": {uses: 1, reason: "the one notice whose email was not taken, read by the worker to email that home's own owner again"}
   "home_sold": {uses: 1, reason: "system, called by the transfer and the daily job: the sold home's open notices, to put them back to Reported for a fresh notice to the new owner"}
@@ -1645,6 +1650,7 @@
   "offered": {uses: 1, reason: "the documents offered on one request its reader already opened, limited to what the requester may open now"}
 "governance/services.py":
   "_end_membership": {uses: 1, reason: "end membership"}
+  "_hold_proxy": {uses: 1, reason: "locks the one proxy the ballot names, already checked for this voter"}
   "_lock_open": {uses: 1, reason: "share: lock"}
   "_notice_meeting": {uses: 1, reason: "meeting notice"}
   "_own_request": {uses: 1, reason: "own request check"}
