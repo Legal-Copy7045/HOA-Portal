@@ -34,6 +34,7 @@ are in ``comms/sendable.py``.
 
 from __future__ import annotations
 
+import base64
 import logging
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -41,7 +42,6 @@ from dataclasses import dataclass, field
 
 from django.core.exceptions import PermissionDenied
 from django.core.mail import EmailMessage, get_connection
-from django.db import transaction
 from django.http import Http404
 
 from audit.services import record_event
@@ -434,20 +434,36 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int, int]:
     return sent, failed, held
 
 
-def email_released(area: str, key: str) -> None:
-    """A document's email the pre-launch hold kept has gone out now: what its record does
-    after a send (a violation notice's days start) happens today. Never undoes the send."""
-    if not area.startswith(ABOUT_PREFIX):
-        return
+class Outdated(Exception):
+    """A held document email whose notice has been replaced by a newer one since."""
+
+
+def release_held(content: dict, held_at) -> bool:
+    """Just before the email of a document that the pre-launch hold kept (``content``,
+    comms.mailhold_release) goes out: records the send, and the first letter of a violation
+    notice is drawn again, so that it names the days counted from today. Whether anything
+    was recorded: the caller's transaction takes it back when the email then doesn't go."""
+    from core import pdf
+
+    area, _, key = (content.get("about") or "").partition(":")
+    if not area.startswith(ABOUT_PREFIX) or not key:
+        return False
     try:
-        with transaction.atomic():
-            doc = load(area.removeprefix(ABOUT_PREFIX), key)
-            if doc.after_send is not None:
-                doc.after_send(EMAIL)
+        doc = load(area.removeprefix(ABOUT_PREFIX), key)
     except Http404:
-        return  # gone since
-    except Exception as exc:
-        logger.error("comms.released_document_failed", extra={"exc_type": type(exc).__name__})
+        return False  # gone since: the letter goes as it was
+    if doc.after_send is None:
+        return False
+    if doc.kind == "violation_notice":
+        if doc.matter.noticed_at > held_at:
+            raise Outdated  # the seller's letter, and the buyer has a notice of their own
+        with system_access("document send: a held email"), pdf.plain_layout():
+            data = base64.b64encode(doc.render(final=True)).decode()
+        for item in content.get("attachments") or []:
+            if item["name"] == doc.filename:
+                item["data"] = data
+    doc.after_send(EMAIL)
+    return True
 
 
 def _mail(

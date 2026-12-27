@@ -283,3 +283,18 @@ def test_somebody_taken_off_the_deed_reads_nothing_posted_since(w):
     assert "After leaving" not in seen and "Alpha fee" not in seen
     stays = _text(subject_timeline.for_subject("account", account.pk, w["owner_a"]))
     assert "While on the deed" in stays and "After leaving" in stays
+
+
+def test_an_ownership_taken_back_the_day_it_began_opens_nothing(w):
+    """Recorded by mistake on the sale day and undone: never an owner, no window."""
+    from ledger import yearly_summary
+
+    account = Account.objects.unscoped("t").get(lot=w["lot_a"], closed_on__isnull=True)
+    account.closed_on = day = timezone.localdate()
+    window = (account, day, day - datetime.timedelta(days=1))
+    with mock.patch.object(yearly_summary, "_owner_windows", return_value=[window]):
+        nothing = subject_timeline._own_time(w["owner_b"], account)
+    from ledger.models import LedgerEntry
+
+    entries = LedgerEntry.objects.unscoped("t").filter(account_id=account.pk)
+    assert entries.exists() and not entries.filter(nothing).exists()

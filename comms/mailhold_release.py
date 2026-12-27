@@ -982,7 +982,6 @@ def _send_email(content: dict) -> bool:
         message.attach(item["name"], base64.b64decode(item["data"]), item["mimetype"])
     about = content.get("about") or ""
     area, _, pk = about.partition(":")
-    sent = False
     with (
         core_email.mail_kind(content["kind"]),
         # One held before this was kept counts as private (D-SENT-LIST).
@@ -991,13 +990,29 @@ def _send_email(content: dict) -> bool:
     ):
         if area and pk:
             with core_email.mail_about(area, pk):
-                sent = bool(message.send())
-        else:
-            sent = bool(message.send())
-    if sent and area and pk:
-        from comms import document_send
+                return bool(message.send())
+        return bool(message.send())
 
-        document_send.email_released(area, pk)
+
+def _send_document(release, held, content: dict) -> bool:
+    """``_send_email``; for a document's email, what its record keeps of a send is saved
+    first and taken back when the email doesn't go: neither ever happens alone."""
+    from comms import document_send
+
+    with transaction.atomic():
+        try:
+            with transaction.atomic():
+                recorded = document_send.release_held(content, held.held_at)
+        except document_send.Outdated:
+            raise
+        except Exception as exc:
+            logger.error("mailhold.document_not_recorded", extra={"exc_type": type(exc).__name__})
+            if timezone.now() <= release.decided_at + GIVE_UP:
+                raise NotNow from exc
+            recorded = False
+        sent = _send_email(content)
+        if recorded and not sent:
+            transaction.set_rollback(True)
     return sent
 
 
@@ -1053,6 +1068,8 @@ def _release_one(release, held, payload) -> tuple[str, str]:
         return "skipped", "unreadable"
     person = _person(payload)
     if held.channel == "email":
+        from comms.document_send import Outdated
+
         problem = _recipient_problem(person, content)
         if problem:
             return "skipped", problem
@@ -1064,7 +1081,9 @@ def _release_one(release, held, payload) -> tuple[str, str]:
             if timezone.now() <= release.decided_at + GIVE_UP:
                 raise NotNow from exc
         try:
-            sent = _send_email(content)
+            sent = _send_document(release, held, content)
+        except Outdated:
+            return "skipped", "not_current"
         except EmailUnavailable as exc:
             if _for_good(exc) or timezone.now() > release.decided_at + GIVE_UP:
                 return "skipped", "not_sent"

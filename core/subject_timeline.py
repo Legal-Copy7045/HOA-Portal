@@ -378,8 +378,8 @@ def _own_time(user, account) -> Q:
 
     mine = Q(pk__in=[])
     for theirs, start, last in _owner_windows(user, account.lot):
-        if theirs.pk != account.pk:
-            continue
+        if theirs.pk != account.pk or (last is not None and last < start):
+            continue  # another account, or an ownership taken back the day it began
         window = Q(posted_on__gte=start)
         ended = account.closed_on
         if last is not None and (ended is None or last + datetime.timedelta(days=1) < ended):

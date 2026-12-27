@@ -3,6 +3,7 @@ the day it is recorded (#400 F002, owner 2026-12-26). Fictional data only."""
 
 from __future__ import annotations
 
+import base64
 import datetime
 from importlib import import_module
 
@@ -194,10 +195,46 @@ def test_an_email_the_portal_holds_back_starts_nothing(w, v, monkeypatch):  # no
     assert _fresh(v).sent_on is None
 
 
+def _held(v, data=b"old"):
+    return {
+        "about": f"document.violation_notice:{v.pk}",
+        "attachments": [
+            {
+                "name": "violation-notice.pdf",
+                "data": base64.b64encode(data).decode(),
+                "mimetype": "application/pdf",
+            }
+        ],
+    }
+
+
 def test_a_held_letter_starts_the_days_when_it_is_released(w, v, time_machine):  # noqa: F811
-    """SIR-701: the pre-launch hold lets it go later; that day counts."""
+    """SIR-701: the pre-launch hold lets it go later; that day counts, and it says so."""
+    content, held_at = _held(v), timezone.now()
     _go(time_machine, D(2027, 3, 9))
-    document_send.email_released("document.violation_notice", str(v.pk))
+    assert document_send.release_held(content, held_at)
     assert (_fresh(v).sent_on, _fresh(v).cure_by) == (D(2027, 3, 9), D(2027, 3, 23))
-    document_send.email_released("document.violation_notice", "999999")  # gone since
-    document_send.email_released("arc_decision", str(v.pk))  # no document
+    letter = _words(base64.b64decode(content["attachments"][0]["data"]))
+    assert "correct this by March 23, 2027" in letter
+    for about in ("document.violation_notice:999999", f"arc_decision:{v.pk}", ""):
+        assert not document_send.release_held({"about": about}, held_at)
+
+
+@pytest.mark.parametrize("taken", [True, False])
+def test_a_released_letter_counts_only_when_it_goes(w, v, monkeypatch, taken):  # noqa: F811
+    from types import SimpleNamespace
+
+    from comms import mailhold_release
+
+    monkeypatch.setattr(mailhold_release, "_send_email", lambda content: taken)
+    now = timezone.now()
+    held, release = SimpleNamespace(held_at=now), SimpleNamespace(decided_at=now)
+    assert mailhold_release._send_document(release, held, _held(v)) == taken
+    assert _fresh(v).sent_on == (SENT if taken else None)
+
+
+def test_a_held_letter_from_before_a_newer_notice_is_not_sent(w, v):  # noqa: F811
+    before = _fresh(v).noticed_at - datetime.timedelta(minutes=1)
+    with pytest.raises(document_send.Outdated):
+        document_send.release_held(_held(v), before)
+    assert _fresh(v).sent_on is None

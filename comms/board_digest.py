@@ -72,6 +72,7 @@ def send_digests(mode: str) -> int:
     sent, failures = 0, 0
     with system_access("board digest"):
         from community.models import ContactProfile
+        from community.services import has_board_work
 
         people = ContactProfile.objects.filter(board_email_mode=mode)
         if mode == "daily":
@@ -93,7 +94,9 @@ def send_digests(mode: str) -> int:
                 continue
             user = items[0].user
             ids = [i.pk for i in items]
-            visible = [i for i in items if user.is_active and still_visible(user, i.link)]
+            # Board work only: somebody who left the board may still be an owner here.
+            works = user.is_active and has_board_work(user)
+            visible = [i for i in items if works and still_visible(user, i.link)]
             from core import elevation
 
             if user.is_active and elevation.mail_held(user):

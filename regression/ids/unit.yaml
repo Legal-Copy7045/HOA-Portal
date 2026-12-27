@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-63575
+# highest issued: UNIT-63738
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -29103,3 +29103,8 @@ UNIT-63730: "compliance/tests/test_notice_goes_out_1226.py::test_a_held_letter_s
 UNIT-63731: "community/tests/test_assistant_mine.py::test_the_next_meeting_is_of_the_kind_asked_for[assessment]"
 UNIT-63732: "comms/tests/test_board_digest.py::test_what_waits_still_goes_after_going_back_to_immediately"
 UNIT-63733: "comms/tests/test_inbox_filing_073.py::test_a_closed_work_order_is_closed_in_the_inbox[closed-True]"
+UNIT-63734: "compliance/tests/test_notice_goes_out_1226.py::test_a_released_letter_counts_only_when_it_goes[True]"
+UNIT-63735: "compliance/tests/test_notice_goes_out_1226.py::test_a_released_letter_counts_only_when_it_goes[False]"
+UNIT-63736: "compliance/tests/test_notice_goes_out_1226.py::test_a_held_letter_from_before_a_newer_notice_is_not_sent"
+UNIT-63737: "comms/tests/test_board_digest.py::test_somebody_who_left_the_board_gets_nothing_that_still_waited"
+UNIT-63738: "core/tests/test_subject_timeline.py::test_an_ownership_taken_back_the_day_it_began_opens_nothing"

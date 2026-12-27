@@ -235,3 +235,21 @@ def test_what_waits_still_goes_after_going_back_to_immediately(board):
     assert mail.outbox[-1].subject == "[Board] Updates that were waiting"
     assert "You chose this digest" not in mail.outbox[-1].body
     assert "This is the last digest." in mail.outbox[-1].body
+
+
+def test_somebody_who_left_the_board_gets_nothing_that_still_waited(board):
+    """They may still own a home here: the updates were for board work."""
+    from community.models import BoardSeat
+
+    _mode(board, "daily")
+    mail_board([board.email], subject="Renewals coming up", body="See " + _link("a"))
+    with system_access("test"):
+        BoardSeat.objects.filter(person=board.person).update(ended_on=timezone.localdate())
+    from community import services
+    from core.policy import SYSTEM
+
+    services.record_ownership(
+        person=board.person, lot=LotFactory(), start_date=timezone.localdate(), actor=SYSTEM
+    )
+    assert board_digest.send_digests("daily") == 0
+    assert mail.outbox == [] and not BoardDigestItem.objects.exists()
