@@ -442,7 +442,7 @@ def release_held(content: dict, held_at) -> bool:
     """Just before the email of a document that the pre-launch hold kept (``content``,
     comms.mailhold_release) goes out: records the send, and the first letter of a violation
     notice is drawn again, so that it names the days counted from today. Whether anything
-    was recorded: the caller's transaction takes it back when the email then doesn't go."""
+    was recorded; ``mailhold_release._send_document`` says when it counts."""
     from core import pdf
 
     area, _, key = (content.get("about") or "").partition(":")
@@ -455,8 +455,9 @@ def release_held(content: dict, held_at) -> bool:
     if doc.after_send is None:
         return False
     if doc.kind == "violation_notice":
-        if doc.matter.noticed_at > held_at:
-            raise Outdated  # the seller's letter, and the buyer has a notice of their own
+        # The seller's letter: put back to Reported by the sale, or the buyer has their own.
+        if doc.matter.noticed_at > held_at or doc.matter.state == "open":
+            raise Outdated
         with system_access("document send: a held email"), pdf.plain_layout():
             data = base64.b64encode(doc.render(final=True)).decode()
         for item in content.get("attachments") or []:

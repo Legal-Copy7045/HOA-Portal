@@ -1774,6 +1774,19 @@ def _rise_to_come(account, st, first: str) -> int:
     return sum(prepaid_gap.left_to_come(account, first, st).values())
 
 
+def yearly_refused(account, due_on: datetime.date) -> bool:
+    """This year's yearly payment was declined, expired or closed, and the next one
+    (``due_on``) is a year later: what a raise left is asked for, not left waiting for it."""
+    from payments import autopay_review
+
+    year = f"{_from_day().year:04d}"
+    if due_on.year <= int(year):
+        return False
+    return year in autopay_review.stopped_years(account.pk) or autopay_review.status(
+        autopay_review.standing(account, year)
+    ) in (autopay_review.DECLINED, autopay_review.EXPIRED)
+
+
 @internal("autopay: what a raise left that the yearly payment collects")
 def yearly_collects(lot_id: int, account_id: int | None = None) -> set[int]:
     """The charges still open only because the amount rose, which the home's next yearly
@@ -1782,7 +1795,6 @@ def yearly_collects(lot_id: int, account_id: int | None = None) -> set[int]:
     of them while that payment may not come: a failed or declined one, automatic payments off or on
     hold, a sale ahead."""
     from ledger import allocation, prepaid_gap
-    from payments import autopay_review
 
     account = _current_account(lot_id) if autopay_enabled() else None
     if account is None or (account_id is not None and account_id != account.pk):
@@ -1795,12 +1807,7 @@ def yearly_collects(lot_id: int, account_id: int | None = None) -> set[int]:
     due_on = _next_annual_due(account, st)
     if due_on is None:
         return set()
-    # This year's payment that the board declined or let expire, or that was closed, leaves
-    # what a raise left for a year more: the owner is asked for it.
-    last = f"{due_on.year - 1:04d}"
-    if last in autopay_review.stopped_years(account.pk) or autopay_review.status(
-        autopay_review.standing(account, last)
-    ) in (autopay_review.DECLINED, autopay_review.EXPIRED):
+    if yearly_refused(account, due_on):
         return set()
     views = allocation.open_charges(lot_id, account=account.pk)
     left = prepaid_gap.left_by_a_rise(account.pk, views, _period(due_on))

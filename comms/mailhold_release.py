@@ -995,26 +995,28 @@ def _send_email(content: dict) -> bool:
 
 
 def _send_document(release, held, content: dict) -> bool:
-    """``_send_email``; for a document's email, what its record keeps of a send is saved
-    first and taken back when the email doesn't go: neither ever happens alone."""
+    """``_send_email``; for a document's email, what its record keeps of a send is tried
+    first and taken back, so that a letter never goes that couldn't be recorded, and saved
+    once the email went. What the sending itself records (a refusal) always stays."""
     from comms import document_send
 
     if not (content.get("about") or "").startswith(document_send.ABOUT_PREFIX):
         return _send_email(content)
-    with transaction.atomic():
-        try:
-            with transaction.atomic():
-                recorded = document_send.release_held(content, held.held_at)
-        except document_send.Outdated:
-            raise
-        except Exception as exc:
-            logger.error("mailhold.document_not_recorded", extra={"exc_type": type(exc).__name__})
-            if timezone.now() <= release.decided_at + GIVE_UP:
-                raise NotNow from exc
-            recorded = False
-        sent = _send_email(content)
-        if recorded and not sent:
+    try:
+        with transaction.atomic():
+            recorded = document_send.release_held(content, held.held_at)
             transaction.set_rollback(True)
+    except document_send.Outdated:
+        raise
+    except Exception as exc:
+        logger.error("mailhold.document_not_recorded", extra={"exc_type": type(exc).__name__})
+        if timezone.now() <= release.decided_at + GIVE_UP:
+            raise NotNow from exc
+        recorded = False
+    sent = _send_email(content)
+    if sent and recorded:
+        with transaction.atomic():
+            document_send.release_held(content, held.held_at)
     return sent
 
 

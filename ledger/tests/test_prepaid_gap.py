@@ -193,6 +193,7 @@ def test_a_bank_payment_on_its_way_counts_for_the_yearly_amount(w, monkeypatch):
 def test_what_the_yearly_payment_takes_draws_no_reminder_step_or_interest(w, monkeypatch):
     """The owner reads that it may wait for that payment (stand-in SIR-002)."""
     from ledger import collection_policy, interest
+    from payments import autopay, autopay_review
 
     _pay_ahead(w, 12000)
     _amount(4100, D(2028, 1, 1))
@@ -209,10 +210,9 @@ def test_what_the_yearly_payment_takes_draws_no_reminder_step_or_interest(w, mon
 
     monkeypatch.setattr("django.utils.timezone.localdate", lambda *a, **k: day)
     assert asked() == (300, 300, 300)  # nothing collects it
-    st = _yearly(monkeypatch, D(2028, 12, 1))
+    monkeypatch.setattr(autopay, "_from_day", lambda: day)
+    st = _yearly(monkeypatch, D(2029, 1, 1))
     assert asked() == (0, 0, 0)
-    from payments import autopay_review
-
     with monkeypatch.context() as m:  # the board declined this year's: a year more to wait
         m.setattr(autopay_review, "status", lambda review: autopay_review.DECLINED)
         assert asked() == (300, 300, 300)

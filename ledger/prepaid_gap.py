@@ -326,8 +326,9 @@ def gap_for(account, today: datetime.date | None = None) -> Gap | None:
     short = amount - credit
     if short > (new - old) * 12:
         return None  # more than a year of the difference: not the rise's doing
-    collected = yearly_on is None or f"{month:%Y-%m}" in left_to_come(
-        account, f"{yearly_on:%Y-%m}", st
+    collected = yearly_on is None or (
+        not autopay.yearly_refused(account, yearly_on)
+        and f"{month:%Y-%m}" in left_to_come(account, f"{yearly_on:%Y-%m}", st)
     )
     return Gap(short, credit, month.replace(day=day), old, new, changes_on, yearly_on, collected)
 
