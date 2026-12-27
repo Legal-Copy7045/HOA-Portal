@@ -123,6 +123,16 @@ def test_an_answer_is_read_whole_or_given_up_on():
         outbound.read_within(Trickle(), 1_000_000_000, time.monotonic() + 0.05)
 
 
+def test_an_answer_that_cannot_be_timed_is_not_read():
+    answer = mock.Mock(**{"fileno.return_value": 5})
+    with (
+        mock.patch.object(outbound.os, "dup", side_effect=OSError("too many open files")),
+        pytest.raises(OSError, match="too many"),
+    ):
+        outbound.read_within(answer, 10, time.monotonic() + 60)
+    assert not answer.read1.called
+
+
 @pytest.mark.parametrize("drip", [b"0", b"x"])
 def test_a_chunked_answer_that_trickles_is_ended(drip):
     """One read of it waits for a whole chunk size, or trailer, however slowly it comes."""

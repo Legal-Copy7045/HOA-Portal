@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-64463
+# highest issued: UNIT-64464
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -29324,3 +29324,4 @@ UNIT-64460: "core/tests/test_monitoring_d74.py::test_the_watch_sees_its_job_with
 UNIT-64461: "core/tests/test_worker_watch.py::test_a_database_that_never_answers_does_not_keep_the_worker"
 UNIT-64462: "core/tests/test_worker_watch.py::test_a_chunked_answer_that_trickles_is_ended[0]"
 UNIT-64463: "core/tests/test_worker_watch.py::test_a_chunked_answer_that_trickles_is_ended[x]"
+UNIT-64464: "core/tests/test_worker_watch.py::test_an_answer_that_cannot_be_timed_is_not_read"

@@ -33,11 +33,12 @@ def http_request(url, *args, **kwargs) -> urllib.request.Request:
 def _shut_at(response, deadline: float) -> threading.Timer | None:
     """At ``deadline``, end the answer's connection, so that a read waiting on it returns: one
     ``read1`` of a chunked answer waits for as many pieces as its framing takes. None when the
-    answer has no connection (a test's)."""
+    answer has no connection (one without a body, or a test's)."""
     try:
-        line = socket.socket(fileno=os.dup(response.fileno()))
-    except (AttributeError, OSError, TypeError, ValueError):
+        number = response.fileno()
+    except (AttributeError, OSError, ValueError):
         return None
+    line = socket.socket(fileno=os.dup(number))  # out of descriptors: an OSError, no read
 
     def shut():
         with line, contextlib.suppress(OSError):  # the service may have ended it meanwhile
