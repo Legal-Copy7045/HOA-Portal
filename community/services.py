@@ -3252,6 +3252,10 @@ AUTO_POST_STAYS = (
     "Automatic monthly posting is still on, so the charge goes onto every home on the next "
     "1st. To stop it, change Post the monthly charge automatically to No."
 )
+AUTO_POST_WAITS = (
+    "Automatic monthly posting is still on, but nobody is charged until you record a first "
+    "charge date again or post a month by hand."
+)
 
 
 # In the change history of automatic posting: the date switched it on, nobody chose it.
@@ -3284,6 +3288,7 @@ def _auto_post_without_first_charge(*, actor, request) -> str:
     recorded itself stays (before or since, under the same resolution or another), and
     the words to show say so ("" when automatic posting is off)."""
     from community.models import GoverningRule
+    from ledger import go_live
     from ledger.services import charges_began
 
     row = GoverningRule.objects.select_for_update().filter(key="dues.auto_post").first()
@@ -3292,7 +3297,8 @@ def _auto_post_without_first_charge(*, actor, request) -> str:
     last = row.history.first()
     came_with_it = last is not None and last.history_change_reason == WITH_FIRST_CHARGE
     if not came_with_it or charges_began() is not None:
-        return AUTO_POST_STAYS
+        waits = go_live.posting_waits(timezone.localdate().replace(day=1))
+        return AUTO_POST_WAITS if waits else AUTO_POST_STAYS
     set_rule(key="dues.auto_post", value="", actor=actor, request=request)
     return AUTO_POST_OFF
 

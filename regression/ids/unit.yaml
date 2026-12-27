@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-65153
+# highest issued: UNIT-65156
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -29412,3 +29412,6 @@ UNIT-65144: "operations/tests/test_catch_up_money_1228.py::test_an_automation_tu
 UNIT-65145: "operations/tests/test_catch_up_money_1228.py::test_an_automation_turned_off_since_authorizes_nothing[True-False-False]"
 UNIT-65146: "operations/tests/test_catch_up_money_1228.py::test_a_difference_already_held_is_not_offered_for_another_reason_too"
 UNIT-65147: "payments/tests/test_catch_up_money_1228.py::test_nothing_else_recorded_by_hand_is_touched[another home's]"
+UNIT-65154: "payments/tests/test_catch_up_money_1228.py::test_a_yearly_payments_second_try_waits_for_the_first_charge_date_too"
+UNIT-65155: "ledger/tests/test_first_charge_posting.py::test_clearing_the_date_on_the_live_portal_says_that_posting_waits"
+UNIT-65156: "ledger/tests/test_first_charge_posting.py::test_a_month_whose_books_are_closed_is_not_asked_for"

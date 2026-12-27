@@ -2955,7 +2955,7 @@ def retry_due(now=None) -> int:
             continue
         if not _still_owns(st, attempt):
             continue
-        if attempt.schedule == ANNUAL and st.schedule != ANNUAL:
+        if attempt.schedule == ANNUAL and (st.schedule != ANNUAL or _year_waits(attempt)):
             continue
         if attempt.schedule == MONTHLY and covered_by_annual(
             attempt.account_id, attempt.period, st
@@ -2977,12 +2977,21 @@ def retry_due(now=None) -> int:
     return count
 
 
+def _year_waits(charge) -> bool:
+    """A yearly charge (an attempt or a review) waits while no month posts by itself
+    (D-FIRST-CHARGE-WAITS), also its second try and one sent again (#822)."""
+    from ledger import go_live
+
+    return charge.schedule == ANNUAL and go_live.awaiting_first_charge_date(
+        datetime.date.fromisoformat(f"{charge.covers_from}-01")
+    )
+
+
 @internal("autopay approved")
 def charge_approved(now=None) -> int:
     """Charges the board approved (D47): charged on the next run, once (the
     same attempt rows and idempotency keys as on the due day), while
     automatic payments are still on with the same schedule."""
-    from ledger import go_live
     from payments import autopay_review
 
     now = now or timezone.now()
@@ -3003,10 +3012,8 @@ def charge_approved(now=None) -> int:
             or (st.schedule_since is not None and review.created_at < st.schedule_since)
         ):
             continue
-        if review.schedule == ANNUAL and go_live.awaiting_first_charge_date(
-            datetime.date.fromisoformat(f"{review.covers_from}-01")
-        ):
-            continue  # D-FIRST-CHARGE-WAITS: approved, but no month is charged by itself yet
+        if _year_waits(review):
+            continue  # approved, but no month is charged by itself yet
         if review.schedule == MONTHLY and (
             covered_by_annual(account.pk, review.period, st)
             or not _approved_may_go(account, st, review.period, _today())
@@ -3129,7 +3136,7 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
     if not still_due:
         _not_sent(attempt, owed, timezone.localdate(now))
         return
-    if _before_first_charge(now):
+    if _before_first_charge(now) or _year_waits(attempt):
         return  # G3: looked for above, but nothing new is sent before the day
     if autopay_pause.paused_now():
         return  # nor while the board paused them; no retry is promised either (#457 BUG-003)

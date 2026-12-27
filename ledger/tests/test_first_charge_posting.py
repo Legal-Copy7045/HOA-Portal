@@ -156,6 +156,26 @@ def test_clearing_the_date_leaves_the_boards_own_posting_on_and_says_so(w, why):
     assert row.auto_post_note == community.AUTO_POST_STAYS and rule("dues.auto_post") is True
 
 
+def test_clearing_the_date_on_the_live_portal_says_that_posting_waits(w, monkeypatch):
+    """#822: it still said that every home is charged on the next 1st."""
+    monkeypatch.setattr("comms.mailhold.applies", lambda: True)
+    _rule("dues.auto_post", "true", citation="Board resolution 2026-11 (test)")
+    _rule("golive.first_charge_on", "2027-04-01")
+    row = _rule("golive.first_charge_on", "")
+    assert row.auto_post_note == community.AUTO_POST_WAITS and rule("dues.auto_post") is True
+
+
+def test_a_month_whose_books_are_closed_is_not_asked_for(w, monkeypatch):
+    """#822: it can't be posted any more, but My items kept asking for it."""
+    monkeypatch.setattr("comms.mailhold.applies", lambda: True)
+    _rule("dues.auto_post", "true")
+    _rule("golive.first_charge_on", "2027-04-01")
+    may = datetime.date(2027, 5, 20)
+    assert go_live.skipped_month(may) == datetime.date(2027, 4, 1)
+    monkeypatch.setattr("ledger.books.periods.is_closed", lambda day: day.month == 4)
+    assert go_live.skipped_month(may) is None
+
+
 def test_a_date_saved_after_the_1st_of_its_own_month_posts_on_its_day(w):
     with _on(2027, 4, 5):
         _rule("golive.first_charge_on", "2027-04-15")

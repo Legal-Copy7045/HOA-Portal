@@ -411,6 +411,7 @@ def skipped_month(today: datetime.date | None = None) -> datetime.date | None:
 
     from comms import mailhold
     from core.scoping import system_access
+    from ledger.books.periods import is_closed
     from ledger.dues import amount_for
     from ledger.models import EntryKind, LedgerEntry
 
@@ -436,7 +437,13 @@ def skipped_month(today: datetime.date | None = None) -> datetime.date | None:
             .distinct()
         )
     return next(
-        (m for m in months if f"{m:%Y-%m}" not in posted and amount_for(m.year, m.month)), None
+        (
+            m
+            for m in months
+            # Not one whose books are closed: it can't be posted any more (#822).
+            if f"{m:%Y-%m}" not in posted and amount_for(m.year, m.month) and not is_closed(m)
+        ),
+        None,
     )
 
 

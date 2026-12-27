@@ -22,6 +22,8 @@ from payments import autopay, autopay_review, opening_hold, refund_requests, syn
 from payments import services as payments
 from payments.models import AlertKind, AutopayReview, PaymentAlert
 from payments.tests.test_autopay import _account, _enrol, _intent_posts, _post_dues
+from payments.tests.test_autopay_annual import _enrol as _enrol_yearly
+from payments.tests.test_autopay_annual import _limit
 from payments.tests.test_autopay_posted_late import LATE, _notices, _told, on  # noqa: F401
 from payments.tests.test_bank_taken_back import _alerts, _paid
 from payments.tests.test_go_live_autopay import _first_charge
@@ -322,3 +324,19 @@ def test_a_moved_bank_payment_is_still_one_that_may_come_back(client, w):
     )
     with system_access("t"):
         assert [e.pk for e in disbursements.recent_returnable([other.pk])] == [moved.pk]
+
+
+def test_a_yearly_payments_second_try_waits_for_the_first_charge_date_too(client, aw, monkeypatch):
+    """#822: only its first try did, so a reversed month and a soft decline took a year."""
+    aw["fake"].outcomes.clear()
+    _limit(aw, 1_000_000)
+    pm = _enrol_yearly(client, aw).payment_method_id
+    aw["fake"].outcomes[pm] = ["decline:insufficient_funds"]
+    autopay.run()
+    sent = len(_intent_posts(aw["fake"]))
+    assert sent == 1
+    later = timezone.now() + datetime.timedelta(days=4)
+    monkeypatch.setattr("ledger.go_live.awaiting_first_charge_date", lambda month: True)
+    assert autopay.retry_due(later) == 0 and len(_intent_posts(aw["fake"])) == sent
+    monkeypatch.setattr("ledger.go_live.awaiting_first_charge_date", lambda month: False)
+    assert autopay.retry_due(later) == 1 and len(_intent_posts(aw["fake"])) == sent + 1
