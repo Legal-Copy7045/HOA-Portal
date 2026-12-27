@@ -415,3 +415,37 @@ def test_a_portal_that_is_not_live_posts_as_before(w):
     _rule("dues.auto_post", "true")
     _run(2027, 2)
     assert _charged() == 2
+
+
+def test_an_earlier_month_posted_by_hand_starts_the_next_1st_not_this_month(client, production, w):
+    _rule("dues.auto_post", "true")
+    client.force_login(w["board"])
+    with _on(2027, 3, 20):
+        client.post(reverse("ledger_home"), {"period": "2027-02"})
+        assert _charged() == 2
+        assert autopost.missed() is None
+        assert not _items(w["board"], "Record the first portal charge date")
+        page = client.get(reverse("ledger_home")).content.decode()
+        assert "auto-post-waiting" not in page and "Post to every home" in page  # March by hand
+    _run(2027, 3, 21)
+    assert _charged() == 2
+    _run(2027, 4)
+    assert _charged() == 4
+
+
+def test_a_first_charge_date_in_a_past_month_names_the_month_left_out(client, production, w):
+    _rule("dues.auto_post", "true")
+    _run(2027, 2)
+    words = "No home was charged for February 2027"
+    with _on(2027, 3, 3):
+        _rule("golive.first_charge_on", "2027-02-01")
+    _run(2027, 3, 4)
+    assert _charged() == 2  # March, by the daily check
+    with _on(2027, 3, 4):
+        assert _items(w["board"], words) and not _items(w["manager"], words)
+        assert _offered(client, w["board"]) == "2027-02"
+        assert "month-skipped" in client.get(reverse("ledger_home")).content.decode()
+        client.post(reverse("ledger_home"), {"period": "2027-02"})
+        assert _charged() == 4
+        assert not _items(w["board"], words)
+        assert "month-skipped" not in client.get(reverse("ledger_home")).content.decode()

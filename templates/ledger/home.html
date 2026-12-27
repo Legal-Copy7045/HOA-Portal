@@ -25,7 +25,7 @@
   </div>
   {% if can_manage %}
     {% for m in month_options %}{% for note in m.notes %}<div class="alert warning" data-testid="month-note">{% icon "alert" %}<span>{{ note }}</span></div>{% endfor %}{% endfor %}
-    <details class="panel" id="post-monthly-panel"{% if auto.missed %} open{% endif %}><summary>Post the monthly {% term "term" %}</summary><div class="panel-body">
+    <details class="panel" id="post-monthly-panel"{% if auto.missed or auto.skipped %} open{% endif %}><summary>Post the monthly {% term "term" %}</summary><div class="panel-body">
     <section id="post-monthly" aria-label="Post the monthly {% term "term" %}">
       {% if dues_cents and auto_post %}
       <div data-testid="auto-post">
@@ -35,7 +35,8 @@
       {% if auto.waiting %}<p class="small" data-testid="auto-post-waiting">Waiting: no home is charged by itself until the first portal charge date is recorded or a month is posted here{% if can_change_settings %} (<a href="{% url 'community_settings' %}#rule-golive.first_charge_on">Record the date</a>){% endif %}.</p>{% else %}<p class="small">Next: {{ auto.next|date:"F Y" }} on {{ auto.next|date:"M j, Y" }}.</p>{% endif %}
       {% if auto.missed %}<div class="alert warning" data-testid="auto-post-missed">{% icon "alert" %}<span>{{ auto.month|date:"F" }} hasn't been posted yet{% if auto.homes %} to every home{% endif %}; the automatic posting may have failed.{% if auto.reason_text %} ({{ auto.reason_text }}.){% endif %}</span></div>
       <form method="post" class="inline-form" data-confirm="Charge every home {{ dues_cents|cents }} for {{ auto.month|date:'F Y' }}? Homes already charged for that month are skipped.">{% csrf_token %}<input type="hidden" name="period" value="{{ auto.period }}"><button type="submit">Post {{ auto.month|date:"F Y" }} to every home</button></form>{% endif %}
-      {% if auto.waiting %}{% include "ledger/_post_month_form.html" %}{% endif %}
+      {% if auto.skipped %}<div class="alert warning" data-testid="month-skipped">{% icon "alert" %}<span>No home was charged for {{ auto.skipped|date:"F Y" }}. Automatic posting doesn't go back to a month already past, so post it here.</span></div>{% endif %}
+      {% if auto.by_hand %}{% include "ledger/_post_month_form.html" %}{% endif %}
       </div>
       {% elif dues_cents and first_charge_on and not default_period %}
       <p data-testid="first-charge-later">The first portal charge is for {{ first_charge_on|date:"F Y" }}. That month can be posted here closer to the day.</p>

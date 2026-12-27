@@ -363,24 +363,70 @@ def period_before_first_charge(year: int, month: int) -> bool:
 
 def awaiting_first_charge_date(month: datetime.date) -> bool:
     """On the live portal nothing posts by itself for ``month`` (its 1st) until the board
-    recorded the first charge date, or posted that month or an earlier one by hand and let
-    it stand (D-FIRST-CHARGE-WAITS)."""
+    recorded the first charge date, or posted a month by hand and let it stand: that same
+    month, or an earlier one before the month's own run (D-FIRST-CHARGE-WAITS). An earlier
+    month posted later starts the next 1st, never this month at once."""
     if first_charge_on() is not None:
         return False
+    from django.db.models import Q
+
     from comms import mailhold
     from core.scoping import system_access
     from ledger.models import EntryKind, LedgerEntry
 
     if not mailhold.applies():
         return False
+    period = f"{month:%Y-%m}"
     with system_access("first charge: any month posted"):
         return not LedgerEntry.objects.filter(
+            Q(period=period) | Q(period__lt=period, created_at__lt=monthly_run(month)),
             kind=EntryKind.ASSESSMENT,
             period__regex=r"^[0-9]{4}-[0-9]{2}$",
-            period__lte=f"{month:%Y-%m}",
             reverses__isnull=True,
             reversed_by__isnull=True,
         ).exists()
+
+
+def next_month(month: datetime.date) -> datetime.date:
+    return (month.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
+
+
+def posting_waits(month: datetime.date) -> bool:
+    """Would the next 1st also pass without a charge? Then the board is asked for the
+    date; not once a month posted by hand starts the ones after it."""
+    return awaiting_first_charge_date(month) and awaiting_first_charge_date(next_month(month))
+
+
+SKIPPED_MONTHS = 3  # as many back as Owner accounts offers to post (services.assessment_months)
+
+
+def skipped_month(today: datetime.date | None = None) -> datetime.date | None:
+    """The earliest month since the first charge date that no home was ever charged for, on
+    the live portal: the date was recorded after that month had passed, so no run takes it."""
+    first = first_charge_on()
+    if first is None or not rule("dues.auto_post"):
+        return None
+    from comms import mailhold
+    from core.scoping import system_access
+    from ledger.dues import amount_for
+    from ledger.models import EntryKind, LedgerEntry
+
+    this = (today or timezone.localdate()).replace(day=1)
+    if first >= this or not mailhold.applies():
+        return None
+    months = [this]
+    for _ in range(SKIPPED_MONTHS):
+        months.insert(0, (months[0] - datetime.timedelta(days=1)).replace(day=1))
+    months = [m for m in months[:-1] if m >= first.replace(day=1)]
+    with system_access("first charge: months never posted"):
+        posted = set(
+            LedgerEntry.objects.filter(
+                kind=EntryKind.ASSESSMENT, period__in=[f"{m:%Y-%m}" for m in months]
+            ).values_list("period", flat=True)
+        )
+    return next(
+        (m for m in months if f"{m:%Y-%m}" not in posted and amount_for(m.year, m.month)), None
+    )
 
 
 def monthly_run(month: datetime.date) -> datetime.datetime:
@@ -477,7 +523,7 @@ def _date_items(today: datetime.date) -> list:
 
     from core.my_items import Item
 
-    if not rule("dues.auto_post") or not awaiting_first_charge_date(today.replace(day=1)):
+    if not rule("dues.auto_post") or not posting_waits(today.replace(day=1)):
         return []
     link = reverse("community_settings") + f"#rule-{FIRST_CHARGE_RULE}"
     return [
@@ -516,6 +562,22 @@ def board_items(user, today: datetime.date | None = None) -> list:
     if today < first - datetime.timedelta(days=BOARD_ITEM_DAYS):
         return []
     out = []
+    skipped = skipped_month(today) if can(user, "ledger.manage") else None
+    if skipped:
+        link = reverse("ledger_home") + "#post-monthly"
+        out.append(
+            Item(
+                "Finance overview",
+                f"No home was charged for {skipped:%B %Y}",
+                f"The first portal charge date is {_day(first)}, but automatic posting doesn't go "
+                "back to a month already past. Post it by hand, or correct the date.",
+                link,
+                "warning",
+                nav="ledger_home",
+                action_label=f"Post {skipped:%B}",
+                action_url=link,
+            )
+        )
     if can_open and mailhold.active():
         out.append(
             Item(

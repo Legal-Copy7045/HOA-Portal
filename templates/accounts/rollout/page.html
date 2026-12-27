@@ -102,5 +102,5 @@
   <p class="small"><a href="{% url 'owner_setup_try' %}" data-testid="try-owner-setup">Try the owner setup steps</a> <span class="muted">(practice as a new owner in a situation you pick, with nothing saved{% if can_try_owner_setup %}, or go through them as yourself{% endif %})</span></p>
   <h2>Every invitation</h2>
   {% include "accounts/board/_invitation_table.html" %}
-  {% if not letters_on and ov.counts.no_email|add:ov.counts.bounced %}<p class="small muted">Owners with no email or a bouncing one can get a printed letter with an activation code once the board switches on Printed invitation letters (Setup guide, Features). Until then, the Sign-ups page's letters ask them for an email address.</p>{% endif %}
+  {% if not letters_on and ov.counts.no_email|add:ov.counts.bounced %}<p class="small muted">Owners with no email, a bouncing one or one that signs in to another account can get a printed letter with an activation code once the board switches on Printed invitation letters (Setup guide, Features). Until then, the Sign-ups page's letters ask them for an email address.</p>{% endif %}
 {% endblock %}

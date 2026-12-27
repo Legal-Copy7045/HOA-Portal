@@ -691,7 +691,10 @@ def ledger_home(request):
         auto["missed"] = missed is not None
         auto["reason_text"] = missed["reason_text"] if missed else ""
         auto["next"] = autopost.next_run(auto)
-        auto["waiting"] = go_live.awaiting_first_charge_date(auto["month"])
+        auto["waiting"] = go_live.posting_waits(auto["month"])
+        # Months no run takes: posted here by hand (D-FIRST-CHARGE-WAITS).
+        auto["skipped"] = go_live.skipped_month(today)
+        auto["by_hand"] = auto["skipped"] or go_live.awaiting_first_charge_date(auto["month"])
     # Months in words, not the browser's month grid (D48): the next month not
     # yet posted is chosen, starting from next month, or this month when it was missed.
     default_period = f"{next_month:%Y-%m}"
@@ -710,6 +713,8 @@ def ledger_home(request):
     ]
     if services.this_month_missed(month_options, today):
         default_period = f"{today:%Y-%m}"  # D-GOLIVE-FIXES
+    if auto is not None and auto["skipped"]:
+        default_period = f"{auto['skipped']:%Y-%m}"
     if default_period not in open_months:
         later = [v for v in open_months if v > default_period]
         default_period = later[0] if later else (open_months[-1] if open_months else "")

@@ -144,7 +144,7 @@ def health():
         return True, f"{status['month']:%B} posted to {status['homes']} homes"
     from ledger import go_live
 
-    if go_live.awaiting_first_charge_date(status["month"]):
+    if go_live.posting_waits(status["month"]):
         return True, "Waiting for the first portal charge date"
     return True, f"Next run {next_run(status):%b %-d}"
 
