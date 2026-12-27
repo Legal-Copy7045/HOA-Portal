@@ -1,7 +1,7 @@
 {
   "branch": "claude/project-thread-8pnlt4",
-  "reviewed_commit": "97811787f0e6003a3978622133f5c30e6e9812b9",
-  "reviewed_at": "2026-12-27 08:08 UTC",
+  "reviewed_commit": "508b81cb9729fa7641cf2810212695e493692a79",
+  "reviewed_at": "2026-12-27 12:53 UTC",
   "reviewer": "stand-in",
   "status": "done",
   "passes": 1,
@@ -162,6 +162,26 @@
       "line": 103,
       "outcome": "not-real",
       "note": "Only the figure offered, which the board reads and can change; more bills in a year than usual need more room."
+    },
+    {
+      "id": "SIR-005",
+      "severity": "info",
+      "title": "The Vendors list still shows 'Not recorded' for a mail service that is asked for nothing",
+      "file": "operations/finance_views.py",
+      "line": "342",
+      "outcome": "catch-up",
+      "note": "Its own page and the reminders ask for nothing.",
+      "issue": "808"
+    },
+    {
+      "id": "SIR-006",
+      "severity": "info",
+      "title": "On a test portal, statements run by hand after a restore send nothing and say nothing",
+      "file": "ledger/tasks.py",
+      "line": "156",
+      "outcome": "catch-up",
+      "note": "Test portals only.",
+      "issue": "808"
     }
   ]
 }
