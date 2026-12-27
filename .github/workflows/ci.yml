@@ -154,13 +154,13 @@ jobs:
   privacy:
     needs: changes
     if: github.event_name != 'push'
-    uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@e11ae63d5de28e6d192d437cc3e0e4a76e4b0b65  # v1.6.4
+    uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c  # v1.7.1
 
   # The private terms (PRIVACY_DENYLIST, environment "privacy", main only): on push to main only.
   privacy-denylist:
     needs: changes
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'main')
-    uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@e11ae63d5de28e6d192d437cc3e0e4a76e4b0b65  # v1.6.4
+    uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c  # v1.7.1
     with: {denylist: true}
     # Only the one secret it reads, never every secret (zizmor secrets-inherit, 0.124.0). The called job runs in
     # the "privacy" environment, so the environment's PRIVACY_DENYLIST is the one it gets.
@@ -171,7 +171,7 @@ jobs:
   secrets:
     needs: changes
     if: github.event_name != 'push'
-    uses: Legal-Copy7045/project-standards/.github/workflows/gitleaks.yml@e11ae63d5de28e6d192d437cc3e0e4a76e4b0b65  # v1.6.4
+    uses: Legal-Copy7045/project-standards/.github/workflows/gitleaks.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c  # v1.7.1
     with: {full-history: "${{ needs.changes.outputs.full == 'true' }}"}
 
   # The suite (D160): on the owner's PC one job, every core (--shard 0/1 -n auto); on GitHub's
@@ -733,7 +733,7 @@ jobs:
     if: needs.changes.outputs.release == 'true'
     permissions:
       contents: write
-    uses: Legal-Copy7045/project-standards/.github/workflows/release.yml@e11ae63d5de28e6d192d437cc3e0e4a76e4b0b65  # v1.6.4
+    uses: Legal-Copy7045/project-standards/.github/workflows/release.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c  # v1.7.1
     with:
       title: "Oak Creek Farms HOA portal"
 

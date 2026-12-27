@@ -24,4 +24,4 @@ jobs:
       contents: write
       pull-requests: write
       checks: read
-    uses: Legal-Copy7045/project-standards/.github/workflows/dependabot-automerge.yml@e11ae63d5de28e6d192d437cc3e0e4a76e4b0b65  # v1.6.4
+    uses: Legal-Copy7045/project-standards/.github/workflows/dependabot-automerge.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c  # v1.7.1
