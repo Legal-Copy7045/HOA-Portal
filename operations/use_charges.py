@@ -223,12 +223,17 @@ def _find(cents: int, bills: list[Bill], allowed: Tolerance, day=None) -> _Found
             return _Found(exact[0])
     # One invoice of exactly this amount from the days before settles: an older one that was
     # never charged doesn't hold up all later charges (#808). Any other set that comes to it
-    # is for a person, before a tolerance is tried.
-    exact = [r for r in _runs(ready[-60:], first=False) if _total(r) == cents]
+    # is for a person, before a tolerance is tried; so is one still waiting for approval.
+    exact = {
+        tuple(b.invoice.pk for b in r): r
+        for pool in (bills, ready)
+        for r in _runs(pool, first=False)
+        if _total(r) == cents
+    }
     if day is not None and exact:
-        found = min(exact, key=len)
+        found = min(exact.values(), key=lambda r: (not _approved(r), len(r)))
         close = abs((day - found[0].invoice.invoice_date).days) <= CLOSE_DAYS
-        if len(exact) == 1 and len(found) == 1 and close:
+        if len(exact) == 1 and len(found) == 1 and close and _approved(found):
             return _Found(found)
         return _Found(found, "It fits these invoices, but an older one is still open.")
     for pool in (ready, bills):

@@ -14,7 +14,7 @@ from django.utils import timezone
 from comms.models import Mailing, MailingKind, ProviderMailing
 from core.scoping import system_access
 from ledger import anomalies
-from ledger.tests.test_settle import DAY, line, state, w  # noqa: F401
+from ledger.tests.test_settle import DAY, bill, line, state, w  # noqa: F401
 from operations import standing_together, use_charges, vendor_chase, vendor_onboarding
 from operations.models import Invoice, InvoiceApproval, Vendor
 from operations.onboarding_models import VendorProfile
@@ -82,6 +82,16 @@ def test_a_charge_that_several_invoices_also_come_to_waits(w, old):
     line(w, 44_00, CHARGE)
     assert use_charges.settle_waiting() == 0
     assert "older one is still open" in only().why
+
+
+@pytest.mark.usefixtures("fixed_day")
+def test_an_invoice_not_approved_yet_that_also_fits_makes_it_wait(w):
+    on(w, tolerance_cents=1_00)
+    sent(w, 9_10, day=DAY - datetime.timedelta(days=60))
+    sent(w, 44_00, number="B-2")
+    bill(w, 44_00, state="pending_approval", number="B-3")
+    line(w, 44_00, CHARGE)
+    assert use_charges.settle_waiting() == 0
 
 
 def _send(w, vendor, number, *, linked=True):
