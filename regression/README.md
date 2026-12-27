@@ -70,6 +70,12 @@ check whenever anything changed since the newest one
 
 ## This project in a /regression, /walkthrough or /full-check run
 
+**The weekly full check's artifact has no unit or page results.** CI's weekly
+run on main does those stages the same day (D-FULLCHECK-GREEN). Before the
+report is made, read the newest scheduled run of `ci.yml` on main (jobs `test`
+and `pages`) and put its commit and every failure in `regression/out/notes.yaml`;
+after logging, add those failing IDs to the new `RUNS.md` row.
+
 - **Databases and ports** (Postgres with the two roles from
   `docker/postgres/init-roles.sh`; the owner role creates databases): unit
   stage `hoa_reg` (from `REGRESSION_DATABASE_URL`, default
