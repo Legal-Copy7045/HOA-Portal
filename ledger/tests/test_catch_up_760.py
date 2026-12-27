@@ -146,6 +146,25 @@ def test_a_former_owner_reads_one_way_to_pay(sale, monkeypatch):  # noqa: F811
     assert "contact the board" in transfer_flow._balance_words(120_00, ago(1), has_login=None)
 
 
+@pytest.mark.parametrize(("sold", "former"), [(ago(-20), False), (ago(1), True)])
+def test_only_a_sale_that_took_place_makes_a_former_owners_statement(
+    sale,  # noqa: F811
+    monkeypatch,
+    sold,
+    former,
+):
+    """0.204.0: a seller whose sale is planned for later still pays as an owner."""
+    from ledger import period_statements
+
+    _sell(sale, sold)
+    seen = {}
+    monkeypatch.setattr(letters, "period_statement_pdf", lambda **kw: seen.update(kw) or b"")
+    period = period_statements.Period(ago(30), ago(2), "Last month")
+    account = _accounts(sale["lot"])[0]
+    period_statements.pdf(lot=sale["lot"], account=account, name="Morgan", period=period)
+    assert seen["former"] is former
+
+
 def test_interest_waits_for_the_end_of_the_posting_day(options, client, monkeypatch):  # noqa: F811
     """#744: a payment sent later that day still counts as in time."""
     _interest_setup()
