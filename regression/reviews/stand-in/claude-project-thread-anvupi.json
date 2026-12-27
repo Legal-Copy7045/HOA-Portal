@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-anvupi",
- "reviewed_commit": "dc9755fb779817dbdb63a0af45fb12ed25cafe9a",
- "reviewed_at": "2026-12-27 11:36 UTC",
+ "reviewed_commit": "75d5534cfff595ee06dfd3274db1e7cefb97ee6d",
+ "reviewed_at": "2026-12-27 12:46 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -112,6 +112,9 @@
    "file": "documents/retention.py",
    "line": 933,
    "outcome": "catch-up",
+   "history": [
+    "catch-up: Low, wording or guide search"
+   ],
    "note": "Low, wording or guide search",
    "issue": "811"
   },
@@ -122,6 +125,9 @@
    "file": "core/item_guide.py",
    "line": 104,
    "outcome": "catch-up",
+   "history": [
+    "catch-up: Low, wording or guide search"
+   ],
    "note": "Low, wording or guide search",
    "issue": "811"
   },
@@ -132,6 +138,9 @@
    "file": "templates/comms/event_detail.html",
    "line": 190,
    "outcome": "catch-up",
+   "history": [
+    "catch-up: Low, wording or guide search"
+   ],
    "note": "Low, wording or guide search",
    "issue": "811"
   },
@@ -142,6 +151,9 @@
    "file": "templates/accounts/board/recovery.html",
    "line": 18,
    "outcome": "catch-up",
+   "history": [
+    "catch-up: Low, wording or guide search"
+   ],
    "note": "Low, wording or guide search",
    "issue": "811"
   },
@@ -152,6 +164,9 @@
    "file": "community/howtos.py",
    "line": 270,
    "outcome": "catch-up",
+   "history": [
+    "catch-up: Low, wording or guide search"
+   ],
    "note": "Low, wording or guide search",
    "issue": "811"
   }
