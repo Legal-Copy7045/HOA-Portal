@@ -142,6 +142,7 @@ def violation_detail(request, pk):
             "hearing_letter_by": services.hearing_letter_by(v),
             "hearing": services.hearing_words(v) if v.state == "hearing" else "",
             "letters": [(p, services.LETTERS[p]) for p in letters],
+            "letter_to_go": services.still_to_go(v),
             "can_manage": policy.can(request.user, "violation.manage") and not own["own_matter"],
             "can_add_fix_photo": services.owner_may_add_photo(request.user, v),
             "owner_view": own["own_matter"]

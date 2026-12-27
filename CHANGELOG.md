@@ -11,6 +11,34 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.206.0 — 2026-12-27
+
+The days to fix a violation count from the day the letter goes out, a raise no longer leaves a small amount for yearly payers to pay by hand, and small points from earlier releases are put right.
+
+### Added
+
+- Each October the board agenda has a reminder to compare the owners on record with the county's deed records, for sales nobody reported. It can be switched off in Community settings.
+
+### Changed
+
+- The days to fix a violation start when its letter is emailed or mailed, not when the notice is recorded, and the letter names that date. A second copy keeps the first date. Notices already recorded keep theirs.
+- After a rise in the monthly amount, the next yearly automatic payment also collects what the rise left open of the months paid ahead. My account and the statement name the whole amount beforehand, and until then the portal sends no reminder or notice for it by itself and charges no interest on it.
+- The helper says which address letters go to, and names the next meeting of the kind that was asked for.
+
+### Fixed
+
+- An agenda item that is taken off a meeting and then made private also leaves the owners' packet already published for that meeting.
+- The payoff page no longer lists a late fee for a coming month that is short only because the monthly amount rose.
+- A check cleared by a bank line has the bank's date.
+- The vendor form keeps the cents of an insurance amount, and an insurance policy with 12 parts can be saved.
+- Board updates held for a digest are sent when the member goes back to an email for each one.
+- Download my data names the homes a person sold, and a former owner's account history is no longer empty; it shows their own time on the deed.
+- A file over the size limit gets the page that says so. Remove photo also works after a new photo was chosen.
+
+### Maintenance
+
+- Two database changes, both small. They run by themselves during the update.
+
 ## 0.205.0 — 2026-12-26
 
 One page lists every scheduled job and when it runs, and a sysadmin can change the times. Restarts and updates have a window of their own that no scheduled job falls in, and every restart lets running jobs finish first, for up to 20 minutes.

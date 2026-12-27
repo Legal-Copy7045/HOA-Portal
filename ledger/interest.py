@@ -189,13 +189,15 @@ def posting_date(year: int, month: int, policy: Policy | None = None) -> datetim
 def principal_for(lot_id: int, account_id: int, on: datetime.date, policy: Policy) -> int:
     """The past-due principal of one account on ``on``. Charges held by the
     go-live grace period (posted before its first day, while it runs) carry
-    no interest, and neither does what a bank payment pays that the owner sent by
+    no interest, nor does what a raise left for the yearly automatic payment
+    (``autopay.yearly_collects``), nor what a bank payment pays that the owner sent by
     ``on``, though the bank is still working on it: one that fails counts again, and
     the next daily run that month posts the interest."""
     from ledger import allocation, go_live
-    from payments import bank_status
+    from payments import autopay, bank_status
 
     state = allocation.state_as_of(lot_id, on, account=account_id)
+    waiting = autopay.yearly_collects(lot_id, account_id) if state.open else ()
     kinds = principal_kinds(policy.include_fees)
     disputed = disputed_charge_ids(lot_id)
     cutoff = on - datetime.timedelta(days=policy.grace_days)
@@ -210,6 +212,7 @@ def principal_for(lot_id: int, account_id: int, on: datetime.date, policy: Polic
             and entry.kind in kinds
             and entry.posted_on < cutoff
             and pk not in disputed
+            and pk not in waiting  # the yearly automatic payment takes what a raise left
             and entry.reverses_id is None
             and (held_before is None or entry.posted_on >= held_before)
         ):

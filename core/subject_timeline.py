@@ -36,6 +36,7 @@ from __future__ import annotations
 import datetime
 from dataclasses import dataclass, field
 
+from django.db.models import Q
 from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
@@ -355,12 +356,36 @@ def _account(pk: int, user) -> Timeline:
         own_now = account.lot_id in roles.account_lot_ids and account.is_active
         if not (own_now or account.pk in roles.former_account_ids):
             raise Http404  # another owner's period of a home (a buyer, a seller)
-    entries = LedgerEntry.objects.for_user(user).filter(account=account).select_related("posted_by")
-    out = _ledger(entries)
+    # The page of an account was checked above; a former owner's own account is not in the
+    # list of entries a present owner reads.
+    entries = LedgerEntry.objects.unscoped("timeline of an account the person may open").filter(
+        account=account
+    )
+    if not staff and not own_now:
+        entries = entries.filter(_own_time(user, account))
+    out = _ledger(entries.select_related("posted_by"))
     if staff:
         out += _audit([("community.account", account.pk)])
     back = reverse("lot_detail", args=[account.lot_id]) if staff else reverse("my_account")
     return Timeline("account", account, f"Account {account.number}", staff, back, out)
+
+
+def _own_time(user, account) -> Q:
+    """The entries of an account from a former owner's own time on it. Somebody who left the
+    deed while the others stayed reads nothing posted since; when the account ended with
+    them, what was recorded on it later (a last payment) is still theirs."""
+    from ledger.yearly_summary import _owner_windows
+
+    mine = Q(pk__in=[])
+    for theirs, start, last in _owner_windows(user, account.lot):
+        if theirs.pk != account.pk or (last is not None and last < start):
+            continue  # another account, or an ownership taken back the day it began
+        window = Q(posted_on__gte=start)
+        ended = account.closed_on
+        if last is not None and (ended is None or last + datetime.timedelta(days=1) < ended):
+            window &= Q(posted_on__lte=last)
+        mine |= window
+    return mine
 
 
 def _matter(kind: str, pk: int, user) -> Timeline:

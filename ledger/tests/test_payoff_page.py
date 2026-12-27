@@ -363,6 +363,37 @@ def test_an_installment_never_uses_up_what_was_paid_ahead(home, mid_month, setti
     assert [c for _t, _d, c in fees] == ([] if credit else [2500])
 
 
+@pytest.mark.parametrize("ahead", [9000, 8000])
+def test_no_late_fee_for_a_month_to_come_short_only_by_a_raise(home, monkeypatch, settings, ahead):
+    """#763 point 1: two months paid ahead at $45.00, June is $46.00; the daily job posts no
+    fee, so the page lists none. Short by more than the raise, it does."""
+    from ledger import dues
+    from ledger.models_dues import RateSource
+
+    today = datetime.date(2027, 5, 20)
+    real = timezone.localdate
+    monkeypatch.setattr(
+        timezone, "localdate", lambda value=None, *a, **k: real(value) if value else today
+    )
+    settings.LEDGER_LATE_FEES_ENABLED = True
+    _rule(late_fee__cents="2500", late_fee__grace_days="10")
+    _automatic_late_fees(home)
+    _charge(home, -ahead, datetime.date(2027, 4, 20), kind=EntryKind.PAYMENT)
+    services.post_monthly_assessments(year=2027, month=5, actor=SYSTEM)
+    dues._record(
+        amount_cents=4600,
+        effective_month=datetime.date(2027, 6, 1),
+        source=RateSource.BUDGET,
+        citation=CITE,
+        actor=SYSTEM,
+    )
+    p = payoff.figures(_ask(home), today)
+    assert [(d, c) for _t, d, c in p.coming] == [(datetime.date(2027, 6, 1), 4600)]
+    fee = [] if ahead == 9000 else [("Late fee", datetime.date(2027, 6, 12), 2500)]
+    assert p.added == fee
+    assert p.total_cents == 4500 + 4600 - ahead + (0 if ahead == 9000 else 2500)
+
+
 def test_the_board_gets_the_page_in_one_step(client, home, mailoutbox):
     client.force_login(home["treasurer"])
     client.post(

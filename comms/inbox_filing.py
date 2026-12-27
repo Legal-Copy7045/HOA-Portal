@@ -209,7 +209,7 @@ def _closed(kind: str, obj) -> bool:
     if kind == "violation":
         return state in ("cured", "upheld", "dismissed", "closed")
     if kind == "work_order":
-        return state in ("completed", "cancelled")
+        return state in ("completed", "closed", "cancelled")
     if kind == "committee_topic":
         return bool(obj.closed)
     if kind == "event":

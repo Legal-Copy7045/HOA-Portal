@@ -191,7 +191,8 @@
         var head = panel.querySelector("[data-acorn-head]");
         if (head) head.classList.add("is-thinking");
         log.classList.add("is-started");
-        var wait = waiting(log, input.value.trim());
+        var asked = input.value;
+        var wait = waiting(log, asked.trim());
         toLatest(log);
         update();
         function settle() { wait.forEach(function (el) { el.remove(); }); }
@@ -204,7 +205,7 @@
             signedOut(log);
           } else if (html) {
             put(log, html, true);
-            input.value = "";
+            if (input.value === asked) input.value = ""; // not a next question typed meanwhile
             var said = log.querySelectorAll("[data-acorn-answer]");
             play(said[said.length - 1], "is-happy");
           } else {

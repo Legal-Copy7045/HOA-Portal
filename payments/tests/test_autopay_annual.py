@@ -18,9 +18,10 @@ from core.models import FeatureSetting
 from core.my_items import items_for
 from core.policy import SYSTEM
 from core.scoping import system_access
-from ledger import allocation, statement_email
+from ledger import allocation, dues, statement_email
 from ledger import services as ledger
 from ledger.models import LedgerEntry
+from ledger.models_dues import RateSource
 from payments import autopay, autopay_review, sync
 from payments.models import (
     AutopayAttempt,
@@ -120,6 +121,11 @@ def _attempts():
 def _reviews():
     with system_access("t"):
         return list(AutopayReview.objects.all())
+
+
+def _today_is(day):
+    real = timezone.localdate
+    return lambda value=None, *a, **k: real(value, *a, **k) if value else day
 
 
 def _when(day):
@@ -255,6 +261,76 @@ def test_the_year_is_drawn_down_month_by_month(client, aw, monkeypatch):
     calls = _intent_posts(aw["fake"])
     assert len(calls) == 2 and calls[1]["body"]["amount"] == str(YEAR)
     assert calls[1]["headers"]["Idempotency-Key"].endswith(f"-annual-{day.year}-1")
+
+
+@pytest.mark.parametrize("rise, short", [(100, (300,)), (15_000, (10_000, 35_000))])
+def test_the_next_yearly_payment_collects_what_a_raise_left_open(
+    client, aw, monkeypatch, rise, short
+):
+    """#674 (owner 2026-12-26): the year paid at the old amount runs short after a raise in
+    its last three months. The payer is told, no month is charged alone, and the next
+    yearly payment takes the rest with its own months, nothing else."""
+    _limit(aw, 10_000_000)
+    _clear_other_charges(aw)
+    _enrol(client, aw, "us_bank_account")
+    _post(aw, aw["due"].year, aw["due"].month)
+    autopay.run()
+    account = _account(aw["lot"])
+    new = MONTHLY + rise
+    year, due = new * 12 + sum(short), _shift(aw["due"], 12)
+    changes = _shift(aw["due"], 9).replace(day=1)
+    monkeypatch.setattr(timezone, "localdate", _today_is(aw["due"]))
+    dues._record(
+        amount_cents=new,
+        effective_month=changes,
+        source=RateSource.BUDGET,
+        citation="Budget (fictional)",
+        actor=SYSTEM,
+    )
+    for i in range(1, 12):
+        day = _shift(aw["due"], i)
+        monkeypatch.setattr(autopay, "_today", lambda day=day: day)
+        monkeypatch.setattr(timezone, "localdate", _today_is(day))
+        # Before each month is charged, and after: the same amount is named.
+        assert autopay.next_charge_kind(account)[:3] == (autopay.ANNUAL, due, year), day
+        _post(aw, day.year, day.month)
+        autopay.charge_due(day)
+        assert autopay.next_charge_kind(account)[:3] == (autopay.ANNUAL, due, year), day
+    assert len(_intent_posts(aw["fake"])) == 1
+    monkeypatch.setattr(autopay, "_today", lambda: due)
+    monkeypatch.setattr(timezone, "localdate", _today_is(due))
+    charge = _post(aw, due.year, due.month)
+    autopay.run()
+    calls = _intent_posts(aw["fake"])
+    assert len(calls) == 2 and calls[1]["body"]["amount"] == str(year)
+    attempt = _attempts()[0]
+    assert attempt.charge_id == charge.pk  # its own first month stands for the attempt
+    opened = [
+        v.entry.period
+        for v in allocation.open_charges(aw["lot"].pk, account=account.pk)
+        if v.entry.kind == "assessment"
+    ]
+    assert opened == []
+
+
+def test_the_yearly_payment_leaves_other_open_months_alone(client, aw, monkeypatch):
+    """An older month nobody paid is not the raise's doing: the payer pays that."""
+    _limit(aw, 10_000_000)
+    account = _account(aw["lot"])
+    before = _shift(aw["due"], -1)
+    with system_access("t"):
+        LedgerEntry.objects.create(
+            lot=aw["lot"],
+            account=account,
+            kind="assessment",
+            amount_cents=MONTHLY,
+            posted_on=before,
+            period=f"{before:%Y-%m}",
+            description="test",
+        )
+    first = f"{aw['due']:%Y-%m}"
+    views, _cents = autopay.annual_amount(aw["lot"].pk, account.pk, first)
+    assert [v.entry.period for v in views if v.entry.period < first] == []
 
 
 def test_bridge_months_before_the_first_yearly_payment_are_paid_monthly(client, aw, monkeypatch):

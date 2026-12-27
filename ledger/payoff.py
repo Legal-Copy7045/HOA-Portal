@@ -276,7 +276,7 @@ def _late_fees(lot_id, account, today, through, coming) -> list:
             continue
         # As the daily job: none for a month paid ahead at the old amount, or paid in full
         # while the law put part of the money on an older fee or month (D-LAW-ORDER).
-        if entry.pk > 0 and prepaid_gap.only_the_rise_is_open(entry, on):
+        if prepaid_gap.only_the_rise_is_open(entry, on, unposted):
             continue
         if paid_but_for_fees(entry, late_from, on, unposted):
             continue

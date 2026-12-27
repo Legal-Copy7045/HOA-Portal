@@ -220,3 +220,38 @@ def test_my_profile_choice_is_for_board_members_only_and_saved(client, board):
     with system_access("test"):
         profile = ContactProfile.objects.filter(person=owner.person).first()
     assert profile is None or profile.board_email_mode == "now"
+
+
+def test_what_waits_still_goes_after_going_back_to_immediately(board):
+    """#395: the updates held for the digest were never sent."""
+    _mode(board, "weekly")
+    mail_board([board.email], subject="Renewals coming up", body="See " + _link("a"))
+    assert board_digest.send_digests("daily") == 0  # still theirs, on their own day
+    _mode(board, "now")
+    assert board_digest.send_digests("daily") == 1
+    assert "Renewals coming up" in mail.outbox[-1].body
+    assert not BoardDigestItem.objects.exists()
+    # In words of its own: they no longer have a digest to switch back from.
+    assert mail.outbox[-1].subject == "[Board] Updates that were waiting"
+    assert "You chose this digest" not in mail.outbox[-1].body
+    assert "This is the last digest." in mail.outbox[-1].body
+
+
+def test_somebody_who_left_the_board_gets_nothing_that_still_waited(board):
+    """They may still own a home here: the updates were for board work."""
+    from community.models import BoardSeat
+
+    _mode(board, "daily")
+    mail_board([board.email], subject="Renewals coming up", body="See " + _link("a"))
+    with system_access("test"):
+        BoardSeat.objects.filter(person=board.person).update(
+            ended_on=timezone.localdate(), end_reason="resigned"
+        )
+    from community import services
+    from core.policy import SYSTEM
+
+    services.record_ownership(
+        person=board.person, lot=LotFactory(), start_date=timezone.localdate(), actor=SYSTEM
+    )
+    assert board_digest.send_digests("daily") == 0
+    assert mail.outbox == [] and not BoardDigestItem.objects.exists()

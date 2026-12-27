@@ -27,7 +27,8 @@ body.present { font: 2vw/1.35 system-ui, -apple-system, "Segoe UI", Roboto, Aria
 .present-body { display: grid; grid-template-columns: 2fr 3fr; gap: 3vw; flex: 1; min-height: 0; }
 .present-agenda { margin: 0; padding-left: 0; list-style: none; overflow: hidden; }
 .present-agenda li { padding: .4vw .8vw; border-radius: .5vw; color: var(--muted); }
-.present-agenda li.is-current { background: var(--hi); color: var(--ink); font-weight: 700; }
+/* Sticky: on a long agenda the item being discussed stays in sight at the edge. */
+.present-agenda li.is-current { background: var(--hi); color: var(--ink); font-weight: 700; position: sticky; top: 0; bottom: 0; }
 .present-agenda .n { display: inline-block; min-width: 2.2em; }
 .present-now h2 { font-size: 1.6vw; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0; }
 .present-motion { font-size: 2.4vw; margin: .5vw 0 1.5vw; }

@@ -225,3 +225,76 @@ def test_pages_render_with_filters(w, client):
     assert client.get(reverse("timeline_lot", args=[w["lot_b"].pk])).status_code == 404
     detail = client.get(reverse("arc_detail", args=[w["arc_a"].pk])).content.decode()
     assert reverse("timeline_arc", args=[w["arc_a"].pk]) in detail
+
+
+def test_a_former_owner_still_reads_their_own_account(w):
+    """#400: it opened empty after the sale; the buyers' account stays closed to them."""
+    from community import services as community
+
+    account = Account.objects.unscoped("t").get(lot=w["lot_a"], closed_on__isnull=True)
+    buyer = make_member()
+    community.transfer_lot(w["lot_a"], new_owners=[buyer.person], actor=SYSTEM)
+    t = subject_timeline.for_subject("account", account.pk, w["owner_a"])
+    assert any(e.source == "money" and e.amount_cents == 2500 for e in t.entries)
+    now = Account.objects.unscoped("t").get(lot=w["lot_a"], closed_on__isnull=True)
+    for pk, who in ((now.pk, w["owner_a"]), (account.pk, buyer)):
+        with pytest.raises(subject_timeline.Http404):
+            subject_timeline.for_subject("account", pk, who)
+
+
+def test_the_download_of_my_data_names_the_homes_i_sold(w):
+    from community import services as community
+    from core.exports import export_for
+
+    community.transfer_lot(w["lot_a"], new_owners=[make_member().person], actor=SYSTEM)
+    homes = export_for(w["owner_a"])["community"]["ownerships"]
+    assert [h["address"] for h in homes] == [w["lot_a"].label] and homes[0]["end"]
+
+
+def test_somebody_taken_off_the_deed_reads_nothing_posted_since(w):
+    """The account stays with the owners who remain: only their own time is theirs."""
+    from community import services as community
+    from community.models import Ownership
+    from ledger import services as ledger
+
+    left = make_member()
+    account = Account.objects.unscoped("t").get(lot=w["lot_a"], closed_on__isnull=True)
+    theirs = community.record_ownership(
+        person=left.person, lot=w["lot_a"], start_date=days_ago(60), actor=SYSTEM
+    )
+
+    def charge(words, day):
+        ledger.post_charge(
+            lot=w["lot_a"],
+            kind="other_charge",
+            amount_cents=900,
+            description=words,
+            posted_on=day,
+            actor=SYSTEM,
+        )
+
+    charge("While on the deed", days_ago(20))
+    charge("After leaving", days_ago(2))
+    community.end_ownership(
+        Ownership.objects.unscoped("t").get(pk=theirs.pk), end_date=days_ago(10), actor=SYSTEM
+    )
+    seen = _text(subject_timeline.for_subject("account", account.pk, left))
+    assert "While on the deed" in seen
+    assert "After leaving" not in seen and "Alpha fee" not in seen
+    stays = _text(subject_timeline.for_subject("account", account.pk, w["owner_a"]))
+    assert "While on the deed" in stays and "After leaving" in stays
+
+
+def test_an_ownership_taken_back_the_day_it_began_opens_nothing(w):
+    """Recorded by mistake on the sale day and undone: never an owner, no window."""
+    from ledger import yearly_summary
+
+    account = Account.objects.unscoped("t").get(lot=w["lot_a"], closed_on__isnull=True)
+    account.closed_on = day = timezone.localdate()
+    window = (account, day, day - datetime.timedelta(days=1))
+    with mock.patch.object(yearly_summary, "_owner_windows", return_value=[window]):
+        nothing = subject_timeline._own_time(w["owner_b"], account)
+    from ledger.models import LedgerEntry
+
+    entries = LedgerEntry.objects.unscoped("t").filter(account_id=account.pk)
+    assert entries.exists() and not entries.filter(nothing).exists()
