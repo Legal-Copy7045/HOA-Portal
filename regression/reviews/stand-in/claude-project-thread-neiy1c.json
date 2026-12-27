@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-neiy1c",
- "reviewed_commit": "88bca4fdfe947c633c540e6adc483a6cb4392249",
- "reviewed_at": "2026-12-27 02:38 UTC",
+ "reviewed_commit": "27f5c4dd81ed9e6ce347ffee76051d03f34c8596",
+ "reviewed_at": "2026-12-27 06:21 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 1,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-001",
@@ -286,6 +286,43 @@
    "line": 1777,
    "outcome": "fixed",
    "note": "The payment before the next one counts; test over New Year"
+  },
+  {
+   "id": "SIR-951",
+   "severity": "low",
+   "title": "What an arriving payment puts on fees isn't counted as paid ahead (forecast only)",
+   "file": "ledger/allocation.py",
+   "line": 1095,
+   "outcome": "catch-up",
+   "note": "Forecast only while a payment is on its way; corrects itself",
+   "issue": "806"
+  },
+  {
+   "id": "SIR-952",
+   "severity": "low",
+   "title": "An older credit let go by an arriving payment took today's date (forecast only)",
+   "file": "ledger/allocation.py",
+   "line": 1096,
+   "outcome": "fixed",
+   "note": "Fixed in this release"
+  },
+  {
+   "id": "SIR-953",
+   "severity": "low",
+   "title": "yearly_collects reason names only the daily jobs",
+   "file": "core/scoping_allowlist.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "Fixed in this release"
+  },
+  {
+   "id": "SIR-954",
+   "severity": "low",
+   "title": "notice_went_out reason leaves out the hold and Paper mail",
+   "file": "core/scoping_allowlist.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "Fixed in this release"
   }
  ]
 }
