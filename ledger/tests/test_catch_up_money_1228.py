@@ -149,7 +149,7 @@ def test_a_raise_that_uses_the_money_up_exactly_is_explained(ahead):  # noqa: F8
 def test_a_payment_made_after_the_raise_ends_with_its_months(ahead):  # noqa: F811
     _pay_ahead(ahead, 120_00)
     _amount(6000, D(2027, 12, 1))
-    assert prepaid_gap.gap_for(ahead["account"]) is None
+    assert prepaid_gap.gap_for(ahead["account"], D(2027, 12, 15)) is None
 
 
 @pytest.mark.usefixtures("december")

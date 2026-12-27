@@ -2565,10 +2565,11 @@
   "all_processing_cents": {uses: 1, reason: "autopay shortfall: a sum of one home's payments on the way, never per payer"}
   "email_failed": {uses: 1, reason: "bank payment emails"}
   "email_returned": {uses: 1, reason: "bank payment emails"}
-  "fell_through": {uses: 2, reason: "late fees: whether a bank payment on this charge's own account failed or came back; answers yes or no"}
+  "fell_through": {uses: 3, reason: "late fees: whether a bank payment on this charge's own account failed or came back; answers yes or no"}
   "one_time_processing": {uses: 1, reason: "autopay on the way: the current account's processing one-time payments (amount and chosen charges), never shown"}
   "one_time_processing_cents": {uses: 1, reason: "year-ahead limit"}
   "paid_but_for_fees": {uses: 2, reason: "the account's own bank payments sent in time, for the late fee run after its permission check; returns yes or no"}
+  "refused_since": {uses: 2, reason: "late fees: whether any owner's bank payment failed or came back lately, so older months are looked at too; answers yes or no"}
   "sent_by": {uses: 2, reason: "late fees and interest: bank payments of one account, sent by a day and on their way or cleared since (amount and chosen charges); never per payer"}
 "payments/checkout.py":
   "_from_payment_intent": {uses: 1, reason: "checkout state"}
@@ -2592,6 +2593,7 @@
   "RefundRequest.conflict_of_interest": {uses: 1, reason: "whose payment it is and every account it was on, to refuse an own matter"}
   "StripePayment.every_account_id": {uses: 1, reason: "every account a payment is or was on (moves included), so whoever was on one is refused its refund; account IDs only, never shown"}
 "payments/opening_hold.py":
+  "_all_reversed": {uses: 1, reason: "whether an opening balance was ever loaded, for the board's own words; answers yes or no"}
   "waiting_lot_ids": {uses: 1, reason: "the homes a posted opening-balance file left out (#652); returns ids to the hourly task and the board's own reminders"}
 "payments/pay_codes.py":
   "_only_the_newest": {uses: 1, reason: "pay code checkout: the same home's other pay-code checkouts (no person on them), under the home's lock, so only the newest page stays payable"}
@@ -2627,10 +2629,12 @@
   "_matters": {uses: 1, reason: "The accounts a payment was and is on, only to say whether its refund is the asker's own matter; nothing of them is shown"}
   "_open_on_account": {uses: 1, reason: "after payments.manage on the payment: sums open requests on that account so two requests cannot exceed the credit"}
   "_record": {uses: 1, reason: "system, no actor: books a refund Stripe reports against its approved request (append-only ledger entry)"}
+  "_seen_not_recorded": {uses: 1, reason: "system: cents of the refunds Stripe shows for one approved request that the board has not recorded; keeps that credit, never shown"}
   "_taken_back": {uses: 1, reason: "after payments.manage on the payment: whether its bank took it back"}
   "board_items": {uses: 1, reason: "My items for board members with payments.manage or refund_approve: open requests' home names and amounts only"}
   "limits": {uses: 1, reason: "after payments.manage on the payment: refunds already made and open requests, to show the most that can be refunded"}
   "on_its_way": {uses: 1, reason: "whether Stripe reported this very refund, by its id, for a request the caller already holds"}
+  "on_refund_seen": {uses: 1, reason: "system poll, no actor: whether a refund Stripe reported was only the card surcharge, by its id"}
   "open_for_payment": {uses: 1, reason: "after payments.manage on the payment: whether that payment already has an open request"}
   "refundable_entry_ids": {uses: 1, reason: "Home account page after payments.manage and the scoped lot: which of its rows are online payments that can be refunded"}
   "refunded_so_far": {uses: 1, reason: "after payments.manage, or the system poll: refunds Stripe reported for one payment, to cap the next refund"}
@@ -2672,6 +2676,7 @@
   "poll_processing": {uses: 1, reason: "payments poll"}
   "poll_recent_refunds": {uses: 1, reason: "system 15-minute poll, no actor: matches refunds and disputes Stripe lists to their payments by charge id; nothing is shown"}
   "poll_recorded": {uses: 1, reason: "payments poll"}
+  "poll_recorded_by_hand": {uses: 1, reason: "system daily poll, no actor: payments recorded by hand with a Stripe reference, asked about at Stripe; the board is told by a home's name and amount"}
   "reconcile": {uses: 1, reason: "payments reconcile"}
   "sync_balance": {uses: 1, reason: "daily balance check, no actor: when the oldest payment without its Stripe balance line was recorded; nothing is shown"}
 "payments/views.py":
