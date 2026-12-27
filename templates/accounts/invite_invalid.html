@@ -6,7 +6,7 @@
   {% if signed_in %}
   <h1>This invitation link can't be used</h1>
   <p class="muted">You're already signed in. Sign out first if you want to accept an invitation for someone else.</p>
-  <div class="form-actions"><a class="btn secondary" href="{% url 'home' %}">Go to the portal</a></div>
+  <div class="form-actions"><form method="post" action="{% url 'account_logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form><a class="btn secondary" href="{% url 'home' %}">Go to the portal</a></div>
   {# D-INVITE-WHY: only the full link or code gets one of these (accounts/invite_reasons.py). #}
   {% elif why == "used" %}
   <h1>You already activated this account</h1>
@@ -27,6 +27,12 @@
   <p>{% if letter %}This code was replaced by a newer letter. Use the code in the newest one.{% else %}This link was replaced by a newer one. Open the most recent invitation email and use the link in it.{% endif %}</p>
   <p class="muted">Can't find it? Ask the board{% if contact %}: {{ contact }}{% endif %}.</p>
   <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a></div>
+  {% elif why == "email_taken" %}
+  <h1>This email is already in use</h1>
+  <p><strong>{{ email }}</strong> already signs in to another account here, and each owner needs their own email address.</p>
+  <p>Ask the board to add your own email and send you a new invitation{% if contact %}: {{ contact }}{% endif %}. Without one, you keep getting official notices by mail.</p>
+  <p>Is the other account yours? Then just sign in.</p>
+  <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Sign in</a></div>
   {% elif why == "expired" %}
   <h1>This invitation expired</h1>
   <p>This {% if letter %}code{% else %}link{% endif %} expired on {{ expired_on|date:"F j, Y" }}. {% if setup %}Your account is there: you only need a new link to choose how you sign in.</p>

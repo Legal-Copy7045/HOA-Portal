@@ -1,0 +1,29 @@
+# What the second go-live rehearsal found (D-FIRST-CHARGE-WAITS, 2026-12-27).
+- feature: "On the live portal automatic posting of the monthly charge waits for the first portal charge date or a month posted by hand; My items asks for the date, and names a month already past that no run takes"
+  since: "0.215.0"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_first_charge_posting\\.py::test_(the_live_portal_waits|it_waits_for_the_date|a_month_posted_by_hand|a_month_posted_and_reversed|an_earlier_month|a_first_charge_date_in_a_past|a_portal_that_is_not_live)"]
+- feature: "A yearly automatic payment waits for the first portal charge date too"
+  since: "0.215.0"
+  docs: docs/decisions.md
+  match: ["^unit:payments/tests/test_autopay_annual\\.py::test_(a|an_approved)_yearly_payment_waits_for"]
+- feature: "An invitation to an address that already signs in to another account says so and what to do; the board sees it on Invitations and can send a letter, and no reminder goes to it"
+  since: "0.215.0"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_golive_rehearsal_1227\\.py::test_(an_invitation_to_an_inbox|a_setup_link_for|the_board_sees_whose|no_reminder_goes)"]
+- feature: "Someone signed in can sign out from another person's invitation"
+  since: "0.215.0"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_golive_rehearsal_1227\\.py::test_someone_signed_in"]
+- feature: "The question before invitation letters are mailed says how they go while sign-ups are open under the hold"
+  since: "0.215.0"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_golive_rehearsal_1227\\.py::test_invitation_letters"]
+- feature: "Sign-up pages and the printed letter name only the ways to sign in that work"
+  since: "0.215.0"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_golive_rehearsal_1227\\.py::test_signup_pages"]
+- feature: "The reminder to finish the setup passes the pre-launch hold while sign-ups are open"
+  since: "0.215.0"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_golive_rehearsal_1227\\.py::test_the_setup_reminder"]

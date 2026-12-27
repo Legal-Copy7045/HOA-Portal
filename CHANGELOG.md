@@ -11,6 +11,42 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.217.0 — 2026-12-27
+
+The weekly full check of the portal can finish and report again, and a page it found squeezed on a phone is fixed.
+
+### Fixed
+
+- On a phone, Scheduled jobs and restarts and each job's page show how long a job takes on a line of its own. Many were squeezed into a column one letter wide.
+- On a phone, the status of an email service that is chosen but not set up fits its box on Keys and connections.
+- The email limits keep each label above its box, and the yearly limit of an automation has a row of its own.
+
+### Maintenance
+
+- The weekly full check no longer repeats the tests and the page checks that the other weekly run does the same day, so the simulated 18 months and the page walkthrough have the time they need.
+- The report of the full check names the parts that ran elsewhere and where to read their results.
+- The page walkthrough reads pages in a font as wide as the one readers see, so it no longer reports overflowing text that nobody has.
+- In the simulated 18 months, jobs that run all day run at most 8 times a simulated day.
+- The secret scan of the full history recognizes five made-up test values in old commits.
+
+## 0.215.0 — 2026-12-27
+
+What a second go-live rehearsal found: no month is charged by itself before the board records the first portal charge date, and owners who share an email address are told what to do.
+
+### Changed
+
+- On the live portal, automatic posting of the monthly charge waits until the first portal charge date is recorded or a month is posted by hand. Yearly automatic payments wait with it. My items and Owner accounts say so. They also name a month already past that no home was charged for.
+- The Invitations page marks an owner whose email already signs in to another account, and offers them a printed letter in place of an emailed invitation or reminder.
+
+### Fixed
+
+- An owner whose email already signs in to another account now reads why the invitation can't be used and what to do. Before, Continue only repeated the same message.
+- The reminder to finish setting up an account goes out while owner sign-ups are open. The message hold kept it back.
+- The question before invitation letters are mailed says that they go through the mail service. It said they would wait in Paper mail to be printed.
+- The sign-up pages and the printed letter name a text code only where owners can use one.
+- Someone who is signed in and opens another person's invitation can sign out on that page.
+- When part of an amount owed is already on its way from the bank, the owner's first page says so beside the balance.
+
 ## 0.214.0 — 2026-12-27
 
 The Cloudflare set-up tool knows that the domain is now in the association's own Cloudflare account.

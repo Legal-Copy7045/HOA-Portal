@@ -500,6 +500,7 @@ FUNCTIONS: tuple[Function, ...] = (
             "practice_year_1227.yaml",
             "reminders_needed_1227.yaml",
             "job_freed.yaml",
+            "golive_rehearsal_1227.yaml",
         ),
         ("sole_owner", "paper_owner", "buyer", "manager", "sysadmin", "president"),
     ),
