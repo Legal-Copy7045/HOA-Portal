@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-766mrd",
  "reviewed_commit": "66defc4b53eaebf413c6c5d318f318960d6ed66f",
- "reviewed_at": "2026-12-27 21:01 UTC",
+ "reviewed_at": "2026-12-27 21:04 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -140,6 +140,33 @@
    "line": 105,
    "outcome": "fixed",
    "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "With no first charge date, the current month left out after a month is posted by hand is on no home, and nobody is told",
+   "file": "ledger/go_live.py",
+   "line": 394,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "A first charge date more than three months back leaves its first months out without a word",
+   "file": "ledger/go_live.py",
+   "line": 400,
+   "outcome": "catch-up",
+   "issue": "#822"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "SIR-604 is only partly fixed, though the review record says fixed",
+   "file": "templates/accounts/rollout/page.html",
+   "line": 105,
+   "outcome": "catch-up",
+   "issue": "#822"
   }
  ]
 }

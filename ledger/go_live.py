@@ -401,28 +401,39 @@ SKIPPED_MONTHS = 3  # as many back as Owner accounts offers to post (services.as
 
 
 def skipped_month(today: datetime.date | None = None) -> datetime.date | None:
-    """The earliest month since the first charge date that no home was ever charged for, on
-    the live portal: the date was recorded after that month had passed, so no run takes it."""
-    first = first_charge_on()
-    if first is None or not rule("dues.auto_post"):
+    """The earliest month past that no home was ever charged for, on the live portal: since
+    the first charge date or, with none, since the first month posted by hand. No run goes
+    back to it: the date was recorded, or another month was posted, too late for it."""
+    if not rule("dues.auto_post"):
         return None
+    first = first_charge_on()
+    from django.db.models import Min
+
     from comms import mailhold
     from core.scoping import system_access
     from ledger.dues import amount_for
     from ledger.models import EntryKind, LedgerEntry
 
     this = (today or timezone.localdate()).replace(day=1)
-    if first >= this or not mailhold.applies():
+    if (first is not None and first >= this) or not mailhold.applies():
         return None
     months = [this]
     for _ in range(SKIPPED_MONTHS):
         months.insert(0, (months[0] - datetime.timedelta(days=1)).replace(day=1))
-    months = [m for m in months[:-1] if m >= first.replace(day=1)]
     with system_access("first charge: months never posted"):
+        charges = LedgerEntry.objects.filter(
+            kind=EntryKind.ASSESSMENT, period__regex=r"^[0-9]{4}-[0-9]{2}$"
+        ).order_by()
+        if first is None:
+            standing = charges.filter(reverses__isnull=True, reversed_by__isnull=True)
+            start = standing.aggregate(start=Min("period"))["start"]
+        else:
+            start = f"{first:%Y-%m}"
+        months = [m for m in months[:-1] if start and f"{m:%Y-%m}" >= start]
         posted = set(
-            LedgerEntry.objects.filter(
-                kind=EntryKind.ASSESSMENT, period__in=[f"{m:%Y-%m}" for m in months]
-            ).values_list("period", flat=True)
+            charges.filter(period__in=[f"{m:%Y-%m}" for m in months])
+            .values_list("period", flat=True)
+            .distinct()
         )
     return next(
         (m for m in months if f"{m:%Y-%m}" not in posted and amount_for(m.year, m.month)), None
@@ -541,6 +552,31 @@ def _date_items(today: datetime.date) -> list:
     ]
 
 
+def _skipped_items(today: datetime.date, first: datetime.date | None) -> list:
+    """A month past that no home was charged for (``skipped_month``)."""
+    from django.urls import reverse
+
+    from core.my_items import Item
+
+    skipped = skipped_month(today)
+    if skipped is None:
+        return []
+    link = reverse("ledger_home") + "#post-monthly"
+    return [
+        Item(
+            "Finance overview",
+            f"No home was charged for {skipped:%B %Y}",
+            "Automatic posting doesn't go back to a month already past. Post it by hand"
+            + (f", or correct the first portal charge date ({_day(first)})." if first else "."),
+            link,
+            "warning",
+            nav="ledger_home",
+            action_label=f"Post {skipped:%B}",
+            action_url=link,
+        )
+    ]
+
+
 def board_items(user, today: datetime.date | None = None) -> list:
     """My items for the board from two weeks before the first charge: mail to the
     community is still held (owners would be charged without a statement), and
@@ -557,27 +593,11 @@ def board_items(user, today: datetime.date | None = None) -> list:
         return []
     first = first_charge_on()
     today = today or timezone.localdate()
+    out = _skipped_items(today, first) if can(user, "ledger.manage") else []
     if first is None:
-        return _date_items(today) if can_set else []
+        return out + (_date_items(today) if can_set else [])
     if today < first - datetime.timedelta(days=BOARD_ITEM_DAYS):
         return []
-    out = []
-    skipped = skipped_month(today) if can(user, "ledger.manage") else None
-    if skipped:
-        link = reverse("ledger_home") + "#post-monthly"
-        out.append(
-            Item(
-                "Finance overview",
-                f"No home was charged for {skipped:%B %Y}",
-                f"The first portal charge date is {_day(first)}, but automatic posting doesn't go "
-                "back to a month already past. Post it by hand, or correct the date.",
-                link,
-                "warning",
-                nav="ledger_home",
-                action_label=f"Post {skipped:%B}",
-                action_url=link,
-            )
-        )
     if can_open and mailhold.active():
         out.append(
             Item(
