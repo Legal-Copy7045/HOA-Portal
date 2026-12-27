@@ -29361,3 +29361,5 @@ UNIT-64517: "payments/tests/test_balance_unknown.py::test_the_balance_is_unknown
 UNIT-64518: "payments/tests/test_balance_unknown.py::test_a_live_portal_without_a_first_charge_date_does_not_know_it"
 UNIT-64519: "payments/tests/test_balance_unknown.py::test_the_sellers_notice_states_no_balance"
 UNIT-64520: "payments/tests/test_balance_unknown.py::test_no_payoff_page_or_certificate_says_nothing_is_owed"
+UNIT-64521: "payments/tests/test_balance_unknown.py::test_an_account_statement_says_that_old_balances_are_missing"
+UNIT-64522: "payments/tests/test_balance_unknown.py::test_a_home_left_out_of_the_load_stays_unknown"

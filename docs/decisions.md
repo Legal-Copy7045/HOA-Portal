@@ -6008,5 +6008,5 @@ The go-live run sheet was followed again on 0.213.0, with 44 made-up homes, from
 
 In the second go-live rehearsal a home was sold in March, before the balances from the earlier records were loaded. The portal wrote to the seller that nothing was owed, with a settlement statement to match. It could not know that.
 
-- *Until the opening balances are loaded, or the board records that there are none*, the notice to previous owners states no balance and has no settlement statement, and a resale certificate or payoff page can't be issued. A certificate that says nothing is owed can bind the association (68 Pa.C.S. § 5407(c)).
+- *Until the opening balances are loaded, or the board records that there are none*, the notice to previous owners states no balance and has no settlement statement, and a resale certificate or payoff page can't be issued. An account statement and My history say that the older balances aren't loaded yet. A month posted in the meantime changes nothing about that. A certificate that says nothing is owed can bind the association (68 Pa.C.S. § 5407(c)).
 - *Not chosen*: a warning only. The person who reads the certificate never sees the board's warning.

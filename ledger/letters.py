@@ -513,6 +513,9 @@ def statement_paragraphs(
     paras += list(opening or [])
 
     # 1. The summary box.
+    from payments import opening_hold
+
+    unknown = opening_hold.balance_unknown(lot.pk)
     paras += [("gap", ""), ("box_start", "")]
     if balance > 0:
         paras.append(("big", f"Amount due: {format_cents(amount)}"))
@@ -540,7 +543,14 @@ def statement_paragraphs(
             if short:  # #674
                 paras.append(("note", f"**{pdf.plain(short)}**"))
     else:
-        paras.append(("big", "Nothing to pay. Thank you."))
+        paras.append(
+            (
+                "big",
+                "Nothing to pay through the portal." if unknown else "Nothing to pay. Thank you.",
+            )
+        )
+    if unknown:
+        paras.append(("note", f"**{pdf.plain(opening_hold.STATEMENT_NOTE)}**"))
     if dues_cents and ours:
         nxt = upcoming_charges(0, lot_id=lot.pk, months=1, on=as_of)
         text = term_text(
@@ -1239,6 +1249,10 @@ def period_statement_paragraphs(
         ]
     if note:
         paras.append(("note", pdf.plain(note)))
+    from payments import opening_hold
+
+    if opening_hold.balance_unknown(lot.pk):
+        paras.append(("note", f"**{pdf.plain(opening_hold.STATEMENT_NOTE)}**"))
     if mailed is not None:
         paras += _mailed_summary(mailed, lot)
     if totals:

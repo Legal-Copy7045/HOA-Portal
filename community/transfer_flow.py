@@ -687,6 +687,8 @@ def complete(
                 "post": how != "email",
                 "address": fwd.get(person.pk) or fwd.get(str(person.pk)) or "",
             }
+    from payments import opening_hold
+
     kept = _keep_forwarding(leaving, choices, lot, actor=actor, request=request)
     seller_rows, mailing_id, posted = _tell(
         lot,
@@ -708,6 +710,7 @@ def complete(
         "as_of": as_of.isoformat(),
         "account_id": account_id,
         "seller_account_id": seller_account_id if leaving else None,
+        "balance_unknown": opening_hold.balance_unknown(lot.pk),  # as the notice was sent
         "continuing": bool(continuing),
         "buyers": buyer_rows,
         "sellers": seller_rows,
@@ -1092,8 +1095,8 @@ def notice_paragraphs(
         )
     login = (
         "After that date you can still sign in with your login. You will find My history there, "
-        "with your statements and requests from your time as an owner (view only), and you "
-        "can download your final statement."
+        "with your statements and requests from your time as an owner (view only)"
+        + ("." if unknown else ", and you can download your final statement.")
     )
     ask = f"For your final statement or any question about your balance, contact {contact}."
     if has_login is True:
@@ -1104,7 +1107,7 @@ def notice_paragraphs(
         paras += [
             "If you have an online login, you can still sign in after that date. You will find "
             "My history there, with your statements and requests from your time as an owner "
-            "(view only), and you can download your final statement.",
+            "(view only)" + ("." if unknown else ", and you can download your final statement."),
             ask,
         ]
     paras.append(
@@ -1249,7 +1252,7 @@ def _tell(
     for row in rows:
         row["how"] = row["hows"][0]
     copy = _paras(lot, on, facts, has_login=None, copy=True)
-    board = _board_copy(lot, copy, rows)
+    board = _board_copy(lot, copy, rows, statement=facts["pdf"] is not None)
     agent_sent = False
     if agent["copy"]:
         try:
@@ -1344,7 +1347,7 @@ def _send_notice(person, lot, on, addresses: list[str], *, facts: dict) -> None:
     )
 
 
-def _board_copy(lot, paras: list[str], rows: list[dict]) -> bool:
+def _board_copy(lot, paras: list[str], rows: list[dict], *, statement: bool = True) -> bool:
     """A copy to the board as board mail ("[Board] ", digest-aware, D64)."""
     from comms.notify import mail_board
 
@@ -1360,9 +1363,13 @@ def _board_copy(lot, paras: list[str], rows: list[dict]) -> bool:
         post += f", {told['service']} by mail through the print-and-mail service"
     head = (
         f"Here is a copy of the notice we sent to the previous owners of {lot.street_address} "
-        f"({told['email']} by email, {post}). Their settlement statement went with the "
-        "notice; it is not attached to this copy. "
-        f"See the home's page (sign in to open it): "
+        f"({told['email']} by email, {post}). "
+        + (
+            "Their settlement statement went with the notice; it is not attached to this copy. "
+            if statement
+            else ""
+        )
+        + f"See the home's page (sign in to open it): "
         f"{settings.PORTAL_BASE_URL}{reverse('lot_detail', args=[lot.pk])}"
     )
     body = "\n\n".join([head, "---", *paras, f"-- \n{settings.SITE_NAME}"])
@@ -1547,8 +1554,6 @@ def summary(result: dict, *, actor) -> dict:
         account_id = result["account_id"]
         account = Account.objects.filter(pk=account_id).first() if account_id else None
 
-    from payments import opening_hold
-
     service = (result.get("post_service") or {}).get("name") or "the print-and-mail service"
 
     def rows(items, words):
@@ -1584,8 +1589,10 @@ def summary(result: dict, *, actor) -> dict:
         "letter_ids": [b["person"].pk for b in buyers if b["how"] == "letter"],
         "rollout_url": reverse("rollout"),
         "seller_account_id": result.get("seller_account_id"),
-        "balance_unknown": opening_hold.balance_unknown(lot.pk),
-        "seller_credit": _refundable(actor, result.get("seller_account_id")),
+        "balance_unknown": bool(result.get("balance_unknown")),
+        "seller_credit": 0
+        if result.get("balance_unknown")
+        else _refundable(actor, result.get("seller_account_id")),
         "told": any(
             set(r.get("hows") or [r["how"]]) & {"email", "paper", *SERVICE_OUTCOMES}
             for r in result["sellers"]
