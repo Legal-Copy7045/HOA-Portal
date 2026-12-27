@@ -307,8 +307,8 @@ python3 regression/run.py --stage page --from-snapshot regression/out/simulation
   register import) seeded on the first simulated day. The run ends at the end
   of last month, so nothing is dated in the future.
 - **Clock**: `time-machine` moves Python's clock (`clock.py`); every periodic
-  task fires on its cron each simulated day (sub-hourly ones thinned to 24 a
-  day, 6 with `--fast`); deferred jobs are drained from Procrastinate's queue
+  task fires on its cron each simulated day (one that fires more than 8 times a
+  day is thinned to 8, `engine.RUNS_PER_DAY`; 6 with `--fast`); deferred jobs are drained from Procrastinate's queue
   after each step (`tasks.py`), and the queue's events (dated by Postgres's
   clock, which cannot be moved) are put on the simulated clock after each
   drain (`tasks.stamp_events`), so job health (`core/job_health.py`) judges

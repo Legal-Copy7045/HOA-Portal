@@ -45,7 +45,7 @@ RESULTS = OUT / "simulation.json"
 SNAPSHOT_MONTHS = (6, 12, 18)
 # How often a job that fires more than once an hour or every hour runs in one simulated day
 # (clock.Cron.fire_times): every three hours. It was 24 while a dozen jobs did; with 35 of them that
-# was 840 of a day's 940 runs, with nothing new to find in between (D-FULLCHECK-GREEN).
+# was 840 of a day's 940 runs (D-FULLCHECK-GREEN). What it costs: see clock.py's docstring.
 RUNS_PER_DAY = 8
 FAST_RUNS_PER_DAY = 6
 
