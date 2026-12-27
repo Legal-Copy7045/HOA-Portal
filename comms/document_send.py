@@ -34,6 +34,7 @@ are in ``comms/sendable.py``.
 
 from __future__ import annotations
 
+import base64
 import logging
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -382,10 +383,11 @@ def offer(user, doc: Document) -> dict | None:
 # --- Sending ------------------------------------------------------------------------------
 
 
-def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
-    """(sent, failed): the PDF attached, one message per person."""
+def _email(doc: Document, targets: list[dict]) -> tuple[int, int, int]:
+    """(sent, failed, held back on purpose): the PDF attached, one message per person."""
     from django.conf import settings
 
+    from comms import mailhold
     from core import pdf
     from core.email import KIND_HEADER, NOTICE, mail_about
     from core.site_name import short_name
@@ -408,8 +410,8 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
     try:
         connection = get_connection(fail_silently=False)
     except Exception:
-        return 0, len(targets)
-    sent = failed = 0
+        return 0, len(targets), 0
+    sent = failed = held = 0
     for t in targets:
         message = EmailMessage(
             subject, body, None, [t["email"]], connection=connection, headers={KIND_HEADER: NOTICE}
@@ -418,13 +420,51 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
         try:
             # Its matter, so the list of sent email checks recusal (D-SENT-LIST).
             with mail_about(f"{ABOUT_PREFIX}{doc.kind}", doc.key):
-                message.send()
-            sent += 1
+                taken = message.send()
+            if taken:
+                sent += 1
+            elif mailhold.held_on_purpose(t["email"]):
+                held += 1  # nobody received it: the pre-launch hold keeps it
+            else:
+                failed += 1
         except Exception:
             failed += 1
     if failed:
         logger.warning("comms.document_email_failed", extra={"failed": failed})
-    return sent, failed
+    return sent, failed, held
+
+
+class Outdated(Exception):
+    """A held document email whose notice has been replaced by a newer one since."""
+
+
+def release_held(content: dict, held_at) -> bool:
+    """Just before the email of a document that the pre-launch hold kept (``content``,
+    comms.mailhold_release) goes out: records the send, and the first letter of a violation
+    notice is drawn again, so that it names the days counted from today. Whether anything
+    was recorded; ``mailhold_release._send_document`` says when it counts."""
+    from core import pdf
+
+    area, _, key = (content.get("about") or "").partition(":")
+    if not area.startswith(ABOUT_PREFIX) or not key:
+        return False
+    try:
+        doc = load(area.removeprefix(ABOUT_PREFIX), key)
+    except Http404:
+        return False  # gone since: the letter goes as it was
+    if doc.after_send is None:
+        return False
+    if doc.kind == "violation_notice":
+        # The seller's letter: put back to Reported by the sale, or the buyer has their own.
+        if doc.matter.noticed_at > held_at or doc.matter.state == "open":
+            raise Outdated
+        with system_access("document send: a held email"), pdf.plain_layout():
+            data = base64.b64encode(doc.render(final=True)).decode()
+        for item in content.get("attachments") or []:
+            if item["name"] == doc.filename:
+                item["data"] = data
+    doc.after_send(EMAIL)
+    return True
 
 
 def _mail(
@@ -565,7 +605,7 @@ def send(
         error=SendError,
         message="This is your own matter: another board member sends it.",
     )
-    emailed = failed = 0
+    emailed = failed = held = 0
     mailing, outcome, service = None, "", {}
     if channel == EMAIL:
         if not doc.email_ok:
@@ -573,7 +613,7 @@ def send(
         targets = email_targets(doc)
         if not targets:
             raise SendError("Nobody this is addressed to has an email on file.")
-        emailed, failed = _email(doc, targets)
+        emailed, failed, held = _email(doc, targets)
     elif channel == MAIL:
         if mail_class not in doc.classes:
             raise SendError("Choose how to mail it.")
@@ -623,6 +663,7 @@ def send(
         "mail_class": mail_class,
         "emailed": emailed,
         "email_failed": failed,
+        "email_held": held,
         "letters": mailing.letters_count if mailing else 0,
         "mailing_id": mailing.pk if mailing else None,
         "post": outcome,
@@ -638,6 +679,8 @@ def result_message(result: dict) -> str:
         text = f"{title} emailed to {n} {'person' if n == 1 else 'people'}"
         if bad:
             text += f"; {bad} email(s) could not be sent"
+        if waiting := result["email_held"]:
+            text += f"; {waiting} email(s) held back, because the portal holds its messages for now"
         return text + "."
     letters = result["letters"]
     what = f"{letters} letter{'s' if letters != 1 else ''}"

@@ -16,6 +16,8 @@ def owner_communication(run, progress):
     """An approved owner notice's emails, one per owner with progress,
     resuming where a restart stopped (owner 2026-12-07). The paper letters
     were queued when it was approved."""
+    from django.urls import reverse
+
     from comms import owner_comms
     from comms.models import OwnerCommunication
     from core.scoping import system_access
@@ -27,6 +29,7 @@ def owner_communication(run, progress):
     left = run.params.get("left")
     failed = list(run.params.get("failed") or [])
     passed = list(run.params.get("passed") or [])  # no longer get it by email
+    stopped: list[int] = []  # taken down or corrected before their turn
 
     def note(person_id: int) -> None:  # saved at once: a restart never loses one
         failed.append(person_id)
@@ -37,8 +40,23 @@ def owner_communication(run, progress):
         _keep(run, dealt_with=True, passed=passed)
 
     owner_comms.deliver_emails(
-        comm, progress=progress, skip=run.done, only=left, failed=note, passed=pass_over
+        comm,
+        progress=progress,
+        skip=run.done,
+        only=left,
+        failed=note,
+        passed=pass_over,
+        stopped=stopped.extend,
     )
+    if stopped or (failed and owner_comms.withdrawn(comm)):
+        unsent = set(stopped) | set(failed)
+        _keep(run, stopped=sorted(unsent))  # the notice's page says who did not get it
+        sent = len(set(owner_comms.email_people(comm)) - unsent - set(passed))
+        return (
+            f"The announcement was taken down or corrected: {sent} owner(s) had been emailed, "
+            f"{len(unsent)} were not.",
+            reverse("owner_communication", args=[comm.pk]),
+        )
     if failed:
         waited = int(run.params.get("waited") or 0)
         if waited < len(owner_comms.EMAIL_RETRY_MINUTES):
@@ -66,8 +84,6 @@ def owner_communication(run, progress):
             f" {st.release.paper_letters} paper letter(s) are queued on Paper mail: print and "
             "mail them, or send them through the print-and-mail service, then mark them mailed."
         )
-    from django.urls import reverse
-
     return words, reverse("owner_communication", args=[comm.pk])
 
 

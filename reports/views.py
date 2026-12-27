@@ -102,5 +102,13 @@ def run(request, key):
         metadata={"report": key, "rows": len(rows)},
     )
     return render(
-        request, "reports/run.html", {"rep": rep, "head": head, "rows": rows, "params": params}
+        request,
+        "reports/run.html",
+        {
+            "rep": rep,
+            "head": head,
+            # Each cell with its column's name, which a phone shows beside it.
+            "rows": [list(zip(head, row, strict=False)) for row in rows],
+            "params": params,
+        },
     )

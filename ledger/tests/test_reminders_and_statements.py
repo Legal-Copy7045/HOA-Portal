@@ -109,6 +109,14 @@ def test_a_kept_payment_plan_is_not_asked_for_in_full(h):
     assert _line(h).to_pay_cents == 4000 and _asks(h) == 4000
 
 
+def test_the_statements_pay_link_opens_the_amount_it_asks_for(h, monkeypatch):
+    monkeypatch.setattr("payments.services.online_payments_enabled", lambda: True)
+    monkeypatch.setattr("ledger.go_live.before_first_charge", lambda: None)
+    assert statement_email._pay_url(h["account"], h["owed"]).endswith("?all=1")
+    part = statement_email._pay_url(h["account"], 4000)
+    assert "&amount=40.00" in part and f"home={h['lot'].pk}" in part
+
+
 def test_a_plan_with_a_missed_installment_is_asked_for_in_full(h):
     import time_machine
 

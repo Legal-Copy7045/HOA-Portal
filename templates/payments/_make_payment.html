@@ -48,7 +48,7 @@
     {# Side by side on a wide screen, one above another on a phone, the Cheapest first: the same as the auto-pay cards (owner 2026-12-15: "consistent across all 3 options"; was one above another, 2026-12-05). #}
     <div class="pay-methods{% if not mp.saved_card %} grid grid-3 pay-cards{% endif %}" data-testid="pay-methods">
     {% if mp.saved_card %}<div class="grid grid-3 pay-cards">{% with sb=mp.saved_card %}{# A saved bank this payer may use is shown alone; the other ways sit behind "Choose other payment methods" (owner, 2026-12-05), no scripts needed. #}
-      <form method="post" action="{% url 'pay_saved_bank' mp.lot.pk %}" class="stat pay-method" data-testid="pay-saved-bank">{% csrf_token %}
+      <form method="post" action="{% url 'pay_saved_bank' mp.lot.pk %}#{{ mp.anchor }}" class="stat pay-method" data-testid="pay-saved-bank">{% csrf_token %}
         {% for cid in mp.quote.charge_ids %}<input type="hidden" name="charge" value="{{ cid }}">{% endfor %}
         {% if not mp.quote.charge_ids %}<input type="hidden" name="amount" value="{{ mp.amount }}">{% endif %}
         <div class="label">Saved bank{% if sb.cheapest %} <span class="status tone-success" data-testid="cheapest">Cheapest</span>{% endif %}</div>

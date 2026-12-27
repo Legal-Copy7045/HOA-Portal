@@ -301,7 +301,7 @@ def test_line_form_labels_months_by_the_fiscal_year_and_buttons_sit_last(client,
         < form.index('value="spread_rest"')
         < form.index('value="remove_line"')
     )
-    assert "<span>Jul</span>" in form and "No months entered: the year is spread evenly." in form
+    assert "<span>Jul</span>" in form and "Spread evenly over the year" in form
     assert "js/budget-line.js" in html
 
 

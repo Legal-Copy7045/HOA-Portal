@@ -876,6 +876,23 @@ def test_governance_calendar_adds_each_cycle_once(board):
         GovernanceTopicCycle.objects.first().delete()
 
 
+def test_the_board_is_reminded_once_a_year_to_check_the_countys_records(board):
+    """Owner 2026-12-26: a sale nobody reported shows only there."""
+    from governance import govcal
+
+    govcal.sync(datetime.date(2027, 9, 15))
+    asked = AgendaItem.objects.unscoped("t").filter(source_key="govcal:county_sales")
+    assert not asked.exists()  # 45 days before October 31
+    for _ in range(2):
+        govcal.sync(datetime.date(2027, 9, 16))
+    item = asked.get()
+    assert item.due_on == datetime.date(2027, 10, 31) and "county" in item.title
+    assert item.link_url == reverse("people") and not item.needs_decision
+    _rule("govcal.county_sales_days", "0")
+    govcal.sync(datetime.date(2028, 10, 1))
+    assert asked.count() == 1
+
+
 def test_governance_calendar_lead_time_and_switch_off(board):
     from governance import govcal
 

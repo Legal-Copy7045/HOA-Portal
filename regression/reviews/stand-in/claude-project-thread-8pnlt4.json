@@ -1,0 +1,209 @@
+{
+ "branch": "claude/project-thread-8pnlt4",
+ "reviewed_commit": "e51d0f7380ce5ab3afdb6e224456f9532abbef9e",
+ "reviewed_at": "2026-12-27 11:30 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "An announcement put back never resumes the emails stopped while it was down",
+   "file": "comms/background_kinds.py",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "Putting it back says that stopped emails are not sent by themselves; the correction is sent as its own."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "An event about to start that is postponed is announced ten minutes late instead of at once",
+   "file": "comms/rsvp.py",
+   "line": 1196,
+   "outcome": "fixed",
+   "note": "An event that was within a day is told at once; test."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "An event moved to tomorrow by mistake and moved back can leave people told the wrong day",
+   "file": "comms/rsvp.py",
+   "line": 1235,
+   "outcome": "fixed",
+   "note": "Told what is true now each time; the waiting email is dropped; test."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A place change just over a day ahead can be swallowed by the ordinary reminder",
+   "file": "comms/rsvp.py",
+   "line": 1234,
+   "outcome": "fixed",
+   "note": "The reminder mark no longer decides whether a change is told."
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Taking an announcement down does not stop a send already running",
+   "file": "comms/owner_comms.py",
+   "line": 1252,
+   "outcome": "fixed",
+   "note": "Checked before each email."
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "A new ARC reviewer or officer role is not given its first month line when the board seat is renewed the same day or later",
+   "file": "community/first_month.py",
+   "line": 363,
+   "outcome": "fixed",
+   "note": "Each seat, office and role is judged by itself; test."
+  },
+  {
+   "id": "SIR-007",
+   "severity": "info",
+   "title": "A second violation decision within 36 hours brings no phone notification",
+   "file": "compliance/services.py",
+   "line": 114,
+   "outcome": "catch-up",
+   "note": "Only the phone notification of a second decision within 36 hours; the email goes.",
+   "issue": "#793"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Any other email about the violation counts as the hearing or decision email, so the retry skips that owner",
+   "file": "compliance/services.py",
+   "line": 111,
+   "outcome": "fixed",
+   "note": "One job for each owner instead of reading what was sent; test."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The new-method email with \"This wasn't me\" is not retried for logins that use phone codes",
+   "file": "accounts/new_methods.py",
+   "line": 255,
+   "outcome": "fixed",
+   "note": "The notice of a method added from a phone-code session is tried again too; test."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "An event moved to tomorrow and then put back: nobody is told it was put back",
+   "file": "comms/rsvp.py",
+   "line": 1220,
+   "outcome": "fixed",
+   "note": "As SIR-003."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A place changed within the last day is told at once and again by the waiting job",
+   "file": "comms/rsvp.py",
+   "line": 1198,
+   "outcome": "fixed",
+   "note": "The waiting email is dropped when people are told at once."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A reply refused for being too long is given back cut at 5,000 characters",
+   "file": "comms/views.py",
+   "line": 845,
+   "outcome": "fixed",
+   "note": "Given back in full, up to 20,000 characters."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Emails already running are not stopped by taking down or correcting the announcement",
+   "file": "comms/owner_comms.py",
+   "line": 1252,
+   "outcome": "fixed",
+   "note": "As SIR-005."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Putting an announcement back does not send the emails the take-down stopped, and nothing says so",
+   "file": "comms/background_kinds.py",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "As SIR-001."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A new ARC reviewer or officer whose seat was renewed on the same or a later day gets no first-month line",
+   "file": "community/first_month.py",
+   "line": 363,
+   "outcome": "fixed",
+   "note": "As SIR-006."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "After the corrected address was served, another new address on the account gets the month's statement again",
+   "file": "ledger/statement_again.py",
+   "line": 96,
+   "outcome": "fixed",
+   "note": "Each correction is used once; test."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "medium",
+   "title": "A mailed announcement stopped part way is recorded as emailed to every owner",
+   "file": "comms/background_kinds.py",
+   "line": 63,
+   "outcome": "fixed",
+   "note": "The run and the notice's page name who was not emailed, and no letters are made for them; test."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "An event's typed place travels in the job's arguments and reaches the server log when the email finally fails",
+   "file": "comms/rsvp.py",
+   "line": 1237,
+   "outcome": "fixed",
+   "note": "Only a keyed mark of the place travels in the job; test."
+  },
+  {
+   "id": "SIR-512",
+   "severity": "medium",
+   "title": "Owners whose email was stopped by a take-down or correction are shown as \"emailed\"",
+   "file": "comms/owner_comms.py",
+   "line": 1862,
+   "outcome": "fixed",
+   "note": "As SIR-510: shown as not emailed."
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Put back between two tries, the stopped emails do go out, while the page says they don't and to post it again",
+   "file": "comms/views.py",
+   "line": 542,
+   "outcome": "fixed",
+   "note": "The page says what happens: emails still waiting go out, stopped ones don't; test."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A change to an event within the next day is not tried again when the mail service is down, and it drops the waiting email that would have been",
+   "file": "comms/rsvp.py",
+   "line": 1205,
+   "outcome": "fixed",
+   "note": "Tried again by the worker when nobody got it; test."
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "The second try of a phone-code login's new-method email says it was added with only the emailed code and gives the full wait again",
+   "file": "accounts/new_methods.py",
+   "line": 367,
+   "outcome": "fixed",
+   "note": "Says an emailed or texted code and the wait that is left; test."
+  }
+ ]
+}

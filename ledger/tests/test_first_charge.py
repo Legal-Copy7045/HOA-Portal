@@ -252,13 +252,13 @@ def test_no_pay_button_leads_to_a_page_that_takes_nothing(client, w, monkeypatch
     assert owed.pay_url == "" and owed.action_url == reverse("my_account")
     assert "until April 1, 2027" in owed.pay_note
     assert extra["pay"] == "" and extra["monthly"]
-    assert statement_email._pay_url(account) == ""
+    assert statement_email._pay_url(account, 1000) == ""
     client.force_login(w["owner"])
     assert 'data-testid="owner-pay-now"' not in client.get(reverse("home")).content.decode()
     # From the day on, all of them are back.
     monkeypatch.setattr(go_live, "before_first_charge", lambda on=None: None)
     owed, extra = offered()
-    assert owed.pay_url and extra["pay"] and statement_email._pay_url(account)
+    assert owed.pay_url and extra["pay"] and statement_email._pay_url(account, 1000)
 
 
 def test_emails_and_letters_name_the_day_paying_online_starts(w, monkeypatch):

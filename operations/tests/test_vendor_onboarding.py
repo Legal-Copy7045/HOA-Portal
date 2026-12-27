@@ -900,3 +900,15 @@ def test_a_link_email_nobody_got_is_never_shown_as_emailed(w, monkeypatch, held)
             vo.send_link_email(link.pk)
     link.refresh_from_db()
     assert link.sent_at is None
+
+
+@pytest.mark.parametrize(
+    ("cents", "shown"), [(1_000_000_00, "1,000,000"), (1_234_50, "1,234.50"), (0, 0)]
+)
+def test_the_form_opens_with_the_cents_of_an_insurance_amount(cents, shown):
+    from types import SimpleNamespace
+
+    from operations.onboarding_views import _initial
+
+    rnd = SimpleNamespace(answers={"coi_gl_amount_cents": cents})
+    assert _initial(rnd)["coi_gl_amount_cents"] == shown

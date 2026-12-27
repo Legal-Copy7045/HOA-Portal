@@ -556,3 +556,14 @@ def test_a_first_charge_date_and_its_posting_choice_save_together(board, auto):
     out = rw.apply(rw.sign(result, actor=board), actor=board)
     assert out["saved"] == 2 and not out["left_out"]
     assert GoverningRule.objects.get(key="dues.auto_post").value == auto
+
+
+def test_a_day_saved_before_its_limit_was_lowered_stays_in_the_workbook(board):
+    """#796 point 5: it was left out as out of range although nobody had changed it."""
+    GoverningRule.objects.create(key="dues.due_day", value="30", citation="Declaration 8 (QA)")
+    row = {"row": 2, "key": "dues.due_day", "value": "30", "citation": "Declaration 8 (QA)"}
+    same = rw.check_rows([row])
+    assert same.unchanged == 1 and not same.left_out
+    cited = rw.check_rows([{**row, "citation": "Declaration 8.1 (QA)"}])
+    assert [r.key for r in cited.changes] == ["dues.due_day"]
+    assert rw.check_rows([{**row, "value": "29"}]).left_out

@@ -952,11 +952,16 @@ def _staff_emails(kind: str, obj) -> set[str]:
 
 
 def notify_owner_side(
-    kind: str, obj, exclude=None, *, event: str = "message", message=None
+    kind: str, obj, exclude=None, *, event: str = "message", message=None, only=None
 ) -> None:
     """``event``: a key of OWNER_EVENTS (what the email says happened);
-    ``message``: the board reply the email's button opens."""
+    ``message``: the board reply the email's button opens; ``only``: the one
+    address, by its keyed hash (``owner_side_hashes``)."""
     emails = _owner_side_emails(kind, obj)
+    if only is not None:
+        from comms.bounces import address_hash
+
+        emails = {e for e in emails if address_hash(e) == only}
     if exclude is not None:
         emails.discard(exclude.email)
     emails = _who_can_open(kind, obj, emails)
@@ -978,6 +983,14 @@ def notify_owner_side(
             greeting=known_name(user),
             follower=user.pk != obj.requested_by_id,
         )
+
+
+def owner_side_hashes(kind: str, obj) -> list[str]:
+    """The keyed hash of each address ``notify_owner_side`` writes to."""
+    from comms.bounces import address_hash
+
+    emails = _who_can_open(kind, obj, _owner_side_emails(kind, obj))
+    return [address_hash(e) for e in sorted(emails)]
 
 
 def _who_can_open(kind: str, obj, emails: set[str]) -> set[str]:

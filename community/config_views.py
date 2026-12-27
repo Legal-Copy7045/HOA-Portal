@@ -219,6 +219,8 @@ def _done_words(result) -> str:
             "does not see the books), so the books here are as they were: set them up on "
             "their step."
         )
+    if result.auto_post_note:
+        words += f" {result.auto_post_note}"
     if result.keys:
         words += f" Service keys saved on Keys and connections: {', '.join(result.keys)}."
     if result.keys_skipped:

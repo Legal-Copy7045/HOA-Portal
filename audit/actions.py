@@ -2346,6 +2346,13 @@ _SPECS = [
     ),
     _spec("violation.reported", "Violation reported", "lot_id", "category"),
     _spec("violation.letter_downloaded", "Violation letter downloaded", "letter"),
+    _spec(
+        "violation.notice_went_out",
+        "Violation notice's letter went out: its days started",
+        "lot_id",
+        "sent_on",
+        "cure_by",
+    ),
     _spec("vendor.saved", "Vendor saved", "payee_changed"),
     _spec("category.created", "Expense category created"),
     # D-INSPECT (owner 2026-12-18): inspections and upkeep; ids only.

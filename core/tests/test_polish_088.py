@@ -21,7 +21,10 @@ def test_radio_buttons_are_true_circles_everywhere():
 
 def test_chips_never_wrap():
     assert ".status, .badge, .badge-count, .chip, .date-chip { white-space: nowrap; }" in CSS
-    for line in CSS.splitlines():
+    # One exception: a phone whose reader set the browser's text to about double (0.207.0).
+    start = CSS.index("@media (max-width: 17rem) {")
+    css = CSS[:start] + CSS[CSS.index("\n}\n", start) :]
+    for line in css.splitlines():
         if (".status" in line or ".badge" in line) and "{" in line:
             assert "white-space: normal" not in line, line
 

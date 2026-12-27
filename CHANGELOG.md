@@ -27,6 +27,85 @@ The scheduled jobs are shown as a timeline by day, week and month, with how long
 
 - The jobs are listed by the hour they run in instead of by subject. A color shows the subject.
 
+## 0.208.0 — 2026-12-27
+
+Emails that did not go out are sent again, and a set of small corrections across the portal.
+
+### Changed
+
+- When the time or place of an event is changed several times within ten minutes, the people going receive one email with the final time and place. A change to an event within the next day is still sent at once.
+- Taking down or correcting an announcement that was also mailed stops its emails that have not been sent yet. Its letters on Paper mail are still canceled there by hand.
+- A request to swap a volunteer turn says until when it can be accepted, and the Accept button goes away after that.
+- The pay link in a monthly statement email opens the amount the statement asks for, not the whole balance, when part of it is covered by a payment plan or a payment already on its way.
+- Five buttons on the server pages no longer ask "Are you sure?" before an action that changes nothing lasting.
+- The architectural requests report shows the same status and decision date as the request's page.
+
+### Fixed
+
+- A violation hearing or decision email that the email service did not accept is sent again, only to the owners still without it.
+- A monthly statement refused at an old email address is sent to the corrected address.
+- The email about a new passkey or authenticator app, with its "This wasn't me" link, is sent again when the email service did not accept it.
+- An urgent text that is refused keeps its words as a draft, and a reply that cannot be posted is given back on the page.
+- An urgent text held back because its announcement was taken down says so in the list of sent texts.
+- The board is told when the invoice of a mailing could not be sent on for approval.
+- A board member who is re-elected, or keeps the same office, is not shown the first month list again.
+- After a payment from a saved bank account is refused, the page opens at that home.
+- Importing a configuration file says when its first charge date turned automatic posting on or off.
+- The closing page of a home sale links to Invitations when sign-ups are still closed.
+- The settings workbook keeps a due day saved before the latest allowed day was lowered.
+
+### Security
+
+- After a home is sold, a seller's bankruptcy hold still stops letters about the seller's account.
+
+## 0.207.0 — 2026-12-27
+
+The board's pages are easier to use on a phone and with large text. The vendors' 1099 checklist also covers tax withheld for Pennsylvania.
+
+### Changed
+
+- On a phone, the button of an item in My items, on the agenda and in similar lists is under its text instead of squeezing it into a narrow column.
+- The live meeting page starts with what is happening now: the current item, the vote and the next step. The agenda and the notes follow.
+- Reports show each row as a card on a phone, with the name of every figure beside it.
+- The list of ARC requests says "Permit sometimes needed". The full advice is on the request.
+- The checklist for vendors' 1099s asks whether Pennsylvania income tax was withheld from individuals and single-member LLCs outside the state. It is optional below $5,000 a year, and the portal does not withhold it.
+- The 1099 checklist says that an association that doesn't have to file electronically may mail Pennsylvania's copy.
+
+### Fixed
+
+- The activity log, budgets, vendor onboarding, work orders, notices and several other pages were wider than a phone's screen.
+- With very large text, labels and boxes ran past the edge of the page, and the link to Homeowner Mode covered the text beside it.
+- Adding a person or a committee kept nothing of what was typed when one box was wrong.
+- Boxes on a person's page, a home's account, My profile and an insurance policy have names of their own, so a screen reader and voice control find the right one.
+
+## 0.206.0 — 2026-12-27
+
+The days to fix a violation count from the day the letter goes out, a raise no longer leaves a small amount for yearly payers to pay by hand, and small points from earlier releases are put right.
+
+### Added
+
+- Each October the board agenda has a reminder to compare the owners on record with the county's deed records, for sales nobody reported. It can be switched off in Community settings.
+
+### Changed
+
+- The days to fix a violation start when its letter is emailed or mailed, not when the notice is recorded, and the letter names that date. A second copy keeps the first date. Notices already recorded keep theirs.
+- After a rise in the monthly amount, the next yearly automatic payment also collects what the rise left open of the months paid ahead. My account and the statement name the whole amount beforehand, and until then the portal sends no reminder or notice for it by itself and charges no interest on it.
+- The helper says which address letters go to, and names the next meeting of the kind that was asked for.
+
+### Fixed
+
+- An agenda item that is taken off a meeting and then made private also leaves the owners' packet already published for that meeting.
+- The payoff page no longer lists a late fee for a coming month that is short only because the monthly amount rose.
+- A check cleared by a bank line has the bank's date.
+- The vendor form keeps the cents of an insurance amount, and an insurance policy with 12 parts can be saved.
+- Board updates held for a digest are sent when the member goes back to an email for each one.
+- Download my data names the homes a person sold, and a former owner's account history is no longer empty; it shows their own time on the deed.
+- A file over the size limit gets the page that says so. Remove photo also works after a new photo was chosen.
+
+### Maintenance
+
+- Two database changes, both small. They run by themselves during the update.
+
 ## 0.205.0 — 2026-12-26
 
 One page lists every scheduled job and when it runs, and a sysadmin can change the times. Restarts and updates have a window of their own that no scheduled job falls in, and every restart lets running jobs finish first, for up to 20 minutes.

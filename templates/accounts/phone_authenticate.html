@@ -15,7 +15,7 @@
       <label for="id_code">Type the code{% if channel == "call" %} you heard{% else %} from the text{% endif %}<span class="required-mark" aria-hidden="true">*</span></label>
       <input type="text" name="code" id="id_code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required>
     </div>
-    {% remember_device_days as remember_days %}{% if remember_days %}<p class="small"><label><input type="checkbox" name="remember_device" checked data-testid="remember-device"> Remember this device for {{ remember_days }} days (next time the emailed code is enough)</label></p>{% endif %}
+    {% remember_device_days as remember_days %}{% if remember_days %}<p class="small"><label><input type="checkbox" name="remember_device" checked data-testid="remember-device"> Remember this device for {{ remember_days }} days (next time the emailed code is enough). Not on a shared computer.</label></p>{% endif %}
     <div class="form-actions"><button type="submit" class="block">Sign in</button></div>
   </form>
   {% endif %}
