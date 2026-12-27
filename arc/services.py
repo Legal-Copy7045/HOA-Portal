@@ -74,7 +74,7 @@ def recusal_lots(req: ArcRequest) -> set[int]:
 
 
 def read_recusal_lots_together() -> None:
-    """For My items: ``recusal_lots`` of every open request at once, three reads in all
+    """For My items: ``recusal_lots`` of every open request at once, four reads in all
     instead of three a request (D-SPEED-SHARED). Only while a page is read."""
     from arc.models import OPEN_STATES, LotNeighbor, SignoffRequest, SignoffState
 

@@ -111,9 +111,10 @@ def test_my_items_with_every_automation_on(seeded, key):
     """Within its reads, and the very items worked out without sharing anything."""
     from core import my_items
 
+    fresh = my_items.items_for(seeded[key])  # also the process's own first reads
     with a_page():
         shared, n = reads(lambda: my_items.items_for(seeded[key]))
-    assert shared == my_items.items_for(seeded[key])
+    assert shared == fresh
     assert n <= MY_ITEMS[key], f"{key}: My items took {n} reads (at most {MY_ITEMS[key]})"
 
 
