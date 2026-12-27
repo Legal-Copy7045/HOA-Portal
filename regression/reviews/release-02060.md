@@ -9,7 +9,7 @@ The review ran on 2026-12-27 (UTC), scoped to this release's own changes. Three 
 ## Fixed in 0.206.0
 
 - **BUG-003 (low):** after the board declines a yearly payment, or its review runs out, the portal asks the owner again for what a raise left open.
-- **BUG-001 (low), in part:** an email from the pre-launch hold that the mail service refuses is listed as failed again, except a document whose record of the send is taken back with it.
+- **BUG-001 (low):** an email from the pre-launch hold that the mail service refuses is listed as failed again.
 
 ## Found before this review, fixed
 

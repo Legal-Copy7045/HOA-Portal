@@ -17,7 +17,7 @@ from audit.models import AuditEvent
 from comms import document_send, papermail
 from comms.tests.test_document_send import _mailing, w  # noqa: F401
 from community import services as community
-from community.models import Person
+from community.models import ContactProfile, Person
 from community.tests.factories import make_member
 from compliance import services
 from compliance.models import Violation
@@ -237,4 +237,28 @@ def test_a_held_letter_from_before_a_newer_notice_is_not_sent(w, v):  # noqa: F8
     before = _fresh(v).noticed_at - datetime.timedelta(minutes=1)
     with pytest.raises(document_send.Outdated):
         document_send.release_held(_held(v), before)
+    with system_access("t"):  # sold, and the buyer has no notice yet
+        Violation.objects.filter(pk=v.pk).update(state="open")
+    with pytest.raises(document_send.Outdated):
+        document_send.release_held(_held(v), timezone.now())
+    assert _fresh(v).sent_on is None
+
+
+def test_a_refused_letter_stays_on_the_list_of_failed_email(w, v, monkeypatch):  # noqa: F811
+    """What the sending records is kept when the letter's own record is not."""
+    from types import SimpleNamespace
+
+    from comms import mailhold_release
+
+    def refused(content):
+        ContactProfile.objects.filter(person__user=w["emma"]).update(mail_city="Refused")
+        raise RuntimeError("refused")
+
+    monkeypatch.setattr(mailhold_release, "_send_email", refused)
+    now = timezone.now()
+    held, release = SimpleNamespace(held_at=now), SimpleNamespace(decided_at=now)
+    with system_access("t"), pytest.raises(RuntimeError):
+        mailhold_release._send_document(release, held, _held(v))
+    with system_access("t"):
+        assert ContactProfile.objects.filter(mail_city="Refused").count() == 1
     assert _fresh(v).sent_on is None

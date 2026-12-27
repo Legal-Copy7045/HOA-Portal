@@ -244,7 +244,9 @@ def test_somebody_who_left_the_board_gets_nothing_that_still_waited(board):
     _mode(board, "daily")
     mail_board([board.email], subject="Renewals coming up", body="See " + _link("a"))
     with system_access("test"):
-        BoardSeat.objects.filter(person=board.person).update(ended_on=timezone.localdate())
+        BoardSeat.objects.filter(person=board.person).update(
+            ended_on=timezone.localdate(), end_reason="resigned"
+        )
     from community import services
     from core.policy import SYSTEM
 
