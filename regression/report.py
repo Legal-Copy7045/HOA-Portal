@@ -28,6 +28,8 @@ from catalogue import claims, load_catalogue
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "out"
 STAGE_ORDER = ["ci", "unit", "page", "live", "manual"]
+# The weekly full check leaves these to CI's weekly run on main (D-RETIRE-REPEATS).
+CI_WEEKLY = ("unit", "page")
 STAGE_NAMES = {
     "ci": "Code quality and supply chain",
     "unit": "Automated tests",
@@ -125,6 +127,17 @@ def main() -> None:
     commit = subprocess.run(  # nosec B603 B607
         ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=False
     ).stdout.strip()
+
+    elsewhere = [STAGE_NAMES[s] for s in CI_WEEKLY if s not in stages]
+    if elsewhere:
+        # The weekly full check (the only run with both of these) leaves them to CI's Sunday run.
+        weekly = all((OUT / f"{s}-checks.json").exists() for s in ("simulation", "walkthrough"))
+        where = "CI's weekly run on main has their results; a" if weekly else "A"
+        notes["observations"] = [
+            f"Not part of this run: {', '.join(elsewhere)}. {where} feature only they cover "
+            'shows as "not run" here.',
+            *notes["observations"],
+        ]
 
     totals = Counter(r["status"] for _, r in results)
     features = []

@@ -5983,3 +5983,18 @@ A year of an association's life was acted out on 0.205.0. No owner was charged w
 - The weather and radar reads end the connection when an answer is not whole after a fixed time. Their time limit was for each piece, so a service that sends a few bytes now and then could hold the job for ever.
 
 **Trade-off**: a job that rightly runs longer than 45 minutes and has no entry in `LONG_MINUTES` is cut off. Nothing else is known to take that long for 44 homes.
+
+## D-FULLCHECK-GREEN. The weekly full check can pass again (owner, 2026-12-22 and 2026-12-27)
+
+**Asked**: the owner, 2026-12-22, on trimming what the weekly check repeats: "Yeah fix all of it and clean up, but be sure you're cleaning up properly before you do"; 2026-12-27: as much useful work as possible, this check first among it. It had failed on all four of its Sundays.
+
+**Found** (run of 2026-12-27, 0.206.0): no portal fault. The tests ran out of their four hours and the simulation out of its 4 h 40 min, in month 8 of 18, because both shared one four-core machine with the page walk. 49 layout points came from the machine's font, 11 page timeouts from the load: the nightly walk of the same commit had none. CI's own Sunday run failed only on five made-up keys in two old branch commits.
+
+**Decision**:
+
+- *The tests and the page crawl are not run twice* (D-RETIRE-REPEATS, the weekly check's half of it): CI's Sunday run does both on main the same day. The simulation, the walk, the quick checks and the reviewers' briefs stay, and the report says which stages ran elsewhere.
+- *The walk reads pages in Liberation Sans* (`regression/fonts.conf`), which has Arial's widths. GitHub's machine answers "the reader's own font" with DejaVu Sans, wider than any reader's.
+- *In the simulation a job runs at most 8 times a day, not 24*. 35 jobs fire every hour or oftener, 840 of a day's 940 runs, and nothing happens between them that the next run would miss. The events and the checks after each day are the same.
+- *The two commits are named in `.gitleaks.toml`*, as one was before; no pattern is allowed and main builds such values from parts.
+
+**Trade-off**: the full check alone no longer holds a week's test results; Monday's review reads them from CI's Sunday run.

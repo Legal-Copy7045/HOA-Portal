@@ -1,7 +1,7 @@
 # The weekly full check, computed on GitHub (owner, 2026-12-01; docs/claude/development.md).
-# Every regression stage, the accelerated simulation and the walkthrough, side by side, exactly as
-# /full-check's step 2 runs them (regression/run.py --with-walkthrough, with the simulation stage named),
-# then the reviewer briefs (run.py brief --full, brief --walkthrough). A scheduled Claude session does the
+# The 18-month simulation, the walkthrough whose screenshots the reviewers read, the quick checks and the
+# manual list, side by side (D-RETIRE-REPEATS: the tests and the page crawl are not repeated here, CI's weekly run
+# on main does both the same day), then the reviewer briefs (run.py brief --full, brief --walkthrough). A scheduled Claude session does the
 # reviewing part on Sunday morning from the artifact full-check-<sha>; it publishes the reports and logs the
 # run (run.py log --full-check). Off the release path: never on pull requests or pushes, not part of
 # ci-result, publishes nothing. Skips quietly when main has not changed since the newest full check logged
@@ -33,8 +33,8 @@ jobs:
     # Main only (a scheduled run always is); GitHub's own runners, never the owner's machines.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    # The simulation (18 months) takes 1 to 3 hours on four cores and runs beside the unit lanes,
-    # the page crawl and the walkthrough; GitHub stops a hosted job at 360 minutes.
+    # The simulation (18 months) takes 1 to 3 hours on four cores and runs beside the walkthrough;
+    # GitHub stops a hosted job at 360 minutes.
     timeout-minutes: 330
     services:
       postgres:
@@ -95,15 +95,18 @@ jobs:
         run: |
           npm ci --prefix regression --ignore-scripts --no-audit --no-fund
           npx --prefix regression playwright install --with-deps chromium
-      - name: Every stage and the walkthrough (/full-check step 2)
+      - name: The simulation, the walkthrough and the quick checks (/full-check step 2)
         id: stages
         if: steps.due.outputs.run == 'true'
         # run.py exits 1 when any check fails: that is a result for the reviewers, not a reason to
         # stop, so the briefs and the artifact still follow; the last step reports it.
         continue-on-error: true
+        env:
+          # The walk reads pages in a font as wide as a reader's own, not the runner's DejaVu Sans.
+          FONTCONFIG_FILE: ${{ github.workspace }}/regression/fonts.conf
         run: >-
           python3 regression/run.py --with-walkthrough
-          --stage ci --stage unit --stage page --stage manual --stage simulation
+          --stage ci --stage manual --stage simulation
       - name: Reviewer briefs
         if: steps.due.outputs.run == 'true' && !cancelled()
         run: |

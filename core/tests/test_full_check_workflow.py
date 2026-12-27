@@ -1,7 +1,8 @@
 """The weekly full check computed on GitHub (.github/workflows/full-check.yml, owner 2026-12-01):
 Sundays 04:17 UTC and by hand, GitHub's own runner, least permissions, pinned actions, the same
-database and browser set-up as CI's page crawl, every stage plus the walkthrough and the simulation,
-the reviewer briefs, one artifact full-check-<sha> kept three days after a privacy check, and a
+database and browser set-up as CI's page crawl, the simulation, the walkthrough and the quick checks
+(the tests and the page crawl run in CI's weekly run, never twice), the reviewer briefs, one
+artifact full-check-<sha> kept three days after a privacy check, and a
 quiet skip when main has not changed since the newest logged full check."""
 
 import importlib.util
@@ -111,12 +112,11 @@ def test_same_database_and_browser_set_up_as_the_page_crawl():
     assert "npm install" not in page_runs
 
 
-def test_every_stage_plus_the_walkthrough_and_the_simulation_then_the_briefs():
+def test_the_simulation_and_the_walkthrough_then_the_briefs():
     job = _job()
     stages = _step(job, "regression/run.py --with-walkthrough")
-    for stage in ("ci", "unit", "page", "manual", "simulation"):
-        assert f"--stage {stage}" in stages["run"], stage
-    assert "--stage live" not in stages["run"]  # needs the POC host; never from GitHub
+    named = re.findall(r"--stage (\w+)", stages["run"])
+    assert named == ["ci", "manual", "simulation"]
     assert stages["continue-on-error"] is True  # failing checks are results for the reviewers
     briefs = _step(job, "run.py brief --full")
     assert "run.py brief --walkthrough" in briefs["run"]
@@ -124,6 +124,34 @@ def test_every_stage_plus_the_walkthrough_and_the_simulation_then_the_briefs():
     assert order.index("stages") < order.index("Reviewer briefs") < order.index("artifact")
     result = job["steps"][-1]
     assert "steps.stages.outcome" in result["env"]["STAGES"] and "exit 1" in result["run"]
+
+
+def test_the_walk_reads_pages_in_a_font_as_wide_as_a_readers():
+    """GitHub's runner answers the reader's own system font with DejaVu Sans, wider than any
+    reader's: 49 labels wrapped there that wrap for nobody (2026-12-27). It asks for Arial's widths."""
+    stages = _step(_job(), "regression/run.py --with-walkthrough")
+    path = stages["env"]["FONTCONFIG_FILE"].removeprefix("${{ github.workspace }}/")
+    text = (ROOT / path).read_text()
+    assert "<include>/etc/fonts/fonts.conf</include>" in text  # every other font as it was
+    for asked in ("system-ui", "sans-serif"):
+        rule = text.split(f"<string>{asked}</string>", 1)[1].split("</match>", 1)[0]
+        assert 'mode="prepend" binding="strong"><string>Liberation Sans</string>' in rule, asked
+    # The portal really asks for the system font first.
+    assert "--font: system-ui," in (ROOT / "static" / "css" / "site.css").read_text()
+
+
+def test_cis_weekly_run_does_what_the_full_check_leaves_out():
+    """The full check leaves out the tests and the page crawl: CI does both on main every week."""
+    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    jobs = ci["jobs"]
+    for name, group, needle in (
+        ("test-shard", "tests", "pytest"),
+        ("pages", "pages", "--stage page"),
+    ):
+        assert needle in " ".join(s.get("run", "") for s in jobs[name]["steps"]), name
+        # Only the changes job decides, and it answers "true" to every group on the schedule.
+        assert f"needs.changes.outputs.{group} == 'true'" in jobs[name]["if"], name
+        assert "schedule" not in jobs[name]["if"], name
 
 
 def test_one_artifact_per_commit_kept_three_days_and_only_after_its_check():
