@@ -163,6 +163,7 @@ words: vote ballot cast election candidate amendment how to vote voting online r
 1. Open [[Votes and surveys]] (under Votes & meetings).
 2. Open the vote or election that is waiting for you.
 3. Choose your answer and press [[Cast ballot]].
+To run for the board or name someone else, open the election while nominations are open, choose Myself or the person beside Who, and press [[Nominate]]. Someone else must accept to be on the ballot.
 
 ### Name a proxy to vote for you
 for: vote.cast

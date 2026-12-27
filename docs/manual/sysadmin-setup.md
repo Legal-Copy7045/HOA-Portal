@@ -837,7 +837,7 @@ Optional. The portal counts by itself which pages people open, by role and by ph
 
 ### Step 44. Server warnings (optional, for the sysadmin)
 
-How early sysadmins are warned that the disk will fill (60 days, at least 7), and whether the **disaster recovery test** runs once a quarter (yes: keep it on). Also the daily and monthly email counts at which the board is warned (0: none), the monthly AI limit ($5) and how long a release must run on the test box before production installs it (0: no wait).
+How early sysadmins are warned that the disk will fill (60 days, at least 7), and whether the **disaster recovery test** runs once a quarter (yes: keep it on). Also the daily and monthly email counts at which the board is warned (0: the email provider's own limit), the monthly AI limit ($5) and how long a release must run on the test box before production installs it (0: no wait).
 
 ### Step 45. Review
 
