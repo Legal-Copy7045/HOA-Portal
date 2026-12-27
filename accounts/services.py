@@ -277,6 +277,8 @@ def resend_invitation(
                 "This invitation is not for the address on the person's record. "
                 "Revoke it and invite again."
             )
+        if email_taken(invitation):
+            raise InvitationError(EMAIL_TAKEN)
         _refuse_while_closed(invitation.email)
         invitation.expires_at = timezone.now() + timedelta(hours=settings.INVITE_TTL_HOURS)
         # The old link stops working now, not when the worker sends the new one.
@@ -503,6 +505,20 @@ def _owns(person_id: int, lot_id: int) -> bool:
 def matches_record(invitation: Invitation) -> bool:
     """Still addressed to the email on the person's record (not changed since)."""
     return _matches_record(invitation)
+
+
+EMAIL_TAKEN = (
+    "This email already signs in to another account. Add the owner's own email to their "
+    "record, or send them a printed letter."
+)
+
+
+def email_taken(invitation: Invitation) -> bool:
+    """A first sign-up whose address already signs in to someone else's account: it can
+    never be accepted (D-SHARED-INBOX)."""
+    with system_access("invitation: address in use"):
+        person = invitation.person
+        return person.user_id is None and User.objects.filter(email=invitation.email).exists()
 
 
 def token_hash(token: str) -> str:

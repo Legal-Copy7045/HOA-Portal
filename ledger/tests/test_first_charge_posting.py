@@ -333,3 +333,124 @@ def test_nothing_is_told_by_the_day_itself_or_with_no_amount(w):
         assert autopost.missed() is not None
         _rule("dues.monthly_cents", "0")
         assert autopost.missed() is None
+
+
+# --- 5. On the live portal nothing posts by itself without the date (D-FIRST-CHARGE-WAITS) ---
+
+
+def _charged():
+    return LedgerEntry.objects.unscoped("t").count()
+
+
+def _run(year, month, day=1, hour=9):
+    with _on(year, month, day, hour):
+        ledger_tasks.monthly_assessments(0)
+        ledger_tasks.monthly_assessments_check(0)
+
+
+def test_the_live_portal_waits_for_the_first_charge_date(client, production, w):
+    from comms.models import MailHold
+
+    MailHold.get()
+    _rule("dues.auto_post", "true")
+    mail.outbox = []
+    _run(2027, 2)
+    assert _charged() == 0
+    words = "Record the first portal charge date"
+    with _on(2027, 2, 2):
+        assert autopost.missed() is None and not mail.outbox
+        assert autopost.health() == (True, "Waiting for the first portal charge date")
+        (item,) = _items(w["board"], words)
+        assert "golive.first_charge_on" in item.action_url
+        assert not _items(w["manager"], words)
+        client.force_login(w["board"])
+        assert "auto-post-waiting" in client.get(reverse("ledger_home")).content.decode()
+        _rule("golive.first_charge_on", "2027-04-01")
+        assert not _items(w["board"], words)
+    _run(2027, 3)
+    assert _charged() == 0
+    _run(2027, 4)
+    assert _charged() == 2
+
+
+def test_it_waits_for_the_date_with_mail_open_too(production, w):
+    from comms.models import MailHold
+
+    MailHold.get()
+    MailHold.objects.update(on=False, changed_at=timezone.now())
+    _rule("dues.auto_post", "true")
+    _run(2027, 3, 30)
+    _run(2027, 4)
+    assert _charged() == 0
+    with _on(2027, 4, 2):
+        assert _items(w["board"], "Record the first portal charge date")
+
+
+def test_a_month_posted_by_hand_starts_automatic_posting(client, production, w):
+    _rule("dues.auto_post", "true")
+    with _on(2027, 3, 20):
+        client.force_login(w["board"])
+        page = client.get(reverse("ledger_home")).content.decode()
+        assert "auto-post-waiting" in page and "Post to every home" in page
+        client.post(reverse("ledger_home"), {"period": "2027-04"})
+    assert _charged() == 2
+    _run(2027, 3, 21)  # April posted early: March still isn't charged by itself
+    assert _charged() == 2
+    _run(2027, 5)
+    assert _charged() == 4
+
+
+def test_a_month_posted_and_reversed_keeps_it_waiting(production, w):
+    _rule("dues.auto_post", "true")
+    with _on(2027, 2, 3):
+        services.post_monthly_assessments(year=2027, month=2, actor=w["board"])
+        for e in list(LedgerEntry.objects.unscoped("t")):
+            services.reverse_entry(e, reason="Posted too early", actor=w["board"])
+    before = _charged()
+    _run(2027, 3)
+    assert _charged() == before
+
+
+def test_a_portal_that_is_not_live_posts_as_before(w):
+    _rule("dues.auto_post", "true")
+    _run(2027, 2)
+    assert _charged() == 2
+
+
+def test_an_earlier_month_posted_by_hand_starts_the_next_1st_not_this_month(client, production, w):
+    _rule("dues.auto_post", "true")
+    with _on(2027, 3, 20):
+        client.force_login(w["board"])
+        client.post(reverse("ledger_home"), {"period": "2027-02"})
+        assert _charged() == 2
+        assert autopost.missed() is None
+        assert not _items(w["board"], "Record the first portal charge date")
+        page = client.get(reverse("ledger_home")).content.decode()
+        assert "auto-post-waiting" not in page and "Post to every home" in page  # March by hand
+    _run(2027, 3, 21)
+    assert _charged() == 2
+    _run(2027, 4)
+    assert _charged() == 4
+    with _on(2027, 4, 2):  # March, left to the board, is named and still offered
+        assert _items(w["board"], "No home was charged for March 2027")
+        assert _offered(client, w["board"]) == "2027-03"
+        page = client.get(reverse("ledger_home")).content.decode()
+        assert "month-skipped" in page and "Post to every home" in page
+
+
+def test_a_first_charge_date_in_a_past_month_names_the_month_left_out(client, production, w):
+    _rule("dues.auto_post", "true")
+    _run(2027, 2)
+    words = "No home was charged for February 2027"
+    with _on(2027, 3, 3):
+        _rule("golive.first_charge_on", "2027-02-01")
+    _run(2027, 3, 4)
+    assert _charged() == 2  # March, by the daily check
+    with _on(2027, 3, 4):
+        assert _items(w["board"], words) and not _items(w["manager"], words)
+        assert _offered(client, w["board"]) == "2027-02"
+        assert "month-skipped" in client.get(reverse("ledger_home")).content.decode()
+        client.post(reverse("ledger_home"), {"period": "2027-02"})
+        assert _charged() == 4
+        assert not _items(w["board"], words)
+        assert "month-skipped" not in client.get(reverse("ledger_home")).content.decode()

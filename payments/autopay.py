@@ -2546,6 +2546,8 @@ def charge_due(today: datetime.date | None = None) -> int:
                 # SIR-601: the first month's window opens on the first charge day.
                 if since and timezone.localdate(since) > _window_opens(due_on):
                     continue
+                if go_live.awaiting_first_charge_date(due_on.replace(day=1)):
+                    continue  # D-FIRST-CHARGE-WAITS: nor twelve months nobody posted
                 first, through = annual_window(account.pk, _period(due_on))
                 if (
                     _charge(
@@ -2980,6 +2982,7 @@ def charge_approved(now=None) -> int:
     """Charges the board approved (D47): charged on the next run, once (the
     same attempt rows and idempotency keys as on the due day), while
     automatic payments are still on with the same schedule."""
+    from ledger import go_live
     from payments import autopay_review
 
     now = now or timezone.now()
@@ -3000,6 +3003,10 @@ def charge_approved(now=None) -> int:
             or (st.schedule_since is not None and review.created_at < st.schedule_since)
         ):
             continue
+        if review.schedule == ANNUAL and go_live.awaiting_first_charge_date(
+            datetime.date.fromisoformat(f"{review.covers_from}-01")
+        ):
+            continue  # D-FIRST-CHARGE-WAITS: approved, but no month is charged by itself yet
         if review.schedule == MONTHLY and (
             covered_by_annual(account.pk, review.period, st)
             or not _approved_may_go(account, st, review.period, _today())
