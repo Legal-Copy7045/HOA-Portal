@@ -292,7 +292,9 @@ def remind_stalled(now=None) -> int:
     from django.core.mail import send_mail
     from django.urls import reverse
 
+    from comms import mailhold
     from core import reminders
+    from core.email import signin_mail
 
     now = now or timezone.now()
     cutoff = now - datetime.timedelta(days=REMIND_AFTER_DAYS)
@@ -313,17 +315,20 @@ def remind_stalled(now=None) -> int:
             continue
         link = settings.PORTAL_BASE_URL + reverse("owner_setup")
         try:
-            send_mail(
-                subject=f"Finish setting up your {settings.SITE_NAME} account",
-                message=(
-                    "You started setting up your account but didn't quite finish. It takes "
-                    "a couple of minutes: how we reach you, and paying automatically if you "
-                    f"like.\n\nPick up where you left off: {link}\n\n"
-                    "This is the only reminder we'll send."
-                ),
-                from_email=None,
-                recipient_list=[user.email],
-            )
+            # Account mail while sign-ups are open: the pre-launch message hold lets it
+            # through like the invitation that brought them (D-GOLIVE-SIGNUP).
+            with signin_mail(mailhold.active() and mailhold.signups_open()):
+                send_mail(
+                    subject=f"Finish setting up your {settings.SITE_NAME} account",
+                    message=(
+                        "You started setting up your account but didn't quite finish. It takes "
+                        "a couple of minutes: how we reach you, and paying automatically if you "
+                        f"like.\n\nPick up where you left off: {link}\n\n"
+                        "This is the only reminder we'll send."
+                    ),
+                    from_email=None,
+                    recipient_list=[user.email],
+                )
         except Exception as exc:
             logger.warning("owner_setup.remind_failed", extra={"exc_type": type(exc).__name__})
             failed += 1

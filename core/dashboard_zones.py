@@ -1190,6 +1190,11 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                     "your bank sends it."
                 )
                 tone, url, step = "info", "", False
+            elif on_way:  # part of it: said before they pay the whole again (go-live 12-27)
+                line += (" " if line else "") + (
+                    f"A bank payment of {format_cents(sum(b['amount_cents'] for b in on_way))}"
+                    " is on its way and not taken off yet."
+                )
             if not url and due is not None and not processing:
                 # Online payment not available (WD-HOME-001): say so plainly;
                 # how to pay is on the step below.
