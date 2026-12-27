@@ -224,9 +224,8 @@ def _find(cents: int, bills: list[Bill], allowed: Tolerance, day=None) -> _Found
     if day is not None:
         # One invoice of exactly this amount from the days before: an older one that was never
         # charged doesn't hold up all later charges (#808).
-        close = [b for b in ready if abs((day - b.invoice.invoice_date).days) <= CLOSE_DAYS]
-        same = [b for b in close if b.remaining == cents]
-        if len(same) == 1:
+        same = [b for b in ready if b.remaining == cents]
+        if len(same) == 1 and abs((day - same[0].invoice.invoice_date).days) <= CLOSE_DAYS:
             return _Found(same)
     for pool in (ready, bills):
         near = [r for r in _runs(pool, first=True) if allowed.allows(_total(r), cents)]

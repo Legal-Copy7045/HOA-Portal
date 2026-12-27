@@ -167,14 +167,21 @@ def posted_while_held(mark_: Mark) -> list[tuple[int, int]]:
 
 def may_have_gone(year: int, month: int) -> bool:
     """Whether the month's statements may have gone out before the last restore: its charge
-    was posted again since, on a month that had begun when the portal was restored (#808).
+    was posted again since, and could have been posted before the portal was restored
+    (#808): a month that had begun, or the next one too where the board posts by hand.
     The portal can't know: the backup is from before them."""
     from django.utils import timezone
 
     from audit.models import AuditEvent
+    from community.rules import rule
 
     event = AuditEvent.objects.filter(action=MARKED).order_by("-id").first()
-    if event is None or datetime.date(year, month, 1) > timezone.localdate(event.occurred_at):
+    if event is None:
+        return False
+    last = timezone.localdate(event.occurred_at)
+    if not rule("dues.auto_post"):
+        last += datetime.timedelta(days=31)
+    if datetime.date(year, month, 1) > last:
         return False
     return (year, month) in posted_while_held(Mark("", event.occurred_at, event.pk))
 

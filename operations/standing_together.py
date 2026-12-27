@@ -7,7 +7,6 @@ member, one board resolution for all of them. The rules are those of each one
 from __future__ import annotations
 
 import datetime
-import itertools
 from dataclasses import dataclass, field
 
 from django.db import transaction
@@ -94,13 +93,14 @@ def _postage_line(categories) -> int | None:
 
 
 def _bills_a_year(bills: list[Invoice]) -> int:
-    """How many bills a year this usual gap between them gives (#808): three monthly bills
-    are twelve a year, not three. ``bills`` by date, all from the last year."""
-    days = sorted({b.invoice_date for b in bills})
-    gaps = sorted((b - a).days for a, b in itertools.pairwise(days))
-    if not gaps:
+    """How many bills a year come at the pace of these (#808): three monthly bills are
+    twelve a year, not three. ``bills`` by date, all from the last year."""
+    first = bills[0].invoice_date
+    span = (bills[-1].invoice_date - first).days
+    if not span:
         return len(bills)
-    return max(len(bills), min(round(365 / gaps[len(gaps) // 2]), MOST_A_YEAR))
+    later = sum(b.invoice_date > first for b in bills)
+    return max(len(bills), min(round(later * 365 / span), MOST_A_YEAR))
 
 
 def _vendors(taken: set[int], active: set[int]) -> list[Offer]:

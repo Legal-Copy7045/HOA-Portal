@@ -17,6 +17,7 @@ from ledger import anomalies
 from ledger.tests.test_settle import DAY, line, state, w  # noqa: F401
 from operations import standing_together, use_charges, vendor_chase, vendor_onboarding
 from operations.models import Invoice, InvoiceApproval, Vendor
+from operations.onboarding_models import VendorProfile
 from operations.tests.test_use_charges import CHARGE, on, only, sent
 
 pytestmark = pytest.mark.django_db
@@ -29,6 +30,7 @@ pytestmark = pytest.mark.django_db
         ((0, 7, 14, 21), 52),  # weekly
         ((0, 91, 182), 4),  # each quarter
         ((0, 1, 2, 3), 53),  # never more than weekly
+        ((0, 0, 30, 30, 61, 61), 24),  # two meters, billed the same day
         ((0, 0, 0), 3),  # all on one day: only what came
     ],
 )
@@ -53,6 +55,16 @@ def test_two_new_invoices_of_the_same_amount_still_wait(w):
     on(w, tolerance_cents=1_00)
     sent(w, 9_10, day=DAY - datetime.timedelta(days=60))
     sent(w, 44_00, number="B-2")
+    sent(w, 44_00, number="B-3")
+    line(w, 44_00, CHARGE)
+    assert "older one is still open" in only().why
+
+
+@pytest.mark.usefixtures("fixed_day")
+def test_a_late_charge_is_not_taken_for_a_newer_invoice_of_the_same_amount(w):
+    on(w, tolerance_cents=1_00)
+    sent(w, 9_10, day=DAY - datetime.timedelta(days=60))
+    sent(w, 44_00, number="B-2", day=DAY - datetime.timedelta(days=12))
     sent(w, 44_00, number="B-3")
     line(w, 44_00, CHARGE)
     assert "older one is still open" in only().why
@@ -109,6 +121,11 @@ def test_the_mail_service_is_asked_for_no_documents(w):
     assert vendor_chase._needs(other, vendor_chase.CERTIFICATE)
     assert "w9" in vendor_onboarding.not_asked(mail)
     assert vendor_onboarding.not_asked(other) == set()
+    assert vendor_onboarding.missing_for_grandfathered(mail) == []
+    # One that was asked before this rule has a record of another kind of work.
+    VendorProfile.objects.create(vendor=mail, vendor_type="other", invited_by=w["board"])
+    assert vendor_onboarding.vendors_missing_w9() == [other]
+    assert not vendor_onboarding.required_documents(mail)
 
 
 def test_who_set_up_the_vendor_and_approves_is_said_once_a_year(w):

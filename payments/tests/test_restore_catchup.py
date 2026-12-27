@@ -358,14 +358,23 @@ def test_statements_that_may_have_gone_before_the_restore_wait_for_a_person(
     record_event("ledger.assessments_posted", actor=None, metadata={"period": period})
     tasks.send_statement_emails(**this)  # never restored
     restored.mark(_stamp())
+    tasks.send_statement_emails(**this)  # held
+    restored.resume()
     tasks.send_statement_emails(**this)  # posted before: the restored records know who got it
-    assert sent == [this, this] and asked == []
+    assert (sent, asked) == ([this, this], [])
     for p in (period, f"{today.year + 1}-{today.month:02d}"):
         record_event("ledger.assessments_posted", actor=None, metadata={"period": p})
-    restored.resume()
     tasks.send_statement_emails(**this)
     tasks.send_statement_emails(**later)  # began after the restore: nothing went before
     assert asked == [this] and sent[2:] == [later]
+
+    # The next month may have been posted by hand before it, not by the daily job.
+    ahead = (today.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
+    period = f"{ahead.year}-{ahead.month:02d}"
+    record_event("ledger.assessments_posted", actor=None, metadata={"period": period})
+    for by_itself in (True, False):
+        monkeypatch.setattr("community.rules.rule", lambda key, by=by_itself: by)
+        assert restored.may_have_gone(ahead.year, ahead.month) is not by_itself
 
     job = SimpleNamespace(job=SimpleNamespace(id=71))
     run = tasks.send_statements_after_restore.func
@@ -378,6 +387,7 @@ def test_statements_that_may_have_gone_before_the_restore_wait_for_a_person(
     )
     assert row.state == FailedWork.State.OPEN and row.next_try_at is None  # never by itself
     assert "Dealt with" in failed_work._step(row, failed_work.JOBS[name])
+    assert "too long ago" in failed_work._step(row, failed_work.JOBS[name], runs=False)
     FailedWork.objects.filter(pk=row.pk).update(pressed_at=now)
     assert run(job, **this) == 2 and sent[3:] == [this]
 

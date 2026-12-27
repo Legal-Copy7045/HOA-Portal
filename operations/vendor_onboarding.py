@@ -522,8 +522,10 @@ def required_documents(vendor) -> list[str]:
     and, once known, how it is taxed."""
     vendor = _vendor(vendor)
     profile = profile_of(vendor)
+    if mail_service(vendor):  # whatever was chosen for it
+        return required_items(VendorType.ONLINE, profile.entity_type if profile else "")
     if profile is None:
-        return required_items(VendorType.ONLINE if mail_service(vendor) else VendorType.OTHER)
+        return required_items(VendorType.OTHER)
     return required_items(profile.vendor_type, profile.entity_type)
 
 
@@ -548,7 +550,7 @@ def not_asked(vendor) -> set[str]:
     nothing chases them. A kind of work the board has not approved spares none:
     a vendor older than onboarding has ``approved_at`` without any approval."""
     profile = profile_of(vendor)
-    if profile is None and mail_service(vendor):
+    if mail_service(vendor):
         return set(ITEMS) - set(required_documents(vendor))
     if profile is None or profile.approved_at is None:
         return set()
@@ -608,9 +610,10 @@ def missing_for_grandfathered(vendor) -> list[str]:
     """What an older vendor never gave the portal (the "complete onboarding" item)."""
     vendor = _vendor(vendor)
     missing = []
-    if not vendor.w9_on_file:
+    asked = not mail_service(vendor)
+    if asked and not vendor.w9_on_file:
         missing.append("W-9")
-    if vendor.insurance_expires_on is None:
+    if asked and vendor.insurance_expires_on is None:
         missing.append("insurance certificate")
     if not vendor.email:
         missing.append("email address")

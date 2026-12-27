@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from django.db import connection
 from django.utils import timezone
 
+from core.failed_work_kinds import JOBS
+
 FAILED_HOURS = 24
 RETRY_LIMIT = 3  # more attempts than this is "retried repeatedly"
 STUCK_MINUTES = 45  # a job "doing" longer than this has hung
@@ -246,7 +248,12 @@ def problems(now=None) -> list[Problem]:
             "GROUP BY j.task_name ORDER BY count(DISTINCT j.id) DESC, j.task_name LIMIT 10",
             [since],
         )
-        out += [Problem("failed", short_name(t), n) for t, n in cur.fetchall()]
+        waits = {name for name, work in JOBS.items() if work.asks}  # for a person: no fault
+        out += [
+            Problem("failed", name, n)
+            for t, n in cur.fetchall()
+            if (name := short_name(t)) not in waits
+        ]
         cur.execute(
             "SELECT task_name, max(attempts) FROM procrastinate_jobs "
             "WHERE status IN ('todo', 'doing') AND attempts > %s "

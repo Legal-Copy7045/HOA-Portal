@@ -26,7 +26,7 @@ Corrections from a practice year: better limits for regular bills, no second set
 
 - The portal's own invoices for mailings are no longer reported as possible duplicates of each other.
 - A payment recorded again by hand after a restore, with the reference given, is no longer reported as a difference.
-- A mailing invoice that was never charged no longer stops the later charges of that vendor from settling.
+- A mailing invoice that was never charged no longer stops a later charge for exactly one newer invoice from settling.
 - A mail service is no longer asked for a W-9 or proof of insurance.
 
 ## 0.208.0 — 2026-12-27

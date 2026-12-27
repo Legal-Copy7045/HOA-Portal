@@ -11,6 +11,6 @@
 - feature: "The portal's own mailing invoices are no duplicates of each other, and one person setting up and approving a vendor is said once a year"
   since: "0.211.0"
   match: ["^unit:operations/tests/test_practice_year_1227.py::"]
-- feature: "One old mailing invoice that was never charged does not stop the later charges from settling; a mail service is asked for no W-9 or insurance"
+- feature: "One old mailing invoice that was never charged does not stop a later charge for exactly one newer invoice from settling; a mail service is asked for no W-9 or insurance"
   since: "0.211.0"
   match: ["^unit:operations/tests/test_practice_year_1227.py::"]
