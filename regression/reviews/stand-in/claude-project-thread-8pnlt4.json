@@ -1,7 +1,7 @@
 {
   "branch": "claude/project-thread-8pnlt4",
-  "reviewed_commit": "508b81cb9729fa7641cf2810212695e493692a79",
-  "reviewed_at": "2026-12-27 12:53 UTC",
+  "reviewed_commit": "a47c7516bc064ad32ce344b4ff55b25f1d2a606a",
+  "reviewed_at": "2026-12-27 14:05 UTC",
   "reviewer": "stand-in",
   "status": "done",
   "passes": 1,
@@ -179,8 +179,72 @@
       "title": "On a test portal, statements run by hand after a restore send nothing and say nothing",
       "file": "ledger/tasks.py",
       "line": 156,
+      "outcome": "fixed",
+      "note": "Test portals don't ask."
+    },
+    {
+      "id": "SIR-601",
+      "severity": "medium",
+      "title": "A charge that several invoices also come to is settled on a single one",
+      "file": "operations/use_charges.py",
+      "line": 229,
+      "outcome": "fixed",
+      "note": "Settles by itself only when one approved, recent invoice is the only consecutive set that fits; tests, also with a tolerance and with an invoice not approved yet."
+    },
+    {
+      "id": "SIR-602",
+      "severity": "low",
+      "title": "The waiting item does not say which month's statements",
+      "file": "core/failed_work.py",
+      "line": 136,
+      "outcome": "fixed",
+      "note": "Its title names the month; test."
+    },
+    {
+      "id": "SIR-603",
+      "severity": "low",
+      "title": "Dealt with after Run it again does not stop the statements",
+      "file": "ledger/tasks.py",
+      "line": 185,
+      "outcome": "fixed",
+      "note": "The job ends without sending; test."
+    },
+    {
+      "id": "SIR-604",
+      "severity": "low",
+      "title": "A new difference beyond the first 200 brings no email",
+      "file": "payments/sync.py",
+      "line": 913,
+      "outcome": "fixed",
+      "note": "With more than 200, the email goes every day as before."
+    },
+    {
+      "id": "SIR-605",
+      "severity": "low",
+      "title": "The manual names the wrong place for Meetings while the Calendar is off",
+      "file": "docs/manual/board.md",
+      "line": 79,
+      "outcome": "fixed",
+      "note": "Says where owners and staff find it."
+    },
+    {
+      "id": "SIR-606",
+      "severity": "low",
+      "title": "A vendor that somebody names like a mail service is asked for no W-9",
+      "file": "operations/vendor_onboarding.py",
+      "line": 538,
       "outcome": "catch-up",
-      "note": "Test portals only.",
+      "note": "Needs a staff member who renames a vendor; its payments keep their approvals.",
+      "issue": "808"
+    },
+    {
+      "id": "SIR-701",
+      "severity": "low",
+      "title": "A charge for invoices that do not follow each other can be settled on a single one of its amount",
+      "file": "operations/use_charges.py",
+      "line": 228,
+      "outcome": "catch-up",
+      "note": "Found by the last look. The amount paid is right; which invoice is marked paid can be wrong.",
       "issue": "808"
     }
   ]
