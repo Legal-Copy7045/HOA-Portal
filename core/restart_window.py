@@ -7,7 +7,8 @@ application restart if there's a need for it").
 * **What waits for it**: "in the next restart window" on the restart pages and on Install,
   and the weekly update of the server's own software (the server's agent reads this row).
 * **When a restart is needed** (off until a sysadmin turns it on): the server waits for one
-  after its security updates, or a background job has hung. Then the portal asks for it in
+  after its security updates, or a background job has hung
+  and the worker could not free it by itself (core.worker_watch). Then the portal asks for it in
   the window by itself: once a night, never while a server task runs, a live meeting is on
   or someone used the portal in the last ten minutes.
 * **Any restart, at any time**, first lets the jobs that are running finish
@@ -263,7 +264,9 @@ def needed(now=None) -> Need | None:
         return Need(
             Kind.REBOOT_SERVER, "The server's security updates finish with a restart of the server."
         )
-    hung = [n for n, m in job_health.running(now) if job_health.is_hung(n, m)]
+    hung = [
+        n for n, m in job_health.running(now) if job_health.is_hung(n, m - job_health.FREED_WITHIN)
+    ]
     if hung:
         return Need(
             Kind.RESTART_APP,

@@ -431,7 +431,7 @@ def test_a_hung_job_needs_a_restart_of_the_portal(client, admin, monkeypatch):
     UpdateStatus.objects.create(pk=1, agent_seen_at=timezone.now())
     _job(20)
     assert restart_window.needed() is None and restart_window.run_if_needed() == ""
-    _job(60, "ledger.tasks.bank_feed_sync")
+    _job(70, "ledger.tasks.bank_feed_sync")
     client.force_login(admin)
     page = html.unescape(client.get(reverse("scheduled_jobs")).content.decode())
     assert "A restart is needed." in page and "“The bank feed” has run for more than 45" in page
@@ -445,7 +445,7 @@ def test_an_automatic_restart_gives_way_and_names_the_portal(client, admin, monk
     _at(monkeypatch, 2027, 3, 10, 1, 5)
     _automatic()
     UpdateStatus.objects.create(pk=1, agent_seen_at=timezone.now())
-    _job(60)
+    _job(70)
 
     def taken(need):
         raise IntegrityError

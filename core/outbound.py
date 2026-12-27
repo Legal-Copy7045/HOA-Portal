@@ -26,9 +26,10 @@ def http_request(url, *args, **kwargs) -> urllib.request.Request:
 
 
 def read_within(response, limit: int, deadline: float) -> bytes:
-    """At most ``limit`` bytes of an answer, all of it by ``deadline`` (``time.monotonic()``),
-    else TimeoutError. A request's own timeout is for each piece: a service that sends a few
-    bytes now and then would hold ``response.read()``, and the job with it, for ever."""
+    """At most ``limit`` bytes of an answer's body; no piece is waited for after ``deadline``
+    (``time.monotonic()``): TimeoutError. A request's own timeout is for each piece: a service
+    that sends a few bytes now and then would hold ``response.read()``, and the job with it,
+    for ever. (Headers sent that slowly are left to ``core.worker_watch``.)"""
     parts, left = [], limit
     while left > 0:
         if time.monotonic() > deadline:

@@ -337,7 +337,7 @@ def release_cut_off(now, since) -> set[int]:
     ever, and hold up every later one with the same lock. One from before ``since`` is only
     ended: running it again now could write to people about something long past."""
     gone = _rows(
-        "SELECT j.id, max(e.at) FROM procrastinate_jobs j "
+        "SELECT j.id, j.task_name, max(e.at) FROM procrastinate_jobs j "
         "LEFT JOIN procrastinate_workers w ON w.id = j.worker_id "
         "LEFT JOIN procrastinate_events e ON e.job_id = j.id AND e.type = 'started' "
         "WHERE j.status = 'doing' AND (w.id IS NULL OR w.last_heartbeat < %s) GROUP BY j.id "
@@ -345,13 +345,17 @@ def release_cut_off(now, since) -> set[int]:
         [now - WORKER_GONE, now - CUT_OFF_AFTER],
     )
     ended = set()
-    for job_id, started in gone:
+    for job_id, task, started in gone:
         try:
             with transaction.atomic():
                 _rows("SELECT procrastinate_finish_job_v1(%s, 'failed', false)", [job_id])
-                _event(job_id, CUT_OFF_EVENT)  # the health checks don't count it as a fault
-                if started is None or started < since:
+                old = started is None or started < since
+                if old:
                     _settled(job_id)
+                # No fault of the job, so the health check is quiet: it is taken up below, or
+                # its next run does it. An old one that nothing takes up is still said there.
+                if not old or JOBS.get(_short(task), UNKNOWN).mode == NEXT:
+                    _event(job_id, CUT_OFF_EVENT)
             ended.add(job_id)
         except DatabaseError as exc:  # finished meanwhile
             logger.info("failed_work.release", extra={"error": type(exc).__name__})

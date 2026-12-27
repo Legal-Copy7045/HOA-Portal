@@ -11,7 +11,7 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
-## 0.212.0 — 2026-12-27
+## 0.213.0 — 2026-12-27
 
 A background job that hangs, or that a restart cuts off, now recovers by itself and no longer raises a false health alert.
 

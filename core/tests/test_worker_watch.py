@@ -22,6 +22,7 @@ def ended():
         mock.patch.object(worker_watch.os, "kill", lambda _pid, sig: calls.append(sig)),
         mock.patch.object(worker_watch.os, "_exit", lambda code: calls.append(code)),
         mock.patch.object(worker_watch.time, "sleep", lambda _s: calls.append("wait")),
+        mock.patch.object(worker_watch, "_up_minutes", return_value=1000),
     ):
         yield calls
 
@@ -56,6 +57,17 @@ def test_the_wait_for_the_others_ends_too(ended):
     ):
         assert worker_watch.look() is True
     assert ended == [signal.SIGTERM, "wait", 1]
+
+
+@pytest.mark.django_db
+def test_the_ended_workers_job_does_not_end_the_new_one(ended):
+    """The ended worker's heartbeat stays fresh for minutes after Docker started the next."""
+    with (
+        mock.patch.object(worker_watch, "_up_minutes", return_value=0),
+        mock.patch("core.job_health.running", return_value=[("helper_weather", 46)]),
+    ):
+        assert worker_watch.look() is False
+    assert ended == []
 
 
 def test_the_worker_starts_with_the_watch():

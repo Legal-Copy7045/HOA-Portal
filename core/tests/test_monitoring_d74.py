@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
-from core import failed_work, growth, health, job_health, ops_timeline
+from core import failed_work, growth, health, issue_log, job_health, ops_timeline, ops_trends
 from core.models import ErrorSignature, GrowthSnapshot, HostTask, OpsEvent
 from core.tests.ops_pages import ops_page
 
@@ -129,9 +129,21 @@ def test_a_restart_under_a_job_is_no_alarm():
     ended = failed_work.release_cut_off(now, now - datetime.timedelta(days=1))
     assert gone in ended and len(ended) == 2
     assert job_health.problems() == []
+    assert issue_log.failed_jobs(_ago(days=1)) == []
+    assert ops_trends.errors_and_jobs(now)["figure"].endswith("0 jobs")
     # A failure of the job itself still counts.
     _job("community.tasks.helper_weather", "failed", events=[("failed", _ago(minutes=1))])
     assert [(p.kind, p.count) for p in job_health.problems()] == [("failed", 1)]
+
+
+def test_an_old_cut_off_job_is_quiet_only_when_its_next_run_does_it():
+    """One from before the watch began is not run again: a release from before Failed work."""
+    old = [("started", _ago(days=3))]
+    _job("community.tasks.helper_weather", "doing", events=old)
+    _job("payments.tasks.send_refund_letter", "doing", events=old)
+    now = timezone.now()
+    assert len(failed_work.release_cut_off(now, now)) == 2
+    assert [p.task for p in job_health.problems()] == ["send_refund_letter"]
 
 
 def test_a_hung_job_is_said_only_when_the_portal_could_not_free_it():

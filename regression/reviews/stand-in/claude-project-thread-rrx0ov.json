@@ -1,0 +1,82 @@
+{
+ "branch": "claude/project-thread-rrx0ov",
+ "reviewed_commit": "f093531bf3778fe08b4cb195da8d250536ab88e4",
+ "reviewed_at": "2026-12-27 15:40 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "After freeing a hung job the new worker ends itself a second time, because it still sees the dead worker's job as running",
+   "file": "core/worker_watch.py",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "The watch counts only jobs begun since its own process started; test."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A job cut off by a restart is still counted as failed on Error reports and in the failed-jobs trend",
+   "file": "core/failed_work.py",
+   "line": 352,
+   "outcome": "fixed",
+   "note": "Error reports and the trend leave cut-off jobs out."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The restarted worker sees the dead worker's hung job as its own and ends itself again",
+   "file": "core/worker_watch.py",
+   "line": 59,
+   "outcome": "fixed",
+   "note": "The same fault as SIR-001; the restart window also waits the 15 minutes."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "test_job_health_reads_the_queue_on_the_simulated_clock now fails: its running job has no worker",
+   "file": "core/job_health.py",
+   "line": 253,
+   "outcome": "fixed",
+   "note": "The simulated job has a live worker."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A cut-off job from before the watch's start is now reported nowhere",
+   "file": "core/failed_work.py",
+   "line": 354,
+   "outcome": "fixed",
+   "note": "An old one that no next run makes good is still reported by the health check; test."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The whole-answer limit covers neither the headers nor the last wait",
+   "file": "core/outbound.py",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "The docstring and decision say what is bounded; slow headers are ended by the worker watch."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The automatic restart can be asked for before the worker had its chance to free the job",
+   "file": "core/restart_window.py",
+   "line": 266,
+   "outcome": "fixed",
+   "note": "needed() waits as long as the health check does."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Other pages still count a job cut off by a restart as failed",
+   "file": "core/job_health.py",
+   "line": 294,
+   "outcome": "fixed",
+   "note": "As SIR-002; System status keeps the queue's raw counts."
+  }
+ ]
+}

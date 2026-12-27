@@ -25,14 +25,24 @@ logger = logging.getLogger(__name__)
 
 LOOK_EVERY = 30  # seconds
 DRAIN_EVERY = 2
+_began = time.monotonic()  # when this process did (imported at the worker's start)
+
+
+def _up_minutes() -> int:
+    return int((time.monotonic() - _began) // 60)
 
 
 def hung_and_running() -> tuple[list[str], list[str]]:
-    """The names of the jobs past their limit, and of the others running now."""
+    """The names of this worker's jobs past their limit, and of the others running now. One
+    that began before this process is the ended worker's, whose last heartbeat may still be
+    fresh: counting it would end the new worker as well."""
     from core import job_health
 
+    up = _up_minutes()
     hung, running = [], []
     for name, minutes in job_health.running():
+        if minutes > up:
+            continue
         (hung if job_health.is_hung(name, minutes) else running).append(name)
     return hung, running
 

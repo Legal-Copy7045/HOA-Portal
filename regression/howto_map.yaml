@@ -119,7 +119,7 @@ features:
   final_fixes_1226.yaml@0.206.0: ["Report a violation and send the notice"]
   leftovers_1227.yaml@0.208.0: nothing_to_do
   practice_year_1227.yaml@0.211.0: nothing_to_do
-  job_freed.yaml@0.212.0: nothing_to_do
+  job_freed.yaml@0.213.0: nothing_to_do
   recovery_728.yaml@0.189.3: nothing_to_do
   first_day_1225.yaml@0.189.6: ["Print invitation letters with an activation code"]
   leftovers_0188.yaml@0.189.8: nothing_to_do
