@@ -50,7 +50,8 @@ sign-ups with a second board member's agreement (approval rule
 ``mail_hold.signups_open``, ``comms/signups.py``). Then account mail passes
 the hold to anyone it is addressed to: the sign-in mail ``core.email``
 marks (``signin_mail``: sign-in and email codes, invitations and co-owner
-invites, "your account was activated", "this wasn't me", recovery links),
+invites, "your account was activated", "this wasn't me", recovery links, the
+reminder to finish the setup),
 phone sign-in codes and number confirmations, and the home invitation letters
 (the invitation letters of ``accounts.rollout.mail_letters``) through the
 print-and-mail service. Statements, notices, announcements and everything

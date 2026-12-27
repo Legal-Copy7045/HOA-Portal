@@ -23,6 +23,24 @@ Pages open faster, above all for the board and the manager. Nothing on them has 
 
 - Tests hold how much the front page and My items may read with the automations on, and check that My items and the shared figures are the same as when everything is read afresh.
 
+## 0.215.0 — 2026-12-27
+
+What a second go-live rehearsal found: no month is charged by itself before the board records the first portal charge date, and owners who share an email address are told what to do.
+
+### Changed
+
+- On the live portal, automatic posting of the monthly charge waits until the first portal charge date is recorded or a month is posted by hand. Yearly automatic payments wait with it. My items and Owner accounts say so. They also name a month already past that no home was charged for.
+- The Invitations page marks an owner whose email already signs in to another account, and offers them a printed letter in place of an emailed invitation or reminder.
+
+### Fixed
+
+- An owner whose email already signs in to another account now reads why the invitation can't be used and what to do. Before, Continue only repeated the same message.
+- The reminder to finish setting up an account goes out while owner sign-ups are open. The message hold kept it back.
+- The question before invitation letters are mailed says that they go through the mail service. It said they would wait in Paper mail to be printed.
+- The sign-up pages and the printed letter name a text code only where owners can use one.
+- Someone who is signed in and opens another person's invitation can sign out on that page.
+- When part of an amount owed is already on its way from the bank, the owner's first page says so beside the balance.
+
 ## 0.214.0 — 2026-12-27
 
 The Cloudflare set-up tool knows that the domain is now in the association's own Cloudflare account.

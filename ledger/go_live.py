@@ -361,6 +361,85 @@ def period_before_first_charge(year: int, month: int) -> bool:
     return first is not None and (year, month) < (first.year, first.month)
 
 
+def awaiting_first_charge_date(month: datetime.date) -> bool:
+    """On the live portal nothing posts by itself for ``month`` (its 1st) until the board
+    recorded the first charge date, or posted a month by hand and let it stand: that same
+    month, or an earlier one before the month's own run (D-FIRST-CHARGE-WAITS). An earlier
+    month posted later starts the next 1st, never this month at once."""
+    if first_charge_on() is not None:
+        return False
+    from django.db.models import Q
+
+    from comms import mailhold
+    from core.scoping import system_access
+    from ledger.models import EntryKind, LedgerEntry
+
+    if not mailhold.applies():
+        return False
+    period = f"{month:%Y-%m}"
+    with system_access("first charge: any month posted"):
+        return not LedgerEntry.objects.filter(
+            Q(period=period) | Q(period__lt=period, created_at__lt=monthly_run(month)),
+            kind=EntryKind.ASSESSMENT,
+            period__regex=r"^[0-9]{4}-[0-9]{2}$",
+            reverses__isnull=True,
+            reversed_by__isnull=True,
+        ).exists()
+
+
+def next_month(month: datetime.date) -> datetime.date:
+    return (month.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
+
+
+def posting_waits(month: datetime.date) -> bool:
+    """Would the next 1st also pass without a charge? Then the board is asked for the
+    date; not once a month posted by hand starts the ones after it."""
+    return awaiting_first_charge_date(month) and awaiting_first_charge_date(next_month(month))
+
+
+SKIPPED_MONTHS = 3  # as many back as Owner accounts offers to post (services.assessment_months)
+
+
+def skipped_month(today: datetime.date | None = None) -> datetime.date | None:
+    """The earliest month past that no home was ever charged for, on the live portal: since
+    the first charge date or, with none, since the first month posted by hand. No run goes
+    back to it: the date was recorded, or another month was posted, too late for it."""
+    if not rule("dues.auto_post"):
+        return None
+    first = first_charge_on()
+    from django.db.models import Min
+
+    from comms import mailhold
+    from core.scoping import system_access
+    from ledger.dues import amount_for
+    from ledger.models import EntryKind, LedgerEntry
+
+    this = (today or timezone.localdate()).replace(day=1)
+    if (first is not None and first >= this) or not mailhold.applies():
+        return None
+    months = [this]
+    for _ in range(SKIPPED_MONTHS):
+        months.insert(0, (months[0] - datetime.timedelta(days=1)).replace(day=1))
+    with system_access("first charge: months never posted"):
+        charges = LedgerEntry.objects.filter(
+            kind=EntryKind.ASSESSMENT, period__regex=r"^[0-9]{4}-[0-9]{2}$"
+        ).order_by()
+        if first is None:
+            standing = charges.filter(reverses__isnull=True, reversed_by__isnull=True)
+            start = standing.aggregate(start=Min("period"))["start"]
+        else:
+            start = f"{first:%Y-%m}"
+        months = [m for m in months[:-1] if start and f"{m:%Y-%m}" >= start]
+        posted = set(
+            charges.filter(period__in=[f"{m:%Y-%m}" for m in months])
+            .values_list("period", flat=True)
+            .distinct()
+        )
+    return next(
+        (m for m in months if f"{m:%Y-%m}" not in posted and amount_for(m.year, m.month)), None
+    )
+
+
 def monthly_run(month: datetime.date) -> datetime.datetime:
     """When the month's charge posts by itself: early on ``month``, its 1st
     (ledger.tasks.monthly_assessments, at the time on Scheduled jobs)."""
@@ -449,6 +528,55 @@ def owner_banner(user) -> str:
 BOARD_ITEM_DAYS = 14
 
 
+def _date_items(today: datetime.date) -> list:
+    """Automatic posting is on but waits for the first charge date (D-FIRST-CHARGE-WAITS)."""
+    from django.urls import reverse
+
+    from core.my_items import Item
+
+    if not rule("dues.auto_post") or not posting_waits(today.replace(day=1)):
+        return []
+    link = reverse("community_settings") + f"#rule-{FIRST_CHARGE_RULE}"
+    return [
+        Item(
+            "Finance overview",
+            "Record the first portal charge date",
+            "Automatic posting is on, but it waits: no home is charged by itself until the "
+            "date of the first charge is recorded or a board member posts a month.",
+            link,
+            "warning",
+            nav="ledger_home",
+            action_label="Record the date",
+            action_url=link,
+        )
+    ]
+
+
+def _skipped_items(today: datetime.date, first: datetime.date | None) -> list:
+    """A month past that no home was charged for (``skipped_month``)."""
+    from django.urls import reverse
+
+    from core.my_items import Item
+
+    skipped = skipped_month(today)
+    if skipped is None:
+        return []
+    link = reverse("ledger_home") + "#post-monthly"
+    return [
+        Item(
+            "Finance overview",
+            f"No home was charged for {skipped:%B %Y}",
+            "Automatic posting doesn't go back to a month already past. Post it by hand"
+            + (f", or correct the first portal charge date ({_day(first)})." if first else "."),
+            link,
+            "warning",
+            nav="ledger_home",
+            action_label=f"Post {skipped:%B}",
+            action_url=link,
+        )
+    ]
+
+
 def board_items(user, today: datetime.date | None = None) -> list:
     """My items for the board from two weeks before the first charge: mail to the
     community is still held (owners would be charged without a statement), and
@@ -465,9 +593,11 @@ def board_items(user, today: datetime.date | None = None) -> list:
         return []
     first = first_charge_on()
     today = today or timezone.localdate()
-    if first is None or today < first - datetime.timedelta(days=BOARD_ITEM_DAYS):
+    out = _skipped_items(today, first) if can(user, "ledger.manage") else []
+    if first is None:
+        return out + (_date_items(today) if can_set else [])
+    if today < first - datetime.timedelta(days=BOARD_ITEM_DAYS):
         return []
-    out = []
     if can_open and mailhold.active():
         out.append(
             Item(

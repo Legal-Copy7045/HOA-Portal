@@ -59,6 +59,8 @@ def missed(now=None) -> dict | None:
     status = services.auto_post_status(now)
     if go_live.period_before_first_charge(status["month"].year, status["month"].month):
         return None  # G3: nothing is posted before the portal's first charge
+    if go_live.awaiting_first_charge_date(status["month"]):
+        return None  # My items asks for the first charge date instead
     row = AssessmentPostingCheck.objects.filter(period=status["period"]).first()
     late = go_live.late_first_day(status["month"])
     if late and _now(now).date() <= late:
@@ -140,6 +142,10 @@ def health():
     status = services.auto_post_status()
     if status["homes"]:
         return True, f"{status['month']:%B} posted to {status['homes']} homes"
+    from ledger import go_live
+
+    if go_live.posting_waits(status["month"]):
+        return True, "Waiting for the first portal charge date"
     return True, f"Next run {next_run(status):%b %-d}"
 
 
@@ -184,6 +190,8 @@ def catch_up(now=None) -> int:
     if not late and not rule_at("dues.auto_post", go_live.monthly_run(month)):
         return 0
     if go_live.period_before_first_charge(month.year, month.month):
+        return 0
+    if go_live.awaiting_first_charge_date(month):
         return 0
     try:
         return services.post_monthly_assessments(year=month.year, month=month.month, actor=SYSTEM)
